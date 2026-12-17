@@ -5,7 +5,7 @@ import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createTaskFiles } from '#store/file-home.ts'
 import { appendLog, type LogFact } from '#store/log.ts'
-import { othrys, parsed, startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { agentCli, othrys, parsed, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 
 let app: Othrys
@@ -724,14 +724,19 @@ test(
         'Result',
       ],
     })
-    await caller.run({
+    const reply = await agentCli({
+      session: worker,
+      titan,
       args: [
         'task',
         'reply',
         'It listens on port 8080',
       ],
     })
-    const mistake = await caller.refused({
+    expect(reply.status).toBe(0)
+    const mistake = await agentCli({
+      session: worker,
+      titan,
       args: [
         'task',
         'status',
@@ -739,7 +744,8 @@ test(
         'All done',
       ],
     })
-    expect(mistake.help).toContain('states are done, waiting, needs-you, blocked')
+    expect(mistake.status).toBe(2)
+    expect(mistake.output.help).toContain('states are done, waiting, needs-you, blocked')
     const waitWithoutText = await caller.refused({
       args: [
         'task',
@@ -761,7 +767,18 @@ test(
       ],
     })
     expect(unreadableUntil.code).toBe('VALIDATION_ERROR')
-    const other = await titan.startTask({ key: 'reporting-other' })
+    const untilInText = await caller.refused({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        'Paused until the review lands',
+        '--until',
+        '30',
+      ],
+    })
+    expect(untilInText.code).toBe('VALIDATION_ERROR')
+    const { worker: otherWorker } = await titan.startTask({ key: 'reporting-other' })
     const otherTask = await titan.task({ key: 'reporting-other' })
     const elsewhere = await caller.run({
       args: [
@@ -773,7 +790,13 @@ test(
       ],
     })
     expect(elsewhere.notices).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('another task') }))
-    expect(other.folder).toBeTypeOf('string')
+    expect(readFileSync(
+      join(
+        otherWorker.env.OTHRYS_TASK_DIR!,
+        'worker.log',
+      ),
+      'utf8',
+    )).toBe('note: Not mine\n')
     expect(readFileSync(
       join(
         worker.env.OTHRYS_TASK_DIR!,
