@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { applyDecision } from '#core/decision.ts'
 import { background } from '#core/background.ts'
 import { log } from '#core/diagnostics.ts'
+import { withWriter } from '#core/writer.ts'
+import { findCard } from './push-rules.ts'
 import { decidePush } from './push.ts'
 
 const STATUSES = new Set([
@@ -17,7 +20,12 @@ export interface TaskJsonEdit {
   tags?: string[]
 }
 
-const problems = new Map<string, string>()
+interface EditableFields {
+  title: string
+  tags: string[]
+}
+
+const reportedProblems = new Map<string, string>()
 
 function readObject({ text }: { text: string }): Record<string, unknown> | undefined {
   try {
@@ -33,50 +41,68 @@ function readObject({ text }: { text: string }): Record<string, unknown> | undef
   }
 }
 
-// Only what would break Othrys is refused: unreadable JSON, another task's id, an unknown status word or a wrong type.
-function problemOf({
-  document,
+function readEditableFields({
+  text,
   task,
 }: {
-  document: Record<string, unknown> | undefined
+  text: string
   task: string
-}): string | undefined {
+}): { fields: EditableFields } | { problem: string } {
+  const document = readObject({ text })
+
   if (!document) {
-    return 'task.json is not a JSON object'
+    return { problem: 'task.json is not a JSON object' }
   }
 
-  if (document.id !== task) {
-    return `task.json names a different task: ${JSON.stringify(document.id)}`
+  const {
+    id,
+    status,
+    title,
+    tags,
+  } = document
+  const knownStatus = status === null || (typeof status === 'string' && STATUSES.has(status))
+
+  if (id !== task) {
+    return { problem: `task.json names a different task: ${JSON.stringify(id)}` }
   }
 
-  if (document.status !== null && !STATUSES.has(String(document.status))) {
-    return `unknown status ${JSON.stringify(document.status)}`
+  if (!knownStatus) {
+    return { problem: `unknown status ${JSON.stringify(status)}` }
   }
 
-  if (typeof document.title !== 'string' || !document.title.trim()) {
-    return 'title must be a non-empty string'
+  if (typeof title !== 'string' || !title.trim()) {
+    return { problem: 'title must be a non-empty string' }
   }
 
-  if (!Array.isArray(document.tags) || document.tags.some(tag => typeof tag !== 'string')) {
-    return 'tags must be a list of strings'
+  if (!Array.isArray(tags) || tags.some(tag => typeof tag !== 'string' || !tag.trim())) {
+    return { problem: 'tags must be a list of non-empty strings' }
   }
 
-  return undefined
+  return {
+    fields: {
+      title,
+      tags,
+    },
+  }
 }
 
-// What a person changed in task.json since Othrys last wrote it. The other fields come from the card and are written back.
-export function taskJsonEdit({
+export function findTaskJsonEdit({
   path,
-  known,
+  lastWritten,
   task,
 }: {
   path: string
-  known: string
+  lastWritten: string | undefined
   task: string
 }): {
-  edit?: TaskJsonEdit
   problem?: string
+  changedText?: string
+  edit?: TaskJsonEdit
 } {
+  if (lastWritten === undefined) {
+    return {}
+  }
+
   let disk: string
 
   try {
@@ -92,35 +118,42 @@ export function taskJsonEdit({
     throw error
   }
 
-  if (disk === known) {
-    problems.delete(path)
+  if (disk === lastWritten) {
+    reportedProblems.delete(path)
 
     return {}
   }
 
-  const document = readObject({ text: disk })
-  const problem = problemOf({
-    document,
+  const current = readEditableFields({
+    text: disk,
     task,
   })
 
-  if (problem) {
-    return { problem }
+  if ('problem' in current) {
+    return current
   }
 
-  problems.delete(path)
-  const before = readObject({ text: known })!
+  reportedProblems.delete(path)
+  const before = readObject({ text: lastWritten })
   const edit: TaskJsonEdit = {}
 
-  if (document!.title !== before.title) {
-    edit.title = document!.title as string
+  if (current.fields.title !== before?.title) {
+    edit.title = current.fields.title
   }
 
-  if (JSON.stringify(document!.tags) !== JSON.stringify(before.tags)) {
-    edit.tags = document!.tags as string[]
+  if (!isDeepStrictEqual(
+    current.fields.tags,
+    before?.tags,
+  )) {
+    edit.tags = current.fields.tags
   }
 
-  return Object.keys(edit).length ? { edit } : {}
+  const edited = Object.keys(edit).length > 0
+
+  return {
+    changedText: disk,
+    edit: edited ? edit : undefined,
+  }
 }
 
 export function reportTaskJsonProblem({
@@ -134,11 +167,11 @@ export function reportTaskJsonProblem({
   task: string
   problem: string
 }): void {
-  if (problems.get(path) === problem) {
+  if (reportedProblems.get(path) === problem) {
     return
   }
 
-  problems.set(
+  reportedProblems.set(
     path,
     problem,
   )
@@ -162,24 +195,23 @@ export function applyTaskJsonEdit({
 }): void {
   background({
     name: `task.json edit ${task}`,
-    run: async () => {
-      const { withWriter } = await import('#core/writer.ts')
-
-      await withWriter({
-        titanId: titan,
-        fn: ({ writer }) => applyDecision({
-          writer,
-          decision: decidePush({
+    run: () => withWriter({
+      titanId: titan,
+      fn: ({ writer }) => applyDecision({
+        writer,
+        decision: decidePush({
+          state: writer.state,
+          key: findCard({
             state: writer.state,
-            key: writer.state.cards[task]!.key,
-            input: edit,
-            meta: {
-              at: new Date().toISOString(),
-              actor: 'file',
-            },
-          }),
+            ref: task,
+          }).key,
+          input: edit,
+          meta: {
+            at: new Date().toISOString(),
+            actor: 'file',
+          },
         }),
-      })
-    },
+      }),
+    }),
   })
 }

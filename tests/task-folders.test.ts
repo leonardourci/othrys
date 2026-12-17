@@ -285,11 +285,24 @@ test(
       'worker.log',
     )
     let notes = 0
-    // A worker line is a state change, which runs the pass that reads task.json.
-    const pass = () => appendFileSync(
-      report,
-      `note: pass ${++notes}\n`,
-    )
+    const runStatePassWithWorkerLine = async () => {
+      notes += 1
+      appendFileSync(
+        report,
+        `note: pass ${notes}\n`,
+      )
+      await until({
+        what: `worker line ${notes} to reach the card`,
+        check: async () => (await titan.owner({
+          args: [
+            'task',
+            'show',
+            task,
+            '--full',
+          ],
+        })).task.workerLog?.latest.text === `pass ${notes}`,
+      })
+    }
     const read = () => JSON.parse(readFileSync(
       path,
       'utf8',
@@ -297,6 +310,19 @@ test(
     await until({
       what: 'task.json to be written',
       check: () => existsSync(path),
+    })
+
+    writeFileSync(
+      path,
+      `${JSON.stringify({
+        ...read(),
+        status: 'done',
+      })}\n`,
+    )
+    await runStatePassWithWorkerLine()
+    await until({
+      what: 'a hand-set status with no title or tags change to be written back',
+      check: () => read().status !== 'done',
     })
 
     writeFileSync(
@@ -311,7 +337,7 @@ test(
         status: 'done',
       })}\n`,
     )
-    pass()
+    await runStatePassWithWorkerLine()
     await until({
       what: 'the hand edit to reach the card',
       check: async () => (await titan.task({ key: task })).title === 'Edited by hand',
@@ -326,18 +352,7 @@ test(
       path,
       '{ not json',
     )
-    pass()
-    await until({
-      what: 'a pass over the bad file',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          task,
-          '--full',
-        ],
-      })).task.workerLog?.latest.text === `pass ${notes}`,
-    })
+    await runStatePassWithWorkerLine()
     expect(readFileSync(
       path,
       'utf8',
@@ -353,7 +368,7 @@ test(
         tags: [],
       })}\n`,
     )
-    pass()
+    await runStatePassWithWorkerLine()
     await until({
       what: 'the fixed file to reach the card',
       check: async () => (await titan.task({ key: task })).title === 'Fixed by hand',
