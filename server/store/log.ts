@@ -7,6 +7,8 @@ import { TitanError } from './errors.ts'
 import { privateDir, syncDirectory, writeOpenFile } from './storage.ts'
 
 const READ_BYTES = 64 * 1024
+// Lines written before versioning have no v and read as version 0.
+export const LOG_VERSION = 1
 const AUTHORS = new Set([
   'owner',
   'titan',
@@ -24,6 +26,7 @@ export interface LogPosition {
 }
 
 export interface LogFact {
+  v?: number
   at: string
   by: 'owner' | 'titan' | 'worker' | 'daemon'
   t: string
@@ -33,6 +36,7 @@ export interface LogFact {
 
 export interface LogEntry extends LogFact {
   n: number
+  v?: number
 }
 
 export function plainJson<Value>({ value }: { value: Value }): Value {
@@ -362,7 +366,11 @@ export function* readLogSteps({
           throw positionError({ path })
         }
 
-        accept({ entry })
+        // A line from a newer format keeps its number but is not folded.
+        if ((entry.v ?? 0) <= LOG_VERSION) {
+          accept({ entry })
+        }
+
         n = entry.n
         offset += pendingLength + part.length + 1
         pending = []
@@ -438,6 +446,7 @@ export function prepareLog({
     index,
   ) => {
     const {
+      v = LOG_VERSION,
       at,
       by,
       t,
@@ -459,6 +468,7 @@ export function prepareLog({
       value: entryOf({
         value: {
           n: after.n + index + 1,
+          v,
           at,
           by,
           t,

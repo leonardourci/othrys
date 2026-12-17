@@ -90,7 +90,7 @@ function digest({ value }: { value: unknown }): string {
 }
 
 function factDigest({ entry }: { entry: LogFact }): string {
-  const intent = Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'at' && key !== 'n'))
+  const intent = Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'at' && key !== 'n' && key !== 'v'))
 
   return digest({ value: intent })
 }
