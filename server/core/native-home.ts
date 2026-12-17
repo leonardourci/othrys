@@ -25,6 +25,7 @@ import type { Output } from './cli-support.ts'
 
 const SNAPSHOT_MS = 5 * 60_000
 const TASK_STATES_DELAY_MS = 1000
+const TASK_FILES_RECHECK_MS = 60_000
 
 export interface NativeHeld {
   dir: string
@@ -311,6 +312,8 @@ export class NativeHome {
   private tail: Promise<unknown> = Promise.resolve()
   private closing?: Promise<void>
   private snapshotTimer?: ReturnType<typeof setInterval>
+  private taskFilesRecheckTimer?: ReturnType<typeof setInterval>
+  private readonly taskFilesRecheckMs: number
   private readonly taskStateTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private dirty = false
 
@@ -318,12 +321,15 @@ export class NativeHome {
     path,
     files,
     initialize = true,
+    taskFilesRecheckMs = TASK_FILES_RECHECK_MS,
   }: {
     path: string
     files?: NativeFiles
     initialize?: boolean
+    taskFilesRecheckMs?: number
   }) {
     this.path = path
+    this.taskFilesRecheckMs = taskFilesRecheckMs
     this.files = files ?? openFileStore({
       home: path,
       reduceTitan: reduceNative,
@@ -515,6 +521,16 @@ export class NativeHome {
       },
       SNAPSHOT_MS,
     ).unref()
+    this.taskFilesRecheckTimer = setInterval(
+      () => this.recheckTaskFilesForHandEdits(),
+      this.taskFilesRecheckMs,
+    ).unref()
+  }
+
+  private recheckTaskFilesForHandEdits(): void {
+    for (const titan of this.records.keys()) {
+      this.scheduleTaskStates({ titan })
+    }
   }
 
   private saveNumbers({ titan }: { titan: string }): void {
@@ -674,10 +690,7 @@ export class NativeHome {
   }: {
     task: string
     project?: string
-  }): {
-    from: string
-    to: string
-  } | undefined {
+  }): ReturnType<typeof relocateTaskFolder> {
     const moved = relocateTaskFolder({
       home: this.path,
       task,
@@ -1047,6 +1060,7 @@ export class NativeHome {
   close(): Promise<void> {
     if (!this.closing) {
       clearInterval(this.snapshotTimer)
+      clearInterval(this.taskFilesRecheckTimer)
       this.taskStateTimers.forEach(timer => clearTimeout(timer))
       this.taskStateTimers.clear()
       this.closing = this.run({
@@ -1057,6 +1071,8 @@ export class NativeHome {
     return this.closing
   }
 }
+
+export const openNativeHomePaths = (): string[] => [...homes.keys()]
 
 export const closeNativeHomes = (): Promise<void[]> =>
   Promise.all([...homes.values()].map(home => home.close()))
@@ -1101,7 +1117,11 @@ export function nativeHome(): NativeHome {
   return home
 }
 
-export async function openNativeHome(): Promise<NativeHome> {
+export async function openNativeHome({
+  taskFilesRecheckMs,
+}: {
+  taskFilesRecheckMs?: number
+} = {}): Promise<NativeHome> {
   const requested = resolve(othrysHome())
   privateDir({ dir: dirname(requested) })
   privateDir({ dir: requested })
@@ -1122,6 +1142,7 @@ export async function openNativeHome(): Promise<NativeHome> {
     path,
     files,
     initialize: false,
+    taskFilesRecheckMs,
   })
 
   try {

@@ -1,7 +1,12 @@
 import { existsSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { taskIdOfFolder } from '#store/task-index.ts'
 
 const names = ({ dir }: { dir: string }) => existsSync(dir) ? readdirSync(dir) : []
+const pathsIn = ({ dir }: { dir: string }) => names({ dir }).map(name => join(
+  dir,
+  name,
+))
 
 export function scratchHome(): string {
   const home = process.env.OTHRYS_HOME
@@ -20,7 +25,7 @@ export function taskFolder({
   home?: string
   task: string
 }): string {
-  const candidates = [
+  const roots = [
     ...names({
       dir: join(
         home,
@@ -31,7 +36,6 @@ export function taskFolder({
       'projects',
       project,
       'tasks',
-      task,
     )),
     ...names({
       dir: join(
@@ -43,9 +47,19 @@ export function taskFolder({
       'titans',
       titan,
       'ideas',
-      task,
     )),
   ]
+  const folders = roots.flatMap(root => pathsIn({ dir: root }))
+  const subtaskFolders = folders.flatMap(dir => pathsIn({
+    dir: join(
+      dir,
+      'subtasks',
+    ),
+  }))
+  const candidates = [
+    ...folders,
+    ...subtaskFolders,
+  ].filter(path => taskIdOfFolder({ name: basename(path) }) === task)
   const found = candidates.find(path => existsSync(path) && !existsSync(join(
     path,
     'moved',

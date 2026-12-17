@@ -39,6 +39,7 @@ description: Coding conventions for Othrys code that AGENTS.md and ESLint do not
 
 - Write a rule the code checks in more than one place once, as a named helper every site imports.
 - Throw a `TitanError` with its code at the failure site; `guard()` turns it into the CLI's structured error. A `catch` that doesn't recognize an error rethrows it.
+- Declare a new top-level CLI command with `defineCommand` in its own file under `server/cli/commands/` and register it in `commands/index.ts`: its flags give it typed input, parsing, help and the `error:`, `fix:` and `example:` lines of a refused command line, and a rule between flags throws a `UsageError` from `check`. An action of an existing route, such as `othrys task <action>`, stays on its route until `defineCommand` supports positionals.
 - Never drop an error to make code tidy. Give a deliberate fire-and-forget a helper or named step whose name says losing its failure is safe.
 - A derived cache that several processes read, such as the Oracle's `oracle.db` read by the server and its search workers, resolves corrections and deletions against the saved event log and cursors, never against one process's memory.
 

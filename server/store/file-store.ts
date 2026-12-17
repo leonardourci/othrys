@@ -246,12 +246,34 @@ function* openFileStoreSteps<Titan, Task>({
     ]) => titan.tasks.has(task))
   }
 
+  const written = new Map<string, TitanMemory<Titan, Task>>()
+
+  function unchangedSince({
+    before,
+    current,
+  }: {
+    before: TitanMemory<Titan, Task>
+    current: TitanMemory<Titan, Task>
+  }): boolean {
+    return before.titan === current.titan
+      && before.tasks.size === current.tasks.size
+      && [...current.tasks].every(([
+        id,
+        segment,
+      ]) => before.tasks.get(id) === segment)
+  }
+
   function snapshot(): void {
     for (const [
       titan,
       current,
     ] of memory) {
-      if (current.titan.issue) {
+      const before = written.get(titan)
+
+      if (current.titan.issue || (before && unchangedSince({
+        before,
+        current,
+      }))) {
         continue
       }
 
@@ -265,6 +287,13 @@ function* openFileStoreSteps<Titan, Task>({
           at: new Date().toISOString(),
         }),
       })
+      written.set(
+        titan,
+        {
+          titan: current.titan,
+          tasks: new Map(current.tasks),
+        },
+      )
     }
   }
 

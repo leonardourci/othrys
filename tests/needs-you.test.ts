@@ -5,7 +5,7 @@ import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createTaskFiles } from '#store/file-home.ts'
 import { appendLog, type LogFact } from '#store/log.ts'
-import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { agentCli, othrys, parsed, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 
 let app: Othrys
@@ -204,25 +204,25 @@ test(
     let originalActivity = ''
     const path = join(
       process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
+      'projects',
       'ideas',
+      'tasks',
       'legacy-decisions',
       'task.log',
     )
     const pendingPath = join(
       process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
+      'projects',
       'ideas',
+      'tasks',
       'legacy-pending',
       'task.log',
     )
     const activityPath = join(
       process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
+      'projects',
       'ideas',
+      'tasks',
       'legacy-activity',
       'activity.log',
     )
@@ -287,9 +287,9 @@ test(
         appendLog({
           path: join(
             process.env.OTHRYS_HOME!,
-            'titans',
-            titan.id,
+            'projects',
             'ideas',
+            'tasks',
             'legacy-activity-resolved',
             'activity.log',
           ),
@@ -591,8 +591,10 @@ test(
         )
       },
     })
-    expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou?.text)
-      .toBe('Which input should Titan use?')
+    await until({
+      what: 'the migrated Titan decision to show',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou?.text === 'Which input should Titan use?',
+    })
     await titan.owner({
       args: [
         'titan',
@@ -603,6 +605,210 @@ test(
     })
     expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
     await app.restart({})
+    await until({
+      what: 'the restarted Titan to hold the owner message',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.text === 'Use CSV'),
+    })
     expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
+  },
+)
+
+test(
+  'Titan withdraws its own message to the owner, which clears the card and stays withdrawn across restart',
+  async () => {
+    const titan = await app.titan()
+    await titan.startTask({ key: 'withdrawn' })
+    const task = await titan.task({ key: 'withdrawn' })
+    const send = ({ text }: { text: string }) => titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        text,
+      ],
+    })
+
+    const cancel = async ({ message }: { message: string }) => {
+      const run = await othrys({
+        args: [
+          'titan',
+          'cancel',
+          message,
+          '--actor',
+          'titan',
+          '--titan',
+          titan.id,
+          '--json',
+        ],
+        env: process.env,
+      })
+      expect(
+        run.status,
+        run.stderr,
+      ).toBe(0)
+
+      return parsed(run)
+    }
+
+    const needsYou = () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou
+    const sentMessage = ({ id }: { id: string }) => loadTitan({ titanId: titan.id })
+      .state.titanMessages?.find(item => item.id === id)
+    const earlier = await send({ text: 'Which input should I use?' })
+    const sent = await send({ text: 'Approve this result' })
+    expect(await cancel({ message: earlier.message })).toMatchObject({ cancelled: earlier.message })
+    expect(needsYou()?.text).toBe('Approve this result')
+    expect(await cancel({ message: sent.message })).toMatchObject({ cancelled: sent.message })
+    expect(needsYou()).toBeFalsy()
+    expect(sentMessage({ id: sent.message })).toMatchObject({ stopped: true })
+    await app.restart({})
+    expect(needsYou()).toBeFalsy()
+    expect(sentMessage({ id: sent.message })).toMatchObject({ stopped: true })
+  },
+)
+
+test(
+  'task status, note, link and reply write the worker report lines from the worker session, with hints on mistakes',
+  async () => {
+    const titan = await app.titan()
+    const { worker } = await titan.startTask({ key: 'reporting' })
+    const task = await titan.task({ key: 'reporting' })
+    const caller = titan.as({ session: worker })
+    const latest = async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        task.id,
+        '--full',
+      ],
+    })).task.workerLog?.latest
+
+    const first = await caller.run({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        'CI is running',
+        '--until',
+        '30',
+      ],
+    })
+    expect(first.notices).toBeUndefined()
+    await until({
+      what: 'the waiting report to be folded',
+      check: async () => (await latest())?.code === 'waiting',
+    })
+    expect(await latest()).toMatchObject({
+      code: 'waiting',
+      text: 'CI is running until 30',
+    })
+    await caller.run({
+      args: [
+        'task',
+        'note',
+        'Halfway through',
+      ],
+    })
+    await until({
+      what: 'the note to be folded',
+      check: async () => (await latest())?.code === 'note',
+    })
+    await caller.run({
+      args: [
+        'task',
+        'link',
+        'https://example.com/result',
+        'Result',
+      ],
+    })
+    const reply = await agentCli({
+      session: worker,
+      titan,
+      args: [
+        'task',
+        'reply',
+        'It listens on port 8080',
+      ],
+    })
+    expect(reply.status).toBe(0)
+    const mistake = await agentCli({
+      session: worker,
+      titan,
+      args: [
+        'task',
+        'status',
+        'finished',
+        'All done',
+      ],
+    })
+    expect(mistake.status).toBe(2)
+    expect(mistake.output.help).toContain('states are done, waiting, needs-you, blocked')
+    const waitWithoutText = await caller.refused({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        '--until',
+        '30',
+      ],
+    })
+    expect(waitWithoutText.code).toBe('VALIDATION_ERROR')
+    const unreadableUntil = await caller.refused({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        'CI is running',
+        '--until',
+        'tomorrow',
+      ],
+    })
+    expect(unreadableUntil.code).toBe('VALIDATION_ERROR')
+    const untilInText = await caller.refused({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        'Paused until the review lands',
+        '--until',
+        '30',
+      ],
+    })
+    expect(untilInText.code).toBe('VALIDATION_ERROR')
+    const { worker: otherWorker } = await titan.startTask({ key: 'reporting-other' })
+    const otherTask = await titan.task({ key: 'reporting-other' })
+    const elsewhere = await caller.run({
+      args: [
+        'task',
+        'note',
+        'Not mine',
+        '--task',
+        otherTask.id,
+      ],
+    })
+    expect(elsewhere.notices).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('another task') }))
+    expect(readFileSync(
+      join(
+        otherWorker.env.OTHRYS_TASK_DIR!,
+        'worker.log',
+      ),
+      'utf8',
+    )).toBe('note: Not mine\n')
+    expect(readFileSync(
+      join(
+        worker.env.OTHRYS_TASK_DIR!,
+        'worker.log',
+      ),
+      'utf8',
+    )).toBe([
+      'waiting: CI is running until 30',
+      'note: Halfway through',
+      'link: https://example.com/result Result',
+      'reply: It listens on port 8080',
+      '',
+    ].join('\n'))
   },
 )

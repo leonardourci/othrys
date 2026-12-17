@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises'
 import { basename } from 'node:path'
 import { readFileSync, renameSync, rmSync } from 'node:fs'
 import { log } from '#core/diagnostics.ts'
@@ -15,6 +16,7 @@ import { cardSessionId, sessionId } from '#workers/session-attachments.ts'
 import { withWriter, type Writer } from '#core/writer.ts'
 import { removeAbandonedSpoolFiles, spoolFiles, spoolNames } from '#store/storage.ts'
 import { canonical } from '#store/paths.ts'
+import { titanDir } from '#core/home-migration.ts'
 import { harvestTranscripts } from './harvest.ts'
 import type { FoundSettings } from '#workers/provider.ts'
 import { observedSettings } from './settings.ts'
@@ -27,6 +29,7 @@ const HARVEST_AFTER = [
   'PostCompact',
   'SessionEnd',
 ]
+const SPOOL_EVENTS_PER_TRANSACTION = 20
 
 function ingest({
   writer,
@@ -252,8 +255,12 @@ function ingest({
   return harvest
 }
 
-export function drainSpool({ writer }: {
+export function drainSpool({
+  writer,
+  limit = Infinity,
+}: {
   writer: Writer
+  limit?: number
 }): {
   ingested: number
   rejected: number
@@ -287,10 +294,15 @@ export function drainSpool({ writer }: {
     })
   }
 
-  for (const file of spoolFiles({
+  const files = spoolFiles({
     dir: writer.dir,
     names,
-  })) {
+  }).slice(
+    0,
+    limit,
+  )
+
+  for (const file of files) {
     try {
       const text = readFileSync(
         file,
@@ -343,15 +355,47 @@ export function drainSpool({ writer }: {
   }
 }
 
-export async function ingestSpool({ titanId }: {
+export async function ingestSpool({
+  titanId,
+  active = () => true,
+}: {
   titanId: string
+  active?: () => boolean
 }): Promise<{
   ingested: number
   rejected: number
   notes?: number
 }> {
-  return await withWriter({
-    titanId,
-    fn: ({ writer }) => drainSpool({ writer }),
-  })
+  const total = {
+    ingested: 0,
+    rejected: 0,
+    notes: 0,
+  }
+  const spooledAtStart = spoolFiles({ dir: titanDir({ titanId }) }).length
+
+  for (;;) {
+    const chunk = await withWriter({
+      titanId,
+      fn: ({ writer }) => drainSpool({
+        writer,
+        limit: SPOOL_EVENTS_PER_TRANSACTION,
+      }),
+    })
+    total.ingested += chunk.ingested
+    total.rejected += chunk.rejected
+    total.notes += chunk.notes ?? 0
+
+    const spoolEmptied = chunk.ingested + chunk.rejected < SPOOL_EVENTS_PER_TRANSACTION
+    const spooledAtStartTaken = total.ingested + total.rejected >= spooledAtStart
+
+    if (spoolEmptied || spooledAtStartTaken) {
+      return total
+    }
+
+    await setImmediate()
+
+    if (!active()) {
+      return total
+    }
+  }
 }

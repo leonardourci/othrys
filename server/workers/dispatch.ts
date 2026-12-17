@@ -490,11 +490,11 @@ function howChosen({
   return best === undefined ? 'only usable candidate; quota unknown' : 'selected by highest known spendPriority; unknown quota ranks below known'
 }
 
-function titanUse({ titanId }: { titanId?: string }): string[] | undefined {
+export function titanUse({ titanId }: { titanId?: string }): string[] | undefined {
   return titanId ? readSettingsFile().document.titans[titanId]?.dispatch?.use : undefined
 }
 
-function allowed({
+export function allowed({
   use,
   name,
   provider,

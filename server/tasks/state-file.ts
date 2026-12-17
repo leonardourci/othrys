@@ -6,6 +6,8 @@ import type { TitanState } from '#core/model.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { replaceFile } from '#store/storage.ts'
 import { taskStateLines } from '#titan/digest.ts'
+import { TASK_JSON, taskJsonText } from './task-json.ts'
+import { applyTaskJsonEdit, findTaskJsonEdit, reportTaskJsonProblem } from './task-json-edit.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 
@@ -54,6 +56,61 @@ function matchesTaskState({
   }
 }
 
+const writtenTaskJsonKey = ({ task }: { task: string }) => `${task}/${TASK_JSON}`
+
+export function forgetWrittenTaskFiles({
+  written,
+  task,
+}: {
+  written: Map<string, string>
+  task: string
+}): void {
+  written.delete(task)
+  written.delete(writtenTaskJsonKey({ task }))
+}
+
+function replaceFileWhenChanged({
+  written,
+  key,
+  path,
+  text,
+  recheck,
+}: {
+  written: Map<string, string>
+  key: string
+  path: string
+  text: string
+  recheck: boolean
+}): void {
+  const previous = written.get(key)
+
+  if (previous === text && !recheck) {
+    return
+  }
+
+  const current = lstatSync(
+    path,
+    { throwIfNoEntry: false },
+  )
+  const unchanged = current?.isFile()
+    && (previous === undefined ? matchesTaskState({
+      path,
+      text,
+    }) : previous === text)
+
+  if (!unchanged) {
+    replaceFile({
+      path,
+      text,
+    })
+  }
+
+  written.set(
+    key,
+    text,
+  )
+}
+
 export function* writeTaskStateSteps({
   home,
   titan,
@@ -99,57 +156,83 @@ export function* writeTaskStateSteps({
     }
 
     try {
-      const text = taskStateText({
-        state,
-        card,
-        queued,
-        sessionsWithWorkingChild,
+      const folder = taskFiles({
+        home,
+        titan,
+        task: card.id,
       })
-      const previous = written.get(card.id)
-      const alreadyWritten = previous === text
 
-      if (alreadyWritten && !recheckWrittenFiles) {
-        continue
-      }
+      replaceFileWhenChanged({
+        written,
+        key: card.id,
+        path: join(
+          folder,
+          STATE_FILE,
+        ),
+        text: taskStateText({
+          state,
+          card,
+          queued,
+          sessionsWithWorkingChild,
+        }),
+        recheck: recheckWrittenFiles,
+      })
+      const jsonKey = writtenTaskJsonKey({ task: card.id })
+      const jsonPath = join(
+        folder,
+        TASK_JSON,
+      )
+      const found = findTaskJsonEdit({
+        path: jsonPath,
+        lastWritten: written.get(jsonKey),
+        task: card.id,
+      })
 
-      const path = join(
-        taskFiles({
-          home,
+      if (found.problem !== undefined) {
+        reportTaskJsonProblem({
+          path: jsonPath,
           titan,
           task: card.id,
-        }),
-        STATE_FILE,
-      )
-      const current = lstatSync(
-        path,
-        { throwIfNoEntry: false },
-      )
-      const unchanged = current?.isFile()
-        && (previous === undefined ? matchesTaskState({
-          path,
-          text,
-        }) : previous === text)
-
-      if (unchanged) {
-        written.set(
-          card.id,
-          text,
-        )
+          problem: found.problem,
+        })
 
         continue
       }
 
-      replaceFile({
-        path,
-        text,
-      })
+      if (found.changedText !== undefined) {
+        written.set(
+          jsonKey,
+          found.changedText,
+        )
+      }
 
-      written.set(
-        card.id,
-        text,
-      )
+      if (found.edit) {
+        applyTaskJsonEdit({
+          titan,
+          task: card.id,
+          edit: found.edit,
+        })
+
+        continue
+      }
+
+      replaceFileWhenChanged({
+        written,
+        key: jsonKey,
+        path: jsonPath,
+        text: taskJsonText({
+          state,
+          card,
+          titan,
+          sessionsWithWorkingChild,
+        }),
+        recheck: recheckWrittenFiles,
+      })
     } catch (error) {
-      written.delete(card.id)
+      forgetWrittenTaskFiles({
+        written,
+        task: card.id,
+      })
       log({
         level: 'error',
         operation: 'task.state-file',

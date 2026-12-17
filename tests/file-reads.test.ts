@@ -155,6 +155,6 @@ test(
     )
     const generic = recordContext({ titanId: 'file-reads' })
     expect(generic).toContain(`${home}/projects/<project>/tasks/<task>/state.md`)
-    expect(generic).toContain(`${home}/titans/file-reads/ideas/<task>`)
+    expect(generic).toContain(`${home}/projects/ideas/tasks/<task>`)
   },
 )

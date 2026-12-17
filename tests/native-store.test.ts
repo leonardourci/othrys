@@ -1060,9 +1060,7 @@ test(
           { force: true },
         )
         const path = join(
-          folder,
-          'ideas',
-          bad.card.id as string,
+          taskFolder({ task: bad.card.id as string }),
           'task.log',
         )
         const lines = readFileSync(
@@ -1156,9 +1154,7 @@ test(
         'titan.log',
       ),
       join(
-        folder,
-        'ideas',
-        (await task()).id,
+        taskFolder({ task: (await task()).id }),
         'task.log',
       ),
     ]

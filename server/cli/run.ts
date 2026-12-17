@@ -10,6 +10,7 @@ import { ownerActor, TITAN_ACTOR } from '#core/actors.ts'
 import { titanSend } from '#titan/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#core/task-cli.ts'
+import { REPORT_VERBS } from '#workers/report-verbs.ts'
 import { setup } from '#setup/cli.ts'
 import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { serve } from '#core/server-cli.ts'
@@ -72,11 +73,17 @@ Adjust the choice with --effort or --fast.
 With neither --project nor --folder, the worker starts in scratch. Attach a
 repository or plain folder later with task project <task> --project <name|path>.
 Send addresses Titan unless --task names a worker. Add --to-owner to send a task
-message that needs the owner's reply. --file <path|-> reads message text.
+message that needs the owner's reply; titan cancel <message id> withdraws one.
+--file <path|-> reads message text.
 Read titan.log and snapshot.json in the Titan folder. Read task.log and worker.log
-under projects/<project>/tasks/<task>/ or titans/<titan>/ideas/<task>/.
+under projects/<project>/tasks/<task>/, projects/ideas/tasks/<task>/ for a task
+with no project, or titans/<titan>/ideas/<task>/ for an older one. A task folder
+is named <YYYY-MM-DD>-<HHMM>--<uuid>, or by the task id for older tasks, and a
+sub-task's folder is inside its parent's subtasks/.
 Add --json when a script reads an action receipt or the Titan.
-Workers append needs-you, blocked, done, reply, link or note lines to their worker.log.
+Workers report with task status <done|waiting|needs-you|blocked> "<text>" [--until <ISO time|minutes>],
+task note "<text>", task link <url> "<label>" and task reply "<text>", which append the line to
+their worker.log; appending it by hand is equivalent.
 Only Titan and the owner set a task's outcome.
 Hiding a task takes its card off the board and stops its worker. Unhiding returns
 the card and starts nothing; send the task a message to continue its work.
@@ -121,6 +128,7 @@ const ROUTES: Record<string, {
       'unhide',
       'merge',
       'project',
+      ...REPORT_VERBS,
     ],
   },
   titan: {
@@ -132,6 +140,7 @@ const ROUTES: Record<string, {
       'chat',
       'processed',
       'upgrade',
+      'cancel',
     ],
   },
   outcome: { run: ({ args }) => outcome(args) },
@@ -561,7 +570,8 @@ export async function runCli({
     }
 
     const invocation = requestInvocation().name
-    const printsGuidance = invocation === 'task start' || definedCommand({ name: invocation }) !== undefined
+    const reportInvocation = REPORT_VERBS.some(verb => invocation === `task ${verb}`)
+    const printsGuidance = invocation === 'task start' || reportInvocation || definedCommand({ name: invocation }) !== undefined
     const help = error instanceof TitanError && printsGuidance ? error.help : []
     const guidance = help.length ? `\n${help.join('\n')}` : ''
     stderr.write(json ? `${JSON.stringify({

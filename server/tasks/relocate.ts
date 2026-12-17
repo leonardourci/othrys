@@ -3,6 +3,42 @@ import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
 import { sendReply } from '#workers/reply.ts'
 
+interface FolderNotice {
+  titanId: string
+  task: string
+  id: string
+  text: string
+}
+
+async function sendFolderNotice({ notice }: { notice: FolderNotice }): Promise<void> {
+  try {
+    const session = loadTitan({ titanId: notice.titanId }).state.cards[notice.task]?.sessionIds?.[0]
+
+    if (!session) {
+      return
+    }
+
+    await sendReply({
+      titanId: notice.titanId,
+      request: {
+        card: notice.task,
+        expectedSession: session,
+        text: notice.text,
+        actor: 'othrys',
+        id: notice.id,
+      },
+    })
+  } catch (error) {
+    log({
+      level: 'error',
+      operation: 'task.relocate',
+      titanId: notice.titanId,
+      taskId: notice.task,
+      error,
+    })
+  }
+}
+
 export async function followProjectChange({
   titanId,
   task,
@@ -24,22 +60,25 @@ export async function followProjectChange({
       return
     }
 
-    const session = loadTitan({ titanId }).state.cards[task]?.sessionIds?.[0]
-
-    if (!session) {
-      return
-    }
-
-    await sendReply({
-      titanId,
-      request: {
-        card: task,
-        expectedSession: session,
-        text: `The task's project is now ${project ?? 'none'}. Read state.md, task.log and brief.md in ${JSON.stringify(moved.to)}. Keep reporting through your existing worker.log path.`,
-        actor: 'othrys',
+    const projectName = project ?? 'none'
+    const notices: FolderNotice[] = [
+      {
+        titanId,
+        task,
         id: `${eventId}:folder`,
+        text: `The task's project is now ${projectName}. Read state.md, task.log and brief.md in ${JSON.stringify(moved.to)}. Keep reporting through your existing worker.log path.`,
       },
-    })
+      ...moved.carried.map(carried => ({
+        titanId: carried.titan,
+        task: carried.task,
+        id: `${eventId}:folder:${carried.task}`,
+        text: `The task's folder moved with task ${task}, whose project is now ${projectName}. Read state.md, task.log and brief.md in ${JSON.stringify(carried.dir)}. Keep reporting through your existing worker.log path.`,
+      })),
+    ]
+
+    for (const notice of notices) {
+      await sendFolderNotice({ notice })
+    }
   } catch (error) {
     log({
       level: 'error',

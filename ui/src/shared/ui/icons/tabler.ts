@@ -1,5 +1,6 @@
 import {
-  IconCurrencyDollar, IconAlertCircle, IconArrowDown, IconArrowLeft, IconArrowFork, IconArrowRight,
+  IconCurrencyDollar, IconAlertCircle, IconAlertTriangle,
+  IconArrowDown, IconArrowLeft, IconArrowFork, IconArrowRight,
   IconArrowsMinimize, IconArrowsMoveHorizontal,
   IconArrowsSplit2, IconArrowUpRight, IconIndentDecrease, IconBellPlus, IconPlayerStop,
   IconAt, IconGripVertical,
@@ -99,6 +100,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   project: IconFolder,
   task: IconClipboardList,
   error: IconAlertCircle,
+  warning: IconAlertTriangle,
   you: IconUser,
   decision: IconExclamationCircle,
   moved: IconArrowRight,

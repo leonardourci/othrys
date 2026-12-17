@@ -6,7 +6,7 @@ The daemon keeps canonical state in memory and appends native facts to one Titan
 
 ```text
 $OTHRYS_HOME/
-├── projects/<project>/
+├── projects/<project>/        tasks with no project go in projects/ideas, the Ideas column
 │   ├── memory.md
 │   └── tasks/<task>/
 │       ├── task.log
@@ -14,18 +14,24 @@ $OTHRYS_HOME/
 │       ├── worker.log
 │       ├── brief.md
 │       ├── owner          the Titan that handles the task
-│       └── state.md
+│       ├── state.md
+│       ├── task.json      the card: title, goal, status, outcome, links, tags (derived)
+│       └── subtasks/<task>/   a sub-task's folder, same files
 └── titans/<titan>/
     ├── titan.log
     ├── activity.log
     ├── snapshot.json
     ├── memory.md
-    └── ideas/<task>/      tasks with no project, same files
+    └── ideas/<task>/      older tasks with no project, same files
 ```
+
+A new task's folder is named `<YYYY-MM-DD>-<HHMM>--<uuid>` (UTC creation time and the uuid of its `task-<uuid>` id, set once and never renamed); folders of older tasks, and of tasks whose id is not `task-<uuid>`, are named by the task id, and the store reads both. A sub-task created under a parent lives in the parent's `subtasks/` folder: it moves with its parent when the parent changes project and stays there when its own project changes.
+
+`task.json` holds what the card shows: `v`, `id`, `title`, `goal`, `project`, `titan`, `parent`, `rank`, `status` (`working`, `waiting`, `needs-you`, `blocked` or `done`; null before a worker starts, unless the task is queued, held or waiting, which reads `waiting`), `outcome`, `dispatch`, `copy`, `links`, `tags`, `log` (the file that holds the task's history) and `createdAt`. Othrys writes it beside `state.md`, through a temp file and a rename, only when one of those fields changes: opening the home leaves a current file untouched and writes a missing one again from the logs. A change to `title` or `tags` made by hand while the server runs is applied to the card as an edit by `file` at the Titan's next state change, or within about a minute when the Titan is idle; a hand change to any other field is written over with the derived value, and so is an edit made while the server is stopped. Othrys refuses a file that is not a JSON object, names another task's `id`, has an unknown `status` word, has a `title` or `tags` of the wrong type, or has an empty title or tag: it leaves that file as written, logs the problem once and keeps the card's last good values. Status lines go to `worker.log`, by hand or with `othrys task status`; Othrys does not read status lines appended to `task.log`.
 
 `activity.log` uses the same line format as the other logs and holds the scope's turn records. The store does not fold it: the daemon reads it at open to place its records in the event sequence and to set each session's turn fields, and appends to it after the commit's decisions. A torn final line is truncated like any log tail; a file that cannot be read is reported and left alone, and Othrys stops appending to it.
 
-Each log line is newline-terminated JSON. Its header is `n`, `at`, `by`, `t`, `id`, followed by the fact's fields. Numbers belong to each log, starting at one. There is no cross-file append counter. Application facts can include an `event` containing the domain decision without its process-local sequence, a `change` containing projection updates, and a `receipt` containing an explicit command result. Sequence references in those values name a scope and native ID. The caller supplies the native ID, including the client or harness input ID for an owner message; the store keeps it unchanged.
+Each log line is newline-terminated JSON. Its header is `n`, `v`, `at`, `by`, `t`, `id`, followed by the fact's fields. `v` is the log format version, 1 today; a line without it reads as version 0, and a line with a higher `v` than this build knows keeps its number but is not applied. A chat line, one of the task's messages and tool notes, has `t: "chat"` and its header in the order `n`, `v`, `t`, `id`, `at`, `by`, so replay recognises it from its first bytes, counts it and skips it without parsing; it takes a line number beside the decisions, is never folded into the task's state and is not recorded among the accepted ids, so repeating its id appends it again. Numbers belong to each log, starting at one. There is no cross-file append counter. Application facts can include an `event` containing the domain decision without its process-local sequence, a `change` containing projection updates, and a `receipt` containing an explicit command result. Sequence references in those values name a scope and native ID. The caller supplies the native ID, including the client or harness input ID for an owner message; the store keeps it unchanged.
 
 Reference conversion applies to application sequence fields and history boundaries. Opaque tool inputs retain literal fields named `native` or `seq`. Compaction and current inscribe cutoffs use their durable decisions as anchors when the preceding live observation has no log entry.
 
@@ -44,7 +50,7 @@ Within a process, opening the same canonical home twice refuses with `STORE_OPEN
 | Operation | Result |
 |---|---|
 | `createTitan({titan, facts})` | Publishes a Titan folder with its first facts. |
-| `createTask({titan, task, facts})` | Publishes a task in its project or in the Titan's ideas folder. |
+| `createTask({titan, task, facts})` | Publishes a task in its project's folder, or in the Ideas column folder `projects/ideas/tasks/` when it has no project. |
 | `changeTitan({titan, decide})` | Decides and appends Titan facts in queue order. |
 | `changeTask({titan, task, decide})` | Decides and appends task facts in queue order. |
 | `change({decide})` | Reads the durable queue prefix and validates every changed scope before appending a command’s facts. |
@@ -52,7 +58,7 @@ Within a process, opening the same canonical home twice refuses with `STORE_OPEN
 | `titans()` | Lists the native Titans loaded in memory. |
 | `read({titan})` | Returns a copy of its state, task states, worker cursors and scope errors. |
 | `locateTask({task})` | Resolves the task's current Titan and folder. |
-| `snapshot()` | Writes atomic snapshots after earlier queued writes finish. |
+| `snapshot()` | Writes atomic snapshots after earlier queued writes finish, skipping a Titan unchanged since this store last wrote its snapshot. |
 | `close()` | Stops accepting commands, drains earlier writes and snapshots the state. |
 
 A decision receives its scope's state and a `read({titan})` function for the staged home. It sees the preceding accepted decisions, including ones waiting in the same disk batch. A refused decision discards its draft without discarding adjacent valid commands.
@@ -75,13 +81,13 @@ A failed `change()` may have persisted some scopes before another scope failed. 
 
 A move to another Titan first syncs a `moved` fact in the task log, then updates `owner`. Recovery validates the task's replay before completing an interrupted ownership change. Retrying an older move returns its original receipt even if a later move changed the holder. General decisions cannot append move facts. Worker copies stay outside Titan folders and keep their recorded paths.
 
-Changing the project moves the folder to the new project. Clearing the project moves it to the current Titan's ideas folder. The old folder retains a `moved` marker and a hard link to `worker.log` so workers can keep reporting through the old path.
+Changing the project moves the folder to the new project. Clearing the project moves it to the Ideas column folder, `projects/ideas/tasks/`. The old folder retains a `moved` marker and a hard link to `worker.log` so workers can keep reporting through the old path.
 
 A worker handoff retains its checkout intent until both task logs and the checkout agree. If a crash records the handoff in only one task log, startup completes the other projection using the same decision ID. Changed checkout contents keep both tasks fenced until recovery can verify the recorded branch and commit.
 
 ## Snapshots and recovery
 
-Snapshots contain state, accepted native IDs and the byte and line position covered in each log. They also keep the Titan and task folded worker byte cursors. Their checksum covers the cached state and its positions. The store validates that cache before using its offsets for reads or repairs. A malformed, unsupported, unreadable or changed cache falls back to the logs, as does a snapshot path that points to a symlink or another nonregular file. A valid cache replays only each file's tail; a task absent from the cache is read from its first line.
+Snapshots contain state, accepted native IDs and the byte and line position covered in each log. They also keep the Titan and task folded worker byte cursors. Their checksum combines the positions with a checksum of each log's cached content. A cache saved by an earlier version, whose checksum covers the whole cached state at once, still loads. The store validates that cache before using its offsets for reads or repairs. A malformed, unsupported, unreadable or changed cache falls back to the logs, as does a snapshot path that points to a symlink or another nonregular file. A valid cache replays only each file's tail; a task absent from the cache is read from its first line.
 
 Worker facts carry `off`, the byte immediately after the consumed worker line, `gen`, which counts the different files read as that worker.log, and `tail`, a hash of the bytes just before `off`. A worker line's record id is `worker:<task>:<gen>:<off>`, so the same line keeps one id. A `needs-you` line sets the card’s status and wakes Titan; the next message to the worker clears it. A new worker fact advances the cursor within the same file identity, the file's inode. A file under another inode or device whose bytes before `off` hash to `tail` is the same history, moved or copied: reading continues at `off` and a `worker-log` fact saves the new identity. Any other file starts the next generation from its first byte. A same-offset truncation warning is retained; a retry uses the same native ID. The cursor is rebuilt from native facts if the snapshot is absent.
 

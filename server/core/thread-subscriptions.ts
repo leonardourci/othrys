@@ -11,7 +11,7 @@ import { traces } from '#preferences/view.ts'
 import { basename, dirname } from 'node:path'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { cardSessionId } from '#workers/session-attachments.ts'
-import { appendChat, chatLogPath } from '#chat/log.ts'
+import { appendChat, chatDir, chatLogPath } from '#chat/log.ts'
 import { captureCurrentChat, shownChat } from '#chat/capture.ts'
 import { readThread, threadAction, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
 import { wireThread } from '#titan/thread-wire.ts'
@@ -26,6 +26,7 @@ import { watchPath, type PathWatch } from './watch.ts'
 import { recordPush } from './push-totals.ts'
 
 const LIVE_TEXT_DELAY_MS = 80
+const CAPTURE_WAIT_MS = 250
 
 interface PreparedThread {
   thread: ThreadPage
@@ -347,7 +348,7 @@ export function createThreadSubscriptions({
     }
 
     await appendChat({
-      titanId,
+      dir: chatDir({ titanId }),
       entries,
     })
 
@@ -462,15 +463,88 @@ export function createThreadSubscriptions({
     }
   }
 
+  const reportFailedRefresh = ({
+    ws,
+    error,
+  }: {
+    ws: TitanClient
+    error: unknown
+  }) => {
+    if (error instanceof TitanError && error.code === 'THREAD_SUPERSEDED') {
+      return
+    }
+
+    send({
+      ws,
+      message: {
+        type: 'error',
+        id: null,
+        code: 'THREAD_UNAVAILABLE',
+        error: 'Conversation could not be refreshed',
+      },
+    })
+  }
+
+  const refreshWhenCaptured = async ({
+    ws,
+    capturing,
+  }: {
+    ws: TitanClient
+    capturing: Promise<void>
+  }) => {
+    try {
+      await capturing
+    } catch (error) {
+      reportFailedRefresh({
+        ws,
+        error,
+      })
+
+      return
+    }
+
+    refreshThread({
+      ws,
+      invalidate: false,
+    })
+  }
+
   const currentThread = async ({
     sub,
     card,
+    captureWaitMs,
   }: {
     sub: Subscription
     card: Card
+    captureWaitMs?: number
   }) => {
     if (card.id === TITAN_CARD) {
-      await captureThread({ sub })
+      const capturing = captureThread({ sub })
+
+      if (captureWaitMs === undefined) {
+        await capturing
+      } else {
+        const captured = Symbol('captured')
+        const finished = await Promise.race([
+          capturing.then(() => captured),
+          new Promise(resolve => setTimeout(
+            resolve,
+            captureWaitMs,
+          )),
+        ])
+        const ws = sub.client
+
+        if (finished !== captured && ws) {
+          background({
+            name: 'conversation refresh after capture',
+            run: () => refreshWhenCaptured({
+              ws,
+              capturing,
+            }),
+            context: { titanId },
+          })
+        }
+      }
     }
 
     const path = threadPath({ card })
@@ -484,7 +558,7 @@ export function createThreadSubscriptions({
     }
 
     const chatStat = card.id === TITAN_CARD ? statSync(
-      chatLogPath({ titanId }),
+      chatLogPath({ dir: chatDir({ titanId }) }),
       { throwIfNoEntry: false },
     ) : undefined
     const signature = JSON.stringify({
@@ -625,22 +699,13 @@ export function createThreadSubscriptions({
         continue
       }
 
-      const unavailable = () => send({
-        ws,
-        message: {
-          type: 'error',
-          id: null,
-          code: 'THREAD_UNAVAILABLE',
-          error: 'Conversation could not be refreshed',
-        },
-      })
-
       try {
         const building = performance.now()
         const base = sub.base
         const page = await currentThread({
           sub,
           card,
+          captureWaitMs: CAPTURE_WAIT_MS,
         })
         const prepared = versionThread({
           sub,
@@ -677,9 +742,10 @@ export function createThreadSubscriptions({
           })
         }
       } catch (error) {
-        if (!(error instanceof TitanError && error.code === 'THREAD_SUPERSEDED')) {
-          unavailable()
-        }
+        reportFailedRefresh({
+          ws,
+          error,
+        })
       }
     }
   }

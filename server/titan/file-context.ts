@@ -68,10 +68,7 @@ export function recordContext({
   })
 
   const noProject = task ? '' : ` A task with no project lives under ${JSON.stringify(join(
-    ideasDir({
-      home: othrysHome(),
-      titan: titanId,
-    }),
+    ideasDir({ home: othrysHome() }),
     '<task>',
   ))} instead.`
 

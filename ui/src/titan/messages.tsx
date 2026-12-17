@@ -2,6 +2,7 @@ import { MessageBubble, MessageFooter } from './message-surface.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { INSCRIBE_SKILL } from '#setup/skill-names.ts'
 import { upgradeMilestoneIcon } from '#upgrade/model.ts'
+import { isUseWarning } from '#titan/use-warning-text.ts'
 import { skillIcon } from './skill-icons.ts'
 import type { TurnActions } from '#titan/conversation.ts'
 import type { Catalog } from '#titan/transcripts-catalog.ts'
@@ -49,6 +50,7 @@ import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 
 const messageOf = ({ target }: { target: Element }) => target.closest('.message-row')
 const SELECTION_ACTIONS_SELECTOR = '.comment-pill, .comment-dock'
+const USE_WARNING_ICON = 'warning'
 let highlights = 0
 
 function selectionBelongsToMessages({
@@ -127,15 +129,25 @@ function ChatMessageText({
   )
 }
 
-// The icon beside a milestone line: the inscribe skill's, or the one of the upgrade's state.
+function milestoneIconName({ text }: { text: string }) {
+  if (isUseWarning({ text })) {
+    return USE_WARNING_ICON
+  }
+
+  if (text === 'Inscribed') {
+    return skillIcon({
+      skill: {
+        name: INSCRIBE_SKILL,
+        builtin: true,
+      },
+    })
+  }
+
+  return upgradeMilestoneIcon({ text })
+}
+
 function MilestoneIcon({ text }: { text: string }) {
-  const inscribe = skillIcon({
-    skill: {
-      name: INSCRIBE_SKILL,
-      builtin: true,
-    },
-  })
-  const name = text === 'Inscribed' ? inscribe : upgradeMilestoneIcon({ text })
+  const name = milestoneIconName({ text })
 
   return name ? <Icon name={name} size={ICON_SIZE.inline} /> : null
 }
@@ -222,6 +234,7 @@ const MessageRow = memo(function MessageRow({
   const retryMessage = canRetry && entry.unsent !== undefined
   const sentAt = entry.sent ?? entry.at
   const replyMessage = entry.kind === 'message' && !ownMessage({ entry }) && !entry.continued
+  const outsideUseList = entry.role === 'Othrys' && isUseWarning({ text: entry.text })
   const [toolRow] = entry.kind === 'tool' ? progressRows({ notes: [entry] }) : []
 
   if (toolRow && toolRow.kind !== 'message') {
@@ -276,6 +289,9 @@ const MessageRow = memo(function MessageRow({
       >
         {hasTaskReferences && !hasInline && (
           <MessageTask entry={entry} />
+        )}
+        {outsideUseList && (
+          <span className="float-left mt-0.5 mr-1.5"><Icon name={USE_WARNING_ICON} size={ICON_SIZE.inline} /></span>
         )}
         {inline ?? (
           <ChatMessageText

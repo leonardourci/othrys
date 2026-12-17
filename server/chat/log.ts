@@ -52,21 +52,26 @@ export const chatDir = ({ titanId }: { titanId: string }) => join(
   'chat',
 )
 
-export const chatLogPath = ({ titanId }: { titanId: string }) => join(
-  chatDir({ titanId }),
+export const chatLogPath = ({ dir }: { dir: string }) => join(
+  dir,
   'chat.log',
 )
 
 export const outputsPath = ({
-  titanId,
+  dir,
   file,
 }: {
-  titanId: string
+  dir: string
   file: string
 }) => join(
-  chatDir({ titanId }),
+  dir,
   'outputs',
   file,
+)
+
+export const backfillDir = ({ dir }: { dir: string }) => join(
+  dir,
+  'backfill',
 )
 
 const OUTPUT_POINTER = /^(\d{4}-\d{2}\.log)@(\d+)\+(\d+)$/
@@ -290,15 +295,15 @@ interface PendingOutputs {
 }
 
 function outputStart({
-  titanId,
+  dir,
   file,
 }: {
-  titanId: string
+  dir: string
   file: string
 }): number {
   const size = statSync(
     outputsPath({
-      titanId,
+      dir,
       file,
     }),
     { throwIfNoEntry: false },
@@ -308,10 +313,7 @@ function outputStart({
     return size
   }
 
-  const directory = join(
-    chatDir({ titanId }),
-    'backfill',
-  )
+  const directory = backfillDir({ dir })
   const staged = existsSync(directory)
     ? readdirSync(directory).filter(name => name.endsWith('.jsonl'))
       .map(name => join(
@@ -322,7 +324,7 @@ function outputStart({
   let start = 0
 
   for (const path of [
-    chatLogPath({ titanId }),
+    chatLogPath({ dir }),
     ...staged,
   ]) {
     for (const line of chatLinesInFile({ path })) {
@@ -350,12 +352,12 @@ export function toolPreview({ text }: { text: string }): string {
 }
 
 function shapeEntry({
-  titanId,
+  dir,
   entry,
   n,
   outputs,
 }: {
-  titanId: string
+  dir: string
   entry: ChatInput
   n: number
   outputs: Map<string, PendingOutputs>
@@ -385,14 +387,14 @@ function shapeEntry({
     )}.log`
     const body = JSON.stringify(text)
     const target = outputsPath({
-      titanId,
+      dir,
       file,
     })
     let pending = outputs.get(target)
 
     if (!pending) {
       const start = outputStart({
-        titanId,
+        dir,
         file,
       })
       pending = {
@@ -429,10 +431,10 @@ async function flushOutputs({ outputs }: { outputs: Map<string, PendingOutputs> 
   }
 }
 
-async function ensureOutputs({ titanId }: { titanId: string }) {
+async function ensureOutputs({ dir }: { dir: string }) {
   await mkdir(
     join(
-      chatDir({ titanId }),
+      dir,
       'outputs',
     ),
     {
@@ -443,19 +445,19 @@ async function ensureOutputs({ titanId }: { titanId: string }) {
 }
 
 async function write({
-  titanId,
+  dir,
   entries,
 }: {
-  titanId: string
+  dir: string
   entries: ChatInput[]
 }): Promise<number> {
-  const path = chatLogPath({ titanId })
+  const path = chatLogPath({ dir })
   const recovering = !known.has(path)
   const state = load({ path })
   const lines: string[] = []
   const outputs = new Map<string, PendingOutputs>()
 
-  await ensureOutputs({ titanId })
+  await ensureOutputs({ dir })
 
   for (const entry of entries) {
     const cutoff = state.skipEntriesBefore
@@ -465,7 +467,7 @@ async function write({
     }
 
     const line = shapeEntry({
-      titanId,
+      dir,
       entry,
       n: ++state.n,
       outputs,
@@ -511,20 +513,20 @@ function queueWrite<T>({
 }
 
 export function appendChat({
-  titanId,
+  dir,
   entries,
 }: {
-  titanId: string
+  dir: string
   entries: ChatInput[]
 }): Promise<number> {
-  const path = chatLogPath({ titanId })
+  const path = chatLogPath({ dir })
 
   return queueWrite({
     path,
     run: async () => {
       try {
         return await write({
-          titanId,
+          dir,
           entries,
         })
       } catch (error) {
@@ -536,26 +538,26 @@ export function appendChat({
 }
 
 export function stageChat({
-  titanId,
+  dir,
   entries,
   file,
 }: {
-  titanId: string
+  dir: string
   entries: ChatInput[]
   file: string
 }) {
   return queueWrite({
-    path: chatLogPath({ titanId }),
+    path: chatLogPath({ dir }),
     run: async () => {
       const outputs = new Map<string, PendingOutputs>()
       const lines = entries.map(entry => JSON.stringify(shapeEntry({
-        titanId,
+        dir,
         entry,
         n: 0,
         outputs,
       })))
 
-      await ensureOutputs({ titanId })
+      await ensureOutputs({ dir })
       await flushOutputs({ outputs })
 
       if (lines.length) {
@@ -617,18 +619,18 @@ export async function countChatLines({ path }: { path: string }): Promise<number
 }
 
 export function commitHistory({
-  titanId,
+  dir,
   staged,
   restoreLine,
 }: {
-  titanId: string
+  dir: string
   staged: string[]
   restoreLine?({ line }: { line: ChatLine }): ChatLine
 }): Promise<{
   expected: number
   written: number
 }> {
-  const path = chatLogPath({ titanId })
+  const path = chatLogPath({ dir })
 
   const run = async () => {
     const lines = new Map<string, ChatLine>()
@@ -654,7 +656,7 @@ export function commitHistory({
 
         if (line.kind === 'tool' && !line.full) {
           line = shapeEntry({
-            titanId,
+            dir,
             entry: line,
             n: line.n,
             outputs,
@@ -674,7 +676,7 @@ export function commitHistory({
     ) => a.at.localeCompare(b.at))
     const next = `${path}.next`
 
-    await ensureOutputs({ titanId })
+    await ensureOutputs({ dir })
     await flushOutputs({ outputs })
     await rm(
       next,

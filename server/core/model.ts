@@ -32,6 +32,7 @@ export interface SessionRun {
   session: string
   harness: string
   model?: string
+  effort?: string
   account?: string
   transcriptPos?: number
   cost?: number

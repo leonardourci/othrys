@@ -182,6 +182,15 @@ test(
       file: 'projects/digest-app.md',
       text: ' \n',
     })
+    await titan.chat({ text: 'Read memory while checkpoint storage fails' })
+    expect(digestOf({
+      received: session.received,
+      text: 'Read memory while checkpoint storage fails',
+    })).toContain('Task cards (changed since your last turn)')
+    await until({
+      what: 'the turn while checkpoint storage fails to finish',
+      check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
+    })
     await titan.chat({ text: 'Read memory after checkpoint storage failed' })
     const recovered = digestOf({
       received: session.received,
