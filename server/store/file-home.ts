@@ -6,7 +6,7 @@ import { appendLog, readLogSteps, type LogEntry, type LogFact, type LogPosition 
 import { readSnapshot, type FileSnapshot } from './snapshot.ts'
 import { privateDir, syncDirectory } from './storage.ts'
 import { TITAN_ID } from '#titan/identity.ts'
-import { COMPONENT, hasTaskFolder, ideasDir, indexTaskFolders, indexedTaskFolder, indexedTaskOwner, indexedTasksOf, placeTask, projectTasksDir, requireLayoutDirectories } from './task-index.ts'
+import { COMPONENT, hasTaskFolder, ideasDir, indexTaskFolders, indexedTaskFolder, indexedTaskOwner, indexedTasksOf, isSubtaskFolder, placeTask, projectTasksDir, requireLayoutDirectories, SUBTASKS_FOLDER, taskFolderName } from './task-index.ts'
 
 export { COMPONENT }
 const EMPTY: LogPosition = {
@@ -317,13 +317,14 @@ export function createTaskFiles({
     })
   }
 
-  const project = createdProject({ fact: entries[0] })
-  const parent = project ? projectTasksDir({
-    home,
-    project,
-  }) : ideasDir({
+  const parent = newTaskParentDir({
     home,
     titan,
+    fact: entries[0],
+  })
+  const name = taskFolderName({
+    task: component({ id: task }),
+    at: entries[0].at,
   })
   requireLayoutDirectories({
     home,
@@ -331,7 +332,7 @@ export function createTaskFiles({
   })
   const position = publishFolder({
     parent,
-    id: component({ id: task }),
+    id: name,
     log: 'task.log',
     entries,
   })
@@ -340,7 +341,7 @@ export function createTaskFiles({
     task,
     dir: join(
       parent,
-      task,
+      name,
     ),
     titan,
   })
@@ -348,11 +349,54 @@ export function createTaskFiles({
   return position
 }
 
-function createdProject({ fact }: { fact: LogFact }): string | undefined {
-  const event = fact.event as { data?: { project?: unknown } } | undefined
-  const project = event?.data?.project ?? fact.project
+function newTaskParentDir({
+  home,
+  titan,
+  fact,
+}: TitanLocation & { fact: LogFact }): string {
+  const created = createdFacts({ fact })
+  const parentFolder = created.parent ? indexedTaskFolder({
+    home,
+    task: created.parent,
+  }) : undefined
 
-  return typeof project === 'string' && project ? project : undefined
+  if (parentFolder && !isSubtaskFolder({ dir: parentFolder })) {
+    return join(
+      parentFolder,
+      SUBTASKS_FOLDER,
+    )
+  }
+
+  if (created.project) {
+    return projectTasksDir({
+      home,
+      project: created.project,
+    })
+  }
+
+  return ideasDir({
+    home,
+    titan,
+  })
+}
+
+function createdFacts({ fact }: { fact: LogFact }): {
+  project?: string
+  parent?: string
+} {
+  const event = fact.event as {
+    data?: {
+      project?: unknown
+      parentId?: unknown
+    }
+  } | undefined
+  const project = event?.data?.project ?? fact.project
+  const parent = event?.data?.parentId
+
+  return {
+    project: typeof project === 'string' && project ? project : undefined,
+    parent: typeof parent === 'string' && parent ? parent : undefined,
+  }
 }
 
 function failedLog({ issue }: { issue: TitanError }): FileLog {

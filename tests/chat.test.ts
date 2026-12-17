@@ -611,9 +611,7 @@ test(
         'titan.log',
       ),
       join(
-        root,
-        'ideas',
-        task.id,
+        taskFolder({ task: task.id }),
         'task.log',
       ),
     ]
@@ -1113,6 +1111,7 @@ test(
         'titans',
         titan.id,
       )
+      const availableDir = taskFolder({ task: availableTask.id })
 
       for (const path of [
         join(
@@ -1120,21 +1119,15 @@ test(
           'titan.log',
         ),
         join(
-          root,
-          'ideas',
-          availableTask.id,
+          availableDir,
           'state.md',
         ),
         join(
-          root,
-          'ideas',
-          availableTask.id,
+          availableDir,
           'task.log',
         ),
         join(
-          root,
-          'ideas',
-          availableTask.id,
+          availableDir,
           'worker.log',
         ),
       ]) {

@@ -1,3 +1,4 @@
+import { taskFolder } from './setup/task-folder.ts'
 import { createHash } from 'node:crypto'
 import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -310,11 +311,10 @@ test(
       ),
       { force: true },
     )
-    const brokenDir = join(
-      home,
-      'ideas',
-      broken,
-    )
+    const brokenDir = taskFolder({
+      home: copy,
+      task: broken,
+    })
     const brokenState = join(
       brokenDir,
       'state.json',
@@ -322,9 +322,10 @@ test(
     const savedState = readFileSync(brokenState)
     rmSync(brokenState)
     const trustedLog = join(
-      home,
-      'ideas',
-      trusted,
+      taskFolder({
+        home: copy,
+        task: trusted,
+      }),
       'task.log',
     )
     const lines = readFileSync(
@@ -452,10 +453,12 @@ test(
       ),
       { force: true },
     )
-    const runtimePath = join(
-      home,
-      'ideas',
+    const taskDir = taskFolder({
+      home: copy,
       task,
+    })
+    const runtimePath = join(
+      taskDir,
       'runtime.json',
     )
     const runtime = JSON.parse(readFileSync(
@@ -463,9 +466,7 @@ test(
       'utf8',
     ))
     const taskLog = join(
-      home,
-      'ideas',
-      task,
+      taskDir,
       'task.log',
     )
     const lines = readFileSync(
@@ -541,11 +542,10 @@ test.each([
       'titans',
       titan.id,
     )
-    const taskDir = join(
-      dir,
-      'ideas',
+    const taskDir = taskFolder({
+      home,
       task,
-    )
+    })
     const before = read({
       dir: taskDir,
       name: 'task.log',
