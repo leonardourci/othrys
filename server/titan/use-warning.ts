@@ -8,7 +8,6 @@ import { sessionId } from '#workers/session-attachments.ts'
 import { decideNote } from '#tasks/notes.ts'
 import { TITAN_CARD } from './identity.ts'
 
-// A Titan's own session is never blocked by its use list; when the account or model it runs on changes to one outside the list, one note records it in titan.log.
 export function decideUseWarning({
   state,
   titanId,
@@ -36,11 +35,7 @@ export function decideUseWarning({
     return undefined
   }
 
-  const running = [
-    account,
-    model,
-  ].filter(Boolean)
-    .join(' ')
+  const running = model ? `${account} ${model}` : account
 
   return decideNote({
     state,

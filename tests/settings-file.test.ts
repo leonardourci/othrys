@@ -571,6 +571,19 @@ test(
   },
 )
 
+const useListNotes = ({ titan }: { titan: Titan }) => readFileSync(
+  join(
+    othrysHome(),
+    'titans',
+    titan.id,
+    'titan.log',
+  ),
+  'utf8',
+).trimEnd()
+  .split('\n')
+  .map(line => JSON.parse(line))
+  .filter(fact => fact.event?.data?.source === 'othrys:dispatch-use')
+
 test(
   'a Titan session on an account outside its use list is not blocked and gets one note in titan.log',
   async () => {
@@ -585,18 +598,7 @@ test(
         document.titans[titan.id].dispatch = { use: ['codex'] }
       },
     })
-    const notes = () => readFileSync(
-      join(
-        othrysHome(),
-        'titans',
-        titan.id,
-        'titan.log',
-      ),
-      'utf8',
-    ).trimEnd()
-      .split('\n')
-      .map(line => JSON.parse(line))
-      .filter(fact => fact.event?.data?.source === 'othrys:dispatch-use')
+    const notes = () => useListNotes({ titan })
 
     await titan.chat({ text: 'plan outside the list' })
     await until({
@@ -606,6 +608,26 @@ test(
     expect(notes()[0].event.data.text).toContain(`outside titans.${titan.id}.dispatch.use`)
     await titan.chat({ text: 'and another message' })
     expect(notes()).toHaveLength(1)
+  },
+)
+
+test(
+  'a Titan session whose provider is in its use list gets no use-list note',
+  async () => {
+    const titan = await othrys.titan()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.titans[titan.id].dispatch
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id].dispatch = { use: ['claude'] }
+      },
+    })
+
+    await titan.chat({ text: 'plan inside the list' })
+    expect(useListNotes({ titan })).toEqual([])
   },
 )
 
