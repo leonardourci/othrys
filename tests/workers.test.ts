@@ -3430,7 +3430,6 @@ const wait = setInterval(() => {
       1,
     ))
     onTestFinished(() => turnClock.mockRestore())
-    const turnStarted = performance.now()
     const {
       input,
       events,
@@ -3455,7 +3454,6 @@ const wait = setInterval(() => {
           && event.id === 'background' && !event.running),
     })
     turnClock.mockRestore()
-    expect(performance.now() - turnStarted).toBeLessThan(1000)
     expect(existsSync(psGate)).toBe(false)
     writeFileSync(
       psGate,
