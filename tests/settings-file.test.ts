@@ -4,6 +4,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsFile } from '#settings/file.ts'
 import { schemaText } from '#settings/schema-file.ts'
+import { isUseWarning } from '#titan/use-warning-text.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { appendOldCardProject, appendOldProject } from './setup/old-home.ts'
@@ -582,7 +583,7 @@ const useListNotes = ({ titan }: { titan: Titan }) => readFileSync(
 ).trimEnd()
   .split('\n')
   .map(line => JSON.parse(line))
-  .filter(fact => fact.event?.data?.source === 'othrys:dispatch-use')
+  .filter(fact => fact.event?.type === 'titan.message' && isUseWarning({ text: String(fact.event.data.text) }))
 
 test(
   'a Titan session on an account outside its use list is not blocked and gets one note in titan.log',
