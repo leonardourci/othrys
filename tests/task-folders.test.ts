@@ -780,6 +780,18 @@ test(
         'send',
         '--task',
         task,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Which result do you prefer?',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task,
         '--text',
         'How is it going?',
       ],
@@ -799,7 +811,8 @@ test(
       .map(line => JSON.parse(line))
     await until({
       what: 'the worker chat in task.log',
-      check: () => chatLines().some(line => line.text === 'I read the brief and started on it.'),
+      check: () => chatLines().some(line => line.text === 'I read the brief and started on it.')
+        && chatLines().some(line => line.kind === 'agent' && line.text === 'Which result do you prefer?'),
     })
     const lines = chatLines()
     expect(lines.find(line => line.text === 'I read the brief and started on it.')?.kind).toBe('agent')
