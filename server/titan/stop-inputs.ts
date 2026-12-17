@@ -24,30 +24,20 @@ export function stopTitanInputs({
     return
   }
 
-  applyDecision({
+  markMessagesStopped({
     writer,
-    decision: titanEvent({
-      state: writer.state,
-      cardId: TITAN_CARD,
-      meta: {
-        at,
-        actor: 'othrys',
-      },
-      change: {
-        type: 'titan.input-stopped',
-        data: { messages },
-      },
-    }),
+    messages,
+    at,
   })
 }
 
-export function withdrawOwnerMessage({
+export function markMessagesStopped({
   writer,
-  id,
+  messages,
   at,
 }: {
   writer: Writer
-  id: string
+  messages: string[]
   at: string
 }) {
   applyDecision({
@@ -61,7 +51,7 @@ export function withdrawOwnerMessage({
       },
       change: {
         type: 'titan.input-stopped',
-        data: { messages: [id] },
+        data: { messages },
       },
     }),
   })

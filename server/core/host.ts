@@ -1,6 +1,6 @@
 import { workerTaskDir } from '#workers/worker-log.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
-import { stopTitanInputs, withdrawOwnerMessage } from '#titan/stop-inputs.ts'
+import { markMessagesStopped, stopTitanInputs } from '#titan/stop-inputs.ts'
 import { titanChatQueue } from '#titan/chat-queue.ts'
 import { compactCommand } from '#workers/compact-command.ts'
 import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
@@ -1440,9 +1440,9 @@ export function createHost({
 
         if (ownerMessage) {
           await write({
-            fn: ({ writer }) => withdrawOwnerMessage({
+            fn: ({ writer }) => markMessagesStopped({
               writer,
-              id: cancel,
+              messages: [cancel],
               at: at(),
             }),
           })
