@@ -272,6 +272,7 @@ test(
       'utf8',
     ).split('\n')[0]!)).toEqual({
       n: 1,
+      v: 1,
       ...first,
     })
     const before = readFileSync(path)
