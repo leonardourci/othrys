@@ -319,7 +319,6 @@ export function createTaskFiles({
 
   const parent = newTaskParentDir({
     home,
-    titan,
     fact: entries[0],
   })
   const name = taskFolderName({
@@ -351,9 +350,11 @@ export function createTaskFiles({
 
 function newTaskParentDir({
   home,
-  titan,
   fact,
-}: TitanLocation & { fact: LogFact }): string {
+}: {
+  home: string
+  fact: LogFact
+}): string {
   const created = createdFacts({ fact })
   const parentFolder = created.parent ? indexedTaskFolder({
     home,
@@ -374,10 +375,7 @@ function newTaskParentDir({
     })
   }
 
-  return ideasDir({
-    home,
-    titan,
-  })
+  return ideasDir({ home })
 }
 
 function createdFacts({ fact }: { fact: LogFact }): {

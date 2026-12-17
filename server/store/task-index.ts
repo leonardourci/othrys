@@ -90,7 +90,16 @@ export const projectTasksDir = ({
   'tasks',
 )
 
-export const ideasDir = ({
+const IDEAS_COLUMN = 'ideas'
+
+// Tasks with no project are the Ideas column: a project folder like any other, shared by every Titan.
+export const ideasDir = ({ home }: { home: string }) => projectTasksDir({
+  home,
+  project: IDEAS_COLUMN,
+})
+
+// Where tasks with no project lived before Ideas became a column; the index still reads it.
+export const legacyIdeasDir = ({
   home,
   titan,
 }: {
@@ -558,10 +567,7 @@ export function relocateTaskFolder({
   const parent = project ? projectTasksDir({
     home,
     project,
-  }) : ideasDir({
-    home,
-    titan: placed.titan,
-  })
+  }) : ideasDir({ home })
   const to = join(
     parent,
     basename(placed.dir),
