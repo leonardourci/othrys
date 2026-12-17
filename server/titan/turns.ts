@@ -54,6 +54,7 @@ import { accountEnvironment } from '#workers/dispatch.ts'
 import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
+import { decideUseWarning } from './use-warning.ts'
 import type { AgentRef, SessionObservation } from '#workers/model.ts'
 import type { HostedSession, Provider } from '#workers/provider.ts'
 import { harnessOf, providerIdOf } from '#workers/providers.ts'
@@ -866,11 +867,12 @@ export function createTitanTurns({
                 meta,
               }),
             })
+            const previousSession = writer.state.sessions?.[sessionId({ agent: ref })]
             applyDecision({
               writer,
               decision: decideSessionFacts({
                 state: writer.state,
-                session: writer.state.sessions?.[sessionId({ agent: ref })],
+                session: previousSession,
                 fields: {
                   agent: ref,
                   title: 'Titan',
@@ -886,6 +888,22 @@ export function createTitanTurns({
                 meta,
               }),
             })
+            const warning = decideUseWarning({
+              state: writer.state,
+              titanId,
+              agent: ref,
+              model: settings?.model,
+              previous: previousSession,
+              meta,
+            })
+
+            if (warning) {
+              applyDecision({
+                writer,
+                decision: warning,
+              })
+            }
+
             const current = titanConfig({
               state: writer.state,
               id: titanId,
