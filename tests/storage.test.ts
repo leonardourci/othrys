@@ -253,10 +253,12 @@ test(
     expect(loaded).toEqual([
       {
         n: 2,
+        v: 1,
         ...entries[0],
       },
       {
         n: 3,
+        v: 1,
         ...entries[1],
       },
     ])
@@ -270,6 +272,7 @@ test(
       'utf8',
     ).split('\n')[0]!)).toEqual({
       n: 1,
+      v: 1,
       ...first,
     })
     const before = readFileSync(path)

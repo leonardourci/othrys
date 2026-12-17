@@ -10,6 +10,11 @@ import type { FileSnapshot } from './snapshot.ts'
 import { taskFolderIn } from './task-index.ts'
 
 export const STATE_CACHE_VERSION = 2
+const FIELDS_OUTSIDE_INTENT = new Set([
+  'n',
+  'v',
+  'at',
+])
 
 export interface AcceptedFact {
   id: string
@@ -90,7 +95,9 @@ function digest({ value }: { value: unknown }): string {
 }
 
 function factDigest({ entry }: { entry: LogFact }): string {
-  const intent = Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'at' && key !== 'n'))
+  const intent = Object.fromEntries(
+    Object.entries(entry).filter(([key]) => !FIELDS_OUTSIDE_INTENT.has(key)),
+  )
 
   return digest({ value: intent })
 }
