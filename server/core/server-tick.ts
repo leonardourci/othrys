@@ -150,7 +150,10 @@ export function createServerTick({
           spoolDrainDueAt = Date.now() + SPOOL_BATCH_MS
 
           try {
-            await ingestSpool({ titanId })
+            await ingestSpool({
+              titanId,
+              active: () => !closed(),
+            })
             initialSpool.resolve()
           } catch (error) {
             spoolDirty = true

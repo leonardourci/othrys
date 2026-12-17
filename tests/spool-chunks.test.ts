@@ -85,3 +85,20 @@ test(
     expect(readdirSync(dir)).toEqual([])
   },
 )
+
+test(
+  'a drain whose Titan has closed stops after the transaction it is in and leaves the rest spooled',
+  async () => {
+    const titan = await othrys.titan()
+    await letStartupDrainBegin()
+    const dir = spoolDir({ dir: titanDir({ titanId: titan.id }) })
+    spoolHookEvents({ dir })
+    const drained = await ingestSpool({
+      titanId: titan.id,
+      active: () => false,
+    })
+
+    expect(drained.ingested + drained.rejected).toBeLessThan(EVENTS)
+    expect(readdirSync(dir).length).toBeGreaterThan(0)
+  },
+)

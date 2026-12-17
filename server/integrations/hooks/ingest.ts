@@ -355,8 +355,12 @@ export function drainSpool({
   }
 }
 
-export async function ingestSpool({ titanId }: {
+export async function ingestSpool({
+  titanId,
+  active = () => true,
+}: {
   titanId: string
+  active?: () => boolean
 }): Promise<{
   ingested: number
   rejected: number
@@ -384,7 +388,7 @@ export async function ingestSpool({ titanId }: {
     const spoolEmptied = chunk.ingested + chunk.rejected < SPOOL_EVENTS_PER_TRANSACTION
     const spooledAtStartTaken = total.ingested + total.rejected >= spooledAtStart
 
-    if (spoolEmptied || spooledAtStartTaken) {
+    if (spoolEmptied || spooledAtStartTaken || !active()) {
       return total
     }
 
