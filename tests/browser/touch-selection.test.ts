@@ -62,23 +62,16 @@ async function open({
 }
 
 async function recordCopies({ page }: { page: Page }) {
+  const copied: string[] = []
+  await page.exposeFunction(
+    'recordCopy',
+    copied.push.bind(copied),
+  )
   await page.evaluate(() => {
-    const copied: string[] = []
-    ;(window as unknown as { copied: string[] }).copied = copied
-
-    navigator.clipboard.writeText = new Proxy(
-      navigator.clipboard.writeText,
-      {
-        apply: async (
-          _target,
-          _self,
-          [text],
-        ) => {
-          copied.push(String(text))
-        },
-      },
-    )
+    navigator.clipboard.writeText = (window as unknown as { recordCopy: typeof navigator.clipboard.writeText }).recordCopy
   })
+
+  return copied
 }
 
 async function settled({
@@ -218,7 +211,7 @@ for (const engine of [
         touch: true,
         viewport: PHONE,
       })
-      await recordCopies({ page })
+      const copied = await recordCopies({ page })
       const bar = workspace.getByRole(
         'group',
         {
@@ -382,8 +375,7 @@ for (const engine of [
           exact: true,
         },
       ).click()
-      const copied = await page.evaluate(() => (window as unknown as { copied: string[] }).copied)
-      expect(copied).toEqual(['charlie delta echo'])
+      await expect.poll(() => copied).toEqual(['charlie delta echo'])
       expect(await bar.count()).toBe(0)
 
       await select()
@@ -503,7 +495,7 @@ test(
     const row = page.locator('.update-row').filter({ hasText: 'unmistakable' })
       .first()
     await row.waitFor()
-    await recordCopies({ page })
+    const copied = await recordCopies({ page })
     const point = await row.evaluate(element => {
       const walker = document.createTreeWalker(
         element,
@@ -550,6 +542,6 @@ test(
       },
     )
     await copy.tap()
-    expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual(['unmistakable'])
+    await expect.poll(() => copied).toEqual(['unmistakable'])
   },
 )
