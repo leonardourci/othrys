@@ -5,7 +5,7 @@ import { test } from 'vitest'
 import { startOthrys, until } from './setup/othrys.ts'
 
 test(
-  'state.md shows the outcome once the worker that was still running when it was set has finished',
+  'state.md names the outcome while the worker still runs, and its header reads done once the worker finishes',
   async () => {
     const app = await startOthrys()
     const titan = await app.titan()
@@ -42,13 +42,26 @@ test(
       taskFolder({ task: task.id }),
       'state.md',
     )
+    const readState = () => {
+      const lines = readFileSync(
+        path,
+        'utf8',
+      ).split('\n')
+
+      return {
+        header: lines.find(line => line.startsWith(`- ${task.id} · `)),
+        outcome: lines.find(line => line.startsWith('- outcome: ')),
+      }
+    }
 
     await until({
       what: 'state.md to show the outcome while the worker still runs',
-      check: () => readFileSync(
-        path,
-        'utf8',
-      ).includes('\n- outcome: done'),
+      check: () => {
+        const state = readState()
+        const running = state.header?.includes(' · running · ')
+
+        return running && state.outcome === '- outcome: done'
+      },
     })
     turn.release()
     await until({
@@ -57,10 +70,7 @@ test(
     })
     await until({
       what: 'state.md to show the finished task',
-      check: () => readFileSync(
-        path,
-        'utf8',
-      ).split('\n')[2].includes(' · done · '),
+      check: () => readState().header?.includes(' · done · '),
     })
   },
 )
