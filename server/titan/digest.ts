@@ -162,6 +162,7 @@ export function taskStateLines({
       }).map(c => c.id)
         .join(', ') || 'none'}`,
     ] : []),
+    ...(card.outcome ? [`outcome: ${card.outcome.state}${card.outcome.note ? ` · ${clip({ text: card.outcome.note })}` : ''}`] : []),
     ...(card.hold ? [`held for discussion: ${card.hold.reason}`] : []),
     ...(card.queueNote ? [`handoff: ${card.queueNote}`] : []),
     ...(waiting.length ? [`waiting: ${waiting.join('; ')}`] : []),
