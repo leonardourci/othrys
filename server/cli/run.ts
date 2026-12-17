@@ -76,7 +76,8 @@ Send addresses Titan unless --task names a worker. Add --to-owner to send a task
 message that needs the owner's reply; titan cancel <message id> withdraws one.
 --file <path|-> reads message text.
 Read titan.log and snapshot.json in the Titan folder. Read task.log and worker.log
-under projects/<project>/tasks/<task>/ or projects/ideas/tasks/<task>/ (older ones: titans/<titan>/ideas/<task>/). A task folder
+under projects/<project>/tasks/<task>/, projects/ideas/tasks/<task>/ for a task
+with no project, or titans/<titan>/ideas/<task>/ for an older one. A task folder
 is named <YYYY-MM-DD>-<HHMM>--<uuid>, or by the task id for older tasks, and a
 sub-task's folder is inside its parent's subtasks/.
 Add --json when a script reads an action receipt or the Titan.
