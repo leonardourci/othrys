@@ -46,7 +46,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 
 | Folder | Holds |
 |---|---|
-| `server/cli/` | the `othrys` entry, its help and version |
+| `server/cli/` | the `othrys` entry, its help and version, and the commands declared with `defineCommand` in `commands/` |
 | `server/core/` | the app shell that composes the features: native event logs, in-memory state and the writer, the closed event unions and the pure reducer, the CLI registry, and the server and host, with the resumed home socket |
 | `server/store/` | storage primitives: private folders, durable writes, spool files, native log headers, snapshots, event ids and `TitanError` |
 | `server/tasks/` | tasks, cards and columns, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `server/tasks/delivery/` |
