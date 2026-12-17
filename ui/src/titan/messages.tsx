@@ -47,6 +47,7 @@ import { TurnActionsFold,TurnFooter } from './turn-actions.tsx'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 
 const SELECTION_ACTIONS_SELECTOR = '.comment-pill, .comment-dock'
+const USE_WARNING_ICON = 'warning'
 let highlights = 0
 
 function selectionBelongsToMessages({
@@ -127,7 +128,7 @@ function ChatMessageText({
 
 function milestoneIconName({ text }: { text: string }) {
   if (isUseWarning({ text })) {
-    return 'error'
+    return USE_WARNING_ICON
   }
 
   if (text === 'Inscribed') {
@@ -287,7 +288,7 @@ const MessageRow = memo(function MessageRow({
           <MessageTask entry={entry} />
         )}
         {outsideUseList && (
-          <span className="float-left mt-0.5 mr-1.5"><Icon name="error" size={ICON_SIZE.inline} /></span>
+          <span className="float-left mt-0.5 mr-1.5"><Icon name={USE_WARNING_ICON} size={ICON_SIZE.inline} /></span>
         )}
         {inline ?? (
           <ChatMessageText

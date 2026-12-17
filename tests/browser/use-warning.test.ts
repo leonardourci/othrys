@@ -10,7 +10,7 @@ beforeAll(async () => {
 })
 
 test(
-  'the chat shows the use-list warning with the alert icon',
+  'the chat shows the use-list warning with the warning icon',
   async () => {
     const titan = await othrys.titan()
     editSettings({
@@ -29,6 +29,7 @@ test(
       { hasText: `Titan runs on claude:test, which is outside titans.${titan.id}.dispatch.use` },
     )
     await warning.waitFor()
-    expect(await warning.locator('svg.tabler-icon-alert-circle').count()).toBe(1)
+    expect(await warning.locator('svg.tabler-icon-alert-triangle').count()).toBe(1)
+    expect(await warning.locator('svg.tabler-icon-robot').count()).toBe(0)
   },
 )
