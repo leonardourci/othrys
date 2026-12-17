@@ -8,6 +8,7 @@ import { scratchHome, taskFolder } from './setup/task-folder.ts'
 let othrys: Othrys
 
 beforeAll(async () => {
+  process.env.OTHRYS_TASK_FILES_RECHECK_MS = '500'
   othrys = await startOthrys()
 })
 
@@ -374,6 +375,47 @@ test(
     await until({
       what: 'the fixed file to reach the card',
       check: async () => (await titan.task({ key: task })).title === 'Fixed by hand',
+    })
+  },
+)
+
+test(
+  'a hand edit of task.json on an idle Titan reaches the card without any other change',
+  async () => {
+    const titan = await othrys.titan()
+    const task = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Idle title',
+      ],
+    })).card.id as string
+    const path = join(
+      taskFolder({
+        home: scratchHome(),
+        task,
+      }),
+      'task.json',
+    )
+    await until({
+      what: 'task.json to be written',
+      check: () => existsSync(path),
+    })
+    writeFileSync(
+      path,
+      `${JSON.stringify({
+        ...JSON.parse(readFileSync(
+          path,
+          'utf8',
+        )),
+        title: 'Edited while idle',
+      })}\n`,
+    )
+    await until({
+      what: 'the idle edit to reach the card',
+      check: async () => (await titan.task({ key: task })).title === 'Edited while idle',
     })
   },
 )
