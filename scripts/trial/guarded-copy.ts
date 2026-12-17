@@ -45,6 +45,8 @@ const BLOCKED_GIT_COMMANDS = [
   'remote',
   'fetch',
   'pull',
+  'ls-remote',
+  'clone',
 ]
 const GIT_OPTIONS_WITH_VALUE = [
   '-C',
@@ -55,9 +57,18 @@ const GIT_OPTIONS_WITH_VALUE = [
   '--config-env',
 ]
 
-const neverCopied = ({ path }: { path: string }) => {
+const neverCopied = ({
+  path,
+  home,
+}: {
+  path: string
+  home: string
+}) => {
   const name = basename(path)
-  const listedName = NEVER_COPIED_NAMES.has(name)
+  const listedName = NEVER_COPIED_NAMES.has(relative(
+    home,
+    path,
+  ))
   const listedPrefix = NEVER_COPIED_PREFIXES.some(prefix => name.startsWith(prefix))
 
   return listedName || listedPrefix
@@ -115,13 +126,6 @@ export function guardedCopy({
     throw new Error(`${source} is not an Othrys home (no home-format.json)`)
   }
 
-  if (!relative(
-    source,
-    target,
-  ).startsWith('..')) {
-    throw new Error('the copy must be outside the home it copies')
-  }
-
   if (existsSync(target) && readdirSync(target).length) {
     throw new Error(`${target} is not empty`)
   }
@@ -132,7 +136,10 @@ export function guardedCopy({
     {
       recursive: true,
       // eslint-disable-next-line othrys/object-params -- Node's cpSync filter receives the source path.
-      filter: path => !neverCopied({ path }),
+      filter: path => !neverCopied({
+        path,
+        home: source,
+      }),
     },
   )
   writeFileSync(
