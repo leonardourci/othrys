@@ -6,7 +6,7 @@ The daemon keeps canonical state in memory and appends native facts to one Titan
 
 ```text
 $OTHRYS_HOME/
-├── projects/<project>/
+├── projects/<project>/        tasks with no project go in projects/ideas, the Ideas column
 │   ├── memory.md
 │   └── tasks/<task>/
 │       ├── task.log
@@ -21,7 +21,7 @@ $OTHRYS_HOME/
     ├── activity.log
     ├── snapshot.json
     ├── memory.md
-    └── ideas/<task>/      tasks with no project, same files
+    └── ideas/<task>/      older tasks with no project, same files
 ```
 
 A new task's folder is named `<YYYY-MM-DD>-<HHMM>--<uuid>` (UTC creation time and the uuid of its `task-<uuid>` id, set once and never renamed); folders of older tasks, and of tasks whose id is not `task-<uuid>`, are named by the task id, and the store reads both. A sub-task created under a parent lives in the parent's `subtasks/` folder: it moves with its parent when the parent changes project and stays there when its own project changes.
