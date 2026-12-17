@@ -285,6 +285,7 @@ test(
       'worker.log',
     )
     let notes = 0
+
     const runStatePassWithWorkerLine = async () => {
       notes += 1
       appendFileSync(
@@ -303,6 +304,7 @@ test(
         })).task.workerLog?.latest.text === `pass ${notes}`,
       })
     }
+
     const read = () => JSON.parse(readFileSync(
       path,
       'utf8',
