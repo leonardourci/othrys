@@ -457,7 +457,7 @@ function parseDigestHashes({ value }: { value: unknown }): DigestHashes | undefi
   return valid ? value as DigestHashes : undefined
 }
 
-function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpoints {
+function readCheckpointFile({ titanId }: { titanId: string }): DigestCheckpoints {
   const checkpoints: DigestCheckpoints = new Map()
   let value: unknown
 
@@ -504,6 +504,52 @@ function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpo
   return checkpoints
 }
 
+// Checkpoints stay in memory so a digest never waits on the file; a restart rebuilds a missing one as a full digest.
+const checkpointCache = new Map<string, DigestCheckpoints>()
+const checkpointWrites = new Set<string>()
+
+function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpoints {
+  const path = checkpointsPath({ titanId })
+  const cached = checkpointCache.get(path)
+
+  if (cached) {
+    return cached
+  }
+
+  const read = readCheckpointFile({ titanId })
+  checkpointCache.set(
+    path,
+    read,
+  )
+
+  return read
+}
+
+function writeCheckpoints({ titanId }: { titanId: string }): void {
+  const path = checkpointsPath({ titanId })
+  checkpointWrites.delete(path)
+  const kept = [...checkpointCache.get(path) ?? []].slice(-SHARED_CHECKPOINT_LIMIT)
+
+  try {
+    replaceFile({
+      path,
+      text: JSON.stringify({
+        v: DIGEST_CHECKPOINT_VERSION,
+        digests: Object.fromEntries(kept),
+      }),
+    })
+  } catch (error) {
+    checkpointCache.delete(path)
+    log({
+      level: 'warn',
+      operation: 'digest.checkpoint',
+      name: 'write',
+      titanId,
+      error,
+    })
+  }
+}
+
 function saveCheckpoint({
   titanId,
   id,
@@ -520,24 +566,15 @@ function saveCheckpoint({
     id,
     parts,
   )
-  const kept = [...checkpoints].slice(-SHARED_CHECKPOINT_LIMIT)
+  const path = checkpointsPath({ titanId })
+  checkpointCache.set(
+    path,
+    checkpoints,
+  )
 
-  try {
-    replaceFile({
-      path: checkpointsPath({ titanId }),
-      text: JSON.stringify({
-        v: DIGEST_CHECKPOINT_VERSION,
-        digests: Object.fromEntries(kept),
-      }),
-    })
-  } catch (error) {
-    log({
-      level: 'warn',
-      operation: 'digest.checkpoint',
-      name: 'write',
-      titanId,
-      error,
-    })
+  if (!checkpointWrites.has(path)) {
+    checkpointWrites.add(path)
+    setImmediate(() => writeCheckpoints({ titanId }))
   }
 }
 
