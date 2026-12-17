@@ -54,7 +54,12 @@ function appendTaskChat({
       const facts = new Map<string, LogFact>()
 
       for (const entry of entries) {
-        if (state.ids.has(entry.id) || facts.has(entry.id)) {
+        const cutoff = state.skipEntriesBefore
+
+        const skipped = state.ids.has(entry.id) || facts.has(entry.id)
+          || (cutoff !== undefined && entry.at < cutoff)
+
+        if (skipped) {
           continue
         }
 
