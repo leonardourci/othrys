@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import { readBackfillState } from './backfill.ts'
-import { chatLogPath, type ChatKind, type ChatLine } from './log.ts'
+import { chatDir, chatLogPath, type ChatKind, type ChatLine } from './log.ts'
 import { expandChat, lineAtOrAfter, readChat } from './read.ts'
 
 const TRANSCRIPT_KINDS: ChatKind[] = [
@@ -11,7 +11,7 @@ const TRANSCRIPT_KINDS: ChatKind[] = [
 
 export function chatRowsReady({ titanId }: { titanId: string }): boolean {
   try {
-    return existsSync(chatLogPath({ titanId }))
+    return existsSync(chatLogPath({ dir: chatDir({ titanId }) }))
       && readBackfillState({ titanId }).committed !== undefined
   } catch (error) {
     if (error instanceof SyntaxError) {
