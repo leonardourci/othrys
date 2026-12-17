@@ -8,7 +8,7 @@ import { scratchHome, taskFolder } from './setup/task-folder.ts'
 let othrys: Othrys
 
 beforeAll(async () => {
-  othrys = await startOthrys()
+  othrys = await startOthrys({ taskFilesRecheckMs: 500 })
 })
 
 test(
@@ -262,6 +262,159 @@ test(
     await until({
       what: 'the waiting status in task.json',
       check: () => readStatus() === 'waiting',
+    })
+  },
+)
+
+test(
+  'a hand edit of task.json changes the title and tags, a bad file is left alone and other fields are written back',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'json-edits'
+    const { worker } = await titan.startTask({ key })
+    const task = (await titan.task({ key })).id as string
+    const path = join(
+      taskFolder({
+        home: scratchHome(),
+        task,
+      }),
+      'task.json',
+    )
+    const report = join(
+      worker.env.OTHRYS_TASK_DIR!,
+      'worker.log',
+    )
+    let notes = 0
+
+    const runStatePassWithWorkerLine = async () => {
+      notes += 1
+      appendFileSync(
+        report,
+        `note: pass ${notes}\n`,
+      )
+      await until({
+        what: `worker line ${notes} to reach the card`,
+        check: async () => (await titan.owner({
+          args: [
+            'task',
+            'show',
+            task,
+            '--full',
+          ],
+        })).task.workerLog?.latest.text === `pass ${notes}`,
+      })
+    }
+
+    const read = () => JSON.parse(readFileSync(
+      path,
+      'utf8',
+    ))
+    await until({
+      what: 'task.json to be written',
+      check: () => existsSync(path),
+    })
+
+    writeFileSync(
+      path,
+      `${JSON.stringify({
+        ...read(),
+        status: 'done',
+      })}\n`,
+    )
+    await runStatePassWithWorkerLine()
+    await until({
+      what: 'a hand-set status with no title or tags change to be written back',
+      check: () => read().status !== 'done',
+    })
+
+    writeFileSync(
+      path,
+      `${JSON.stringify({
+        ...read(),
+        title: 'Edited by hand',
+        tags: [
+          'hand',
+          'edited',
+        ],
+        status: 'done',
+      })}\n`,
+    )
+    await runStatePassWithWorkerLine()
+    await until({
+      what: 'the hand edit to reach the card',
+      check: async () => (await titan.task({ key: task })).title === 'Edited by hand',
+    })
+    await until({
+      what: 'the derived status to be written back',
+      check: () => read().status !== 'done' && read().tags.join() === 'hand,edited',
+    })
+    expect(read().title).toBe('Edited by hand')
+
+    writeFileSync(
+      path,
+      '{ not json',
+    )
+    await runStatePassWithWorkerLine()
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe('{ not json')
+
+    writeFileSync(
+      path,
+      `${JSON.stringify({
+        id: task,
+        v: 1,
+        title: 'Fixed by hand',
+        status: null,
+        tags: [],
+      })}\n`,
+    )
+    await runStatePassWithWorkerLine()
+    await until({
+      what: 'the fixed file to reach the card',
+      check: async () => (await titan.task({ key: task })).title === 'Fixed by hand',
+    })
+  },
+)
+
+test(
+  'a hand edit of task.json on an idle Titan reaches the card without any other change',
+  async () => {
+    const titan = await othrys.titan()
+    const task = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Idle title',
+      ],
+    })).card.id as string
+    const path = join(
+      taskFolder({
+        home: scratchHome(),
+        task,
+      }),
+      'task.json',
+    )
+    await until({
+      what: 'task.json to be written',
+      check: () => existsSync(path),
+    })
+    writeFileSync(
+      path,
+      `${JSON.stringify({
+        ...JSON.parse(readFileSync(
+          path,
+          'utf8',
+        )),
+        title: 'Edited while idle',
+      })}\n`,
+    )
+    await until({
+      what: 'the idle edit to reach the card',
+      check: async () => (await titan.task({ key: task })).title === 'Edited while idle',
     })
   },
 )

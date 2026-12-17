@@ -8,7 +8,15 @@ export const TASK_JSON = 'task.json'
 
 const TASK_LOG = 'task.log'
 
-type TaskJsonStatus = 'working' | 'waiting' | 'needs-you' | 'blocked' | 'done'
+export const TASK_JSON_STATUSES = [
+  'working',
+  'waiting',
+  'needs-you',
+  'blocked',
+  'done',
+] as const
+
+type TaskJsonStatus = (typeof TASK_JSON_STATUSES)[number]
 
 function statusWord({
   state,

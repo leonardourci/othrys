@@ -7,6 +7,7 @@ import { taskFiles } from '#store/file-home.ts'
 import { replaceFile } from '#store/storage.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { TASK_JSON, taskJsonText } from './task-json.ts'
+import { applyTaskJsonEdit, findTaskJsonEdit, reportTaskJsonProblem } from './task-json-edit.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 
@@ -176,13 +177,49 @@ export function* writeTaskStateSteps({
         }),
         recheck: recheckWrittenFiles,
       })
+      const jsonKey = writtenTaskJsonKey({ task: card.id })
+      const jsonPath = join(
+        folder,
+        TASK_JSON,
+      )
+      const found = findTaskJsonEdit({
+        path: jsonPath,
+        lastWritten: written.get(jsonKey),
+        task: card.id,
+      })
+
+      if (found.problem !== undefined) {
+        reportTaskJsonProblem({
+          path: jsonPath,
+          titan,
+          task: card.id,
+          problem: found.problem,
+        })
+
+        continue
+      }
+
+      if (found.changedText !== undefined) {
+        written.set(
+          jsonKey,
+          found.changedText,
+        )
+      }
+
+      if (found.edit) {
+        applyTaskJsonEdit({
+          titan,
+          task: card.id,
+          edit: found.edit,
+        })
+
+        continue
+      }
+
       replaceFileWhenChanged({
         written,
-        key: writtenTaskJsonKey({ task: card.id }),
-        path: join(
-          folder,
-          TASK_JSON,
-        ),
+        key: jsonKey,
+        path: jsonPath,
         text: taskJsonText({
           state,
           card,
