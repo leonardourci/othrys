@@ -222,8 +222,6 @@ function ownerOf({ dir }: { dir: string }): string | undefined {
   return undefined
 }
 
-const ideasOwner = ({ parent }: { parent: string }) => basename(parent) === 'ideas' ? basename(dirname(parent)) : undefined
-
 function isMovedStub({ dir }: { dir: string }): boolean {
   const marker = lstatSync(
     join(
@@ -315,22 +313,33 @@ export function indexTaskFolders({
     root,
     'titans',
   )
-  const roots = [
-    ...folders({ dir: projects }).map(project => join(
-      projects,
-      project,
-      'tasks',
-    )),
+  const roots: {
+    parent: string
+    owner?: string
+  }[] = [
+    ...folders({ dir: projects }).map(project => ({
+      parent: join(
+        projects,
+        project,
+        'tasks',
+      ),
+    })),
     ...folders({
       dir: titans,
       rule: TITAN_ID,
-    }).map(titan => legacyIdeasDir({
-      home,
-      titan,
+    }).map(titan => ({
+      parent: legacyIdeasDir({
+        home,
+        titan,
+      }),
+      owner: titan,
     })),
   ]
 
-  for (const parent of roots) {
+  for (const {
+    parent,
+    owner,
+  } of roots) {
     for (const name of taskFoldersIn({
       dir: parent,
       sync,
@@ -342,7 +351,7 @@ export function indexTaskFolders({
       const titan = indexFolder({
         found,
         dir,
-        owner: ideasOwner({ parent }),
+        owner,
       })
       const subtasks = join(
         dir,
