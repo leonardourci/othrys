@@ -8,7 +8,7 @@ import { othrysHome } from '#store/paths.ts'
 import { CHAT_KIND, type LogFact } from '#store/log.ts'
 import { nativeSources, nativeWindow } from '#titan/native-window.ts'
 import { CATCH_UP_OVERLAP_MS, eventEntries, inConversationOrder, transcriptChat } from './capture.ts'
-import { ensureOutputs, flushOutputs, load, queueChatWrite, shapeEntry, type ChatInput, type PendingOutputs } from './log.ts'
+import { alreadyInLog, ensureOutputs, flushOutputs, load, queueChatWrite, shapeEntry, type ChatInput, type PendingOutputs } from './log.ts'
 
 const taskFolder = ({
   titanId,
@@ -54,12 +54,12 @@ function appendTaskChat({
       const facts = new Map<string, LogFact>()
 
       for (const entry of entries) {
-        const cutoff = state.skipEntriesBefore
+        const inLog = alreadyInLog({
+          state,
+          entry,
+        })
 
-        const skipped = state.ids.has(entry.id) || facts.has(entry.id)
-          || (cutoff !== undefined && entry.at < cutoff)
-
-        if (skipped) {
+        if (inLog || facts.has(entry.id)) {
           continue
         }
 
