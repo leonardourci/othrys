@@ -4229,3 +4229,63 @@ test(
     })
   },
 )
+
+test(
+  'a chat log capture that fails after the page stopped waiting for it tells the page',
+  async () => {
+    const titan = await othrys.titan()
+    const received = createThreadReceiver()
+    let refreshFailed = false
+
+    const shown = () => received.read({ card: TITAN_CARD })?.conversation?.entries
+      .filter(entry => entry.role === 'assistant').map(entry => entry.text) ?? []
+
+    const page = await openPage({
+      port: othrys.port(),
+      titanId: titan.id,
+      receive: ({ message }) => {
+        received.receive({ message })
+
+        if (message.type === 'error' && message.code === 'THREAD_UNAVAILABLE') {
+          refreshFailed = true
+        }
+      },
+    })
+
+    onTestFinished(() => page.close())
+    await page.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    })
+    const failing = Promise.withResolvers<void>()
+    const stuck = Promise.withResolvers<void>()
+    const capture = vi.spyOn(
+      chatCapture,
+      'captureCurrentChat',
+    ).mockImplementationOnce(() => failing.promise)
+      .mockImplementation(() => stuck.promise)
+    onTestFinished(() => {
+      stuck.resolve()
+      capture.mockRestore()
+    })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'say hello',
+      reply: 'Hello there.',
+      partial: 'Hello',
+      hold: true,
+    })
+    onTestFinished(() => turn.release())
+    await titan.chat({ text: 'say hello' })
+    await until({
+      what: 'the page to show the words Titan has streamed while the capture waits',
+      check: () => shown().some(text => text.startsWith('Hello')),
+    })
+    expect(refreshFailed).toBe(false)
+    failing.reject(new Error('The chat log could not be written'))
+    await until({
+      what: 'the page to hear that its refresh failed',
+      check: () => refreshFailed,
+    })
+  },
+)

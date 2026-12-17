@@ -463,6 +463,52 @@ export function createThreadSubscriptions({
     }
   }
 
+  const reportFailedRefresh = ({
+    ws,
+    error,
+  }: {
+    ws: TitanClient
+    error: unknown
+  }) => {
+    if (error instanceof TitanError && error.code === 'THREAD_SUPERSEDED') {
+      return
+    }
+
+    send({
+      ws,
+      message: {
+        type: 'error',
+        id: null,
+        code: 'THREAD_UNAVAILABLE',
+        error: 'Conversation could not be refreshed',
+      },
+    })
+  }
+
+  const refreshWhenCaptured = async ({
+    ws,
+    capturing,
+  }: {
+    ws: TitanClient
+    capturing: Promise<void>
+  }) => {
+    try {
+      await capturing
+    } catch (error) {
+      reportFailedRefresh({
+        ws,
+        error,
+      })
+
+      return
+    }
+
+    refreshThread({
+      ws,
+      invalidate: false,
+    })
+  }
+
   const currentThread = async ({
     sub,
     card,
@@ -470,7 +516,6 @@ export function createThreadSubscriptions({
   }: {
     sub: Subscription
     card: Card
-    // A push waits only this long for a slow capture, then shows what it has and refreshes again once the capture ends.
     captureWaitMs?: number
   }) => {
     if (card.id === TITAN_CARD) {
@@ -479,24 +524,25 @@ export function createThreadSubscriptions({
       if (captureWaitMs === undefined) {
         await capturing
       } else {
-        const done = Symbol('done')
+        const captured = Symbol('captured')
         const finished = await Promise.race([
-          capturing.then(() => done),
+          capturing.then(() => captured),
           new Promise(resolve => setTimeout(
             resolve,
             captureWaitMs,
           )),
         ])
+        const ws = sub.client
 
-        if (finished !== done) {
-          const later = () => sub.client && refreshThread({
-            ws: sub.client,
-            invalidate: false,
+        if (finished !== captured && ws) {
+          background({
+            name: 'conversation refresh after capture',
+            run: () => refreshWhenCaptured({
+              ws,
+              capturing,
+            }),
+            context: { titanId },
           })
-          capturing.then(
-            later,
-            later,
-          )
         }
       }
     }
@@ -653,16 +699,6 @@ export function createThreadSubscriptions({
         continue
       }
 
-      const unavailable = () => send({
-        ws,
-        message: {
-          type: 'error',
-          id: null,
-          code: 'THREAD_UNAVAILABLE',
-          error: 'Conversation could not be refreshed',
-        },
-      })
-
       try {
         const building = performance.now()
         const base = sub.base
@@ -706,9 +742,10 @@ export function createThreadSubscriptions({
           })
         }
       } catch (error) {
-        if (!(error instanceof TitanError && error.code === 'THREAD_SUPERSEDED')) {
-          unavailable()
-        }
+        reportFailedRefresh({
+          ws,
+          error,
+        })
       }
     }
   }
