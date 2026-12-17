@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
@@ -141,6 +141,83 @@ test(
     expect(idea).toMatch(/projects\/ideas\/tasks\/\d{4}-\d{2}-\d{2}-\d{4}--[0-9a-f-]{36}$/)
     await othrys.restart()
     expect((await titan.task({ key: task })).title).toBe('An idea')
+  },
+)
+
+test(
+  'task.json holds the card, is rewritten only when a card field changes and is rebuilt when missing',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'card-json'
+    const { worker } = await titan.startTask({ key })
+    const task = (await titan.task({ key })).id as string
+    const path = join(
+      taskFolder({
+        home: scratchHome(),
+        task,
+      }),
+      'task.json',
+    )
+    const read = () => JSON.parse(readFileSync(
+      path,
+      'utf8',
+    ))
+    await until({
+      what: 'task.json to be written',
+      check: () => existsSync(path),
+    })
+    expect(read()).toMatchObject({
+      v: 1,
+      id: task,
+      title: 'Task card-json',
+      goal: 'Brief for card-json',
+      titan: titan.id,
+      parent: null,
+      outcome: null,
+      log: 'task.log',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'rename',
+        task,
+        '--title',
+        'Renamed card',
+      ],
+    })
+    await until({
+      what: 'the new title in task.json',
+      check: () => read().title === 'Renamed card',
+    })
+    appendFileSync(
+      join(
+        worker.env.OTHRYS_TASK_DIR!,
+        'worker.log',
+      ),
+      'needs-you: Which input?\n',
+    )
+    await until({
+      what: 'the needs-you status in task.json',
+      check: () => read().status === 'needs-you',
+    })
+    const before = statSync(path)
+    await othrys.restart()
+    await until({
+      what: 'the task after the restart',
+      check: async () => (await titan.task({ key: task })).title === 'Renamed card',
+    })
+    expect(statSync(path).ino).toBe(before.ino)
+    expect(statSync(path).mtimeMs).toBe(before.mtimeMs)
+    rmSync(path)
+    await othrys.restart()
+    await until({
+      what: 'task.json to be rebuilt',
+      check: () => existsSync(path),
+    })
+    expect(read()).toMatchObject({
+      title: 'Renamed card',
+      status: 'needs-you',
+    })
   },
 )
 
