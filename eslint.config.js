@@ -44,6 +44,29 @@ const IMPORT_RESTRICTIONS = [
   },
 ]
 
+const HOT_PATH_MESSAGE = 'Keep whole-state work off the message, live-chat and connection paths: read what this one message needs.'
+const HOT_PATH_RESTRICTIONS = [
+  {
+    selector: 'CallExpression[callee.object.name="Object"][callee.property.name=/^(?:values|entries|keys)$/][arguments.0.property.name=/^(?:cards|sessions)$/]',
+    message: HOT_PATH_MESSAGE,
+  },
+  {
+    selector: 'CallExpression[callee.name=/^(?:structuredClone|readdirSync)$/]',
+    message: HOT_PATH_MESSAGE,
+  },
+]
+
+const HOT_PATH = [
+  'server/titan/send-cli.ts',
+  'server/titan/chat-queue.ts',
+  'server/titan/chat-messages.ts',
+  'server/chat/capture.ts',
+  'server/chat/read.ts',
+  'server/chat/rows.ts',
+  'server/chat/cli.ts',
+  'server/core/server-state.ts',
+]
+
 const STYLED_WEB = ['ui/**/*.{ts,tsx}']
 
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose'
@@ -460,6 +483,16 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+      ],
+    },
+  },
+  {
+    files: HOT_PATH,
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...HOT_PATH_RESTRICTIONS,
       ],
     },
   },

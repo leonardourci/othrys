@@ -109,3 +109,60 @@ test(
     }
   },
 )
+
+test(
+  'the message, live-chat and connection paths reject scans of every card or session, deep copies and directory listings',
+  async () => {
+    const eslint = new ESLint()
+    const cases = [
+      {
+        source: 'const ids = Object.keys(state.cards)',
+        filePath: 'server/titan/send-cli.ts',
+        errors: 1,
+      },
+      {
+        source: 'for (const session of Object.values(snapshot.sessions)) session.id',
+        filePath: 'server/chat/capture.ts',
+        errors: 1,
+      },
+      {
+        source: 'const copy = structuredClone(state)',
+        filePath: 'server/chat/rows.ts',
+        errors: 1,
+      },
+      {
+        source: "import { readdirSync } from 'node:fs'; const names = readdirSync(folder)",
+        filePath: 'server/core/server-state.ts',
+        errors: 1,
+      },
+      {
+        source: 'const labels = Object.keys(message.labels)',
+        filePath: 'server/titan/send-cli.ts',
+        errors: 0,
+      },
+      {
+        source: 'const ids = Object.keys(state.cards)',
+        filePath: 'server/tasks/cards.ts',
+        errors: 0,
+      },
+    ]
+
+    for (const {
+      source,
+      filePath,
+      errors,
+    } of cases) {
+      const results = await eslint.lintText(
+        source,
+        { filePath },
+      )
+      expect(results.map(result => result.fatalErrorCount)).toEqual([0])
+      const rejected = results.flatMap(result => result.messages)
+        .filter(message => message.ruleId === 'no-restricted-syntax' && message.message.startsWith('Keep whole-state work off'))
+      expect(
+        rejected,
+        source,
+      ).toHaveLength(errors)
+    }
+  },
+)

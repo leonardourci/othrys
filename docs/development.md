@@ -21,6 +21,8 @@ The web UI uses Tailwind v4 tokens in `ui/src/index.css` and the shared controls
 
 Measured geometry and owner-selected font sizes use the closed runtime-style helpers. `runtimeStyle` supplies React style props; `applyRuntimeStyle` applies the same allowed dimensions, transforms and named CSS variables to an existing DOM node. Use `style={runtimeStyle({ width: measuredWidth })}` or `applyRuntimeStyle({ element, values: { left: measuredLeft } })` for measured geometry and theme classes for fixed values. ESLint rejects fixed helper values, including signed numbers and expression-free templates, and direct DOM style access outside the helper module. Class-list calls follow the same arbitrary-value and ordering rules as JSX.
 
+The owner-message, live-chat and connection-state modules listed as `HOT_PATH` in `eslint.config.js` reject scans of every card or session, `structuredClone` and `readdirSync`, so whole-state work stays off those paths. Add a module to that list when it joins one of them.
+
 Run `pnpm lint:fix` to apply formatting. Objects, destructuring patterns, type literals, arrays, parameter lists and call arguments with more than one item use one item per line. A single item may stay inline. `pnpm run lint` checks the same rules without fixing them.
 
 `pnpm run build` compiles into its own `dist.next.<pid>` folder and renames it to `dist` only after the whole build passed, so a failed or interrupted build leaves the last working `dist`.
