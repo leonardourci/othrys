@@ -2,9 +2,10 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, wr
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { basename, join, relative, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { TITAN_ID } from '#titan/identity.ts'
 
-// Everything that starts, resumes or reaches outside a home: never copied.
-const SKIPPED = new Set([
+const NEVER_COPIED_NAMES = new Set([
   'copies',
   'worktrees',
   'backups',
@@ -22,9 +23,11 @@ const SKIPPED = new Set([
   'server-startup.sqlite',
   'service.log',
 ])
-
-// Commands the trial server must never run for real; each records its call and fails.
-const BLOCKED = [
+const NEVER_COPIED_PREFIXES = [
+  'server.sock',
+  'sandbox-',
+]
+const BLOCKED_COMMANDS = [
   'claude',
   'codex',
   'gh',
@@ -37,12 +40,35 @@ const BLOCKED = [
   'open',
   'paseo',
 ]
+const BLOCKED_GIT_COMMANDS = [
+  'push',
+  'remote',
+  'fetch',
+  'pull',
+]
+const GIT_OPTIONS_WITH_VALUE = [
+  '-C',
+  '-c',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--config-env',
+]
 
-const skipped = ({ path }: { path: string }) => {
+const neverCopied = ({ path }: { path: string }) => {
   const name = basename(path)
 
-  return SKIPPED.has(name) || name.startsWith('server.sock') || name.startsWith('sandbox-')
+  return NEVER_COPIED_NAMES.has(name) || NEVER_COPIED_PREFIXES.some(prefix => name.startsWith(prefix))
 }
+
+const titanFolders = ({ home }: { home: string }) => readdirSync(
+  join(
+    home,
+    'titans',
+  ),
+  { withFileTypes: true },
+).filter(entry => entry.isDirectory() && TITAN_ID.test(entry.name))
+  .map(entry => entry.name)
 
 function shim({
   dir,
@@ -104,7 +130,7 @@ export function guardedCopy({
     {
       recursive: true,
       // eslint-disable-next-line othrys/object-params -- Node's cpSync filter receives the source path.
-      filter: path => !skipped({ path }),
+      filter: path => !neverCopied({ path }),
     },
   )
   writeFileSync(
@@ -126,13 +152,9 @@ export function guardedCopy({
       settings,
       'utf8',
     ))
-    const titans = readdirSync(join(
-      target,
-      'titans',
-    ))
     document.global = {
       ...document.global,
-      hiddenTitans: titans,
+      hiddenTitans: titanFolders({ home: target }),
     }
 
     for (const project of Object.values<Record<string, unknown>>(document.projects ?? {})) {
@@ -163,11 +185,11 @@ export function guardedCopy({
     '',
   )
 
-  for (const name of BLOCKED) {
+  for (const name of BLOCKED_COMMANDS) {
     shim({
       dir: bin,
       name,
-      script: `#!/bin/sh\necho "${name} $*" >> '${blocked}'\necho "blocked: ${name}" >&2\nexit 1\n`,
+      script: `#!/bin/sh\nprintf '%s\\n' "${name} $*" >> '${blocked}'\necho "blocked: ${name}" >&2\nexit 1\n`,
     })
   }
 
@@ -182,7 +204,25 @@ export function guardedCopy({
   shim({
     dir: bin,
     name: 'git',
-    script: `#!/bin/sh\ncase "$1" in push|remote|fetch|pull) echo "git $*" >> '${blocked}'; echo "blocked: git $1" >&2; exit 1;; esac\nexec '${git}' "$@"\n`,
+    script: `#!/bin/sh
+subcommand=
+takes_value=
+for arg in "$@"; do
+  if [ -n "$takes_value" ]; then
+    takes_value=
+    continue
+  fi
+  case "$arg" in
+    ${GIT_OPTIONS_WITH_VALUE.join('|')}) takes_value=1 ;;
+    -*) ;;
+    *) subcommand=$arg; break ;;
+  esac
+done
+case "$subcommand" in
+  ${BLOCKED_GIT_COMMANDS.join('|')}) printf '%s\\n' "git $*" >> '${blocked}'; echo "blocked: git $subcommand" >&2; exit 1 ;;
+esac
+exec '${git}' "$@"
+`,
   })
 
   return {
@@ -192,10 +232,16 @@ export function guardedCopy({
 }
 
 if (process.argv[1]?.endsWith('guarded-copy.ts')) {
-  const args = process.argv.slice(2)
-  const value = ({ flag }: { flag: string }) => args[args.indexOf(flag) + 1]
-  const home = value({ flag: '--home' })
-  const out = value({ flag: '--out' })
+  const { values } = parseArgs({
+    options: {
+      home: { type: 'string' },
+      out: { type: 'string' },
+    },
+  })
+  const {
+    home,
+    out,
+  } = values
 
   if (!home || !out) {
     console.error('usage: guarded-copy.ts --home <home to copy> --out <empty folder>')

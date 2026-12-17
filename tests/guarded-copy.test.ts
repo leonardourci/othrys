@@ -1,9 +1,17 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { guardedCopy } from '../scripts/trial/guarded-copy.ts'
+
+const SCRIPT = join(
+  import.meta.dirname,
+  '..',
+  'scripts',
+  'trial',
+  'guarded-copy.ts',
+)
 
 const folder = () => mkdtempSync(join(
   tmpdir(),
@@ -42,6 +50,7 @@ test(
         'server.sock': '',
         'titans/a/titan.log': '{"n":1}\n',
         'titans/a/server.sock': '',
+        'titans/.DS_Store': '',
         'copies/x/file': 'x',
         'settings.json': JSON.stringify({
           global: { hiddenTitans: [] },
@@ -125,6 +134,24 @@ test(
         'origin',
       ],
     ).status).toBe(1)
+    expect(spawnSync(
+      join(
+        bin,
+        'git',
+      ),
+      [
+        '-C',
+        source,
+        '-c',
+        'core.hooksPath=/dev/null',
+        'fetch',
+        'origin',
+      ],
+    ).status).toBe(1)
+    expect(readFileSync(
+      blocked,
+      'utf8',
+    )).toContain(`git -C ${source} -c core.hooksPath=/dev/null fetch origin\n`)
     expect(execFileSync(
       join(
         bin,
@@ -144,5 +171,34 @@ test(
         'copy',
       ),
     })).toThrow(/not an Othrys home/)
+  },
+)
+
+test(
+  'the script refuses a missing --out and copies nothing',
+  () => {
+    const source = folder()
+    const cwd = folder()
+    writeFileSync(
+      join(
+        source,
+        'home-format.json',
+      ),
+      '{"version":2}',
+    )
+
+    const run = spawnSync(
+      process.execPath,
+      [
+        '--conditions=source',
+        SCRIPT,
+        '--home',
+        source,
+      ],
+      { cwd },
+    )
+
+    expect(run.status).toBe(2)
+    expect(readdirSync(cwd)).toEqual([])
   },
 )
