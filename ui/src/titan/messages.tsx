@@ -26,6 +26,8 @@ import { clock,copiedText,orderedComments,type ChatComment } from './chat.ts'
 import { leadingTask, ownMessage, type TurnTiming } from '#titan/chat-messages.ts'
 import { copyMessageChips } from './clipboard.ts'
 import { CommentAnnotations } from './comment-annotations.tsx'
+import { TouchSelectionLayer } from './touch-selection-layer.tsx'
+import { clearSelections, setOwnRange, useOwnSelectionEnabled } from './touch-selection.ts'
 import { CommentDock } from './comment-dock.tsx'
 import { CommentPill } from './comment-pill.tsx'
 import { useVoiceInput } from '#web-voice/voice-input.ts'
@@ -35,7 +37,7 @@ import { focusChatComposer } from './composer-shortcut.ts'
 import { HIGHLIGHT_SUPPORTED,clearHighlights,commentRanges,paintCommentRanges } from './comment-highlight.ts'
 import { MessageComment } from './message-comment.tsx'
 import {
-  MESSAGE_DECORATIONS,isMessageBlockKey,messageBlock,messageBlockKey,samePassage,
+  MESSAGE_CONTROLS,MESSAGE_DECORATIONS,isMessageBlockKey,messageBlock,messageBlockKey,samePassage,
   selectedPassage,type CommentPassage,
 } from './message-selection.ts'
 import type { OthrysLookup } from './othrys-action.ts'
@@ -45,6 +47,7 @@ import { ProgressTrace, roleLabel } from './trace-row.tsx'
 import { TurnActionsFold,TurnFooter } from './turn-actions.tsx'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 
+const messageOf = ({ target }: { target: Element }) => target.closest('.message-row')
 const SELECTION_ACTIONS_SELECTOR = '.comment-pill, .comment-dock'
 let highlights = 0
 
@@ -591,6 +594,8 @@ export function Messages({
           selected.removeAllRanges()
         }
 
+        setOwnRange({ range: null })
+
         return
       }
 
@@ -750,12 +755,13 @@ export function Messages({
 
   const quoteSelection = ({ passage }: { passage: CommentPassage }) => {
     quote({ text: passage.quote }); setSelection(null)
-    window.getSelection()?.removeAllRanges()
+    clearSelections()
     requestAnimationFrame(() => focusChatComposer({ from: root.current }))
   }
 
   const pill = useRef<HTMLDivElement>(null)
   const touch = useTouch()
+  const ownSelection = useOwnSelectionEnabled()
   const [highlight] = useState(() => `othrys-comments-${++highlights}`)
   useLayoutEffect(
     () => {
@@ -836,6 +842,13 @@ export function Messages({
     }
   }
 
+  const copySelected = () => {
+    if (selection) {
+      void navigator.clipboard.writeText(selection.quote).catch(() => undefined)
+      clearSelections()
+    }
+  }
+
   const quoteSelected = () => {
     if (selection) {
       quoteSelection({ passage: selection })
@@ -873,6 +886,7 @@ export function Messages({
         selected?.removeAllRanges()
       }
 
+      setOwnRange({ range: null })
       event.currentTarget.closest<HTMLElement>('.thread')?.focus({ preventScroll: true })
 
       return
@@ -969,7 +983,17 @@ export function Messages({
             ref={pill}
             comment={commentSelected}
             quote={quoteSelected}
+            copy={ownSelection ? copySelected : undefined}
             voice={selectionVoice}
+          />
+        )}
+        {ownSelection && (
+          <TouchSelectionLayer
+            host={root}
+            scope={messageOf}
+            within="[data-message-block]"
+            skip={`${MESSAGE_CONTROLS}, button`}
+            keep={SELECTION_ACTIONS_SELECTOR}
           />
         )}
         {toolbarPassage && touch && chatViewport && (
@@ -978,6 +1002,7 @@ export function Messages({
             passage={toolbarPassage.quote}
             comment={commentSelected}
             quote={quoteSelected}
+            copy={ownSelection ? copySelected : undefined}
             voice={selectionVoice}
           />
         )}

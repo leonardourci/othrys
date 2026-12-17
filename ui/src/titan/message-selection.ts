@@ -1,4 +1,5 @@
 import type { ChatComment } from './chat.ts'
+import { ownRange } from './touch-selection.ts'
 
 export type CommentPassage = Omit<ChatComment, 'id' | 'text'>
 export const MESSAGE_DECORATIONS = '.comment-card, .comment-pill, .comment-annotations, .code-language'
@@ -65,14 +66,20 @@ export function selectedPassage({ messages }: {
   messages: HTMLElement | null
 }): CommentPassage | null {
   const selection = window.getSelection()
-  const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null
+  const current = selection?.rangeCount ? selection.getRangeAt(0) : null
+  const native = selection?.isCollapsed ? null : current
+  const own = native ? null : ownRange()
+  const range = (native ?? own ?? current)?.cloneRange() ?? null
 
   if (!messages || !range || !messages.contains(range.commonAncestorContainer)
     || document.activeElement?.closest('.comment-card')) {
     return null
   }
 
-  const selected = [...messages.querySelectorAll<HTMLElement>('[data-message-block]')]
+  // Our own selection never leaves one message row, so only that row's blocks can intersect it.
+  const ancestor = range.commonAncestorContainer
+  const row = own ? (ancestor instanceof Element ? ancestor : ancestor.parentElement)?.closest('.message-row') : null
+  const selected = [...(row ?? messages).querySelectorAll<HTMLElement>('[data-message-block]')]
     .filter(block => range.intersectsNode(block))
     .filter(block => !messageBlock({ node: block.parentElement }))
     .map(block => {
