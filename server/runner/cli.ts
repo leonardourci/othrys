@@ -5,9 +5,9 @@ import { TitanError } from '#store/errors.ts'
 import { installedVersion } from '#cli/version.ts'
 import { runRunner } from './process.ts'
 
-const HUB = /^(.+):(\d{1,5})$/
+const HUB_ADDRESS = /^(.+):(\d{1,5})$/
+const MAX_PORT = 65535
 
-// `othrys runner start --hub <host:port>` runs until it is stopped; the hub never starts it.
 export async function runner({
   args,
   stdout,
@@ -25,9 +25,11 @@ export async function runner({
     },
     positionals: 0,
   })
-  const hub = HUB.exec((values.hub as string | undefined) ?? '')
+  const hub = HUB_ADDRESS.exec((values.hub as string | undefined) ?? '')
+  const port = Number(hub?.[2])
+  const validPort = port >= 1 && port <= MAX_PORT
 
-  if (args[0] !== 'start' || !hub) {
+  if (args[0] !== 'start' || !hub || !validPort) {
     throw new TitanError({
       message: 'usage: othrys runner start --hub <host:port> [--name <runner>]',
       code: 'VALIDATION_ERROR',
@@ -54,7 +56,7 @@ export async function runner({
   })}\n` : `runner: running\nname: ${name}\nhub: ${values.hub}\n`)
   await runRunner({
     host: hub[1],
-    port: Number(hub[2]),
+    port,
     runner: name,
     version: installedVersion(),
     signal: controller.signal,

@@ -1,17 +1,28 @@
 import type { Socket } from 'node:net'
 
-// One frame is one JSON line, so a half-written line never reaches a reader.
-const MAX_FRAME_BYTES = 16 * 1024 * 1024
+const MAX_PENDING_LINE_LENGTH = 16 * 1024 * 1024
 
 export type Frame = { type: string } & Record<string, unknown>
 
 export interface Link {
-  send({ frame }: { frame: Frame }): boolean
+  send({ frame }: { frame: Frame }): void
   close(): void
-  readonly closed: boolean
 }
 
-// Both ends of the link speak through this: lines in, frames out, one call to onClose however it ends.
+const parseFrame = ({ line }: { line: string }): Frame | undefined => {
+  let value: unknown
+
+  try {
+    value = JSON.parse(line)
+  } catch {
+    return undefined
+  }
+
+  const isFrame = typeof value === 'object' && value !== null && typeof (value as Frame).type === 'string'
+
+  return isFrame ? value as Frame : undefined
+}
+
 export function openLink({
   socket,
   onFrame,
@@ -39,29 +50,24 @@ export function openLink({
     (chunk: string) => {
       pending += chunk
 
-      for (let end = pending.indexOf('\n'); end !== -1; end = pending.indexOf('\n')) {
+      for (let end = pending.indexOf('\n'); end !== -1 && !closed; end = pending.indexOf('\n')) {
         const line = pending.slice(
           0,
           end,
         )
         pending = pending.slice(end + 1)
-        let frame: unknown
+        const frame = parseFrame({ line })
 
-        try {
-          frame = JSON.parse(line)
-        } catch {
-          // A line that is not JSON means the other end is not a runner; drop the link.
+        if (!frame) {
           finish()
 
           return
         }
 
-        if (typeof frame === 'object' && frame !== null && typeof (frame as Frame).type === 'string') {
-          onFrame({ frame: frame as Frame })
-        }
+        onFrame({ frame })
       }
 
-      if (pending.length > MAX_FRAME_BYTES) {
+      if (pending.length > MAX_PENDING_LINE_LENGTH) {
         finish()
       }
     },
@@ -76,10 +82,11 @@ export function openLink({
   )
 
   return {
-    send: ({ frame }) => !closed && socket.write(`${JSON.stringify(frame)}\n`),
-    close: finish,
-    get closed() {
-      return closed
+    send: ({ frame }) => {
+      if (!closed) {
+        socket.write(`${JSON.stringify(frame)}\n`)
+      }
     },
+    close: finish,
   }
 }

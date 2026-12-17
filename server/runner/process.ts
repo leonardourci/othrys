@@ -3,7 +3,6 @@ import { openLink, type Frame, type Link } from './link.ts'
 
 const RECONNECT_MS = 1000
 
-// The runner: dials the hub, says who it is and which version it runs, and dials again when the link drops.
 export function runRunner({
   host,
   port,
@@ -11,7 +10,6 @@ export function runRunner({
   version,
   signal,
   onFrame,
-  onLink,
   reconnectMs = RECONNECT_MS,
 }: {
   host: string
@@ -26,8 +24,6 @@ export function runRunner({
     link: Link
     frame: Frame
   }): void
-  // Each time a link opens, after its hello went out.
-  onLink?({ link }: { link: Link }): void
   reconnectMs?: number
 }): Promise<void> {
   return new Promise(resolve => {
@@ -65,16 +61,13 @@ export function runRunner({
       current = link
       socket.once(
         'connect',
-        () => {
-          link.send({
-            frame: {
-              type: 'hello',
-              runner,
-              version,
-            },
-          })
-          onLink?.({ link })
-        },
+        () => link.send({
+          frame: {
+            type: 'hello',
+            runner,
+            version,
+          },
+        }),
       )
     }
 

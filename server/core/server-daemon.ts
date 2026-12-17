@@ -291,14 +291,7 @@ export async function startServer({
   }
 
   const voice = createVoiceService(options.voice)
-  // ponytail: read at start like the port; a changed runnerPort needs a restart.
-  const runnerPort = readSettings().settings.runnerPort
-  const runnerHub: RunnerHub | undefined = runnerPort > 0
-    ? await listenForRunners({
-      port: runnerPort,
-      version: installedVersion(),
-    })
-    : undefined
+  let runnerHub: RunnerHub | undefined
   // Clients that send no Origin are local programs, not pages; writes still need the token.
   const hosts = new Set<string>()
   const origins = new Set<string>()
@@ -1426,6 +1419,15 @@ export async function startServer({
   }
 
   try {
+    const runnerPort = readSettings().settings.runnerPort
+
+    if (runnerPort > 0) {
+      runnerHub = await listenForRunners({
+        port: runnerPort,
+        version: installedVersion(),
+      })
+    }
+
     for (const id of titanIds()) {
       try {
         if (removalPending({ id })) {

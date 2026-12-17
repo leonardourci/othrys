@@ -5,7 +5,7 @@ import { runRunner } from '#runner/process.ts'
 import { installedVersion } from '#cli/version.ts'
 import { until } from './setup/until.ts'
 import { editSettings } from './setup/settings-file.ts'
-import { startOthrys } from './setup/othrys.ts'
+import { othrys, startOthrys } from './setup/othrys.ts'
 
 const dial = ({
   port,
@@ -80,8 +80,12 @@ test(
         ],
       ])
       await until({
-        what: 'the welcome',
-        check: () => other.length > 0 || undefined,
+        what: 'both welcomes',
+        check: () => (same.length > 0 && other.length > 0) || undefined,
+      })
+      expect(same[0]).toMatchObject({
+        type: 'welcome',
+        current: true,
       })
       expect(other[0]).toMatchObject({
         type: 'welcome',
@@ -135,6 +139,21 @@ test(
         resolve,
       ))
       expect(hub.runners()).toEqual([])
+
+      const wrongFirstFrame = connect({
+        host: '127.0.0.1',
+        port: hub.port,
+      })
+      wrongFirstFrame.write(`${JSON.stringify({ type: 'ping' })}\n${JSON.stringify({
+        type: 'hello',
+        runner: 'late',
+        version: 'v1',
+      })}\n`)
+      await new Promise(resolve => wrongFirstFrame.once(
+        'close',
+        resolve,
+      ))
+      expect(hub.runners()).toEqual([])
     } finally {
       stop.abort()
       await hub.close()
@@ -143,7 +162,32 @@ test(
 )
 
 test(
-  'the server opens its runner door only when the runnerPort setting names a port',
+  'othrys runner start refuses a hub address without a usable port',
+  async () => {
+    for (const hub of [
+      '127.0.0.1',
+      '127.0.0.1:0',
+      '127.0.0.1:65536',
+    ]) {
+      const refused = await othrys({
+        args: [
+          'runner',
+          'start',
+          '--hub',
+          hub,
+          '--json',
+        ],
+        env: process.env,
+      })
+      expect(refused.status).toBe(2)
+      expect(JSON.parse(refused.stderr)).toMatchObject({ code: 'VALIDATION_ERROR' })
+      expect(refused.stdout).toBe('')
+    }
+  },
+)
+
+test(
+  'the server opens its runner door on the port the runnerPort setting names',
   async () => {
     const free = createServer()
     await new Promise<void>(resolve => free.listen(

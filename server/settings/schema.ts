@@ -333,7 +333,7 @@ const RAW_GLOBAL_SCHEMA = {
     default: DEFAULT_SETTINGS.allowedHosts,
   },
   runnerPort: whole({
-    description: 'The port on 127.0.0.1 where a runner (othrys runner start --hub 127.0.0.1:<port>) dials this server to run agents; 0 keeps agents in the server. Read at start.',
+    description: 'The port on 127.0.0.1 where a runner (othrys runner start --hub 127.0.0.1:<port>) dials this server; 0 opens no port. Agents still run in the server. Read at start.',
     minimum: 0,
     maximum: 65535,
     default: DEFAULT_SETTINGS.runnerPort,

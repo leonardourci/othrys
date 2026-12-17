@@ -154,7 +154,17 @@ const ROUTES: Record<string, {
   restore: { run: ({ args }) => restoreSettings(args) },
 }
 
-export const invocationOf = ({ argv }: { argv: string[] }) => ({
+const LOCAL_COMMANDS: Record<string, typeof serve> = {
+  serve,
+  runner,
+}
+
+const localCommandOf = ({ command }: { command?: string }) => command !== undefined && Object.hasOwn(
+  LOCAL_COMMANDS,
+  command,
+) ? LOCAL_COMMANDS[command] : undefined
+
+export const invocationOf =({ argv }: { argv: string[] }) => ({
   name: argv.slice(
     0,
     argv[0] === 'task' || argv[0] === 'debug' ? 2 : 1,
@@ -511,7 +521,9 @@ export async function runCli({
       return
     }
 
-    if (remote && (command === 'serve' || command === 'setup' || command === 'runner')) {
+    const localCommand = localCommandOf({ command })
+
+    if (remote && (command === 'setup' || localCommand)) {
       throw new TitanError({
         message: `${command} must run in the local CLI`,
         code: 'VALIDATION_ERROR',
@@ -527,19 +539,13 @@ export async function runCli({
 
     await beforeCommand?.()
 
-    let output = command === 'serve'
-      ? await serve({
+    let output = localCommand
+      ? await localCommand({
         args: args.slice(1),
         stdout,
         json,
       })
-      : command === 'runner'
-        ? await runner({
-          args: args.slice(1),
-          stdout,
-          json,
-        })
-        : await withCommandNotices({ run: () => execute({ argv: args }) })
+      : await withCommandNotices({ run: () => execute({ argv: args }) })
 
     const blockedCreate = requestInvocation().name === 'task create' && output && typeof output === 'object' && 'blocker' in output && output.blocker
 

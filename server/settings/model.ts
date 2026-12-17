@@ -55,7 +55,6 @@ export interface Settings extends SharedView {
   logDays: number
   logMaxMB: number
   allowedHosts: string[]
-  // A runner program may dial this port on 127.0.0.1 and run the agents; 0 keeps them in the server.
   runnerPort: number
   androidRefreshOnUpgrade: boolean
   desktopRefreshOnUpgrade: boolean
