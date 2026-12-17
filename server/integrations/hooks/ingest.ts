@@ -388,10 +388,14 @@ export async function ingestSpool({
     const spoolEmptied = chunk.ingested + chunk.rejected < SPOOL_EVENTS_PER_TRANSACTION
     const spooledAtStartTaken = total.ingested + total.rejected >= spooledAtStart
 
-    if (spoolEmptied || spooledAtStartTaken || !active()) {
+    if (spoolEmptied || spooledAtStartTaken) {
       return total
     }
 
     await setImmediate()
+
+    if (!active()) {
+      return total
+    }
   }
 }
