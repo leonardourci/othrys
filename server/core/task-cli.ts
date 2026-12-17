@@ -129,9 +129,11 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     return await inboxCommand({ args: args.slice(1) })
   }
 
-  if (REPORT_VERBS.has(args[0] ?? '')) {
-    return await reportCommand({
-      verb: args[0]!,
+  const reportVerb = args[0] ?? ''
+
+  if (REPORT_VERBS.has(reportVerb)) {
+    return reportCommand({
+      verb: reportVerb,
       args: args.slice(1),
     })
   }

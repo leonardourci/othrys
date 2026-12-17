@@ -676,13 +676,7 @@ test(
     const titan = await app.titan()
     const { worker } = await titan.startTask({ key: 'reporting' })
     const task = await titan.task({ key: 'reporting' })
-    const caller = titan.as({
-      session: worker,
-      env: {
-        ...worker.env,
-        OTHRYS_TASK: task.id,
-      },
-    })
+    const caller = titan.as({ session: worker })
     const latest = async () => (await titan.owner({
       args: [
         'task',
@@ -736,6 +730,25 @@ test(
         'It listens on port 8080',
       ],
     })
+    const mistake = await caller.refused({
+      args: [
+        'task',
+        'status',
+        'finished',
+        'All done',
+      ],
+    })
+    expect(mistake.help).toContain('states are done, waiting, needs-you, blocked')
+    const waitWithoutText = await caller.refused({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        '--until',
+        '30',
+      ],
+    })
+    expect(waitWithoutText.code).toBe('VALIDATION_ERROR')
     expect(readFileSync(
       join(
         worker.env.OTHRYS_TASK_DIR!,
@@ -749,14 +762,5 @@ test(
       'reply: It listens on port 8080',
       '',
     ].join('\n'))
-    const mistake = await caller.refused({
-      args: [
-        'task',
-        'status',
-        'finished',
-        'All done',
-      ],
-    })
-    expect(JSON.stringify(mistake)).toContain('states are done, waiting, needs-you, blocked')
   },
 )

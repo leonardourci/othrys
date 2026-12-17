@@ -1,11 +1,11 @@
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { COMMON, parse, type Options, type Output } from '#core/cli-support.ts'
-import { requestEnv } from '#core/request-context.ts'
 import { loadTitan } from '#core/store.ts'
 import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { workerTaskDir } from './worker-log.ts'
+import { workerIdentity } from './worker-identity.ts'
 
 const STATES = [
   'done',
@@ -20,19 +20,14 @@ const REPORT_OPTIONS: Options = {
   until: { type: 'string' },
 }
 
-export const REPORT_VERBS = new Set([
-  'status',
-  'note',
-  'link',
-  'reply',
-])
-
 const USAGE: Record<string, string> = {
-  status: 'othrys task status <done|waiting|needs-you|blocked> "<text>" [--until <ISO time|minutes>]',
+  status: `othrys task status <${STATES.join('|')}> "<text>" [--until <ISO time|minutes>]`,
   note: 'othrys task note "<text>"',
   link: 'othrys task link <url> "<label>"',
   reply: 'othrys task reply "<text>"',
 }
+
+export const REPORT_VERBS = new Set(Object.keys(USAGE))
 
 function invalid({
   message,
@@ -43,14 +38,34 @@ function invalid({
   verb: string
   hint?: string
 }): TitanError {
+  const usage = `usage: ${USAGE[verb]}`
+
   return new TitanError({
     message,
     code: 'VALIDATION_ERROR',
-    help: [
-      ...hint ? [hint] : [],
-      `usage: ${USAGE[verb]}`,
-    ],
+    help: hint ? [
+      hint,
+      usage,
+    ] : [usage],
   })
+}
+
+function knownState({
+  verb,
+  state,
+}: {
+  verb: string
+  state: string | undefined
+}): string {
+  if (!state || !STATES.includes(state)) {
+    throw invalid({
+      message: `unknown status "${state ?? ''}"`,
+      verb,
+      hint: `states are ${STATES.join(', ')}`,
+    })
+  }
+
+  return state
 }
 
 function reportLine({
@@ -62,41 +77,40 @@ function reportLine({
   words: string[]
   until?: string
 }): string {
-  if (verb === 'status') {
-    const [
-      state,
-      ...text
-    ] = words
+  const status = verb === 'status'
+  const code = status ? knownState({
+    verb,
+    state: words[0],
+  }) : verb
+  const text = (status ? words.slice(1) : words).join(' ')
 
-    if (!state || !STATES.includes(state)) {
-      throw invalid({
-        message: `unknown status "${state ?? ''}"`,
-        verb,
-        hint: `states are ${STATES.join(', ')}`,
-      })
-    }
-
-    if (until !== undefined && state !== 'waiting') {
-      throw invalid({
-        message: '--until only applies to a waiting status',
-        verb,
-      })
-    }
-
-    return `${state}: ${text.join(' ')}${until ? ` until ${until}` : ''}`
+  if (until !== undefined && code !== 'waiting') {
+    throw invalid({
+      message: '--until only applies to a waiting status',
+      verb,
+    })
   }
 
-  return `${verb}: ${words.join(' ')}`
+  const line = until ? `${code}: ${text} until ${until}` : `${code}: ${text}`
+  const oneLine = text.trim() !== '' && !line.includes('\n')
+
+  if (!oneLine) {
+    throw invalid({
+      message: 'the report needs one line of text',
+      verb,
+    })
+  }
+
+  return line
 }
 
-// A report is one worker.log line, so the file follower folds it exactly as a hand-written line.
-export async function reportCommand({
+export function reportCommand({
   verb,
   args,
 }: {
   verb: string
   args: string[]
-}): Promise<Output> {
+}): Output {
   const {
     values,
     positionals,
@@ -104,13 +118,13 @@ export async function reportCommand({
   } = parse({
     args,
     options: REPORT_OPTIONS,
-    positionals: 20,
+    positionals: Number.MAX_SAFE_INTEGER,
   })
-  const ref = typeof values.task === 'string' ? values.task : requestEnv().OTHRYS_TASK
+  const ref = typeof values.task === 'string' ? values.task : workerIdentity()?.task
 
   if (!ref) {
     throw invalid({
-      message: 'no task: this command reports on the task named by --task or OTHRYS_TASK',
+      message: 'no task: this command reports on the worker session’s task or the one --task names',
       verb,
       hint: 'run it from a worker session or pass --task <task id>',
     })
@@ -121,14 +135,6 @@ export async function reportCommand({
     words: positionals,
     until: typeof values.until === 'string' ? values.until : undefined,
   })
-
-  if (!line.slice(line.indexOf(':') + 1).trim() || line.includes('\n')) {
-    throw invalid({
-      message: 'the report needs one line of text',
-      verb,
-    })
-  }
-
   const card = findCard({
     state: loadTitan({ titanId }).state,
     ref,
