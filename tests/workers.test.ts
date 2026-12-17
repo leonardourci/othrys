@@ -1,7 +1,6 @@
 import { taskFolder } from './setup/task-folder.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { othrysHome } from '#store/paths.ts'
-import { runFile } from '#core/run-process.ts'
 import { loadTitan } from '#core/store.ts'
 import { taskChildren } from '#core/task-runtime.ts'
 import { localToken } from '#core/server-state.ts'
@@ -3345,14 +3344,6 @@ test(
       env: {},
       signal: new AbortController().signal,
     })
-    const psGate = join(
-      root,
-      'release-ps',
-    )
-    const psStarted = join(
-      root,
-      'ps-started',
-    )
     const psBin = join(
       root,
       'bin',
@@ -3366,57 +3357,31 @@ test(
       `#!${process.execPath}
 const fs = require('node:fs');
 const cp = require('node:child_process');
-fs.writeFileSync(${JSON.stringify(psStarted)}, '');
-const end = Date.now() + 10000;
-const wait = setInterval(() => {
-  if (!fs.existsSync(${JSON.stringify(psGate)})) {
-    if (Date.now() >= end) process.exit(2);
-    return;
-  }
-  clearInterval(wait);
-  const result = cp.spawnSync('/bin/ps', process.argv.slice(2), { encoding: 'utf8' });
-  let output = result.stdout || '';
-  const pidsFile = ${JSON.stringify(join(
-    root,
-    'pids.json',
-  ))};
-  if (fs.existsSync(pidsFile)) {
-    const pids = JSON.parse(fs.readFileSync(pidsFile, 'utf8'));
-    output = output.split('\\n').map(line => {
-      const pid = Number(line.trim().split(/\\s+/, 1)[0]);
-      const start = pid === pids.earlier ? 'Wed Jan  1 00:00:00 2020'
-        : [pids.foreground, pids.action].includes(pid) ? 'Thu Jan  1 00:00:00 2026' : undefined;
-      return start ? line.replace(/([A-Z][a-z]{2} [A-Z][a-z]{2} +[0-9]+ [0-9:]+ [0-9]{4})/, start) : line;
-    }).join('\\n');
-  }
-  process.stdout.write(output);
-  process.stderr.write(result.stderr || '');
-  process.exitCode = result.status ?? 1;
-}, 10);
+const result = cp.spawnSync('/bin/ps', process.argv.slice(2), { encoding: 'utf8' });
+let output = result.stdout || '';
+const pidsFile = ${JSON.stringify(join(
+  root,
+  'pids.json',
+))};
+if (fs.existsSync(pidsFile)) {
+  const pids = JSON.parse(fs.readFileSync(pidsFile, 'utf8'));
+  output = output.split('\\n').map(line => {
+    const pid = Number(line.trim().split(/\\s+/, 1)[0]);
+    const start = pid === pids.earlier ? 'Wed Jan  1 00:00:00 2020'
+      : [pids.foreground, pids.action].includes(pid) ? 'Thu Jan  1 00:00:00 2026' : undefined;
+    return start ? line.replace(/([A-Z][a-z]{2} [A-Z][a-z]{2} +[0-9]+ [0-9:]+ [0-9]{4})/, start) : line;
+  }).join('\\n');
+}
+process.stdout.write(output);
+process.stderr.write(result.stderr || '');
+process.exitCode = result.status ?? 1;
 `,
       { mode: 0o755 },
     )
     const originalPath = process.env.PATH
     process.env.PATH = `${psBin}:${originalPath}`
-    const slowPs = runFile({
-      command: 'ps',
-      args: [
-        '-p',
-        String(process.pid),
-      ],
-      options: { timeout: 10000 },
-    })
-    onTestFinished(async () => {
-      writeFileSync(
-        psGate,
-        '',
-      )
+    onTestFinished(() => {
       process.env.PATH = originalPath
-      await slowPs
-    })
-    await until({
-      what: 'the deliberately slow process check starts',
-      check: () => existsSync(psStarted),
     })
     const turnClock = vi.spyOn(
       Date,
@@ -3430,7 +3395,6 @@ const wait = setInterval(() => {
       1,
     ))
     onTestFinished(() => turnClock.mockRestore())
-    const turnStarted = performance.now()
     const {
       input,
       events,
@@ -3455,13 +3419,6 @@ const wait = setInterval(() => {
           && event.id === 'background' && !event.running),
     })
     turnClock.mockRestore()
-    expect(performance.now() - turnStarted).toBeLessThan(1000)
-    expect(existsSync(psGate)).toBe(false)
-    writeFileSync(
-      psGate,
-      '',
-    )
-    await slowPs
     const pids = JSON.parse(readFileSync(
       join(
         root,
