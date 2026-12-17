@@ -1,8 +1,12 @@
 import { existsSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { taskIdOfFolder } from '#store/task-index.ts'
 
 const names = ({ dir }: { dir: string }) => existsSync(dir) ? readdirSync(dir) : []
+const pathsIn = ({ dir }: { dir: string }) => names({ dir }).map(name => join(
+  dir,
+  name,
+))
 
 export function scratchHome(): string {
   const home = process.env.OTHRYS_HOME
@@ -45,26 +49,17 @@ export function taskFolder({
       'ideas',
     )),
   ]
-  const candidates = roots.flatMap(root => names({ dir: root }).flatMap(name => {
-    const dir = join(
-      root,
-      name,
-    )
-
-    return [
+  const folders = roots.flatMap(root => pathsIn({ dir: root }))
+  const subtaskFolders = folders.flatMap(dir => pathsIn({
+    dir: join(
       dir,
-      ...names({
-        dir: join(
-          dir,
-          'subtasks',
-        ),
-      }).map(child => join(
-        dir,
-        'subtasks',
-        child,
-      )),
-    ]
-  })).filter(path => taskIdOfFolder({ name: path.split('/').at(-1)! }) === task)
+      'subtasks',
+    ),
+  }))
+  const candidates = [
+    ...folders,
+    ...subtaskFolders,
+  ].filter(path => taskIdOfFolder({ name: basename(path) }) === task)
   const found = candidates.find(path => existsSync(path) && !existsSync(join(
     path,
     'moved',
@@ -75,20 +70,4 @@ export function taskFolder({
   }
 
   return found
-}
-
-// The folder under parent that holds task, whatever its name.
-export function folderIn({
-  parent,
-  task,
-}: {
-  parent: string
-  task: string
-}): string {
-  const name = names({ dir: parent }).find(item => taskIdOfFolder({ name: item }) === task)
-
-  return join(
-    parent,
-    name ?? task,
-  )
 }

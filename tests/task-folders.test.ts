@@ -178,7 +178,7 @@ test(
 )
 
 test(
-  'a sub-task folder sits inside its parent, is found after a restart and moves with its parent',
+  'sub-task folders sit one level inside their parent, are found after a restart and move with the parent',
   async () => {
     const titan = await othrys.titan()
     const project = 'subtask-home'
@@ -237,8 +237,25 @@ test(
       basename(childDir),
     ))
     expect(basename(childDir)).toMatch(/^\d{4}-\d{2}-\d{2}-\d{4}--[0-9a-f-]{36}$/)
+    const detached = await create({
+      title: 'Detached sub-task',
+      parent,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'parent',
+        detached,
+        'none',
+      ],
+    })
+    const underDetached = await create({
+      title: 'Under a detached sub-task',
+      parent: detached,
+    })
     await othrys.restart()
     expect((await titan.task({ key: child })).title).toBe('Child task')
+    expect((await titan.task({ key: underDetached })).title).toBe('Under a detached sub-task')
     await titan.owner({
       args: [
         'task',
@@ -266,6 +283,16 @@ test(
       'subtasks',
       basename(childDir),
     ))
+    await titan.owner({
+      args: [
+        'task',
+        'rename',
+        child,
+        '--title',
+        'Child task after the move',
+      ],
+    })
+    expect((await titan.task({ key: child })).title).toBe('Child task after the move')
   },
 )
 

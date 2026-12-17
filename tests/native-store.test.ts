@@ -1,4 +1,4 @@
-import { taskFolder, folderIn } from './setup/task-folder.ts'
+import { taskFolder } from './setup/task-folder.ts'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -1060,13 +1060,7 @@ test(
           { force: true },
         )
         const path = join(
-          folderIn({
-            parent: join(
-              folder,
-              'ideas',
-            ),
-            task: bad.card.id as string,
-          }),
+          taskFolder({ task: bad.card.id as string }),
           'task.log',
         )
         const lines = readFileSync(
@@ -1160,13 +1154,7 @@ test(
         'titan.log',
       ),
       join(
-        folderIn({
-          parent: join(
-            folder,
-            'ideas',
-          ),
-          task: (await task()).id,
-        }),
+        taskFolder({ task: (await task()).id }),
         'task.log',
       ),
     ]

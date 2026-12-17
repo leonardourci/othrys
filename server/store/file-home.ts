@@ -6,7 +6,7 @@ import { appendLog, readLogSteps, type LogEntry, type LogFact, type LogPosition 
 import { readSnapshot, type FileSnapshot } from './snapshot.ts'
 import { privateDir, syncDirectory } from './storage.ts'
 import { TITAN_ID } from '#titan/identity.ts'
-import { COMPONENT, hasTaskFolder, ideasDir, indexTaskFolders, indexedTaskFolder, indexedTaskOwner, indexedTasksOf, placeTask, projectTasksDir, requireLayoutDirectories, SUBTASKS_FOLDER, taskFolderName } from './task-index.ts'
+import { COMPONENT, hasTaskFolder, ideasDir, indexTaskFolders, indexedTaskFolder, indexedTaskOwner, indexedTasksOf, isSubtaskFolder, placeTask, projectTasksDir, requireLayoutDirectories, SUBTASKS_FOLDER, taskFolderName } from './task-index.ts'
 
 export { COMPONENT }
 const EMPTY: LogPosition = {
@@ -317,20 +317,10 @@ export function createTaskFiles({
     })
   }
 
-  const created = createdFacts({ fact: entries[0] })
-  const parentDir = created.parent ? indexedTaskFolder({
-    home,
-    task: created.parent,
-  }) : undefined
-  const parent = parentDir ? join(
-    parentDir,
-    SUBTASKS_FOLDER,
-  ) : created.project ? projectTasksDir({
-    home,
-    project: created.project,
-  }) : ideasDir({
+  const parent = newTaskParentDir({
     home,
     titan,
+    fact: entries[0],
   })
   const name = taskFolderName({
     task: component({ id: task }),
@@ -357,6 +347,37 @@ export function createTaskFiles({
   })
 
   return position
+}
+
+function newTaskParentDir({
+  home,
+  titan,
+  fact,
+}: TitanLocation & { fact: LogFact }): string {
+  const created = createdFacts({ fact })
+  const parentFolder = created.parent ? indexedTaskFolder({
+    home,
+    task: created.parent,
+  }) : undefined
+
+  if (parentFolder && !isSubtaskFolder({ dir: parentFolder })) {
+    return join(
+      parentFolder,
+      SUBTASKS_FOLDER,
+    )
+  }
+
+  if (created.project) {
+    return projectTasksDir({
+      home,
+      project: created.project,
+    })
+  }
+
+  return ideasDir({
+    home,
+    titan,
+  })
 }
 
 function createdFacts({ fact }: { fact: LogFact }): {
