@@ -509,7 +509,25 @@ test(
       to.y + 4,
       { steps: 12 },
     )
+    await expect(page.locator('.workspace-axis').getAttribute('data-dragging')).resolves.toBe('project')
+    await expect(page.locator('.workspace-axis').evaluate(element => getComputedStyle(element).cursor)).resolves.toBe('grabbing')
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    await expect(page.locator('.workspace-axis').getAttribute('data-dragging')).resolves.toBeNull()
+    await expect(page.locator('.workspace-axis').evaluate(element => getComputedStyle(element).cursor)).resolves.not.toBe('grabbing')
     await page.mouse.up()
+    await page.mouse.move(
+      from.x + 40,
+      from.y + from.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      to.x + 40,
+      to.y + 4,
+      { steps: 12 },
+    )
+    await expect(page.locator('.workspace-axis').getAttribute('data-dragging')).resolves.toBe('project')
+    await page.mouse.up()
+    await expect(page.locator('.workspace-axis').getAttribute('data-dragging')).resolves.toBeNull()
     await until({
       what: 'the dragged project order to survive a reload',
       check: async () => {
