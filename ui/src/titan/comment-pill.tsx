@@ -1,5 +1,6 @@
 import type { Ref } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { Button } from '#web-shared/ui/controls.tsx'
 import { SelectionActionButton } from './selection-action-button.tsx'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
 import type { Voice } from '#web-voice/voice-input.ts'
@@ -8,11 +9,13 @@ export function CommentPill({
   ref,
   comment,
   quote,
+  copy,
   voice,
 }: {
   ref: Ref<HTMLDivElement>
   comment(): void
   quote(): void
+  copy?(): void
   voice: Voice
 }) {
   const compact = voice.phase !== 'idle'
@@ -26,6 +29,19 @@ export function CommentPill({
       role="group"
       aria-label="Actions by selected text"
     >
+      {copy && (
+        <>
+          <Button
+            aria-label="Copy selection"
+            onPointerDown={event => event.preventDefault()}
+            onClick={copy}
+          >
+            <Icon name="copy" size={ICON_SIZE.inline} />
+            <span className={actionLabelClass}>Copy</span>
+          </Button>
+          <span className="comment-pill-divider mx-px my-1 w-px self-stretch bg-line" />
+        </>
+      )}
       <SelectionActionButton
         aria-label="Comment on selection"
         title="Enter, or start typing"
