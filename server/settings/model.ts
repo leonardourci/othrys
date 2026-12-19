@@ -37,6 +37,7 @@ export type TitanDefaults = Partial<Record<AgentConfig['harness'], AgentDefaults
 export const HELPER_MODELS = {
   claude: 'sonnet',
   codex: 'gpt-6-luna',
+  pi: 'default',
 } as const
 
 export interface Settings extends SharedView {

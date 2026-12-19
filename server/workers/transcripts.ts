@@ -1,5 +1,6 @@
 import { readClaudeTranscript } from './claude.ts'
 import { readCodexTranscript } from './codex.ts'
+import { readPiConversation, readPiTranscript } from './pi.ts'
 import { readClaudeConversation } from './conversation-claude.ts'
 import { readCodexConversation } from './conversation-codex.ts'
 import { buildConversation } from './conversation.ts'
@@ -7,6 +8,7 @@ import type { Conversation, ConversationEntry, ConversationReader } from './conv
 import type { TranscriptReader, TranscriptRecord } from './provider.ts'
 
 const readers: TranscriptReader[] = [
+  readPiTranscript,
   readCodexTranscript,
   readClaudeTranscript,
 ]
@@ -40,6 +42,7 @@ export function readTranscriptRecord({
 }
 
 const conversationReaders: ConversationReader[] = [
+  readPiConversation,
   readCodexConversation,
   readClaudeConversation,
 ]

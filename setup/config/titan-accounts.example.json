@@ -7,6 +7,10 @@
     "codex:personal": {
       "provider": "codex",
       "folder": "~/.codex"
+    },
+    "pi:personal": {
+      "provider": "pi",
+      "folder": "~/.pi/agent"
     }
   }
 }

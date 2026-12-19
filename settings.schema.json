@@ -874,7 +874,8 @@
                     "description": "The harness the helper runs on",
                     "enum": [
                       "claude",
-                      "codex"
+                      "codex",
+                      "pi"
                     ]
                   },
                   "account": {
@@ -1005,7 +1006,8 @@
                       "type": "string",
                       "enum": [
                         "claude",
-                        "codex"
+                        "codex",
+                        "pi"
                       ]
                     }
                   }
@@ -1061,7 +1063,8 @@
             "description": "The harness this login is for",
             "enum": [
               "claude",
-              "codex"
+              "codex",
+              "pi"
             ]
           },
           "folder": {

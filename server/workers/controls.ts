@@ -223,6 +223,29 @@ const HOSTED_CODEX: Controls = {
   note: 'Othrys keeps these settings for the next turn.',
 }
 
+// Pi's model names depend on the providers its login has, so a model is picked from its catalog, not from a fixed list.
+const HOSTED_PI: Controls = {
+  name: 'Pi',
+  controls: [
+    {
+      setting: 'effort',
+      confirm: 'equals',
+      options: set({
+        values: [
+          'off',
+          'minimal',
+          'low',
+          'medium',
+          'high',
+          'xhigh',
+          'max',
+        ],
+      }),
+    },
+  ],
+  note: 'Othrys runs this agent, so a change applies to this session only and is kept for its next turns.',
+}
+
 export function harnessControls({
   provider,
   hosted = false,
@@ -236,6 +259,10 @@ export function harnessControls({
 
   if (hosted && provider === 'codex') {
     return HOSTED_CODEX
+  }
+
+  if (hosted && provider === 'pi') {
+    return HOSTED_PI
   }
 
   return provider === undefined ? undefined : HARNESS_CONTROLS[provider]

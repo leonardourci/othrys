@@ -7,8 +7,7 @@ import { remoteAccess } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
 import { setupSkills } from './skills.ts'
 import { setupService } from './service.ts'
-import { HARNESSES, type Harness } from '#integrations/hooks/observe.ts'
-import { detectedHarnesses, setupHooks } from './hooks.ts'
+import { detectedHarnesses, HOOK_HARNESSES, setupHooks, type HookHarness } from './hooks.ts'
 
 export const setup = guard({
   handler: async ({ args }) => {
@@ -96,15 +95,15 @@ export const setup = guard({
 
     const harness = values.harness as string | undefined
 
-    if (harness !== undefined && !(HARNESSES as readonly string[]).includes(harness)) {
+    if (harness !== undefined && !(HOOK_HARNESSES as readonly string[]).includes(harness)) {
       throw new TitanError({
-        message: `unknown harness: ${harness}`,
+        message: harness === 'pi' ? 'Pi reports through its own session and takes no hooks' : `unknown harness: ${harness}`,
         code: 'VALIDATION_ERROR',
-        help: [`Use one of ${HARNESSES.join(', ')}`],
+        help: [`Use one of ${HOOK_HARNESSES.join(', ')}`],
       })
     }
 
-    const targets = harness ? [harness as Harness] : detectedHarnesses()
+    const targets = harness ? [harness as HookHarness] : detectedHarnesses()
 
     if (targets.length === 0) {
       throw new TitanError({

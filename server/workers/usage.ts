@@ -1,5 +1,6 @@
 import { readClaudeUsage } from './claude.ts'
 import { readCodexUsage } from './codex.ts'
+import { readPiUsage } from './pi.ts'
 import { PROVIDERS, harnessOf } from './providers.ts'
 import { mergeWindows, type AgentUsage, type PlanWindow, type UsageReading } from './provider.ts'
 import type { AgentRef } from './model.ts'
@@ -10,6 +11,7 @@ import { usageNumber } from './transcript-usage.ts'
 const transcriptReaders = {
   claude: readClaudeUsage,
   codex: readCodexUsage,
+  pi: readPiUsage,
 }
 
 export const transcriptProvider = ({ provider }: { provider: string }) =>

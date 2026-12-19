@@ -432,6 +432,7 @@ export function threadPath({ card }: { card: Pick<Card, 'agent'> }): string | un
     'claude',
     'claude-code',
     'codex',
+    'pi',
   ].includes(card.agent!.provider) ? path : undefined
 }
 
