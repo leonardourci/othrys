@@ -55,7 +55,6 @@ const spawnPiDefault: SpawnPi = ({
   return child
 }
 
-// Pi's RPC records are JSON lines split on LF only: Unicode line separators are valid inside its strings.
 function connection({ child }: { child: ChildProcess }) {
   const pending = new Map<string, {
     resolve({ value }: { value: ObjectValue }): void
@@ -220,7 +219,6 @@ function connection({ child }: { child: ChildProcess }) {
   }
 }
 
-// Pi names a model by provider and id; Othrys keeps them joined as provider/id.
 const modelValue = ({ model }: { model: ObjectValue }) =>
   typeof model.provider === 'string' && typeof model.id === 'string' ? `${model.provider}/${model.id}` : undefined
 
@@ -328,7 +326,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
       env,
       models,
     }) {
-      // A Pi that cannot start still offers the stored list.
       const state = await withRpc({
         spawnPi,
         cwd,
@@ -538,7 +535,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
               })
             }
 
-            // A message that arrives mid-turn steers the running turn, as Pi delivers steering before its next model call.
             const steer = async ({ message }: { message: HostedInput }) => {
               emit({
                 event: {
@@ -638,7 +634,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
               confirm({ message })
 
               if (response.disposition !== 'handled') {
-                // Messages keep arriving while the turn runs; each one steers it.
                 for (;;) {
                   const next = await Promise.race([
                     settled.then(done => ({
@@ -681,6 +676,10 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
           }) {
             if (setting === 'model') {
               const slash = value.indexOf('/')
+
+              if (slash < 1) {
+                throw new Error(`Pi models are named provider/model, not ${value}`)
+              }
 
               await rpc.request({
                 command: {
@@ -746,7 +745,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
   }
 }
 
-// Pi's session file: a header line, then entries whose `message` holds one conversation message.
 const piEntry = ({ record }: { record: unknown }) => {
   const entry = object({ value: record })
 

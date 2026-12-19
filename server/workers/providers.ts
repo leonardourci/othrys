@@ -35,7 +35,6 @@ export const knownHarness = ({ name }: { name?: unknown }): Harness | undefined 
 export const knownProvider = ({ name }: { name?: string }): ProviderId | undefined =>
   HARNESSES.map(harness => PROVIDERS[harness].provider).find(provider => provider === name)
 
-// Any provider id other than Codex's or Pi's, or none, is Claude: hooks and older records name it more than one way.
 export const harnessOf = ({ provider }: { provider?: string }): Harness =>
   provider === 'codex' || provider === 'pi' ? provider : 'claude'
 

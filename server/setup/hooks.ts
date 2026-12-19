@@ -15,7 +15,6 @@ const SCRIPT_SOURCE = join(
   SCRIPT,
 )
 // KEEP: Worktree hooks would replace Claude Code's built-in worktree handling.
-// Pi reports through its own RPC session, so only Claude Code and Codex take hooks.
 export const HOOK_HARNESSES = [
   'claude',
   'codex',

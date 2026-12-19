@@ -223,7 +223,6 @@ const HOSTED_CODEX: Controls = {
   note: 'Othrys keeps these settings for the next turn.',
 }
 
-// Pi's model names depend on the providers its login has, so a model is picked from its catalog, not from a fixed list.
 const HOSTED_PI: Controls = {
   name: 'Pi',
   controls: [

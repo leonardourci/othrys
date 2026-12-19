@@ -8,7 +8,6 @@ type Message = Record<string, unknown> & { role: 'user' | 'assistant' }
 
 const ENTRY_ID_BYTES = 4
 
-// Pi stores a session under the folder it runs in, with the separators of the path turned into dashes.
 const sessionFolder = ({ cwd }: { cwd: string }) => `--${cwd.replace(
   /^[/\\]/,
   '',
@@ -17,7 +16,6 @@ const sessionFolder = ({ cwd }: { cwd: string }) => `--${cwd.replace(
   '-',
 )}--`
 
-// Tool calls are carried as text: a Pi session pairs each call with its result, which a fitted conversation may have cut.
 function blockText({ block }: { block: ConversationBlock }): string | undefined {
   switch (block.type) {
     case 'text':

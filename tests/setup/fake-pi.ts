@@ -34,8 +34,6 @@ const flag = ({
   return at === -1 ? undefined : args[at + 1]
 }
 
-// A Pi in RPC mode: it answers its nth prompt with "Pi: done <n>" and keeps the session file Pi would.
-// A prompt that contains [hold] runs until it is aborted.
 export function fakePi() {
   const sessions: AgentSession[] = []
 

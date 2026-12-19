@@ -209,7 +209,6 @@ async function locate({ session }: { session: string }): Promise<string | undefi
         }
       }
     } else if (provider === 'pi') {
-      // Pi keeps a session as sessions/--<folder>--/<time>_<id>.jsonl.
       const root = join(
         folder,
         'sessions',
