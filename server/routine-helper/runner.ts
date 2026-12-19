@@ -1,3 +1,4 @@
+import type { Harness } from '#workers/providers.ts'
 import { readSettings } from '#settings/store.ts'
 import { MILLISECONDS_PER_MINUTE } from '#settings/settings.ts'
 import { recordContext, recordFiles } from '#titan/file-context.ts'
@@ -299,14 +300,14 @@ export function createRoutineHelper({
   spawned,
 }: {
   titanId: string
-  provider({ harness }: { harness: 'claude' | 'codex' }): Provider
+  provider({ harness }: { harness: Harness }): Provider
   environment({
     harness,
     actor,
     account,
     loginFolder,
   }: {
-    harness: 'claude' | 'codex'
+    harness: Harness
     actor: string
     account?: string
     loginFolder?: string

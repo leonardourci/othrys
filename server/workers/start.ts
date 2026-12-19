@@ -16,7 +16,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { taskFolder } from '#projects/copy-create.ts'
-import type { Harness } from '#workers/providers.ts'
+import { HARNESSES, type Harness } from '#workers/providers.ts'
 import { canonical } from '#store/paths.ts'
 import { askHost } from '#core/server-state.ts'
 import { loadTitan } from '#core/store.ts'
@@ -564,10 +564,7 @@ export async function startTask({
         harness,
         override,
       }) ?? []
-        : override?.model ? ([
-          'claude',
-          'codex',
-        ] as const).map(harness => ({
+        : override?.model ? HARNESSES.map(harness => ({
           harness,
           model: override.model,
         }))

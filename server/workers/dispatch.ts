@@ -1,5 +1,5 @@
 import { runFile } from '#core/run-process.ts'
-import { knownHarness, providerIdOf } from './providers.ts'
+import { HARNESSES, knownHarness, providerIdOf } from './providers.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { existsSync } from 'node:fs'
 import { harnessControls } from './controls.ts'
@@ -68,7 +68,7 @@ export interface DispatchChoice {
   reason: string
 }
 
-export const AUTH_ENV = /^(ANTHROPIC_|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CONFIG_DIR$|OPENAI_|CODEX_HOME$|CODEX_API_KEY$)/
+export const AUTH_ENV = /^(ANTHROPIC_|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CONFIG_DIR$|OPENAI_|CODEX_HOME$|CODEX_API_KEY$|PI_CODING_AGENT_DIR$)/
 
 export function accountEnv({
   account,
@@ -358,10 +358,7 @@ export function startCandidates({
     return list
   }
 
-  const harnesses: Harness[] = [
-    'claude',
-    'codex',
-  ]
+  const harnesses = HARNESSES
 
   if (harness && !harnesses.includes(harness as Harness)) {
     throw new TitanError({

@@ -1,3 +1,4 @@
+import type { Harness } from '#workers/providers.ts'
 import type { Card } from '#tasks/model.ts'
 import type { AgentConfig, AgentSettings, AgentRef } from '#workers/model.ts'
 import type { AgentUsage, UsageReading, ModelOption, HostedSession } from '#workers/provider.ts'
@@ -41,7 +42,7 @@ export interface Host {
     account,
     refresh,
   }: {
-    harness: 'claude' | 'codex'
+    harness: Harness
     account?: string
     refresh?: boolean
   }): Promise<ModelOption[]>

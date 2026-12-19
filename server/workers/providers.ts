@@ -13,6 +13,13 @@ export const PROVIDERS = {
     icon: 'codex',
     skillPrefix: '$',
   },
+  pi: {
+    provider: 'pi',
+    name: 'Pi',
+    usageName: 'Pi',
+    icon: 'pi',
+    skillPrefix: '/skill:',
+  },
 } as const
 
 export type Harness = keyof typeof PROVIDERS
@@ -28,9 +35,8 @@ export const knownHarness = ({ name }: { name?: unknown }): Harness | undefined 
 export const knownProvider = ({ name }: { name?: string }): ProviderId | undefined =>
   HARNESSES.map(harness => PROVIDERS[harness].provider).find(provider => provider === name)
 
-// Any provider id other than codex, or none, is Claude: hooks and older records name it more than one way.
 export const harnessOf = ({ provider }: { provider?: string }): Harness =>
-  provider === 'codex' ? 'codex' : 'claude'
+  provider === 'codex' || provider === 'pi' ? provider : 'claude'
 
 export const providerIdOf = ({ harness }: { harness: Harness }): ProviderId =>
   PROVIDERS[harness].provider

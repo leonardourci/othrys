@@ -65,6 +65,7 @@ export function ghAxiInstalled(): boolean {
 const SIGN_IN: Record<Harness, string> = {
   claude: 'sign in to Claude Code (`claude`, then /login)',
   codex: 'sign in to Codex (`codex login`)',
+  pi: 'sign in to Pi (`pi auth login <provider>`)',
 }
 
 export function setupCheck({
@@ -430,6 +431,10 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     account,
   ]) => {
     const folder = loginFolder({ account })
+
+    if (account.provider === 'pi') {
+      return
+    }
 
     if (!await authenticated({
       name: account.provider,

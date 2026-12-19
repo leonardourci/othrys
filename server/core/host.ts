@@ -21,6 +21,7 @@ import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
 import { randomUUID } from 'node:crypto'
 import { claudeProvider, type QueryFn } from '#workers/claude.ts'
 import { codexProvider, type SpawnCodex } from '#workers/codex.ts'
+import { piProvider, type SpawnPi } from '#workers/pi.ts'
 import type { Provider } from '#workers/provider.ts'
 import { createUsageTracker } from '#workers/usage-tracker.ts'
 import { terminalPresence, type Presence } from '#workers/presence.ts'
@@ -116,6 +117,7 @@ export function createHost({
   titanId,
   query,
   spawnCodex,
+  spawnPi,
   changed,
   streamed = () => {},
   usageChanged = () => {},
@@ -139,6 +141,7 @@ export function createHost({
   titanId: string
   query?: QueryFn
   spawnCodex?: SpawnCodex
+  spawnPi?: SpawnPi
   presence?({ session }: { session: AgentSession }): Presence | Promise<Presence>
   changed(): void
   streamed?({
@@ -168,6 +171,7 @@ export function createHost({
   const providers = {
     [PROVIDERS.claude.provider]: claudeProvider({ query }),
     [PROVIDERS.codex.provider]: codexProvider({ spawnCodex }),
+    [PROVIDERS.pi.provider]: piProvider({ spawnPi }),
   }
   const children = trackChildren({ titanId })
   const controller = new AbortController()
@@ -711,6 +715,7 @@ export function createHost({
   const helperProviders = {
     [PROVIDERS.claude.provider]: providerOf({ provider: PROVIDERS.claude.provider }),
     [PROVIDERS.codex.provider]: providerOf({ provider: PROVIDERS.codex.provider }),
+    [PROVIDERS.pi.provider]: providerOf({ provider: PROVIDERS.pi.provider }),
   }
 
   const {

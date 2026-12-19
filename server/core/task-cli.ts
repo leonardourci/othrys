@@ -2,7 +2,7 @@ import { inform } from '#core/command-notices.ts'
 import { taskSessions } from '#workers/session-history.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { queueCardInput, validateCardInput } from '#workers/card-input.ts'
-import { knownHarness } from '#workers/providers.ts'
+import { HARNESSES, knownHarness } from '#workers/providers.ts'
 import { reorderTask } from '#tasks/reorder.ts'
 import { taskRank } from '#tasks/order.ts'
 import { toolsCommand } from '#workers/tools-cli.ts'
@@ -162,7 +162,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
 
     if (!createHarness) {
       throw new TitanError({
-        message: 'Choose --harness claude|codex',
+        message: `Choose --harness ${HARNESSES.join('|')}`,
         code: 'VALIDATION_ERROR',
       })
     }
@@ -349,7 +349,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
 
     if (!harness) {
       throw new TitanError({
-        message: 'Choose --harness claude|codex',
+        message: `Choose --harness ${HARNESSES.join('|')}`,
         code: 'VALIDATION_ERROR',
       })
     }

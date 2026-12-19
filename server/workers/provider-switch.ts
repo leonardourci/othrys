@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { writeClaudeSession } from './claude-writer.ts'
 import { writeCodexSession } from './codex-writer.ts'
+import { writePiSession } from './pi-writer.ts'
 import { readConversation } from './transcripts.ts'
 import type { AgentRef } from './model.ts'
 import { PROVIDERS, type Harness } from './providers.ts'
@@ -27,6 +28,7 @@ type SessionWriter = ({
 const WRITERS: Record<Harness, SessionWriter> = {
   claude: writeClaudeSession,
   codex: writeCodexSession,
+  pi: writePiSession,
 }
 
 type CarriedSession =

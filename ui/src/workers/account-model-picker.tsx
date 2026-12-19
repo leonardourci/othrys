@@ -24,6 +24,11 @@ export const PROVIDERS = [
     label: 'Codex',
     icon: 'codex',
   },
+  {
+    harness: 'pi',
+    label: 'Pi',
+    icon: 'pi',
+  },
 ] as const
 
 export const ACCOUNT_SETTINGS = 'othrys-account-settings'

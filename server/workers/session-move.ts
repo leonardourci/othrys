@@ -62,7 +62,7 @@ export function moveNativeSession({
     return undefined
   }
 
-  const marker = agent.provider === 'codex' ? 'sessions' : 'projects'
+  const marker = agent.provider === 'codex' || agent.provider === 'pi' ? 'sessions' : 'projects'
   const boundary = path.lastIndexOf(`${sep}${marker}${sep}`)
 
   if (boundary < 0) {
@@ -98,7 +98,7 @@ export function moveNativeSession({
     transcriptPath,
   )
 
-  if (agent.provider === 'codex') {
+  if (agent.provider === 'codex' || agent.provider === 'pi') {
     return moved
   }
 

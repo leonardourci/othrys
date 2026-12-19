@@ -100,6 +100,11 @@ function loginFolders(): string[] {
         homedir(),
         '.codex',
       ),
+      join(
+        homedir(),
+        '.pi',
+        'agent',
+      ),
     ]),
   ]
 }
@@ -201,6 +206,28 @@ async function locate({ session }: { session: string }): Promise<string | undefi
               compressed = path
             }
           }
+        }
+      }
+    } else if (provider === 'pi') {
+      const root = join(
+        folder,
+        'sessions',
+      )
+
+      for (const cwd of await children({ path: root })) {
+        const name = (await children({
+          path: join(
+            root,
+            cwd,
+          ),
+        })).find(file => file.endsWith(`_${id}.jsonl`))
+
+        if (name) {
+          return join(
+            root,
+            cwd,
+            name,
+          )
         }
       }
     }

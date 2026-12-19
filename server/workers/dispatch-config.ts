@@ -251,6 +251,10 @@ const DEFAULT_LOGINS: Record<Harness, {
     variable: 'CODEX_HOME',
     folder: '.codex',
   },
+  pi: {
+    variable: 'PI_CODING_AGENT_DIR',
+    folder: '.pi/agent',
+  },
 }
 
 export function loginVariable({ provider }: { provider: Harness }): string {

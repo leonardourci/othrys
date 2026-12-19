@@ -38,6 +38,7 @@ import { titanIdentity, localToken, offerHost, socketPath } from './server-state
 import { hostRequest } from './host-request.ts'
 import { createHost, type QueryFn } from './host.ts'
 import type { SpawnCodex } from '#workers/codex.ts'
+import type { SpawnPi } from '#workers/pi.ts'
 import { createServerWorkers } from './server-workers.ts'
 import { type TitanClient, type TitanSubscription, type MountedTitan } from './server-transport.ts'
 import { buildId } from './server-http.ts'
@@ -57,6 +58,7 @@ export interface TitanMountOptions {
   catalogLocations?: CatalogLocations
   query?: QueryFn
   spawnCodex?: SpawnCodex
+  spawnPi?: SpawnPi
   wakeDelay?: number
   stallDelay?: number
   busyDelay?: number
@@ -90,6 +92,7 @@ export async function mountOwnedTitan({
     catalogLocations,
     query,
     spawnCodex,
+    spawnPi,
     wakeDelay,
     stallDelay,
     busyDelay,
@@ -413,6 +416,7 @@ export async function mountOwnedTitan({
       titanId,
       query,
       spawnCodex,
+      spawnPi,
       wakeDelay,
       stallDelay,
       busyDelay,

@@ -39,7 +39,7 @@ const codexRecording = recording<{
 // One agent session as Othrys started it, and everything it heard.
 export interface AgentSession {
   id: string
-  provider: 'claude' | 'codex'
+  provider: 'claude' | 'codex' | 'pi'
   resumed: boolean
   cwd: string
   env: NodeJS.ProcessEnv

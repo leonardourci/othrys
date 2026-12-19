@@ -15,7 +15,12 @@ const SCRIPT_SOURCE = join(
   SCRIPT,
 )
 // KEEP: Worktree hooks would replace Claude Code's built-in worktree handling.
-const EVENTS: Record<Harness, string[]> = {
+export const HOOK_HARNESSES = [
+  'claude',
+  'codex',
+] as const
+export type HookHarness = (typeof HOOK_HARNESSES)[number]
+const EVENTS: Record<HookHarness, string[]> = {
   claude: [
     'SessionStart',
     'UserPromptSubmit',
@@ -60,7 +65,7 @@ interface Group {
 }
 type Config = { hooks?: Record<string, Group[]> } & Record<string, unknown>
 
-function configPath({ harness }: { harness: Harness }): string {
+function configPath({ harness }: { harness: HookHarness }): string {
   if (harness === 'claude') {
     return join(
       process.env.CLAUDE_CONFIG_DIR || join(
@@ -148,7 +153,7 @@ function merged({
   remove,
 }: {
   config: Config
-  harness: Harness
+  harness: HookHarness
   remove: boolean
 }): Config {
   const runtime = process.env.ELECTRON_RUN_AS_NODE === '1'
@@ -258,7 +263,7 @@ export function setupHooks(
     harness,
     opts,
   }: {
-    harness: Harness
+    harness: HookHarness
     opts: {
       remove: boolean
       preview: boolean
@@ -317,9 +322,6 @@ export function setupHooks(
   }
 }
 
-export function detectedHarnesses(): Harness[] {
-  return ([
-    'claude',
-    'codex',
-  ] as const).filter(h => existsSync(dirname(configPath({ harness: h }))))
+export function detectedHarnesses(): HookHarness[] {
+  return HOOK_HARNESSES.filter(h => existsSync(dirname(configPath({ harness: h }))))
 }

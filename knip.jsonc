@@ -20,6 +20,7 @@
     "ui/shell.vite.config.ts": ["exports"]
   },
   "ignoreBinaries": [
-    "codex" // The owner's separately installed agent CLI.
+    "codex", // The owner's separately installed agent CLI.
+    "pi" // The owner's separately installed agent CLI.
   ]
 }
