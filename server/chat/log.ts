@@ -108,6 +108,7 @@ interface Known {
   ids: Set<string>
   needsNewline: boolean
   skipEntriesBefore?: string
+  newestChatAt?: string
 }
 
 const writeQueues = new Map<string, Promise<unknown>>()
@@ -196,13 +197,32 @@ function rememberTail({
     )
     state.ids.add(line.id)
 
+    if (line.kind && (state.newestChatAt === undefined || line.at > state.newestChatAt)) {
+      state.newestChatAt = line.at
+    }
+
     if (start > 0 && (state.skipEntriesBefore === undefined || line.at < state.skipEntriesBefore)) {
       state.skipEntriesBefore = line.at
     }
   }
 }
 
-function load({ path }: { path: string }): Known {
+export function alreadyInLog({
+  state,
+  entry,
+}: {
+  state: Known
+  entry: {
+    id: string
+    at: string
+  }
+}) {
+  const cutoff = state.skipEntriesBefore
+
+  return state.ids.has(entry.id) || (cutoff !== undefined && entry.at < cutoff)
+}
+
+export function load({ path }: { path: string }): Known {
   const found = known.get(path)
 
   if (found) {
@@ -288,7 +308,7 @@ async function appendSynced({
   }
 }
 
-interface PendingOutputs {
+export interface PendingOutputs {
   start: number
   offset: number
   data: string
@@ -351,7 +371,7 @@ export function toolPreview({ text }: { text: string }): string {
   return firstLine({ text: line })
 }
 
-function shapeEntry({
+export function shapeEntry({
   dir,
   entry,
   n,
@@ -418,7 +438,7 @@ function shapeEntry({
   return line
 }
 
-async function flushOutputs({ outputs }: { outputs: Map<string, PendingOutputs> }) {
+export async function flushOutputs({ outputs }: { outputs: Map<string, PendingOutputs> }) {
   for (const [
     target,
     pending,
@@ -431,7 +451,7 @@ async function flushOutputs({ outputs }: { outputs: Map<string, PendingOutputs> 
   }
 }
 
-async function ensureOutputs({ dir }: { dir: string }) {
+export async function ensureOutputs({ dir }: { dir: string }) {
   await mkdir(
     join(
       dir,
@@ -460,9 +480,10 @@ async function write({
   await ensureOutputs({ dir })
 
   for (const entry of entries) {
-    const cutoff = state.skipEntriesBefore
-
-    if (state.ids.has(entry.id) || (cutoff !== undefined && entry.at < cutoff)) {
+    if (alreadyInLog({
+      state,
+      entry,
+    })) {
       continue
     }
 
@@ -512,6 +533,26 @@ function queueWrite<T>({
   return queued
 }
 
+export function queueChatWrite<T>({
+  path,
+  run,
+}: {
+  path: string
+  run(): Promise<T>
+}): Promise<T> {
+  return queueWrite({
+    path,
+    run: async () => {
+      try {
+        return await run()
+      } catch (error) {
+        known.delete(path)
+        throw error
+      }
+    },
+  })
+}
+
 export function appendChat({
   dir,
   entries,
@@ -519,21 +560,12 @@ export function appendChat({
   dir: string
   entries: ChatInput[]
 }): Promise<number> {
-  const path = chatLogPath({ dir })
-
-  return queueWrite({
-    path,
-    run: async () => {
-      try {
-        return await write({
-          dir,
-          entries,
-        })
-      } catch (error) {
-        known.delete(path)
-        throw error
-      }
-    },
+  return queueChatWrite({
+    path: chatLogPath({ dir }),
+    run: () => write({
+      dir,
+      entries,
+    }),
   })
 }
 

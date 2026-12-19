@@ -1,0 +1,177 @@
+import { join } from 'node:path'
+import { prepareEvents, scanEvents } from '#core/event-log.ts'
+import { nativeHome } from '#core/native-home.ts'
+import { nativeJson } from '#core/native-state.ts'
+import { loadTitan } from '#core/store.ts'
+import { taskFiles } from '#store/file-home.ts'
+import { othrysHome } from '#store/paths.ts'
+import { CHAT_KIND, type LogFact } from '#store/log.ts'
+import { nativeSources, nativeWindow } from '#titan/native-window.ts'
+import { CATCH_UP_OVERLAP_MS, eventEntries, inConversationOrder, transcriptChat } from './capture.ts'
+import { alreadyInLog, ensureOutputs, flushOutputs, load, queueChatWrite, shapeEntry, type ChatInput, type PendingOutputs } from './log.ts'
+
+const taskFolder = ({
+  titanId,
+  task,
+}: {
+  titanId: string
+  task: string
+}) => taskFiles({
+  home: othrysHome(),
+  titan: titanId,
+  task,
+})
+
+function appendTaskChat({
+  titanId,
+  task,
+  entries,
+  closed,
+}: {
+  titanId: string
+  task: string
+  entries: ChatInput[]
+  closed(): boolean
+}): Promise<number> {
+  const dir = taskFolder({
+    titanId,
+    task,
+  })
+  const path = join(
+    dir,
+    'task.log',
+  )
+
+  return queueChatWrite({
+    path,
+    run: async () => {
+      if (closed()) {
+        return 0
+      }
+
+      const state = load({ path })
+      const outputs = new Map<string, PendingOutputs>()
+      const facts = new Map<string, LogFact>()
+
+      for (const entry of entries) {
+        const inLog = alreadyInLog({
+          state,
+          entry,
+        })
+
+        if (inLog || facts.has(entry.id)) {
+          continue
+        }
+
+        const line = shapeEntry({
+          dir,
+          entry,
+          n: 0,
+          outputs,
+        })
+        const fact: LogFact = {
+          id: line.id,
+          at: line.at,
+          by: 'daemon',
+          t: CHAT_KIND,
+          kind: line.kind,
+          text: line.text,
+          summary: line.summary,
+          src: line.src,
+          full: line.full,
+        }
+
+        facts.set(
+          line.id,
+          nativeJson({ value: fact }),
+        )
+      }
+
+      if (!facts.size) {
+        return 0
+      }
+
+      await ensureOutputs({ dir })
+      await flushOutputs({ outputs })
+
+      if (closed()) {
+        return 0
+      }
+
+      await nativeHome().files.changeTask({
+        titan: titanId,
+        task,
+        decide: () => [...facts.values()],
+      })
+
+      for (const fact of facts.values()) {
+        state.ids.add(fact.id)
+
+        if (fact.at > (state.newestChatAt ?? '')) {
+          state.newestChatAt = fact.at
+        }
+      }
+
+      return facts.size
+    },
+  })
+}
+
+export async function captureTaskChat({
+  titanId,
+  task,
+  closed,
+}: {
+  titanId: string
+  task: string
+  closed(): boolean
+}): Promise<number> {
+  await prepareEvents({ titanId })
+
+  if (closed()) {
+    return 0
+  }
+
+  const state = loadTitan({ titanId }).state
+  const newest = load({
+    path: join(
+      taskFolder({
+        titanId,
+        task,
+      }),
+      'task.log',
+    ),
+  }).newestChatAt
+  const from = newest === undefined ? undefined : Date.parse(newest) - CATCH_UP_OVERLAP_MS
+  const transcript = nativeWindow({
+    sources: nativeSources({
+      titanId,
+      state,
+      card: task,
+    }),
+    from,
+    tools: true,
+  }).entries
+  const events = [
+    ...scanEvents({
+      titanId,
+      cardId: task,
+      types: ['titan.message'],
+    }),
+  ].filter(event => event.type === 'titan.message' && event.data.task === task)
+
+  return await appendTaskChat({
+    titanId,
+    task,
+    closed,
+    entries: inConversationOrder({
+      entries: [
+        ...eventEntries({ events }),
+        ...transcriptChat({
+          entries: transcript,
+          state,
+        }),
+      ],
+    }),
+  })
+}
