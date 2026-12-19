@@ -650,6 +650,29 @@ export function SortableWorkspace({
     }) : undefined,
     [active],
   )
+  useEffect(
+    () => {
+      const cancelDrag = () => {
+        if (root.current?.dataset.dragging) {
+          document.dispatchEvent(new PointerEvent(
+            'pointercancel',
+            { bubbles: true },
+          ))
+        }
+      }
+
+      window.addEventListener(
+        'blur',
+        cancelDrag,
+      )
+
+      return () => window.removeEventListener(
+        'blur',
+        cancelDrag,
+      )
+    },
+    [root],
+  )
 
   const [
     over,
