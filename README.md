@@ -7,7 +7,7 @@
   <img width="140" height="140" alt="No thanks, I use AI" src="https://github.com/user-attachments/assets/c97ae011-bb93-49f2-9779-160461c4d748" />
 </p>
 
-Talk to a **Titan**, your orchestrator for Claude Code and Codex. It keeps track of tasks across your projects, starts workers, follows their progress, and brings questions and results back to you.
+Talk to a **Titan**, your orchestrator for Claude Code, Codex and Pi. It keeps track of tasks across your projects, starts workers, follows their progress, and brings questions and results back to you.
 
 Your tasks, conversations and memory stay in local files on the computer running Othrys. The CLI is `othrys`.
 
@@ -31,7 +31,7 @@ Your tasks, conversations and memory stay in local files on the computer running
 
 ## Works with
 
-- **Agents:** Claude Code and Codex, several logins of each
+- **Agents:** Claude Code, Codex and Pi, several logins of each
 - **GitHub:** pull requests, checks and merges, through `gh` and [gh-axi](https://github.com/kunchenguid/gh-axi)
 - **Access:** desktop app (macOS, Linux), Android, any browser, and [Tailscale](https://tailscale.com/) from anywhere
 - **Tools:** [Lavish](https://github.com/kunchenguid/lavish-axi) review pages, [deslop](https://github.com/leonardourci/deslop) quality checks, [quota-axi](https://github.com/kunchenguid/quota-axi) for subscription quotas

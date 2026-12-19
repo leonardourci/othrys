@@ -1,6 +1,6 @@
 # Provider sessions
 
-Claude Code and Codex run under `othrys serve`. Stopping or restarting the server ends their running turns. The provider interface separates execution from readers inside that process.
+Claude Code, Codex and [Pi](#pi) run under `othrys serve`. Stopping or restarting the server ends their running turns. The provider interface separates execution from readers inside that process.
 
 While a sent message waits for an idle, open session to begin its turn, the page shows “Waiting for Claude…” or “Waiting for Codex…”. The page shows “Starting…” while a new session starts or an ended or interrupted session reopens.
 
@@ -63,3 +63,10 @@ Keystrokes update only the in-memory draft. IndexedDB recovery writes and server
 The task-creation prompt uses the same persistence, but the open form, title, repository and form identity remain local to the device. Task-creation forms have no cross-device synchronization guarantee.
 
 Each durable draft write emits one `draft.save` server log line with the Titan ID, chat key in `name`, UTF-8 draft payload `bytes`, and `sincePreviousMs` for that chat. The first save after mounting the Titan omits the interval because there is no previous observation. These measurements use the normal log settings and have no UI surface; client save failures keep their existing log.
+
+## Pi
+
+[Pi](https://github.com/earendil-works/pi) is the third harness (`--harness pi`). Othrys runs it as `pi --mode rpc` in the task's folder and talks to it over that RPC: a message starts a prompt, a message sent mid-turn steers it, Stop aborts it, the effort control sets Pi's thinking level, and a new model comes from Pi's own list (`provider/model`, as `pi --list-models` prints it). A session keeps Pi's own file under the account's folder (`PI_CODING_AGENT_DIR`, `~/.pi/agent` by default); the card's conversation and its recovery read that file, and Othrys resumes it with `--session` after an idle close or a restart. Pi loads its own settings, skills and extensions from that folder, as the other harnesses do; Othrys adds its instructions with `--append-system-prompt` and trusts the task's folder with `--approve`.
+
+An account for Pi is a Pi config folder: `othrys account set pi:work --provider pi --folder <folder>`. A Titan switching to or from Pi carries its conversation like the other harnesses; Pi's tool calls arrive in Claude Code or Codex as text, and a Claude Code or Codex conversation arrives in Pi as text messages. Pi has no hooks and quota-axi does not read its plans, so its cards show no plan windows, and a Pi started outside Othrys is not seen.
+
