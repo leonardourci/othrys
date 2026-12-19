@@ -176,7 +176,7 @@ async function openChat({
     stop: workspace.getByRole(
       'button',
       {
-        name: 'Stop recording',
+        name: 'Stop and keep',
         exact: true,
       },
     ),
@@ -365,7 +365,7 @@ test(
     await composer.blur()
     await page.evaluate(() => getSelection()?.removeAllRanges())
     await page.keyboard.press('Alt+KeyT')
-    await page.locator('[aria-label="Stop recording"]').waitFor({ state: 'attached' })
+    await page.locator('[aria-label="Stop and keep"]').waitFor({ state: 'attached' })
     await page.keyboard.press('Alt+KeyT')
     await expect.poll(() => composer.textContent()).toBe(`Other Titan draft ${MOCKED}`)
     expect(await original.textContent()).toBe(`h ${MOCKED} ello world`)
@@ -664,7 +664,7 @@ for (const viewport of [
       const stop = card.getByRole(
         'button',
         {
-          name: 'Stop recording',
+          name: 'Stop and keep',
           exact: true,
         },
       )
@@ -686,6 +686,46 @@ for (const viewport of [
       await expect.poll(() => editor.textContent()).toBe(`one two ${MOCKED}`)
       await mic.waitFor()
       expect((await quote.boundingBox())?.width).toBe(idleQuote.width)
+    },
+  )
+}
+
+for (const touch of [
+  false,
+  true,
+]) {
+  test(
+    `the Cancel button discards the clip and leaves voice mode (touch: ${touch})`,
+    async () => {
+      const {
+        workspace,
+        composer,
+        stop,
+      } = await openChat({ touch })
+      await composer.fill('keep this')
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Dictate reply',
+          exact: true,
+        },
+      ).click()
+      await stop.waitFor()
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Cancel',
+          exact: true,
+        },
+      ).click()
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Dictate reply',
+          exact: true,
+        },
+      ).waitFor()
+      expect(await composer.textContent()).toBe('keep this')
     },
   )
 }
@@ -888,7 +928,7 @@ for (const layout of [
       await expect.poll(() => note.textContent()).toBe(MOCKED)
       expect(await page.getByRole(
         'button',
-        { name: 'Stop recording' },
+        { name: 'Stop and keep' },
       ).count()).toBe(0)
       expect(await comments.locator('kbd').filter({ hasText: /^(⌥T|Alt\+T)$/ })
         .count())

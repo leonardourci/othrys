@@ -7,6 +7,7 @@ import { log } from '#core/diagnostics.ts'
 import { memoryPath } from '#memory/files.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
+import type { Outcome } from '#tasks/delivery/model.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
 import { queuePosition, workerQueue } from '#workers/queue.ts'
@@ -105,6 +106,14 @@ function workerWord({
   return activity ?? 'idle'
 }
 
+function outcomeLine({ outcome }: { outcome: Outcome }): string {
+  if (!outcome.note) {
+    return `outcome: ${outcome.state}`
+  }
+
+  return `outcome: ${outcome.state} · ${clip({ text: outcome.note })}`
+}
+
 export function taskStateLines({
   state,
   card,
@@ -162,6 +171,7 @@ export function taskStateLines({
       }).map(c => c.id)
         .join(', ') || 'none'}`,
     ] : []),
+    ...(card.outcome ? [outcomeLine({ outcome: card.outcome })] : []),
     ...(card.hold ? [`held for discussion: ${card.hold.reason}`] : []),
     ...(card.queueNote ? [`handoff: ${card.queueNote}`] : []),
     ...(waiting.length ? [`waiting: ${waiting.join('; ')}`] : []),
@@ -457,7 +467,7 @@ function parseDigestHashes({ value }: { value: unknown }): DigestHashes | undefi
   return valid ? value as DigestHashes : undefined
 }
 
-function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpoints {
+function readCheckpointFile({ titanId }: { titanId: string }): DigestCheckpoints {
   const checkpoints: DigestCheckpoints = new Map()
   let value: unknown
 
@@ -504,6 +514,57 @@ function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpo
   return checkpoints
 }
 
+const checkpointCache = new Map<string, DigestCheckpoints>()
+const pendingCheckpointWrites = new Set<string>()
+
+function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpoints {
+  const path = checkpointsPath({ titanId })
+  const cached = checkpointCache.get(path)
+
+  if (cached) {
+    return cached
+  }
+
+  const read = readCheckpointFile({ titanId })
+  checkpointCache.set(
+    path,
+    read,
+  )
+
+  return read
+}
+
+function writeCheckpoints({
+  titanId,
+  path,
+  checkpoints,
+}: {
+  titanId: string
+  path: string
+  checkpoints: DigestCheckpoints
+}): void {
+  pendingCheckpointWrites.delete(path)
+
+  try {
+    replaceFile({
+      path,
+      text: JSON.stringify({
+        v: DIGEST_CHECKPOINT_VERSION,
+        digests: Object.fromEntries(checkpoints),
+      }),
+    })
+  } catch (error) {
+    checkpointCache.delete(path)
+    log({
+      level: 'warn',
+      operation: 'digest.checkpoint',
+      name: 'write',
+      titanId,
+      error,
+    })
+  }
+}
+
 function saveCheckpoint({
   titanId,
   id,
@@ -520,25 +581,27 @@ function saveCheckpoint({
     id,
     parts,
   )
-  const kept = [...checkpoints].slice(-SHARED_CHECKPOINT_LIMIT)
+  const beyondLimit = [...checkpoints.keys()].slice(
+    0,
+    -SHARED_CHECKPOINT_LIMIT,
+  )
 
-  try {
-    replaceFile({
-      path: checkpointsPath({ titanId }),
-      text: JSON.stringify({
-        v: DIGEST_CHECKPOINT_VERSION,
-        digests: Object.fromEntries(kept),
-      }),
-    })
-  } catch (error) {
-    log({
-      level: 'warn',
-      operation: 'digest.checkpoint',
-      name: 'write',
-      titanId,
-      error,
-    })
+  for (const key of beyondLimit) {
+    checkpoints.delete(key)
   }
+
+  const path = checkpointsPath({ titanId })
+
+  if (pendingCheckpointWrites.has(path)) {
+    return
+  }
+
+  pendingCheckpointWrites.add(path)
+  setImmediate(() => writeCheckpoints({
+    titanId,
+    path,
+    checkpoints,
+  }))
 }
 
 export function titanDigest({

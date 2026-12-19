@@ -6,6 +6,8 @@ import { agentsMidTurn } from '#core/host.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { appendChat, chatDir } from '#chat/log.ts'
+import * as chatCapture from '#chat/capture.ts'
+import { createThreadReceiver } from '#titan/thread-receive.ts'
 import { refreshLine } from '#titan/refresh-line.ts'
 import { applyDecision } from '#core/decision.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
@@ -3610,6 +3612,40 @@ test(
 )
 
 test(
+  'a digest older than the latest twenty is answered with a full digest',
+  async () => {
+    const titan = await othrys.titan()
+    const state = structuredClone(loadTitan({ titanId: titan.id }).state)
+    const render = ({
+      previousDigest,
+      version = 0,
+    }: {
+      previousDigest?: string
+      version?: number
+    }) => titanDigest({
+      titanId: titan.id,
+      records: 'Read the records.',
+      state,
+      memory: new Map([
+        [
+          'memory:owner.md',
+          `Owner memory ${version}`,
+        ],
+      ]),
+      previousDigest,
+      checkpointed: true,
+    })
+    const first = render({})
+
+    for (let version = 1; version <= 20; version += 1) {
+      render({ version })
+    }
+
+    expect(render({ previousDigest: first })).toContain('Task cards (all open cards):')
+  },
+)
+
+test(
   'clearing task threads stops every task stream while Titan and another tab keep following',
   async () => {
     const titan = await othrys.titan()
@@ -4173,6 +4209,117 @@ test(
     await until({
       what: 'the session-start growth report',
       check: () => reports() === 2,
+    })
+  },
+)
+
+test(
+  'the live reply reaches an open page at once even while the chat log capture is slow',
+  async () => {
+    const titan = await othrys.titan()
+    const received = createThreadReceiver()
+
+    const shown = () => received.read({ card: TITAN_CARD })?.conversation?.entries
+      .filter(entry => entry.role === 'assistant').map(entry => entry.text) ?? []
+
+    const page = await openPage({
+      port: othrys.port(),
+      titanId: titan.id,
+      receive: ({ message }) => {
+        received.receive({ message })
+      },
+    })
+
+    onTestFinished(() => page.close())
+    await page.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    })
+    const slow = Promise.withResolvers<void>()
+    const capture = vi.spyOn(
+      chatCapture,
+      'captureCurrentChat',
+    ).mockImplementation(() => slow.promise)
+    onTestFinished(() => {
+      slow.resolve()
+      capture.mockRestore()
+    })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'say hello',
+      reply: 'Hello there.',
+      partial: 'Hello',
+      hold: true,
+    })
+    await titan.chat({ text: 'say hello' })
+    await until({
+      what: 'the page to show the words Titan has streamed while the capture waits',
+      check: () => shown().some(text => text.startsWith('Hello')),
+    })
+    turn.release()
+    await until({
+      what: 'the page to show the whole reply while the capture waits',
+      check: () => shown().includes('Hello there.'),
+    })
+  },
+)
+
+test(
+  'a chat log capture that fails after the page stopped waiting for it tells the page',
+  async () => {
+    const titan = await othrys.titan()
+    const received = createThreadReceiver()
+    let refreshFailed = false
+
+    const shown = () => received.read({ card: TITAN_CARD })?.conversation?.entries
+      .filter(entry => entry.role === 'assistant').map(entry => entry.text) ?? []
+
+    const page = await openPage({
+      port: othrys.port(),
+      titanId: titan.id,
+      receive: ({ message }) => {
+        received.receive({ message })
+
+        if (message.type === 'error' && message.code === 'THREAD_UNAVAILABLE') {
+          refreshFailed = true
+        }
+      },
+    })
+
+    onTestFinished(() => page.close())
+    await page.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    })
+    const failing = Promise.withResolvers<void>()
+    const stuck = Promise.withResolvers<void>()
+    const capture = vi.spyOn(
+      chatCapture,
+      'captureCurrentChat',
+    ).mockImplementationOnce(() => failing.promise)
+      .mockImplementation(() => stuck.promise)
+    onTestFinished(() => {
+      stuck.resolve()
+      capture.mockRestore()
+    })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'say hello',
+      reply: 'Hello there.',
+      partial: 'Hello',
+      hold: true,
+    })
+    onTestFinished(() => turn.release())
+    await titan.chat({ text: 'say hello' })
+    await until({
+      what: 'the page to show the words Titan has streamed while the capture waits',
+      check: () => shown().some(text => text.startsWith('Hello')),
+    })
+    expect(refreshFailed).toBe(false)
+    failing.reject(new Error('The chat log could not be written'))
+    await until({
+      what: 'the page to hear that its refresh failed',
+      check: () => refreshFailed,
     })
   },
 )

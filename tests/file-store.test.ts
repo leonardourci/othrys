@@ -1,5 +1,6 @@
 import { taskFolder } from './setup/task-folder.ts'
-import { appendFileSync, chmodSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { hash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
@@ -2453,5 +2454,136 @@ test(
       readOnly: true,
       accept: () => {},
     })).toThrow(expect.objectContaining({ code: 'LOG_CORRUPT' }))
+  },
+)
+
+test(
+  'a snapshot rewrites only the Titans that changed since their last snapshot',
+  async () => {
+    const dir = homeFolder()
+    const home = store({ home: dir })
+    await create({ home })
+    await home.createTitan({
+      titan: 'b',
+      facts: [
+        fact({
+          id: 'config-b',
+          t: 'config',
+          name: 'B',
+        }),
+      ],
+    })
+    await home.snapshot()
+    const snapshotInode = ({ titan }: { titan: string }) => statSync(join(
+      dir,
+      'titans',
+      titan,
+      'snapshot.json',
+    )).ino
+    const before = {
+      a: snapshotInode({ titan: 'a' }),
+      b: snapshotInode({ titan: 'b' }),
+    }
+    await home.changeTask({
+      titan: 'a',
+      task: 'task',
+      decide: () => [
+        fact({
+          id: 'only-a',
+          text: 'Only A changed',
+        }),
+      ],
+    })
+    await home.snapshot()
+    expect(snapshotInode({ titan: 'a' })).not.toBe(before.a)
+    expect(snapshotInode({ titan: 'b' })).toBe(before.b)
+    await home.close()
+  },
+)
+
+test(
+  'a saved state cache loads with the current or the earlier digest and not after its content changed',
+  async () => {
+    const dir = homeFolder()
+    const home = store({ home: dir })
+    await create({ home })
+    await home.close()
+    const path = join(
+      dir,
+      'titans/a/snapshot.json',
+    )
+    const saved = readFileSync(
+      path,
+      'utf8',
+    )
+
+    const reopenWith = async ({ snapshot }: { snapshot: unknown }) => {
+      writeFileSync(
+        path,
+        JSON.stringify(snapshot),
+      )
+      const replay = vi.fn(conversation)
+      const reopened = openFileStore({
+        home: dir,
+        reduceTitan: replay,
+        reduceTask: replay,
+      })
+      const title = reopened.read({ titan: 'a' })?.tasks.get('task')?.state?.title
+      await reopened.close()
+
+      return {
+        replayed: replay.mock.calls.map(([call]) => call.entry.id),
+        title,
+      }
+    }
+
+    const sortedKeys = ({ value }: { value: unknown }): unknown => {
+      if (Array.isArray(value)) {
+        return value.map(item => sortedKeys({ value: item }))
+      }
+
+      if (!value || typeof value !== 'object') {
+        return value
+      }
+
+      const fields = value as Record<string, unknown>
+
+      return Object.fromEntries(Object.keys(fields).sort()
+        .map(key => [
+          key,
+          sortedKeys({ value: fields[key] }),
+        ]))
+    }
+
+    const current = JSON.parse(saved)
+    const earlier = JSON.parse(saved)
+    earlier.state.digest = hash(
+      'sha256',
+      JSON.stringify(sortedKeys({
+        value: {
+          titan: earlier.titan,
+          tasks: earlier.tasks,
+          content: earlier.state.content,
+        },
+      })),
+    )
+    const edited = JSON.parse(saved)
+    edited.state.content.tasks.task.value.title = 'Edited by hand'
+
+    expect(await reopenWith({ snapshot: current })).toEqual({
+      replayed: [],
+      title: 'Task',
+    })
+    expect(await reopenWith({ snapshot: earlier })).toEqual({
+      replayed: [],
+      title: 'Task',
+    })
+    expect(await reopenWith({ snapshot: edited })).toEqual({
+      replayed: [
+        'config-a',
+        'create-task',
+      ],
+      title: 'Task',
+    })
   },
 )

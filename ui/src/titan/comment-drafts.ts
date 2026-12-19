@@ -15,6 +15,7 @@ import {
 } from './message-selection.ts'
 
 import type { RefObject } from 'react'
+import { clearSelections } from './touch-selection.ts'
 
 export function useCommentDrafts({
   root,
@@ -72,7 +73,7 @@ export function useCommentDrafts({
         ],
       }); clearSelection()
     })
-    window.getSelection()?.removeAllRanges()
+    clearSelections()
     const note = root.current?.querySelector<HTMLElement>(
       `[data-comment-id="${comment.id}"] .composer-text`,
     )
