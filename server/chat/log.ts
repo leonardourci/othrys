@@ -4,11 +4,11 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, s
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { titanFiles } from '#store/file-home.ts'
+import { LOADING_YIELD_MS } from '#store/loading.ts'
 import { othrysHome } from '#store/paths.ts'
 import { redact } from '#oracle/text.ts'
 import { firstLine, type ToolCall } from '#titan/calls.ts'
 
-const HISTORY_YIELD_MS = 8
 const HISTORY_WRITE_ROWS = 128
 
 export const CHAT_KINDS = [
@@ -668,7 +668,7 @@ export function commitHistory({
     const lines = new Map<string, ChatLine>()
     const outputs = new Map<string, PendingOutputs>()
 
-    let nextYield = performance.now() + HISTORY_YIELD_MS
+    let nextYield = performance.now() + LOADING_YIELD_MS
 
     for (const file of [
       ...staged,
@@ -677,7 +677,7 @@ export function commitHistory({
       for await (const saved of chatFileLines({ path: file })) {
         if (performance.now() >= nextYield) {
           await setImmediate()
-          nextYield = performance.now() + HISTORY_YIELD_MS
+          nextYield = performance.now() + LOADING_YIELD_MS
         }
 
         if (lines.has(saved.id)) {
@@ -729,7 +729,7 @@ export function commitHistory({
       ] of ordered.entries()) {
         if (performance.now() >= nextYield) {
           await setImmediate()
-          nextYield = performance.now() + HISTORY_YIELD_MS
+          nextYield = performance.now() + LOADING_YIELD_MS
         }
 
         batch.push(`${JSON.stringify({
