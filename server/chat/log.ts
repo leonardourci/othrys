@@ -207,6 +207,21 @@ function rememberTail({
   }
 }
 
+export function alreadyInLog({
+  state,
+  entry,
+}: {
+  state: Known
+  entry: {
+    id: string
+    at: string
+  }
+}) {
+  const cutoff = state.skipEntriesBefore
+
+  return state.ids.has(entry.id) || (cutoff !== undefined && entry.at < cutoff)
+}
+
 export function load({ path }: { path: string }): Known {
   const found = known.get(path)
 
@@ -465,9 +480,10 @@ async function write({
   await ensureOutputs({ dir })
 
   for (const entry of entries) {
-    const cutoff = state.skipEntriesBefore
-
-    if (state.ids.has(entry.id) || (cutoff !== undefined && entry.at < cutoff)) {
+    if (alreadyInLog({
+      state,
+      entry,
+    })) {
       continue
     }
 
