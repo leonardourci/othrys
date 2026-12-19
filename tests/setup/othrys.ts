@@ -11,6 +11,7 @@ import { fakeClaude, fakeCodex, type AgentSession } from './agents.ts'
 import { until, WAIT_MS } from './until.ts'
 import { openPage } from './page-socket.ts'
 import { openHomePage } from './home-page.ts'
+import { fakePi } from './fake-pi.ts'
 
 export { until, openPage }
 
@@ -329,6 +330,7 @@ export async function startOthrys({
   fakeLogins({ root })
   const claude = fakeClaude()
   const codex = fakeCodex({ config: codexConfig })
+  const pi = fakePi()
   let server: RunningServer | undefined
   let titans = 0
   let homePage: Awaited<ReturnType<typeof openHomePage>> | undefined
@@ -343,6 +345,7 @@ export async function startOthrys({
       port,
       query: claude.query,
       spawnCodex: codex.spawnCodex,
+      spawnPi: pi.spawnPi,
       wakeDelay: 50,
       // Retries wait longer than a test file, so only the owner's messages try a failed start again.
       retryDelays: [600_000],
@@ -389,11 +392,13 @@ export async function startOthrys({
   const sessions = () => [
     ...claude.sessions,
     ...codex.sessions,
+    ...pi.sessions,
   ]
 
   return {
     claude,
     codex,
+    pi,
     port: () => server!.port,
     home: () => homePage!.read().home,
     cursor: () => homePage!.read().cursor,
@@ -587,7 +592,7 @@ function titanClient({
     harness = 'claude',
   }: {
     key: string
-    harness?: 'claude' | 'codex'
+    harness?: 'claude' | 'codex' | 'pi'
   }) => {
     const path = folder({ name: key })
     await owner({

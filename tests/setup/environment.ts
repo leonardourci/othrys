@@ -105,6 +105,10 @@ Object.assign(
       root,
       'codex',
     ),
+    PI_CODING_AGENT_DIR: join(
+      root,
+      'pi',
+    ),
     OTHRYS_GH_AXI: 'false',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: join(
@@ -127,6 +131,7 @@ for (const key of [
   'OTHRYS_HOME',
   'CLAUDE_CONFIG_DIR',
   'CODEX_HOME',
+  'PI_CODING_AGENT_DIR',
 ]) {
   mkdirSync(
     process.env[key]!,
