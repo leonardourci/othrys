@@ -28,6 +28,7 @@ import { terminalPresence, type Presence } from '#workers/presence.ts'
 import { MAX_RESENDS } from '#workers/reply-retry.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
 import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
+import { captureTaskChat } from '#chat/task-chat.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanHidden } from '#settings/store.ts'
 import { clip } from '#titan/digest.ts'
@@ -470,6 +471,21 @@ export function createHost({
         cardIds: [card.id],
         at: at(),
       })
+
+      if (card.id !== TITAN_CARD) {
+        background({
+          name: 'task chat',
+          context: {
+            titanId,
+            taskId: card.id,
+          },
+          run: () => captureTaskChat({
+            titanId,
+            task: card.id,
+            closed: () => closed,
+          }),
+        })
+      }
     }
   }
 

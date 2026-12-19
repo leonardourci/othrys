@@ -14,6 +14,7 @@ import { REPORT_VERBS } from '#workers/report-verbs.ts'
 import { setup } from '#setup/cli.ts'
 import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { serve } from '#core/server-cli.ts'
+import { runner } from '#runner/cli.ts'
 import { debug, logs } from '#diagnostics/cli.ts'
 import { changelog } from '#upgrade/changelog-cli.ts'
 import { readInput, recordExitCode, requestInvocation } from '#core/request-context.ts'
@@ -55,6 +56,7 @@ othrys titan upgrade --event-id <upgrade id> --now
   upgradeChannel selects stable or canary; stable can return an ahead checkout
   when its commits are published and the release supports the home format.
 othrys serve [--port <n>]
+othrys runner start --hub <host:port> [--name <runner>]
 othrys export --out <file>
 othrys restore <file> [--apply]
 othrys setup [check|remote|hooks|skills] [--preview]
@@ -150,6 +152,20 @@ const ROUTES: Record<string, {
   changelog: { run: ({ args }) => changelog(args) },
   export: { run: ({ args }) => exportSettings(args) },
   restore: { run: ({ args }) => restoreSettings(args) },
+}
+
+const LOCAL_COMMANDS: Record<string, typeof serve> = {
+  serve,
+  runner,
+}
+
+function localCommandOf({ command }: { command?: string }) {
+  const isLocal = command !== undefined && Object.hasOwn(
+    LOCAL_COMMANDS,
+    command,
+  )
+
+  return isLocal ? LOCAL_COMMANDS[command] : undefined
 }
 
 export const invocationOf = ({ argv }: { argv: string[] }) => ({
@@ -509,7 +525,9 @@ export async function runCli({
       return
     }
 
-    if (remote && (command === 'serve' || command === 'setup')) {
+    const localCommand = localCommandOf({ command })
+
+    if (remote && (command === 'setup' || localCommand)) {
       throw new TitanError({
         message: `${command} must run in the local CLI`,
         code: 'VALIDATION_ERROR',
@@ -525,8 +543,8 @@ export async function runCli({
 
     await beforeCommand?.()
 
-    let output = command === 'serve'
-      ? await serve({
+    let output = localCommand
+      ? await localCommand({
         args: args.slice(1),
         stdout,
         json,

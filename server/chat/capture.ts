@@ -18,7 +18,7 @@ import { privateDir, replaceFile } from '#store/storage.ts'
 import { appendChat, chatDir, type ChatInput } from './log.ts'
 import { readChat } from './read.ts'
 
-const CATCH_UP_OVERLAP_MS = 60_000
+export const CATCH_UP_OVERLAP_MS = 60_000
 const CAPTURE_ATTEMPTS = 3
 
 const checkpointPath = ({ titanId }: { titanId: string }) => join(
@@ -50,7 +50,7 @@ function lastRecoveryStartedAt({ titanId }: { titanId: string }): number | undef
   }
 }
 
-function inConversationOrder({ entries }: { entries: ChatInput[] }) {
+export function inConversationOrder({ entries }: { entries: ChatInput[] }) {
   return entries.filter(entry => entry.text.trim() !== '').sort((
     first,
     second,

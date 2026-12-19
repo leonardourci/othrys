@@ -2,6 +2,8 @@ import { parseArgs } from 'node:util'
 
 const VALUE_FLAGS = [
   'titan',
+  'hub',
+  'name',
   'actor',
   'reason',
   'details',

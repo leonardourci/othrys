@@ -1,5 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 
+export const LOADING_YIELD_MS = 8
+
 export function finishLoading<Value>({ steps }: { steps: Generator<void, Value> }): Value {
   let step = steps.next()
 
