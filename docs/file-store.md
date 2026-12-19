@@ -58,7 +58,7 @@ Within a process, opening the same canonical home twice refuses with `STORE_OPEN
 | `titans()` | Lists the native Titans loaded in memory. |
 | `read({titan})` | Returns a copy of its state, task states, worker cursors and scope errors. |
 | `locateTask({task})` | Resolves the task's current Titan and folder. |
-| `snapshot()` | Writes atomic snapshots after earlier queued writes finish. |
+| `snapshot()` | Writes atomic snapshots after earlier queued writes finish, skipping a Titan unchanged since this store last wrote its snapshot. |
 | `close()` | Stops accepting commands, drains earlier writes and snapshots the state. |
 
 A decision receives its scope's state and a `read({titan})` function for the staged home. It sees the preceding accepted decisions, including ones waiting in the same disk batch. A refused decision discards its draft without discarding adjacent valid commands.
@@ -87,7 +87,7 @@ A worker handoff retains its checkout intent until both task logs and the checko
 
 ## Snapshots and recovery
 
-Snapshots contain state, accepted native IDs and the byte and line position covered in each log. They also keep the Titan and task folded worker byte cursors. Their checksum covers the cached state and its positions. The store validates that cache before using its offsets for reads or repairs. A malformed, unsupported, unreadable or changed cache falls back to the logs, as does a snapshot path that points to a symlink or another nonregular file. A valid cache replays only each file's tail; a task absent from the cache is read from its first line.
+Snapshots contain state, accepted native IDs and the byte and line position covered in each log. They also keep the Titan and task folded worker byte cursors. Their checksum combines the positions with a checksum of each log's cached content. A cache saved by an earlier version, whose checksum covers the whole cached state at once, still loads. The store validates that cache before using its offsets for reads or repairs. A malformed, unsupported, unreadable or changed cache falls back to the logs, as does a snapshot path that points to a symlink or another nonregular file. A valid cache replays only each file's tail; a task absent from the cache is read from its first line.
 
 Worker facts carry `off`, the byte immediately after the consumed worker line, `gen`, which counts the different files read as that worker.log, and `tail`, a hash of the bytes just before `off`. A worker line's record id is `worker:<task>:<gen>:<off>`, so the same line keeps one id. A `needs-you` line sets the card’s status and wakes Titan; the next message to the worker clears it. A new worker fact advances the cursor within the same file identity, the file's inode. A file under another inode or device whose bytes before `off` hash to `tail` is the same history, moved or copied: reading continues at `off` and a `worker-log` fact saves the new identity. Any other file starts the next generation from its first byte. A same-offset truncation warning is retained; a retry uses the same native ID. The cursor is rebuilt from native facts if the snapshot is absent.
 
