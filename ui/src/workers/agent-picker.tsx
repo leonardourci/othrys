@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import { useCachedList } from '#web-shared/cached-list.ts'
 import type { ModelOption } from '#workers/provider.ts'
+import type { Harness } from '#workers/providers.ts'
 import type { Command } from '#web-app/connection.ts'
 import { Select, type Option } from '#web-shared/ui/controls.tsx'
 
@@ -62,7 +63,7 @@ export function useModels({
   command,
   connected,
 }: {
-  harness: 'claude' | 'codex'
+  harness: Harness
   account?: string
   folder?: string
   command: Command

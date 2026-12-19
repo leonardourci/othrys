@@ -1,4 +1,5 @@
 import { asRecord } from '#core/command-validation.ts'
+import { knownHarness } from '#workers/providers.ts'
 import type { Candidate, Rule } from '#workers/dispatch-config.ts'
 import { canonical, checkDispatch, patchChanges, pointer, type DispatchChange, type DispatchDocument, type DispatchIssue } from '#workers/dispatch-check.ts'
 
@@ -24,7 +25,7 @@ const candidateList = ({ value }: { value: unknown }) => Array.isArray(value)
   && value.every(item => {
     const candidate = asRecord({ value: item })
 
-    return candidate?.harness === 'claude' || candidate?.harness === 'codex'
+    return knownHarness({ name: candidate?.harness }) !== undefined
   })
 
 // An unsupported harness stays in JSON because model pickers require a known harness.

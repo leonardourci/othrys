@@ -22,7 +22,7 @@ import {
   IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconArrowsVertical,
   IconViewportNarrow, IconViewportWide,
   IconMoon, IconPalette, IconRefresh, IconSparkles, IconSun, IconTypography, IconUsers,
-  IconDatabase, IconFileAnalytics, IconHistory,
+  IconDatabase, IconFileAnalytics, IconHistory, IconMathPi,
 } from '@tabler/icons-react'
 
 // Interface icons: every Othrys control and status that is not an identity icon draws from Tabler.
@@ -116,6 +116,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   plug: IconPlug,
   star: IconStar,
   terminal: IconTerminal2,
+  pi: IconMathPi,
   // Settings rows and the theme tiles.
   theme: IconPalette,
   'theme-system': IconDeviceDesktop,

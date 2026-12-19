@@ -6,7 +6,7 @@ import { firstLine, obj } from '#titan/calls.ts'
 import { commandOf } from '#workers/tool-input.ts'
 import { projectGroups } from '#projects/groups.ts'
 import type { ProjectGroup } from '#projects/groups.ts'
-import { PROVIDERS } from '#workers/providers.ts'
+import { knownHarness, PROVIDERS } from '#workers/providers.ts'
 
 // A sentence about an Othrys command, with the tasks and columns it touched kept apart so they show as chips.
 export type Segment = string | {
@@ -254,7 +254,7 @@ export function othrysSentence({
         case 'start': return [
           'Started a worker on ',
           target,
-          `${flags.harness ? ` with ${PROVIDERS[flags.harness === 'codex' ? 'codex' : 'claude'].name}` : ''}${because}`,
+          `${flags.harness ? ` with ${PROVIDERS[knownHarness({ name: flags.harness }) ?? 'claude'].name}` : ''}${because}`,
         ]
         case 'continue': return flags.check !== undefined ? [
           'Checked whether the agent of ',

@@ -68,6 +68,7 @@ import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
 import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
+import type { Harness } from '#workers/providers.ts'
 
 const NAV_SHORTCUT_LABEL = shortcutLabel({ id: 'hide-nav' })
 
@@ -196,7 +197,7 @@ export function TitanView({
   const [
     accountSetup,
     setAccountSetup,
-  ] = useState<'claude' | 'codex'>()
+  ] = useState<Harness>()
   useEffect(
     () => {
       const open = (event: Event) => {
@@ -204,7 +205,7 @@ export function TitanView({
           return
         }
 
-        const requested = (event as CustomEvent<{ harness?: 'claude' | 'codex' }>).detail.harness
+        const requested = (event as CustomEvent<{ harness?: Harness }>).detail.harness
         setAccountSetup(requested ?? 'claude')
         setSettingsQuery('Accounts')
         setPage({ page: 'settings' })
