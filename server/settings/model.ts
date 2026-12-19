@@ -55,6 +55,7 @@ export interface Settings extends SharedView {
   logDays: number
   logMaxMB: number
   allowedHosts: string[]
+  runnerPort: number
   androidRefreshOnUpgrade: boolean
   desktopRefreshOnUpgrade: boolean
   desktopUpdates: boolean
@@ -80,6 +81,7 @@ export const SETTING_KEYS = [
   'logDays',
   'logMaxMB',
   'allowedHosts',
+  'runnerPort',
   'androidRefreshOnUpgrade',
   'desktopRefreshOnUpgrade',
   'desktopUpdates',

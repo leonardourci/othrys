@@ -2,7 +2,7 @@ import { taskFolder } from './setup/task-folder.ts'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assert, beforeAll, expect, onTestFinished, test } from 'vitest'
+import { assert, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { prepareEvents, readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { nativeHome, openedNativeHome } from '#core/native-home.ts'
@@ -680,11 +680,22 @@ test(
       }),
     })
     await configure({ id: 'before-preparing' })
+    let clockMs = 0
+    const clockPastYieldBudgetOnEveryRead = vi.spyOn(
+      performance,
+      'now',
+    ).mockImplementation(() => {
+      clockMs += 100
+
+      return clockMs
+    })
+    onTestFinished(() => clockPastYieldBudgetOnEveryRead.mockRestore())
     const preparing = prepareEvents({ titanId: titan.id })
     const during = readEvents({ titanId: titan.id }).find(event => event.id === 'before-preparing')
     expect(during).toBeDefined()
     await configure({ id: 'while-preparing' })
     await preparing
+    clockPastYieldBudgetOnEveryRead.mockRestore()
     const configurations = () => readEvents({ titanId: titan.id })
       .filter(event => event.id === 'before-preparing' || event.id === 'while-preparing')
     const events = configurations()
@@ -719,6 +730,62 @@ test(
     } finally {
       await othrys.restart()
     }
+  },
+)
+
+test(
+  'indexing a long event history does not yield to the loop while it stays within the time budget',
+  async () => {
+    const titan = await othrys.titan()
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => {
+        for (let count = 0; count < 3000; count += 1) {
+          writer.append({
+            event: {
+              ...base({
+                state: writer.state,
+                meta: {
+                  id: `history-${count}`,
+                  at: new Date().toISOString(),
+                  actor: 'web',
+                },
+                cardId: '$all',
+              }),
+              type: 'titan.configured',
+              data: {
+                ...titanConfig({
+                  state: writer.state,
+                  id: titan.id,
+                }),
+                name: `history-${count}`,
+              },
+            },
+          })
+        }
+      },
+    })
+    const clock = vi.spyOn(
+      performance,
+      'now',
+    ).mockReturnValue(0)
+    onTestFinished(() => clock.mockRestore())
+    let turns = 0
+    let counting = true
+
+    const turn = () => {
+      turns += 1
+
+      if (counting) {
+        setImmediate(turn)
+      }
+    }
+
+    setImmediate(turn)
+    await prepareEvents({ titanId: titan.id })
+    counting = false
+
+    expect(turns).toBe(0)
   },
 )
 

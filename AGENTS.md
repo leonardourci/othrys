@@ -60,6 +60,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `server/settings/` | `settings.json`, the one file every setting lives in: its JSON Schema (written out as `settings.schema.json`), reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
 | `server/oracle/` | on-demand Oracle search over tasks, events and notes |
 | `server/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
+| `server/runner/` | the runner process and its link: framed TCP link, the hub's runner door, the runner's dial loop and `othrys runner start` |
 | `server/routine-helper/` | the routine helper: its state, leases, runner and commands |
 | `server/setup/` | setup checks, the hook and skill installers, skill names and the login service |
 | `server/upgrade/` | `/upgrade`: the queue, runner and restart |
