@@ -13,6 +13,7 @@ import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { installedVersion } from '#cli/version.ts'
+import { listenForRunners, type RunnerHub } from '#runner/hub.ts'
 import { openNativeHome, openedNativeHome } from './native-home.ts'
 import { trackChildren } from '#workers/children.ts'
 import { finishTitanRemoval } from '#titan/remove.ts'
@@ -290,6 +291,7 @@ export async function startServer({
   }
 
   const voice = createVoiceService(options.voice)
+  let runnerHub: RunnerHub | undefined
   // Clients that send no Origin are local programs, not pages; writes still need the token.
   const hosts = new Set<string>()
   const origins = new Set<string>()
@@ -1348,6 +1350,7 @@ export async function startServer({
     closed = true
     startup.finish({ status: 'cancelled' })
     await voice.close()
+    await runnerHub?.close()
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
     watcher.close()
@@ -1416,6 +1419,15 @@ export async function startServer({
   }
 
   try {
+    const runnerPort = readSettings().settings.runnerPort
+
+    if (runnerPort > 0) {
+      runnerHub = await listenForRunners({
+        port: runnerPort,
+        version: installedVersion(),
+      })
+    }
+
     for (const id of titanIds()) {
       try {
         if (removalPending({ id })) {
