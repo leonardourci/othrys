@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { Button } from '#web-shared/ui/controls.tsx'
 import { SelectionActionButton } from './selection-action-button.tsx'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
 import type { Voice } from '#web-voice/voice-input.ts'
@@ -9,12 +10,14 @@ export function CommentDock({
   passage,
   comment,
   quote,
+  copy,
   voice,
 }: {
   host: Element
   passage: string
   comment(): void
   quote(): void
+  copy?(): void
   voice: Voice
 }) {
   const compact = voice.phase !== 'idle'
@@ -27,6 +30,15 @@ export function CommentDock({
       aria-label="Selected text"
     >
       <span className="comment-dock-quote min-w-0 flex-1 truncate pl-1.5 text-meta text-muted max-phone:hidden">“{passage}”</span>
+      {copy && (
+        <Button
+          onPointerDown={event => event.preventDefault()}
+          onClick={copy}
+        >
+          <Icon name="copy" size={ICON_SIZE.inline} />
+          <span className={label}>Copy</span>
+        </Button>
+      )}
       <SelectionActionButton act={comment}>
         <Icon name="comment" size={ICON_SIZE.inline} />
         <span className={label}>Comment</span>

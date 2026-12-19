@@ -5,6 +5,15 @@ import type { Command } from '#web-app/connection.ts'
 import { groupUpdates, taskTimeline, updateLayout } from './task-updates.ts'
 import { UpdateRow } from './update-rows.tsx'
 import { useCardUpdates } from './use-card-updates.ts'
+import { TouchSelectionLayer } from '#web-titan/touch-selection-layer.tsx'
+import { setOwnRange, useOwnSelectionEnabled } from '#web-titan/touch-selection.ts'
+
+const updateOf = ({ target }: { target: Element }) => target.closest('[data-update]')
+
+function copyUpdateText({ text }: { text: string }) {
+  void navigator.clipboard.writeText(text).catch(() => undefined)
+  setOwnRange({ range: null })
+}
 
 function OlderUpdatesSentinel({ load }: { load(): void }) {
   const sentinel = useRef<HTMLDivElement>(null)
@@ -54,6 +63,8 @@ export function TaskUpdates({
     connected,
     through: card.revision,
   })
+  const root = useRef<HTMLDivElement>(null)
+  const ownSelection = useOwnSelectionEnabled()
   const events = list?.events ?? []
   const [
     oldestFirst,
@@ -105,7 +116,8 @@ export function TaskUpdates({
 
   return (
     <div
-      className="task-updates min-h-0 flex-1 overflow-visible py-2 wrap-anywhere [&>ul]:m-0 [&>ul]:list-none [&>ul]:p-0"
+      ref={root}
+      className="task-updates relative min-h-0 flex-1 overflow-visible py-2 wrap-anywhere [&>ul]:m-0 [&>ul]:list-none [&>ul]:p-0"
       role="region"
       aria-label="Task updates"
       aria-busy={loading}
@@ -139,6 +151,15 @@ export function TaskUpdates({
       )}
       {hasOlder && !oldestFirst && <OlderUpdatesSentinel load={loadOlder} />}
       {loading && <p className="muted" role="status">Loading updates…</p>}
+      {ownSelection && (
+        <TouchSelectionLayer
+          host={root}
+          scope={updateOf}
+          skip="button, summary"
+          keep=".touch-copy-bar"
+          copy={copyUpdateText}
+        />
+      )}
       {!shown.length && !loading && !error && <p className="empty">No updates yet.</p>}
     </div>
   )
