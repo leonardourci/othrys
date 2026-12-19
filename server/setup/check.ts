@@ -432,6 +432,10 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   ]) => {
     const folder = loginFolder({ account })
 
+    if (account.provider === 'pi') {
+      return
+    }
+
     if (!await authenticated({
       name: account.provider,
       folder,

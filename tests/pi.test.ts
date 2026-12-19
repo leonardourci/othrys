@@ -57,6 +57,41 @@ test(
 )
 
 test(
+  'after a restart the next message resumes the same Pi session from its file',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      folder,
+      worker,
+    } = await titan.startTask({
+      key: 'pi-restart',
+      harness: 'pi',
+    })
+    await othrys.restart({ restored: { id: titan.id } })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'pi-restart',
+        '--text',
+        'Continue after the restart',
+      ],
+    })
+    const resumed = await until({
+      what: 'a resumed Pi session answers',
+      check: () => othrys.pi.sessions.find(session => session.cwd === folder
+        && session !== worker && session.answered === 1),
+    })
+
+    expect(resumed).toMatchObject({
+      id: worker.id,
+      resumed: true,
+    })
+    expect(resumed.received[0]).toContain('Continue after the restart')
+  },
+)
+
+test(
   'Pi lists its models in the picker and a stopped turn ends as interrupted',
   async () => {
     const titan = await othrys.titan()
