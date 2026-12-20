@@ -139,6 +139,14 @@ for (const key of [
   )
 }
 
+writeFileSync(
+  join(
+    process.env.PI_CODING_AGENT_DIR!,
+    'auth.json',
+  ),
+  '{}',
+)
+
 const removeRoot = () => rmSync(
   root,
   {

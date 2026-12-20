@@ -10,6 +10,12 @@ import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { PROVIDERS } from './account-model-picker.tsx'
 import { DISPATCH_CHANGED, showingAfter, useDispatchDocument, useTitanDispatch } from './heads-dispatch.ts'
 
+const FOLDER_EXAMPLES: Record<Harness, string> = {
+  claude: '~/.claude-work',
+  codex: '~/.codex-work',
+  pi: '~/.pi/agent',
+}
+
 interface Draft {
   id: string
   key?: string
@@ -241,7 +247,7 @@ export function AccountSettings({
           value={draft.folder}
           aria-invalid={visibleFailure?.field === 'folder' || undefined}
           aria-describedby={visibleFailure?.field === 'folder' ? errorId : undefined}
-          placeholder={draft.provider === 'claude' ? '~/.claude-work' : '~/.codex-work'}
+          placeholder={FOLDER_EXAMPLES[draft.provider]}
           onChange={event => setDraft({
             ...draft,
             folder: event.target.value,
@@ -320,7 +326,7 @@ export function AccountSettings({
             key="add-account"
             icon="plus"
             label="Add account"
-            description="Register a Claude Code or Codex home you already use."
+            description="Register a Claude Code, Codex or Pi home you already use."
           >{editor}
           </SettingRow>
         ) : (

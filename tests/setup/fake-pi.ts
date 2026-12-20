@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { SpawnPi } from '#workers/pi.ts'
@@ -46,8 +46,9 @@ export function fakePi() {
       args,
       name: '--session',
     })
+    const agentFolder = env.PI_CODING_AGENT_DIR ?? process.env.PI_CODING_AGENT_DIR!
     const folder = join(
-      env.PI_CODING_AGENT_DIR ?? process.env.PI_CODING_AGENT_DIR!,
+      agentFolder,
       'sessions',
       'fake',
     )
@@ -310,7 +311,12 @@ export function fakePi() {
             answer({
               id: command.id,
               command: type,
-              data: { models: MODELS },
+              data: {
+                models: existsSync(join(
+                  agentFolder,
+                  'auth.json',
+                )) ? MODELS : [],
+              },
             })
           } else if (type === 'get_commands') {
             answer({
