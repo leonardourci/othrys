@@ -1,9 +1,10 @@
 import { join } from 'node:path'
 import { readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs'
-import { effectiveDispatch, loginFolder, type Harness } from './dispatch-config.ts'
+import { defaultLogin, effectiveDispatch, loginFolder, type Harness } from './dispatch-config.ts'
 import { othrysHome } from '#store/storage.ts'
+import { TitanError } from '#store/errors.ts'
 import { modelIds, type HostedSession, type ModelOption, type Provider } from './provider.ts'
-import { HARNESSES, harnessOf, providerIdOf, type ProviderId } from './providers.ts'
+import { HARNESSES, harnessOf, PROVIDERS, providerIdOf, type ProviderId } from './providers.ts'
 import type { Host } from '#core/host-types.ts'
 import { loadTitan } from '#core/store.ts'
 import { titanDir } from '#core/home-migration.ts'
@@ -227,7 +228,8 @@ export function createCatalogs({
       env: environment(),
     })
 
-    const key = `${harness}:${account ? loginFolder({ account }) : ''}`
+    const login = account ? loginFolder({ account }) : undefined
+    const key = `${harness}:${login ?? ''}`
     const provider = providers[providerIdOf({ harness })]
     const cwd = titanDir({ titanId })
 
@@ -241,6 +243,24 @@ export function createCatalogs({
       cwd,
       env,
     }).then(models => {
+      // An empty list means a folder without a login (Pi lists only signed-in models), never a usable catalog.
+      if (!models.length) {
+        const { name } = PROVIDERS[harness]
+        const folder = login ?? defaultLogin({
+          provider: harness,
+          env,
+        })
+        const usual = defaultLogin({
+          provider: harness,
+          env: {},
+        })
+
+        throw new TitanError({
+          message: `${name} lists no models in ${folder}. Sign in to ${name} there, or use the folder where ${name} is signed in (by default ${usual}).`,
+          code: 'CATALOG_UNAVAILABLE',
+        })
+      }
+
       if (JSON.stringify(models) !== JSON.stringify(storedModels({ key }))) {
         storeModels({
           key,
