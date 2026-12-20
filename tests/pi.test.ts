@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { beforeAll, expect, test } from 'vitest'
 import { transcriptPath } from '#workers/claude.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -273,56 +272,6 @@ test(
       expect(back.resumed).toBe(true)
     } finally {
       page.close()
-    }
-  },
-)
-
-test(
-  'a Pi account on a folder with no login says so in the model picker instead of listing nothing',
-  async () => {
-    const titan = await othrys.titan()
-    const folder = join(
-      process.env.HOME!,
-      '.pi',
-    )
-    mkdirSync(
-      folder,
-      { recursive: true },
-    )
-    await titan.owner({
-      args: [
-        'account',
-        'set',
-        'pi:home',
-        '--provider',
-        'pi',
-        '--folder',
-        folder,
-      ],
-    })
-    const page = await titan.page()
-
-    try {
-      expect(await page.send({
-        name: 'models',
-        args: [
-          'pi',
-          'pi:home',
-        ],
-      })).toMatchObject({
-        type: 'error',
-        code: 'CATALOG_UNAVAILABLE',
-        error: expect.stringContaining(`Pi lists no models in ${folder}.`),
-      })
-    } finally {
-      page.close()
-      await titan.owner({
-        args: [
-          'account',
-          'remove',
-          'pi:home',
-        ],
-      })
     }
   },
 )

@@ -263,7 +263,7 @@ async function hostRequestUnlocked({
 
       if (!harness) {
         throw new TitanError({
-          message: 'models expects claude, codex or pi',
+          message: 'models expects claude or codex',
           code: 'VALIDATION_ERROR',
         })
       }
