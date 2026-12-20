@@ -10,7 +10,6 @@ import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { PROVIDERS } from './account-model-picker.tsx'
 import { DISPATCH_CHANGED, showingAfter, useDispatchDocument, useTitanDispatch } from './heads-dispatch.ts'
 
-// Pi's config folder is the agent folder inside ~/.pi, not ~/.pi itself.
 const FOLDER_EXAMPLES: Record<Harness, string> = {
   claude: '~/.claude-work',
   codex: '~/.codex-work',

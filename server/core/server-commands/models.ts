@@ -3,7 +3,6 @@ import { knownHarness } from '#workers/providers.ts'
 import type { createHost } from '#core/host.ts'
 import type { CommandRequest } from './dispatch.ts'
 
-// `models claude|codex|pi [<account>] [--refresh]`: the models the harness offers for the picker.
 export function modelsCommand({
   ws,
   id,

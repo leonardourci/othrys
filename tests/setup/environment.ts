@@ -139,7 +139,6 @@ for (const key of [
   )
 }
 
-// The test Pi folder is signed in, so the fake Pi lists its models there.
 writeFileSync(
   join(
     process.env.PI_CODING_AGENT_DIR!,

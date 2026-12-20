@@ -311,7 +311,6 @@ export function fakePi() {
             answer({
               id: command.id,
               command: type,
-              // Like Pi, list models only for a folder that is signed in.
               data: {
                 models: existsSync(join(
                   agentFolder,

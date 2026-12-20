@@ -243,7 +243,6 @@ export function createCatalogs({
       cwd,
       env,
     }).then(models => {
-      // An empty list means a folder without a login (Pi lists only signed-in models), never a usable catalog.
       if (!models.length) {
         const { name } = PROVIDERS[harness]
         const folder = login ?? defaultLogin({
