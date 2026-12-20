@@ -235,7 +235,7 @@ function checkCandidates({
           ...at,
           'harness',
         ],
-        problem: 'harness must be claude or codex',
+        problem: 'harness must be claude, codex or pi',
       })
 
       return
@@ -488,7 +488,7 @@ function checkAccounts({
           ...at,
           'provider',
         ],
-        problem: 'provider must be claude or codex',
+        problem: 'provider must be claude, codex or pi',
       })
     }
 

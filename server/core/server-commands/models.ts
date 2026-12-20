@@ -3,7 +3,7 @@ import { knownHarness } from '#workers/providers.ts'
 import type { createHost } from '#core/host.ts'
 import type { CommandRequest } from './dispatch.ts'
 
-// `models claude|codex [<account>] [--refresh]`: the models the harness offers for the picker.
+// `models claude|codex|pi [<account>] [--refresh]`: the models the harness offers for the picker.
 export function modelsCommand({
   ws,
   id,
@@ -23,7 +23,7 @@ export function modelsCommand({
 
   if (positional.length < 1 || positional.length > 2 || !harness) {
     throw new TitanError({
-      message: 'models expects claude or codex, an optional account name and an optional --refresh',
+      message: 'models expects claude, codex or pi, an optional account name and an optional --refresh',
       code: 'VALIDATION_ERROR',
     })
   }

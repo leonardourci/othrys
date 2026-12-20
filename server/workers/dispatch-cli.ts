@@ -381,7 +381,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
       }) as Harness
 
       if (!HARNESSES.includes(provider)) {
-        invalid({ message: '--provider must be claude or codex' })
+        invalid({ message: '--provider must be claude, codex or pi' })
       }
 
       const order = {
