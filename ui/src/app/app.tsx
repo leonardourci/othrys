@@ -8,8 +8,8 @@ import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo
 import { SortableWorkspace, SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
 import { motion, MotionConfig } from 'motion/react'
 import { afterSteadyLayout } from '#web-tasks/scroll-task.ts'
-import { projectColumns, compareTasks, nextSibling } from '#web-tasks/project-view.ts'
-import { taskProjectGroup } from '#tasks/order.ts'
+import { projectColumns } from '#web-tasks/project-view.ts'
+import { compareTasks, taskProjectGroup } from '#tasks/order.ts'
 import { useTitan } from './connection.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { useTitanEdits } from './titan-edits.ts'
@@ -207,12 +207,7 @@ export function App() {
           0,
           card,
         )
-        const next = nextSibling({
-          state: workspace.state,
-          actions: workspace.actions,
-          card,
-          cards: placed,
-        })
+        const next = placed[placed.findIndex(item => item.id === card.id) + 1]
         const args = [
           'parent',
           card.id,
@@ -271,10 +266,7 @@ export function App() {
       })
       const childCards = Object.values(workspace.state.cards).filter(item =>
         item.parentId === card.parentId)
-        .sort(compareTasks({
-          state: workspace.state,
-          actions: workspace.actions,
-        }))
+        .sort(compareTasks)
       const siblings = card.parentId ? childCards
         : columns.find(column => column.id === taskProjectGroup({
           state: workspace.state,
@@ -285,12 +277,7 @@ export function App() {
         ...preview,
         key: ({ item }) => item.id,
       })
-      const next = nextSibling({
-        state: workspace.state,
-        actions: workspace.actions,
-        card,
-        cards: ordered,
-      })
+      const next = ordered[ordered.findIndex(item => item.id === card.id) + 1]
       const args = [
         'arrange',
         card.id,
