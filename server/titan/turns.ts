@@ -734,8 +734,7 @@ export function createTitanTurns({
         state = loadTitan({ titanId }).state
         card = state.cards[TITAN_CARD]
         const resumable = card?.agent?.provider === provider
-          && !startsFromSummary({ state })
-          && card.settings?.model === candidate.model ? card.agent : undefined
+          && !startsFromSummary({ state }) ? card.agent : undefined
         let agent = resumable
 
         if (resumable && resumable.account !== main) {

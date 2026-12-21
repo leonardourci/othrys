@@ -259,6 +259,32 @@ test(
           && session.answered === 1),
       })
 
+      expect((await page.send({
+        name: 'titan-agent',
+        args: [
+          JSON.stringify({
+            harness: 'pi',
+            model: 'fake/deep',
+            effort: 'low',
+          }),
+        ],
+      })).type).toBe('receipt')
+      await sendToTitan({
+        titan,
+        text: 'continue with the other Pi model',
+      })
+      const changed = await until({
+        what: 'the new Pi model answers on the same native session',
+        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+          && session !== onPi && session.answered === 1),
+      })
+      expect(changed.id).toBe(onPi.id)
+      expect(changed).toMatchObject({
+        resumed: true,
+        model: 'fake/deep',
+        effort: 'low',
+      })
+
       await choose({ harness: 'claude' })
       await sendToTitan({
         titan,
