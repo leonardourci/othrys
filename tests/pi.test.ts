@@ -114,6 +114,49 @@ test(
 )
 
 test(
+  'a restart during a Pi Titan turn resumes it once in the same native session',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+
+    try {
+      await page.send({
+        name: 'titan-agent',
+        args: [JSON.stringify({ harness: 'pi' })],
+      })
+      await sendToTitan({
+        titan,
+        text: '[hold] synthetic interrupted turn',
+      })
+      const first = await until({
+        what: 'Pi starts the held Titan turn',
+        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+          && session.received.some(text => text.includes('[hold]'))),
+      })
+      await othrys.restart()
+      const resumed = await until({
+        what: 'Pi resumes the cut Titan turn',
+        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+          && session !== first && session.received.length > 0),
+      })
+      expect(resumed).toMatchObject({
+        id: first.id,
+        resumed: true,
+      })
+      expect(resumed.received).toHaveLength(1)
+      expect(resumed.received[0]).toContain('restart cut your last turn')
+      othrys.pi.release({ session: resumed.id })
+      await until({
+        what: 'the resumed Pi Titan turn ends',
+        check: () => resumed.answered === 1,
+      })
+    } finally {
+      page.close()
+    }
+  },
+)
+
+test(
   'Pi lists its models in the picker and a stopped turn ends as interrupted',
   async () => {
     const titan = await othrys.titan()
