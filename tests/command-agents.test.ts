@@ -54,6 +54,20 @@ test(
     let page = await titan.page()
 
     try {
+      const refusedAccountEdit = await titan.ownerRefused({
+        args: [
+          'account',
+          'set',
+          'agent:echo',
+          '--provider',
+          'agent',
+          '--folder',
+          process.env.OTHRYS_HOME!,
+          '--label',
+          'This must not silently revert',
+        ],
+      })
+      expect(refusedAccountEdit.code).toBe('VALIDATION_ERROR')
       const models = await page.send({
         name: 'models',
         args: [
@@ -152,20 +166,6 @@ test(
         }) => entry.role === 'assistant' && entry.text?.includes('Follow-up after Stop')),
       })
       expect((await titan.task({ key: 'second-cli' })).worker).toBe(first.worker)
-      page.close()
-      await othrys.restart({ restored: { id: titan.id } })
-      page = await titan.page()
-      await titan.owner({
-        args: [
-          'send',
-          '--task',
-          'second-cli',
-          '--text',
-          '[fail] show my error',
-        ],
-      })
-      await until({
-        what: 'a command failure visible after restart',
       await titan.owner({
         args: [
           'send',
@@ -199,6 +199,20 @@ test(
         what: 'Stop clears the whole command group',
         check: async () => (await chat()).entries.some(entry => entry.role === 'assistant' && entry.text?.includes('Follow-up after descendant Stop')),
       })
+      page.close()
+      await othrys.restart({ restored: { id: titan.id } })
+      page = await titan.page()
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          'second-cli',
+          '--text',
+          '[fail] show my error',
+        ],
+      })
+      await until({
+        what: 'a command failure visible after restart',
         check: async () => (await chat()).entries.some((entry: {
           text?: string
           role?: string
