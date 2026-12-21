@@ -362,6 +362,17 @@ test(
           folder: process.env.PI_CODING_AGENT_DIR,
         },
       })
+      const created = await othrys.titan()
+      const shown = await created.owner({
+        args: [
+          'titan',
+          'show',
+        ],
+      })
+      expect(shown.titan.titan.agent).toMatchObject({
+        harness: 'agent',
+        account: 'agent:echo',
+      })
     } finally {
       editSettings({
         change: ({ document }) => Object.assign(
