@@ -26,7 +26,6 @@ export interface AgentDriver {
   commands?: HostedSession['commands']
 }
 
-// Drivers own the wire format; turn ownership and input receipts are shared by every CLI.
 export function agentSession({ driver }: { driver: AgentDriver }): HostedSession {
   const queued: HostedInput[] = []
   const pending = new Map<string, HostedInput>()

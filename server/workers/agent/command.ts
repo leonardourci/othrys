@@ -231,10 +231,13 @@ export function commandProvider(): Provider {
                 }),
               )
             })
-            // EPIPE accompanies an early exit; the process error/close supplies the outcome.
             child.stdin.on(
               'error',
-              () => {},
+              (error: NodeJS.ErrnoException) => {
+                if (error.code !== 'EPIPE') {
+                  child.emit('error', error)
+                }
+              },
             )
 
             if (!config.command.some(part => part.includes('{prompt}'))) {
