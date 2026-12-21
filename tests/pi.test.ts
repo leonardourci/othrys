@@ -398,6 +398,56 @@ test(
       ],
     })
     expect(thread.entries).toContainEqual(expect.objectContaining({ text: expect.stringContaining('Synthetic Pi provider failure') }))
+
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'pi-error',
+        '--text',
+        '[expired-openai] synthetic expired login',
+      ],
+    })
+    await until({
+      what: 'the expired-login turn ends',
+      check: () => worker.answered === 3,
+    })
+    const expired = await titan.owner({
+      args: [
+        'task',
+        'chat',
+        'pi-error',
+      ],
+    })
+    expect(expired.thread.entries).toContainEqual(expect.objectContaining({
+      text: expect.stringContaining("Pi's OpenAI login expired. Sign in again with `pi auth login openai`"),
+    }))
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'pi-error',
+        '--text',
+        'Continue with a working model',
+        '--harness',
+        'pi',
+        '--model',
+        'fake/deep',
+      ],
+    })
+    await until({
+      what: 'a working Pi model answers after the login failure',
+      check: () => worker.answered === 4,
+    })
+    expect(worker.model).toBe('fake/deep')
+    const recovered = await titan.owner({
+      args: [
+        'task',
+        'chat',
+        'pi-error',
+      ],
+    })
+    expect(recovered.thread.entries.at(-1)).toMatchObject({ text: 'Pi: done 4' })
   },
 )
 

@@ -305,7 +305,8 @@ export function fakePi() {
         return message?.role === 'assistant' && typeof (message.usage as Record_ | undefined)?.totalTokens !== 'number'
       })
       const error = malformed ? "Cannot read properties of undefined (reading 'totalTokens')"
-        : text.includes('[fail]') ? 'Synthetic Pi provider failure' : undefined
+        : text.includes('[expired-openai]') ? 'OAuth refresh failed for openai: OpenAI OAuth token request failed (400): { "error": "invalid_grant" }'
+          : text.includes('[fail]') ? 'Synthetic Pi provider failure' : undefined
       const reply = aborted || error ? '' : `Pi: done ${session.answered + 1}`
       const assistant = {
         role: 'assistant',

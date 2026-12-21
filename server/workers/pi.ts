@@ -4,7 +4,7 @@ import type { ModelOption, Provider, HostedInput } from './provider.ts'
 import { agentSession, type AgentEnd } from '#workers/agent/session.ts'
 import { rpcConnection as connection } from '#workers/agent/rpc.ts'
 import type { NativeEvent } from './native-session.ts'
-import { piMessageId } from './pi-transcript.ts'
+import { piError, piMessageId } from './pi-transcript.ts'
 import { imageBytes } from './input.ts'
 import { lowerAgentPriority } from './agent-priority.ts'
 import { object } from './transcript-usage.ts'
@@ -296,7 +296,8 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                   })
                 }
 
-                failed = message.stopReason === 'error' && typeof message.errorMessage === 'string' ? message.errorMessage : undefined
+                failed = message.stopReason === 'error' && typeof message.errorMessage === 'string'
+                  ? piError({ error: message.errorMessage }) : undefined
                 publish({
                   event: {
                     type: 'text',
