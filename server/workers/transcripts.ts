@@ -1,3 +1,4 @@
+import { readCommandTranscript } from '#workers/agent/command.ts'
 import { readClaudeTranscript } from './claude.ts'
 import { readCodexTranscript } from './codex.ts'
 import { readPiConversation, readPiTranscript } from './pi-transcript.ts'
@@ -8,6 +9,7 @@ import type { Conversation, ConversationEntry, ConversationReader } from './conv
 import type { TranscriptReader, TranscriptRecord } from './provider.ts'
 
 const readers: TranscriptReader[] = [
+  readCommandTranscript,
   readPiTranscript,
   readCodexTranscript,
   readClaudeTranscript,

@@ -252,6 +252,39 @@ const RAW_GLOBAL_SCHEMA = {
     minimum: VIEW_SIZE_LIMITS.titanWidth.min,
     default: DEFAULT_SETTINGS.defaultTitanWidth,
   }),
+  agents: {
+    type: 'object',
+    description: 'Command agents, available as agent:<name> accounts. Each turn runs the command with its prompt on stdin unless {prompt} is used. Supported placeholders: {session}, {model}, {effort}, {cwd}, {instructions}.',
+    default: {},
+    propertyNames: {
+      type: 'string',
+      pattern: '^[a-z][a-z0-9._-]{0,63}$',
+    },
+    additionalProperties: {
+      type: 'object',
+      required: [
+        'label',
+        'command',
+        'models',
+      ],
+      properties: {
+        label: {
+          type: 'string',
+          minLength: 1,
+        },
+        command: {
+          type: 'array',
+          minItems: 1,
+          items: { type: 'string' },
+        },
+        models: {
+          type: 'array',
+          minItems: 1,
+          items: { type: 'string' },
+        },
+      },
+    },
+  },
   titanDefaults: {
     type: 'object',
     description: 'Each new Titan gets its model and effort from its account, then its provider, then the login. All agents run with full access.',

@@ -66,6 +66,7 @@ const SIGN_IN: Record<Harness, string> = {
   claude: 'sign in to Claude Code (`claude`, then /login)',
   codex: 'sign in to Codex (`codex login`)',
   pi: 'sign in to Pi (`pi auth login <provider>`)',
+  agent: 'configure the command agent in settings.json',
 }
 
 export function setupCheck({

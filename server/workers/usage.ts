@@ -12,6 +12,7 @@ const transcriptReaders = {
   claude: readClaudeUsage,
   codex: readCodexUsage,
   pi: readPiUsage,
+  agent: () => {},
 }
 
 export const transcriptProvider = ({ provider }: { provider: string }) =>

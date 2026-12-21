@@ -16,7 +16,7 @@ const SWEEP_POLL_MS = 50
 const STOP_GRACE_MS = 2000
 
 // Agents run in a process group of their own, so the tools they start go with them.
-const signalTree = ({
+export const signalTree = ({
   pid,
   signal,
 }: {
