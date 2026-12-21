@@ -817,6 +817,13 @@ export function createHost({
   })
 
   const { set } = createLiveSettings({
+    models: ({
+      harness,
+      account,
+    }) => catalogs.models({
+      harness,
+      account,
+    }),
     live,
     write,
     hosted,

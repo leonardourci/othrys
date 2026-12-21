@@ -1,5 +1,6 @@
 import { TitanError } from '#store/errors.ts'
 import type { Account, EffectiveDispatch, Harness } from './dispatch-config.ts'
+import { fallbackAccount } from './providers.ts'
 import type { DispatchDocument } from './dispatch-check.ts'
 
 export const ACCOUNT_LABEL_MAX = 80
@@ -58,6 +59,13 @@ export function harnessAccount({
 }): string | undefined {
   const ours = ({ name }: { name?: string }) =>
     !!name && effective.accounts[name]?.provider === harness
+
+  const implicitDefault = prefer === fallbackAccount({ provider: harness })
+    && !Object.values(effective.accounts).some(account => account.provider === harness)
+
+  if (implicitDefault) {
+    return undefined
+  }
 
   if (prefer && !ours({ name: prefer })) {
     throw new TitanError({

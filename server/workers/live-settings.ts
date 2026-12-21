@@ -6,6 +6,8 @@ import type { Card } from '#tasks/model.ts'
 import { harnessControls } from './controls.ts'
 import type { AgentRef } from './model.ts'
 import { nativeIdle } from './native-session.ts'
+import { harnessOf } from './providers.ts'
+import type { ModelOption } from './provider.ts'
 import { sessionId } from './session-attachments.ts'
 
 // A setting changed on a hosted agent: recorded, applied to its live process, or the process replaced once it settles.
@@ -15,7 +17,15 @@ export function createLiveSettings({
   hosted,
   record,
   retire,
+  models,
 }: {
+  models({
+    harness,
+    account,
+  }: {
+    harness: ReturnType<typeof harnessOf>
+    account?: string
+  }): Promise<ModelOption[]>
   live: Map<string, Live>
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
   hosted({
@@ -50,6 +60,18 @@ export function createLiveSettings({
     value,
     actor,
   }) => {
+    const target = await write({
+      fn: ({ writer }) => hosted({
+        writer,
+        ref,
+      }),
+    })
+    const offered = setting === 'model' ? await models({
+      harness: harnessOf({ provider: target.agent.provider }),
+      account: target.agent.account,
+    }) : []
+    const modelAllowed = offered.some(model => model.value === value
+      || model.resolvedModel === value)
     const card = await write({
       fn: ({ writer }) => {
         const card = hosted({
@@ -62,7 +84,12 @@ export function createLiveSettings({
         })
         const control = controls?.controls.find(c => c.setting === setting)
 
-        if (!control || !control.options.some(o => o.value === value)) {
+        const allowed = setting === 'model' ? modelAllowed : control?.options.some(o => o.value === value)
+
+        const sameAccount = card.agent.provider === target.agent.provider
+          && card.agent.account === target.agent.account
+
+        if (!sameAccount || !allowed) {
           throw new TitanError({
             message: `${setting} cannot be ${value}`,
             code: 'VALIDATION_ERROR',
