@@ -29,6 +29,9 @@ export interface AgentDriver {
 // Drivers own the wire format; turn ownership and input receipts are shared by every CLI.
 export function agentSession({ driver }: { driver: AgentDriver }): HostedSession {
   const queued: HostedInput[] = []
+  const pending = new Map<string, HostedInput>()
+  const cancelled = new Set<string>()
+  let stopGeneration = 0
   let closeLoop = () => {}
   const closed = new Promise<{ closed: true }>(resolve => {
     closeLoop = () => resolve({ closed: true })
@@ -59,7 +62,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
     },
   })
 
-  return nativeSession({
+  const session = nativeSession({
     native: {
       id: driver.id,
       path: driver.path,
@@ -77,12 +80,21 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
       }),
       commands: driver.commands?.bind(driver),
       async interrupt({ cancelQueued }) {
+        stopGeneration++
+
         if (cancelQueued) {
-          for (const input of queued.splice(0)) {
+          for (const input of pending.values()) {
+            cancelled.add(input.id)
             refuse({
               input,
               stopped: true,
             })
+          }
+
+          pending.clear()
+
+          for (const input of queued.splice(0)) {
+            cancelled.delete(input.id)
           }
         }
 
@@ -126,8 +138,15 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
           }
 
           const message = next.value
+
+          if (cancelled.delete(message.id)) {
+            continue
+          }
+
+          pending.delete(message.id)
+          const generation = stopGeneration
           const turn = randomUUID()
-          const inputIds = [message.id]
+          const inputIds: string[] = []
           emit({
             event: {
               type: 'input',
@@ -142,6 +161,24 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
             turn,
           }
           yield 'working'
+
+          if (generation !== stopGeneration) {
+            refuse({
+              input: message,
+              stopped: true,
+            })
+            yield {
+              type: 'result',
+              turn,
+              inputIds,
+              status: 'interrupted',
+              queued: queued.length,
+            }
+            yield 'finished'
+            continue
+          }
+
+          let accepted = false
           const confirm = ({ message }: { message: HostedInput }) => emit({
             event: {
               type: 'input',
@@ -154,15 +191,35 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
           })
           const result = driver.send({
             input: message,
-            accepted: () => confirm({ message }),
+            accepted: () => {
+              accepted = true; inputIds.push(message.id); confirm({ message })
+            },
           }).then(
-            end => ({ end }),
-            (error: Error) => ({
-              end: {
-                status: 'failed' as const,
-                error: error.message,
-              },
-            }),
+            end => {
+              if (!accepted) {
+                refuse({
+                  input: message,
+                  error: end.error ?? 'The command did not accept this input',
+                })
+              }
+
+              return { end }
+            },
+            (error: Error) => {
+              if (!accepted) {
+                refuse({
+                  input: message,
+                  error: error.message,
+                })
+              }
+
+              return {
+                end: {
+                  status: 'failed' as const,
+                  error: error.message,
+                },
+              }
+            },
           )
           let end: AgentEnd
 
@@ -194,11 +251,16 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
             incoming = messages.next()
             const message = event.read.value
 
+            if (cancelled.delete(message.id)) {
+              continue
+            }
+
             if (!driver.steer) {
               queued.push(message)
               continue
             }
 
+            pending.delete(message.id)
             emit({
               event: {
                 type: 'input',
@@ -243,4 +305,26 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
       },
     },
   })
+
+  return {
+    ...session,
+    run({
+      input,
+      observe,
+    }) {
+      const tracked = async function* () {
+        for await (const message of input) {
+          pending.set(
+            message.id,
+            message,
+          ); yield message
+        }
+      }
+
+      return session.run({
+        input: tracked(),
+        observe,
+      })
+    },
+  }
 }

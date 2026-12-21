@@ -93,16 +93,13 @@ export function commandProvider(): Provider {
         child: ChildProcess
         force?: boolean
       }) => {
-        if (child.exitCode !== null || child.signalCode !== null) {
-          return
-        }
-
         const signal = force ? 'SIGKILL' : 'SIGTERM'
 
         if (child.pid) {
           signalTree({
             pid: child.pid,
             signal,
+            groupOnly: child.exitCode !== null || child.signalCode !== null,
           })
         } else {
           child.kill(signal)
@@ -246,7 +243,10 @@ export function commandProvider(): Provider {
               child.stdin.end()
             }
 
-            accepted()
+            child.once(
+              'spawn',
+              accepted,
+            )
             const end = await ended
             active = undefined
             const finalText = [

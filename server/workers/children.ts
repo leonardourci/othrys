@@ -19,13 +19,15 @@ const STOP_GRACE_MS = 2000
 export const signalTree = ({
   pid,
   signal,
+  groupOnly = false,
 }: {
   pid: number
   signal: NodeJS.Signals | 0
+  groupOnly?: boolean
 }) => {
   for (const target of [
     -pid,
-    pid,
+    ...groupOnly ? [] : [pid],
   ]) {
     try {
       process.kill(

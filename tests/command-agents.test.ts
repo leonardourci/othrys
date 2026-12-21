@@ -1,3 +1,6 @@
+import { agentSession, type AgentEnd } from '#workers/agent/session.ts'
+import { inbox } from '#titan/update-queue.ts'
+import type { HostedEvent } from '#workers/provider.ts'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
@@ -34,6 +37,10 @@ test(
               process.execPath,
               '-e',
               `let input = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', chunk => input += chunk); process.stdin.on('end', () => {
+        if (input.includes('[descendant]')) {
+          require('node:child_process').spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); console.log('Descendant ready'); setInterval(() => {}, 1000)"], {stdio:'inherit'});
+          process.exit(0); return;
+        }
         if (input.includes('[fail]')) { console.error('Second CLI synthetic failure'); process.exitCode = 2; return }
         console.log('session=' + process.argv[1] + '; ' + (input.startsWith('<othrys-worker task=') ? 'ready' : input));
         if (input.includes('[hold]')) { setInterval(() => {}, 1000) }
@@ -159,6 +166,39 @@ test(
       })
       await until({
         what: 'a command failure visible after restart',
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          'second-cli',
+          '--text',
+          '[descendant] test complete process cleanup',
+        ],
+      })
+      await until({
+        what: 'the resistant descendant starts',
+        check: async () => (await chat()).entries.some(entry => entry.role === 'assistant' && entry.text?.includes('Descendant ready')),
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'stop',
+          'second-cli',
+        ],
+      })
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          'second-cli',
+          '--text',
+          'Follow-up after descendant Stop',
+        ],
+      })
+      await until({
+        what: 'Stop clears the whole command group',
+        check: async () => (await chat()).entries.some(entry => entry.role === 'assistant' && entry.text?.includes('Follow-up after descendant Stop')),
+      })
         check: async () => (await chat()).entries.some((entry: {
           text?: string
           role?: string
@@ -167,6 +207,92 @@ test(
       expect((await titan.task({ key: 'second-cli' })).worker).toBe(first.worker)
     } finally {
       page.close()
+    }
+  },
+)
+
+test(
+  'Stop cancels an input observed while the next driver read is still prefetched',
+  async () => {
+    const input = inbox()
+    const sent: string[] = []
+    const events: HostedEvent[] = []
+    let finish: ({ end }: { end: AgentEnd }) => void = () => {}
+    let stopping: Promise<void> | undefined
+    const session = agentSession({
+      driver: {
+        id: 'prefetch-test',
+        listen() {},
+        async set() {},
+        close() {},
+        async interrupt() {
+          finish({ end: { status: 'interrupted' } })
+        },
+        async send({
+          input,
+          accepted,
+        }) {
+          sent.push(input.id); accepted()
+
+          return input.id === 'first' ? await new Promise<AgentEnd>(resolve => {
+            finish = ({ end }) => resolve(end)
+          }) : { status: 'completed' }
+        },
+      },
+    })
+
+    const messages = async function* () {
+      for await (const message of input) {
+        yield {
+          id: message.id!,
+          text: message.text,
+          images: [],
+        }
+      }
+    }
+
+    const reading = (async () => {
+      for await (const event of session.run({
+        input: messages(),
+        observe: ({ event }) => {
+          if (typeof event === 'object' && event.type === 'input' && event.receipt.inputId === 'queued' && event.receipt.phase === 'queued') {
+            stopping = session.interrupt({ cancelQueued: true })
+          }
+        },
+      })) {
+        events.push(event)
+      }
+    })()
+
+    try {
+      input.push({
+        id: 'first',
+        text: 'held turn',
+      })
+      await until({
+        what: 'the first command accepts input',
+        check: () => sent.length === 1,
+      })
+      input.push({
+        id: 'queued',
+        text: 'must never run after Stop',
+      })
+      await until({
+        what: 'the interrupted command settles',
+        check: () => session.snapshot().outcome?.status === 'interrupted',
+      })
+      await stopping
+      expect(sent).toEqual(['first'])
+      expect(events).toContainEqual(expect.objectContaining({
+        type: 'input',
+        receipt: expect.objectContaining({
+          inputId: 'queued',
+          phase: 'refused',
+          stopped: true,
+        }),
+      }))
+    } finally {
+      input.end(); session.close(); await reading
     }
   },
 )
