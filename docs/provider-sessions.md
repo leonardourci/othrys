@@ -66,6 +66,32 @@ Each durable draft write emits one `draft.save` server log line with the Titan I
 
 ## Pi
 
-[Pi](https://github.com/earendil-works/pi) is the third harness (`--harness pi`). Othrys runs it as `pi --mode rpc` in the task's folder and talks to it over that RPC: a message starts a prompt, a message sent mid-turn steers it, Stop aborts it, the effort control sets Pi's thinking level, and a new model comes from Pi's own list (`provider/model`, as `pi --list-models` prints it). A session keeps Pi's own file under the account's folder (`PI_CODING_AGENT_DIR`, `~/.pi/agent` by default); the card's conversation and its recovery read that file, and Othrys resumes it with `--session` after an idle close or a restart. Pi loads its own settings, skills and extensions from that folder, as the other harnesses do; Othrys adds its instructions with `--append-system-prompt` and trusts the task's folder with `--approve`.
+[Pi](https://github.com/earendil-works/pi) uses the shared agent runtime with an RPC driver (`--harness pi`). Othrys runs it as `pi --mode rpc` in the task's folder and talks to it over that RPC: a message starts a prompt, a message sent mid-turn steers it, Stop aborts it, the effort control sets Pi's thinking level, and a new model comes from Pi's own list (`provider/model`, as `pi --list-models` prints it). A session keeps Pi's own file under the account's folder (`PI_CODING_AGENT_DIR`, `~/.pi/agent` by default); the card's conversation and its recovery read that file, and Othrys resumes it with `--session` after an idle close or a restart. Pi loads its own settings, skills and extensions from that folder, as the other harnesses do; Othrys adds its instructions with `--append-system-prompt` and trusts the task's folder with `--approve`.
 
 An account for Pi is a Pi config folder, the agent folder (`~/.pi/agent` by default), not `~/.pi` itself: `othrys account set pi:work --provider pi --folder <folder>`. Pi lists only the models that folder is signed in to, so a folder with no login gets an error in the model picker that names the folder, instead of an empty list. A Titan switching to or from Pi carries its conversation like the other harnesses; Pi's tool calls arrive in Claude Code or Codex as text, and a Claude Code or Codex conversation arrives in Pi as text messages. Pi has no hooks and quota-axi does not read its plans, so its cards show no plan windows, and a Pi started outside Othrys is not seen.
+
+## Command agents
+
+A new agent CLI needs only an entry under `global.agents` in `settings.json`:
+
+```json
+{
+  "global": {
+    "agents": {
+      "my-cli": {
+        "label": "My CLI",
+        "command": ["my-cli", "--session", "{session}", "--model", "{model}"],
+        "models": ["small", "large"]
+      }
+    }
+  }
+}
+```
+
+This adds the account `agent:my-cli` to the existing account/model pickers and dispatch candidates. Start it with `othrys task start <task> --harness agent --account agent:my-cli --model small`. The account is derived from the entry, so it needs no separate account registration. Removing the entry removes that account from new choices. Its label and model list come from this entry; its CLI keeps its own authentication.
+
+Each turn starts the command in the task's folder. The command is an argument array, never a shell string. Othrys replaces `{session}`, `{model}`, `{effort}`, `{cwd}` and `{instructions}` within arguments. It sends the message on stdin and closes stdin; a command using `{prompt}` instead receives the message in that argument. Session instructions are also available in `OTHRYS_INSTRUCTIONS`. The CLI must accept noninteractive input and exit at the end of a reply. Configure its own resume/session flag with `{session}` to preserve its native conversation between turns. A follow-up reuses that identifier, including after restarting Othrys.
+
+Stdout streams into chat. Exit zero completes the turn; a nonzero exit shows stderr's bounded tail, or the exit code when stderr is empty. Stop terminates the process group, with a forced cleanup if necessary, and leaves the session available for another message. Messages sent during a turn wait for the next invocation. Othrys retains text conversations under `<home>/agents/<name>/sessions/`; tool activity, image input, native model discovery and mid-turn steering require an optional driver. Plain command agents do not report token counts or cost.
+
+The shared runtime is `server/workers/agent/session.ts`. Both the plain command driver and Pi use it for turn ownership, receipts, follow-ups, cancellation and outcomes. Pi adds its RPC dialect, tools, steering, usage, native model discovery and session conversion. Its transcript reader also exposes native assistant errors, including empty failed replies, so those failures remain visible after reopening chat. Imported assistant messages include Pi's complete required metadata and zero usage: carrying history does not count it as a new model call.

@@ -31,7 +31,7 @@ Your tasks, conversations and memory stay in local files on the computer running
 
 ## Works with
 
-- **Agents:** Claude Code, Codex and Pi, several logins of each
+- **Agents:** Claude Code, Codex and Pi, several logins of each, plus [settings-defined command agents](docs/provider-sessions.md#command-agents)
 - **GitHub:** pull requests, checks and merges, through `gh` and [gh-axi](https://github.com/kunchenguid/gh-axi)
 - **Access:** desktop app (macOS, Linux), Android, any browser, and [Tailscale](https://tailscale.com/) from anywhere
 - **Tools:** [Lavish](https://github.com/kunchenguid/lavish-axi) review pages, [deslop](https://github.com/leonardourci/deslop) quality checks, [quota-axi](https://github.com/kunchenguid/quota-axi) for subscription quotas
