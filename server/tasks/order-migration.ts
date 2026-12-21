@@ -4,7 +4,7 @@ import type { Card } from './model.ts'
 import type { TitanState } from '#core/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { cardStatus } from './card-status.ts'
-import { taskProjectGroup } from './order.ts'
+import { compareTasks, taskProjectGroup } from './order.ts'
 import { isManagedTask, rankOf } from './select.ts'
 
 function legacyPriority({
@@ -51,6 +51,68 @@ function legacyPriority({
   return kinds[0] === 'done' ? 3 : 2
 }
 
+export function legacyTaskRanks({ state }: { state: TitanState }): Record<string, number> {
+  const groups = new Map<string, Card[]>()
+
+  for (const card of Object.values(state.cards)) {
+    if (isManagedTask({ card })) {
+      continue
+    }
+
+    let root = card
+    const visited = new Set([root.id])
+
+    while (root.parentId && state.cards[root.parentId] && !visited.has(root.parentId)) {
+      root = state.cards[root.parentId]!
+      visited.add(root.id)
+    }
+
+    const key = card.parentId ? `children:${root.id}` : `roots:${taskProjectGroup({
+      state,
+      card,
+    })}`
+    const siblings = groups.get(key) ?? []
+    siblings.push(card)
+    groups.set(
+      key,
+      siblings,
+    )
+  }
+
+  const ranks: Record<string, number> = {}
+
+  for (const siblings of groups.values()) {
+    const priorities = new Map(siblings.map(card => [
+      card.id,
+      legacyPriority({
+        state,
+        card,
+      }),
+    ]))
+    siblings.sort((
+      a,
+      b,
+    ) => {
+      const priority = priorities.get(a.id)! - priorities.get(b.id)!
+      const rank = rankOf({ card: a }) - rankOf({ card: b })
+
+      return priority || (a.parentId ? rank : compareTasks(
+        a,
+        b,
+      ))
+    })
+
+    for (const [
+      index,
+      card,
+    ] of siblings.entries()) {
+      ranks[card.id] = index
+    }
+  }
+
+  return ranks
+}
+
 export async function migrateTaskOrder({ titanId }: { titanId: string }): Promise<void> {
   await withWriter({
     titanId,
@@ -61,61 +123,7 @@ export async function migrateTaskOrder({ titanId }: { titanId: string }): Promis
         return
       }
 
-      const groups = new Map<string, Card[]>()
-
-      for (const card of Object.values(state.cards)) {
-        if (isManagedTask({ card })) {
-          continue
-        }
-
-        let root = card
-        const visited = new Set([root.id])
-
-        while (root.parentId && state.cards[root.parentId] && !visited.has(root.parentId)) {
-          root = state.cards[root.parentId]!
-          visited.add(root.id)
-        }
-
-        const key = card.parentId ? `children:${root.id}` : `roots:${taskProjectGroup({
-          state,
-          card,
-        })}`
-        const siblings = groups.get(key) ?? []
-        siblings.push(card)
-        groups.set(
-          key,
-          siblings,
-        )
-      }
-
-      const ranks: Record<string, number> = {}
-
-      for (const siblings of groups.values()) {
-        const priorities = new Map(siblings.map(card => [
-          card.id,
-          legacyPriority({
-            state,
-            card,
-          }),
-        ]))
-        siblings.sort((
-          a,
-          b,
-        ) => {
-          const priority = priorities.get(a.id)! - priorities.get(b.id)!
-          const rank = rankOf({ card: a }) - rankOf({ card: b })
-
-          return priority || rank
-        })
-
-        for (const [
-          index,
-          card,
-        ] of siblings.entries()) {
-          ranks[card.id] = index
-        }
-      }
-
+      const ranks = legacyTaskRanks({ state })
       writer.append({
         event: {
           ...base({

@@ -1,10 +1,14 @@
+import { emptyTitan } from '#core/reducer.ts'
+import { withWriter } from '#core/writer.ts'
+import { base } from '#core/command-meta.ts'
+import { compareTasks } from '#tasks/order.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { nativeHome } from '#core/native-home.ts'
-import { migrateTaskOrder } from '#tasks/order-migration.ts'
-import { projectColumns } from '#web-tasks/project-view.ts'
+import { legacyTaskRanks, migrateTaskOrder } from '#tasks/order-migration.ts'
+import { projectColumns, taskRollup } from '#web-tasks/project-view.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -246,6 +250,92 @@ test(
         'idle',
       ],
     })
+    const familyId = (await titan.task({ key: 'family' })).id
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => {
+        for (const fixture of [
+          {
+            id: 'task-ffffffff-ffff-4fff-8fff-ffffffffffff',
+            key: 'root-tie-first',
+            at: '2026-01-01T00:00:00.000Z',
+          },
+          {
+            id: 'task-00000000-0000-4000-8000-000000000000',
+            key: 'root-tie-second',
+            at: '2026-01-02T00:00:00.000Z',
+          },
+          {
+            id: 'task-ffffffff-ffff-4fff-8fff-fffffffffff1',
+            key: 'child-tie-first',
+            at: '2026-01-01T00:00:00.000Z',
+            parentId: familyId,
+          },
+          {
+            id: 'task-00000000-0000-4000-8000-000000000001',
+            key: 'child-tie-second',
+            at: '2026-01-02T00:00:00.000Z',
+            parentId: familyId,
+          },
+        ]) {
+          writer.append({
+            event: {
+              ...base({
+                state: writer.state,
+                cardId: fixture.id,
+                meta: {
+                  actor: 'owner',
+                  at: fixture.at,
+                },
+              }),
+              type: 'task.created',
+              data: {
+                key: fixture.key,
+                title: fixture.key,
+                parentId: fixture.parentId,
+                rank: 100,
+              },
+            },
+          })
+        }
+      },
+    })
+    const template = loadTitan({ titanId: titan.id }).state.cards[familyId]!
+    const ties = emptyTitan()
+    ties.cards = {
+      'z-root': {
+        ...template,
+        id: 'z-root',
+        key: 'z-root',
+        rank: 100,
+      },
+      'a-root': {
+        ...template,
+        id: 'a-root',
+        key: 'a-root',
+        rank: 100,
+      },
+      'z-child': {
+        ...template,
+        id: 'z-child',
+        key: 'z-child',
+        rank: 100,
+        parentId: 'z-root',
+      },
+      'a-child': {
+        ...template,
+        id: 'a-child',
+        key: 'a-child',
+        rank: 100,
+        parentId: 'z-root',
+      },
+    }
+    expect(legacyTaskRanks({ state: ties })).toEqual({
+      'a-root': 0,
+      'z-root': 1,
+      'z-child': 0,
+      'a-child': 1,
+    })
     // An old home has no manual-order marker.
     await nativeHome().files.changeTitan({
       titan: titan.id,
@@ -286,7 +376,21 @@ test(
       'running',
       'idle-peer',
       'idle',
+      'root-tie-second',
+      'root-tie-first',
       'done',
+    ])
+    const upgraded = loadTitan({ titanId: titan.id }).state
+    const children = taskRollup({
+      state: upgraded,
+      card: upgraded.cards[familyId]!,
+      actions: {},
+    }).children
+    expect(children.toSorted(compareTasks).map(card => card.key)).toEqual([
+      'child-review',
+      'child-tie-second',
+      'child-tie-first',
+      'child-done',
     ])
     await titan.owner({
       args: [
@@ -306,6 +410,8 @@ test(
       'running',
       'idle-peer',
       'idle',
+      'root-tie-second',
+      'root-tie-first',
     ])
   },
 )
