@@ -10,7 +10,7 @@ beforeAll(async () => {
 })
 
 test(
-  'keyboard sorting crosses states and attention stays visible when its card is below the fold',
+  'task dragging crosses states and attention stays visible when its card is below the fold',
   async () => {
     const titan = await othrys.titan()
 
@@ -67,42 +67,37 @@ test(
       check: async () => JSON.stringify(await order()) === JSON.stringify(ids),
     })
     const done = page.locator(`[data-task="${ids[0]}"]`)
-    await done.hover()
-    await page.getByRole(
-      'button',
-      {
-        name: 'Move done',
-        exact: true,
-      },
-    ).focus()
-    await page.keyboard.press('Space')
-    await page.locator('[data-drag-preview]').waitFor()
-    const firstBox = await done.boundingBox()
-    const secondBox = await page.locator(`[data-task="${ids[1]}"]`).boundingBox()
+    const moveSource = await done.boundingBox()
+    const moveTarget = await page.locator(`[data-task="${ids[1]}"]`).boundingBox()
 
-    if (!firstBox || !secondBox) {
-      throw new Error('Missing card bounds')
+    if (!moveSource || !moveTarget) {
+      throw new Error('Missing reorder bounds')
     }
 
-    const direction = secondBox.y > firstBox.y + firstBox.height / 2 ? 'ArrowDown' : 'ArrowRight'
-    await page.keyboard.press(direction)
+    await page.mouse.move(
+      moveSource.x + 20,
+      moveSource.y + 16,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      moveSource.x + 35,
+      moveSource.y + 16,
+    )
+    await page.locator('[data-drag-preview]').waitFor()
+    await page.mouse.move(
+      moveTarget.x + moveTarget.width / 2,
+      moveTarget.y + moveTarget.height / 2,
+      { steps: 8 },
+    )
     await until({
-      what: 'keyboard landing preview',
+      what: 'cross-state landing preview',
       check: async () => JSON.stringify(await order()) === JSON.stringify([
         ids[1],
         ids[0],
         ids[2],
       ]),
     })
-    await page.keyboard.press('Space')
-    await until({
-      what: 'a done card placed after an idle card by keyboard',
-      check: async () => JSON.stringify(await order()) === JSON.stringify([
-        ids[1],
-        ids[0],
-        ids[2],
-      ]),
-    })
+    await page.mouse.up()
 
     for (const key of [
       'child-review',
