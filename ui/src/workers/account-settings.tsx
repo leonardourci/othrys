@@ -14,6 +14,7 @@ const FOLDER_EXAMPLES: Record<Harness, string> = {
   claude: '~/.claude-work',
   codex: '~/.codex-work',
   pi: '~/.pi/agent',
+  agent: '~/.othrys/agents',
 }
 
 interface Draft {

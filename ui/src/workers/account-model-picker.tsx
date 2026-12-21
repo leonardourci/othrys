@@ -15,6 +15,11 @@ import { modelOptions } from './model-options.ts'
 
 export const PROVIDERS = [
   {
+    harness: 'agent',
+    label: 'Command agent',
+    icon: 'terminal',
+  },
+  {
     harness: 'claude',
     label: 'Claude Code',
     icon: 'claude-code',
