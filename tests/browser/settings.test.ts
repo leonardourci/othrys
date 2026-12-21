@@ -923,7 +923,7 @@ test(
       },
     ).click()
     await page.getByRole(
-      'button',
+      'combobox',
       {
         name: 'Account provider',
         exact: true,
