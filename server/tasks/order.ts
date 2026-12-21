@@ -50,10 +50,7 @@ export function taskRank({
     state,
     card: item,
   }) === group)
-    .sort((
-      a,
-      b,
-    ) => rankOf({ card: a }) - rankOf({ card: b }))
+    .sort(compareTasks)
   const beforeIndex = others.findIndex(item => item.id === before || item.key === before)
   const at = before ? beforeIndex : others.length
 
@@ -68,5 +65,40 @@ export function taskRank({
     card,
     others,
     at,
+  })
+}
+
+/* eslint-disable othrys/object-params -- Array sort comparator contract. */
+export function compareTasks(
+  a: Pick<Card, 'rank' | 'createdSeq' | 'id'>,
+  b: Pick<Card, 'rank' | 'createdSeq' | 'id'>,
+): number {
+  return rankOf({ card: a }) - rankOf({ card: b }) || a.id.localeCompare(b.id)
+}
+/* eslint-enable othrys/object-params */
+
+export function newTaskRank({
+  state,
+  card,
+  before,
+}: {
+  state: TitanState
+  card: Pick<Card, 'id' | 'parentId' | 'project' | 'rank' | 'createdSeq'>
+  before?: string
+}): number {
+  const first = Object.values(state.cards).filter(item => item.parentId === card.parentId
+    && taskProjectGroup({
+      state,
+      card: item,
+    }) === taskProjectGroup({
+      state,
+      card,
+    }))
+    .sort(compareTasks)[0]
+
+  return taskRank({
+    state,
+    card,
+    before: before ?? first?.id,
   })
 }
