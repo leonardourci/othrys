@@ -3,20 +3,18 @@ import { randomUUID } from 'node:crypto'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readSettings } from '#settings/store.ts'
-import { signalTree } from '#workers/children.ts'
+import { stopChild } from '#workers/children.ts'
 import { lowerAgentPriority } from '#workers/agent-priority.ts'
 import type { Provider, TranscriptReader } from '#workers/provider.ts'
 import { transcriptText } from '#workers/transcript-content.ts'
 import { object } from '#workers/transcript-usage.ts'
 import { agentSession, type AgentEnd } from './session.ts'
-import type { NativeEvent } from '#workers/native-session.ts'
 
 export interface CommandAgent {
   label: string
   command: string[]
   models: string[]
 }
-const CLOSE_GRACE_MS = 5000
 const STDERR_TAIL = 4000
 
 const profile = ({ env }: { env: NodeJS.ProcessEnv }) => {
@@ -64,7 +62,6 @@ export function commandProvider(): Provider {
         folder,
         `${id}.jsonl`,
       )
-      let emit: ({ event }: { event: NativeEvent }) => void = () => {}
       let active: ChildProcess | undefined
       let stopped = false
       const remember = ({
@@ -86,46 +83,11 @@ export function commandProvider(): Provider {
         })}\n`,
       )
 
-      const kill = ({
-        child,
-        force = false,
-      }: {
-        child: ChildProcess
-        force?: boolean
-      }) => {
-        const signal = force ? 'SIGKILL' : 'SIGTERM'
-
-        if (child.pid) {
-          signalTree({
-            pid: child.pid,
-            signal,
-            groupOnly: child.exitCode !== null || child.signalCode !== null,
-          })
-        } else {
-          child.kill(signal)
-        }
-      }
-
       const close = () => {
-        if (!active) {
-          return
+        if (active) {
+          stopped = true
+          stopChild({ child: active })
         }
-
-        stopped = true
-        const child = active
-        kill({ child })
-        const timer = setTimeout(
-          () => kill({
-            child,
-            force: true,
-          }),
-          CLOSE_GRACE_MS,
-        )
-        timer.unref()
-        child.once(
-          'close',
-          () => clearTimeout(timer),
-        )
       }
 
       signal.addEventListener(
@@ -138,12 +100,10 @@ export function commandProvider(): Provider {
         driver: {
           id,
           path,
-          listen({ emit: listener }) {
-            emit = listener
-          },
           async send({
             input,
             accepted,
+            emit,
           }) {
             if (signal.aborted) {
               throw new Error('The agent session is closed')
@@ -235,7 +195,10 @@ export function commandProvider(): Provider {
               'error',
               (error: NodeJS.ErrnoException) => {
                 if (error.code !== 'EPIPE') {
-                  child.emit('error', error)
+                  child.emit(
+                    'error',
+                    error,
+                  )
                 }
               },
             )

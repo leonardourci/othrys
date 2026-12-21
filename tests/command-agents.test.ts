@@ -1,9 +1,9 @@
 import { agentSession, type AgentEnd } from '#workers/agent/session.ts'
 import { inbox } from '#titan/update-queue.ts'
 import type { HostedEvent } from '#workers/provider.ts'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
-import { editSettings } from './setup/settings-file.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
@@ -41,6 +41,11 @@ test(
           require('node:child_process').spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); console.log('Descendant ready'); setInterval(() => {}, 1000)"], {stdio:'inherit'});
           process.exit(0); return;
         }
+        if (input.includes('[closed-pipes]')) {
+          const child = require('node:child_process').spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); process.send('ready'); setInterval(() => {}, 1000)"], {stdio:['ignore','ignore','ignore','ipc']});
+          child.once('message', () => { console.log('Hidden descendant ready ' + child.pid); child.disconnect(); });
+          setInterval(() => {}, 1000); return;
+        }
         if (input.includes('[fail]')) { console.error('Second CLI synthetic failure'); process.exitCode = 2; return }
         console.log('session=' + process.argv[1] + '; ' + (input.startsWith('<othrys-worker task=') ? 'ready' : input));
         if (input.includes('[hold]')) { setInterval(() => {}, 1000) }
@@ -52,6 +57,21 @@ test(
       },
     })
     let page = await titan.page()
+    let hiddenChild: number | undefined
+    onTestFinished(() => {
+      if (hiddenChild) {
+        try {
+          process.kill(
+            hiddenChild,
+            'SIGKILL',
+          )
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+            throw error
+          }
+        }
+      }
+    })
 
     try {
       const refusedAccountEdit = await titan.ownerRefused({
@@ -142,6 +162,22 @@ test(
           role?: string
         }) => entry.role === 'assistant' && entry.text?.includes('[hold] live text before Stop')),
       })
+
+      for (const text of [
+        'queued input one',
+        'queued input two',
+      ]) {
+        await titan.owner({
+          args: [
+            'send',
+            '--task',
+            'second-cli',
+            '--text',
+            text,
+          ],
+        })
+      }
+
       await titan.owner({
         args: [
           'task',
@@ -166,6 +202,9 @@ test(
         }) => entry.role === 'assistant' && entry.text?.includes('Follow-up after Stop')),
       })
       expect((await titan.task({ key: 'second-cli' })).worker).toBe(first.worker)
+      expect((await chat()).entries.filter(entry => entry.role === 'assistant')
+        .map(entry => entry.text)
+        .join('\n')).not.toMatch(/queued input (one|two)|Agent exited with code null/)
       await titan.owner({
         args: [
           'send',
@@ -198,6 +237,50 @@ test(
       await until({
         what: 'Stop clears the whole command group',
         check: async () => (await chat()).entries.some(entry => entry.role === 'assistant' && entry.text?.includes('Follow-up after descendant Stop')),
+      })
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          'second-cli',
+          '--text',
+          '[closed-pipes] stop a child that owns no inherited pipes',
+        ],
+      })
+      hiddenChild = await until({
+        what: 'the child with redirected pipes is ready',
+        check: async () => {
+          const entry = (await chat()).entries.find(entry => entry.role === 'assistant' && entry.text?.includes('Hidden descendant ready'))
+          const match = entry?.text?.match(/Hidden descendant ready (\d+)/)
+
+          return match ? Number(match[1]) : undefined
+        },
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'stop',
+          'second-cli',
+        ],
+      })
+      await until({
+        what: 'Stop kills the descendant even after the parent closes its pipes',
+        check: () => {
+          try {
+            process.kill(
+              hiddenChild!,
+              0,
+            )
+
+            return false
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ESRCH') {
+              return true
+            }
+
+            throw error
+          }
+        },
       })
       page.close()
       await othrys.restart({ restored: { id: titan.id } })
@@ -236,7 +319,6 @@ test(
     const session = agentSession({
       driver: {
         id: 'prefetch-test',
-        listen() {},
         async set() {},
         close() {},
         async interrupt() {

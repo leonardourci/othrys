@@ -14,9 +14,39 @@ const OLD_HOST_STOP_MS = 30_000
 const SWEEP_WAIT_MS = 10_000
 const SWEEP_POLL_MS = 50
 const STOP_GRACE_MS = 2000
+const CHILD_CLOSE_GRACE_MS = 5000
+
+export function stopChild({ child }: { child: ChildProcess }): void {
+  const send = ({ signal }: { signal: NodeJS.Signals }) => {
+    if (child.pid) {
+      signalTree({
+        pid: child.pid,
+        signal,
+        groupOnly: child.exitCode !== null || child.signalCode !== null,
+      })
+    } else {
+      child.kill(signal)
+    }
+  }
+
+  send({ signal: 'SIGTERM' })
+  const timer = setTimeout(
+    () => send({ signal: 'SIGKILL' }),
+    CHILD_CLOSE_GRACE_MS,
+  )
+  timer.unref()
+  child.once(
+    'close',
+    () => {
+      if (!child.pid || !treeAlive({ pid: child.pid })) {
+        clearTimeout(timer)
+      }
+    },
+  )
+}
 
 // Agents run in a process group of their own, so the tools they start go with them.
-export const signalTree = ({
+const signalTree = ({
   pid,
   signal,
   groupOnly = false,

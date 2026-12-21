@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { nativeSession, type NativeEvent } from '#workers/native-session.ts'
-import type { HostedInput, HostedSession, TurnOutcome } from '#workers/provider.ts'
+import type { HostedInput, HostedSession, InputReceipt, TurnOutcome } from '#workers/provider.ts'
 
 export type AgentEnd = {
   status: TurnOutcome['status']
@@ -11,13 +11,14 @@ export interface AgentDriver {
   id: string
   path?: string
   ended?: Promise<Error>
-  listen({ emit }: { emit({ event }: { event: NativeEvent }): void }): void
   send({
     input,
     accepted,
+    emit,
   }: {
     input: HostedInput
     accepted(): void
+    emit({ event }: { event: NativeEvent }): void
   }): Promise<AgentEnd>
   steer?({ input }: { input: HostedInput }): Promise<void>
   set: HostedSession['set']
@@ -27,7 +28,7 @@ export interface AgentDriver {
 }
 
 export function agentSession({ driver }: { driver: AgentDriver }): HostedSession {
-  const queued: HostedInput[] = []
+  // The host clears unread input on Stop; only the prefetched input is owned here.
   const pending = new Map<string, HostedInput>()
   const cancelled = new Set<string>()
   let stopGeneration = 0
@@ -41,26 +42,18 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
     ...(ended ? [ended] : []),
   ]
   let emit: ({ event }: { event: NativeEvent }) => void = () => {}
-  const refuse = ({
+  const receipt = ({
     input,
-    error,
-    stopped,
-  }: {
-    input: HostedInput
-    error?: string
-    stopped?: true
-  }) => emit({
+    ...receipt
+  }: { input: HostedInput } & Omit<InputReceipt, 'inputId'>) => emit({
     event: {
       type: 'input',
       receipt: {
         inputId: input.id,
-        phase: 'refused',
-        error,
-        stopped,
+        ...receipt,
       },
     },
   })
-
   const session = nativeSession({
     native: {
       id: driver.id,
@@ -70,13 +63,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
 
         return driver.close()
       },
-      set: ({
-        setting,
-        value,
-      }) => driver.set({
-        setting,
-        value,
-      }),
+      set: driver.set.bind(driver),
       commands: driver.commands?.bind(driver),
       async interrupt({ cancelQueued }) {
         stopGeneration++
@@ -84,17 +71,14 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
         if (cancelQueued) {
           for (const input of pending.values()) {
             cancelled.add(input.id)
-            refuse({
+            receipt({
               input,
+              phase: 'refused',
               stopped: true,
             })
           }
 
           pending.clear()
-
-          for (const input of queued.splice(0)) {
-            cancelled.delete(input.id)
-          }
         }
 
         await driver.interrupt({ cancelQueued })
@@ -104,21 +88,15 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
         emit: publish,
       }) {
         emit = publish
-        driver.listen({ emit })
         const messages = input[Symbol.asyncIterator]()
         let incoming = messages.next()
         let inputEnded = false
 
-        while (!inputEnded || queued.length) {
-          const fromQueue = queued.length > 0
-          const next = fromQueue ? {
-            done: false as const,
-            value: queued.shift()!,
-          }
-            : await Promise.race([
-              incoming,
-              ...exits,
-            ])
+        while (!inputEnded) {
+          const next = await Promise.race([
+            incoming,
+            ...exits,
+          ])
 
           if ('closed' in next) {
             return
@@ -132,10 +110,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
             return
           }
 
-          if (!fromQueue) {
-            incoming = messages.next()
-          }
-
+          incoming = messages.next()
           const message = next.value
 
           if (cancelled.delete(message.id)) {
@@ -146,14 +121,9 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
           const generation = stopGeneration
           const turn = randomUUID()
           const inputIds: string[] = []
-          emit({
-            event: {
-              type: 'input',
-              receipt: {
-                inputId: message.id,
-                phase: 'taken',
-              },
-            },
+          receipt({
+            input: message,
+            phase: 'taken',
           })
           yield {
             type: 'turn-started',
@@ -162,8 +132,9 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
           yield 'working'
 
           if (generation !== stopGeneration) {
-            refuse({
+            receipt({
               input: message,
+              phase: 'refused',
               stopped: true,
             })
             yield {
@@ -171,62 +142,54 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
               turn,
               inputIds,
               status: 'interrupted',
-              queued: queued.length,
+              queued: pending.size,
             }
             yield 'finished'
             continue
           }
 
           let accepted = false
-          const confirm = ({ message }: { message: HostedInput }) => emit({
-            event: {
-              type: 'input',
-              receipt: {
-                inputId: message.id,
-                phase: 'confirmed',
-                turn,
-              },
-            },
-          })
-          const result = driver.send({
-            input: message,
-            accepted: () => {
-              accepted = true; inputIds.push(message.id); confirm({ message })
-            },
-          }).then(
-            end => {
-              if (!accepted) {
-                refuse({
-                  input: message,
-                  error: end.error ?? 'The command did not accept this input',
-                })
-              }
+          const result = (async () => {
+            let end: AgentEnd
 
-              return { end }
-            },
-            (error: Error) => {
-              if (!accepted) {
-                refuse({
-                  input: message,
-                  error: error.message,
-                })
-              }
-
-              return {
-                end: {
-                  status: 'failed' as const,
-                  error: error.message,
+            try {
+              end = await driver.send({
+                input: message,
+                emit,
+                accepted: () => {
+                  accepted = true
+                  inputIds.push(message.id)
+                  receipt({
+                    input: message,
+                    phase: 'confirmed',
+                    turn,
+                  })
                 },
+              })
+            } catch (error) {
+              end = {
+                status: 'failed',
+                error: (error as Error).message,
               }
-            },
-          )
+            }
+
+            if (!accepted) {
+              receipt({
+                input: message,
+                phase: 'refused',
+                error: end.error ?? 'The command did not accept this input',
+              })
+            }
+
+            return { end }
+          })()
           let end: AgentEnd
 
           for (;;) {
             const event = await Promise.race([
               result,
               ...exits,
-              ...(inputEnded ? [] : [incoming.then(read => ({ read }))]),
+              ...(driver.steer && !inputEnded ? [incoming.then(read => ({ read }))] : []),
             ])
 
             if ('closed' in event) {
@@ -254,29 +217,24 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
               continue
             }
 
-            if (!driver.steer) {
-              queued.push(message)
-              continue
-            }
-
             pending.delete(message.id)
-            emit({
-              event: {
-                type: 'input',
-                receipt: {
-                  inputId: message.id,
-                  phase: 'taken',
-                },
-              },
+            receipt({
+              input: message,
+              phase: 'taken',
             })
 
             try {
-              await driver.steer({ input: message })
+              await driver.steer!({ input: message })
               inputIds.push(message.id)
-              confirm({ message })
-            } catch (error) {
-              refuse({
+              receipt({
                 input: message,
+                phase: 'confirmed',
+                turn,
+              })
+            } catch (error) {
+              receipt({
+                input: message,
+                phase: 'refused',
                 error: (error as Error).message,
               })
             }
@@ -297,7 +255,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
             turn,
             inputIds,
             ...end,
-            queued: queued.length,
+            queued: pending.size,
           }
           yield 'finished'
         }
@@ -316,7 +274,8 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
           pending.set(
             message.id,
             message,
-          ); yield message
+          )
+          yield message
         }
       }
 
