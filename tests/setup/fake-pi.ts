@@ -398,6 +398,36 @@ export function fakePi() {
                 isStreaming: false,
               },
             })
+          } else if (type === 'get_session_stats') {
+            const history = persistent ? readFileSync(
+              file,
+              'utf8',
+            ).trim()
+              .split('\n')
+              .map(line => JSON.parse(line) as Record_) : []
+            const costs = history.map(entry => {
+              const message = entry.message as Record_ | undefined
+              const usage = message?.usage as Record_ | undefined
+
+              return usage?.cost as Record_ | undefined
+            })
+            answer({
+              id: command.id,
+              command: type,
+              data: {
+                cost: costs.reduce(
+                  (
+                    total,
+                    cost,
+                  ) => total + Number(cost?.total ?? 0),
+                  0,
+                ),
+                contextUsage: {
+                  tokens: 15,
+                  contextWindow: 200000,
+                },
+              },
+            })
           } else if (type === 'get_available_models') {
             answer({
               id: command.id,
@@ -420,6 +450,16 @@ export function fakePi() {
                     description: 'Review the change',
                   },
                 ],
+              },
+            })
+          } else if (type === 'prompt' && String(command.message).includes('[refuse]')) {
+            send({
+              record: {
+                id: command.id,
+                type: 'response',
+                command: type,
+                success: false,
+                error: 'Synthetic prompt refused before acceptance',
               },
             })
           } else if (type === 'prompt' || type === 'steer') {

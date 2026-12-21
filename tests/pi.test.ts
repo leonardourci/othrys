@@ -503,7 +503,7 @@ test(
           '--task',
           'pi-live',
         ],
-      }))).toMatchObject({ recorded: { cost: expect.any(Number) } })
+      }))).toMatchObject({ recorded: { cost: 0.003 } })
     } finally {
       page.close()
     }
@@ -577,5 +577,46 @@ test(
       effort: 'low',
     })
     expect(await titan.task({ key: 'pi-level' })).toMatchObject({ worker: `pi:${worker.id}` })
+  },
+)
+
+test(
+  'a Pi prompt refused before acceptance stays Not sent in the card',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({
+      key: 'pi-refused',
+      harness: 'pi',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'pi-refused',
+        '--harness',
+        'pi',
+        '--text',
+        '[refuse] this synthetic input',
+      ],
+    })
+    await until({
+      what: 'Pi refusal is retained',
+      check: async () => {
+        const { thread } = await titan.owner({
+          args: [
+            'task',
+            'chat',
+            'pi-refused',
+          ],
+        })
+
+        return thread.entries.some((entry: {
+          receipt?: string
+          text?: string
+        }) => entry.receipt === 'failed' && entry.text?.includes('[refuse]'))
+      },
+    })
+    expect(worker.answered).toBe(1)
+    expect(worker.received.some(text => text.includes('[refuse]'))).toBe(false)
   },
 )

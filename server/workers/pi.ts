@@ -7,7 +7,7 @@ import type { NativeEvent } from './native-session.ts'
 import { piMessageId } from './pi-transcript.ts'
 import { imageBytes } from './input.ts'
 import { lowerAgentPriority } from './agent-priority.ts'
-import { count, object } from './transcript-usage.ts'
+import { object } from './transcript-usage.ts'
 import { contentParts } from './conversation.ts'
 
 export type SpawnPi = ({
@@ -242,8 +242,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
         let failed: string | undefined
         let settle: (({ end }: { end: AgentEnd }) => void) | undefined
         const thinking = new Set<string>()
-        let turnCost = 0
-        let contextWindow = typeof object({ value: state.model }).contextWindow === 'number' ? object({ value: state.model }).contextWindow as number : undefined
         rpc.listen({
           listener: ({ event }) => {
             if (event.type === 'message_start' && object({ value: event.message }).role === 'assistant') {
@@ -309,29 +307,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                     ].filter(Boolean).join('\n'),
                   },
                 })
-                const usage = object({ value: message.usage })
-                const cost = object({ value: usage.cost })
-                const used = count({ value: usage.totalTokens })
-                const inputTokens = count({ value: usage.input })
-                      + count({ value: usage.cacheRead })
-                      + count({ value: usage.cacheWrite })
-
-                if (typeof cost.total === 'number') {
-                  turnCost += cost.total
-                }
-
-                if (used) {
-                  publish({
-                    event: {
-                      type: 'usage',
-                      used,
-                      inputTokens,
-                      cost: turnCost,
-                      ...(contextWindow ? { window: contextWindow } : {}),
-                    },
-                  })
-                }
-
                 assistantId = undefined
               }
             } else if (event.type === 'tool_execution_start' || event.type === 'tool_execution_end') {
@@ -382,7 +357,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
               accepted,
             }) {
               failed = undefined
-              turnCost = 0
               const ended = new Promise<AgentEnd>(resolve => {
                 settle = ({ end }) => resolve(end)
               })
@@ -406,6 +380,16 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                 }),
               ])
               settle = undefined
+              const stats = await rpc.request({ command: { type: 'get_session_stats' } })
+              const context = object({ value: stats.contextUsage })
+              publish({
+                event: {
+                  type: 'usage',
+                  ...(typeof stats.cost === 'number' ? { cost: stats.cost } : {}),
+                  ...(typeof context.tokens === 'number' ? { used: context.tokens } : {}),
+                  ...(typeof context.contextWindow === 'number' ? { window: context.contextWindow } : {}),
+                },
+              })
 
               return result
             },
@@ -429,7 +413,7 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                   throw new Error(`Pi models are named provider/model, not ${value}`)
                 }
 
-                const model = await rpc.request({
+                await rpc.request({
                   command: {
                     type: 'set_model',
                     provider: value.slice(
@@ -439,7 +423,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                     modelId: value.slice(slash + 1),
                   },
                 })
-                contextWindow = typeof model.contextWindow === 'number' ? model.contextWindow : undefined
 
                 return
               }
