@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { editSettings } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
 
 let othrys: Othrys
@@ -872,5 +873,68 @@ test(
       what: 'Mac updates to reset to off',
       check: () => !othrys.home().settings.settings.desktopUpdates,
     })
+  },
+)
+
+test(
+  'settings-defined command accounts show their source without offering discarded account edits',
+  async () => {
+    const titan = await othrys.titan()
+    editSettings({
+      change: ({ document }) => {
+        document.global.agents = {
+          settingscli: {
+            label: 'Settings-defined CLI',
+            command: [
+              'printf',
+              'synthetic',
+            ],
+            models: ['tiny'],
+          },
+        }
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/accounts/`)
+    await page.getByText(
+      'Settings-defined CLI',
+      { exact: true },
+    ).waitFor()
+    await page.getByText(
+      'Configured in settings.json',
+      { exact: true },
+    ).waitFor()
+    expect(await page.getByRole(
+      'button',
+      {
+        name: 'Edit Settings-defined CLI',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    await page.getByRole(
+      'button',
+      {
+        name: 'Add account',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Account provider',
+        exact: true,
+      },
+    ).click()
+    expect(await page.getByRole(
+      'option',
+      {
+        name: 'Command agent',
+        exact: true,
+      },
+    ).count()).toBe(0)
   },
 )

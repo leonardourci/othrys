@@ -42,7 +42,7 @@ export function AccountSettings({
   const [
     draft,
     setDraft,
-  ] = useState<Draft | undefined>(() => initialProvider ? {
+  ] = useState<Draft | undefined>(() => initialProvider && initialProvider !== 'agent' ? {
     id: crypto.randomUUID(),
     provider: initialProvider,
     label: '',
@@ -209,7 +209,7 @@ export function AccountSettings({
         <Select
           label="Account provider"
           value={draft.provider}
-          options={PROVIDERS.map(item => ({
+          options={PROVIDERS.filter(item => item.harness !== 'agent').map(item => ({
             value: item.harness,
             label: item.label,
             icon: item.icon,
@@ -299,8 +299,8 @@ export function AccountSettings({
               key={key}
               icon={provider.icon}
               label={label}
-              description={`${provider.label} · ${account.folder}`}
-              action={(
+              description={account.provider === 'agent' ? 'Configured in settings.json' : `${provider.label} · ${account.folder}`}
+              action={account.provider === 'agent' ? undefined : (
                 <Button
                   aria-label={`Edit ${label}`}
                   disabled={!base}
