@@ -8,6 +8,7 @@ import { keepFiles } from './keep.ts'
 const GUARDED = [
   'claude',
   'codex',
+  'pi',
   'gh',
   'gh-axi',
   'paseo',

@@ -1,7 +1,9 @@
-import { mkdirSync, readFileSync } from 'node:fs'
+import { globSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { loadTitan } from '#core/store.ts'
 import { transcriptPath } from '#workers/claude.ts'
+import { editSettings } from './setup/settings-file.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -21,6 +23,25 @@ test(
       key: 'pi-work',
       harness: 'pi',
     })
+
+    const livePage = await titan.page()
+
+    try {
+      const { thread } = await livePage.send({
+        name: 'thread',
+        args: ['pi-work'],
+      }) as {
+        thread: {
+          entries: {
+            role: string
+            text: string
+          }[]
+        }
+      }
+      expect(thread.entries.filter(entry => entry.role === 'assistant' && entry.text === 'Pi: done 1')).toHaveLength(1)
+    } finally {
+      livePage.close()
+    }
 
     expect(worker.provider).toBe('pi')
     expect(worker.received[0]).toContain('Brief for pi-work')
@@ -271,6 +292,27 @@ test(
           && session !== onPi && session.received.some(text => text.endsWith('and now?'))),
       })
       expect(back.resumed).toBe(true)
+      await until({
+        what: 'the carried Pi turn ends',
+        check: () => back.answered === 1,
+      })
+      const [path] = globSync(`${back.env.PI_CODING_AGENT_DIR}/sessions/**/*${back.id}*.jsonl`)
+      const last = readFileSync(
+        path!,
+        'utf8',
+      ).trim()
+        .split('\n')
+        .map(line => JSON.parse(line))
+        .at(-1)
+      expect(last.message).toMatchObject({
+        stopReason: 'stop',
+        content: [
+          {
+            type: 'text',
+            text: 'Pi: done 1',
+          },
+        ],
+      })
     } finally {
       page.close()
     }
@@ -324,5 +366,216 @@ test(
         ],
       })
     }
+  },
+)
+
+test(
+  'Pi provider errors are visible in the card conversation',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({
+      key: 'pi-error',
+      harness: 'pi',
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'pi-error',
+        '--text',
+        '[fail] a synthetic failure',
+      ],
+    })
+    await until({
+      what: 'the failed Pi turn ends',
+      check: () => worker.answered === 2,
+    })
+    const { thread } = await titan.owner({
+      args: [
+        'task',
+        'chat',
+        'pi-error',
+      ],
+    })
+    expect(thread.entries).toContainEqual(expect.objectContaining({ text: expect.stringContaining('Synthetic Pi provider failure') }))
+  },
+)
+
+test(
+  'Pi streams tools and text, takes a mid-turn message, changes model and effort, and reports usage',
+  async () => {
+    const titan = await othrys.titan()
+    editSettings({
+      change: ({ document }) => {
+        document.global.focusMode = false
+      },
+    })
+    const { worker } = await titan.startTask({
+      key: 'pi-live',
+      harness: 'pi',
+    })
+    const page = await titan.page()
+    const chat = async () => (await page.send({
+      name: 'thread',
+      args: ['pi-live'],
+    }) as {
+      thread: {
+        entries: {
+          text: string
+          kind: string
+        }[]
+      }
+    }).thread
+
+    try {
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          'pi-live',
+          '--text',
+          '[hold] use the synthetic tool',
+        ],
+      })
+      await until({
+        what: 'Pi live text before completion',
+        check: async () => (await chat()).entries.some(entry => entry.text === 'Pi: working'),
+      })
+      await until({
+        what: 'Pi tool call in the conversation',
+        check: async () => (await chat()).entries.some(entry => entry.kind === 'tool'),
+      })
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          'pi-live',
+          '--text',
+          'Steer this same turn',
+        ],
+      })
+      await until({
+        what: 'Pi takes a message mid-turn',
+        check: () => worker.received.some(text => text.includes('Steer this same turn')),
+      })
+      expect(worker.answered).toBe(1)
+      othrys.pi.release({ session: worker.id })
+      await until({
+        what: 'Pi finishes with the steered input',
+        check: () => worker.answered === 2,
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'send',
+          'pi-live',
+          '--text',
+          'Use the changed settings',
+          '--harness',
+          'pi',
+          '--model',
+          'fake/deep',
+          '--effort',
+          'high',
+        ],
+      })
+      await until({
+        what: 'Pi answers with changed settings',
+        check: () => {
+          const card = Object.values(loadTitan({ titanId: titan.id }).state.cards).find(card => card.key === 'pi-live')!
+          const failed = card.replies?.find(reply => reply.state === 'failed')
+
+          if (failed) {
+            throw new Error(failed.detail)
+          }
+
+          return worker.answered === 3
+        },
+      })
+      expect(worker).toMatchObject({
+        model: 'fake/deep',
+        effort: 'high',
+      })
+      expect((await titan.owner({
+        args: [
+          'titan',
+          'usage',
+          '--task',
+          'pi-live',
+        ],
+      }))).toMatchObject({ recorded: { cost: expect.any(Number) } })
+    } finally {
+      page.close()
+    }
+  },
+)
+
+test(
+  'a dispatch level selects a registered Pi account and its native model',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'pi:level',
+        '--provider',
+        'pi',
+        '--folder',
+        process.env.PI_CODING_AGENT_DIR!,
+      ],
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels = {
+          simple: {
+            when: 'Synthetic Pi checks',
+            effort: 'low',
+            models: [
+              {
+                harness: 'pi',
+                account: 'pi:level',
+                model: 'fake/quick',
+              },
+            ],
+          },
+        }
+      },
+    })
+    const folder = titan.folder({ name: 'pi-level' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'pi-level',
+        '--title',
+        'Synthetic Pi level',
+        '--folder',
+        folder,
+        '--brief',
+        'Say hello',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'pi-level',
+        '--level',
+        'simple',
+      ],
+    })
+    const worker = await until({
+      what: 'the level starts Pi',
+      check: () => othrys.pi.sessions.find(session => session.cwd === folder
+        && session.answered === 1),
+    })
+    expect(worker).toMatchObject({
+      model: 'fake/quick',
+      effort: 'low',
+    })
+    expect(await titan.task({ key: 'pi-level' })).toMatchObject({ worker: `pi:${worker.id}` })
   },
 )

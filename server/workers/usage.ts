@@ -1,6 +1,6 @@
 import { readClaudeUsage } from './claude.ts'
 import { readCodexUsage } from './codex.ts'
-import { readPiUsage } from './pi.ts'
+import { readPiUsage } from './pi-transcript.ts'
 import { PROVIDERS, harnessOf } from './providers.ts'
 import { mergeWindows, type AgentUsage, type PlanWindow, type UsageReading } from './provider.ts'
 import type { AgentRef } from './model.ts'

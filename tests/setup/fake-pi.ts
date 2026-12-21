@@ -36,6 +36,7 @@ const flag = ({
 
 export function fakePi() {
   const sessions: AgentSession[] = []
+  const releases = new Map<string, () => void>()
 
   const spawnPi: SpawnPi = ({
     cwd,
@@ -113,7 +114,12 @@ export function fakePi() {
       )
     }
 
-    let parentId: string | null = null
+    let parentId: string | null = resumed ? JSON.parse(readFileSync(
+      resumed,
+      'utf8',
+    ).trim()
+      .split('\n')
+      .at(-1)!).id : null
 
     const remember = ({ message }: { message: Record_ }) => {
       if (!persistent) {
@@ -203,39 +209,6 @@ export function fakePi() {
         },
       })
       let aborted = false
-
-      if (text.includes('[hold]')) {
-        await new Promise<void>(resolve => {
-          held = () => {
-            aborted = true
-            resolve()
-          }
-        })
-        held = undefined
-      }
-
-      const reply = aborted ? '' : `Pi: done ${session.answered + 1}`
-      const assistant = {
-        role: 'assistant',
-        content: reply ? [
-          {
-            type: 'text',
-            text: reply,
-          },
-        ] : [],
-        provider: 'fake',
-        model,
-        usage: {
-          input: 10,
-          output: 5,
-          cacheRead: 0,
-          cacheWrite: 0,
-          totalTokens: 15,
-          cost: { total: 0.001 },
-        },
-        stopReason: aborted ? 'aborted' : 'stop',
-        timestamp: Date.now(),
-      }
       send({
         record: {
           type: 'message_start',
@@ -245,6 +218,124 @@ export function fakePi() {
           },
         },
       })
+
+      if (text.includes('[hold]')) {
+        send({
+          record: {
+            type: 'message_update',
+            assistantMessageEvent: {
+              type: 'text_delta',
+              contentIndex: 0,
+              delta: 'Pi: working',
+            },
+          },
+        })
+        remember({
+          message: {
+            role: 'assistant',
+            content: [
+              {
+                type: 'toolCall',
+                id: 'fake-tool',
+                name: 'bash',
+                arguments: { command: 'echo synthetic' },
+              },
+            ],
+            api: 'fake',
+            provider: 'fake',
+            model,
+            usage: { totalTokens: 0 },
+            stopReason: 'toolUse',
+          },
+        })
+        send({
+          record: {
+            type: 'tool_execution_start',
+            toolCallId: 'fake-tool',
+            toolName: 'bash',
+          },
+        })
+      }
+
+      if (text.includes('[hold]')) {
+        await new Promise<void>(resolve => {
+          held = () => {
+            aborted = true; resolve()
+          }
+
+          releases.set(
+            id,
+            resolve,
+          )
+        })
+        held = undefined
+        releases.delete(id)
+        send({
+          record: {
+            type: 'tool_execution_end',
+            toolCallId: 'fake-tool',
+            toolName: 'bash',
+          },
+        })
+        remember({
+          message: {
+            role: 'toolResult',
+            toolCallId: 'fake-tool',
+            toolName: 'bash',
+            content: [
+              {
+                type: 'text',
+                text: 'synthetic',
+              },
+            ],
+            isError: false,
+          },
+        })
+      }
+
+      const history = persistent ? readFileSync(
+        file,
+        'utf8',
+      ).trim()
+        .split('\n')
+        .map(line => JSON.parse(line) as Record_) : []
+      const malformed = history.some(entry => {
+        const message = entry.message as Record_ | undefined
+
+        return message?.role === 'assistant' && typeof (message.usage as Record_ | undefined)?.totalTokens !== 'number'
+      })
+      const error = malformed ? "Cannot read properties of undefined (reading 'totalTokens')"
+        : text.includes('[fail]') ? 'Synthetic Pi provider failure' : undefined
+      const reply = aborted || error ? '' : `Pi: done ${session.answered + 1}`
+      const assistant = {
+        role: 'assistant',
+        content: reply ? [
+          {
+            type: 'text',
+            text: reply,
+          },
+        ] : [],
+        api: 'fake',
+        provider: 'fake',
+        model,
+        usage: {
+          input: 10,
+          output: 5,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 15,
+          cost: {
+            input: 0.001,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            total: 0.001,
+          },
+        },
+        stopReason: aborted ? 'aborted' : error ? 'error' : 'stop',
+        ...(error ? { errorMessage: error } : {}),
+        timestamp: Date.now(),
+      }
 
       if (reply) {
         send({
@@ -341,6 +432,14 @@ export function fakePi() {
 
             if (type === 'prompt') {
               void run({ text: String(command.message) })
+            } else {
+              remember({
+                message: {
+                  role: 'user',
+                  content: String(command.message),
+                  timestamp: Date.now(),
+                },
+              })
             }
           } else if (type === 'abort') {
             held?.()
@@ -382,5 +481,8 @@ export function fakePi() {
   return {
     sessions,
     spawnPi,
+    release({ session }: { session: string }) {
+      releases.get(session)?.()
+    },
   }
 }
