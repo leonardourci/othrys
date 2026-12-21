@@ -309,6 +309,71 @@ test(
 )
 
 test(
+  'adding only a command agent keeps the existing implicit agent logins',
+  async () => {
+    const titan = await othrys.titan()
+    const saved = savedSettings()
+
+    try {
+      editSettings({
+        change: ({ document }) => {
+          document.accounts = {}
+          delete document.dispatch.main
+          document.dispatch.workers = {}
+          document.dispatch.rules = {}
+          document.dispatch.default = [
+            {
+              harness: 'agent',
+              account: 'agent:echo',
+              model: 'tiny',
+            },
+          ]
+          document.global.agents = {
+            echo: {
+              label: 'Echo',
+              command: [
+                process.execPath,
+                '-e',
+                "console.log('hello')",
+              ],
+              models: ['tiny'],
+            },
+          }
+        },
+      })
+      const listed = await titan.owner({
+        args: [
+          'account',
+          'list',
+        ],
+      })
+      expect(listed.accounts).toMatchObject({
+        'agent:echo': { provider: 'agent' },
+        'claude:default': {
+          provider: 'claude',
+          folder: process.env.CLAUDE_CONFIG_DIR,
+        },
+        'codex:default': {
+          provider: 'codex',
+          folder: process.env.CODEX_HOME,
+        },
+        'pi:default': {
+          provider: 'pi',
+          folder: process.env.PI_CODING_AGENT_DIR,
+        },
+      })
+    } finally {
+      editSettings({
+        change: ({ document }) => Object.assign(
+          document,
+          saved,
+        ),
+      })
+    }
+  },
+)
+
+test(
   'Stop cancels an input observed while the next driver read is still prefetched',
   async () => {
     const input = inbox()

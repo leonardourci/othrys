@@ -206,7 +206,7 @@ export function effectiveDispatch({
     ...dispatch
   } = checked({ document })
 
-  if (Object.keys(registered).length) {
+  if (Object.values(registered).some(account => account.provider !== 'agent')) {
     return {
       dispatch,
       accounts: registered,
@@ -214,15 +214,18 @@ export function effectiveDispatch({
   }
 
   // With no registered accounts, Titan and workers run on each harness's own login, as an unconfigured harness does.
-  const accounts: Record<string, Account> = Object.fromEntries(HARNESSES
-    .filter(provider => provider !== 'agent' && existsSync(defaultLogin({ provider })))
-    .map(provider => [
-      fallbackAccount({ provider }),
-      {
-        provider,
-        folder: defaultLogin({ provider }),
-      },
-    ]))
+  const accounts: Record<string, Account> = {
+    ...Object.fromEntries(HARNESSES
+      .filter(provider => provider !== 'agent' && existsSync(defaultLogin({ provider })))
+      .map(provider => [
+        fallbackAccount({ provider }),
+        {
+          provider,
+          folder: defaultLogin({ provider }),
+        },
+      ])),
+    ...registered,
+  }
   const names = Object.keys(accounts)
   const main = dispatch.main ?? names[0]
   const workers = Object.fromEntries(names.map(key => [
