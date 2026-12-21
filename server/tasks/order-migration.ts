@@ -4,10 +4,9 @@ import type { Card } from './model.ts'
 import type { TitanState } from '#core/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { cardStatus } from './card-status.ts'
-import { compareTasks, taskProjectGroup } from './order.ts'
+import { taskProjectGroup } from './order.ts'
 import { isManagedTask, rankOf } from './select.ts'
 
-// Preserve the old display order once; activity never participates in later ordering.
 function legacyPriority({
   state,
   card,
@@ -106,10 +105,7 @@ export async function migrateTaskOrder({ titanId }: { titanId: string }): Promis
           const priority = priorities.get(a.id)! - priorities.get(b.id)!
           const rank = rankOf({ card: a }) - rankOf({ card: b })
 
-          return priority || (a.parentId ? rank : compareTasks(
-            a,
-            b,
-          ))
+          return priority || rank
         })
 
         for (const [
