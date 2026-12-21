@@ -299,7 +299,7 @@ export const PAGE_WIDGETS: Record<string, SettingSchema> = noted({
     ])),
 })
 
-export const ACCOUNTS_DESCRIPTION = 'Claude Code and Codex logins from homes you already use. Titan can also add one for you.'
+export const ACCOUNTS_DESCRIPTION = 'Agent logins from homes you already use. Titan can also add one for you.'
 
 export const SETTINGS_SECTIONS = [
   {
