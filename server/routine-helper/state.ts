@@ -12,7 +12,6 @@ export interface HelperBatch {
   tasks: string[]
   prompt: string
   seqs: number[]
-  once?: string[]
   error?: string
   startedAt?: string
   agent?: HelperAgent
@@ -71,8 +70,6 @@ export type HelperChange = {
 export interface HelperState {
   runs: Record<string, HelperBatch>
   outcomes: (HelperOutcome & { seq: number })[]
-  handled: number[]
-  wakes: string[]
   delivered?: number
   carried?: boolean
   usage?: HelperUsageTotal
@@ -110,8 +107,6 @@ export function applyHelper({
   state.helper ??= {
     runs: {},
     outcomes: [],
-    handled: [],
-    wakes: [],
     carried: true,
   }
   const helper = state.helper
@@ -152,8 +147,6 @@ export function applyHelper({
       }
 
       helper.usage = total
-      helper.handled.push(...batch?.seqs ?? [])
-      helper.wakes.push(...batch?.once ?? [])
 
       if (event.data.agentFailed) {
         helper.failures = (helper.failures ?? 0) + 1

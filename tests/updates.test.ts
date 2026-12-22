@@ -420,8 +420,6 @@ test(
       ...emptyTitan(),
       helper: {
         runs: {},
-        handled: [],
-        wakes: [],
         delivered: 5,
         outcomes: [
           {

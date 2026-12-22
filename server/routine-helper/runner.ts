@@ -963,12 +963,10 @@ export function createRoutineHelper({
       tasks,
       prompt,
       seqs,
-      once,
     }: {
       tasks: string[]
       prompt: string
       seqs: number[]
-      once?: string[]
     }): Promise<boolean> {
       const state = loadTitan({ titanId }).state
 
@@ -1007,7 +1005,6 @@ export function createRoutineHelper({
         tasks: [...new Set(tasks)],
         prompt,
         seqs,
-        once,
         agent: candidate,
       }
 
