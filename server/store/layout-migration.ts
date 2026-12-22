@@ -670,6 +670,20 @@ function oldFiles({ dir }: { dir: string }): string[] {
   })
 }
 
+function hasRegularCopy({ root, name }: { root: string, name: string }): boolean {
+  const parts = name.split('/')
+  let path = root
+
+  for (const part of parts.slice(0, -1)) {
+    path = join(path, part)
+    if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) {
+      return false
+    }
+  }
+
+  return lstatSync(join(root, name), { throwIfNoEntry: false })?.isFile() === true
+}
+
 function runtimeLinked({
   home,
   item,
@@ -761,10 +775,7 @@ function auditCleanup({ home }: { home: string }): {
         problems.push(`${item.task}: ${name} is a link`)
       } else if (!source.isFile()) {
         problems.push(`${item.task}: ${name} is not a regular file`)
-      } else if (!lstatSync(
-        copy,
-        { throwIfNoEntry: false },
-      )?.isFile()) {
+      } else if (!hasRegularCopy({ root: item.to, name })) {
         problems.push(`${item.task}: ${name} exists only in the old place`)
       } else if (!DERIVED_FILES.has(name) && !runtimeLinked({
         home,
