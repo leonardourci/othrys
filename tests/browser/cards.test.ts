@@ -1663,15 +1663,9 @@ test(
     const group = loadTitan({ titanId: titan.id }).state.projects![0]!.group!.id
     await chrome({
       script: `
+    // The page learns of the new group and its card over the socket; a form opened before then saves against stale columns.
+    await page.wait('[data-column="${group}"] [data-task="${existing.card.id}"]');
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
-    // The form takes focus once it is mounted and reachable; typing before then can miss it.
-    await page.eval(async () => {
-      const deadline = performance.now() + 10000;
-      while (!document.activeElement?.matches('.task-create [aria-label="Task title"]')) {
-        if (performance.now() > deadline) throw new Error('The new task title never took focus');
-        await new Promise(requestAnimationFrame);
-      }
-    });
     await page.fill('.task-create [aria-label="Task title"]', 'First grouped export');
     await page.click('.task-create [aria-label="Repository"]');
     await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
@@ -1684,24 +1678,9 @@ test(
     await page.click('.task-create [aria-label="Close"]');
     console.log(await page.eval(() => JSON.stringify([...document.querySelectorAll('[data-column="${group}"] [data-task]')].map(card => card.dataset.task))));
   `,
-    }).catch(async (error: Error) => {
-      const { state } = loadTitan({ titanId: titan.id })
-      const page = await chrome({ script: 'console.log(await page.eval(() => JSON.stringify({ title: document.querySelector(\'.task-create [aria-label="Task title"]\')?.value, text: document.body.innerText.slice(-600) })))' })
-      throw new Error(`DIAG ${error.message} ${JSON.stringify({
-        cards: Object.values(state.cards).map(card => [
-          card.title,
-          card.project,
-          card.unstarted,
-        ]),
-        projects: state.projects?.map(project => [
-          project.name,
-          project.group?.id,
-        ]),
-      })} ${page}`)
+    }).then(ordered => {
+      expect(JSON.parse(ordered).at(-1)).toBe(existing.card.id)
     })
-      .then(ordered => {
-        expect(JSON.parse(ordered).at(-1)).toBe(existing.card.id)
-      })
   },
 )
 
