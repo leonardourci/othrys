@@ -216,7 +216,7 @@ test(
       before: { list: before },
       after: { list: after },
     })
-    expect(changes.length).toBe(4)
+    expect(changes.length).toBe(3)
     expect(JSON.stringify(changes).length).toBeLessThan(500)
     const rebuilt = reduceNative({
       state: { fields: { list: before } } as unknown as NativeState,

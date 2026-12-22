@@ -282,18 +282,8 @@ test(
   },
 )
 
-const deepFreeze = ({ value }: { value: unknown }): void => {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value)
-
-    for (const item of Object.values(value)) {
-      deepFreeze({ value: item })
-    }
-  }
-}
-
 test(
-  'an outcome saved before records were stored is left as it was and the state it came from is never changed',
+  'an outcome saved before records were stored is left as it was and the state it came from is not changed',
   () => {
     const state = freshState()
     state.helper = {
@@ -309,7 +299,7 @@ test(
       handled: [],
       wakes: [],
     }
-    deepFreeze({ value: state })
+    const snapshot = JSON.stringify(state)
     const next = draft({
       state,
       change: ({ state: draftState }) => {
@@ -324,7 +314,7 @@ test(
         })
       },
     })
-    expect(state.helper.outcomes[0]).not.toHaveProperty('record')
+    expect(JSON.stringify(state)).toBe(snapshot)
     expect(next.helper!.outcomes).toHaveLength(1)
     expect(next.helper!.outcomes[0]).not.toHaveProperty('record')
   },
