@@ -385,7 +385,13 @@ test(
       card: upgraded.cards[familyId]!,
       actions: {},
     }).children
-    expect(children.toSorted((a, b) => compareTasks({ a, b })).map(card => card.key)).toEqual([
+    expect(children.toSorted((
+      a,
+      b,
+    ) => compareTasks({
+      a,
+      b,
+    })).map(card => card.key)).toEqual([
       'child-review',
       'child-tie-second',
       'child-tie-first',

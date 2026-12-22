@@ -50,7 +50,13 @@ export function taskRank({
     state,
     card: item,
   }) === group)
-    .sort((a, b) => compareTasks({ a, b }))
+    .sort((
+      a,
+      b,
+    ) => compareTasks({
+      a,
+      b,
+    }))
   const beforeIndex = others.findIndex(item => item.id === before || item.key === before)
   const at = before ? beforeIndex : others.length
 
@@ -68,7 +74,10 @@ export function taskRank({
   })
 }
 
-export function compareTasks({ a, b }: {
+export function compareTasks({
+  a,
+  b,
+}: {
   a: Pick<Card, 'rank' | 'createdSeq' | 'id'>
   b: Pick<Card, 'rank' | 'createdSeq' | 'id'>
 }): number {
@@ -92,7 +101,13 @@ export function newTaskRank({
       state,
       card,
     }))
-    .sort((a, b) => compareTasks({ a, b }))[0]
+    .sort((
+      a,
+      b,
+    ) => compareTasks({
+      a,
+      b,
+    }))[0]
 
   return taskRank({
     state,

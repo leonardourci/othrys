@@ -125,7 +125,13 @@ export function TaskFamily({
     card,
     actions,
   })
-  const sorted = children.toSorted((a, b) => compareTasks({ a, b }))
+  const sorted = children.toSorted((
+    a,
+    b,
+  ) => compareTasks({
+    a,
+    b,
+  }))
   const shown = preview?.kind === 'task' && preview.titan === titanId
     && !preview.nest && preview.scope === preview.targetScope
     ? movedOrder({
