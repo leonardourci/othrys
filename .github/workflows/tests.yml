@@ -19,6 +19,8 @@ jobs:
     outputs:
       tests: ${{ steps.scope.outputs.tests }}
       voice: ${{ steps.scope.outputs.voice }}
+      fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
+      covered: ${{ steps.covered.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,34 +63,64 @@ jobs:
           " "$RUNNER_TEMP/paths" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
+      # The PR's own changes on its base, leaving out changelog notes, which no test reads.
+      - id: fingerprint
+        if: steps.scope.outputs.tests == 'all'
+        shell: bash
+        run: |
+          fingerprint=$(git diff --binary HEAD^1 HEAD -- . ':(exclude)changelog/' | git patch-id --verbatim | cut -d ' ' -f 1)
+          echo "fingerprint=$fingerprint" | tee -a "$GITHUB_OUTPUT"
+
+      # Saved by an earlier green test run of this PR; a PR's caches are visible only to its own runs and its base.
+      - id: covered
+        if: steps.fingerprint.outputs.fingerprint != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: tests-passed
+          key: tests-passed-${{ steps.fingerprint.outputs.fingerprint }}
+          lookup-only: true
+
   test:
     name: Lint, build and tests
     needs: scope
     # A failed scope runs tests; a docs-only skip still satisfies branch protection.
     if: ${{ !cancelled() && !github.event.repository.private && !(needs.scope.result == 'success' && needs.scope.outputs.tests == 'none') }}
-    # Every run waits for the owner's approval in this environment.
-    environment: ci
+    # A run that tests waits for the owner's approval in this environment; a covered run executes no PR code.
+    environment: ${{ needs.scope.outputs.covered != 'true' && 'ci' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    env:
+      COVERED: ${{ needs.scope.outputs.covered == 'true' }}
+      FINGERPRINT: ${{ needs.scope.outputs.fingerprint }}
     steps:
+      - name: Covered by an earlier green run
+        if: env.COVERED == 'true'
+        run: echo "An earlier green run of this pull request tested the same changes (fingerprint $FINGERPRINT)."
+
       - uses: actions/checkout@v4
+        if: env.COVERED != 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-node@v4
+        if: env.COVERED != 'true'
         with:
           node-version: 24
 
-      - run: corepack enable
+      - if: env.COVERED != 'true'
+        run: corepack enable
 
-      - run: pnpm install --frozen-lockfile
+      - if: env.COVERED != 'true'
+        run: pnpm install --frozen-lockfile
 
       - name: Install Playwright browsers
+        if: env.COVERED != 'true'
         uses: ./.github/actions/playwright
         timeout-minutes: 5
 
       - name: Lint and build
+        if: env.COVERED != 'true'
         run: |
           pnpm run typecheck & typecheck=$!
           pnpm exec eslint . & eslint=$!
@@ -99,9 +131,11 @@ jobs:
           exit "$failed"
 
       - name: Unused code and dependencies
+        if: env.COVERED != 'true'
         run: pnpm run knip
 
       - name: Tests
+        if: env.COVERED != 'true'
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
           REPORTS: ${{ runner.temp }}/test-reports
@@ -126,6 +160,16 @@ jobs:
           path: ${{ runner.temp }}/test-files
           retention-days: 3
           if-no-files-found: ignore
+
+      - name: Record that these changes passed
+        if: env.COVERED != 'true' && env.FINGERPRINT != ''
+        run: mkdir -p tests-passed && echo "$FINGERPRINT" > tests-passed/fingerprint
+
+      - if: env.COVERED != 'true' && env.FINGERPRINT != ''
+        uses: actions/cache/save@v4
+        with:
+          path: tests-passed
+          key: tests-passed-${{ env.FINGERPRINT }}
 
   voice:
     name: Voice server
