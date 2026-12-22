@@ -14,11 +14,19 @@ const MODELS = [
     provider: 'fake',
     id: 'quick',
     name: 'Fake quick',
+    reasoning: true,
   },
   {
     provider: 'fake',
     id: 'deep',
     name: 'Fake deep',
+    reasoning: true,
+    thinkingLevelMap: {
+      minimal: null,
+      medium: null,
+      xhigh: 'xhigh',
+      max: 'max',
+    },
   },
 ]
 
@@ -47,6 +55,14 @@ export function fakePi() {
       args,
       name: '--session',
     })
+    const history = resumed ? readFileSync(
+      resumed,
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line) as Record_) : []
+    const previousModel = history.findLast(entry => entry.type === 'model_change')
+    const previousEffort = history.findLast(entry => entry.type === 'thinking_level_change')
     const agentFolder = env.PI_CODING_AGENT_DIR ?? process.env.PI_CODING_AGENT_DIR!
     const folder = join(
       agentFolder,
@@ -69,11 +85,11 @@ export function fakePi() {
     let model = flag({
       args,
       name: '--model',
-    }) ?? 'fake/quick'
+    }) ?? (previousModel ? `${String(previousModel.provider)}/${String(previousModel.modelId)}` : 'fake/quick')
     let effort = flag({
       args,
       name: '--thinking',
-    }) ?? 'medium'
+    }) ?? (typeof previousEffort?.thinkingLevel === 'string' ? previousEffort.thinkingLevel : 'medium')
     const session: AgentSession = {
       id,
       provider: 'pi',
@@ -121,7 +137,7 @@ export function fakePi() {
       .split('\n')
       .at(-1)!).id : null
 
-    const remember = ({ message }: { message: Record_ }) => {
+    const append = ({ entry }: { entry: Record_ }) => {
       if (!persistent) {
         return
       }
@@ -130,15 +146,21 @@ export function fakePi() {
       appendFileSync(
         file,
         `${JSON.stringify({
-          type: 'message',
+          ...entry,
           id: entryId,
           parentId,
           timestamp: new Date().toISOString(),
-          message,
         })}\n`,
       )
       parentId = entryId
     }
+
+    const remember = ({ message }: { message: Record_ }) => append({
+      entry: {
+        type: 'message',
+        message,
+      },
+    })
 
     const stdin = new PassThrough()
     const stdout = new PassThrough()
@@ -517,11 +539,35 @@ export function fakePi() {
           } else if (type === 'set_model') {
             model = `${String(command.provider)}/${String(command.modelId)}`
             session.model = model
+            append({
+              entry: {
+                type: 'model_change',
+                provider: command.provider,
+                modelId: command.modelId,
+              },
+            })
+            effort = 'medium'
+            session.effort = effort
+            append({
+              entry: {
+                type: 'thinking_level_change',
+                thinkingLevel: effort,
+              },
+            })
             answer({
               id: command.id,
               command: type,
             })
           } else if (type === 'set_thinking_level') {
+            if (effort !== command.level) {
+              append({
+                entry: {
+                  type: 'thinking_level_change',
+                  thinkingLevel: command.level,
+                },
+              })
+            }
+
             effort = String(command.level)
             session.effort = effort
             answer({

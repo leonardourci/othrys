@@ -22,6 +22,30 @@ const piEntry = ({ record }: { record: unknown }) => {
 }
 
 export const readPiTranscript: TranscriptReader = ({ record }) => {
+  const native = object({ value: record })
+  const settings: Record<string, string> = {}
+
+  if (native.type === 'model_change' && typeof native.provider === 'string' && typeof native.modelId === 'string') {
+    settings.model = `${native.provider}/${native.modelId}`
+  }
+
+  if (native.type === 'thinking_level_change' && typeof native.thinkingLevel === 'string') {
+    settings.effort = native.thinkingLevel
+  }
+
+  if (Object.keys(settings).length) {
+    return {
+      role: 'system',
+      at: transcriptString({ value: native.timestamp }),
+      settings,
+      messages: [],
+      traces: [],
+      calls: [],
+      results: [],
+      notes: [],
+    }
+  }
+
   const entry = piEntry({ record })
 
   if (!entry) {

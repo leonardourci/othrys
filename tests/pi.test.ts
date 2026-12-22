@@ -1,6 +1,7 @@
 import { globSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { askHost } from '#core/server-state.ts'
 import { loadTitan } from '#core/store.ts'
 import { transcriptPath } from '#workers/claude.ts'
 import { editSettings } from './setup/settings-file.ts'
@@ -166,10 +167,31 @@ test(
       const answer = await page.send({
         name: 'models',
         args: ['pi'],
-      }) as { models?: { value: string }[] }
+      }) as {
+        models?: {
+          value: string
+          efforts?: string[]
+        }[]
+      }
       expect(answer.models?.map(model => model.value)).toEqual([
         'fake/quick',
         'fake/deep',
+      ])
+      expect(answer.models?.map(model => model.efforts)).toEqual([
+        [
+          'off',
+          'minimal',
+          'low',
+          'medium',
+          'high',
+        ],
+        [
+          'off',
+          'low',
+          'high',
+          'xhigh',
+          'max',
+        ],
       ])
     } finally {
       page.close()
@@ -740,3 +762,78 @@ test(
     expect(worker.received.some(text => text.includes('[refuse]'))).toBe(false)
   },
 )
+
+test(
+  'Pi keeps the chosen effort after a native model change, next turn and restart',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      folder,
+      worker,
+    } = await titan.startTask({
+      key: 'pi-effort',
+      harness: 'pi',
+    })
+    const set = async ({
+      setting,
+      value,
+    }: {
+      setting: string
+      value: string
+    }) => askHost({
+      titanId: titan.id,
+      body: {
+        action: 'set',
+        card: 'pi-effort',
+        setting,
+        value,
+        actor: 'cli',
+      },
+    })
+    await set({
+      setting: 'effort',
+      value: 'low',
+    })
+    expect(worker.effort).toBe('low')
+    await set({
+      setting: 'model',
+      value: 'fake/deep',
+    })
+    expect(worker.effort).toBe('low')
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'pi-effort',
+        '--text',
+        'Keep the selected effort',
+      ],
+    })
+    await until({
+      what: 'the follow-up finishes at low effort',
+      check: () => worker.answered === 2,
+    })
+    expect(worker.effort).toBe('low')
+    await othrys.restart({ restored: { id: titan.id } })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'pi-effort',
+        '--text',
+        'Keep the effort after restart',
+      ],
+    })
+    const resumed = await until({
+      what: 'Pi resumes with the saved effort',
+      check: () => othrys.pi.sessions.find(session => session.cwd === folder
+        && session !== worker && session.answered === 1),
+    })
+    expect(resumed).toMatchObject({
+      id: worker.id,
+      model: 'fake/deep',
+      effort: 'low',
+    })
+  },
+)
+

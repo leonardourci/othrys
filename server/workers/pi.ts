@@ -224,13 +224,6 @@ function modelArgs({ model }: { model?: string }) {
   ] : []
 }
 
-function thinkingArgs({ effort }: { effort?: string }) {
-  return effort && THINKING_LEVELS.includes(effort) ? [
-    '--thinking',
-    effort,
-  ] : []
-}
-
 async function withRpc<T>({
   spawnPi,
   cwd,
@@ -321,18 +314,52 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
       env,
       models,
     }) {
-      const state = await withRpc({
+      const {
+        state,
+        available,
+      } = await withRpc({
         spawnPi,
         cwd,
         env,
-        run: ({ rpc }) => rpc.request({ command: { type: 'get_state' } }),
-      }).catch((): ObjectValue => ({}))
-      const effort = typeof state.thinkingLevel === 'string' ? state.thinkingLevel : undefined
+        run: async ({ rpc }) => {
+          const [
+            state,
+            available,
+          ] = await Promise.all([
+            rpc.request({ command: { type: 'get_state' } }),
+            rpc.request({ command: { type: 'get_available_models' } }),
+          ])
 
-      return models.map(model => ({
-        ...model,
-        ...(effort ? { defaultEffort: effort } : {}),
+          return {
+            state,
+            available,
+          }
+        },
+      }).catch(() => ({
+        state: {} as ObjectValue,
+        available: {} as ObjectValue,
       }))
+      const effort = typeof state.thinkingLevel === 'string' ? state.thinkingLevel : undefined
+      const nativeModels = Array.isArray(available.models)
+        ? available.models.map(raw => object({ value: raw })) : []
+
+      return models.map(model => {
+        const native = nativeModels.find(native => modelValue({ model: native }) === model.value)
+        const mapping = object({ value: native?.thinkingLevelMap })
+        let efforts = model.efforts
+
+        if (native) {
+          efforts = native.reasoning ? THINKING_LEVELS.filter(level =>
+            mapping[level] !== null
+            && (level !== 'xhigh' && level !== 'max' || mapping[level] !== undefined)) : ['off']
+        }
+
+        return {
+          ...model,
+          efforts,
+          ...(effort ? { defaultEffort: effort } : {}),
+        }
+      })
     },
     async open({
       cwd,
@@ -359,7 +386,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
           '--approve',
           ...session,
           ...modelArgs({ model: settings.model }),
-          ...thinkingArgs({ effort: settings.effort }),
           ...(instructions ? [
             '--append-system-prompt',
             instructions,
@@ -396,6 +422,18 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
 
         if (!id || (agent && agent.sessionId !== id)) {
           throw new Error('Pi returned an unexpected session id')
+        }
+
+        let effort = typeof state.thinkingLevel === 'string' ? state.thinkingLevel : undefined
+
+        if (settings.effort && THINKING_LEVELS.includes(settings.effort)) {
+          await rpc.request({
+            command: {
+              type: 'set_thinking_level',
+              level: settings.effort,
+            },
+          })
+          effort = settings.effort
         }
 
         let publish: ({ event }: { event: NativeEvent }) => void = () => {}
@@ -585,6 +623,15 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                   },
                 })
 
+                if (effort) {
+                  await rpc.request({
+                    command: {
+                      type: 'set_thinking_level',
+                      level: effort,
+                    },
+                  })
+                }
+
                 return
               }
 
@@ -595,6 +642,7 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                     level: value,
                   },
                 })
+                effort = value
 
                 return
               }

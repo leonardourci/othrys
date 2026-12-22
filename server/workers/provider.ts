@@ -217,6 +217,7 @@ export interface ModelOption {
   resolvedModel?: string
   isDefault?: boolean
   defaultEffort?: string
+  efforts?: string[]
   // The model has a Fast tier.
   fast?: true
 }
