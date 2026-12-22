@@ -129,7 +129,7 @@ function Groups({
   sections: string[]
 }) {
   return shown.map(group => (
-    <section key={group.id} className="grid gap-3 border-t border-line pt-3 first:border-t-0 first:pt-0" aria-label={group.label}>
+    <section key={group.id} className="grid gap-3 border-t border-line pt-3 first-of-type:border-t-0 first-of-type:pt-0" aria-label={group.label}>
       <h3 className="m-0 font-brand text-pane font-bold">{group.label}</h3>
       {group.intro && <RichText text={group.intro} />}
       <Items items={group.items} sections={sections} />
