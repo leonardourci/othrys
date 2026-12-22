@@ -22,6 +22,8 @@ export interface ViewPreferences {
     tools?: boolean
     thinking?: boolean
   }>
+  // The newest changelog item the owner has seen in the What's new window.
+  whatsNewSeen: string
 }
 
 export type ViewEvent = EventBase & {
