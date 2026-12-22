@@ -104,6 +104,73 @@ function ownValue({
   ) ? value[key] : undefined
 }
 
+function removalSplices({
+  before,
+  after,
+  path,
+  start,
+}: {
+  before: unknown[]
+  after: unknown[]
+  path: string[]
+  start: number
+}): {
+  changes: NativeChange[]
+  appended: number
+} {
+  const runs: {
+    at: number
+    remove: number
+  }[] = []
+  let kept = start
+
+  for (let index = start; index < before.length; index++) {
+    if (kept < after.length && isDeepStrictEqual(
+      before[index],
+      after[kept],
+    )) {
+      kept++
+    } else {
+      const last = runs.at(-1)
+
+      if (last && last.at + last.remove === index) {
+        last.remove++
+      } else {
+        runs.push({
+          at: index,
+          remove: 1,
+        })
+      }
+    }
+  }
+
+  const appended = after.slice(kept)
+
+  return {
+    changes: [
+      ...appended.length ? [
+        {
+          path,
+          splice: {
+            at: before.length,
+            remove: 0,
+            values: plainJson({ value: appended }),
+          },
+        },
+      ] : [],
+      ...runs.reverse().map(run => ({
+        path,
+        splice: {
+          at: run.at,
+          remove: run.remove,
+          values: [],
+        },
+      })),
+    ],
+    appended: appended.length,
+  }
+}
+
 export function nativeChanges({
   before,
   after,
@@ -140,6 +207,19 @@ export function nativeChanges({
         after[after.length - end - 1],
       )) {
       end++
+    }
+
+    if (before.length - start - end > 0 && after.length - start - end > 0) {
+      const removals = removalSplices({
+        before,
+        after,
+        path,
+        start,
+      })
+
+      if (removals.appended < after.length - start - end) {
+        return removals.changes
+      }
     }
 
     return [
