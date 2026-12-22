@@ -35,8 +35,6 @@ const TABS = [
   },
 ]
 
-// The build writes changelog.json beside the page; its name is stable, so the page asks past the
-// day-long cache to see an upgrade's notes at once. A build without one shows an empty window.
 function useChangelog() {
   const [
     changelog,
@@ -46,7 +44,7 @@ function useChangelog() {
   useEffect(
     () => {
       fetch(
-        'changelog.json',
+        '/changelog.json',
         { cache: 'no-cache' },
       )
         .then(response => response.ok ? response.json() as Promise<Changelog> : undefined)
@@ -71,7 +69,6 @@ const dayLabel = ({ date }: { date: string }) => new Date(`${date}T00:00:00Z`).t
   },
 )
 
-// Unreleased items group by day; released ones by version, with the release's title and text.
 function groups({
   items,
   releases,
@@ -83,10 +80,10 @@ function groups({
 
   for (const item of items) {
     const id = item.release ?? item.date
-    const last = found.at(-1)
+    const group = found.find(candidate => candidate.id === id)
 
-    if (last?.id === id) {
-      last.items.push(item)
+    if (group) {
+      group.items.push(item)
       continue
     }
 
@@ -175,7 +172,6 @@ function NewForYou({
   )
 }
 
-// The gift next to the Othrys name: its dot means a newer build is out or there are notes not seen yet.
 export function WhatsNew({
   status,
   upgrade,
@@ -196,7 +192,6 @@ export function WhatsNew({
     tab,
     setTab,
   ] = useState('new')
-  // Opening the window clears the upgrade dot until the next check.
   const [
     answeredCheck,
     setAnsweredCheck,
@@ -216,14 +211,19 @@ export function WhatsNew({
     releases,
   })
 
+  useEffect(
+    () => {
+      if (openedSeen !== undefined && fresh) {
+        markSeen({ key: newest })
+      }
+    },
+    [openedSeen, fresh, newest, markSeen],
+  )
+
   const open = () => {
     setOpenedSeen(seen)
     setAnsweredCheck(status?.checkedAt)
     setTab('new')
-
-    if (fresh) {
-      markSeen({ key: newest })
-    }
   }
 
   const panel = tab === 'new' ? (
@@ -243,7 +243,6 @@ export function WhatsNew({
         <IconButton icon="whats-new" label={dot ? "What's new: something new" : "What's new"} onClick={open} />
         {dot && <span className="whats-new-dot pointer-events-none absolute top-1 right-1 size-2 rounded-full bg-gold-fill" aria-hidden="true" />}
       </div>
-      {/* The window opens on the page body so it takes none of the name's lettering. */}
       {openedSeen !== undefined && createPortal(
         <Dialog
           title="What's new"

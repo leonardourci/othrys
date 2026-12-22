@@ -368,7 +368,6 @@ export interface ChangelogRelease {
   intro: string
 }
 
-// Sorts by date, then pull request number, as plain text.
 const itemKey = ({
   date,
   pr,
@@ -475,7 +474,6 @@ function releaseItems({
   }
 }
 
-// Everything the What's new window shows, newest first: the unreleased notes and every release file.
 export function changelogData({ root }: { root: string }) {
   const sections = readSections({ root })
   const folder = join(

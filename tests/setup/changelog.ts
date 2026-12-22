@@ -1,4 +1,3 @@
-// A scratch Git repository with the real changelog templates, and the changelog script run in it.
 import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,

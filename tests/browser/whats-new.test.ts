@@ -16,7 +16,6 @@ const NEWEST = '2026-12-22-00000910'
 let othrys: Othrys
 let payload: ReturnType<typeof changelogData>
 
-// A released 0.6.0 with a later note, as the build writes it into changelog.json.
 function releasedChangelog() {
   const root = repository()
   write({
@@ -78,7 +77,6 @@ const open = ({
   beforeLoad: async ({ page }) => {
     await page.route(
       '**/changelog.json',
-      // eslint-disable-next-line othrys/object-params -- Playwright owns the route handler's signature.
       route => route.fulfill({ json: payload }),
     )
   },
@@ -146,6 +144,33 @@ test(
     const box = await page.locator('.whats-new-window').boundingBox()
     expect(box?.width).toBe(PHONE.width)
     expect(box?.height).toBe(PHONE.height)
+  },
+)
+
+test(
+  'history keeps a release together when an unreleased change falls between its items',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      beforeLoad: async ({ page }) => {
+        await page.route('**/changelog.json', route => route.fulfill({ json: {
+          ...payload,
+          items: [
+            { key: '2026-12-23-00000911', date: '2026-12-23', pr: 911, section: 'New', fold: false, text: 'A later released change.', release: '0.6.0' },
+            ...payload.items,
+          ],
+        } }))
+      },
+    })
+
+    await gift({ page }).click()
+    await page.getByRole('tab', { name: 'History' }).click()
+    await page.getByText('A later released change.').waitFor()
+    expect(await page.getByRole('heading', { name: 'Othrys 0.6.0: Faster boards' }).count()).toBe(1)
+    await page.getByText('Boards open faster.').waitFor()
   },
 )
 

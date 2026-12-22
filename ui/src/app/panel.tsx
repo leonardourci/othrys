@@ -84,7 +84,6 @@ export function Panel({
   shown: boolean
   connected: boolean
   offline: boolean
-  // The What's new button beside the name, shown while connected.
   news: ReactNode
   page: string
   navigate({ page }: { page: string }): void
