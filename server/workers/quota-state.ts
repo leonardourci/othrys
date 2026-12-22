@@ -24,6 +24,29 @@ export const accountWait = ({
     account,
   ) ? waits[account] : undefined
 
+export function quotaResetTime({
+  at,
+  now=Date.now(),
+  weekday=false,
+}: {
+  at:string
+  now?:number
+  weekday?:boolean
+}): string {
+  const reset = new Date(at)
+  const includeDay = weekday || reset.toDateString() !== new Date(now).toDateString()
+
+  return reset.toLocaleString(
+    [],
+    {
+      ...(includeDay ? {weekday:'long'} : {}),
+      hour:'2-digit',
+      minute:'2-digit',
+      hour12:false,
+    },
+  )
+}
+
 export const quotaWaitId = ({
   account,
   wait,
@@ -44,14 +67,7 @@ export function quotaReason({
 }): string {
   const harness = knownHarness({ name: provider ?? account.split(':')[0] })
   const name = harness ? PROVIDERS[harness].usageName : account
-  const time = wait.until && new Date(wait.until).toLocaleTimeString(
-    [],
-    {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    },
-  )
+  const time = wait.until && quotaResetTime({at:wait.until})
 
   return time ? `${name} is out until ${time}` : `${name} is out of quota`
 }

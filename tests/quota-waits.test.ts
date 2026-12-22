@@ -228,7 +228,7 @@ test(
     expect(reports).toHaveLength(1)
     expect(reports[0].text).toContain('(limited)')
     expect(reports[0].text).toContain('(same-account)')
-    expect(reports[0].text).toContain('Claude is out until 21:00')
+    expect(reports[0].text).toContain('Claude is out until Thursday 21:00')
     expect(reports[0].text).not.toContain('(finished-before-limit)')
     expect(reports[0].text).not.toContain('(another-login)')
     const notices = readEvents({

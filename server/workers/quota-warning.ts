@@ -5,6 +5,7 @@ import { readSettings } from '#settings/store.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { knownHarness, PROVIDERS } from './providers.ts'
+import { quotaResetTime } from './quota-state.ts'
 import type { PlanWindow } from './provider.ts'
 
 export async function recordQuotaWarnings({
@@ -50,15 +51,10 @@ export async function recordQuotaWarnings({
       continue
     }
 
-    const resets = reset ? ` (resets ${reset.toLocaleString(
-      [],
-      {
-        weekday: 'long',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      },
-    )})` : ''
+    const resets = reset ? ` (resets ${quotaResetTime({
+      at:reset.toISOString(),
+      weekday:true,
+    })})` : ''
     const text = `${name} has ${remaining}% left in ${limit.label}${resets}`
     await withWriter({
       titanId,
