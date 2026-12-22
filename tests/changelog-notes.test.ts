@@ -383,7 +383,7 @@ test(
       file: '2026-12-20-901-boards.md',
       text: note({
         newItem: '- **Faster boards.** Boards open faster.',
-        fixed: '- **Earlier fix.** Boards stay open.',
+        fixed: '- **Earlier fix.** Boards stay open.\n  ![Board](https://example.test/board.png)',
         agents: '- Boards load lazily now.',
       }),
     })
@@ -426,6 +426,7 @@ test(
 
   ![The server under load](https://example.test/load.mp4)
 - **Earlier fix.** Boards stay open. (2026-12-20, #901)
+  ![Board](https://example.test/board.png)
 
 <details><summary>For agents</summary>
 

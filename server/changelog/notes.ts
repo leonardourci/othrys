@@ -255,7 +255,7 @@ const dated = ({
   note: Note
 }) => {
   const lines = item.split('\n')
-  const end = lines.findIndex(line => !line.trim())
+  const end = lines.findIndex(line => !line.trim() || /^\s+!\[/.test(line))
   const last = end === -1 ? lines.length - 1 : end - 1
   lines[last] = `${lines[last]} (${note.date}, #${note.pr})`
 
