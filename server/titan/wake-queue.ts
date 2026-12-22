@@ -203,13 +203,14 @@ export function createWakeQueue({
   }
 
   const wake: Host['wake'] = () => {
-    queued();armWake()
+    queued()
+    armWake()
   }
 
   const queue: Host['queue'] = () => {
     const state = loadTitan({titanId}).state
-    const waiting:QueuedUpdate[]=[]
-    const reading:QueuedUpdate[]=[]
+    const waiting: QueuedUpdate[] = []
+    const reading: QueuedUpdate[] = []
 
     for (const note of availableItems({state})) {
       if (leased({
@@ -219,16 +220,23 @@ export function createWakeQueue({
         continue
       }
 
-      const target=readingNotes.has(note.id)?reading:waiting
+      const target = readingNotes.has(note.id) ? reading : waiting
       target.push({
-        seq:note.seq,
-        card:note.task??TITAN_CARD,
-        kind:note.wake?.kind??'report',
+        seq: note.seq,
+        card: note.task ?? TITAN_CARD,
+        kind: note.wake?.kind ?? 'report',
       })
     }
 
     return {
-      waiting,
+      waiting: [
+        ...waiting,
+        ...(state.upgrades ?? []).filter(operation => operation.state === 'queued').map(operation => ({
+          seq: state.eventIds[`${operation.id}:hosted`] ?? state.seq,
+          card: TITAN_CARD,
+          kind: 'upgrade',
+        })),
+      ],
       reading,
     }
   }
@@ -241,10 +249,12 @@ export function createWakeQueue({
     wake,
     queue,
     startWakes: () => {
-      ready=true;armWake()
+      ready = true
+      armWake()
     },
     turnEnded: () => {
-      mainTasks.clear();armWake()
+      mainTasks.clear()
+      armWake()
     },
     close: () => clearTimeout(wakeTimer),
   }
