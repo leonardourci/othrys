@@ -71,8 +71,31 @@ export function requirePauseAuthority({
   }
 }
 
-const waitingForWork = ({ card }: { card: Card }) =>
-  Boolean(card.replies?.some(reply => reply.worker && reply.state === 'queued') || pendingSteering({ card })[0])
+const waitingForWork = ({ card }: { card: Card }) => {
+  const queuedWorkerMessage = card.replies?.some(reply => reply.worker && reply.state === 'queued') ?? false
+
+  return queuedWorkerMessage || pendingSteering({ card }).length > 0
+}
+
+const needsDivider = ({
+  card,
+  resume,
+  stoppedTasks,
+}: {
+  card: Card
+  resume: boolean
+  stoppedTasks: Set<string>
+}) => {
+  if (resume && card.interruptedWork) {
+    return true
+  }
+
+  if (!resume && stoppedTasks.has(card.id)) {
+    return true
+  }
+
+  return waitingForWork({ card })
+}
 
 export function changePause({
   writer,
@@ -152,8 +175,11 @@ export function changePause({
   const cards = Object.values(writer.state.cards).filter(card => scopeIncludes({
     scope,
     card,
-  }) && ('task' in scope || (resume ? card.interruptedWork : stoppedTasks.has(card.id))
-    || waitingForWork({ card })))
+  }) && ('task' in scope || needsDivider({
+    card,
+    resume,
+    stoppedTasks,
+  })))
   const tasks = [
     ...new Set([
       TITAN_CARD,
