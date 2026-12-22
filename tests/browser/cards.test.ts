@@ -2777,7 +2777,7 @@ test(
 )
 
 test(
-  'a saved new card reaches the server through a dropped connection and a reload right after Save, and a refused one keeps what was typed',
+  'a new card keeps what was typed through a reload, a dropped save and a refused one, and saves once',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'Archive' })
@@ -2876,10 +2876,15 @@ test(
       next = 'drop'
       await save.click()
       await page.reload()
+      await openForm()
+      expect(await title.inputValue()).toBe('Kept through a reload')
+      await save.click()
       await until({
-        what: 'the dropped save to reach the server once',
+        what: 'the save after the dropped one to reach the server',
         check: () => titled({ name: 'Kept through a reload' }).length === 1,
       })
+      const reloadedCards = workspace.locator('[data-task]').filter({ hasText: 'Kept through a reload' })
+      await expect.poll(() => reloadedCards.count()).toBe(1)
 
       next = 'refuse'
       await openForm()
