@@ -2861,6 +2861,7 @@ test(
           exact: true,
         },
       ).click()
+
       const titled = ({ name }: { name: string }) => {
         const { cards } = loadTitan({ titanId: titan.id }).state
 
