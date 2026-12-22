@@ -155,6 +155,7 @@ export function setupCheck({
         remove: false,
         preview: true,
       },
+      thisHome: true,
     }))
       .filter(hook => hook.change === 'installed')
       .map(hook => hook.config) : []

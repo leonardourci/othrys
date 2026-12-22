@@ -144,7 +144,13 @@ function readConfig({ path }: { path: string }): Config {
   return config as Config
 }
 
-function installedCommand({ config, script }: { config: Config, script: string }): string | undefined {
+function installedCommand({
+  config,
+  script,
+}: {
+  config: Config
+  script: string
+}): string | undefined {
   return Object.values(config.hooks ?? {})
     .flatMap(groups => Array.isArray(groups) ? groups : [])
     .flatMap(group => Array.isArray(group?.hooks) ? group.hooks : [])
@@ -273,37 +279,37 @@ export function setupHooks(
   {
     harness,
     opts,
-    installedScript,
-    checkInstalled = false,
-    runtime = process.env.ELECTRON_RUN_AS_NODE === '1'
-      ? `ELECTRON_RUN_AS_NODE=1 OTHRYS_NODE=${quote({ value: process.execPath })} `
-      : '',
+    thisHome = false,
   }: {
     harness: HookHarness
     opts: {
       remove: boolean
       preview: boolean
     }
-    runtime?: string
-    installedScript?: string
-    checkInstalled?: boolean
+    // Only this home's handlers, keeping the runtime they were installed with, as the startup refresh
+    // and setup check need; plain setup also takes over another home's Othrys hooks.
+    thisHome?: boolean
   },
 ): SetupResult {
   const path = configPath({ harness })
   const config = readConfig({ path })
-  if (checkInstalled) {
-    installedScript = quote({ value: scriptPath() })
-    const command = installedCommand({ config, script: installedScript })
-    if (command) {
-      runtime = command.slice(0, command.indexOf(installedScript))
-    }
-  }
+  const script = quote({ value: scriptPath() })
+  const installed = thisHome ? installedCommand({
+    config,
+    script,
+  }) : undefined
+  const runtime = installed?.slice(
+    0,
+    installed.indexOf(script),
+  ) ?? (process.env.ELECTRON_RUN_AS_NODE === '1'
+    ? `ELECTRON_RUN_AS_NODE=1 OTHRYS_NODE=${quote({ value: process.execPath })} `
+    : '')
   const next = merged({
     config,
     harness,
     remove: opts.remove,
     runtime,
-    installedScript,
+    installedScript: thisHome ? script : undefined,
   })
   const changed = JSON.stringify(next) !== JSON.stringify(config)
 
@@ -359,20 +365,18 @@ export function refreshInstalledHooks() {
 
   for (const harness of HOOK_HARNESSES) {
     const config = readConfig({ path: configPath({ harness }) })
-    const command = installedCommand({ config, script })
 
-    if (command) {
+    if (installedCommand({
+      config,
+      script,
+    })) {
       setupHooks({
         harness,
         opts: {
           remove: false,
           preview: false,
         },
-        installedScript: script,
-        runtime: command.slice(
-          0,
-          command.indexOf(script),
-        ),
+        thisHome: true,
       })
     }
   }
