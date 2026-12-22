@@ -149,7 +149,7 @@ jobs:
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
           REPORTS: ${{ runner.temp }}/test-reports
-          TESTS: ${{ github.event_name == 'pull_request' && needs.scope.outputs.tests || 'all' }}
+          TESTS: ${{ github.event_name == 'pull_request' && needs.scope.result == 'success' && needs.scope.outputs.tests || 'all' }}
         run: |
           files=()
           if [ "$TESTS" != all ]; then read -r -a files <<< "$TESTS"; fi

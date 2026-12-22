@@ -48,7 +48,7 @@
     "tests/browser": ["browser/*"],
     "tests/setup": ["*"],
     "ui/src/app": ["browser/*", "send-timings", "socket-connection", "starting-board", "ui-metrics"],
-    "ui/src/core": ["browser/*"],
+    "ui/src/core": ["browser/*", "socket-connection"],
     "ui/src/index.css": ["browser/*", "ui-standards-lint"],
     "ui/src/main.tsx": ["browser/*"],
     "ui/src/memory": [],
