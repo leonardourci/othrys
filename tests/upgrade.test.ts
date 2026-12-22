@@ -1654,6 +1654,7 @@ export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON
         root: install,
       } : { build: 'active' })
     }
+
     expect(activatePendingBuild({ root: install })).toBe(true)
     expect(existsSync(join(
       install,
