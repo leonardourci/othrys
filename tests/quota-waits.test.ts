@@ -1078,10 +1078,9 @@ test(
     await until({
       what: 'fresh positive Codex windows to clear an unknown account limit',
       check: () => !app.home().scopes[titan.id]?.state.accountWaits?.['codex:test']
-        && received({
-          harness: 'codex',
-          folder: codex.cwd,
-        }).length === 2,
+        && app.codex.sessions.some(session => session.cwd === codex.cwd
+          && session.answered === session.received.length
+          && session.received.some(text => text.includes('Read the current task state and continue the work that was stopped.'))),
     })
   },
 )
