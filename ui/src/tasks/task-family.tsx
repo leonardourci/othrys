@@ -1,3 +1,4 @@
+import { compareTasks } from '#tasks/order.ts'
 import { ProjectTasks } from './project-tasks.tsx'
 import { useFamilyFolds } from './task-view.ts'
 import { useKept } from '#web-shared/stable.ts'
@@ -9,7 +10,7 @@ import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import { movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
-import { compareTasks, taskRollup } from './project-view.ts'
+import { taskRollup } from './project-view.ts'
 import type { ObservedStatus } from './observed-status.ts'
 
 function Subtasks({
@@ -124,9 +125,12 @@ export function TaskFamily({
     card,
     actions,
   })
-  const sorted = children.toSorted(compareTasks({
-    state,
-    actions,
+  const sorted = children.toSorted((
+    a,
+    b,
+  ) => compareTasks({
+    a,
+    b,
   }))
   const shown = preview?.kind === 'task' && preview.titan === titanId
     && !preview.nest && preview.scope === preview.targetScope

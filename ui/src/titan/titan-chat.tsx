@@ -1,3 +1,4 @@
+import { PauseControl } from '#web-pauses/pause-control.tsx'
 import { liveStatusLabel, observedStatus } from '#web-tasks/observed-status.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
 import { kept } from '#web-shared/stable.ts'
@@ -194,8 +195,11 @@ export const TitanChat = memo(function TitanChat({
   const stop = async () => {
     try {
       await command({
-        name: 'titan',
-        args: ['stop'],
+        name: 'pause',
+        args: [
+          '--event-id',
+          crypto.randomUUID(),
+        ],
       })
     } catch (error) {
       notify({ text: (error as Error).message })
@@ -599,6 +603,15 @@ export const TitanChat = memo(function TitanChat({
         editTitan={editTitan}
         connected={connected}
       >
+        <span className="ml-auto flex items-center gap-2">
+          <PauseControl
+            scope={{ titan: true }}
+            paused={Boolean(state.pause)}
+            command={command}
+            connected={connected}
+            notify={notify}
+          />
+        </span>
         {down && <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>}
       </TitanHead>
       <TraceTexts.Provider value={readTraces}>
@@ -650,6 +663,7 @@ export const TitanChat = memo(function TitanChat({
         </Chat>
       </TraceTexts.Provider>
       <Composer
+        placeholder={state.pause ? 'Message Titan to resume work' : undefined}
         showFocusShortcut
         titanId={titanId}
         storageIdentity={storageIdentity}
@@ -664,6 +678,8 @@ export const TitanChat = memo(function TitanChat({
         projectRequest={projectRequest}
         projectRequested={projectRequested}
         stop={canStop ? stop : undefined}
+        stopLabel="Stop everything"
+        stopTitle="Stop Titan, its workers and their jobs"
         meter={<UsageRing card={card} command={command} connected={connected} />}
         settings={(
           <TitanAgent

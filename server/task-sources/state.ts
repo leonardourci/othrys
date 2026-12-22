@@ -11,7 +11,7 @@ export function sourceDeadline({ state }: { state: TitanState }): number | undef
 }
 
 export function sourceHeld({ card }: { card: Card }): boolean {
-  return Boolean(card.hold)
+  return Boolean(card.pause)
 }
 
 export function applyExternalSource({

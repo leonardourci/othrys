@@ -217,7 +217,7 @@ test(
 )
 
 test(
-  'a start on a held task lists its hold once on the card, and a failed or retried start adds nothing',
+  'a paused task refuses starts until resumed and a repeated start still delivers only once',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'held' })
@@ -234,27 +234,6 @@ test(
         '--hold',
       ],
     })
-    const card = await titan.task({ key: 'rename' })
-    const notes = async () => (await titan.owner({
-      args: [
-        'task',
-        'show',
-        'rename',
-        '--full',
-      ],
-    })).task.notes
-
-    expect((await titan.ownerRefused({
-      args: [
-        'task',
-        'start',
-        'rename',
-        '--via',
-        'nowhere',
-      ],
-    })).code).toBe('VALIDATION_ERROR')
-    expect(await notes()).toBeUndefined()
-
     const start = [
       'task',
       'start',
@@ -264,19 +243,20 @@ test(
       '--event-id',
       'rename-start',
     ]
-    const started = await titan.owner({ args: start })
-    expect(started.open).toEqual([
-      expect.objectContaining({
-        reason: 'held for discussion: Rename the API',
-        clear: expect.stringContaining(`Discuss task ${card.id} in chat`),
-      }),
-    ])
+    expect((await titan.ownerRefused({ args: start })).code).toBe('PAUSED')
+    expect(othrys.claude.sessions.some(session => session.cwd === folder)).toBe(false)
+    await titan.owner({
+      args: [
+        'resume',
+        '--task',
+        'rename',
+      ],
+    })
+    await titan.owner({ args: start })
     const worker = await titan.agent({ cwd: folder })
     expect(worker.received).toHaveLength(1)
-
     expect(await titan.owner({ args: start })).toMatchObject({ event: 'none: duplicate' })
     expect(worker.received).toHaveLength(1)
-    expect(await notes()).toEqual([expect.objectContaining({ source: 'othrys:start' })])
   },
 )
 
@@ -340,7 +320,7 @@ test(
           'Released',
         ],
       })
-      expect((await titan.task({ key: 'still-held' })).hold).toBeUndefined()
+      expect((await titan.task({ key: 'still-held' })).pause).toBeUndefined()
       expect((await titan.ownerRefused({
         args: [
           'task',
@@ -380,7 +360,7 @@ test(
         'The owner said go',
       ],
     })
-    expect((await titan.task({ key: 'still-held' })).hold).toBeUndefined()
+    expect((await titan.task({ key: 'still-held' })).pause).toBeUndefined()
   },
 )
 
@@ -481,12 +461,15 @@ test(
         first.card.id,
       ],
     })
+    const received = () => othrys.claude.sessions.filter(session => session.cwd === folder)
+      .flatMap(session => session.received)
+      .join('\n')
     await until({
-      what: 'both held description edits reaching the existing worker',
-      check: () => worker.received.some(text => text.includes('Description updated:\n\nShow the usage and its context window'))
-        && worker.received.some(text => text.includes('Description updated:\n\n(Description cleared.)')),
+      what: 'both paused description edits reaching the resumed worker',
+      check: () => received().includes('Description updated:\n\nShow the usage and its context window')
+        && received().includes('Description updated:\n\n(Description cleared.)'),
     })
-    const instructions = worker.received.join('\n')
+    const instructions = received()
     expect(instructions.match(/Description updated:/g)).toHaveLength(2)
     expect(instructions.indexOf('Description updated:\n\nShow the usage and its context window'))
       .toBeLessThan(instructions.indexOf('Description updated:\n\n(Description cleared.)'))
@@ -495,7 +478,10 @@ test(
       launch: 'started',
       worker: first.worker,
     })
-    expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toEqual([worker])
+    const sessions = othrys.claude.sessions.filter(session => session.cwd === folder)
+    expect(sessions).toHaveLength(2)
+    expect(sessions[0]).toBe(worker)
+    expect(worker.closed).toBe(true)
 
     const later = await titan.owner({
       args: [
@@ -902,6 +888,13 @@ test(
         'first-in-ideas',
         '--title',
         'First in Ideas',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'arrange',
+        first.card.id,
       ],
     })
     const arranged = await titan.owner({
@@ -1787,10 +1780,10 @@ test(
     const placed = await titan.owner({ args })
     expect((await titan.task({ key: 'child' })).parent).toBe('none')
     expect(order()).toEqual([
+      'last',
+      'parent',
       'child',
       'first',
-      'parent',
-      'last',
     ])
     const events = readEvents({ titanId: titan.id })
     expect(events).toHaveLength(before.length + 1)
@@ -1854,9 +1847,9 @@ test(
       ],
     })
     expect(order()).toEqual([
-      'first',
-      'parent',
       'last',
+      'parent',
+      'first',
       'child',
     ])
     expect(order({ parent })).toEqual(['sibling'])
@@ -2272,11 +2265,6 @@ test(
       ],
       [
         'task',
-        'hold',
-        'policies',
-      ],
-      [
-        'task',
         'tools',
         'policies',
         '--grant',
@@ -2326,10 +2314,6 @@ test(
 
       if (args[1] === 'depend') {
         expect(saved.prerequisites).toEqual([(await titan.task({ key: 'prerequisite' })).id])
-      }
-
-      if (args[1] === 'hold') {
-        expect(saved.hold.reason).toBe('Discussion hold requested by worker:policies')
       }
 
       if (args[1] === 'owner-ask') {
@@ -2396,7 +2380,7 @@ test(
     })).task
     expect(unrelated.notices ?? []).not.toContainEqual(expect.objectContaining({ reason: 'Ask recorded without a saved owner message' }))
 
-    const released = await titan.owner({
+    const released = await titan.ownerRefused({
       args: [
         'task',
         'release',
@@ -2406,8 +2390,8 @@ test(
         ...actor,
       ],
     })
-    expect(released.notices).toBeDefined()
-    expect((await titan.task({ key: 'policies' })).hold).toBeUndefined()
+    expect(released.code).toBe('VALIDATION_ERROR')
+    expect((await titan.task({ key: 'policies' })).pause).toBeUndefined()
     await titan.owner({
       args: [
         'task',

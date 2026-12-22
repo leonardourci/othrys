@@ -19,6 +19,9 @@ import type { Delivery } from '#integrations/hooks/terminal.ts'
 import { withWriter } from '#core/writer.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
 import { isManagedTask } from '#tasks/select.ts'
+import { ownerActor } from '#core/actors.ts'
+import { changePause } from '#pauses/change.ts'
+import { agentRequest } from '#core/request-context.ts'
 
 export interface ReplyRequest {
   card: string
@@ -115,6 +118,20 @@ export async function sendReply({
           state: known.state,
           resend: false,
         }
+      }
+
+      const actor = request.actor ?? 'cli'
+
+      if (card.pause && !agentRequest() && ownerActor({ actor }) && !actor.startsWith('agent:')) {
+        changePause({
+          writer,
+          scope: { task: card.id },
+          resume: true,
+          meta: {
+            ...meta(),
+            id: `${reply}:resume`,
+          },
+        })
       }
 
       const found = replyRoute({ card })

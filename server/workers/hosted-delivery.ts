@@ -1,3 +1,4 @@
+import { mayRun } from '#pauses/gate.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
 import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
 import { randomUUID } from 'node:crypto'
@@ -6,7 +7,7 @@ import type { AgentRef } from './model.ts'
 import type { InputReceipt } from './provider.ts'
 import { decideReply } from './reply-rules.ts'
 import { INTERRUPTED, sessionId, withoutInterrupted } from './session-attachments.ts'
-import { steeringHeld } from './steering.ts'
+import { loadTitan } from '#core/store.ts'
 import type { createSteeringDelivery } from './steering-delivery.ts'
 import type { createCompactionControl } from '#workers/compaction/control.ts'
 import { compactCommand } from '#workers/compaction/state.ts'
@@ -93,6 +94,14 @@ export function createHostedDelivery({
         reply: inputId,
         state,
         route: 'othrys',
+      }
+
+      if (state === 'failed' && reply.worker && !mayRun({
+        state: writer.state,
+        card: writer.state.cards[card],
+      })) {
+        data.state = 'queued'
+        data.worker = { agent: reply.worker.agent }
       }
 
       if (detail) {
@@ -253,7 +262,10 @@ export function createHostedDelivery({
               })
             }
 
-            if (steeringHeld({ card }) || settling || unfenced) {
+            if (!mayRun({
+              state: writer.state,
+              card,
+            }) || settling || unfenced) {
               return writer.state.cards[card.id] as Card & { agent: AgentRef }
             }
 
@@ -269,6 +281,13 @@ export function createHostedDelivery({
             if (!unread) {
               return undefined
             }
+          }
+
+          if (!mayRun({
+            state: writer.state,
+            card,
+          })) {
+            return writer.state.cards[card.id] as Card & { agent: AgentRef }
           }
 
           if (!live.has(sessionId({ agent: card.agent }))) {
@@ -311,7 +330,10 @@ export function createHostedDelivery({
       return
     }
 
-    if (!direct && (steeringHeld({ card }) || unfenced)) {
+    if (!mayRun({
+      state: loadTitan({ titanId }).state,
+      card,
+    }) || (!direct && unfenced)) {
       return { deferred: true }
     }
 

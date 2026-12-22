@@ -1,3 +1,4 @@
+import { mayRun } from '#pauses/gate.ts'
 import { handoffPending } from './handoff-checkout.ts'
 import { taskLease } from '#routine-helper/leases.ts'
 import { TitanError } from '#store/errors.ts'
@@ -56,7 +57,10 @@ export async function notifySteering({
     }
   }
 
-  if (steeringHeld({ card })) {
+  if (!mayRun({
+    state: loadTitan({ titanId }).state,
+    card,
+  })) {
     return {
       result: 'deferred',
       detail: 'task is intentionally held; release the hold before notifying',

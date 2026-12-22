@@ -1,3 +1,4 @@
+import { requestPause } from '#pauses/request.ts'
 import { inform } from '#core/command-notices.ts'
 import { taskSessions } from '#workers/session-history.ts'
 import type { AgentConfig } from '#workers/model.ts'
@@ -25,7 +26,6 @@ import { titanEvent } from '#titan/titan.ts'
 import { TitanError } from '#store/errors.ts'
 import { reminderTime } from '#tasks/time.ts'
 import { askHost } from './server-state.ts'
-import { requireUnheld } from '#tasks/holds.ts'
 import { startTask } from '#workers/start.ts'
 import { createCommand } from '#workers/create.ts'
 import { continueInProject } from '#workers/project-attach.ts'
@@ -154,6 +154,33 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     positionals,
   })
   const m = meta({ values })
+
+  if (action === 'hold' || action === 'release') {
+    const state = loadTitan({ titanId }).state
+    const source = values['from-message'] as string | undefined
+
+    if (source && !state.titanMessages?.some(message => message.id === source)) {
+      throw new TitanError({
+        code: 'NOT_FOUND',
+        message: 'Owner message not found',
+      })
+    }
+
+    return requestPause({
+      titanId,
+      scope: {
+        task: required({
+          value: positionals[1],
+          what: 'task id',
+        }),
+      },
+      resume: action === 'release',
+      meta: m,
+      ask: values.ask as string | undefined,
+      message: values.message as string | undefined,
+    })
+  }
+
   let creatingWorker: AgentConfig | undefined
   const createText = String(values.ask ?? values.brief ?? values.title ?? '')
 
@@ -392,18 +419,6 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     })
   }
 
-  if (action === 'continue') {
-    requireUnheld({
-      card: findCard({
-        state: loadTitan({ titanId }).state,
-        ref: required({
-          value: positionals[1],
-          what: 'task id',
-        }),
-      }),
-    })
-  }
-
   if (action === 'continue' && values.check) {
     return askHost({
       titanId,
@@ -554,7 +569,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
             sessions: state.sessions,
           }).text,
           worker: c.sessionIds?.[0] ?? 'none',
-          hold: c.hold?.reason ?? 'none',
+          hold: c.pause?.reason ?? 'none',
           queue: c.queue ? String(queuePosition({
             state,
             card: c,
@@ -721,7 +736,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
             card: c,
           }),
         })) : [],
-        ...(task.hold ? { hold: task.hold } : {}),
+        ...(task.pause ? { pause: task.pause } : {}),
       },
       help: [`Read tasks/${task.id}/task.log in Titan ${titanId} for its record`],
     }

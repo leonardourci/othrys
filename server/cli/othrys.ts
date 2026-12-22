@@ -127,6 +127,11 @@ async function launch() {
     const { installedVersion } = await import('./version.ts')
     const version = installedVersion()
     process.stdout.write(argumentsToRun.json ? `${JSON.stringify({ version })}\n` : `${version}\n`)
+  } else if (command === 'pause' && !argumentsToRun.help && argumentsToRun.tokens.some(token => token.kind === 'option' && token.name === 'check')) {
+    const { runPauseCheck } = await import('#pauses/check.ts')
+    const result = runPauseCheck({ args: argumentsToRun.argv.slice(1) })
+    process.stdout.write(argumentsToRun.json ? `${JSON.stringify(result)}\n` : `${result.mayRun ? 'allowed' : `paused: ${result.reason}`}\n`)
+    process.exitCode = result.mayRun ? 0 : 3
   } else if (!command || argumentsToRun.help || command === 'help' || command === 'serve' || command === 'setup' || command === 'runner') {
     await import('./main.ts')
   } else {

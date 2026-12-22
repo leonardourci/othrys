@@ -166,7 +166,10 @@ export async function captureTaskChat({
     closed,
     entries: inConversationOrder({
       entries: [
-        ...eventEntries({ events }),
+        ...eventEntries({
+          events,
+          task,
+        }),
         ...transcriptChat({
           entries: transcript,
           state,

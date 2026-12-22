@@ -1,3 +1,4 @@
+import { ProjectPauseControl } from '#web-pauses/pause-control.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
@@ -44,7 +45,7 @@ import { TaskChat } from '#web-tasks/task-chat.tsx'
 import { TaskFamily, type FamilyCard } from '#web-tasks/task-family.tsx'
 import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
 import { expandedTaskWidth } from '#web-tasks/project-layout.ts'
-import { projectColumns, statusPriority, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
+import { projectColumns, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { Detail } from '#web-tasks/detail.tsx'
 import { argument } from '#web-tasks/optimistic.ts'
@@ -1096,7 +1097,6 @@ export function TitanView({
   }: FamilyCard & { column: ProjectColumnData }) => {
     const openInline = expandedIds.includes(item.id)
     const opened = openInline || modalTask === item.id
-    const priority = statusPriority({ status: family.status })
     const rootColumn = item.parentId ? taskProjectGroup({
       state,
       card: {
@@ -1117,9 +1117,9 @@ export function TitanView({
         key={item.key}
         card={item}
         titanId={navigation.titanId}
-        sortScope={`${navigation.titanId}:${column.id}:${priority}:${item.parentId ?? 'root'}`}
+        sortScope={`${navigation.titanId}:${column.id}:${item.parentId ?? 'root'}`}
         rootColumn={rootColumn}
-        rootScope={rootColumn && `${navigation.titanId}:${rootColumn}:${priority}:root`}
+        rootScope={rootColumn && `${navigation.titanId}:${rootColumn}:root`}
         statusOverride={statusOverride}
         progress={family.progress}
         hasChildren={family.hasChildren}
@@ -1420,6 +1420,15 @@ export function TitanView({
                               <ProjectColumn
                                 key={c.id}
                                 column={c}
+                                pause={(
+                                  <ProjectPauseControl
+                                    projects={c.repositories}
+                                    pauses={state.projectPauses}
+                                    command={command}
+                                    connected={connected}
+                                    notify={notify}
+                                  />
+                                )}
                                 titanId={navigation.titanId}
                                 view={view}
                                 save={save}

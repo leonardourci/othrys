@@ -1,3 +1,4 @@
+import { mayRun } from '#pauses/gate.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import type { TitanState } from '#core/model.ts'
 import { titanConfig } from '#titan/config.ts'
@@ -57,6 +58,13 @@ export async function fireReminders({
       }
 
       const dueCards = Object.values(writer.state.cards).filter(card => {
+        if (!mayRun({
+          state: writer.state,
+          card,
+        })) {
+          return false
+        }
+
         const reminder = card.reminder
 
         const pending = reminder && (!reminder.dueAt || reminder.repeat)

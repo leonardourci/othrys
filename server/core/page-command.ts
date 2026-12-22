@@ -1,3 +1,4 @@
+import { definedCommand } from '#cli/commands/index.ts'
 import { TitanError } from '#store/errors.ts'
 import { integrationsCommand } from '#integrations/cli.ts'
 import { followUpSteering } from '#workers/inbox-follow-up.ts'
@@ -36,7 +37,7 @@ const handlerOf = ({ name }: { name: string }) => {
 
   return name === 'integrations'
     ? integrationsCommand
-    : commands[name as Exclude<(typeof CLI_COMMANDS)[number], 'integrations'>]
+    : commands[name as Exclude<(typeof CLI_COMMANDS)[number], 'integrations' | 'pause' | 'resume'>]
 }
 
 export async function runPageCommand({ argv }: { argv: string[] }): Promise<PageAnswer> {
@@ -46,13 +47,14 @@ export async function runPageCommand({ argv }: { argv: string[] }): Promise<Page
   ] = argv
 
   try {
-    const handler = handlerOf({ name })
+    const defined = (CLI_COMMANDS as readonly string[]).includes(name)
+      ? definedCommand({ name }) : undefined
     const result = await runForClient({
       identity: {},
       cwd: process.cwd(),
       run: () => browserCommand.run(
         true,
-        () => handler(args),
+        () => defined ? defined.execute({ args }) : handlerOf({ name })(args),
       ),
     })
 

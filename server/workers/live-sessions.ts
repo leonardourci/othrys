@@ -1,3 +1,4 @@
+import { requireMayRun, mayRun } from '#pauses/gate.ts'
 import { REFUSED_TURN } from './activity.ts'
 import { titansDir } from '#core/home-migration.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
@@ -418,9 +419,19 @@ export function createLiveSessions({
         id: string | undefined
         owner: boolean
       }[] = []
+      const resumedInputs = new Map<string, string>()
 
       const input = async function* () {
         for await (const item of entry.input) {
+          const state = loadTitan({ titanId: currentOwner().titanId }).state
+
+          if (!mayRun({
+            state,
+            card: state.cards[card.id],
+          })) {
+            return
+          }
+
           const current = compactOwner()
 
           const compaction = activeCompaction({ card: current })
@@ -572,6 +583,18 @@ export function createLiveSessions({
           }
 
           const original = item.original ?? item.text
+          const inputId = item.id ?? randomUUID()
+          const latest = loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]
+          const interrupted = latest?.interruptedWork
+
+          if (interrupted && ![...resumedInputs.values()].includes(interrupted.id)) {
+            const jobs = interrupted.jobs.length ? ` Jobs stopped with you: ${interrupted.jobs.join(', ')}.` : ''
+            item.text = `${item.text}\n\nOthrys: Resumed after a pause.${jobs}`
+            resumedInputs.set(
+              inputId,
+              interrupted.id,
+            )
+          }
 
           if (item.id && item.carried?.length) {
             entry.carried.set(
@@ -581,7 +604,7 @@ export function createLiveSessions({
           }
 
           yield agentInput({
-            id: item.id ?? randomUUID(),
+            id: inputId,
             text: item.text,
             original,
             root: titansDir(),
@@ -705,6 +728,32 @@ export function createLiveSessions({
 
         const receipt = typeof received === 'object' && received.type === 'input' ? received.receipt : undefined
         const toolsRevision = entry.session.toolsRevision
+
+        if (receipt && (receipt.phase === 'confirmed' || receipt.phase === 'refused')) {
+          const pause = resumedInputs.get(receipt.inputId)
+          resumedInputs.delete(receipt.inputId)
+
+          if (pause && receipt.phase === 'confirmed') {
+            note({
+              fn: ({ writer }) => applyDecision({
+                writer,
+                decision: titanEvent({
+                  state: writer.state,
+                  cardId: card.id,
+                  meta: {
+                    actor: 'othrys',
+                    at: at(),
+                    id: `${pause}:resumed:${card.id}`,
+                  },
+                  change: {
+                    type: 'task.pause-resumed',
+                    data: { pause },
+                  },
+                }),
+              }),
+            })
+          }
+        }
 
         if (toolsRevision && receipt?.phase === 'taken') {
           note({
@@ -1313,6 +1362,10 @@ export function createLiveSessions({
     session?: HostedSession
     toolResume?: string
   }): Live => {
+    requireMayRun({
+      state: loadTitan({ titanId }).state,
+      card,
+    })
     requireHandoffAvailable({
       titanId,
       task: card.id,

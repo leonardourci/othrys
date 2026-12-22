@@ -22,8 +22,6 @@ const OPERATION_FIELDS: Record<Operation['op'], string> = {
   'task.owner-ask': 'text',
   'task.depend': 'on',
   'task.undepend': 'on',
-  'task.hold': 'reason',
-  'task.release': 'message',
   link: 'url',
   outcome: 'state',
 }

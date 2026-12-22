@@ -12,6 +12,23 @@ export function applyTask({
   state: TitanState
   event: TitanEvent
 }): boolean {
+  if (event.type === 'titan.task-order-migrated') {
+    for (const [
+      id,
+      rank,
+    ] of Object.entries(event.data.ranks)) {
+      const card = state.cards[id]
+
+      if (card) {
+        card.rank = rank
+      }
+    }
+
+    state.manualTaskOrder = true
+
+    return true
+  }
+
   if (event.type === 'task.branch') {
     const card = state.cards[event.cardId]
 
@@ -187,14 +204,14 @@ export function applyTask({
           delete card.workerAlarm
         }
 
-        card.hold = {
+        card.pause = {
           id: event.id,
           at: event.at,
           actor: event.actor,
           reason: event.data.reason,
         }
-      } else if (card.hold?.id === event.data.hold) {
-        delete card.hold
+      } else if (card.pause?.id === event.data.hold) {
+        delete card.pause
       }
 
       touch({
@@ -278,7 +295,7 @@ export function applyTask({
         initialPrompt: brief,
       } : {}),
       ...(event.data.hold ? {
-        hold: {
+        pause: {
           id: event.id,
           at: event.at,
           actor: event.actor,

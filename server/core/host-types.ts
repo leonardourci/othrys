@@ -19,6 +19,25 @@ export type UsageInputs = {
 }
 
 export interface Host {
+  pause({
+    scope,
+    resume,
+    meta,
+    ask,
+    message,
+    sourceTitan,
+    input,
+    ifPaused,
+  }: {
+    scope: import('#pauses/model.ts').PauseScope
+    resume: boolean
+    meta: import('#core/command-meta.ts').Meta
+    ask?: string
+    message?: string
+    sourceTitan?: string
+    input?: string
+    ifPaused?: string
+  }): Promise<Record<string, unknown>>
   settingsChanged(): void
   diagnostics(): Pick<RuntimeHealth, 'sessions' | 'helper'>
   titanId: string
@@ -59,6 +78,7 @@ export interface Host {
     selected?: AgentConfig
     // The owner's messages the text lists, which Titan takes with this input.
     carried?: string[]
+    resumeSummary?: string
   }): Promise<Record<string, unknown>>
   stop({
     card,

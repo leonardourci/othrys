@@ -1,3 +1,4 @@
+import { mayRun } from '#pauses/gate.ts'
 import { randomUUID } from 'node:crypto'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
@@ -28,6 +29,13 @@ function oldestUnread({ card }: { card: Card }): SteeringMessage | undefined {
 
 export function steeringToFollow({ state }: { state: TitanState }): boolean {
   return Object.values(state.cards).some(card => {
+    if (!mayRun({
+      state,
+      card,
+    })) {
+      return false
+    }
+
     const message = oldestUnread({ card })
 
     return message && !message.recovery?.some(attempt => attempt.result === 'exhausted')
@@ -76,6 +84,13 @@ export async function followUpSteering({
   const observed = loadTitan({ titanId }).state
 
   for (const previous of Object.values(observed.cards)) {
+    if (!mayRun({
+      state: observed,
+      card: previous,
+    })) {
+      continue
+    }
+
     const cardId = previous.id
     const claim = steeringClaim({ card: previous })
     const session = claim && observed.sessions?.[claim.session]
@@ -102,7 +117,10 @@ export async function followUpSteering({
         const card = writer.state.cards[cardId]
         const message = card && oldestUnread({ card })
 
-        if (!message) {
+        if (!message || !mayRun({
+          state: writer.state,
+          card,
+        })) {
           return
         }
 

@@ -172,7 +172,7 @@ export function taskStateLines({
         .join(', ') || 'none'}`,
     ] : []),
     ...(card.outcome ? [outcomeLine({ outcome: card.outcome })] : []),
-    ...(card.hold ? [`held for discussion: ${card.hold.reason}`] : []),
+    ...(card.pause ? [`paused: ${card.pause.reason}`] : []),
     ...(card.queueNote ? [`handoff: ${card.queueNote}`] : []),
     ...(waiting.length ? [`waiting: ${waiting.join('; ')}`] : []),
   ]

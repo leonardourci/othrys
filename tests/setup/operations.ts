@@ -1,3 +1,4 @@
+import { definedCommand } from '#cli/commands/index.ts'
 import { PassThrough } from 'node:stream'
 import { runCli, invocationOf } from '#cli/run.ts'
 import { commands } from '#core/cli.ts'
@@ -149,6 +150,19 @@ export async function serverOperation({
             signal: null,
             stdout: stdout || stderr,
             stderr,
+          }
+        }
+
+        const defined = definedCommand({ name })
+
+        if (defined) {
+          const output = await defined.execute({ args: rest })
+
+          return {
+            status: 0,
+            signal: null,
+            stderr: '',
+            stdout: `${JSON.stringify(output)}\n`,
           }
         }
 

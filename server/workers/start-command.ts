@@ -1,3 +1,5 @@
+import { requireMayRun } from '#pauses/gate.ts'
+import { loadTitan } from '#core/store.ts'
 import { workerTaskDir } from './worker-log.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -77,6 +79,11 @@ export async function startCommand({
         state: writer.state,
         ref: task!,
       }).id : TITAN_CARD
+
+      requireMayRun({
+        state: writer.state,
+        card: writer.state.cards[target],
+      })
 
       if (`${id}:started` in writer.state.eventIds) {
         return {
@@ -171,6 +178,17 @@ export async function startCommand({
     }
   }
 
+  const preparedPrompt = claimed.card ? await taskPrompt({
+    titanId,
+    card: claimed.card,
+    prompt,
+  }) : prompt ?? titanPrompt({ titanId })
+  const current = loadTitan({ titanId }).state
+  requireMayRun({
+    state: current,
+    card: current.cards[target],
+  })
+
   const { pid } = runCommand({
     command: claimed.command,
     cwd: claimed.cwd,
@@ -185,12 +203,7 @@ export async function startCommand({
       }),
       OTHRYS_ROLE: role,
       OTHRYS_TASK_TITLE: claimed.card?.title ?? 'Titan',
-      OTHRYS_PROMPT: claimed.card
-        ? await taskPrompt({
-          titanId,
-          card: claimed.card,
-          prompt,
-        }) : prompt ?? titanPrompt({ titanId }),
+      OTHRYS_PROMPT: preparedPrompt,
       OTHRYS_HARNESS: harness ?? '',
       OTHRYS_FOLDER: claimed.cwd,
     },

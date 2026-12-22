@@ -1,3 +1,4 @@
+import { mayRun } from '#pauses/gate.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { restoreSessionActivity } from '#workers/session-recovery.ts'
 import { handoffPending, recoverHandoffs } from '#workers/handoff-checkout.ts'
@@ -322,7 +323,10 @@ export function createHostRecovery({
 
           const isTitan = session.id === writer.state.config?.titan.session
 
-          const resumable = fenced && !cutCompactions.has(session.id)
+          const resumable = mayRun({
+            state: writer.state,
+            card: task,
+          }) && fenced && !cutCompactions.has(session.id)
 
           if (resumable && isTitan && hostedTitan({ state: writer.state })) {
             cutTitanTurn = findTitanTurnToResume({
@@ -464,7 +468,10 @@ export function createHostRecovery({
     }
 
     for (const card of Object.values(loadTitan({ titanId }).state.cards)) {
-      if (card.id === TITAN_CARD || !liveTask({ card }) || card.agent?.host !== 'othrys' || steeringHeld({ card })
+      if (!mayRun({
+        state: loadTitan({ titanId }).state,
+        card,
+      }) || card.id === TITAN_CARD || !liveTask({ card }) || card.agent?.host !== 'othrys' || steeringHeld({ card })
         || handoffPending({
           titanId,
           task: card.id,

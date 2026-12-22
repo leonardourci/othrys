@@ -6,6 +6,7 @@ import type { Card } from '#tasks/model.ts'
 import { taskDone } from '#tasks/select.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { readChanges, scanChanges } from '#core/event-log.ts'
+import { mayRun } from '#pauses/gate.ts'
 
 export const SETTINGS = [
   'model',
@@ -71,11 +72,21 @@ export function sameChosenSettings({
   ]) => current?.[key] === value)
 }
 
-export function steeringAssignment({ card }: { card: Card }): string {
+export function steeringAssignment({
+  card,
+  state,
+}: {
+  card: Card
+  state: TitanState
+}): string {
   return JSON.stringify([
     card.steeringGeneration ?? card.createdSeq,
     steeringHeld({ card }),
     card.brief,
+    mayRun({
+      state,
+      card,
+    }),
   ])
 }
 

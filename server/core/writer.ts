@@ -1,3 +1,4 @@
+import { savePauseScope } from '#pauses/files.ts'
 import { collectingNotices, commandNotices, inform } from './command-notices.ts'
 import { recycleSavedEventIds, takeWritableEventIds } from './event-id-spares.ts'
 import { applyObservation, type SourceObservation } from '#tasks/observations.ts'
@@ -654,6 +655,20 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
               titan: stage.id,
               card: state.cards[task]!,
             })
+          }
+
+          for (const event of stage.pending) {
+            if (event.type === 'scope.pause' && !('task' in event.data.scope)) {
+              savePauseScope({
+                titanId: stage.id,
+                project: 'project' in event.data.scope ? event.data.scope.project : undefined,
+                pause: event.data.pause,
+                at: event.at,
+                id: event.id,
+                actor: event.actor,
+                reason: event.reason ?? event.data.pause?.reason ?? 'Resumed',
+              })
+            }
           }
 
           const logSaved = stateSaved

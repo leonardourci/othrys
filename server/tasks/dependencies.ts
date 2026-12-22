@@ -81,8 +81,8 @@ export function completionGaps({
 }): string[] {
   const gaps: string[] = []
 
-  if (card.hold) {
-    gaps.push(`held for discussion: ${card.hold.reason}`)
+  if (card.pause) {
+    gaps.push(`held for discussion: ${card.pause.reason}`)
   }
 
   if (!completedOutcome({ outcome: card.outcome })) {
@@ -181,10 +181,10 @@ function readinessBlockers({
     }
   }
 
-  if (card.hold) {
+  if (card.pause) {
     blockers.push(holdBlocker({
       task: card.id,
-      reason: card.hold.reason,
+      reason: card.pause.reason,
     }))
   }
 

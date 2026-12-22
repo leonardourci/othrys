@@ -1215,17 +1215,19 @@ test(
     })
     const taskCard = page.locator(`[data-task="${task}"]`)
     await taskCard.locator('.card-open').click()
-    const held = await titan.owner({
+    const changed = await titan.owner({
       args: [
         'task',
-        'hold',
+        'tools',
         task,
+        '--grant',
+        'browser',
         '--actor',
         `worker:${task}`,
       ],
     })
-    expect(held.notices).toBeDefined()
-    const notice = 'Discussion hold changed by an agent'
+    expect(changed.notices).toBeDefined()
+    const notice = 'Tools changed by a worker'
     await taskCard.getByText(
       notice,
       { exact: false },

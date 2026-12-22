@@ -34,8 +34,15 @@ const ACTION_FLAGS: Record<string, string[]> = {
   ],
   depend: ['on'],
   undepend: ['on'],
-  hold: [],
-  release: ['from-message'],
+  hold: [
+    'ask',
+    'message',
+  ],
+  release: [
+    'ask',
+    'message',
+    'from-message',
+  ],
   parent: ['before'],
   arrange: ['before'],
   rename: [
@@ -49,8 +56,6 @@ const EVENT_TYPES: Record<TaskOperation['op'], EventType> = {
   'task.owner-ask': 'task.owner-ask',
   'task.depend': 'task.dependencies',
   'task.undepend': 'task.dependencies',
-  'task.hold': 'task.held',
-  'task.release': 'task.released',
 }
 const WRITE_FLAGS = [
   'titan',
