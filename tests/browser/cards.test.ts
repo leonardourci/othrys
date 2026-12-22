@@ -1601,6 +1601,8 @@ test(
       text: 'A'.repeat(MAX_BRIEF_LENGTH + 1),
     })}
     await page.wait('.task-editor p.muted');
+    await page.eval(() => document.querySelector('dialog.task-modal .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    if (!await page.eval(() => !!document.querySelector('.task-editor'))) throw new Error('Leaving closed an edit that cannot be saved');
     ${fillComposer({
       selector: '.task-editor [aria-label="Description"]',
       text: editedDescription,
@@ -2796,9 +2798,39 @@ test(
       title: 'Add a shelf',
       brief: 'Group saved books by shelf.',
     })
+    let refuseStart = true
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+              const promptStart = sent.name === 'task' && sent.args?.[0] === 'send'
+                && sent.args.includes('--text=Start with the list page.')
+
+              if (promptStart && refuseStart) {
+                refuseStart = false
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope: sent.scope,
+                  id: sent.id,
+                  code: 'CONFLICT',
+                  error: 'Synthetic start refused',
+                  saved: false,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
     })
 
     try {
@@ -2861,6 +2893,19 @@ test(
           exact: true,
         },
       ).fill('Start with the list page.')
+      const promptField = promptedCard.getByRole(
+        'textbox',
+        {
+          name: 'Initial prompt',
+          exact: true,
+        },
+      )
+      await button({
+        within: promptedCard,
+        name: 'Start agent',
+      }).click()
+      await expect.poll(() => promptField.innerText()).toBe('Start with the list page.')
+      expect(refuseStart).toBe(false)
       await button({
         within: promptedCard,
         name: 'Start agent',

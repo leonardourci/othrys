@@ -95,7 +95,13 @@ export function StartComposer({
   drafts: ChatDrafts
   settings: ReactNode
   unavailable: boolean
-  start({ text }: { text: string }): Promise<void>
+  start({
+    text,
+    id,
+  }: {
+    text: string
+    id: string
+  }): Promise<void>
   back(): void
   command: Command
   notify({ text }: { text: string }): void
@@ -149,7 +155,10 @@ export function StartComposer({
             })
           }
 
-          await start({ text: args[1] ?? '' })
+          await start({
+            text: args[1] ?? '',
+            id: args[2] ?? crypto.randomUUID(),
+          })
 
           return {}
         }}

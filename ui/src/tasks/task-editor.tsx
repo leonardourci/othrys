@@ -22,6 +22,7 @@ export function TaskEditor({
   command,
   close,
   failed,
+  notify,
 }: {
   titanId: string
   card: Card
@@ -29,6 +30,7 @@ export function TaskEditor({
   draft?: TaskDraft
   command: Command
   close(): void
+  notify({ text }: { text: string }): void
   failed({
     draft,
     error,
@@ -123,9 +125,12 @@ export function TaskEditor({
     }))
   }
 
+  // An edit that cannot save yet stays in the editor, which the card reopens with it.
+  const leave = () => blocked ? notify({ text: blockedReason }) : save()
+
   useClickAway({
     area: form,
-    away: save,
+    away: leave,
   })
 
   return (

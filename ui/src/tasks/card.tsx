@@ -636,7 +636,7 @@ export const TitanCard = memo(function TitanCard({
     ],
   )
 
-  const savedForStart = awaitsStart({ card }) && !card.hidden && !card.outcome
+  const savedForStart = awaitsStart({ card }) && !card.hidden && !card.outcome && !card.needsYou
   const startRow = (
     <SavedCardStart
       titanId={titanId}
@@ -822,6 +822,7 @@ export const TitanCard = memo(function TitanCard({
                     card={card}
                     draft={editing.draft}
                     command={command}
+                    notify={notify}
                     close={() => {
                       refocusTitle.current = true
                       setEditing(null)

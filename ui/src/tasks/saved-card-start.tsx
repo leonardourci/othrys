@@ -6,6 +6,7 @@ import { waitingCardInput } from '#workers/model.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { useChatDrafts } from '#web-titan/chat-drafts.ts'
 import { sendChatMessage } from '#web-titan/chat-send.ts'
+import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { useCardAgent } from '#web-workers/card-agent.tsx'
 import type { Command } from '#web-app/connection.ts'
 import { StartComposer, StartControl } from './start-control.tsx'
@@ -65,19 +66,23 @@ export function SavedCardStart({
   const confirmed = !!card.updatedAt
   const unavailable = !connected || !confirmed
 
-  const start = async ({ text }: { text: string }) => {
-    try {
-      await sendChatMessage({
-        command,
-        card: card.id,
-        text,
-        id: crypto.randomUUID(),
-        agent,
-      })
-    } catch (error) {
-      notify({ text: error instanceof Error ? error.message : String(error) })
-    }
-  }
+  const start = ({
+    text,
+    id,
+  }: {
+    text: string
+    id: string
+  }) => sendChatMessage({
+    command,
+    card: card.id,
+    text,
+    id,
+    agent,
+  })
+
+  const failed = ({ error }: { error: unknown }) => notify({
+    text: error instanceof Error ? error.message : String(error),
+  })
 
   if (prompting) {
     return (
@@ -91,10 +96,26 @@ export function SavedCardStart({
         drafts={drafts}
         settings={settings}
         unavailable={unavailable}
-        start={async ({ text }) => {
-          setPrompting(false)
-          drafts.setDraft({ text: '' })
-          await start({ text })
+        start={async ({
+          text,
+          id,
+        }) => {
+          try {
+            await start({
+              text,
+              id,
+            })
+            setPrompting(false)
+          } catch (error) {
+            // The composer emptied its field to send; a refused start gets its prompt back.
+            const refused = !(error instanceof CommandFailure) || error.outcome === 'refused'
+
+            if (refused && !drafts.read().text.trim()) {
+              drafts.setDraft({ text })
+            }
+
+            failed({ error })
+          }
         }}
         back={() => setPrompting(false)}
         command={command}
@@ -115,7 +136,11 @@ export function SavedCardStart({
       <StartControl
         agent={agent}
         disabled={unavailable}
-        start={() => void start({ text: card.brief?.trim() || card.title })}
+        start={() => void start({
+          text: card.brief?.trim() || card.title,
+          // One ID per card, so a retried Start never queues a second start.
+          id: `${card.id}:start`,
+        }).catch((error: unknown) => failed({ error }))}
         prompt={() => setPrompting(true)}
         command={command}
         connected={connected}
