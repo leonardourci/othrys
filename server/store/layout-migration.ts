@@ -685,6 +685,7 @@ function hasRegularCopy({
       path,
       part,
     )
+
     if (!lstatSync(
       path,
       { throwIfNoEntry: false },
@@ -793,7 +794,10 @@ function auditCleanup({ home }: { home: string }): {
         problems.push(`${item.task}: ${name} is a link`)
       } else if (!source.isFile()) {
         problems.push(`${item.task}: ${name} is not a regular file`)
-      } else if (!hasRegularCopy({ root: item.to, name })) {
+      } else if (!hasRegularCopy({
+        root: item.to,
+        name,
+      })) {
         problems.push(`${item.task}: ${name} exists only in the old place`)
       } else if (!DERIVED_FILES.has(name) && !runtimeLinked({
         home,
