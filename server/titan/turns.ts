@@ -1265,7 +1265,7 @@ export function createTitanTurns({
         }
       }
 
-      if (contextPresented.size > 0) {
+      if (contextPresented.size > 0 && outcome?.status === 'completed') {
         applyDecision({
           writer,
           decision: titanEvent({
@@ -1284,8 +1284,9 @@ export function createTitanTurns({
             },
           }),
         })
-        contextPresented.clear()
       }
+
+      contextPresented.clear()
 
       const batches = [...helperBatchesPresented]
 
