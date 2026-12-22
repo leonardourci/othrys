@@ -216,7 +216,8 @@ function pruneHelper({ state }: { state: TitanState }): void {
   const delivered = helper.delivered ?? 0
   const processed = state.processedUpdates ?? {}
   let recordsBySeq: Map<number, string> | undefined
-  const recordOf = (outcome: HelperState['outcomes'][number]) => {
+
+  const recordOf = ({ outcome }: { outcome: HelperState['outcomes'][number] }) => {
     recordsBySeq ??= new Map(Object.entries(state.eventIds)
       .filter(([id]) => id.startsWith('helper-finished:'))
       .map(([
@@ -231,18 +232,20 @@ function pruneHelper({ state }: { state: TitanState }): void {
 
     return outcome.record
   }
-  const latestWaiting = new Map<string, number>()
-  helper.outcomes.forEach((outcome, index) => {
+  const latestWaiting = new Map<string, HelperState['outcomes'][number]>()
+
+  for (const outcome of helper.outcomes) {
     if (outcome.status === 'still_waiting') {
       latestWaiting.set(
         outcome.task,
-        index,
+        outcome,
       )
     }
-  })
+  }
+
   helper.handled = helper.handled.filter(seq => seq > read)
-  helper.outcomes = helper.outcomes.filter((outcome, index) => {
-    if (outcome.status === 'still_waiting' && latestWaiting.get(outcome.task) !== index) {
+  helper.outcomes = helper.outcomes.filter(outcome => {
+    if (outcome.status === 'still_waiting' && latestWaiting.get(outcome.task) !== outcome) {
       return false
     }
 
@@ -254,7 +257,7 @@ function pruneHelper({ state }: { state: TitanState }): void {
 
     return needsMain({ outcome })
       && outcome.seq > delivered
-      && !processed[`record:${recordOf(outcome)}`]
+      && !processed[`record:${recordOf({ outcome })}`]
   })
 }
 

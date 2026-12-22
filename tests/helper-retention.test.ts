@@ -131,46 +131,59 @@ test(
   'a closed hidden card keeps an outcome only while Titan has to be offered it, and an open card keeps its latest still waiting',
   () => {
     const state = freshState()
-    const apply = (item: TitanEvent) => applyHelper({
-      state,
-      event: item,
-    })
-    apply(started({
-      seq: 150,
-      batch: 'batch-1',
-      seqs: [120],
-    }))
-    apply(finished({
-      seq: 200,
-      batch: 'batch-1',
-      tasks: [
-        'closed',
-        'shown',
-        'open',
+    const apply = ({ items }: { items: TitanEvent[] }) => {
+      for (const item of items) {
+        applyHelper({
+          state,
+          event: item,
+        })
+      }
+    }
+
+    apply({
+      items: [
+        started({
+          seq: 150,
+          batch: 'batch-1',
+          seqs: [120],
+        }),
+        finished({
+          seq: 200,
+          batch: 'batch-1',
+          tasks: [
+            'closed',
+            'shown',
+            'open',
+          ],
+          status: 'handled',
+        }),
       ],
-      status: 'handled',
-    }))
+    })
     expect(summaries({ state })).toEqual([
       'closed handled in batch-1',
       'shown handled in batch-1',
       'open handled in batch-1',
     ])
     state.processedUpdates = { 'record:helper-finished:batch-1:closed': true }
-    apply(started({
-      seq: 250,
-      batch: 'batch-2',
-      seqs: [240],
-    }))
-    apply(finished({
-      seq: 300,
-      batch: 'batch-2',
-      tasks: [
-        'closed',
-        'shown',
-        'open',
+    apply({
+      items: [
+        started({
+          seq: 250,
+          batch: 'batch-2',
+          seqs: [240],
+        }),
+        finished({
+          seq: 300,
+          batch: 'batch-2',
+          tasks: [
+            'closed',
+            'shown',
+            'open',
+          ],
+          status: 'still_waiting',
+        }),
       ],
-      status: 'still_waiting',
-    }))
+    })
     expect(summaries({ state })).toEqual([
       'shown handled in batch-1',
       'open handled in batch-1',
@@ -220,6 +233,7 @@ test(
 
       return state.helper!
     }
+
     const live = run()
     expect(run()).toEqual(live)
     expect(live.outcomes.map(outcome => outcome.task)).toEqual(['open'])
