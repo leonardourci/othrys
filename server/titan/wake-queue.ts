@@ -40,7 +40,6 @@ export function createWakeQueue({
   host():Host
 }) {
   let ready = false
-  // Titan turns failed in a row; wakes back off until one succeeds, so a provider that stays down is retried, not hammered.
   let failedTurns = 0
   let wakeTimer: ReturnType<typeof setTimeout> | undefined
   const mainTasks = new Set<string>()

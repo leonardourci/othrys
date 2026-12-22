@@ -111,13 +111,10 @@ export function applyContextNotes({
         return false
       }
 
-      if (note.presented && event.data.failed) {
-        note.deliveries = Math.max(
-          1,
-          note.deliveries ?? 0,
-        )
-      } else if (note.presented) {
-        note.shown = true
+      if (note.presented) {
+        if (!event.data.failed) {
+          note.shown = true
+        }
         note.deliveries = Math.min(
           2,
           (note.deliveries ?? 0) + 1,

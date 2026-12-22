@@ -151,7 +151,6 @@ export type TitanChange = EventBase & (
     data: {
       through: number
       ids: string[]
-      // The turn failed: it counts as the first delivery but never spends the reminder.
       failed?: boolean
     }
   }
