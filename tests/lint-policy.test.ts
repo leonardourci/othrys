@@ -1,5 +1,38 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { ESLint } from 'eslint'
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
+
+const ROOT = join(
+  import.meta.dirname,
+  '..',
+)
+let changedTest: string
+
+// The config lists changed tests when it loads, so the untracked probe must exist before the first lint.
+beforeAll(() => {
+  const directory = mkdtempSync(join(
+    ROOT,
+    'tests/lint-probe-',
+  ))
+  const probe = join(
+    directory,
+    'probe.test.ts',
+  )
+  writeFileSync(
+    probe,
+    '',
+  )
+  changedTest = relative(
+    ROOT,
+    probe,
+  )
+
+  return () => rmSync(
+    directory,
+    { recursive: true },
+  )
+})
 
 test(
   'only the Node watcher assignment and cloned React handlers keep positional signatures',
@@ -166,6 +199,72 @@ test(
         .filter(message => message.ruleId === 'no-restricted-syntax')
       expect(
         rejected,
+        source,
+      ).toHaveLength(errors)
+    }
+  },
+)
+
+test(
+  'a changed test file rejects the real clock, sleeps, its own fake timers, mocks of Othrys modules and longer time limits',
+  async () => {
+    const eslint = new ESLint()
+    const rejected = [
+      'const started = Date.now()',
+      'const today = new Date()',
+      'const started = performance.now()',
+      'await new Promise(resolve => setTimeout(resolve, 500))',
+      "import { setTimeout as sleep } from 'node:timers/promises'",
+      'await page.waitForTimeout(500)',
+      'vi.useFakeTimers()',
+      'vi.setSystemTime(0)',
+      "vi.mock('#core/store.ts')",
+      "vi.mock('../server/core/store.ts', () => ({}))",
+      "test('saves', async () => {}, 60_000)",
+      'beforeAll(async () => {}, 60_000)',
+      "await until({ what: 'the card', check: () => card, timeoutMs: 60_000 })",
+      'await expect.poll(() => count, { timeout: 30_000 }).toBe(2)',
+      "await expect(page.getByText('Saved')).toBeVisible({ timeout: 30_000 })",
+    ]
+    const accepted = [
+      "const due = new Date('2026-01-05T10:00:00Z')",
+      "await until({ what: 'the card', check: () => card })",
+      "vi.mock('node:fs')",
+      'await expect.poll(() => count).toBe(2)',
+      'await new Promise(resolve => setImmediate(resolve))',
+    ]
+    const cases = [
+      ...rejected.map(source => ({
+        source,
+        filePath: changedTest,
+        errors: 1,
+      })),
+      ...accepted.map(source => ({
+        source,
+        filePath: changedTest,
+        errors: 0,
+      })),
+      {
+        source: 'vi.useFakeTimers(); const today = new Date()',
+        filePath: 'tests/unchanged-policy.test.ts',
+        errors: 0,
+      },
+    ]
+
+    for (const {
+      source,
+      filePath,
+      errors,
+    } of cases) {
+      const results = await eslint.lintText(
+        source,
+        { filePath },
+      )
+      expect(results.map(result => result.fatalErrorCount)).toEqual([0])
+      const restricted = results.flatMap(result => result.messages)
+        .filter(message => message.ruleId === 'no-restricted-syntax')
+      expect(
+        restricted,
         source,
       ).toHaveLength(errors)
     }

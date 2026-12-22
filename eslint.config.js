@@ -1,4 +1,5 @@
 import js from '@eslint/js'
+import changedFiles from './eslint/changed-files.js'
 import itemNewline from './eslint/item-newline.js'
 import nativeUi from './eslint/native-ui.js'
 import objectParams from './eslint/object-params.js'
@@ -147,6 +148,46 @@ const DOM_STYLE_RESTRICTION = {
 }
 
 const RUNTIME_STYLE = 'ui/src/shared/ui/runtime-style.ts'
+
+// Test files this branch adds or edits; older tests follow these rules once someone changes them.
+const CHANGED_TESTS = changedFiles({ folder: 'tests/' }).filter(file => /\.test\.tsx?$/.test(file))
+
+const CLOCK_MESSAGE = "Give the code a fixed time (new Date('2026-01-05T10:00:00Z') or a now option): the real clock makes the result depend on when the test runs."
+const SLEEP_MESSAGE = 'Wait for the condition itself (until with a check, expect.poll or a promise the code settles), not for time: a fixed delay passes or fails with machine load.'
+const FAKE_TIMERS_MESSAGE = 'Fake time only through the shared clock helper in tests/setup/clock.ts (add it there if missing): a fake clock set up in one test misses the real timers the code still runs.'
+const OWN_MOCK_MESSAGE = 'Run Othrys modules for real and fake only what Othrys does not own (agent CLIs, the network, the platform) at its boundary, so the test checks the app instead of the mock.'
+const TIMEOUT_MESSAGE = 'Keep the default time limit: a longer one hides a slow or missed condition. Wait on what the test needs, or make the code faster.'
+
+const TEST_RESTRICTIONS = [
+  {
+    selector: 'CallExpression[callee.object.name=/^(?:Date|performance)$/][callee.property.name="now"], NewExpression[callee.name="Date"][arguments.length=0]',
+    message: CLOCK_MESSAGE,
+  },
+  {
+    selector: [
+      'CallExpression:matches([callee.name=/^(?:setTimeout|setInterval)$/], [callee.property.name=/^(?:setTimeout|setInterval|waitForTimeout)$/])',
+      'ImportDeclaration[source.value=/^(?:node:)?timers(?:.promises)?$/] > ImportSpecifier[imported.name=/^(?:setTimeout|setInterval)$/]',
+    ].join(', '),
+    message: SLEEP_MESSAGE,
+  },
+  {
+    selector: 'CallExpression[callee.object.name="vi"][callee.property.name=/^(?:useFakeTimers|setSystemTime|advanceTimers[A-Za-z]*|runAllTimers[A-Za-z]*|runOnlyPendingTimers[A-Za-z]*|runToLastTimer)$/]',
+    message: FAKE_TIMERS_MESSAGE,
+  },
+  {
+    selector: 'CallExpression[callee.object.name="vi"][callee.property.name=/^(?:mock|doMock)$/]:matches([arguments.0.value=/^[.#]/], [arguments.0.source.value=/^[.#]/])',
+    message: OWN_MOCK_MESSAGE,
+  },
+  {
+    selector: [
+      'CallExpression:matches([callee.name=/^(?:test|it)$/], [callee.object.name=/^(?:test|it)$/])[arguments.length>2]',
+      'CallExpression[callee.name=/^(?:before|after)(?:All|Each)$/][arguments.length>1]',
+      'CallExpression:matches([callee.name=/^(?:test|it|describe|until)$/], [callee.object.name=/^(?:test|it|describe)$/], [callee.object.name="expect"][callee.property.name="poll"], [callee.object.name="vi"][callee.property.name=/^(?:waitFor|waitUntil|setConfig)$/], [callee.property.name=/^(?:waitFor[A-Za-z]*|to[A-Z][A-Za-z]*)$/]) > ObjectExpression > Property[key.name=/^(?:timeout|timeoutMs|testTimeout|hookTimeout)$/]',
+      'CallExpression[callee.property.name=/^setDefault(?:Navigation)?Timeout$/]',
+    ].join(', '),
+    message: TIMEOUT_MESSAGE,
+  },
+]
 
 export default tseslint.config(
   {
@@ -527,4 +568,16 @@ export default tseslint.config(
       'othrys/native-ui': 'error',
     },
   },
+  ...CHANGED_TESTS.length === 0 ? [] : [
+    {
+      files: CHANGED_TESTS,
+      rules: {
+        'no-restricted-syntax': [
+          'error',
+          LAZY_ICON_IMPORT,
+          ...TEST_RESTRICTIONS,
+        ],
+      },
+    },
+  ],
 )
