@@ -64,18 +64,18 @@ function createTitanResource({
       const eventSeq = event && typeof event === 'object' && 'seq' in event ? event.seq : undefined
       const seq = typeof receipt.stateSeq === 'number' ? receipt.stateSeq : eventSeq
 
+      // Without a sequence no state will ever show this edit, so its receipt settles it.
       if (typeof seq === 'number') {
         receipts.set(
           id,
           seq,
         )
-        resource.accept({ id })
-      } else {
-        resource.accept({
-          id,
-          complete: event === 'none: unchanged',
-        })
       }
+
+      resource.accept({
+        id,
+        complete: typeof seq !== 'number',
+      })
     },
   }
 }

@@ -17,7 +17,6 @@ const backgroundRequest = ({ request }: { request: { name: string } }) => reques
 
 export function createConnectionRequests({
   connection,
-  scopes,
   requests,
   titans,
   publish,
@@ -31,7 +30,6 @@ export function createConnectionRequests({
     readonly socket: WebSocket | null
     readonly starting?: boolean
   }
-  scopes: Map<string, Scope>
   requests: Map<string, Request>
   titans: TitanListResource
   publish(): void
@@ -72,29 +70,26 @@ export function createConnectionRequests({
     request.sent = false
   }
 
+  // An edit goes out with its target's newest revision, so it waits only while an earlier edit of that same
+  // target is on its way or not yet in the confirmed state.
+  const behindSameTarget = ({ request }: { request: Request }) => {
+    const { intents } = request.scope.resource.snapshot()
+    const targets = intents.find(intent => intent.id === request.id)?.targets ?? []
+
+    return intents.some(intent => intent.id !== request.id
+      && (intent.stage === 'sending' || intent.stage === 'accepted')
+      && intent.targets.some(target => targets.includes(target)))
+  }
+
   const flush = () => {
     if (connection.starting || connection.socket?.readyState !== WebSocket.OPEN) {
       return
     }
 
-    const editing = new Set<Scope>()
-
-    for (const scope of scopes.values()) {
-      if (scope.resource.snapshot().intents.some(intent => intent.stage === 'accepted')) {
-        editing.add(scope)
-      }
-    }
-
-    for (const request of requests.values()) {
-      if (request.sent && request.optimistic) {
-        editing.add(request.scope)
-      }
-    }
-
     for (const request of requests.values()) {
       const waitingForTarget = request.scope.resource.snapshot().intents.some(intent =>
         request.dependencies.includes(intent.id) && intent.stage !== 'confirmed')
-      const blocked = waitingForTarget || (request.optimistic && editing.has(request.scope))
+      const blocked = waitingForTarget || (request.optimistic && behindSameTarget({ request }))
 
       if (request.sent || !request.scope.ready || blocked) {
         continue
@@ -108,7 +103,6 @@ export function createConnectionRequests({
       }
 
       if (request.optimistic) {
-        editing.add(request.scope)
         request.args = currentRevision({
           state: request.scope.resource.snapshot().confirmed,
           edit: request,
