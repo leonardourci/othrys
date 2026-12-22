@@ -1,4 +1,6 @@
 import { requireMayRun, mayRun } from '#pauses/gate.ts'
+import { recordQuotaObservation } from './quota-observation.ts'
+import { finishQuotaProbe } from './account-waits.ts'
 import { REFUSED_TURN } from './activity.ts'
 import { titansDir } from '#core/home-migration.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
@@ -695,6 +697,26 @@ export function createLiveSessions({
       })) {
         const activity = typeof received === 'object' && received.type === 'turn-ended' ? 'finished' : received
 
+        if (typeof received === 'object' && received.type === 'turn-ended') {
+          finishQuotaProbe({
+            account: card.agent.account,
+            titanId: currentOwner().titanId,
+            task: card.id,
+            completed: received.outcome.status === 'completed',
+          })
+        }
+
+        if (typeof received === 'object' && received.type === 'quota') {
+          await recordQuotaObservation({
+            titanId: currentOwner().titanId,
+            task: card.id,
+            account: card.agent.account,
+            quota: received,
+            jobs: [...entry.toolNames.values()],
+          })
+          continue
+        }
+
         if (received === 'working' && turnStarted === undefined) {
           turnStarted = performance.now()
 
@@ -1274,6 +1296,13 @@ export function createLiveSessions({
     } catch (error) {
       failure = (error as Error).message
     }
+
+    finishQuotaProbe({
+      account: card.agent.account,
+      titanId: currentOwner().titanId,
+      task: card.id,
+      completed: false,
+    })
 
     // A session that ended before confirming a direct input: an input the agent took may have arrived; one it never took did not.
     if (!closing() && !entry.replaced) {

@@ -4,6 +4,7 @@ import { TitanError } from '#store/errors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Pause, PauseScope } from './model.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
+import { quotaReason, quotaWaitId } from '#workers/quota-state.ts'
 
 export function projectPause({
   pauses,
@@ -42,14 +43,58 @@ export function scopeIncludes({
 export function runBlocker({
   state,
   card,
+  account,
+  now = Date.now(),
 }: {
-  state: Pick<TitanState, 'pause' | 'projectPauses'>
-  card?: Pick<Card, 'id' | 'project' | 'pause'>
-}): Pause | undefined {
-  return state.pause ?? projectPause({
+  state: Pick<TitanState, 'pause' | 'projectPauses' | 'accountWaits' | 'accountProbes' | 'accountProviders' | 'config' | 'titanAgent'>
+  card?: Pick<Card, 'id' | 'project' | 'pause' | 'agent'>
+  account?: string | null
+  now?: number
+}): (Pause & {
+  account?: string
+  until?: string
+}) | undefined {
+  const pause = state.pause ?? projectPause({
     pauses: state.projectPauses,
     project: card?.project,
   }) ?? card?.pause
+
+  if (pause) {
+    return pause
+  }
+
+  let selected = account
+
+  if (selected === undefined) {
+    selected = card?.agent?.account
+
+    if (!card || card.id === TITAN_CARD) {
+      selected = state.config?.titan.agent?.account ?? state.titanAgent?.account ?? selected
+    }
+  }
+
+  const wait = selected ? state.accountWaits?.[selected] : undefined
+  const probing = selected && state.accountProbes?.[selected] === `${state.config?.id}:${card?.id ?? TITAN_CARD}`
+
+  if (!selected || !wait || probing || wait.until && Date.parse(wait.until) <= now) {
+    return
+  }
+
+  return {
+    id: quotaWaitId({
+      account: selected,
+      wait,
+    }),
+    at: wait.seenAt,
+    actor: 'provider',
+    account: selected,
+    until: wait.until,
+    reason: quotaReason({
+      account: selected,
+      wait,
+      provider: state.accountProviders?.[selected],
+    }),
+  }
 }
 
 export function mayRun({ ...input }: Parameters<typeof runBlocker>[0]): boolean {
@@ -62,8 +107,8 @@ export function requireMayRun({ ...input }: Parameters<typeof runBlocker>[0]): v
   if (pause) {
     const scope = input.card?.id ?? TITAN_CARD
     throw new TitanError({
-      code: 'PAUSED',
-      message: `Work is paused: ${pause.reason}`,
+      code: pause.account ? 'OUT_OF_QUOTA' : 'PAUSED',
+      message: pause.account ? pause.reason : `Work is paused: ${pause.reason}`,
       help: [`Resume ${scope} or send a message; a project or Titan pause must also be resumed`],
     })
   }

@@ -17,6 +17,9 @@ import { applyDecision } from '#core/decision.ts'
 import { TITAN_CARD } from './identity.ts'
 import { failTitanInput } from './received.ts'
 import { agentRequest } from '#core/request-context.ts'
+import { probeAccountQuota } from '#workers/account-waits.ts'
+import { recordQuotaWaitingInput } from '#workers/quota-observation.ts'
+import { withAccount } from './agent-choice.ts'
 
 export async function titanSend({
   values,
@@ -177,6 +180,30 @@ export async function titanSend({
 
   try {
     const state = loadTitan({ titanId }).state
+    const fromOwner = !agentRequest() && ownerActor({ actor: m.actor }) && !m.actor.startsWith('agent:')
+    const chosen = withAccount({
+      agent: titanCandidate({
+        state,
+        dispatch: effective.dispatch,
+      }),
+    })
+
+    if (fromOwner && !result.duplicate) {
+      probeAccountQuota({
+        account: chosen.account,
+        titanId,
+        task: TITAN_CARD,
+      })
+      await withWriter({
+        titanId,
+        fn: ({ writer }) => recordQuotaWaitingInput({
+          writer,
+          task: TITAN_CARD,
+          account: chosen.account,
+        }),
+      })
+    }
+
     const pause = state.pause
     const newOwnerInput = !agentRequest() && ownerActor({ actor: m.actor }) && !m.actor.startsWith('agent:')
       && pause

@@ -422,7 +422,10 @@ export function createTitanTurns({
     carried = [],
     resumeSummary,
   }) => {
-    if (!mayRun({ state: loadTitan({ titanId }).state })) {
+    if (!mayRun({
+      state: loadTitan({ titanId }).state,
+      account: null,
+    })) {
       return { state: 'paused' }
     }
 
@@ -576,7 +579,10 @@ export function createTitanTurns({
 
       let state = loadTitan({ titanId }).state
 
-      if (!mayRun({ state })) {
+      if (!mayRun({
+        state,
+        account: chosenAgent.account,
+      })) {
         return { state: 'paused' }
       }
 

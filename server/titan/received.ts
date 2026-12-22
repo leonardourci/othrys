@@ -52,6 +52,11 @@ export function failTitanInput({
   at: string
 }) {
   const message = writer.state.titanMessages?.find(message => message.id === input)
+  const account = writer.state.cards[TITAN_CARD]?.agent?.account
+
+  if (account && writer.state.accountWaits?.[account]) {
+    return
+  }
 
   const owner = message && !message.toOwner && ownerActor({ actor: message.actor })
 

@@ -13,6 +13,7 @@ const ROUTINE_TURN_CHARS = 2000
 const UPDATES_TURN_CHARS = 3000
 
 export interface ContextNote {
+  quotaAccount?: string
   id: string
   seq: number
   text: string
@@ -144,6 +145,8 @@ export function applyContextNotes({
       seq,
       text: helper || verbatim ? text : line({ text }),
       task,
+      ...(event.type === 'titan.message' && event.data.quotaAccount
+        ? { quotaAccount: event.data.quotaAccount } : {}),
     }
 
     if (routineWork) {
@@ -175,13 +178,15 @@ export function applyContextNotes({
   }
 
   const upgradeNotes = event.type === 'titan.message' && event.id.startsWith(UPGRADE_NOTES_ID_PREFIX)
+  const quotaNotes = event.type === 'titan.message' && !!event.data.quotaAccount
 
-  if (reportActor({ actor: event.actor }) || upgradeNotes) {
+  if (reportActor({ actor: event.actor }) || upgradeNotes || quotaNotes) {
     if (event.type === 'titan.message') {
       add({
         text: event.data.text,
         report: true,
-        verbatim: upgradeNotes,
+        verbatim: upgradeNotes || quotaNotes,
+        mainOnly: quotaNotes,
       })
     } else if (event.type === 'task.worker-line' && (
       event.data.code === 'needs-you' || event.data.code === 'blocked' || event.data.code === 'done'

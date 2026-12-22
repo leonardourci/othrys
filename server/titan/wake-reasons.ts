@@ -278,7 +278,9 @@ function ordinaryReasons({
   }
 
   if (event.type === 'titan.message') {
-    if (!reportActor({ actor: event.actor }) || !othrysRunsTitan({ state })) {
+    const report = reportActor({ actor: event.actor }) || !!event.data.quotaAccount
+
+    if (!report || !othrysRunsTitan({ state })) {
       return []
     }
 

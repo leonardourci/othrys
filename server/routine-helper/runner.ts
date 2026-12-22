@@ -1,4 +1,5 @@
 import { mayRun } from '#pauses/gate.ts'
+import { recordQuotaObservation } from '#workers/quota-observation.ts'
 import type { Harness } from '#workers/providers.ts'
 import { readSettings } from '#settings/store.ts'
 import { MILLISECONDS_PER_MINUTE } from '#settings/settings.ts'
@@ -533,6 +534,7 @@ export function createRoutineHelper({
     let cancelDeadline = () => {}
     let agentFailed = false
     const usage: HelperUsage = {}
+    let quotaAccount: string | null = null
 
     const canRun = () => {
       const state = loadTitan({ titanId }).state
@@ -540,6 +542,7 @@ export function createRoutineHelper({
       return batch.tasks.every(task => mayRun({
         state,
         card: state.cards[task],
+        account: quotaAccount,
       }))
     }
 
@@ -552,6 +555,7 @@ export function createRoutineHelper({
 
       const current = await configuredAgent({ state })
       const candidate: HelperAgent | undefined = batch.agent ?? current
+      quotaAccount = candidate?.account ?? null
 
       if (!current || !candidate || !batch.tasks.every(task => helperScope({
         state,
@@ -716,6 +720,18 @@ export function createRoutineHelper({
         for await (const event of active.run({
           input: input(),
         })) {
+          if (typeof event === 'object' && event.type === 'quota') {
+            await recordQuotaObservation({
+              titanId,
+              account: candidate.account,
+              quota: event,
+            })
+
+            if (event.blocked) {
+              throw new Error('Helper account is out of quota')
+            }
+          }
+
           if (typeof event === 'object' && event.type === 'usage') {
             if (event.cost !== undefined) {
               usage.cost = Math.max(
@@ -968,6 +984,7 @@ export function createRoutineHelper({
       if (closed || busy || !tasks.length || !tasks.every(task => mayRun({
         state,
         card: state.cards[task],
+        account: null,
       }))) {
         return false
       }
@@ -983,7 +1000,10 @@ export function createRoutineHelper({
         throw error
       }
 
-      if (!candidate) {
+      if (!candidate || !mayRun({
+        state: loadTitan({ titanId }).state,
+        account: candidate.account,
+      })) {
         busy = false
 
         return false
@@ -1158,6 +1178,7 @@ export function createRoutineHelper({
       if (!batch || batch.tasks.every(task => mayRun({
         state,
         card: state.cards[task],
+        account: batch.agent?.account ?? null,
       }))) {
         return
       }
