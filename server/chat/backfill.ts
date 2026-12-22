@@ -35,7 +35,6 @@ const BACKFILL_VERSION = 5
 interface BackfillState {
   version: number
   sources: Record<string, SourceState>
-  events?: { entries: number }
   committed?: {
     expected: number
     written: number
@@ -566,45 +565,26 @@ async function importChatHistory({
     'events.jsonl',
   )
 
-  const savedEvents = progress.events
-
-  const eventsComplete = savedEvents && await countChatLines({
-    path: eventsFile,
-  }) === savedEvents.entries
-
-  if (!active()) {
-    return
-  }
-
-  if (!eventsComplete) {
-    rmSync(
-      eventsFile,
-      { force: true },
-    )
-    const entries = eventEntries({
+  // Rescanned every run: a scan kept from a cut-off run misses the questions of replies staged since.
+  rmSync(
+    eventsFile,
+    { force: true },
+  )
+  await stageChat({
+    dir: chatDir({ titanId }),
+    entries: eventEntries({
       events: [
         ...scanEvents({
           titanId,
           types: ['titan.message'],
         }),
       ],
-    })
+    }),
+    file: eventsFile,
+  })
 
-    await stageChat({
-      dir: chatDir({ titanId }),
-      entries,
-      file: eventsFile,
-    })
-
-    if (!active()) {
-      return
-    }
-
-    progress.events = { entries: entries.length }
-    saveState({
-      titanId,
-      state: progress,
-    })
+  if (!active()) {
+    return
   }
 
   staged.push(eventsFile)
