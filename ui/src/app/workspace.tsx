@@ -438,9 +438,13 @@ export function TitanView({
         args: refused.patch.args,
         flag: '--title',
       }) ?? '',
+      description: argument({
+        args: refused.patch.args,
+        flag: '--brief',
+      }) ?? '',
       prompt: argument({
         args: refused.patch.args,
-        flag: '--ask',
+        flag: '--prompt',
       }) ?? '',
       project: argument({
         args: refused.patch.args,
@@ -1446,10 +1450,9 @@ export function TitanView({
                                         storageIdentity={titan.storageTitan}
                                         key={`${c.id}:${creatingTask.parent ?? ''}`}
                                         {...creatingTask}
-                                        repositories={c.repositories.length
-                                          ? repositoryOptions.filter(option =>
-                                            c.repositories.includes(option.value))
-                                          : repositoryOptions}
+                                        group={c.id}
+                                        repositories={repositoryOptions.filter(option =>
+                                          c.repositories.includes(option.value))}
                                         before={items[0] && {
                                           task: items[0].id,
                                           repositories: c.repositories,
@@ -1457,7 +1460,7 @@ export function TitanView({
                                         command={command}
                                         connected={connected}
                                         notify={notify}
-                                        cancel={() => setCreatingTask(null)}
+                                        close={() => setCreatingTask(null)}
                                         recover={({ draft }) => {
                                           const current = taskFormVersion.current
                                                 === creatingTask.version

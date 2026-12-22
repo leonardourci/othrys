@@ -182,7 +182,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
   }
 
   let creatingWorker: AgentConfig | undefined
-  const createText = String(values.ask ?? values.brief ?? values.title ?? '')
+  const createText = String(values.prompt ?? values.ask ?? values.brief ?? values.title ?? '')
 
   if (action === 'create' && values.start) {
     const createHarness = knownHarness({ name: values.harness })
