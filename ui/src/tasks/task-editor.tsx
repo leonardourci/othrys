@@ -125,7 +125,6 @@ export function TaskEditor({
     }))
   }
 
-  // An edit that cannot save yet stays in the editor, which the card reopens with it.
   const leave = () => blocked ? notify({ text: blockedReason }) : save()
 
   useClickAway({

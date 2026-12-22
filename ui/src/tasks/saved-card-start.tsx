@@ -107,7 +107,6 @@ export function SavedCardStart({
             })
             setPrompting(false)
           } catch (error) {
-            // The composer emptied its field to send; a refused start gets its prompt back.
             const refused = !(error instanceof CommandFailure) || error.outcome === 'refused'
 
             if (refused && !drafts.read().text.trim()) {
@@ -138,7 +137,6 @@ export function SavedCardStart({
         disabled={unavailable}
         start={() => void start({
           text: card.brief?.trim() || card.title,
-          // One ID per card, so a retried Start never queues a second start.
           id: `${card.id}:start`,
         }).catch((error: unknown) => failed({ error }))}
         prompt={() => setPrompting(true)}
