@@ -260,7 +260,10 @@ export function createHost({
   const observedAssignments = new Map(Object.values(loadTitan({ titanId }).state.cards)
     .map(card => [
       card.id,
-      steeringAssignment({ card }),
+      steeringAssignment({
+        card,
+        state: loadTitan({ titanId }).state,
+      }),
     ]))
   const usageTracker = createUsageTracker({
     titanId,
@@ -859,7 +862,6 @@ export function createHost({
     open,
     ringSteering,
     unnotifiedSteering,
-    resume: ({ ...input }) => host.pause(input),
   })
 
   const {
@@ -966,7 +968,6 @@ export function createHost({
       account,
       refresh,
     }),
-    resume: ({ ...input }) => host.pause(input),
     holdInput: async ({ input }) => await compactChange({
       card: TITAN_CARD,
       change: {
@@ -1733,7 +1734,10 @@ export function createHost({
       }
 
       for (const card of Object.values(state.cards)) {
-        const assignment = steeringAssignment({ card })
+        const assignment = steeringAssignment({
+          card,
+          state,
+        })
         const previous = observedAssignments.get(card.id)
         observedAssignments.set(
           card.id,
@@ -1741,7 +1745,10 @@ export function createHost({
         )
 
         if (!previous || previous === assignment || !liveTask({ card })
-          || card.id === TITAN_CARD || card.agent?.host !== 'othrys' || steeringHeld({ card })) {
+          || card.id === TITAN_CARD || card.agent?.host !== 'othrys' || steeringHeld({ card }) || !mayRun({
+          state,
+          card,
+        })) {
           continue
         }
 

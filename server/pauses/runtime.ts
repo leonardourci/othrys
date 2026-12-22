@@ -169,8 +169,13 @@ export function createPauseControl({
     message,
     sourceTitan = titanId,
     input,
+    ifPaused,
   }) => {
     const state = loadTitan({ titanId }).state
+
+    if (ifPaused !== undefined && state.pause?.id !== ifPaused) {
+      return { event: 'none: pause changed' }
+    }
 
     if ('task' in scope) {
       scope = {
@@ -295,7 +300,7 @@ export function createPauseControl({
       await host().titan({
         id: `${meta.id}:resume-summary`,
         actor: 'othrys',
-        text: summary,
+        text: `<othrys-wake>${summary}</othrys-wake>`,
       })
     }
 

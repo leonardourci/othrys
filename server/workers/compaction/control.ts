@@ -12,6 +12,7 @@ import { sessionId } from '#workers/session-attachments.ts'
 import { loadTitan } from '#core/store.ts'
 import type { Host } from '#core/host-types.ts'
 import type { Writer } from '#core/writer.ts'
+import { mayRun } from '#pauses/gate.ts'
 
 // A deadline that could not record its failure tries again this soon.
 const COMPACTION_RETRY_MS = 1000
@@ -248,6 +249,13 @@ export function createCompactionControl({
 
   const syncCompactions = async ({ state }: { state: TitanState }) => {
     for (const card of Object.values(state.cards)) {
+      if (card.compaction?.inputs.length && mayRun({
+        state,
+        card,
+      })) {
+        releaseCompact({ card: card.id })
+      }
+
       for (const operation of card.compaction?.operations ?? []) {
         if (operation.state !== 'running') {
           continue
@@ -294,7 +302,16 @@ export function createCompactionControl({
   }
 
   const releaseCompact = ({ card: id }: { card: string }) => {
-    if (closing() || releasingCompact.has(id)) {
+    const allowed = () => {
+      const state = loadTitan({ titanId }).state
+
+      return !closing() && mayRun({
+        state,
+        card: state.cards[id],
+      })
+    }
+
+    if (!allowed() || releasingCompact.has(id)) {
       return
     }
 
@@ -305,7 +322,7 @@ export function createCompactionControl({
         void (async () => {
           let card = loadTitan({ titanId }).state.cards[id]
 
-          if (!card || compactionBusy({ card })) {
+          if (!allowed() || !card || compactionBusy({ card })) {
             return
           }
 
@@ -313,7 +330,7 @@ export function createCompactionControl({
 
           card = loadTitan({ titanId }).state.cards[id]
 
-          if (!card || compactionBusy({ card })) {
+          if (!allowed() || !card || compactionBusy({ card })) {
             return
           }
 
@@ -324,7 +341,7 @@ export function createCompactionControl({
             - Number(a.id === card.compaction?.priority))
 
           for (const input of inputs) {
-            if (closing()) {
+            if (!allowed()) {
               return
             }
 
@@ -342,7 +359,7 @@ export function createCompactionControl({
                 selected: input.agent,
               })
 
-              while (!closing() && queuedTitan.has(input.id)) {
+              while (allowed() && queuedTitan.has(input.id)) {
                 await new Promise(resolve => setTimeout(
                   resolve,
                   20,
@@ -359,7 +376,7 @@ export function createCompactionControl({
               const noOp = reportActor({ actor: input.actor })
                 || (input.id.startsWith('helper-outcomes:') && !helperPending()) || settled
 
-              if (closing() || (!noOp && !(marker in state.eventIds))) {
+              if (!allowed() || (!noOp && !(marker in state.eventIds))) {
                 return
               }
             } else {
@@ -375,7 +392,7 @@ export function createCompactionControl({
               })
 
               if (input.route === 'direct') {
-                while (!closing() && loadTitan({ titanId }).state.cards[id]?.compaction?.inputs
+                while (allowed() && loadTitan({ titanId }).state.cards[id]?.compaction?.inputs
                   .some(queued => queued.id === input.id)) {
                   await new Promise(resolve => setTimeout(
                     resolve,
@@ -383,7 +400,7 @@ export function createCompactionControl({
                   ))
                 }
 
-                if (closing()) {
+                if (!allowed()) {
                   return
                 }
               }

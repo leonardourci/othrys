@@ -571,6 +571,90 @@ test(
   },
 )
 
+test.each([
+  { target: 'worker' },
+  { target: 'Titan' },
+] as const)(
+  'old $target compaction inputs cannot resume a newer pause after restart',
+  async ({ target }) => {
+    const titan = await app.titan()
+    const working = target === 'Titan' ? app.claude.plan({
+      titan: titan.id,
+      text: 'Read the compaction example',
+      hold: true,
+    }) : undefined
+    onTestFinished(() => working?.release())
+    const session = target === 'worker'
+      ? (await titan.startTask({ key: 'compacting-pause' })).worker
+      : await titan.chat({ text: 'Read the compaction example' })
+    const task = target === 'worker' ? (await titan.task({ key: 'compacting-pause' })).id : '$titan'
+    const send = ({ text }: { text: string }) => titan.owner({
+      args: target === 'worker' ? [
+        'reply',
+        task,
+        '--text',
+        text,
+      ] : [
+        'send',
+        '--text',
+        text,
+      ],
+    })
+    const compact = app.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      hold: true,
+    })
+    onTestFinished(() => compact.release())
+    await send({ text: '/compact' })
+
+    if (target === 'worker') {
+      await until({
+        what: 'the fake compaction to run',
+        check: () => loadTitan({ titanId: titan.id }).state.cards[task]?.compaction?.operations.some(operation => operation.state === 'running'),
+      })
+    }
+
+    const held = await send({ text: 'This message predates the pause' })
+    const input = target === 'worker' ? held.reply.reply : held.message
+    working?.release()
+    await until({
+      what: 'the old message to wait for compaction',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task]?.compaction?.inputs
+        .some(queued => queued.id === input),
+    })
+    await titan.owner({
+      args: target === 'worker' ? [
+        'pause',
+        '--task',
+        task,
+      ] : ['pause'],
+    })
+    await until({
+      what: 'the paused compaction session to close',
+      check: () => session.closed,
+    })
+    await app.restart({ restored: { id: titan.id } })
+    const state = loadTitan({ titanId: titan.id }).state
+    expect(target === 'worker' ? state.cards[task]?.pause : state.pause).toBeDefined()
+    const received = () => app.claude.sessions.filter(known => known.cwd === session.cwd)
+      .flatMap(known => known.received)
+    expect(received().filter(text => text.includes('This message predates the pause'))).toHaveLength(0)
+    await titan.owner({
+      args: target === 'worker' ? [
+        'resume',
+        '--task',
+        task,
+      ] : ['resume'],
+    })
+    await until({
+      what: 'the held input to arrive after explicit resume',
+      check: () => received().filter(text => text.includes('This message predates the pause')).length === 1,
+    })
+  },
+)
+
 test(
   'project aliases share one pause and stop every matching active worker',
   async () => {

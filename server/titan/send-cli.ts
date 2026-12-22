@@ -16,6 +16,7 @@ import { withWriter } from '#core/writer.ts'
 import { applyDecision } from '#core/decision.ts'
 import { TITAN_CARD } from './identity.ts'
 import { failTitanInput } from './received.ts'
+import { agentRequest } from '#core/request-context.ts'
 
 export async function titanSend({
   values,
@@ -175,6 +176,31 @@ export async function titanSend({
   }
 
   try {
+    const state = loadTitan({ titanId }).state
+    const pause = state.pause
+    const newOwnerInput = !agentRequest() && ownerActor({ actor: m.actor }) && !m.actor.startsWith('agent:')
+      && pause
+      && state.eventIds[message.id] > (state.eventIds[pause.id] ?? Number.POSITIVE_INFINITY)
+    let resumeSummary: string | undefined
+
+    if (newOwnerInput) {
+      const resumed = await askHost({
+        titanId,
+        body: {
+          action: 'pause',
+          scope: { titan: true },
+          resume: true,
+          input: TITAN_CARD,
+          ifPaused: pause.id,
+          meta: {
+            ...m,
+            id: `${message.id}:resume`,
+          },
+        },
+      })
+      resumeSummary = typeof resumed.summary === 'string' ? resumed.summary : undefined
+    }
+
     const hosted = await askHost({
       titanId,
       body: {
@@ -182,6 +208,7 @@ export async function titanSend({
         id: message.id,
         text: titanDelivery({ message }),
         actor: m.actor,
+        resumeSummary,
       },
     })
 

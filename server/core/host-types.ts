@@ -27,6 +27,7 @@ export interface Host {
     message,
     sourceTitan,
     input,
+    ifPaused,
   }: {
     scope: import('#pauses/model.ts').PauseScope
     resume: boolean
@@ -35,6 +36,7 @@ export interface Host {
     message?: string
     sourceTitan?: string
     input?: string
+    ifPaused?: string
   }): Promise<Record<string, unknown>>
   settingsChanged(): void
   diagnostics(): Pick<RuntimeHealth, 'sessions' | 'helper'>
@@ -76,6 +78,7 @@ export interface Host {
     selected?: AgentConfig
     // The owner's messages the text lists, which Titan takes with this input.
     carried?: string[]
+    resumeSummary?: string
   }): Promise<Record<string, unknown>>
   stop({
     card,

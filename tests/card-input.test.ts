@@ -588,3 +588,68 @@ test(
     expect(othrys.codex.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
   },
 )
+
+test(
+  'a parent pause during provider handoff keeps the owner message retryable',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'handoff-paused' })
+    await until({
+      what: 'the original worker to finish',
+      check: () => worker.answered === 1,
+    })
+    const task = await titan.task({ key: 'handoff-paused' })
+    const start = othrys.codex.holdStart({ task: task.id })
+    onTestFinished(() => start.release())
+    const sent = await titan.owner({
+      args: [
+        'task',
+        'send',
+        task.id,
+        '--harness',
+        'codex',
+        '--text',
+        'Keep this queued instruction',
+        '--event-id',
+        'paused-handoff-input',
+      ],
+    })
+    await until({
+      what: 'the fake provider opening to block',
+      check: start.entered,
+    })
+    await titan.owner({ args: ['pause'] })
+    start.release()
+    await until({
+      what: 'the rejected opening to settle',
+      check: async () => {
+        const shown = await titan.owner({
+          args: [
+            'task',
+            'show',
+            task.id,
+            '--full',
+          ],
+        })
+        const reply = shown.task.replies?.find((reply: { id: string }) => reply.id === sent.reply)
+
+        return reply?.state === 'failed' || reply?.detail !== undefined
+      },
+    })
+    const shown = await titan.owner({
+      args: [
+        'task',
+        'show',
+        task.id,
+        '--full',
+      ],
+    })
+    expect(shown.task.replies.find((reply: { id: string }) => reply.id === sent.reply).state).toBe('queued')
+    expect(othrys.codex.sessions.flatMap(session => session.received).filter(text => text.includes('Keep this queued instruction'))).toHaveLength(0)
+    await titan.owner({ args: ['resume'] })
+    await until({
+      what: 'the retained owner instruction to reach Codex once',
+      check: () => othrys.codex.sessions.flatMap(session => session.received).filter(text => text.includes('Keep this queued instruction')).length === 1,
+    })
+  },
+)

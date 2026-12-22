@@ -1,5 +1,3 @@
-import { findCard } from '#tasks/push-rules.ts'
-import { ownerActor } from '#core/actors.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
 import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
@@ -35,12 +33,10 @@ export function createHostedDelivery({
   folderOf,
   record,
   holdCompact,
-  resume,
   open,
   ringSteering,
   unnotifiedSteering,
 }: {
-  resume: import('#core/host-types.ts').Host['pause']
   titanId: string
   fenced(): boolean
   live: Map<string, Live>
@@ -98,6 +94,14 @@ export function createHostedDelivery({
         reply: inputId,
         state,
         route: 'othrys',
+      }
+
+      if (state === 'failed' && reply.worker && !mayRun({
+        state: writer.state,
+        card: writer.state.cards[card],
+      })) {
+        data.state = 'queued'
+        data.worker = { agent: reply.worker.agent }
       }
 
       if (detail) {
@@ -204,24 +208,6 @@ export function createHostedDelivery({
       throw new TitanError({
         message: 'A notification attempt needs a persisted steering ID',
         code: 'VALIDATION_ERROR',
-      })
-    }
-
-    const state = loadTitan({ titanId }).state
-    const target = findCard({
-      state,
-      ref,
-    })
-
-    if (target.pause && ownerActor({ actor }) && !actor.startsWith('agent:')) {
-      await resume({
-        scope: { task: target.id },
-        resume: true,
-        input: target.id,
-        meta: {
-          actor,
-          at: at(),
-        },
       })
     }
 

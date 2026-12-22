@@ -112,7 +112,6 @@ export function createTitanTurns({
   armWake,
   models,
   holdInput,
-  resume,
 }: {
   titanId: string
   live: Map<string, Live>
@@ -172,7 +171,6 @@ export function createTitanTurns({
   readThrough: ReturnType<typeof createWakeQueue>['readThrough']
   handBack: ReturnType<typeof createWakeQueue>['handBack']
   armWake: ReturnType<typeof createWakeQueue>['armWake']
-  resume: Host['pause']
   models: Host['models']
   holdInput({ input }: { input: Omit<CompactInput, 'at'> }): Promise<void>
 }) {
@@ -422,23 +420,10 @@ export function createTitanTurns({
     release = false,
     selected,
     carried = [],
+    resumeSummary,
   }) => {
     if (!mayRun({ state: loadTitan({ titanId }).state })) {
-      if (!ownerActor({ actor }) || actor.startsWith('agent:')) {
-        return { state: 'paused' }
-      }
-
-      const resumed = await resume({
-        scope: { titan: true },
-        resume: true,
-        input: TITAN_CARD,
-        meta: {
-          actor,
-          at: at(),
-        },
-      })
-      original ??= text
-      text = `${text}\n\nOthrys: ${resumed.summary}`
+      return { state: 'paused' }
     }
 
     if (reportActor({ actor })) {
@@ -590,6 +575,10 @@ export function createTitanTurns({
       }
 
       let state = loadTitan({ titanId }).state
+
+      if (!mayRun({ state })) {
+        return { state: 'paused' }
+      }
 
       if (generation !== stopGeneration) {
         return stoppedBefore({
@@ -1128,6 +1117,7 @@ export function createTitanTurns({
               text: compacting ? text : [
                 context,
                 replyRules,
+                resumeSummary ? `<othrys-wake>${resumeSummary}</othrys-wake>` : undefined,
                 inputText + helperText,
               ].filter(Boolean).join('\n'),
               original: original ?? text,

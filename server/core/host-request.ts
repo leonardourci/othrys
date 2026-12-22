@@ -92,6 +92,8 @@ async function hostRequestUnlocked({
         ask: typeof body.ask === 'string' ? body.ask : undefined,
         message: typeof body.message === 'string' ? body.message : undefined,
         sourceTitan: typeof body.sourceTitan === 'string' ? body.sourceTitan : host.titanId,
+        input: typeof body.input === 'string' ? body.input : undefined,
+        ifPaused: typeof body.ifPaused === 'string' ? body.ifPaused : undefined,
       })
     }
     case 'compact':
@@ -112,6 +114,7 @@ async function hostRequestUnlocked({
           name: 'id',
         })!,
         actor,
+        resumeSummary: typeof body.resumeSummary === 'string' ? body.resumeSummary : undefined,
       })
 
     case 'cancel':

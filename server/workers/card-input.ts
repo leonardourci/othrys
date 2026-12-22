@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { background } from '#core/background.ts'
 import { applyDecision } from '#core/decision.ts'
 import { ownerActor } from '#core/actors.ts'
+import { agentRequest } from '#core/request-context.ts'
 import type { Meta } from '#core/command-meta.ts'
 import type { Host, Live } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
@@ -105,7 +106,7 @@ export async function queueCardInput({
 
       requireCardInputTarget({ card })
 
-      if (card.pause && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
+      if (card.pause && !agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
         changePause({
           writer,
           scope: { task: card.id },
@@ -383,19 +384,33 @@ export function createCardInputs({
           return
         }
 
-        await host().send({
+        const sent = await host().send({
           card: card.id,
           text: reply.text!,
           actor: 'web',
           direct: true,
           inputId: reply.id,
         })
+
+        if (sent?.deferred) {
+          await record({
+            card,
+            reply,
+            state: 'queued',
+            detail: 'Paused before handoff',
+          })
+        }
       }
     } catch (error) {
+      const state = loadTitan({ titanId }).state
+      const paused = !mayRun({
+        state,
+        card: state.cards[card.id],
+      })
       await record({
         card,
         reply,
-        state: 'failed',
+        state: paused ? 'queued' : 'failed',
         detail: error instanceof Error ? error.message : String(error),
       })
     } finally {

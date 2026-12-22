@@ -1577,6 +1577,44 @@ test.each([
         expect(await pauseNotice.count()).toBe(1)
         await workerNotice.waitFor()
         expect(await workerNotice.count()).toBe(1)
+        await page.locator('[data-titan-workspace][data-active=true] .titan-head').getByRole(
+          'button',
+          {
+            name: 'Resume',
+            exact: true,
+          },
+        )
+          .click()
+        const resumed = conversation.getByRole(
+          'separator',
+          {
+            name: 'Resumed',
+            exact: true,
+          },
+        )
+        const workerResumed = workerChat.getByRole(
+          'separator',
+          {
+            name: 'Resumed',
+            exact: true,
+          },
+        )
+        await resumed.waitFor()
+        await workerResumed.waitFor()
+        await until({
+          what: 'Titan to receive the Othrys resume recap',
+          check: () => othrys[harness].sessions.some(session =>
+            session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan'
+            && session.received.some(input => input.includes('Work resumed.'))),
+        })
+        await page.reload()
+        await resumed.waitFor()
+        await workerResumed.waitFor()
+        expect(await resumed.count()).toBe(1)
+        expect(await workerResumed.count()).toBe(1)
+        expect(await conversation.locator('[aria-label="You"]')
+          .filter({ hasText: 'Work resumed.' })
+          .count()).toBe(0)
       } else {
         expect(await conversation.locator('[data-entry-id]').count()).toBe(rows)
       }
