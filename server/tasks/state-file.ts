@@ -342,6 +342,8 @@ export function* writeTaskStateSteps({
   return budget.deferred
 }
 
-export function writeTaskStates({ ...options }: Parameters<typeof writeTaskStateSteps>[0]): boolean {
+export function writeTaskStates({
+  ...options
+}: Parameters<typeof writeTaskStateSteps>[0]): boolean {
   return finishLoading({ steps: writeTaskStateSteps(options) })
 }
