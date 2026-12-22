@@ -301,8 +301,21 @@ export function fakePi() {
         .map(line => JSON.parse(line) as Record_) : []
       const malformed = history.some(entry => {
         const message = entry.message as Record_ | undefined
+        const usage = message?.usage as Record_ | undefined
+        const cost = usage?.cost as Record_ | undefined
 
-        return message?.role === 'assistant' && typeof (message.usage as Record_ | undefined)?.totalTokens !== 'number'
+        return message?.role === 'assistant' && [
+          usage?.input,
+          usage?.output,
+          usage?.cacheRead,
+          usage?.cacheWrite,
+          usage?.totalTokens,
+          cost?.input,
+          cost?.output,
+          cost?.cacheRead,
+          cost?.cacheWrite,
+          cost?.total,
+        ].some(value => typeof value !== 'number')
       })
       const error = malformed ? "Cannot read properties of undefined (reading 'totalTokens')"
         : text.includes('[expired-openai]') ? 'OAuth refresh failed for openai: OpenAI OAuth token request failed (400): { "error": "invalid_grant" }'
