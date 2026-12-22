@@ -12,7 +12,8 @@ import { TitanError } from '#store/errors.ts'
 import type { Pause, PauseScope } from './model.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { scopeIncludes } from './gate.ts'
-import { liveTask } from '#tasks/select.ts'
+import type { Card } from '#tasks/model.ts'
+import { pendingSteering } from '#workers/steering.ts'
 
 export function requirePauseAuthority({
   state,
@@ -69,6 +70,9 @@ export function requirePauseAuthority({
     })
   }
 }
+
+const waitingForWork = ({ card }: { card: Card }) =>
+  Boolean(card.replies?.some(reply => reply.worker && reply.state === 'queued') || pendingSteering({ card })[0])
 
 export function changePause({
   writer,
@@ -143,11 +147,13 @@ export function changePause({
       },
     }),
   })
-  // A closed hidden card has no chat to show a divider in, and a Titan has hundreds of them.
+  const stoppedTasks = new Set(stopped.map(work => work.task))
+
   const cards = Object.values(writer.state.cards).filter(card => scopeIncludes({
     scope,
     card,
-  }) && ('task' in scope || liveTask({ card })))
+  }) && ('task' in scope || (resume ? card.interruptedWork : stoppedTasks.has(card.id))
+    || waitingForWork({ card })))
   const tasks = [
     ...new Set([
       TITAN_CARD,
