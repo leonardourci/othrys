@@ -340,13 +340,34 @@ export async function restartOthrys() {
   const reloaded = managed && interactiveServiceFile()
 
   if (reloaded) {
+    const job = `gui/${process.getuid!()}/${serviceFile().label}`
+
     await runProcess({
       command: 'launchctl',
       args: [
         'bootout',
-        `gui/${process.getuid!()}/${serviceFile().label}`,
+        job,
       ],
     })
+
+    const unloaded = await waitFor({
+      check: async () => (await runProcess({
+        command: 'launchctl',
+        args: [
+          'print',
+          job,
+        ],
+      })).status !== 0,
+      timeout: STOP_MS,
+    })
+
+    if (!unloaded) {
+      throw new TitanError({
+        message: 'launchd did not unload the Othrys service',
+        code: 'SERVER_UNAVAILABLE',
+        help: [`Run \`launchctl print ${job}\` to inspect it`],
+      })
+    }
   }
 
   if (managed && (!target || reloaded)) {
