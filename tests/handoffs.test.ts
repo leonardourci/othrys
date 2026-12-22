@@ -1121,7 +1121,13 @@ if (branch === 'iris/target') {
     })).toBe('iris/target-2')
     await until({
       what: 'recovered target receives its committed brief',
-      check: async () => (await titan.agent({ cwd })).received.some(text => text.includes('on fresh branch iris/target-2')),
+      check: () => othrys.claude.sessions
+        .filter(session => session.id === pendingSession.replace(
+          'claude-code:',
+          '',
+        ))
+        .flatMap(session => session.received)
+        .some(text => text.includes('on fresh branch iris/target-2')),
     })
     await titan.owner({
       args: [

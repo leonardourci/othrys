@@ -32,6 +32,12 @@ Each test file runs in its own process with a scratch `HOME` and `OTHRYS_HOME`, 
 
 `projects.test.ts` starts a fresh server and home per test so later cases start with an empty copy pool and no earlier workers or pull request followers. The reservation race uses real repositories and worktrees. Its Git shim pauses the first matching status check until the test closes the socket, and sends other commands straight to Git.
 
+## Tests that pass only when run again
+
+In CI, the Tests step runs each failed test once more with Vitest's `--lastFailed`, in a fresh process with its own scratch home and server. A test that fails again fails the job; unhandled errors and failures without a reported failed test or file also fail it. `scripts/ci/name-retried-tests.ts` names each test that failed and then passed, with its file and first error, as a warning on the check and under "Passed only when run again" in the job summary. Local runs never retry.
+
+A green run with such a warning still needs follow-up. The PR's worker names each one, with its file, first error and the run link, in its ready-to-merge report, and Titan has it fixed in its own PR. A real bug in the app gets fixed; a test that fails only from timing while the app works gets deleted.
+
 ## Writing a test
 
 Every change to behaviour adds or updates the tests for it; documentation-only and behaviour-preserving changes need none. A bug fix starts with a test that reproduces the bug. Before the PR is ready, revert the behaviour change in a throwaway copy, run each new test of that behaviour and see it fail; the PR's Validation names the test and what failed.
@@ -130,7 +136,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `upgrade-artifacts.test.ts`: verified CLI/UI archives, missing/login/expiry fallback, untrusted workflows, checksum and commit rejection, public stable assets, CI packaging and activation after the idle wait.
 - `upgrade-retention.test.ts`: preserves the current and previous runtimes, protects runtimes used by live processes or activated during cleanup, and reclaims older runtimes after their processes exit.
 - `upgrade-install.test.ts`: installs the latest release and a canary with `.claude` linked to `.agents`, then runs their installed upgraders to check that they restart on the tested commit and preserve local files. It also installs the tested commit and checks that an update turning `.claude` into a link over local files changes nothing and names them. These tests need full git history with tags.
-- `verification.test.ts`: which local commands, CI checks and review instructions a change's paths select, and the staged build.
+- `verification.test.ts`: which local commands, CI checks and review instructions a change's paths select, the CI Tests step that runs failed tests once more and names the ones that then pass, and the staged build.
 - `worker-scope.test.ts`: workers can change other tasks and settings with scope notices, whichever way they were started, and retain their own reporting and read access.
 - `workers.test.ts`: starting workers and choosing their account, hiding and unhiding a task from the CLI, replies and refused messages, full-access launches without built-in user-input tools, resumed turns and context readings through compactions and restarts, on Claude and Codex.
 - `card-input.test.ts`: sending from a card straight to its worker, interrupting sends and harness or model changes, Stop, retries and restart recovery.
