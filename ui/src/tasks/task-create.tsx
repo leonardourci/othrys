@@ -75,7 +75,6 @@ export function TaskCreate({
   command: Command
   connected: boolean
   submitted(): void
-  // Brings the form back, still holding what was typed, when the server refuses the card.
   reopen({ attempt }: { attempt: string }): void
   close(): void
   notify({ text }: { text: string }): void
@@ -86,7 +85,6 @@ export function TaskCreate({
     id: formId,
     field,
   })
-  // These views are the one owner of what was typed: a remount reads them back, and only a confirmed save clears them.
   const [
     title,
     setTitle,
@@ -170,7 +168,6 @@ export function TaskCreate({
   const sameGroup = before && (cardProject
     ? before.repositories.includes(cardProject) : !before.repositories.length)
   const beforeTask = sameGroup ? before.task : undefined
-  // A passing disconnect never blocks Save: the create waits in the page's queue and goes out on reconnect.
   const unavailable = imagesLoading || descriptionTooLong
 
   const forgetForm = () => {
@@ -243,7 +240,6 @@ export function TaskCreate({
       await saving
     } catch (error) {
       if (!(error instanceof CommandFailure) || error.outcome === 'refused') {
-        // The composer empties its field to send; a refused start gets its prompt back.
         if (text && !drafts.read().text.trim()) {
           drafts.setDraft({ text })
         }
