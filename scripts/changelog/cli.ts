@@ -208,9 +208,11 @@ function check({
           date,
           pr: number,
         })
+
         if (target !== original && existsSync(notePath({ file: target }))) {
           fail({ message: `${NOTES_FOLDER}/${target} already exists; refusing to overwrite it` })
         }
+
         file = target
         renameSync(
           notePath({ file: original }),
@@ -265,6 +267,7 @@ function release({ version }: { version?: string }) {
   if (version !== undefined && !/^\d+\.\d+\.\d+$/.test(version)) {
     fail({ message: 'Version must be in the form <major>.<minor>.<patch>.' })
   }
+
   const sections = readSections({ root })
   const notes = noteFiles().map(file => ({
     note: noteName({ file }) ?? fail({ message: `${NOTES_FOLDER}/${file}: run pnpm changelog check first` }),
@@ -279,8 +282,15 @@ function release({ version }: { version?: string }) {
     fail({ message: `No notes in ${NOTES_FOLDER}/ to release.` })
   }
 
-  const invalid = notes.flatMap(({ file, text }) => problems({ file, text, sections })
-    .map(problem => `${NOTES_FOLDER}/${file}: ${problem}`))
+  const invalid = notes.flatMap(({
+    file,
+    text,
+  }) => problems({
+    file,
+    text,
+    sections,
+  }).map(problem => `${NOTES_FOLDER}/${file}: ${problem}`))
+
   if (invalid.length) {
     fail({ message: invalid.join('\n') })
   }

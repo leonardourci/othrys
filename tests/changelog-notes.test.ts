@@ -477,14 +477,28 @@ test(
   () => {
     const root = repository()
     const file = '2026-12-21-905-freeze.md'
-    write({ root, file, text: note({ fixed: 'The server keeps answering.' }) })
-    const result = changelog({ root, args: ['release'] })
+    write({
+      root,
+      file,
+      text: note({ fixed: 'The server keeps answering.' }),
+    })
+    const result = changelog({
+      root,
+      args: ['release'],
+    })
 
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('Fixed must be Nothing. or a list of items')
     expect(notes({ root })).toContain(file)
 
-    const invalidVersion = changelog({ root, args: ['release', '../unexpected'] })
+    const invalidVersion = changelog({
+      root,
+      args: [
+        'release',
+        '../unexpected',
+      ],
+    })
+
     expect(invalidVersion.status).toBe(1)
     expect(invalidVersion.stderr).toContain('Version must be')
     expect(notes({ root })).toContain(file)
@@ -497,16 +511,41 @@ test(
     const root = repository()
     const existing = '2026-12-20-901-boards.md'
     const original = '2026-12-01-1-boards.md'
-    write({ root, file: existing, text: note({ fixed: '- **Existing.** Keep this note.' }) })
-    write({ root, file: original, text: note({ newItem: '- **New.** Keep this too.' }) })
+    const kept = note({ fixed: '- **Existing.** Keep this note.' })
+    write({
+      root,
+      file: existing,
+      text: kept,
+    })
+    write({
+      root,
+      file: original,
+      text: note({ newItem: '- **New.** Keep this too.' }),
+    })
     const result = changelog({
       root,
-      args: ['check', '--fix', '--pr', '901', '--base', 'main', '--date', '2026-12-20'],
+      args: [
+        'check',
+        '--fix',
+        '--pr',
+        '901',
+        '--base',
+        'main',
+        '--date',
+        '2026-12-20',
+      ],
     })
 
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('already exists')
-    expect(readFileSync(join(root, NOTES, existing), 'utf8')).toBe(note({ fixed: '- **Existing.** Keep this note.' }))
+    expect(readFileSync(
+      join(
+        root,
+        NOTES,
+        existing,
+      ),
+      'utf8',
+    )).toBe(kept)
     expect(notes({ root })).toContain(original)
   },
 )
@@ -515,10 +554,32 @@ test(
   'a staged note counts as the pull request note',
   () => {
     const root = repository()
-    write({ root, file: '2026-12-20-901-boards.md', text: note({}) })
-    git({ cwd: root, args: ['add', 'changelog/next'] })
-    const result = changelog({ root, args: ['check', '--pr', '901', '--base', 'main'] })
+    write({
+      root,
+      file: '2026-12-20-901-boards.md',
+      text: note({}),
+    })
+    git({
+      cwd: root,
+      args: [
+        'add',
+        NOTES,
+      ],
+    })
+    const result = changelog({
+      root,
+      args: [
+        'check',
+        '--pr',
+        '901',
+        '--base',
+        'main',
+      ],
+    })
 
-    expect(result.status, result.stderr).toBe(0)
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
   },
 )

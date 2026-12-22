@@ -276,8 +276,10 @@ export function releaseText({
   }[]
   sections: Section[]
 }): string {
-  const newest = notes.toSorted((first, second) => second.note.date.localeCompare(first.note.date)
-    || second.note.pr - first.note.pr)
+  const newest = notes.toSorted((
+    first,
+    second,
+  ) => second.note.date.localeCompare(first.note.date) || second.note.pr - first.note.pr)
   const blocks = sections.flatMap(section => {
     const entries = newest.flatMap(({
       note,
@@ -325,7 +327,10 @@ export function nextVersion({
     major,
     minorPart,
     patch,
-  ] = last.replace(/^v/, '').split('.')
+  ] = last.replace(
+    /^v/,
+    '',
+  ).split('.')
     .map(Number)
 
   return minor ? `${major}.${minorPart + 1}.0` : `${major}.${minorPart}.${patch + 1}`
