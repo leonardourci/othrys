@@ -1517,6 +1517,11 @@ export function restartInstall({ root }) { writeFileSync(process.env.RESTART_MAR
     ran: 'active',
   },
   {
+    staged: 'has no restart code',
+    restart: '',
+    ran: 'active',
+  },
+  {
     staged: 'does not load',
     restart: 'throw new Error(\'broken build\')',
     ran: 'active',
@@ -1604,10 +1609,12 @@ export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON
       path: '.othrys-upgrade/dist/version.json',
       text: '{}',
     })
-    write({
-      path: '.othrys-upgrade/dist/upgrade/restart.js',
-      text: restart,
-    })
+    if (staged !== 'has no restart code') {
+      write({
+        path: '.othrys-upgrade/dist/upgrade/restart.js',
+        text: restart,
+      })
+    }
     write({
       path: '.othrys-upgrade/dist/upgrade/name.js',
       text: 'export const name = \'staged\'',
@@ -1636,6 +1643,11 @@ export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON
       'RESTART_MARKER',
       marker,
     )
+    const serviceLog = join(
+      othrysHome(),
+      'service.log',
+    )
+    const logLength = existsSync(serviceLog) ? readFileSync(serviceLog, 'utf8').length : 0
     onTestFinished(() => {
       vi.unstubAllEnvs()
     })
@@ -1653,6 +1665,10 @@ export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON
         word: 'from the staged source',
         root: install,
       } : { build: 'active' })
+    }
+
+    if (staged === 'has no restart code') {
+      expect(readFileSync(serviceLog, 'utf8').slice(logLength)).toContain('The upgraded restart is missing')
     }
 
     expect(activatePendingBuild({ root: install })).toBe(true)

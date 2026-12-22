@@ -176,8 +176,12 @@ export function stagedRestart({ root }: { root: string }) {
       if (!existsSync(join(
         staging,
         'ready.json',
-      )) || !existsSync(restart)) {
+      ))) {
         return undefined
+      }
+
+      if (!existsSync(restart)) {
+        throw new Error('The upgraded restart is missing')
       }
 
       writeFileSync(
