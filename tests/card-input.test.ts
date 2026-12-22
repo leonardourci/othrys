@@ -653,3 +653,73 @@ test(
     })
   },
 )
+
+test(
+  'a message sent while the card\'s worker starts is queued for that worker and starts no second one',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'early-message' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'early',
+        '--title',
+        'Update the readme',
+        '--folder',
+        folder,
+      ],
+    })
+    const task = await titan.task({ key: 'early' })
+    const start = othrys.codex.holdStart({ task: task.id })
+    onTestFinished(() => start.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'early',
+        '--text',
+        'Update the main readme',
+        '--harness',
+        'codex',
+      ],
+    })
+    await until({
+      what: 'the worker to start opening',
+      check: start.entered,
+    })
+    const early = await titan.owner({
+      args: [
+        'task',
+        'send',
+        'early',
+        '--text',
+        'Go ahead with the readme',
+        '--harness',
+        'claude',
+        '--event-id',
+        'early-go',
+      ],
+    })
+    expect(early).toMatchObject({ state: 'queued' })
+    start.release()
+    await until({
+      what: 'the early message to reach the starting worker',
+      check: () => othrys.codex.sessions.some(session =>
+        session.cwd === folder && session.received.some(text => text.includes('Go ahead with the readme'))),
+    })
+    const shown = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'early',
+        '--full',
+      ],
+    })
+    expect(shown.task.replies.find((reply: { id: string }) => reply.id === 'early-go').state).not.toBe('failed')
+    expect(othrys.codex.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
+    expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(0)
+  },
+)

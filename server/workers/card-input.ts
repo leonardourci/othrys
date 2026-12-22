@@ -2,7 +2,6 @@ import { mayRun } from '#pauses/gate.ts'
 import { changePause } from '#pauses/change.ts'
 import { inform } from '#core/command-notices.ts'
 import { randomUUID } from 'node:crypto'
-import { isDeepStrictEqual } from 'node:util'
 import { background } from '#core/background.ts'
 import { applyDecision } from '#core/decision.ts'
 import { ownerActor } from '#core/actors.ts'
@@ -84,11 +83,9 @@ export async function queueCardInput({
       })
       const known = card.replies?.find(reply => reply.id === id)
 
+      // The server may send a message to a starting worker instead of the agent it named, so a retry matches on its text.
       if (known) {
-        if (known.text !== text || !isDeepStrictEqual(
-          known.worker?.agent,
-          agent,
-        )) {
+        if (known.text !== text) {
           throw new TitanError({
             message: 'This message ID belongs to another send',
             code: 'CONFLICT',
@@ -128,7 +125,7 @@ export async function queueCardInput({
             state: 'queued',
             route: 'othrys',
             text,
-            worker: { agent },
+            worker: { agent: startingAgent({ card }) ?? agent },
           },
           meta: {
             ...meta,
@@ -145,6 +142,10 @@ export async function queueCardInput({
     },
   })
 }
+
+// A worker that is still starting takes every message sent meanwhile, so one start never becomes two workers.
+const startingAgent = ({ card }: { card: Card }) =>
+  card.replies?.find(reply => waitingCardInput({ reply }))?.worker?.agent
 
 function requireCardInputTarget({ card }: { card: Card }) {
   if (card.id === TITAN_CARD) {
