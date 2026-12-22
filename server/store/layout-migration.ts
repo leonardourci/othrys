@@ -1,4 +1,4 @@
-import { closeSync, cpSync, existsSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { closeSync, cpSync, existsSync, fsyncSync, linkSync, lstatSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { readFormatVersion } from './home-format.ts'
@@ -710,10 +710,6 @@ interface Relink {
   replace: string
 }
 
-/**
- * What cleanup may rely on once the new layout has been in use: a log that grew is fine when the original is its
- * exact beginning, derived files are not compared, and anything else must be the same file or is listed.
- */
 function auditCleanup({ home }: { home: string }): {
   problems: string[]
   relinks: Relink[]
@@ -759,19 +755,23 @@ function auditCleanup({ home }: { home: string }): {
         name,
       )
 
-      if (lstatSync(original).isSymbolicLink()) {
+      const source = lstatSync(original)
+
+      if (source.isSymbolicLink()) {
         problems.push(`${item.task}: ${name} is a link`)
+      } else if (!source.isFile()) {
+        problems.push(`${item.task}: ${name} is not a regular file`)
+      } else if (!lstatSync(
+        copy,
+        { throwIfNoEntry: false },
+      )?.isFile()) {
+        problems.push(`${item.task}: ${name} exists only in the old place`)
       } else if (!DERIVED_FILES.has(name) && !runtimeLinked({
         home,
         item,
         name,
       })) {
-        if (!lstatSync(
-          copy,
-          { throwIfNoEntry: false },
-        )?.isFile()) {
-          problems.push(`${item.task}: ${name} exists only in the old place`)
-        } else if (!startsWith({
+        if (!startsWith({
           whole: readFileSync(copy),
           beginning: readFileSync(original),
         })) {
@@ -880,19 +880,15 @@ function relink({
   keep,
   replace,
 }: Relink): void {
-  const staged = `${replace}.relinking`
-  rmSync(
-    staged,
-    { force: true },
-  )
-  linkSync(
-    keep,
-    staged,
-  )
-  renameSync(
-    staged,
-    replace,
-  )
+  const stagingDir = mkdtempSync(join(dirname(replace), '.relinking-'))
+
+  try {
+    const staged = join(stagingDir, 'log')
+    linkSync(keep, staged)
+    renameSync(staged, replace)
+  } finally {
+    rmSync(stagingDir, { recursive: true, force: true })
+  }
 }
 
 export function removeOldLayout({ home }: { home: string }): number {
@@ -913,10 +909,7 @@ export function removeOldLayout({ home }: { home: string }): number {
     throw new TitanError({
       message: `the new layout is not verified: ${problems[0] ?? 'no manifest'}`,
       code: 'VALIDATION_ERROR',
-      help: problems.slice(
-        0,
-        20,
-      ),
+      help: problems,
     })
   }
 
