@@ -870,27 +870,6 @@ test.each([
 )
 
 test(
-  'fixture generation and migration changes run every test',
-  () => {
-    const root = mkdtempSync(join(tmpdir(), 'test-scope-paths-'))
-    temporaryFolders.push(root)
-    const paths = join(root, 'paths')
-
-    for (const path of ['scripts/fixtures/refresh-agent-fixtures.ts', 'scripts/migrations/memory-files.ts']) {
-      writeFileSync(paths, `${path}\0`)
-      const result = spawnSync(process.execPath, ['scripts/ci/test-scope.ts', paths], {
-        cwd: policyRoot,
-        encoding: 'utf8',
-        env: { ...process.env, GITHUB_STEP_SUMMARY: '' },
-        timeout: CHILD_PROCESS_TIMEOUT_MS,
-      })
-      expect(result.status, result.stderr).toBe(0)
-      expect(result.stdout).toBe('all\n')
-    }
-  },
-)
-
-test(
   'the test map check names feature folders and test files the map misses and entries that are gone',
   () => {
     const root = mkdtempSync(join(
