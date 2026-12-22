@@ -14,7 +14,7 @@ import { privateDir, writeDurably } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanEvent, TitanState } from './model.ts'
 import type { Card } from '#tasks/model.ts'
-import { writeTaskStates, writeTaskStateSteps } from '#tasks/state-file.ts'
+import { TASK_STATE_WRITES_PER_PASS, writeTaskStates, writeTaskStateSteps } from '#tasks/state-file.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
 import { snapshotFromStateFiles, snapshotFromStateFilesSteps } from './card-files.ts'
 import { saveExistingEventNumbersOnce } from './numbers-file.ts'
@@ -942,15 +942,29 @@ export class NativeHome {
   writeTaskStatesNow({ titan }: { titan: string }): void {
     clearTimeout(this.taskStateTimers.get(titan))
     this.taskStateTimers.delete(titan)
-    writeTaskStates({
+    const more = writeTaskStates({
       home: this.path,
       titan,
       state: this.read({ titan }).state,
       written: this.writtenTaskStates,
+      limit: TASK_STATE_WRITES_PER_PASS,
     })
+
+    if (more) {
+      this.scheduleTaskStates({
+        titan,
+        delayMs: 0,
+      })
+    }
   }
 
-  scheduleTaskStates({ titan }: { titan: string }): void {
+  scheduleTaskStates({
+    titan,
+    delayMs = TASK_STATES_DELAY_MS,
+  }: {
+    titan: string
+    delayMs?: number
+  }): void {
     if (this.taskStateTimers.has(titan) || this.closing) {
       return
     }
@@ -970,7 +984,7 @@ export class NativeHome {
             })
           }
         },
-        TASK_STATES_DELAY_MS,
+        delayMs,
       ).unref(),
     )
   }

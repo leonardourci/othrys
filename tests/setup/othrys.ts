@@ -13,6 +13,27 @@ import { openPage } from './page-socket.ts'
 import { openHomePage } from './home-page.ts'
 import { fakePi } from './fake-pi.ts'
 
+const testServerStops: (() => Promise<void>)[] = []
+
+afterAll(async () => {
+  const errors: unknown[] = []
+
+  for (const stop of testServerStops.reverse()) {
+    try {
+      await stop()
+    } catch (error) {
+      errors.push(error)
+    }
+  }
+
+  if (errors.length) {
+    throw new AggregateError(
+      errors,
+      'Could not stop every test server',
+    )
+  }
+})
+
 export { until, openPage }
 
 export type { AgentSession }
@@ -388,7 +409,7 @@ export async function startOthrys({
     throw error
   }
 
-  afterAll(stop)
+  testServerStops.push(stop)
 
   const sessions = () => [
     ...claude.sessions,

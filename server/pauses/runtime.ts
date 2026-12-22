@@ -21,12 +21,15 @@ import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import { titanDelivery } from '#titan/titan.ts'
 import { titanInputDispatched } from '#titan/received.ts'
 import { accountWait } from '#workers/quota-state.ts'
+import { serverCommandText } from '#upgrade/model.ts'
 
 const RESUME_DETAIL_CHARS = 160
+const commandInput = ({ text }: { text: string }) => text.trimStart().startsWith('/')
 
 export function createPauseControl({
   titanId,
   live,
+  queuedTitan,
   write,
   host,
   stopHelper,
@@ -34,6 +37,7 @@ export function createPauseControl({
 }: {
   titanId: string
   live: Map<string, Live>
+  queuedTitan: Set<string>
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
   host(): Host
   stopHelper(): void
@@ -41,6 +45,7 @@ export function createPauseControl({
 }) {
   const pausedStops = new Set<string>()
   const quotaResumes = new Set<string>()
+  const quotaInputs = new Set<string>()
 
   const workFor = ({
     card,
@@ -386,8 +391,8 @@ export function createPauseControl({
     pause,
     enforce,
     resumeQuota: async () => {
-      const state = loadTitan({ titanId }).state
       await resumeWorkers({ quotaOnly: true })
+      const state = loadTitan({ titanId }).state
       const titan = state.cards[TITAN_CARD]
       const candidate = withAccount({
         agent: titanCandidate({
@@ -400,13 +405,11 @@ export function createPauseControl({
         account: candidate.account,
       })
       const work = titan?.interruptedWork
+      const interrupted = work?.id.startsWith('quota:')
       const pending = (state.titanMessages ?? []).filter(message => message.action === 'send'
         && !message.received && !message.stopped && !message.toOwner && !message.failure
-        && ownerActor({ actor: message.actor })
-        && !quotaResumes.has(message.id)
-        && work?.id.startsWith('quota:'))
-      const [first] = pending
-      const interrupted = work?.id.startsWith('quota:')
+        && ownerActor({ actor: message.actor }) && !quotaInputs.has(message.id)
+        && !serverCommandText({ text: message.text }) && (message.quotaWaiting || interrupted))
 
       if (quotaWaiting || !mayRun({
         state,
@@ -416,48 +419,115 @@ export function createPauseControl({
         return
       }
 
-      if (first) {
-        for (const message of pending) {
-          quotaResumes.add(message.id)
-        }
-
-        await write({
+      if (pending.length) {
+        const claimed = await write({
           fn: ({ writer }) => {
-            const current = writer.state.titanMessages?.find(message => message.id === first.id)
+            const running = [...live.values()].some(entry => entry.task === TITAN_CARD && entry.activity === 'working')
 
-            if (current && titanInputDispatched({
-              state: writer.state,
-              message: current,
+            if (queuedTitan.size || running || !mayRun({
+              state: loadTitan({ titanId }).state,
+              card: writer.state.cards[TITAN_CARD],
+              account: candidate.account,
             })) {
-              applyDecision({
-                writer,
-                decision: titanEvent({
-                  state: writer.state,
-                  cardId: TITAN_CARD,
-                  meta: {
-                    actor: 'othrys',
-                    at: new Date().toISOString(),
-                  },
-                  change: {
-                    type: 'titan.input',
-                    data: {
-                      message: first.id,
-                      state: 'retrying',
-                    },
-                  },
-                }),
-              })
+              return []
             }
+
+            return pending.flatMap(message => {
+              const current = writer.state.titanMessages?.find(saved => saved.id === message.id)
+
+              if (!current || current.received || current.stopped || current.failure
+                || quotaInputs.has(current.id) || current.attempt !== message.attempt) {
+                return []
+              }
+
+              const dispatched = titanInputDispatched({
+                state: writer.state,
+                message: current,
+              })
+              const legacyQuota = writer.state.cards[TITAN_CARD]?.interruptedWork?.id.startsWith('quota:')
+
+              if (dispatched && !current.quotaWaiting && !legacyQuota) {
+                return []
+              }
+
+              if (!current.quotaWaiting) {
+                applyDecision({
+                  writer,
+                  decision: titanEvent({
+                    state: writer.state,
+                    cardId: TITAN_CARD,
+                    meta: {
+                      actor: 'othrys',
+                      at: new Date().toISOString(),
+                    },
+                    change: {
+                      type: 'titan.input',
+                      data: {
+                        message: current.id,
+                        state: 'quota-waiting',
+                      },
+                    },
+                  }),
+                })
+              }
+
+              if (dispatched) {
+                applyDecision({
+                  writer,
+                  decision: titanEvent({
+                    state: writer.state,
+                    cardId: TITAN_CARD,
+                    meta: {
+                      actor: 'othrys',
+                      at: new Date().toISOString(),
+                    },
+                    change: {
+                      type: 'titan.input',
+                      data: {
+                        message: current.id,
+                        state: 'retrying',
+                      },
+                    },
+                  }),
+                })
+              }
+
+              quotaInputs.add(current.id)
+
+              return [current]
+            })
           },
         })
+        const batches: typeof claimed[] = []
 
-        await host().titan({
-          id: first.id,
-          actor: first.actor,
-          selected: candidate,
-          text: pending.map(message => titanDelivery({ message })).join('\n\n'),
-          carried: pending.slice(1).map(message => message.id),
-        })
+        for (const message of claimed) {
+          const previous = batches.at(-1)
+          const command = commandInput({ text: message.text })
+          const previousCommand = previous && commandInput({ text: previous[0]!.text })
+
+          if (previous && !command && !previousCommand) {
+            previous.push(message)
+          } else {
+            batches.push([message])
+          }
+        }
+
+        try {
+          for (const batch of batches) {
+            const first = batch[0]!
+            await host().titan({
+              id: first.id,
+              actor: first.actor,
+              selected: candidate,
+              text: batch.map(message => titanDelivery({ message })).join('\n\n'),
+              carried: batch.slice(1).map(message => message.id),
+            })
+          }
+        } finally {
+          for (const message of claimed) {
+            quotaInputs.delete(message.id)
+          }
+        }
 
         return
       }
