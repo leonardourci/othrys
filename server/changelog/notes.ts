@@ -484,7 +484,6 @@ export interface Changelog {
   sections: string[]
 }
 
-// Files are keyed by their path in the repository, so a commit's files read the same as the folder's.
 export function changelogOf({ files }: { files: Record<string, string> }): Changelog {
   const template = files[TEMPLATE]
 

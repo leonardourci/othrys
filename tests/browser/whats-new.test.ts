@@ -112,7 +112,6 @@ const open = ({
   beforeLoad: async ({ page }) => {
     await page.route(
       '**/changelog.json',
-      // eslint-disable-next-line othrys/object-params -- Playwright owns the route handler's signature.
       route => route.fulfill({ json: shown }),
     )
   },

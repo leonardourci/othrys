@@ -129,7 +129,6 @@ export type UpgradeEvent = EventBase & {
 export interface UpgradeStatus {
   available: boolean
   checkedAt: string
-  // The changes the upgrade would bring that this build lacks; absent when they could not be read.
   coming?: Changelog
 }
 

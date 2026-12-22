@@ -64,7 +64,6 @@ export interface Settings extends SharedView {
   desktopUpdateChannel: UpgradeChannel
   desktopStopOnQuit: boolean
   upgradeChannel: UpgradeChannel
-  // The newest change the What's new window has shown on this install.
   whatsNewSeen: string
 }
 

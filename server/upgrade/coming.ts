@@ -67,7 +67,6 @@ async function fetchCommit({
   }
 }
 
-// The changes an upgrade to target would bring: its notes the checkout's HEAD lacks. Undefined when git cannot read them.
 export async function comingChanges({
   root,
   target,

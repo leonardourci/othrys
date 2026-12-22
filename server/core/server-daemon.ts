@@ -77,7 +77,6 @@ const parseJson = ({ text }: { text: string | null }): unknown => {
   }
 }
 
-// The newest change in the built page's changelog.json; empty when the build has none.
 function newestBuiltChange() {
   try {
     return (JSON.parse(readFileSync(
@@ -1262,7 +1261,6 @@ export async function startServer({
   })
   let upgradeChannel = readSettings().settings.upgradeChannel
   let upgradeCheckId = 0
-  // Kept per target commit, so later checks of the same target read no git.
   let coming: {
     target: string
     changes: Changelog
@@ -1283,6 +1281,10 @@ export async function startServer({
           root,
           target,
         })
+        if (closed || checkId !== upgradeCheckId) {
+          return
+        }
+
         coming = changes && {
           target,
           changes,

@@ -185,7 +185,6 @@ export function WhatsNew({
 }: {
   status?: UpgradeStatus
   upgrade(): void
-  // Undefined until the install's settings arrive.
   seen?: string
   markSeen({ key }: { key: string }): void
 }) {
@@ -202,7 +201,6 @@ export function WhatsNew({
     answeredCheck,
     setAnsweredCheck,
   ] = useState<string>()
-  // The newest key already sent, so renders before the saved setting returns send it once.
   const marked = useRef('')
   const items = changelog?.items ?? []
   const releases = changelog?.releases ?? []

@@ -630,7 +630,6 @@ export function migrateFocusModeDefault(): string | undefined {
   return needsReset ? 'Enabled Focus mode for existing settings' : undefined
 }
 
-// A new home has seen the changes its own build ships, so What's new starts empty there; a home that already has Titans shows them as new once.
 export function markInstalledChangesSeen({ newest }: { newest: string }): string | undefined {
   const marker = join(
     othrysHome(),

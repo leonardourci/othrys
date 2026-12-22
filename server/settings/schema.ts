@@ -50,7 +50,6 @@ interface SettingsRoot extends SettingSchema {
 
 type DescribedSetting = SettingSchema & { description: string }
 
-// A change's key from changelog.json (date and zero-padded pull request number), or empty.
 const SEEN_CHANGE = /^(?:\d{4}-\d{2}-\d{2}-\d{8})?$/
 
 const bool = ({

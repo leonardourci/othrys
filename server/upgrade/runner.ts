@@ -522,7 +522,6 @@ export async function upgradeAvailable({
   channel: UpgradeChannel
 }): Promise<{
   available: boolean
-  // The commit an upgrade would install, when the check read it.
   target?: string
 } | undefined> {
   try {
