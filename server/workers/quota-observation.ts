@@ -1,3 +1,4 @@
+import { ownerActor } from '#core/actors.ts'
 import { applyDecision } from '#core/decision.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter, type Writer } from '#core/writer.ts'
@@ -10,6 +11,7 @@ import { effectiveDispatch } from './dispatch-config.ts'
 import { accountWait, quotaReason, quotaWaitId } from './quota-state.ts'
 import type { HostedQuota } from './provider.ts'
 import { cardStatus } from '#tasks/card-status.ts'
+import { serverCommandText } from '#upgrade/model.ts'
 
 export function recordQuotaWaitingInput({
   writer,
@@ -29,7 +31,7 @@ export function recordQuotaWaitingInput({
   })
   const card = writer.state.cards[task]
 
-  if (!account || !wait || !card) {
+  if (!account || !wait || !card && task !== TITAN_CARD) {
     return
   }
 
@@ -37,6 +39,40 @@ export function recordQuotaWaitingInput({
     account,
     wait,
   })
+
+  if (task === TITAN_CARD) {
+    for (const message of writer.state.titanMessages ?? []) {
+      if (message.action !== 'send' || message.received || message.stopped || message.toOwner
+        || message.failure || !ownerActor({ actor: message.actor }) || message.quotaWaiting
+        || serverCommandText({ text: message.text })) {
+        continue
+      }
+
+      applyDecision({
+        writer,
+        decision: titanEvent({
+          state: writer.state,
+          cardId: TITAN_CARD,
+          meta: {
+            actor: 'othrys',
+            at: new Date().toISOString(),
+          },
+          change: {
+            type: 'titan.input',
+            data: {
+              message: message.id,
+              state: 'quota-waiting',
+            },
+          },
+        }),
+      })
+    }
+  }
+
+  if (!card) {
+    return
+  }
+
   const previous = card.interruptedWork
 
   if (previous && (previous.id === id || !previous.id.startsWith('quota:'))) {
@@ -93,13 +129,28 @@ export async function recordQuotaObservation({
   if (wait && task) {
     await withWriter({
       titanId,
-      fn: ({ writer }) =>
+      fn: ({ writer }) => {
         recordQuotaWaitingInput({
           writer,
           account,
           task,
           jobs,
-        }),
+        })
+        const titanAccount = withAccount({
+          agent: titanCandidate({
+            state: writer.state,
+            dispatch: effectiveDispatch().dispatch,
+          }),
+        }).account
+
+        if (task !== TITAN_CARD && titanAccount === account) {
+          recordQuotaWaitingInput({
+            writer,
+            account,
+            task: TITAN_CARD,
+          })
+        }
+      },
     })
   }
 }

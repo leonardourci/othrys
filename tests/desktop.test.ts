@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, test } from 'vitest'
 import { startDesktop, stopDesktop } from '#setup/desktop.ts'
-import { serviceFile, setupService } from '#setup/service.ts'
+import { desktopServiceMarker, interactiveServiceFile, serviceFile, setupService } from '#setup/service.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { installDesktopApp } from '../shells/desktop/install.ts'
@@ -147,6 +147,67 @@ test(
     )
     expect(before).toContain('<key>ELECTRON_RUN_AS_NODE</key><string>1</string>')
     expect(before).toContain(`<key>HOME</key><string>${homedir()}</string>`)
+    const key = '<key>ProcessType</key><string>Interactive</string>'
+    expect(before).toContain(key)
+    const legacy = before.replace(
+      `${key}\n`,
+      '',
+    )
+    const marker = desktopServiceMarker()
+    const ownership = JSON.parse(readFileSync(
+      marker,
+      'utf8',
+    ))
+    writeFileSync(
+      plist,
+      legacy,
+    )
+    writeFileSync(
+      marker,
+      JSON.stringify({
+        ...ownership,
+        plist: legacy,
+      }),
+    )
+    expect(interactiveServiceFile({ platform: 'darwin' })).toBe(true)
+    const migrated = readFileSync(
+      plist,
+      'utf8',
+    )
+    expect(migrated).toContain(key)
+    const migratedOwnership = {
+      ...ownership,
+      plist: migrated,
+    }
+    expect(JSON.parse(readFileSync(
+      marker,
+      'utf8',
+    ))).toEqual(migratedOwnership)
+    expect(interactiveServiceFile({ platform: 'darwin' })).toBe(false)
+    const background = migrated.replace(
+      key,
+      '<key>ProcessType</key><string>Background</string>',
+    )
+    writeFileSync(
+      plist,
+      background,
+    )
+    writeFileSync(
+      marker,
+      JSON.stringify({
+        ...ownership,
+        plist: background,
+      }),
+    )
+    expect(interactiveServiceFile({ platform: 'darwin' })).toBe(true)
+    expect(readFileSync(
+      plist,
+      'utf8',
+    )).toBe(migrated)
+    expect(JSON.parse(readFileSync(
+      marker,
+      'utf8',
+    ))).toEqual(migratedOwnership)
     rmSync(shim)
     const attached = await startDesktop({
       platform: 'darwin',
@@ -155,11 +216,12 @@ test(
     })
     expect(attached.pid).toBe(installed.pid)
     expect(attached.installed).toBe(false)
+    expect(attached.owned).toBe(true)
     expect(existsSync(shim)).toBe(true)
     expect(readFileSync(
       plist,
       'utf8',
-    )).toBe(before)
+    )).toBe(migrated)
     const checked = parsed(await othrys({
       args: [
         'setup',
@@ -321,8 +383,13 @@ test(
     )).toContain('othrys')
     writeFileSync(
       plist,
-      `${before}\n`,
+      `${legacy}\n`,
     )
+    expect(interactiveServiceFile({ platform: 'darwin' })).toBe(true)
+    expect(JSON.parse(readFileSync(
+      marker,
+      'utf8',
+    ))).toEqual(migratedOwnership)
     const external = await startDesktop({
       platform: 'darwin',
       node: '/not-used',

@@ -9,8 +9,9 @@ import { spawn } from 'node:child_process'
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { serviceFile, startService } from '#setup/service.ts'
+import { interactiveServiceFile, serviceFile, startService } from '#setup/service.ts'
 import { othrysHome } from '#store/storage.ts'
+import { runProcess } from '#core/run-process.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Socket } from 'node:net'
 
@@ -336,7 +337,40 @@ export async function restartOthrys() {
     }
   }
 
-  if (managed && !target) {
+  const reloaded = managed && interactiveServiceFile()
+
+  if (reloaded) {
+    const job = `gui/${process.getuid!()}/${serviceFile().label}`
+
+    await runProcess({
+      command: 'launchctl',
+      args: [
+        'bootout',
+        job,
+      ],
+    })
+
+    const unloaded = await waitFor({
+      check: async () => (await runProcess({
+        command: 'launchctl',
+        args: [
+          'print',
+          job,
+        ],
+      })).status !== 0,
+      timeout: STOP_MS,
+    })
+
+    if (!unloaded) {
+      throw new TitanError({
+        message: 'launchd did not unload the Othrys service',
+        code: 'SERVER_UNAVAILABLE',
+        help: [`Run \`launchctl print ${job}\` to inspect it`],
+      })
+    }
+  }
+
+  if (managed && (!target || reloaded)) {
     await startService()
   }
 
