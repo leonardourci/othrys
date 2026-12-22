@@ -32,6 +32,7 @@ export interface TitanConfig {
 }
 
 export interface TitanMessage {
+  quotaAccount?: string
   id: string
   task?: string
   toOwner?: boolean

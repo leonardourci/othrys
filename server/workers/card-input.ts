@@ -23,6 +23,31 @@ import { decideReply } from './reply-rules.ts'
 import { sessionId } from './session-attachments.ts'
 import { startTask } from './start.ts'
 import { sessionCommand } from './session-seam.ts'
+import { probeAccountQuota } from './account-waits.ts'
+import { recordQuotaWaitingInput } from './quota-observation.ts'
+import { harnessAccount } from './account-choice.ts'
+import { effectiveDispatch } from './dispatch-config.ts'
+
+function inputAccount({
+  agent,
+  card,
+}: {
+  agent: AgentConfig
+  card?: Card
+}) {
+  if (agent.account !== undefined) {
+    return agent.account
+  }
+
+  if (card?.agent && harnessOf({ provider: card.agent.provider }) === agent.harness) {
+    return card.agent.account
+  }
+
+  return harnessAccount({
+    effective: effectiveDispatch(),
+    harness: agent.harness,
+  })
+}
 
 export function validateCardInput({
   text,
@@ -111,6 +136,7 @@ export async function queueCardInput({
         })
       }
 
+      const selectedAgent = startingAgent({ card }) ?? agent
       applyDecision({
         writer,
         decision: decideReply({
@@ -121,7 +147,7 @@ export async function queueCardInput({
             state: 'queued',
             route: 'othrys',
             text,
-            worker: { agent: startingAgent({ card }) ?? agent },
+            worker: { agent: selectedAgent },
           },
           meta: {
             ...meta,
@@ -129,6 +155,35 @@ export async function queueCardInput({
           },
         }),
       })
+
+      if (!agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
+        const account = inputAccount({
+          agent: selectedAgent,
+          card,
+        })
+        const current = writer.state.cards[card.id]
+        const first = current?.replies?.find(reply => waitingCardInput({ reply }))
+
+        if (mayRun({
+          state: writer.state,
+          card: writer.state.cards[card.id],
+          account: null,
+        })) {
+          probeAccountQuota({
+            account,
+            titanId,
+            task: card.id,
+            input: first?.id ?? id,
+            request: id,
+          })
+        }
+
+        recordQuotaWaitingInput({
+          writer,
+          task: card.id,
+          account,
+        })
+      }
 
       return {
         task: card.id,
@@ -272,6 +327,10 @@ export function createCardInputs({
       if (!mayRun({
         state: loadTitan({ titanId }).state,
         card,
+        account: inputAccount({
+          agent: reply.worker!.agent,
+          card,
+        }),
       })) {
         return
       }
@@ -403,6 +462,10 @@ export function createCardInputs({
       const paused = !mayRun({
         state,
         card: state.cards[card.id],
+        account: inputAccount({
+          agent: reply.worker!.agent,
+          card: state.cards[card.id],
+        }),
       })
       await record({
         card,
@@ -422,6 +485,10 @@ export function createCardInputs({
       if (!reply || sending.has(card.id) || !mayRun({
         state,
         card,
+        account: inputAccount({
+          agent: reply.worker!.agent,
+          card,
+        }),
       })) {
         continue
       }
@@ -430,8 +497,9 @@ export function createCardInputs({
       // Reconcile can run while a writer is open; sends begin after that transaction commits.
       setImmediate(() => {
         const current = loadTitan({ titanId }).state.cards[card.id]
+        const queued = current?.replies?.find(saved => saved.id === reply.id)
 
-        if (!current || current.replies?.find(saved => saved.id === reply.id)?.state !== 'queued') {
+        if (!current || !queued || !waitingCardInput({ reply: queued })) {
           sending.delete(card.id)
 
           return
@@ -445,7 +513,7 @@ export function createCardInputs({
           },
           run: () => deliver({
             card: current,
-            reply,
+            reply: queued,
           }),
         })
       })

@@ -1,0 +1,129 @@
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeAll, expect, test } from 'vitest'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { editSettings } from '../setup/settings-file.ts'
+import { openTitan } from './page.ts'
+
+let app: Othrys
+beforeAll(async () => {
+  app = await startOthrys()
+})
+afterEach(async () => {
+  await app.restart({
+    whileStopped: async () => {
+      rmSync(
+        join(
+          process.env.OTHRYS_HOME!,
+          'accounts.json',
+        ),
+        { force: true },
+      )
+      editSettings({
+        change: ({ document }) => {
+          document.global.quotaWarningPercent = 10
+        },
+      })
+    },
+  })
+})
+
+test.each([
+  { width: 1440 },
+  { width: 390 },
+])(
+  'quota waits and the shared warning slider remain usable at width $width',
+  async ({ width }) => {
+    const titan = await app.titan()
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      viewport: {
+        width,
+        height: 900,
+      },
+      touch: width === 390,
+      reducedMotion: true,
+    })
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Wait on synthetic quota'),
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'seven_day',
+        resetsAt: Date.parse('2099-01-01T21:00:00Z') / 1000,
+      },
+    })
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--harness',
+        'claude',
+        '--title',
+        'Quota worker',
+        '--key',
+        'quota-worker',
+        '--brief',
+        'Wait on synthetic quota',
+        '--folder',
+        titan.folder({ name: 'quota-worker' }),
+      ],
+    })
+    const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+    const notice = chat.getByRole(
+      'separator',
+      { name: /Claude is out until .+switch my agent below/ },
+    )
+    await notice.waitFor({ state: 'visible' })
+    await page.locator(`[data-task="${created.card.id}"]`).getByText(/^Waiting · Claude is out until/)
+      .waitFor()
+    await chat.getByText(/^Waiting · Claude is out until/).waitFor()
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Keep this message while quota waits',
+      ],
+    })
+    await chat.getByText(
+      'Keep this message while quota waits',
+      { exact: true },
+    ).waitFor()
+    expect(await notice.count()).toBe(1)
+    expect(await chat.getByText(/^queued$/i).count()).toBe(0)
+    expect(await chat.getByText(
+      'Not sent',
+      { exact: true },
+    ).count()).toBe(0)
+    expect(await chat.getByText(/Your message is queued/).count()).toBe(0)
+    expect(await chat.getByRole(
+      'button',
+      {
+        name: 'Switch account',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/settings/accounts/`)
+    const slider = page.getByRole(
+      'slider',
+      {
+        name: 'Percent remaining',
+        exact: true,
+      },
+    )
+    await slider.waitFor({ state: 'visible' })
+    expect(await slider.getAttribute('min')).toBe('0')
+    expect(await slider.getAttribute('max')).toBe('30')
+    expect(await slider.inputValue()).toBe('10')
+    await slider.press('Home')
+    await until({
+      what: 'the shared quota warning to turn off',
+      check: () => app.home().settings.settings.quotaWarningPercent === 0,
+    })
+    await page.reload()
+    await slider.waitFor({ state: 'visible' })
+    expect(await slider.inputValue()).toBe('0')
+  },
+)

@@ -114,6 +114,8 @@ async function hostRequestUnlocked({
           name: 'id',
         })!,
         actor,
+        carried: Array.isArray(body.carried) && body.carried.every(id => typeof id === 'string')
+          ? body.carried : undefined,
         resumeSummary: typeof body.resumeSummary === 'string' ? body.resumeSummary : undefined,
       })
 

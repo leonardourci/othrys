@@ -1,5 +1,7 @@
 import { requireMayRun, mayRun } from '#pauses/gate.ts'
 import { createPauseControl } from '#pauses/runtime.ts'
+import { watchAccountQuota } from '#workers/account-waits.ts'
+import { quotaNoticesPending, recordQuotaNotices } from '#workers/quota-observation.ts'
 import { workerTaskDir } from '#workers/worker-log.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
 import { markMessagesStopped, stopTitanInputs } from '#titan/stop-inputs.ts'
@@ -641,6 +643,8 @@ export function createHost({
         requireMayRun({
           state: current,
           card: taskId ? current.cards[taskId] : undefined,
+          account: options.account ?? options.agent?.account ?? null,
+          inputs: taskId ? undefined : [],
         })
         const opening = performance.now()
         const ids: Parameters<typeof watchAgent>[0]['ids'] = {
@@ -711,11 +715,15 @@ export function createHost({
         if (!mayRun({
           state: latest,
           card: taskId ? latest.cards[taskId] : undefined,
+          account: options.account ?? options.agent?.account ?? null,
+          inputs: taskId ? undefined : [],
         })) {
           session.close()
           requireMayRun({
             state: latest,
             card: taskId ? latest.cards[taskId] : undefined,
+            account: options.account ?? options.agent?.account ?? null,
+            inputs: taskId ? undefined : [],
           })
         }
 
@@ -1293,6 +1301,7 @@ export function createHost({
     stopHelper: () => helper.pause(),
     trackedTools: () => trackedTaskTools({ titanId }),
   })
+  const unwatchQuota = watchAccountQuota({ changed })
 
   const cardInputs = createCardInputs({
     titanId,
@@ -1637,7 +1646,13 @@ export function createHost({
 
     reconcile: async ({ state }) => {
       if (!closing() && fenced()) {
+        if (quotaNoticesPending({ state: loadTitan({ titanId }).state })) {
+          await write({ fn: recordQuotaNotices })
+        }
+
+        helper.pause()
         await pauseControl.enforce()
+        await pauseControl.resumeQuota()
       }
 
       if (!closing() && fenced()) {
@@ -1785,6 +1800,7 @@ export function createHost({
 
     close: () => {
       closed = true
+      unwatchQuota()
       usageTracker.close()
       midTurnChecks.delete(midTurn)
       backgroundChecks.delete(tasksWithBackgroundJobs)

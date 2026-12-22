@@ -13,7 +13,7 @@ import { AGENT_FLAG } from '#workers/model.ts'
 import { HARNESSES } from '#workers/providers.ts'
 import type { Settings } from './model.ts'
 import { ACCOUNTS_DESCRIPTION, noted, PAGE_WIDGETS, SETTINGS_SECTIONS, type PageNote } from './page-notes.ts'
-import { DEFAULT_SETTINGS, HOST_HEADER, MAX_LOG_DAYS, MAX_LOG_MB, MAX_TIMER_MINUTES } from './settings.ts'
+import { DEFAULT_SETTINGS, HOST_HEADER, MAX_LOG_DAYS, MAX_LOG_MB, MAX_TIMER_MINUTES, MAX_QUOTA_WARNING_PERCENT } from './settings.ts'
 
 export interface SettingSchema {
   type?: 'object' | 'array' | 'string' | 'integer' | 'number' | 'boolean'
@@ -296,6 +296,12 @@ const RAW_GLOBAL_SCHEMA = {
   oracleRememberFilters: bool({
     description: 'The Oracle opens with the filters it last had instead of only the current Titan’s.',
     default: DEFAULT_SETTINGS.oracleRememberFilters,
+  }),
+  quotaWarningPercent: whole({
+    description: 'Warn once when an account has this percent left in a limit window; 0 turns warnings off.',
+    minimum: 0,
+    maximum: MAX_QUOTA_WARNING_PERCENT,
+    default: DEFAULT_SETTINGS.quotaWarningPercent,
   }),
   titanOrder: titanIds({
     description: 'The Titan list’s order; Titans it does not name go after it.',

@@ -289,6 +289,7 @@ export function createWorkerStarts({
     requireMayRun({
       state: loadTitan({ titanId }).state,
       card: target,
+      account: dispatch?.account,
     })
 
     if (duplicate) {
@@ -397,6 +398,7 @@ export function createWorkerStarts({
         requireMayRun({
           state: writer.state,
           card: writer.state.cards[target.id],
+          account: dispatch?.account,
         })
         const card = findCard({
           state: writer.state,

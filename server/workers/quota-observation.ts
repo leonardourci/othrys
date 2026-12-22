@@ -1,0 +1,216 @@
+import { applyDecision } from '#core/decision.ts'
+import { loadTitan } from '#core/store.ts'
+import { withWriter, type Writer } from '#core/writer.ts'
+import type { TitanState } from '#core/model.ts'
+import { titanEvent } from '#titan/titan.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
+import { observeAccountQuota } from './account-waits.ts'
+import { effectiveDispatch } from './dispatch-config.ts'
+import { accountWait, quotaReason, quotaWaitId } from './quota-state.ts'
+import type { HostedQuota } from './provider.ts'
+import { cardStatus } from '#tasks/card-status.ts'
+
+export function recordQuotaWaitingInput({
+  writer,
+  task,
+  account,
+  jobs = [],
+}: {
+  writer: Writer
+  task: string
+  account?: string
+  jobs?: string[]
+}): void {
+  const state = loadTitan({ titanId: writer.state.config!.id }).state
+  const wait = accountWait({
+    waits: state.accountWaits,
+    account,
+  })
+  const card = writer.state.cards[task]
+
+  if (!account || !wait || !card) {
+    return
+  }
+
+  const id = quotaWaitId({
+    account,
+    wait,
+  })
+  const previous = card.interruptedWork
+
+  if (previous && (previous.id === id || !previous.id.startsWith('quota:'))) {
+    return
+  }
+
+  applyDecision({
+    writer,
+    decision: titanEvent({
+      state: writer.state,
+      cardId: task,
+      meta: {
+        actor: 'othrys',
+        at: new Date().toISOString(),
+      },
+      change: {
+        type: 'task.pause-interrupted',
+        data: {
+          pause: id,
+          jobs: [
+            ...new Set([
+              ...previous?.jobs ?? [],
+              ...jobs,
+            ]),
+          ],
+        },
+      },
+    }),
+  })
+}
+
+export async function recordQuotaObservation({
+  titanId,
+  task,
+  account,
+  quota,
+  jobs = [],
+}: {
+  titanId: string
+  task?: string
+  account?: string
+  quota: HostedQuota
+  jobs?: string[]
+}): Promise<void> {
+  if (!account) {
+    return
+  }
+
+  const wait = observeAccountQuota({
+    account,
+    quota,
+  })
+
+  if (wait && task) {
+    await withWriter({
+      titanId,
+      fn: ({ writer }) =>
+        recordQuotaWaitingInput({
+          writer,
+          account,
+          task,
+          jobs,
+        }),
+    })
+  }
+}
+
+function quotaNotices({ state }: { state: TitanState }) {
+  const candidate = withAccount({
+    agent: titanCandidate({
+      state,
+      dispatch: effectiveDispatch().dispatch,
+    }),
+  })
+
+  return Object.entries(state.accountWaits ?? {}).flatMap(([
+    account,
+    wait,
+  ]) => {
+    const reason = quotaReason({
+      account,
+      wait,
+      provider: state.accountProviders?.[account],
+    })
+    const episode = quotaWaitId({
+      account,
+      wait,
+    })
+    const notices: {
+      id: string
+      text: string
+      quotaAccount?: string
+    }[] = []
+
+    if (candidate.account === account && state.eventIds[`${episode}:notice`] === undefined) {
+      const resume = wait.until ? ". I'll resume then." : '.'
+      notices.push({
+        id: `${episode}:notice`,
+        text: `${reason}${resume} To continue now, switch my agent below.`,
+      })
+    }
+
+    const cards = Object.values(state.cards).filter(card => card.id !== TITAN_CARD && !card.hidden
+      && card.agent?.account === account && cardStatus({
+      card,
+      cards: state.cards,
+      sessions: state.sessions,
+    }).kind !== 'done')
+
+    if (cards.length && state.eventIds[`${episode}:workers`] === undefined) {
+      notices.push({
+        id: `${episode}:workers`,
+        text: `${reason}. Waiting cards: ${cards.map(card => `${card.id} (${card.title})`).join(', ')}.`,
+        quotaAccount: account,
+      })
+    }
+
+    return notices
+  })
+}
+
+const resolvedQuotaNotes = ({ state }: { state: TitanState }) =>
+  (state.contextNotes ?? []).filter(note => note.quotaAccount
+    && !accountWait({
+      waits: state.accountWaits,
+      account: note.quotaAccount,
+    }))
+
+export const quotaNoticesPending = ({ state }: { state: TitanState }) =>
+  quotaNotices({ state }).length > 0 || resolvedQuotaNotes({ state }).length > 0
+
+export function recordQuotaNotices({ writer }: { writer: Writer }): void {
+  const resolved = resolvedQuotaNotes({ state: writer.state }).map(note => note.id)
+
+  if (resolved.length) {
+    applyDecision({
+      writer,
+      decision: titanEvent({
+        state: writer.state,
+        cardId: TITAN_CARD,
+        meta: {
+          actor: 'othrys',
+          at: new Date().toISOString(),
+        },
+        change: {
+          type: 'titan.processed',
+          data: { ids: resolved },
+        },
+      }),
+    })
+  }
+
+  for (const notice of quotaNotices({ state: writer.state })) {
+    applyDecision({
+      writer,
+      decision: titanEvent({
+        state: writer.state,
+        cardId: TITAN_CARD,
+        meta: {
+          actor: 'othrys',
+          at: new Date().toISOString(),
+          id: notice.id,
+        },
+        change: {
+          type: 'titan.message',
+          data: {
+            action: 'worker',
+            kind: 'divider',
+            text: notice.text,
+            quotaAccount: notice.quotaAccount,
+            titan: writer.state.config!.titan.id,
+          },
+        },
+      }),
+    })
+  }
+}

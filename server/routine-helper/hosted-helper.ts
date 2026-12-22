@@ -9,9 +9,11 @@ import { defaultLogin, effectiveDispatch, loginFolder, type EffectiveDispatch } 
 import type { AgentConfig } from '#workers/model.ts'
 import { titanFastReaches, type Provider } from '#workers/provider.ts'
 import { providerIdOf, type ProviderId } from '#workers/providers.ts'
-import { helperAgent, helperChoice } from './route.ts'
+import { helperAgent } from './route.ts'
 import { createRoutineHelper } from './runner.ts'
 import { coolingDown, failedBatches, type HelperAgent } from './state.ts'
+import { accountWait } from '#workers/quota-state.ts'
+import { mayRun } from '#pauses/gate.ts'
 
 // The routine helper as a Titan's server runs it: whether it may take work, and the agent, account and context it runs with.
 export function createHostedHelper({
@@ -89,15 +91,38 @@ export function createHostedHelper({
   }
 
   const helperOpen = ({ state }: { state: TitanState }) => {
-    const choice = helperChoice({ state })
+    const effective = effectiveDispatch()
+    const candidate = usableHelper({
+      state,
+      effective,
+    })
 
-    return choice !== undefined
-      && (choice === 'auto' || accountKept({ candidate: choice }))
-      && !hasPendingHandbacks({ state })
-      && !coolingDown({
-        state,
-        now: Date.now(),
+    if (!candidate) {
+      return false
+    }
+
+    const { name } = accountFor({
+      effective,
+      harness: candidate.harness,
+      prefer: candidate.account,
+    })
+    const needsMain = failedBatches({ state }).some(batch => {
+      const account = batch.agent?.account
+
+      return !account || account === name || !accountWait({
+        waits: state.accountWaits,
+        account,
       })
+    })
+
+    return !needsMain && mayRun({
+      state,
+      account: name,
+      inputs: [],
+    }) && !coolingDown({
+      state,
+      now: Date.now(),
+    })
   }
 
   const helper = createRoutineHelper({

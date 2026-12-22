@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { harnessAccount } from './account-choice.ts'
 import { readUsage } from './dispatch.ts'
+import { recordQuotaWarnings } from './quota-warning.ts'
 import { defaultLogin, effectiveDispatch } from './dispatch-config.ts'
 import type { AgentRef } from './model.ts'
 import { mergeWindows, type HostedUsage, type UsageReading } from './provider.ts'
@@ -198,6 +199,12 @@ export function createUsageTracker({
     if (planReads.get(account.key) !== generation) {
       return { refreshed: 'cached plan limits' }
     }
+
+    await recordQuotaWarnings({
+      titanId,
+      account: account.name,
+      limits: plan?.windows,
+    })
 
     const changed = !plans.has(account.key) || !isDeepStrictEqual(
       plans.get(account.key),

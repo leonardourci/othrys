@@ -10,7 +10,7 @@ import { imageBytes } from './input.ts'
 import { nativeSession, type NativeEvent, type NativeSession } from './native-session.ts'
 import { compactCommand } from './compact-command.ts'
 import { object, count, taskContext, textContent } from './transcript-usage.ts'
-import type { TranscriptUsageReader, HostedInput, HostedCompaction, HostedText, HostedTool, HostedThinking, HostedUsage, ModelOption, Provider } from './provider.ts'
+import type { TranscriptUsageReader, HostedInput, HostedCompaction, HostedText, HostedTool, HostedThinking, HostedUsage, HostedQuota, ModelOption, Provider } from './provider.ts'
 import { lowerAgentPriority } from './agent-priority.ts'
 
 export type SpawnCodex = ({
@@ -234,6 +234,7 @@ function connection({
     end = ({ error }) => resolve(error)
   })
   const events: ObjectValue[] = []
+  let rateLimits: unknown
   let wake: (() => void) | undefined
   const lines = createInterface({ input: child.stdout })
 
@@ -311,6 +312,10 @@ function connection({
             events.push(params)
             wake?.()
           } else if (message.method === 'thread/tokenUsage/updated' || message.method === 'account/rateLimits/updated' || message.method === 'turn/started') {
+            if (message.method === 'account/rateLimits/updated') {
+              rateLimits = object({ value: message.params }).rateLimits
+            }
+
             events.push({
               ...object({ value: message.params }),
               method: message.method,
@@ -385,7 +390,10 @@ function connection({
             request?.reject({
               error: Object.assign(
                 new Error(String(error.message ?? 'Codex request failed')),
-                { code: error.code },
+                {
+                  code: error.code,
+                  data: error.data,
+                },
               ),
             })
           } else {
@@ -404,6 +412,10 @@ function connection({
 
   return {
     ended,
+    quota: ({ error }: { error?: unknown } = {}) => codexQuota({
+      rateLimits,
+      error,
+    }),
     observe({
       thread,
       events,
@@ -483,7 +495,7 @@ function connection({
       manualCompact?: boolean
       started?({ id }: { id: string }): Promise<void>
     }): AsyncGenerator<
-      HostedText | HostedTool | HostedThinking | HostedUsage
+      HostedText | HostedTool | HostedThinking | HostedUsage | HostedQuota
       | HostedCompaction | { turn: ObjectValue }
     > {
       let compactId: string | undefined
@@ -500,6 +512,12 @@ function connection({
 
           // The account's windows are not about one thread.
           if (event.method === 'account/rateLimits/updated') {
+            const quota = codexQuota({ rateLimits: event.rateLimits })
+
+            if (quota) {
+              yield quota
+            }
+
             yield codexLimits({ rateLimits: event.rateLimits })
             continue
           }
@@ -531,6 +549,15 @@ function connection({
           }
 
           if (turn.id === turnId) {
+            const quota = codexQuota({
+              rateLimits,
+              error: turn.error,
+            })
+
+            if (quota) {
+              yield quota
+            }
+
             if (manualCompact) {
               compacted = turn.status === 'completed'
             }
@@ -704,6 +731,54 @@ function codexLimits({ rateLimits }: { rateLimits: unknown }): HostedUsage {
         },
       ] : []
     }),
+  }
+}
+
+function codexQuota({
+  rateLimits,
+  error,
+}: {
+  rateLimits: unknown
+  error?: unknown
+}): HostedQuota | undefined {
+  const limits = object({ value: rateLimits })
+  const info = object({ value: error })
+  const details = object({ value: info.data })
+  const code = info.codexErrorInfo ?? details.codexErrorInfo
+  const refused = code === 'usageLimitExceeded'
+  const blocked = refused || typeof limits.rateLimitReachedType === 'string' || limits.spendControlReached === true
+  const windows = [
+    limits.primary,
+    limits.secondary,
+  ].map(value => object({ value }))
+  const exhausted = windows.filter(window => typeof window.usedPercent === 'number' && window.usedPercent >= 100)
+  const currentWindows = windows.filter(window => typeof window.usedPercent === 'number'
+    && (typeof window.resetsAt !== 'number' || window.resetsAt * 1000 > Date.now()))
+  const credits = object({ value: limits.credits })
+  const available = limits.rateLimitReachedType === null && limits.spendControlReached !== true
+    && (credits.hasCredits === true || credits.unlimited === true
+      || currentWindows.length > 0 && exhausted.length === 0)
+
+  if (!blocked && !available) {
+    return
+  }
+
+  const resets = exhausted.map(window => window.resetsAt).filter((reset): reset is number => typeof reset === 'number')
+  const resetKnown = resets.length > 0 && resets.length === exhausted.length
+  const until = resetKnown ? new Date(Math.max(...resets) * 1000).toISOString() : undefined
+  const blockedLabels = exhausted.flatMap(window =>
+    typeof window.windowDurationMins === 'number' ? [windowLabel({ minutes: window.windowDurationMins })] : [])
+  let limit = blockedLabels.length === 1 ? blockedLabels[0] ?? 'account' : 'account'
+
+  if (limits.spendControlReached === true) {
+    limit = 'spend control'
+  }
+
+  return {
+    type: 'quota',
+    blocked,
+    limit: blocked ? limit : 'account',
+    ...(until ? { until } : {}),
   }
 }
 
@@ -1217,6 +1292,12 @@ export function codexProvider({
                 })
               } catch (error) {
                 if (!manualCompact || (error as { code?: unknown }).code !== METHOD_NOT_FOUND) {
+                  const quota = rpc.quota({ error })
+
+                  if (quota) {
+                    yield quota
+                  }
+
                   // Codex answered with an error, so it did not take this input.
                   for (const inputId of inputIds) {
                     emit({
@@ -1398,6 +1479,24 @@ export function codexProvider({
                       },
                     })
                   } catch (error) {
+                    const quota = rpc.quota({ error })
+
+                    if (quota?.blocked) {
+                      yield quota
+                      emit({
+                        event: {
+                          type: 'input',
+                          receipt: {
+                            inputId: message.id,
+                            phase: 'refused',
+                            error: 'Account quota is exhausted',
+                          },
+                        },
+                      })
+
+                      continue
+                    }
+
                     // Codex refused the message mid-turn, so it starts the next turn instead.
                     log({
                       level: 'warn',

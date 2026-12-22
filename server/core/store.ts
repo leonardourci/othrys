@@ -5,6 +5,7 @@ import { DEFAULT_TITAN } from './home-migration.ts'
 import { TitanError } from '#store/errors.ts'
 import { log } from './diagnostics.ts'
 import { withSettings } from '#settings/overlay.ts'
+import { withAccountWaits } from '#workers/account-waits.ts'
 
 export interface TitanSnapshot {
   dir: string
@@ -89,9 +90,11 @@ export function loadTitan({
 
     return {
       ...read,
-      state: withSettings({
-        state: read.state,
-        titanId,
+      state: withAccountWaits({
+        state: withSettings({
+          state: read.state,
+          titanId,
+        }),
       }),
     }
   }
