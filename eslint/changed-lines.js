@@ -19,7 +19,6 @@ const git = ({
   },
 )
 
-// Read fresh for every file so a long-running ESLint never lints against an old diff.
 export default function changedLines({ file }) {
   if (git({
     file,
