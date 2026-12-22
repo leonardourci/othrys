@@ -34,9 +34,10 @@ jobs:
         with:
           node-version: 24
 
-      - run: npm install --prefix "$RUNNER_TEMP/deslop" --ignore-scripts --no-audit --no-fund --package-lock=false "$(jq -r .devDependencies.deslop package.json)"
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
 
       - env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.workflow_run.pull_requests[0].number }}
-        run: '"$RUNNER_TEMP/deslop/node_modules/.bin/deslop" carry --pr "$PR"'
+        run: pnpm exec deslop carry --pr "$PR"
