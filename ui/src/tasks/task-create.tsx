@@ -15,7 +15,6 @@ import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } f
 import { StartComposer, StartControl } from './start-control.tsx'
 import { useClickAway } from './click-away.ts'
 
-// Titan reads this as the card's state, `not started: saved by the owner`, and leaves the card for the owner to start.
 const OWNER_SAVED = 'saved by the owner'
 const DERIVED_TITLE_LENGTH = 80
 
@@ -43,7 +42,6 @@ const startArgs = ({ agent }: { agent: AgentConfig }) => [
   ] : []),
 ]
 
-// A card saved without a title takes the start of the first line written.
 const cardTitle = ({ title, text }: {
   title: string
   text: string
@@ -72,10 +70,8 @@ export function TaskCreate({
   titanId: string
   version: number
   storageIdentity: string
-  // The column, and the parent for a subtask: the form keeps one unsaved draft for each.
   group: string
   project?: string
-  // A column holding several projects is the only place the owner picks one.
   repositories?: RepositoryOption[]
   parent?: string
   before?: {
@@ -117,7 +113,6 @@ export function TaskCreate({
     key: viewKey({ field: 'prompting' }),
     initial: !!draft?.prompt,
   })
-  // The project picked last in this column stays picked for its next card.
   const [
     chosenProject,
     chooseProject,
@@ -154,7 +149,6 @@ export function TaskCreate({
     command,
     connected,
   })
-  // The prompt is the new card's own chat draft, so an unsent one stays on the saved card.
   const drafts = useChatDrafts({
     titanId,
     chat: `task:${attempt}`,
@@ -242,13 +236,14 @@ export function TaskCreate({
       name: 'task',
       args,
     })
+    const submittedDraft = drafts.read()
     forgetForm()
     submitted()
 
     try {
       await saving
 
-      if (text) {
+      if (text && drafts.read().id === submittedDraft.id) {
         drafts.setDraft({ text: '' })
         drafts.flush()
       }

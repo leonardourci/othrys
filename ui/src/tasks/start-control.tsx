@@ -17,7 +17,6 @@ const agentLabel = ({ agent }: { agent: AgentConfig }) => [
   agent.account,
 ].filter(Boolean).join(' · ')
 
-// Start runs the worker on the description; its menu opens the composer for a first prompt.
 export function StartControl({
   agent,
   disabled,
@@ -68,7 +67,6 @@ export function StartControl({
   )
 }
 
-// The composer that replaces the action row: one quiet line of context above the first prompt.
 export function StartComposer({
   titanId,
   storageIdentity,

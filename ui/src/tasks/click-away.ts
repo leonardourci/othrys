@@ -1,6 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
 
-// Menus, pickers and dialogs open outside the form's element but still belong to it.
 const FLOATING = '[popover], dialog, [role=dialog], [role=menu], [role=listbox]'
 
 export function useClickAway({

@@ -80,7 +80,6 @@ export async function queueCardInput({
       })
       const known = card.replies?.find(reply => reply.id === id)
 
-      // The server may send a message to a starting worker instead of the agent it named, so a retry matches on its text.
       if (known) {
         if (known.text !== text) {
           throw new TitanError({
@@ -140,7 +139,6 @@ export async function queueCardInput({
   })
 }
 
-// A worker that is still starting takes every message sent meanwhile, so one start never becomes two workers.
 const startingAgent = ({ card }: { card: Card }) =>
   card.replies?.find(reply => waitingCardInput({ reply }))?.worker?.agent
 
@@ -325,7 +323,6 @@ export function createCardInputs({
           harness: targetHarness,
           ...override
         } = agent
-        // The worker's prompt already opens with the card's brief, so a start message that repeats it is left out.
         const repeatsBrief = reply.text?.trim() === card.brief?.trim()
         const started = await startTask({
           titanId,
