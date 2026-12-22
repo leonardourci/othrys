@@ -933,6 +933,7 @@ test(
   'a refused Codex resumption retains stopped-job context until a confirmed retry',
   async () => {
     const titan = await app.titan()
+    const folder = titan.folder({ name: 'resume-retry' })
     const held = app.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Keep the pause-refusal job running'),
@@ -951,14 +952,22 @@ test(
         '--brief',
         'Keep the pause-refusal job running',
         '--folder',
-        titan.folder({ name: 'resume-retry' }),
+        folder,
       ],
     })
     const task = await titan.task({ key: 'resume-retry' })
+    const worker = await titan.agent({ cwd: folder })
+    const saved = async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        task.id,
+        '--full',
+      ],
+    })).task
     await until({
       what: 'the worker to take its running input',
-      check: () => app.claude.sessions.some(session => session.env.OTHRYS_TASK === task.id
-        && session.received.length > 0),
+      check: () => worker.received.length > 0,
     })
     await titan.owner({
       args: [
@@ -986,18 +995,18 @@ test(
     await titan.owner({ args })
     await until({
       what: 'the first resume input to be refused',
-      check: async () => (await titan.task({ key: task.id })).replies
+      check: async () => (await saved()).replies
         ?.some((reply: {
           id: string
           state: string
         }) => reply.id === 'resume-refused-once' && reply.state === 'failed'),
     })
-    expect((await titan.task({ key: task.id })).interruptedWork.jobs.join(', ')).toContain('pause-refusal-job')
+    expect((await saved()).interruptedWork.jobs.join(', ')).toContain('pause-refusal-job')
     await titan.owner({ args })
     await until({
       what: 'the retry to confirm and clear interrupted work',
       check: async () => {
-        const current = await titan.task({ key: task.id })
+        const current = await saved()
 
         return !current.interruptedWork && current.replies
           ?.some((reply: {
