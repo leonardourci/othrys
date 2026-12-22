@@ -1,4 +1,4 @@
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
@@ -12,7 +12,7 @@ for (const width of [
   390,
 ]) {
   test(
-    `Titan Stop everything remains available while idle and paused at width ${width}, in the top bar on a phone`,
+    `Titan Stop everything asks first and remains available while idle and paused at width ${width}, in the top bar on a phone`,
     async () => {
       const titan = await app.titan()
       const page = await openTitan({
@@ -43,6 +43,33 @@ for (const width of [
       }
 
       await stop.click()
+      const stopping = page.getByRole(
+        'dialog',
+        { name: 'Stop everything?' },
+      )
+      await stopping.getByText(
+        'Titan stops now. Queued messages stay.',
+        { exact: true },
+      ).waitFor()
+
+      if (width === 1440) {
+        await page.keyboard.press('Escape')
+        await stopping.waitFor({ state: 'hidden' })
+        await expect(stop.evaluate(button => button === document.activeElement)).resolves.toBe(true)
+        expect(app.home().scopes[titan.id].state.pause).toBeUndefined()
+        await stop.click()
+        await stopping.waitFor()
+        await page.keyboard.press('Enter')
+      } else {
+        await stopping.getByRole(
+          'button',
+          {
+            name: 'Stop everything',
+            exact: true,
+          },
+        ).click()
+      }
+
       await until({
         what: 'Titan pause to be saved',
         check: () => Boolean(app.home().scopes[titan.id].state.pause),
@@ -57,6 +84,16 @@ for (const width of [
       await resume.waitFor({ state: 'visible' })
       await chat.locator('[data-placeholder="Message Titan to resume work"]').waitFor({ state: 'visible' })
       await resume.click()
+      const resuming = page.getByRole(
+        'dialog',
+        { name: 'Resume everything?' },
+      )
+      await resuming.getByText(
+        'Titan starts again.',
+        { exact: true },
+      ).waitFor()
+      await titan.owner({ args: ['resume'] })
+      await resuming.waitFor({ state: 'hidden' })
       await until({
         what: 'Titan pause to clear',
         check: () => !app.home().scopes[titan.id].state.pause,
@@ -76,6 +113,88 @@ for (const width of [
     },
   )
 }
+
+test(
+  'Stop everything names the workers it stops and Resume the workers it starts again',
+  async () => {
+    const titan = await app.titan()
+    const { worker } = await titan.startTask({ key: 'running' })
+    const turn = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep running'),
+      partial: 'Running',
+      hold: true,
+    })
+    onTestFinished(() => turn.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'running',
+        '--harness',
+        'claude',
+        '--text',
+        'Keep running',
+      ],
+    })
+    await until({
+      what: 'the worker to take the held turn',
+      check: () => worker.received.some(input => input.includes('Keep running')),
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const head = page.locator(`[data-titan-workspace="${titan.id}"] .titan-head`)
+    await head.getByRole(
+      'button',
+      {
+        name: 'Stop everything',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Stop everything?' },
+    ).getByText(
+      'Titan and 1 worker stop now, with their jobs. Queued messages stay.',
+      { exact: true },
+    )
+      .waitFor()
+    await page.keyboard.press('Enter')
+    await until({
+      what: 'Titan pause to be saved',
+      check: () => Boolean(app.home().scopes[titan.id].state.pause),
+    })
+    await head.getByRole(
+      'button',
+      {
+        name: 'Resume',
+        exact: true,
+      },
+    ).click()
+    const resuming = page.getByRole(
+      'dialog',
+      { name: 'Resume everything?' },
+    )
+    await resuming.getByText(
+      'Titan and the 1 worker that was stopped start again.',
+      { exact: true },
+    ).waitFor()
+    await resuming.getByRole(
+      'button',
+      {
+        name: 'Resume',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'Titan pause to clear',
+      check: () => !app.home().scopes[titan.id].state.pause,
+    })
+  },
+)
 
 test(
   'a paused project explains why its card waits and Resume clears the shared scope',

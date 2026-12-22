@@ -7,8 +7,39 @@ import type { TitanState } from '#core/model.ts'
 import { projectPause } from '#pauses/gate.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { useEffect, useState } from 'react'
 
 const STOPPED = 'border border-gold-line bg-gold-wash text-gold'
+
+// What Stop everything or its Resume does now, with the workers it touches; a count of zero is left out.
+function titanConfirmation({
+  paused,
+  cards,
+}: {
+  paused: boolean
+  cards: TitanState['cards']
+}) {
+  const workers = Object.values(cards).filter(card => card.id !== TITAN_CARD && (paused
+    ? card.interruptedWork
+    : (card.sessionActivity ?? card.activity) === 'working')).length
+  const plural = workers === 1 ? 'worker' : 'workers'
+
+  if (paused) {
+    return {
+      title: 'Resume everything?',
+      confirm: 'Resume',
+      text: workers ? `Titan and the ${workers} ${plural} that ${workers === 1 ? 'was' : 'were'} stopped start again.` : 'Titan starts again.',
+    }
+  }
+
+  return {
+    title: 'Stop everything?',
+    confirm: 'Stop everything',
+    text: `${workers ? `Titan and ${workers} ${plural} stop now, with their jobs.` : 'Titan stops now.'} Queued messages stay.`,
+  }
+}
 
 export function PauseControl({
   scope,
@@ -18,6 +49,7 @@ export function PauseControl({
   notify,
   tooltip,
   compact = false,
+  cards,
 }: {
   scope: PauseScope | PauseScope[]
   paused: boolean
@@ -26,7 +58,26 @@ export function PauseControl({
   notify({ text }: { text: string }): void
   tooltip?: string
   compact?: boolean
+  // Titan's cards, so Stop everything and its Resume ask first and name the workers they touch.
+  cards?: TitanState['cards']
 }) {
+  // The state the open confirmation was asked for; it closes when that state or the connection changes.
+  const [
+    confirming,
+    setConfirming,
+  ] = useState<boolean>()
+  useEffect(
+    () => {
+      if (confirming !== undefined && (confirming !== paused || !connected)) {
+        setConfirming(undefined)
+      }
+    },
+    [
+      confirming,
+      paused,
+      connected,
+    ],
+  )
   const scopes = Array.isArray(scope) ? scope : [scope]
   const titan = scopes.some(scope => 'titan' in scope)
   let label = 'Pause'
@@ -76,27 +127,46 @@ export function PauseControl({
     }
   }
 
+  const press = cards ? () => setConfirming(paused) : change
+  const confirmation = cards && confirming === paused && connected && titanConfirmation({
+    paused,
+    cards,
+  })
+
   return (
-    <Tooltip content={tooltip ?? hint} asChild>
-      {compact || (!titan && !paused) ? (
-        <IconButton
-          icon={icon}
-          label={label}
-          disabled={!connected}
-          onClick={change}
-          className={titan && paused ? STOPPED : ''}
-        />
-      ) : (
-        <Button
-          disabled={!connected}
-          onClick={change}
-          className="shrink-0 font-sans font-normal"
-          aria-label={label}
+    <>
+      <Tooltip content={tooltip ?? hint} asChild>
+        {compact || (!titan && !paused) ? (
+          <IconButton
+            icon={icon}
+            label={label}
+            disabled={!connected}
+            onClick={press}
+            className={titan && paused ? STOPPED : ''}
+          />
+        ) : (
+          <Button
+            disabled={!connected}
+            onClick={press}
+            className="shrink-0 font-sans font-normal"
+            aria-label={label}
+          >
+            <Icon name={icon} size={ICON_SIZE.control} />{label}
+          </Button>
+        )}
+      </Tooltip>
+      {confirmation && (
+        <ConfirmDialog
+          title={confirmation.title}
+          confirm={confirmation.confirm}
+          focusConfirm
+          onConfirm={() => void change()}
+          close={() => setConfirming(undefined)}
         >
-          <Icon name={icon} size={ICON_SIZE.control} />{label}
-        </Button>
+          {confirmation.text}
+        </ConfirmDialog>
       )}
-    </Tooltip>
+    </>
   )
 }
 

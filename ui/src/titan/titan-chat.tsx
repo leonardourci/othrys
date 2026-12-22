@@ -612,6 +612,7 @@ export const TitanChat = memo(function TitanChat({
                 command={command}
                 connected={connected}
                 notify={notify}
+                cards={state.cards}
               />
             </span>
           )}

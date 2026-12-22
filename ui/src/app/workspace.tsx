@@ -1252,6 +1252,7 @@ export function TitanView({
               connected={connected}
               notify={notify}
               compact
+              cards={state.cards}
             />
           )}
           oracle={(

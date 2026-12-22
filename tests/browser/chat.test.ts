@@ -1572,6 +1572,17 @@ test.each([
       },
     )
       .click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Stop everything?' },
+    ).getByRole(
+      'button',
+      {
+        name: 'Stop everything',
+        exact: true,
+      },
+    )
+      .click()
     const pauseNotice = titanChat.getByRole(
       'separator',
       {
@@ -1601,6 +1612,17 @@ test.each([
     await workerNotice.waitFor()
     expect(await workerNotice.count()).toBe(1)
     await page.locator('[data-titan-workspace][data-active=true] .titan-head').getByRole(
+      'button',
+      {
+        name: 'Resume',
+        exact: true,
+      },
+    )
+      .click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Resume everything?' },
+    ).getByRole(
       'button',
       {
         name: 'Resume',
