@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { homedir } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
-import { othrysHome, privateDir } from '#store/storage.ts'
+import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 import { canonical } from '#store/paths.ts'
 import { DEFAULT_PORT } from '#core/server-state.ts'
 import { SOURCE_CONDITIONS } from '#core/source-conditions.ts'
@@ -117,6 +117,50 @@ export function serviceFile({
     label,
     path,
   }
+}
+
+// Without it launchd treats the server as a background daemon and throttles its CPU while the Mac is busy.
+const PROCESS_TYPE = '<key>ProcessType</key><string>Interactive</string>'
+
+// A job installed before ProcessType was set keeps launchd's throttling until its file is patched and the job is loaded again.
+export function interactiveServiceFile({
+  platform = process.platform,
+  userHome = homedir(),
+}: {
+  platform?: NodeJS.Platform
+  userHome?: string
+} = {}): boolean {
+  if (platform !== 'darwin') {
+    return false
+  }
+
+  const { path } = serviceFile({
+    platform,
+    userHome,
+  })
+
+  if (!existsSync(path)) {
+    return false
+  }
+
+  const plist = readFileSync(
+    path,
+    'utf8',
+  )
+
+  if (plist.includes('<key>ProcessType</key>')) {
+    return false
+  }
+
+  replaceFile({
+    path,
+    text: plist.replace(
+      '</dict></plist>',
+      () => `${PROCESS_TYPE}\n</dict></plist>`,
+    ),
+  })
+
+  return true
 }
 
 // Starts this home's installed login service, so the server it runs keeps the service's supervision,
@@ -715,6 +759,7 @@ export function setupService({
 <key>WorkingDirectory</key><string>${xml({ text: home })}</string>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>ThrottleInterval</key><integer>5</integer>
+${PROCESS_TYPE}
 <key>StandardOutPath</key><string>${xml({ text: log })}</string>
 <key>StandardErrorPath</key><string>${xml({ text: log })}</string>
 </dict></plist>
