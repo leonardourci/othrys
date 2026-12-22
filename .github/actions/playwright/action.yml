@@ -32,7 +32,6 @@ runs:
           playwright-installed-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-
           playwright-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-
 
-    # An exact hit holds the packages installed on this same runner image, so apt installs them without the Ubuntu mirror.
     - name: Install Chromium, WebKit and system packages
       shell: bash
       env:
@@ -44,7 +43,6 @@ runs:
           pnpm exec playwright-core install --with-deps chromium webkit
         fi
 
-    # Keep only the packages at their installed version, so the saved set installs cleanly on this image.
     - name: Keep only the installed Ubuntu packages
       if: steps.restore.outputs.cache-hit != 'true'
       shell: bash

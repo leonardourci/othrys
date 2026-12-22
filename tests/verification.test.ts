@@ -906,7 +906,6 @@ test.each([
       }
     }
 
-    // Stands in for `pnpm exec vitest run`: it writes the prepared report and exits with the prepared status.
     writeFileSync(
       join(
         bin,

@@ -101,7 +101,6 @@ jobs:
       - name: Unused code and dependencies
         run: pnpm run knip
 
-      # A failed test runs once more in a fresh process; it fails the job only if it fails again.
       - name: Tests
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files

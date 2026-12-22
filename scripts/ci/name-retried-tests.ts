@@ -1,4 +1,3 @@
-// Usage: node scripts/ci/name-retried-tests.ts <first run's JSON report> <second run's JSON report>
 import { appendFileSync, readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
@@ -92,7 +91,6 @@ const retriedTests = ({
   return retried
 }
 
-// GitHub's workflow commands percent-encode these characters, as @actions/core does.
 const escapeData = ({ text }: { text: string }) => text.replace(
   /[%\r\n]/g,
   encodeURIComponent,
