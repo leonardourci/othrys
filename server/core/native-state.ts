@@ -395,6 +395,7 @@ export function reduceNative({
 
   // The caller's state is never changed: each branch this call writes to is copied once, the rest is shared.
   const copied = new WeakSet<object>()
+
   const copy = <Value extends object>({ value }: { value: Value }): Value => {
     const branch = (Array.isArray(value) ? value.slice() : { ...value }) as Value
     copied.add(branch)
