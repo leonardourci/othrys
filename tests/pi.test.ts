@@ -837,3 +837,143 @@ test(
   },
 )
 
+test.each([
+  { scope: 'worker' },
+  { scope: 'Titan' },
+] as const)(
+  'Pi $scope pauses across restart and resumes its interrupted work once',
+  async ({ scope }) => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({
+      key: 'pi-paused',
+      harness: 'pi',
+    })
+    let target = worker
+
+    if (scope === 'Titan') {
+      const page = await titan.page()
+
+      try {
+        await page.send({
+          name: 'titan-agent',
+          args: [JSON.stringify({ harness: 'pi' })],
+        })
+      } finally {
+        page.close()
+      }
+
+      await sendToTitan({
+        titan,
+        text: '[hold] keep the synthetic Titan turn running',
+      })
+      target = await until({
+        what: 'the Pi Titan takes the held turn',
+        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id && session !== worker && session.received.some(text => text.includes('[hold]'))),
+      })
+    } else {
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          'pi-paused',
+          '--text',
+          '[hold] keep the synthetic worker turn running',
+        ],
+      })
+      await until({
+        what: 'the Pi worker takes the held turn',
+        check: () => worker.received.length === 2,
+      })
+    }
+
+    const args = scope === 'worker' ? [
+      '--task',
+      'pi-paused',
+    ] : []
+    await titan.owner({
+      args: [
+        'pause',
+        ...args,
+      ],
+    })
+    await until({
+      what: 'pause closes the Pi process',
+      check: () => target.closed,
+    })
+    const count = othrys.pi.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id).length
+    await othrys.restart({ restored: { id: titan.id } })
+    const afterRestart = othrys.pi.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
+    expect(afterRestart).toHaveLength(count)
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'pi-paused',
+        '--harness',
+        'pi',
+      ],
+    })).code).toBe('PAUSED')
+    await titan.owner({
+      args: [
+        'resume',
+        ...args,
+      ],
+    })
+
+    if (scope === 'Titan') {
+      await sendToTitan({
+        titan,
+        text: 'Continue the synthetic Titan after its pause',
+      })
+    }
+
+    const resumed = await until({
+      what: 'Pi resumes its paused work',
+      check: () => othrys.pi.sessions.find(session => session !== target
+        && session.cwd === target.cwd && session.answered === 1),
+    })
+    expect(resumed.id).toBe(target.id)
+    expect(resumed.received).toHaveLength(1)
+  },
+)
+
+test(
+  'Stop interrupts a Pi Titan and its next owner message continues normally',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+
+    try {
+      await page.send({
+        name: 'titan-agent',
+        args: [JSON.stringify({ harness: 'pi' })],
+      })
+      await sendToTitan({
+        titan,
+        text: '[hold] wait for the owner to stop this turn',
+      })
+      const worker = await until({
+        what: 'the Pi Titan starts its held turn',
+        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id && session.received.some(text => text.includes('[hold]'))),
+      })
+      await titan.owner({
+        args: [
+          'titan',
+          'stop',
+        ],
+      })
+      await sendToTitan({
+        titan,
+        text: 'Continue once after Stop',
+      })
+      const next = await until({
+        what: 'Pi answers the next owner message',
+        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id && session.received.some(text => text.includes('Continue once after Stop')) && session.answered > 0),
+      })
+      expect(next.id).toBe(worker.id)
+      expect(next.received.filter(text => text.includes('Continue once after Stop'))).toHaveLength(1)
+    } finally {
+      page.close()
+    }
+  },
+)
