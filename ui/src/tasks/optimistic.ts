@@ -4,6 +4,7 @@ import type { TitanState } from '#core/model.ts'
 import type { Card, TaskReminder } from '#tasks/model.ts'
 import { reminderRepeat } from '#tasks/reminders.ts'
 import type { AgentConfig } from '#workers/model.ts'
+import { knownHarness } from '#workers/providers.ts'
 import { titanConfig } from '#titan/config.ts'
 import { patchView } from '#preferences/view.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
@@ -139,6 +140,7 @@ export function optimisticState({
     const event = option({ flag: '--event-id' })
     const title = option({ flag: '--title' })?.trim()
     const key = option({ flag: '--key' }) ?? `task:${event}`
+    const harness = knownHarness({ name: option({ flag: '--harness' }) })
     const parentRef = option({ flag: '--parent' })
     const parentId = parentRef ? state.keys[parentRef] ?? parentRef : undefined
     const missingParent = parentId && !state.cards[parentId]
@@ -153,6 +155,13 @@ export function optimisticState({
       title,
       titleSet: true,
       brief: option({ flag: '--brief' }),
+      replies: harness && args.includes('--start') ? [
+        {
+          id: `${event}:worker`,
+          state: 'queued',
+          worker: { agent: { harness } },
+        },
+      ] : undefined,
       project: option({ flag: '--project' }),
       workspace: 'unassigned',
       tags: [],
