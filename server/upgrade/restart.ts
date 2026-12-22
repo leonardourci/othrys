@@ -6,7 +6,7 @@ import { infoPath, processStart, startupRevision, type ServerInfo } from '#core/
 import { activeBuildDirectory, reclaimInactiveBuilds, selectActiveBuild, stagedRestart } from './pending.ts'
 import { OTHRYS_ROOT } from './runner.ts'
 import { spawn } from 'node:child_process'
-import { closeSync, existsSync, openSync, readFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { interactiveServiceFile, serviceFile, startService } from '#setup/service.ts'
@@ -182,19 +182,19 @@ function launch({
   }
 }
 
-// Runs the restart code of the build the next start activates, so an upgrade applies its own restart changes,
-// such as a new service file. A staged build without restartInstall, or one that does not load, restarts through the active build.
 const RESTART = `const [staged, active, root] = process.argv.slice(1)
 const incoming = staged ? await import(staged).catch(error => console.error(\`The upgraded restart did not load: \${error.message}\`)) : undefined
 if (incoming?.restartInstall) await incoming.restartInstall({ root })
-else await (await import(active)).restartOthrys()`
+else {
+  if (incoming) console.error('The upgraded restart does not export restartInstall; using the active restart')
+  await (await import(active)).restartOthrys()
+}`
 
 export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
   const build = selectActiveBuild({ root }) ?? join(
     root,
     'dist',
   )
-  const staged = stagedRestart({ root })
   const log = openSync(
     join(
       othrysHome(),
@@ -206,6 +206,14 @@ export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
   let child: ReturnType<typeof spawn>
 
   try {
+    let staged: string | undefined
+
+    try {
+      staged = stagedRestart({ root })
+    } catch (error) {
+      writeSync(log, `The upgraded restart could not be prepared: ${String(error)}\n`)
+    }
+
     child = spawn(
       process.execPath,
       [
@@ -271,7 +279,6 @@ export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
   })
 }
 
-// Older servers and the CLI restart through this; a staged build's own location is not its installation.
 export const restartOthrys = () => restartInstall({ root: OTHRYS_ROOT })
 
 export async function restartInstall({ root }: { root: string }) {

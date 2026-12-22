@@ -158,26 +158,28 @@ export function selectActiveBuild({ root }: { root: string }) {
   })
 }
 
-// The restart code of the build the next start activates, made importable where it is staged: its imports
-// resolve inside the staged build and its packages come from the staged source, until activation removes both.
 export function stagedRestart({ root }: { root: string }) {
-  const pending = pendingBuild({ root })
-  const staging = existsSync(pending) ? pending : previousPendingBuild({ root })
-  const restart = join(
-    staging,
-    'dist/upgrade/restart.js',
-  )
-
-  if (!existsSync(join(
-    staging,
-    'ready.json',
-  )) || !existsSync(restart)) {
+  if (!hasPendingBuild({ root })) {
     return undefined
   }
 
   return withBuildActivationLock({
     root,
     fn: () => {
+      const pending = pendingBuild({ root })
+      const staging = existsSync(pending) ? pending : previousPendingBuild({ root })
+      const restart = join(
+        staging,
+        'dist/upgrade/restart.js',
+      )
+
+      if (!existsSync(join(
+        staging,
+        'ready.json',
+      )) || !existsSync(restart)) {
+        return undefined
+      }
+
       writeFileSync(
         join(
           staging,

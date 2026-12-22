@@ -1521,11 +1521,17 @@ export function restartInstall({ root }) { writeFileSync(process.env.RESTART_MAR
     restart: 'throw new Error(\'broken build\')',
     ran: 'active',
   },
+  {
+    staged: 'cannot be prepared',
+    restart: 'export function restartInstall() { throw new Error(\'not this one\') }',
+    ran: 'active',
+  },
 ])(
   'a restart with a staged build that $staged runs the $ran build\'s restart code',
   async ({
     restart,
     ran,
+    staged,
   }) => {
     const install = mkdtempSync(join(
       root,
@@ -1606,6 +1612,13 @@ export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON
       path: '.othrys-upgrade/source/node_modules/staged-word/index.js',
       text: 'export default \'from the staged source\'',
     })
+    if (staged === 'cannot be prepared') {
+      mkdirSync(join(
+        install,
+        '.othrys-upgrade/package.json',
+      ))
+    }
+
     vi.stubEnv(
       'RESTART_MARKER',
       marker,
