@@ -689,7 +689,7 @@ test(
       cwd: root,
       args: [
         'tag',
-        'vpreview',
+        'v0.5.0.1',
       ],
     })
     const file = '2026-12-21-905-freeze.md'

@@ -317,6 +317,10 @@ export function nextVersion({
   last: string
   minor: boolean
 }) {
+  if (!/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(last)) {
+    return undefined
+  }
+
   const [
     major,
     minorPart,
