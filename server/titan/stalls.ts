@@ -117,7 +117,7 @@ function newestFolderWrite({ folder }: { folder: string }): number {
   return newest
 }
 
-export type StallItem = WakeReason & {
+type StallItem = WakeReason & {
   id: string
   card: string
   mainOnly?: boolean
@@ -210,9 +210,8 @@ export function createStallChecks({
           id: `pending-checks:${card.id}:${link.url}:${observation}`,
           card: card.id,
           kind: 'checks',
-          pullRequestUrl:link.url,
+          pullRequestUrl: link.url,
           detail: `${link.url} ${detail}`,
-
           mainOnly: true,
         },
       ]
@@ -249,7 +248,6 @@ export function createStallChecks({
           card: card.id,
           kind: 'stopped',
           detail: `the harness refused the turn: ${refusal.text}`,
-
         },
       ]
     }
@@ -413,7 +411,6 @@ export function createStallChecks({
         detail: latest
           ? `the worker stopped after "${latest.code}: ${latest.text}" without a done, needs-you, blocked or waiting line`
           : 'the worker stopped without writing to its worker.log',
-
       },
     ]
   }
@@ -456,7 +453,6 @@ export function createStallChecks({
         card: card.id,
         kind: 'no outcome',
         detail: `the worker said "done: ${latest.text}" and the task has no outcome yet`,
-
       },
     ]
   }
@@ -620,7 +616,6 @@ export function createStallChecks({
 
   return {
     unconfirmedReplies,
-    woke: () => armWake(),
     close: () => clearInterval(stallTimer),
   }
 }

@@ -1547,20 +1547,7 @@ export function createHost({
       )
     },
 
-    wake: ({
-      seq,
-      card,
-      reasons,
-      event,
-    }) => {
-      stalls.woke()
-      wake({
-        seq,
-        card,
-        reasons,
-        event,
-      })
-    },
+    wake,
 
     queue,
 

@@ -3,10 +3,9 @@ import type { Card } from '#tasks/model.ts'
 import type { AgentConfig, AgentSettings, AgentRef } from '#workers/model.ts'
 import type { AgentUsage, UsageReading, ModelOption, HostedSession } from '#workers/provider.ts'
 import type { DispatchChoice } from '#workers/dispatch.ts'
-import type { TitanState, TitanEvent } from './model.ts'
+import type { TitanState } from './model.ts'
 import { inbox } from '#titan/update-queue.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
-import type { WakeReason } from '#titan/wake-reasons.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import { liveReplies } from '#workers/streaming.ts'
@@ -193,18 +192,8 @@ export interface Host {
     task: string
     permanent?: boolean
   }): Promise<Record<string, unknown>>
-  // Queues a check turn for a hosted Titan once a change it tracks lands at seq on that card.
-  wake({
-    seq,
-    card,
-    reasons,
-    event,
-  }: {
-    seq: number
-    card: string
-    reasons: WakeReason[]
-    event?: TitanEvent
-  }): void
+  // Arms a check turn for a hosted Titan once a change it tracks lands.
+  wake(): void
   // The changes waiting for Titan's next check turn and the ones its running turn is reading.
   queue(): TitanQueue
   // Recovers hosted sessions and resumes a cut Titan turn once.

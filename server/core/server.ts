@@ -358,12 +358,7 @@ export async function mountOwnedTitan({
         })
 
         if (reasons.length) {
-          agents.wake({
-            seq: event.seq,
-            card: event.cardId,
-            reasons,
-            event,
-          })
+          agents.wake()
         }
       }
 
