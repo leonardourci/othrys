@@ -1672,16 +1672,32 @@ test(
     await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
     await page.wait('.task-create [aria-label="Save task"]:enabled');
     await page.click('.task-create [aria-label="Save task"]');
-    await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
+    await page.wait(1500);
+    const afterSave = await page.eval(() => JSON.stringify({ text: document.body.innerText.slice(-500), form: !!document.querySelector('.task-create'), cols: [...document.querySelectorAll('[data-column]')].map(c => c.dataset.column + ':' + c.querySelectorAll('[data-task]').length) }));
+    try {
+      await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
+    } catch {
+      throw new Error('DIAG ' + afterSave);
+    }
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     const remembered = await page.eval(() => document.querySelector('.task-create [aria-label="Repository"]').textContent);
     if (!remembered.includes(${JSON.stringify(columnOf({ path: repositories[1]! }))})) throw new Error('The grouped column forgot its last project: ' + remembered);
     await page.click('.task-create [aria-label="Close"]');
     console.log(await page.eval(() => JSON.stringify([...document.querySelectorAll('[data-column="${group}"] [data-task]')].map(card => card.dataset.task))));
   `,
-    }).then(ordered => {
-      expect(JSON.parse(ordered).at(-1)).toBe(existing.card.id)
+    }).catch((error: Error) => {
+      const { state } = loadTitan({ titanId: titan.id })
+      throw new Error(`${error.message} SERVER ${JSON.stringify(Object.values(state.cards).map(card => [
+        card.title,
+        card.project,
+      ]))} ${JSON.stringify(state.projects?.map(project => [
+        project.name,
+        project.group?.id,
+      ]))}`)
     })
+      .then(ordered => {
+        expect(JSON.parse(ordered).at(-1)).toBe(existing.card.id)
+      })
   },
 )
 
