@@ -2898,7 +2898,7 @@ test(
 )
 
 test(
-  'a new card whose save the server took before a reload starts empty when the form opens again',
+  'a new card whose save the server took starts empty after a reload, whether its state or its receipt arrived first',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'Ledger' })
@@ -2910,6 +2910,13 @@ test(
       ],
     })
     const column = columnOf({ path: folder })
+    const order: {
+      saved: string
+      hold: 'receipt' | 'state'
+    } = {
+      saved: '',
+      hold: 'receipt',
+    }
     let createId: string | undefined
     const page = await openTitan({
       port: othrys.port(),
@@ -2929,11 +2936,16 @@ test(
               server.send(message)
             })
             server.onMessage(message => {
-              const received = JSON.parse(String(message))
+              const text = String(message)
+              const received = JSON.parse(text)
+              const receipt = received.type === 'receipt' && received.id === createId
+              const state = !receipt && !!order.saved && text.includes(order.saved)
 
-              if (received.type !== 'receipt' || received.id !== createId) {
-                socket.send(message)
+              if (receipt && order.hold === 'receipt' || state && order.hold === 'state') {
+                return
               }
+
+              socket.send(message)
             })
           },
         )
@@ -2950,32 +2962,6 @@ test(
           exact: true,
         },
       )
-      const openForm = () => workspace.getByRole(
-        'button',
-        {
-          name: `New task in ${column}`,
-          exact: true,
-        },
-      ).click()
-
-      await openForm()
-      await title.fill('Saved before the reload')
-      await form.getByRole(
-        'button',
-        {
-          name: 'Save task',
-          exact: true,
-        },
-      ).click()
-      await until({
-        what: 'the server to take the save',
-        check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
-          .some(card => card.title === 'Saved before the reload'),
-      })
-      await page.reload()
-      await openForm()
-      await expect.poll(() => title.inputValue()).toBe('')
-
       const description = form.getByRole(
         'textbox',
         {
@@ -2983,21 +2969,90 @@ test(
           exact: true,
         },
       )
-      await description.fill('A description without a title')
-      await form.getByRole(
+      const openForm = () => workspace.getByRole(
         'button',
         {
-          name: 'Save task',
+          name: `New task in ${column}`,
           exact: true,
         },
       ).click()
-      await until({
-        what: 'the server to take the description-only save',
-        check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
-          .some(card => card.title === 'A description without a title'),
+      const save = async ({
+        saved,
+        hold,
+        type,
+      }: {
+        saved: string
+        hold: 'receipt' | 'state'
+        type(): Promise<void>
+      }) => {
+        Object.assign(
+          order,
+          {
+            saved,
+            hold,
+          },
+        )
+        await openForm()
+        await type()
+        await form.getByRole(
+          'button',
+          {
+            name: 'Save task',
+            exact: true,
+          },
+        ).click()
+        await until({
+          what: `the server to take "${saved}"`,
+          check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+            .some(card => card.title === saved),
+        })
+
+        if (hold === 'receipt') {
+          await workspace.locator(
+            '[data-task^="task-"]',
+            { hasText: saved },
+          ).first()
+            .waitFor()
+        }
+
+        await expect(page.getByRole(
+          'button',
+          {
+            name: 'Dismiss notification',
+            exact: true,
+          },
+        )).toHaveCount(0)
+        await page.reload()
+        await expect(workspace.getByRole(
+          'button',
+          {
+            name: `New task in ${column}`,
+            exact: true,
+          },
+        )).toBeVisible()
+        await expect(form).toHaveCount(0)
+        await openForm()
+      }
+
+      await save({
+        saved: 'State before its receipt',
+        hold: 'receipt',
+        type: () => title.fill('State before its receipt'),
       })
-      await page.reload()
-      await openForm()
+      await expect.poll(() => title.inputValue()).toBe('')
+
+      await save({
+        saved: 'Receipt before its state',
+        hold: 'state',
+        type: () => title.fill('Receipt before its state'),
+      })
+      await expect.poll(() => title.inputValue()).toBe('')
+
+      await save({
+        saved: 'A description without a title',
+        hold: 'receipt',
+        type: () => description.fill('A description without a title'),
+      })
       await expect.poll(async () => (await description.innerText()).trim()).toBe('')
     } finally {
       await page.context().close()
