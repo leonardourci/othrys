@@ -236,30 +236,11 @@ function pruneHelper({
       ]))
     const finishedId = finishedIdsBySeq.get(outcome.seq)
 
-    if (finishedId) {
-      outcome.record = `${finishedId}:${outcome.task}`
-    }
-
-    return outcome.record
-  }
-
-  const latestWaiting = new Map<string, HelperState['outcomes'][number]>()
-
-  for (const outcome of helper.outcomes) {
-    if (outcome.status === 'still_waiting') {
-      latestWaiting.set(
-        outcome.task,
-        outcome,
-      )
-    }
+    return finishedId && `${finishedId}:${outcome.task}`
   }
 
   helper.handled = helper.handled.filter(seq => seq > handledThrough)
   helper.outcomes = helper.outcomes.filter(outcome => {
-    if (outcome.status === 'still_waiting' && latestWaiting.get(outcome.task) !== outcome) {
-      return false
-    }
-
     const card = state.cards[outcome.task]
 
     if (!card?.hidden || !taskDone({ card })) {

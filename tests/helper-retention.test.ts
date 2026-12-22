@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import type { TitanEvent, TitanState } from '#core/model.ts'
+import { draft } from '#core/draft.ts'
 import { applyHelper, needsMain } from '#routine-helper/state.ts'
 
 const event = ({
@@ -128,7 +129,7 @@ test(
 )
 
 test(
-  'a closed hidden card keeps an outcome only while Titan has to be offered it, and an open card keeps its latest still waiting',
+  'a closed hidden card keeps an outcome only while Titan has to be offered it, and an open card keeps all of its outcomes',
   () => {
     const state = freshState()
 
@@ -278,5 +279,53 @@ test(
       outcome => needsMain({ outcome }) && outcome.seq > (live.delivered ?? 0),
     )
     expect(offered).toEqual([])
+  },
+)
+
+const deepFreeze = ({ value }: { value: unknown }): void => {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+
+    for (const item of Object.values(value)) {
+      deepFreeze({ value: item })
+    }
+  }
+}
+
+test(
+  'an outcome saved before records were stored is left as it was and the state it came from is never changed',
+  () => {
+    const state = freshState()
+    state.helper = {
+      runs: {},
+      outcomes: [
+        {
+          task: 'closed',
+          status: 'handled',
+          summary: 'Saved before records were stored',
+          seq: 200,
+        },
+      ],
+      handled: [],
+      wakes: [],
+    }
+    deepFreeze({ value: state })
+    const next = draft({
+      state,
+      change: ({ state: draftState }) => {
+        applyHelper({
+          state: draftState,
+          event: event({
+            seq: 400,
+            id: 'helper-acknowledged:2',
+            type: 'titan.helper-acknowledged',
+            data: { batches: [] },
+          }),
+        })
+      },
+    })
+    expect(state.helper.outcomes[0]).not.toHaveProperty('record')
+    expect(next.helper!.outcomes).toHaveLength(1)
+    expect(next.helper!.outcomes[0]).not.toHaveProperty('record')
   },
 )
