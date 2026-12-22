@@ -63,7 +63,6 @@ jobs:
           " "$RUNNER_TEMP/paths" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
-      # The PR's own changes on its base, leaving out changelog notes, which no test reads.
       - id: fingerprint
         if: steps.scope.outputs.tests == 'all'
         shell: bash
@@ -71,7 +70,6 @@ jobs:
           fingerprint=$(git diff --binary HEAD^1 HEAD -- . ':(exclude)changelog/' | git patch-id --verbatim | cut -d ' ' -f 1)
           echo "fingerprint=$fingerprint" | tee -a "$GITHUB_OUTPUT"
 
-      # Saved by an earlier green test run of this PR; a PR's caches are visible only to its own runs and its base.
       - id: covered
         if: steps.fingerprint.outputs.fingerprint != ''
         uses: actions/cache/restore@v4
@@ -85,7 +83,6 @@ jobs:
     needs: scope
     # A failed scope runs tests; a docs-only skip still satisfies branch protection.
     if: ${{ !cancelled() && !github.event.repository.private && !(needs.scope.result == 'success' && needs.scope.outputs.tests == 'none') }}
-    # A run that tests waits for the owner's approval in this environment; a covered run executes no PR code.
     environment: ${{ needs.scope.outputs.covered != 'true' && 'ci' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
