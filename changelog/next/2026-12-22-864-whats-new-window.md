@@ -1,6 +1,6 @@
 ## New
 
-- **What's new.** A gift beside the Othrys name shows what changed. New for you lists the changes since you last opened it and offers Upgrade when a newer Othrys is out; History lists every change by release or by day. A dot on the gift means something is waiting.
+- **What's new.** A gift beside the Othrys name shows what changed. When a newer Othrys is out, New for you lists what the upgrade would bring next to its Upgrade button, then the changes you got and have not seen yet, on any Titan. History lists every change by release or by day. A dot on the gift means something is waiting.
 
 ## Improved
 
@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Changelog data.** The build writes the notes and release files into `changelog.json` beside the page, and each Titan's view keeps `whatsNewSeen`, the newest change its page has shown.
+- **Changelog data.** The build writes the notes and release files into `changelog.json` beside the page, `settings.json` keeps `whatsNewSeen`, the newest change shown on the install (a new home starts at its own build's newest), and the upgrade check reads the notes of the commit it would install.

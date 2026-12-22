@@ -185,7 +185,7 @@ Every pull request adds one note to `changelog/next/`, named `<YYYY-MM-DD>-<pull
 
 `pnpm changelog release [<version>]` joins the notes into `changelog/<version>.md` from `changelog/release-template.md`: each section's items newest first, ending in `(date, #number)`, folded sections in `<details>`, empty sections left out. Without a version it picks a minor release when a note has something under New or Improved or `server/store/home-format.json` changed since the last tag, and a patch otherwise. It empties `changelog/next/`; write the title and short text in place of `{title}` and `{text}`, which the check refuses.
 
-The build writes the notes in `changelog/next/` and the release files into `changelog.json` beside the page, newest first, and the page's What's new window reads it. Each Titan's view keeps the newest change it has shown (`whatsNewSeen`), so New for you lists only later ones.
+The build writes the notes in `changelog/next/` and the release files into `changelog.json` beside the page, newest first, and the page's What's new window reads it. `whatsNewSeen` in `settings.json` keeps the newest change the window has shown on any Titan, so New for you lists only later ones; a new home starts with its own build's newest change. When the upgrade check finds a newer commit, the server reads `changelog/` at that commit and at the checkout's HEAD with git (fetching the commit if needed), keeps the target's changes HEAD lacks per target commit, and the window lists them as not installed yet.
 
 ## Releases
 
