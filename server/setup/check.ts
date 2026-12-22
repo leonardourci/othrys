@@ -343,7 +343,6 @@ async function probeTool({
       killed?: boolean
     }
 
-    // A probe cut off by its time limit says nothing about the tool, so only a real answer or a missing tool counts.
     if (failure.killed) {
       return true
     }

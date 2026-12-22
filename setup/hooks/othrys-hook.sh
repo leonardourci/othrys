@@ -98,7 +98,6 @@ mv "$tmp" "$spool/$name" || exit 0
 if [ -n "$summary_context" ]; then
   set --
   case $summary_context in *.ts) set -- --conditions=source ;; esac
-  # An installation folder runs the summary of its active build, which an upgrade moves.
   [ ! -d "$summary_context" ] || set -- -e 'const { join } = require("node:path"); const root = process.argv[1]; let build = "dist"; try { build = JSON.parse(require("node:fs").readFileSync(join(root, "dist/active-build.json"), "utf8")).directory } catch {} import(require("node:url").pathToFileURL(join(root, build, "setup/hook-context.js")).href)'
   summary=$(OTHRYS_HOME=$home run_node "$@" "$summary_context" "$titan_name" 2>/dev/null) || summary=
   [ -z "$summary" ] || printf '%s\n' "$summary" >&3
