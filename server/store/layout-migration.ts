@@ -680,7 +680,12 @@ function hasRegularCopy({
   const parts = name.split('/')
   let path = root
 
-  for (const part of parts.slice(0, -1)) {
+  const parents = parts.slice(
+    0,
+    -1,
+  )
+
+  for (const part of parents) {
     path = join(
       path,
       part,
