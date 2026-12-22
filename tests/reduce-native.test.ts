@@ -181,10 +181,15 @@ test(
   },
 )
 
+interface LoggedItem {
+  task: string
+  summary: string
+}
+
 test(
   'an array that lost items from its middle and gained items at its end is written as small splices that rebuild it',
   () => {
-    const before: { task: string; summary: string }[] = []
+    const before: LoggedItem[] = []
 
     for (let index = 0; index < 500; index += 1) {
       before.push({
