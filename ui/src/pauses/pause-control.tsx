@@ -22,19 +22,36 @@ export function PauseControl({
 }) {
   const scopes = Array.isArray(scope) ? scope : [scope]
   const titan = scopes.some(scope => 'titan' in scope)
-  const label = paused ? 'Resume' : titan ? 'Stop everything' : 'Pause'
-  const icon = paused ? 'play' : titan ? 'stop' : 'pause'
+  let label = 'Pause'
+  let icon = 'pause'
+
+  if (titan) {
+    label = 'Stop everything'
+    icon = 'stop'
+  }
+
+  if (paused) {
+    label = 'Resume'
+    icon = 'play'
+  }
 
   const change = async () => {
     try {
       for (const scope of scopes) {
-        const args = 'task' in scope ? [
-          '--task',
-          scope.task,
-        ] : 'project' in scope ? [
-          '--project',
-          scope.project,
-        ] : []
+        let args: string[] = []
+
+        if ('task' in scope) {
+          args = [
+            '--task',
+            scope.task,
+          ]
+        } else if ('project' in scope) {
+          args = [
+            '--project',
+            scope.project,
+          ]
+        }
+
         await command({
           name: paused ? 'resume' : 'pause',
           args: [
