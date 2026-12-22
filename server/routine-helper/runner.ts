@@ -38,7 +38,7 @@ import { replaceFile } from '#store/storage.ts'
 import type { HostedSession, Provider } from '#workers/provider.ts'
 import { helperAgent, helperScope } from './route.ts'
 import { releaseTask, taskLease } from './leases.ts'
-import { needsMain, type HelperAgent, type HelperBatch, type HelperChange, type HelperOutcome, type HelperUsage } from './state.ts'
+import { type HelperAgent, type HelperBatch, type HelperChange, type HelperOutcome, type HelperUsage } from './state.ts'
 
 type Completion = {
   change: Extract<HelperChange, { type: 'titan.helper-finished' }>
@@ -860,10 +860,6 @@ export function createRoutineHelper({
         cost: usage.cost,
         ms: performance.now() - started,
       })
-
-      if (outcomes.some(outcome => needsMain({ outcome }))) {
-        outcomesReady()
-      }
     } catch (error) {
       agent = undefined
       const message = error instanceof Error ? error.message : String(error)
@@ -896,10 +892,6 @@ export function createRoutineHelper({
             },
           },
         })
-      }
-
-      if (!closed) {
-        outcomesReady()
       }
     } finally {
       const cleanups = [
@@ -934,6 +926,11 @@ export function createRoutineHelper({
         busy = false
         batchId = undefined
         deadlineAt = undefined
+
+        // Updates offered while the batch ran were skipped, so the wake is armed again once the helper is free.
+        if (!closed) {
+          outcomesReady()
+        }
 
         if (cleaned && `helper-finished:${batch.id}` in loadTitan({ titanId }).state.eventIds) {
           rmSync(
