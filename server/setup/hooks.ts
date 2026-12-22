@@ -85,8 +85,7 @@ function configPath({ harness }: { harness: HookHarness }): string {
   )
 }
 
-// The installation folder, the same from source and from every build, so servers and setup of any build agree.
-const CONTEXT_ENTRY = join(
+const INSTALLATION_FOLDER = join(
   import.meta.dirname,
   '..',
   '..',
@@ -170,7 +169,7 @@ function merged({
         event,
         {
           type: 'command',
-          command: `${runtime}${quote({ value: scriptPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: CONTEXT_ENTRY })}` : ''}`,
+          command: `${runtime}${quote({ value: scriptPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: INSTALLATION_FOLDER })}` : ''}`,
           timeout: TIMEOUT_SECONDS,
         },
       ]),
