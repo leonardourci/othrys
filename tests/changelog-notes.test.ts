@@ -672,3 +672,21 @@ test(
     ).toBe(0)
   },
 )
+
+test(
+  'release keeps notes when the latest tag is not a release version',
+  () => {
+    const root = repository()
+    git({ cwd: root, args: ['tag', '-d', 'v0.5.0'] })
+    git({ cwd: root, args: ['tag', 'vpreview'] })
+    const file = '2026-12-21-905-freeze.md'
+    write({ root, file, text: note({ fixed: '- **Fixed.** The server answers.' }) })
+
+    const result = changelog({ root, args: ['release'] })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('valid release version or release tag')
+    expect(notes({ root })).toContain(file)
+    expect(existsSync(join(root, 'changelog', 'NaN.NaN.NaN.md'))).toBe(false)
+  },
+)

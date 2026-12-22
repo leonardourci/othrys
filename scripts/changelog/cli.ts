@@ -347,8 +347,8 @@ function release({ version }: { version?: string }) {
     minor,
   })
 
-  if (target === undefined) {
-    return fail({ message: 'A version or release tag is required.' })
+  if (target === undefined || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(target)) {
+    return fail({ message: 'A valid release version or release tag is required.' })
   }
 
   const file = join(
