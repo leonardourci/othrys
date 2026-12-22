@@ -1322,8 +1322,7 @@ export function createTitanTurns({
     }
   }
 
-  // A session that ends mid-turn, as Claude's does on a provider error, never records the turn's end.
-  const sessionEnded = () => background({
+  const recordInterruptedSessionEnd = () => background({
     name: 'Titan session end',
     run: async () => {
       const ids = [...contextPresented]
@@ -1371,6 +1370,6 @@ export function createTitanTurns({
     activityChanged: turnEnded,
     recordTurnEnd,
     turnRecorded: armWake,
-    sessionEnded,
+    sessionEnded: recordInterruptedSessionEnd,
   }
 }
