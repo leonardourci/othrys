@@ -885,9 +885,9 @@ test.each([
       run,
       result,
     ] of Object.entries({
-      first,
-      second,
-    })) {
+        first,
+        second,
+      })) {
       if (result) {
         writeFileSync(
           join(
