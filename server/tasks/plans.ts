@@ -54,7 +54,6 @@ export type TaskOperation = { reason?: string } & (
     task: string
     on: string[]
   }
-
 )
 
 export function planTaskChange({

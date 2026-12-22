@@ -25,7 +25,6 @@ const operations = workerScoped({
   commands: agentNotices({
     commands: {
       ...commands,
-
       ...supervisedCommands({
         commands: {
           approval,

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import type { TitanState } from '#core/model.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
-import { projectFolderName } from '#store/task-index.ts'
+import { projectFolderName } from '#projects/folder-name.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Pause } from './model.ts'
 
