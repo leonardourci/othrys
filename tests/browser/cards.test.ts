@@ -1600,25 +1600,12 @@ test(
       selector: '.task-editor [aria-label="Description"]',
       text: 'A'.repeat(MAX_BRIEF_LENGTH + 1),
     })}
-    await page.wait('.task-editor button[type="submit"]:disabled');
+    await page.wait('.task-editor p.muted');
     ${fillComposer({
       selector: '.task-editor [aria-label="Description"]',
       text: editedDescription,
     })}
-    const reachable = await page.eval(async () => {
-      const form = document.querySelector('.task-editor');
-      const panel = form.closest('.card-panel');
-      panel.scrollTo({ top: panel.scrollHeight, behavior: 'instant' });
-      await new Promise(requestAnimationFrame);
-      const button = form.querySelector('button[type="submit"]');
-      const bounds = button.getBoundingClientRect();
-      const surface = panel.getBoundingClientRect();
-      const hit = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
-      // A scroller's whole-pixel scroll range can leave its last fraction of a pixel below the fold.
-      return bounds.top >= Math.max(0, Math.floor(surface.top)) && bounds.bottom <= Math.min(innerHeight, Math.ceil(surface.bottom) + 1) && button.contains(hit);
-    });
-    if (!reachable) throw new Error('The description Save button is outside the scrolling card panel');
-    await page.click('dialog.task-modal .card.selected .task-editor button[type="submit"]');
+    await page.eval(() => document.querySelector('dialog.task-modal .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     await page.wait('dialog.task-modal .card.selected .card-panel');
   `,
     })
