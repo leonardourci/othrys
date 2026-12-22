@@ -583,6 +583,7 @@ test(
         what: 'Pi finishes with the steered input',
         check: () => worker.answered === 2,
       })
+      expect((await chat()).entries).toContainEqual(expect.objectContaining({ text: 'Pi: done 2' }))
       await titan.owner({
         args: [
           'task',
