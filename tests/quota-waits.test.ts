@@ -956,29 +956,39 @@ test(
       what: 'the ordinary reply to finish',
       check: () => session.answered === 1,
     })
-    let overageFinished = false
     app.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Continue with allowed overage'),
-      beforeStop: () => {
-        overageFinished = true
-      },
       quota: {
         status: 'rejected',
         rateLimitType: 'seven_day',
         overageStatus: 'allowed',
       },
     })
-    await titan.chat({ text: 'Continue with allowed overage' })
+    const overage = await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Continue with allowed overage',
+      ],
+    })
     await until({
       what: 'allowed overage to finish normally',
-      check: () => overageFinished && session.answered === session.received.length,
+      check: () => {
+        const messages = loadTitan({ titanId: titan.id }).state.titanMessages
+
+        return messages?.find(message => message.id === overage.message)?.received
+      },
     })
     expect(session.closed).toBe(false)
     expect(Object.hasOwn(
       app.home().scopes[titan.id]?.state.accountWaits ?? {},
       'constructor',
     )).toBe(false)
+    expect(readEvents({
+      titanId: titan.id,
+      types: ['task.pause-interrupted'],
+    })).toHaveLength(0)
   },
 )
 
@@ -1095,13 +1105,9 @@ test(
       ],
     })
     page.close()
-    let disabledFinished = false
     app.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Read a new disabled window'),
-      beforeStop: () => {
-        disabledFinished = true
-      },
       quota: {
         status: 'allowed_warning',
         utilization: 0.99,
@@ -1109,10 +1115,20 @@ test(
         resetsAt: Date.parse('2099-03-01T21:00:00Z') / 1000,
       },
     })
-    const disabled = await titan.chat({ text: 'Read a new disabled window' })
+    const disabled = await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Read a new disabled window',
+      ],
+    })
     await until({
       what: 'the disabled warning turn to finish',
-      check: () => disabledFinished && disabled.answered === disabled.received.length,
+      check: () => {
+        const messages = loadTitan({ titanId: titan.id }).state.titanMessages
+
+        return messages?.find(message => message.id === disabled.message)?.received
+      },
     })
     expect(warningCount()).toBe(3)
     const worker = await startWorker({
