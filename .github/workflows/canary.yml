@@ -1,6 +1,5 @@
 name: Canary
 
-# Moves refs/othrys/canary, which canary installs follow, to a main commit once its full tests and server build passed.
 on:
   workflow_run:
     workflows: [Tests]
@@ -45,7 +44,6 @@ jobs:
             echo "Canary now at $COMMIT."
             exit 0
           fi
-          # GitHub does not refuse a backwards move of a ref outside refs/heads, so only a commit ahead of the current one moves it.
           relation=$(gh api "repos/$REPOSITORY/compare/$current...$COMMIT" --jq .status)
           if [ "$relation" != ahead ]; then
             echo "Canary stays at $current: $COMMIT is $relation of it."

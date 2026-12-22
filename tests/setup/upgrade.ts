@@ -300,7 +300,6 @@ esac
     { cwd: install },
   )
 
-  // Puts origin and the install folder back on the first commit, its branch and its build, so every test starts from the same folder.
   const canary = ({ commit }: { commit?: string }) => git({
     cwd: origin,
     args: commit ? [
@@ -468,7 +467,6 @@ esac
     },
     release,
     reset,
-    // Moves origin's canary ref as CI does once main's tests pass; without a commit, removes it.
     canary,
     activate: ({ commit }: { commit: string }) => {
       writeFileSync(

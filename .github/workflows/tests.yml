@@ -2,7 +2,6 @@ name: Tests
 
 on:
   pull_request:
-  # After a merge, the full tests decide whether the canary ref moves to that commit.
   push:
     branches: [main]
 
@@ -88,7 +87,7 @@ jobs:
     name: Lint, build and tests
     needs: scope
     # A failed scope runs tests; a docs-only skip still satisfies branch protection.
-    if: ${{ !cancelled() && !github.event.repository.private && !(needs.scope.result == 'success' && needs.scope.outputs.tests == 'none') }}
+    if: ${{ !cancelled() && !github.event.repository.private && (github.event_name == 'push' || needs.scope.result != 'success' || needs.scope.outputs.tests != 'none') }}
     environment: ${{ github.event_name == 'pull_request' && needs.scope.outputs.covered != 'true' && 'ci' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40

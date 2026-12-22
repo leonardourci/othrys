@@ -20,7 +20,6 @@ export const OTHRYS_ROOT = join(
 const NETWORK_MS = 60_000
 const BUILD_MS = 15 * 60_000
 const MAIN = 'refs/heads/main'
-// CI moves this ref to each main commit whose full tests passed; origins without it fall back to main.
 const CANARY = 'refs/othrys/canary'
 const CANARY_REF = 'refs/othrys/upgrade/main'
 const RELEASE_TAG = new RegExp(`^refs/tags/${RELEASE_VERSION_TAG.source.slice(1)}`)

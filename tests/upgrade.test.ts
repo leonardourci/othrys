@@ -195,6 +195,12 @@ test(
     })
     expect(folder.head()).toBe(tested)
     expect(folder.built()).toBe('tested')
+
+    folder.canary({ commit: folder.first })
+    expect(await upgradeAvailable({
+      root: folder.install,
+      channel: 'canary',
+    })).toBe(false)
   },
 )
 
