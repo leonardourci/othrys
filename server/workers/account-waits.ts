@@ -170,8 +170,9 @@ export function observeAvailableUsage({
 
     const matching = windows?.find(window =>
       window.label.toLowerCase() === wait.limit.toLowerCase())
-    const windowAvailable = matching && matching.used < 100
-      && windows?.every(window => window.used < 100)
+    const windowAvailable = (matching || wait.limit === 'account' && windows?.length)
+      && windows?.every(window => Number.isFinite(window.used) && window.used < 100
+        && (!window.resetsAt || Date.parse(window.resetsAt) > readAt))
 
     if (available || windowAvailable) {
       observeAccountQuota({

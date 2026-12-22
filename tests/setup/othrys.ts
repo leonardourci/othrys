@@ -237,12 +237,13 @@ if (existsSync(join(folder, 'signed-out'))) {
 const spent = existsSync(join(folder, 'exhausted'))
 const percent = existsSync(join(folder, 'percent')) ? Number(readFileSync(join(folder, 'percent'), 'utf8')) : undefined
 const remaining = spent ? 0 : percent
+const windows = existsSync(join(folder, 'windows')) ? JSON.parse(readFileSync(join(folder, 'windows'), 'utf8')) : undefined
 const reading = { scope: 'all_models', status: 'known', effectivePercentRemaining: remaining }
 if (existsSync(join(folder, 'priority'))) reading.selection = { status: 'known', spendPriority: Number(readFileSync(join(folder, 'priority'), 'utf8')) }
 const effectiveAvailability = remaining === undefined ? [] : [reading]
 if (existsSync(join(folder, 'unknown'))) effectiveAvailability.push({ scope: 'all_models', status: 'unknown' })
 if (process.argv.includes('models')) console.log('{}')
-else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fresh', authStatus: 'usable' }, quotaSemantics: { effectiveAvailability } }] }))
+else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fresh', authStatus: 'usable' }, quotaSemantics: { effectiveAvailability }, windows }] }))
 `,
   )
   chmodSync(

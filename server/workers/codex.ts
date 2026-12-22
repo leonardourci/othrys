@@ -766,11 +766,18 @@ function codexQuota({
   const resets = exhausted.map(window => window.resetsAt).filter((reset): reset is number => typeof reset === 'number')
   const resetKnown = resets.length > 0 && resets.length === exhausted.length
   const until = resetKnown ? new Date(Math.max(...resets) * 1000).toISOString() : undefined
+  const blockedLabels = exhausted.flatMap(window =>
+    typeof window.windowDurationMins === 'number' ? [windowLabel({ minutes: window.windowDurationMins })] : [])
+  let limit = blockedLabels.length === 1 ? blockedLabels[0] ?? 'account' : 'account'
+
+  if (limits.spendControlReached === true) {
+    limit = 'spend control'
+  }
 
   return {
     type: 'quota',
     blocked,
-    limit: blocked ? String(limits.rateLimitReachedType ?? code ?? limits.limitId ?? 'quota') : 'account',
+    limit: blocked ? limit : 'account',
     ...(until ? { until } : {}),
   }
 }

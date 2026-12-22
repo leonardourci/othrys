@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
@@ -336,9 +336,69 @@ test(
   'a fresh existing usage reading clears a wait before its reset',
   async () => {
     const titan = await app.titan()
+    const { worker: session } = await startWorker({
+      titan,
+      key: 'bought-usage',
+    })
+    await until({
+      what: 'the initial worker turn to finish',
+      check: () => session.answered === 1,
+    })
+    const held = join(
+      session.env.CLAUDE_CONFIG_DIR!,
+      'hold',
+    )
+    const reached = join(
+      session.env.CLAUDE_CONFIG_DIR!,
+      'held',
+    )
+    const claudeWindows = join(
+      session.env.CLAUDE_CONFIG_DIR!,
+      'windows',
+    )
+    writeFileSync(
+      held,
+      '',
+    )
+    writeFileSync(
+      claudeWindows,
+      JSON.stringify([
+        {
+          label: 'week',
+          percentRemaining: 80,
+          resetsAt: '2099-01-01T00:00:00Z',
+        },
+      ]),
+    )
+    onTestFinished(() => {
+      rmSync(
+        held,
+        { force: true },
+      ); rmSync(
+        reached,
+        { force: true },
+      ); rmSync(
+        claudeWindows,
+        { force: true },
+      )
+    })
+    const stale = titan.owner({
+      args: [
+        'titan',
+        'usage',
+        'refresh',
+        '--task',
+        'bought-usage',
+        '--force',
+      ],
+    })
+    await until({
+      what: 'the existing quota reading to be held before the refusal',
+      check: () => existsSync(reached),
+    })
     app.claude.plan({
       titan: titan.id,
-      match: ({ text }) => text.includes('Brief for bought-usage'),
+      match: ({ text }) => text.includes('Use up quota while a reading is held'),
       hold: true,
       quota: {
         status: 'rejected',
@@ -346,14 +406,53 @@ test(
         resetsAt: Date.parse('2099-01-01T00:00:00Z') / 1000,
       },
     })
-    const { worker: session } = await startWorker({
-      titan,
-      key: 'bought-usage',
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'bought-usage',
+        '--harness',
+        'claude',
+        '--text',
+        'Use up quota while a reading is held',
+      ],
     })
     await until({
-      what: 'the account to stop',
-      check: () => session.closed,
+      what: 'the newer refusal to stop its account',
+      check: () => session.closed && app.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
     })
+    rmSync(
+      held,
+      { force: true },
+    )
+    await stale
+    expect(waits()['claude:test']).toBeDefined()
+    writeFileSync(
+      claudeWindows,
+      JSON.stringify([
+        {
+          label: 'session',
+          percentRemaining: 80,
+          resetsAt: '2099-01-01T00:00:00Z',
+        },
+        {
+          label: 'week',
+          percentRemaining: 0,
+          resetsAt: '2099-01-01T00:00:00Z',
+        },
+      ]),
+    )
+    await titan.owner({
+      args: [
+        'titan',
+        'usage',
+        'refresh',
+        '--task',
+        'bought-usage',
+        '--force',
+      ],
+    })
+    expect(waits()['claude:test']).toBeDefined()
     const marker = join(
       session.env.CLAUDE_CONFIG_DIR!,
       'percent',
@@ -383,6 +482,62 @@ test(
         received({
           harness: 'claude',
           folder: session.cwd,
+        }).length === 3,
+    })
+    app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for bought-codex'),
+      refuse: true,
+      codexErrorInfo: 'usageLimitExceeded',
+    })
+    const { worker: codex } = await startWorker({
+      titan,
+      key: 'bought-codex',
+      harness: 'codex',
+    })
+    await until({
+      what: 'the Codex account to wait',
+      check: () => app.home().scopes[titan.id]?.state.accountWaits?.['codex:test'],
+    })
+    const windows = join(
+      codex.env.CODEX_HOME!,
+      'windows',
+    )
+    writeFileSync(
+      windows,
+      JSON.stringify([
+        {
+          label: 'session',
+          percentRemaining: 80,
+          resetsAt: '2099-01-01T21:00:00Z',
+        },
+        {
+          label: 'week',
+          percentRemaining: 80,
+          resetsAt: '2099-01-07T21:00:00Z',
+        },
+      ]),
+    )
+    onTestFinished(() => rmSync(
+      windows,
+      { force: true },
+    ))
+    await titan.owner({
+      args: [
+        'titan',
+        'usage',
+        'refresh',
+        '--task',
+        'bought-codex',
+        '--force',
+      ],
+    })
+    await until({
+      what: 'fresh positive Codex windows to clear an unknown account limit',
+      check: () => !app.home().scopes[titan.id]?.state.accountWaits?.['codex:test']
+        && received({
+          harness: 'codex',
+          folder: codex.cwd,
         }).length === 2,
     })
   },
