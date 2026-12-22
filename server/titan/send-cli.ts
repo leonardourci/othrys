@@ -42,6 +42,14 @@ export async function titanSend({
     })
   }
 
+  if (values.queue && (values['to-owner'] || agentRequest() || !ownerActor({ actor: m.actor })
+    || m.actor.startsWith('agent:'))) {
+    throw new TitanError({
+      message: '--queue is for the owner\'s own messages to Titan',
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
   // Read before the Titan writer, so the shared registry lock is never taken inside it.
   const effective = effectiveDispatch()
   const result = await commit({

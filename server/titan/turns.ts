@@ -631,16 +631,17 @@ export function createTitanTurns({
         return { state: 'queued' }
       }
 
-      // The owner's queued messages go ahead of an Othrys wake, in the same turn.
+      // The owner's queued messages go ahead of an Othrys wake, in the same turn; a queued command goes before it.
       const ownerFirst = actor === 'othrys' ? messageQueue.forWake({ state }) : undefined
 
-      if (ownerFirst) {
-        text = `${ownerFirst.text}\n\n${text}`
-        carried = [
-          ...carried,
-          ...ownerFirst.carried,
-        ]
+      if (ownerFirst === 'yield' && /^(wake|helper-outcomes):/.test(id)) {
+        armWake()
+        messageQueue.releaseSoon()
+
+        return { state: 'queued' }
       }
+
+      const ownerBatch = typeof ownerFirst === 'object' ? ownerFirst : undefined
 
       const previous = state.cards[TITAN_CARD]
       const ranWith = state.titanAgent ?? (previous?.agent ? {
@@ -1024,7 +1025,10 @@ export function createTitanTurns({
         }
 
         const recap = takeRecap({ id })
-        const inputText = recap?.text ?? text
+        const inputText = [
+          ownerBatch?.text,
+          recap?.text ?? text,
+        ].filter(Boolean).join('\n\n')
 
         const helperState = loadTitan({ titanId }).state
         const compacting = compactCommand({ text })
@@ -1148,7 +1152,10 @@ export function createTitanTurns({
               original: original ?? text,
               id,
               agent: requestedAgent,
-              carried: recap?.carried ?? carried,
+              carried: [
+                ...recap?.carried ?? carried,
+                ...ownerBatch?.carried ?? [],
+              ],
             },
           },
         })

@@ -463,7 +463,6 @@ export const TITAN_OPTIONS: Options = {
   folder: { type: 'string' },
   now: { type: 'boolean' },
   queue: { type: 'boolean' },
-  before: { type: 'string' },
   last: { type: 'boolean' },
 }
 

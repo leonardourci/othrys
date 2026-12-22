@@ -7,6 +7,7 @@ import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import { accountWait } from '#workers/quota-state.ts'
+import { holdMessageQueue, queueBatchInput } from '#message-queue/message-queue.service.ts'
 
 export function titanDeliveryId({
   message,
@@ -62,6 +63,16 @@ export function failTitanInput({
     return
   }
 
+  if (!message && queueBatchInput({ id: input })) {
+    holdMessageQueue({
+      writer,
+      reason: 'failed',
+      at,
+    })
+
+    return
+  }
+
   const owner = message && !message.toOwner && ownerActor({ actor: message.actor })
 
   if (!message || message.received || message.stopped || message.failure || !owner) {
@@ -86,6 +97,11 @@ export function failTitanInput({
         },
       },
     }),
+  })
+  holdMessageQueue({
+    writer,
+    reason: 'failed',
+    at,
   })
 }
 
