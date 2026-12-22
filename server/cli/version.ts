@@ -14,7 +14,8 @@ export interface OthrysVersion {
 const COMMIT_LENGTH = 7
 export const RELEASE_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const DESCRIBED = /^v(\d+)\.(\d+)\.(\d+)-(\d+)-g([0-9a-f]+)$/
-const VERSION_LABEL = /^v\d+\.\d+\.\d+(?:-canary\.\d+)?$/
+// A dated canary label is accepted ahead of the builds that write it, so installs from before it can upgrade to them.
+const VERSION_LABEL = /^(?:v\d+\.\d+\.\d+(?:-canary\.\d+)?|canary-\d{4}-\d{2}-\d{2}-\d{4}(?:-[0-9a-f]{7})?)$/
 const SHORT_COMMIT = /^[0-9a-f]{7,64}$/
 const VERSION_FILE = 'version.json'
 
