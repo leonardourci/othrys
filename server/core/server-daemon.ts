@@ -49,6 +49,8 @@ import { recordProjectChanges } from '#projects/settings.ts'
 import { finishSettingsMove, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
+import { comingChanges } from '#upgrade/coming.ts'
+import type { Changelog } from '#changelog/notes.ts'
 import { logPageLines } from '#diagnostics/page-lines.ts'
 import { startServerLogs } from '#diagnostics/server-logs.ts'
 import { flushLogs, log } from './diagnostics.ts'
@@ -1243,23 +1245,43 @@ export async function startServer({
   })
   let upgradeChannel = readSettings().settings.upgradeChannel
   let upgradeCheckId = 0
+  // Kept per target commit, so later checks of the same target read no git.
+  let coming: {
+    target: string
+    changes: Changelog
+  } | undefined
   const checkUpgrade = () => options.upgradeRoot && background({
     name: 'upgrade check',
     run: async () => {
       const checkId = ++upgradeCheckId
-      const available = await upgradeAvailable({
-        root: options.upgradeRoot,
+      const root = options.upgradeRoot!
+      const checked = await upgradeAvailable({
+        root,
         channel: upgradeChannel,
       })
+      const target = checked?.available ? checked.target : undefined
+
+      if (target && coming?.target !== target) {
+        const changes = await comingChanges({
+          root,
+          target,
+        })
+        coming = changes && {
+          target,
+          changes,
+        }
+      }
+
       const superseded = checkId !== upgradeCheckId
 
-      if (closed || superseded || available === undefined) {
+      if (closed || superseded || checked === undefined) {
         return
       }
 
       upgradeStatus = {
-        available,
+        available: checked.available,
         checkedAt: new Date().toISOString(),
+        coming: target && coming?.target === target ? coming.changes : undefined,
       }
       publishHome()
     },

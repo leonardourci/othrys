@@ -148,11 +148,16 @@ esac
       name,
       text,
     ] of Object.entries(files)) {
+      const path = join(
+        author,
+        name,
+      )
+      mkdirSync(
+        dirname(path),
+        { recursive: true },
+      )
       writeFileSync(
-        join(
-          author,
-          name,
-        ),
+        path,
         text,
       )
     }

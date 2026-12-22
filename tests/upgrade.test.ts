@@ -1810,7 +1810,7 @@ test(
     expect(await upgradeAvailable({
       root: folder.install,
       channel: 'stable',
-    })).toBe(true)
+    })).toMatchObject({ available: true })
     await until({
       what: 'the stable hint to offer the older stable release',
       check: () => upgradeNotice()?.available === true,
