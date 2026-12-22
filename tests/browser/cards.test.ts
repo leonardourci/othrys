@@ -1671,12 +1671,12 @@ test(
     await page.click('.task-create [aria-label="Repository"]');
     await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
     await page.wait('.task-create [aria-label="Save task"]:enabled');
-    await page.click('.task-create [aria-label="Save task"]');
-    await page.eval(() => { const log = window.__saveLog = []; const start = performance.now(); const tick = () => { log.push(Math.round(performance.now() - start) + ':' + (document.querySelector('.task-create') ? 'form' : 'noform') + ':' + [...document.querySelectorAll('[data-column]')].map(c => c.querySelectorAll('[data-task]').length).join('/')); if (log.length < 300) setTimeout(tick, 30); }; tick(); });
+    const clicked = await page.eval(() => { const save = document.querySelector('.task-create [aria-label="Save task"]'); const before = { disabled: save.disabled, title: document.querySelector('.task-create [aria-label="Task title"]').value, offline: /offline/i.test(document.body.innerText) }; let reached = false; save.addEventListener('click', () => { reached = true }, { once: true }); save.click(); return JSON.stringify({ ...before, reached, formAfter: !!document.querySelector('.task-create') }); });
+    await page.eval(() => { const log = window.__saveLog = []; const start = performance.now(); const tick = () => { const save = document.querySelector('.task-create [aria-label="Save task"]'); log.push(Math.round(performance.now() - start) + ':' + (document.querySelector('.task-create') ? 'form' : 'noform') + ':' + (save ? (save.disabled ? 'disabled' : 'enabled') : 'nosave') + ':' + (/offline/i.test(document.body.innerText) ? 'offline' : 'online')); if (log.length < 300) setTimeout(tick, 30); }; tick(); });
     try {
       await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
     } catch {
-      throw new Error('DIAG ' + await page.eval(() => [...new Set(window.__saveLog.map(entry => entry.split(':').slice(1).join(':')))].join(' ') + ' | ' + document.body.innerText.slice(-400)));
+      throw new Error('DIAG ' + clicked + ' ' + await page.eval(() => [...new Set(window.__saveLog.map(entry => entry.split(':').slice(1).join(':')))].join(' ') + ' | ' + document.body.innerText.slice(-400)));
     }
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     const remembered = await page.eval(() => document.querySelector('.task-create [aria-label="Repository"]').textContent);
