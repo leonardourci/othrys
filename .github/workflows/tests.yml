@@ -62,7 +62,6 @@ jobs:
             console.log(selected.checks.includes('Lint, build and tests') + ' ' + voice)
           " "$RUNNER_TEMP/paths")
           read -r wants_tests voice <<< "$scope"
-          # Pull requests run the test files tests/scope.json chooses; pushes to main run every one.
           tests=none
           if [ "$wants_tests" = true ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             tests=$(node scripts/ci/test-scope.ts "$RUNNER_TEMP/paths")
@@ -71,7 +70,6 @@ jobs:
           fi
           printf 'tests=%s\nvoice=%s\n' "$tests" "$voice" | tee -a "$GITHUB_OUTPUT"
 
-      # The chosen test files are part of the fingerprint, so a pass with fewer tests never covers a run that needs more.
       - id: fingerprint
         if: steps.scope.outputs.tests != 'none'
         shell: bash
@@ -151,14 +149,12 @@ jobs:
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
           REPORTS: ${{ runner.temp }}/test-reports
-          # Pushes to main and a failed Test scope run every test file.
           TESTS: ${{ github.event_name == 'pull_request' && needs.scope.outputs.tests || 'all' }}
         run: |
-          files=
-          if [ "$TESTS" != all ]; then files=$TESTS; fi
+          files=()
+          if [ "$TESTS" != all ]; then read -r -a files <<< "$TESTS"; fi
           first=0
-          # $files stays unquoted so each test file is its own argument.
-          pnpm exec vitest run $files --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$REPORTS/first.json" --reporter=junit --outputFile.junit="$REPORTS/first.xml" || first=$?
+          pnpm exec vitest run "${files[@]}" --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$REPORTS/first.json" --reporter=junit --outputFile.junit="$REPORTS/first.xml" || first=$?
           if [ "$first" = 0 ]; then exit 0; fi
           if ! jq --exit-status 'any(.testResults[]; .status == "failed")' "$REPORTS/first.json" > /dev/null || [ ! -s "$REPORTS/first.xml" ] || grep --quiet 'name="vitest unhandled errors"' "$REPORTS/first.xml"; then
             exit "$first"

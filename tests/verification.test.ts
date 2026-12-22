@@ -357,8 +357,6 @@ test(
   },
 )
 
-// A small repository with the real test selector and a map of its own: basics always runs, server/core runs everything,
-// server/tasks runs the tests named after it and cards, and skills runs cards.
 const writeTestMap = ({ root }: { root: string }) => {
   const files = {
     'package.json': JSON.stringify({ type: 'module' }),
@@ -493,6 +491,15 @@ test.each([
     ],
     output: 'tests=all\nvoice=false\n',
     summary: ['`server/core/store.ts` is shared code (`server/core`)'],
+    status: 0,
+  },
+  {
+    name: 'feature Markdown chooses no tests',
+    paths: [
+      'server/tasks/README.md',
+      'tests/cards.test.ts',
+    ],
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\n',
     status: 0,
   },
   {
@@ -858,6 +865,27 @@ test.each([
         summaryPath,
         'utf8',
       )).toContain(line)
+    }
+  },
+)
+
+test(
+  'fixture generation and migration changes run every test',
+  () => {
+    const root = mkdtempSync(join(tmpdir(), 'test-scope-paths-'))
+    temporaryFolders.push(root)
+    const paths = join(root, 'paths')
+
+    for (const path of ['scripts/fixtures/refresh-agent-fixtures.ts', 'scripts/migrations/memory-files.ts']) {
+      writeFileSync(paths, `${path}\0`)
+      const result = spawnSync(process.execPath, ['scripts/ci/test-scope.ts', paths], {
+        cwd: policyRoot,
+        encoding: 'utf8',
+        env: { ...process.env, GITHUB_STEP_SUMMARY: '' },
+        timeout: CHILD_PROCESS_TIMEOUT_MS,
+      })
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.stdout).toBe('all\n')
     }
   },
 )

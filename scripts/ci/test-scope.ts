@@ -1,8 +1,5 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 
-// `test-scope.ts <file of NUL-separated changed paths>` prints the test files a pull request runs, or `all`.
-// `test-scope.ts --check` fails when tests/scope.json misses a feature folder or a test file, or names one that is gone.
-
 type Scope = {
   always: string[]
   paths: Record<string, string[]>
@@ -40,8 +37,7 @@ const tests = [
 
 const fileOf = ({ test }: { test: string }) => `tests/${test}${TEST_SUFFIX}`
 
-// A feature folder also takes the tests named after it: server/voice runs voice*.test.ts and browser/voice*.test.ts.
-const patternsOf = ({ key }: { key: string }) => {
+const testPatternsForPath = ({ key }: { key: string }) => {
   const name = FEATURE_FOLDER.exec(key)?.[1]
 
   if (!name) {
@@ -115,6 +111,10 @@ const select = ({ paths }: { paths: string[] }) => {
   }
 
   for (const path of paths) {
+    if (path.endsWith('.md') && !path.startsWith('skills/')) {
+      continue
+    }
+
     const changedTest = TEST_FILE.exec(path)?.[1]
 
     if (changedTest) {
@@ -131,14 +131,11 @@ const select = ({ paths }: { paths: string[] }) => {
     const key = keyOf({ path })
 
     if (!key) {
-      if (!path.endsWith('.md')) {
-        everything.push(`\`${path}\` is in no entry of ${MAP}`)
-      }
-
+      everything.push(`\`${path}\` is in no entry of ${MAP}`)
       continue
     }
 
-    const patterns = patternsOf({ key })
+    const patterns = testPatternsForPath({ key })
 
     if (patterns.includes(EVERYTHING)) {
       everything.push(`\`${path}\` is shared code (\`${key}\`)`)
@@ -197,7 +194,7 @@ const problems = () => {
   ].filter(pattern => pattern !== EVERYTHING)
   const covered = new Set(matching({
     patterns: [
-      ...keys.flatMap(key => patternsOf({ key })),
+      ...keys.flatMap(key => testPatternsForPath({ key })),
       ...scope.always,
     ].filter(pattern => pattern !== EVERYTHING),
   }))
