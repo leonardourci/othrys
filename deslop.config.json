@@ -1,10 +1,5 @@
 {
-  "commands": {
-    "lint:fix": "pnpm lint:fix",
-    "typecheck": "pnpm typecheck",
-    "css": "pnpm lint:css",
-    "build": "pnpm build"
-  },
+  "commands": {},
   "kinds": [
     {
       "name": "workflow",
@@ -12,12 +7,7 @@
         ".github/workflows/*.{yml,yaml}",
         ".github/actions/**"
       ],
-      "commands": [
-        "lint:fix",
-        "typecheck",
-        "css",
-        "build"
-      ],
+      "commands": [],
       "checks": [
         "Lint, build and tests"
       ],
@@ -36,12 +26,7 @@
       "match": [
         "**/fixtures/**"
       ],
-      "commands": [
-        "lint:fix",
-        "typecheck",
-        "css",
-        "build"
-      ],
+      "commands": [],
       "checks": [
         "Lint, build and tests"
       ],
@@ -91,12 +76,7 @@
       "match": [
         "**/*.test.ts"
       ],
-      "commands": [
-        "lint:fix",
-        "typecheck",
-        "css",
-        "build"
-      ],
+      "commands": [],
       "checks": [
         "Lint, build and tests"
       ],
@@ -112,12 +92,7 @@
       "match": [
         "ui/**"
       ],
-      "commands": [
-        "lint:fix",
-        "typecheck",
-        "css",
-        "build"
-      ],
+      "commands": [],
       "checks": [
         "Lint, build and tests"
       ],
@@ -136,12 +111,7 @@
       "match": [
         "**"
       ],
-      "commands": [
-        "lint:fix",
-        "typecheck",
-        "css",
-        "build"
-      ],
+      "commands": [],
       "checks": [
         "Lint, build and tests"
       ],
@@ -189,5 +159,6 @@
         "medium"
       ]
     }
-  }
+  },
+  "fallbackLint": false
 }
