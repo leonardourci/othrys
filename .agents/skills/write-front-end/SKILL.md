@@ -10,7 +10,7 @@ paths:
 [follow-conventions](../follow-conventions/SKILL.md) applies here too; this skill adds what is specific to `ui/`.
 
 - Follow the [UI standards](../../../docs/ui-standards.md) for typography, colors, spacing, icons, motion, hover, components and states. The table lists what ESLint checks and what to review.
-- Build UI from the primitives in `ui/src/shared/ui/`. When one is missing, add it there and extend it; do not inline a one-off control.
+- Build UI from the primitives in `ui/src/shared/ui/`. When one is missing, add it there and extend it; do not inline a one-off control. When a piece of UI or a browser API gets one shared home, the same change moves every existing use onto it and adds a lint rule that allows the raw version only inside that file, with a message naming what to use instead, as the clipboard rule in `eslint.config.js` does for `CopyButton` and `writeClipboard`. Lint cannot see a look-alike rebuilt from allowed parts, so review looks for one.
 - Never use native-styled controls (`<select>`, `<input type="checkbox">` and friends as the browser draws them) or a third-party styled kit such as DaisyUI. Othrys has one look in every browser.
 - Design values come from Tailwind's `@theme` in `ui/src/index.css`: colors, spacing, sizes, radii, typography and shadows. Reuse a token before adding one; collapse near-duplicates and record the change in the PR.
 - Shared controls own repeated class lists. Screens compose those controls and keep their own class lists short. Add a shared component only for a pattern used in several places.
