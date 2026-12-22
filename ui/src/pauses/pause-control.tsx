@@ -13,7 +13,6 @@ import { useEffect, useState } from 'react'
 
 const STOPPED = 'border border-gold-line bg-gold-wash text-gold'
 
-// What Stop everything or its Resume does now, with the workers it touches; a count of zero is left out.
 function titanConfirmation({
   paused,
   cards,
@@ -58,10 +57,8 @@ export function PauseControl({
   notify({ text }: { text: string }): void
   tooltip?: string
   compact?: boolean
-  // Titan's cards, so Stop everything and its Resume ask first and name the workers they touch.
   cards?: TitanState['cards']
 }) {
-  // The state the open confirmation was asked for; it closes when that state or the connection changes.
   const [
     confirming,
     setConfirming,

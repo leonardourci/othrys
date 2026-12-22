@@ -14,12 +14,10 @@ export function ConfirmDialog({
   confirm: string
   onConfirm(): void
   close(): void
-  // Enter confirms, for an action the owner just pressed and is expected to take.
   focusConfirm?: boolean
   children: ReactNode
 }) {
   const confirmButton = useRef<HTMLButtonElement>(null)
-  // After the dialog opened, which otherwise focuses its first control.
   useEffect(
     () => {
       if (focusConfirm) {

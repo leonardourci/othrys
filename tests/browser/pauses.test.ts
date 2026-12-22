@@ -109,6 +109,15 @@ for (const width of [
 
       if (width === 390) {
         expect(await chat.locator('.titan-head').count()).toBe(0)
+        await stop.click()
+        await stopping.getByRole('button', { name: 'Stop everything', exact: true }).click()
+        await resume.waitFor({ state: 'visible' })
+        await resume.click()
+        await resuming.getByRole('button', { name: 'Resume', exact: true }).click()
+        await until({
+          what: 'Titan pause to clear after resuming from the top bar',
+          check: () => !app.home().scopes[titan.id].state.pause,
+        })
       }
     },
   )
