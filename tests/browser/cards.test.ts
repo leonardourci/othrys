@@ -2907,3 +2907,111 @@ test(
     }
   },
 )
+
+test(
+  'a new card whose save the server took before a reload starts empty when the form opens again',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'Ledger' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const column = columnOf({ path: folder })
+    let createId: string | undefined
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+
+              if (sent.name === 'task' && sent.args?.[0] === 'create') {
+                createId = sent.id
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => {
+              const received = JSON.parse(String(message))
+
+              if (received.type !== 'receipt' || received.id !== createId) {
+                socket.send(message)
+              }
+            })
+          },
+        )
+      },
+    })
+
+    try {
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const form = workspace.locator('.task-create')
+      const title = form.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      )
+      const openForm = () => workspace.getByRole(
+        'button',
+        {
+          name: `New task in ${column}`,
+          exact: true,
+        },
+      ).click()
+
+      await openForm()
+      await title.fill('Saved before the reload')
+      await form.getByRole(
+        'button',
+        {
+          name: 'Save task',
+          exact: true,
+        },
+      ).click()
+      await until({
+        what: 'the server to take the save',
+        check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+          .some(card => card.title === 'Saved before the reload'),
+      })
+      await page.reload()
+      await openForm()
+      await expect.poll(() => title.inputValue()).toBe('')
+
+      const description = form.getByRole(
+        'textbox',
+        {
+          name: 'Description',
+          exact: true,
+        },
+      )
+      await description.fill('A description without a title')
+      await form.getByRole(
+        'button',
+        {
+          name: 'Save task',
+          exact: true,
+        },
+      ).click()
+      await until({
+        what: 'the server to take the description-only save',
+        check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+          .some(card => card.title === 'A description without a title'),
+      })
+      await page.reload()
+      await openForm()
+      await expect.poll(async () => (await description.innerText()).trim()).toBe('')
+    } finally {
+      await page.context().close()
+    }
+  },
+)
