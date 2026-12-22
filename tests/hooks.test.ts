@@ -1302,8 +1302,9 @@ test(
         missing: string
       }[]
     }
-    expect(check.missing?.filter(item => item.name === 'hooks' && item.missing.includes(claudeConfig)))
-      .toEqual([])
+    const claudeHooks = check.missing?.filter(item => item.name === 'hooks'
+      && item.missing.includes(claudeConfig))
+    expect(claudeHooks).toEqual([])
   },
 )
 
