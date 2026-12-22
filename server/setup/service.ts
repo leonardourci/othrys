@@ -119,10 +119,8 @@ export function serviceFile({
   }
 }
 
-// Without it launchd treats the server as a background daemon and throttles its CPU while the Mac is busy.
 const PROCESS_TYPE = '<key>ProcessType</key><string>Interactive</string>'
 
-// A job installed before ProcessType was set keeps launchd's throttling until its file is patched and the job is loaded again.
 export function interactiveServiceFile({
   platform = process.platform,
   userHome = homedir(),
