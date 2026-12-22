@@ -135,7 +135,10 @@ test(
       what:'the older report to enter a held turn',
       check:()=>heard({titan}).some(input=>input.includes('compiler update 11')),
     })
-    const older = reports({ titan, task: task.id }).find(note => note.topic === 'report:blocked')!
+    const older = reports({
+      titan,
+      task: task.id,
+    }).find(note => note.topic === 'report:blocked')!
     await workerLine({
       titan,
       key:task.id,
@@ -151,7 +154,13 @@ test(
           task: task.id,
         }).some(note => note.topic === 'report:blocked' && note.presented),
     })
-    await titan.ownerRefused({ args: ['titan', 'processed', older.id] })
+    await titan.ownerRefused({
+      args: [
+        'titan',
+        'processed',
+        older.id,
+      ],
+    })
     expect(reports({
       titan,
       task:task.id,
