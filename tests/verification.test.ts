@@ -892,6 +892,16 @@ test.each<{
       setupWarning,
     ],
   },
+  {
+    name: 'a retry that omits first-run failures keeps the job red',
+    first: firstRun,
+    second: {
+      status: 0,
+      report: { testResults: [] },
+    },
+    status: 1,
+    warnings: [],
+  },
 ])(
   'CI tests: $name',
   ({

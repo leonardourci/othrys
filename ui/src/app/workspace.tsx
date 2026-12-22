@@ -463,7 +463,11 @@ export function TitanView({
       draft,
       parent,
     })
-    requestAnimationFrame(() => requestAnimationFrame(() => focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] .task-create [aria-label="Task title"]` })))
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!document.activeElement?.closest('.task-create')) {
+        focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] .task-create [aria-label="Task title"]` })
+      }
+    }))
   }
 
   const baseColumns = useMemo(
