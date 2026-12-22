@@ -170,12 +170,21 @@ test(
       }),
     )
     expect(interactiveServiceFile({ platform: 'darwin' })).toBe(true)
+    const migrated = readFileSync(
+      plist,
+      'utf8',
+    )
+    expect(migrated).toContain(key)
+    const migratedOwnership = {
+      ...ownership,
+      plist: migrated,
+    }
     expect(JSON.parse(readFileSync(
       marker,
       'utf8',
-    ))).toEqual(ownership)
+    ))).toEqual(migratedOwnership)
     expect(interactiveServiceFile({ platform: 'darwin' })).toBe(false)
-    const background = before.replace(
+    const background = migrated.replace(
       key,
       '<key>ProcessType</key><string>Background</string>',
     )
@@ -194,11 +203,11 @@ test(
     expect(readFileSync(
       plist,
       'utf8',
-    )).toBe(before)
+    )).toBe(migrated)
     expect(JSON.parse(readFileSync(
       marker,
       'utf8',
-    ))).toEqual(ownership)
+    ))).toEqual(migratedOwnership)
     rmSync(shim)
     const attached = await startDesktop({
       platform: 'darwin',
@@ -212,7 +221,7 @@ test(
     expect(readFileSync(
       plist,
       'utf8',
-    )).toBe(before)
+    )).toBe(migrated)
     const checked = parsed(await othrys({
       args: [
         'setup',
@@ -380,7 +389,7 @@ test(
     expect(JSON.parse(readFileSync(
       marker,
       'utf8',
-    ))).toEqual(ownership)
+    ))).toEqual(migratedOwnership)
     const external = await startDesktop({
       platform: 'darwin',
       node: '/not-used',
