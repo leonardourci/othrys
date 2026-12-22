@@ -1609,12 +1609,14 @@ export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON
       path: '.othrys-upgrade/dist/version.json',
       text: '{}',
     })
+
     if (staged !== 'has no restart code') {
       write({
         path: '.othrys-upgrade/dist/upgrade/restart.js',
         text: restart,
       })
     }
+
     write({
       path: '.othrys-upgrade/dist/upgrade/name.js',
       text: 'export const name = \'staged\'',
@@ -1647,7 +1649,10 @@ export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON
       othrysHome(),
       'service.log',
     )
-    const logLength = existsSync(serviceLog) ? readFileSync(serviceLog, 'utf8').length : 0
+    const logLength = existsSync(serviceLog) ? readFileSync(
+      serviceLog,
+      'utf8',
+    ).length : 0
     onTestFinished(() => {
       vi.unstubAllEnvs()
     })
@@ -1668,7 +1673,10 @@ export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON
     }
 
     if (staged === 'has no restart code') {
-      expect(readFileSync(serviceLog, 'utf8').slice(logLength)).toContain('The upgraded restart is missing')
+      expect(readFileSync(
+        serviceLog,
+        'utf8',
+      ).slice(logLength)).toContain('The upgraded restart is missing')
     }
 
     expect(activatePendingBuild({ root: install })).toBe(true)
