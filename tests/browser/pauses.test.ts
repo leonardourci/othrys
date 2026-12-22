@@ -221,6 +221,7 @@ test(
     expect(app.home().scopes[titan.id].state.cards[created.card.id].pause).toBeDefined()
     expect(await sameCard!.evaluate(node => node.isConnected)).toBe(true)
     holdCard = false
+    await card.hover()
     await card.getByRole(
       'button',
       {
