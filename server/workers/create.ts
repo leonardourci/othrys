@@ -89,7 +89,7 @@ function requireWaitTargets({
 const WAIT_RECEIPTS: Record<Wait, ({ card }: { card: Card }) => Output> = {
   hold: ({ card }) => ({
     launch: 'held',
-    hold: card.hold?.reason ?? 'released',
+    hold: card.pause?.reason ?? 'released',
     help: [`Release the hold with othrys task release ${card.id}`],
   }),
   queue: ({ card }) => ({

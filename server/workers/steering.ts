@@ -17,7 +17,7 @@ export function pendingSteering({ card }: { card: Card }) {
 }
 
 export function steeringHeld({ card }: { card: Card }): boolean {
-  return Boolean(card.hold)
+  return Boolean(card.pause)
 }
 
 export function steeringClaim({ card }: { card: Card }): SteeringClaim | undefined {

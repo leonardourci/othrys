@@ -1975,7 +1975,7 @@ test(
       ],
     })
     expect(helperEdit.notices).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('default') }))
-    expect((await titan.task({ key: ungranted.card.id })).hold).toBeDefined()
+    expect((await titan.task({ key: ungranted.card.id })).pause).toBeDefined()
 
     const reportHelperTurn = othrys.claude.plan({
       titan: titan.id,

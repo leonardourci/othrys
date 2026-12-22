@@ -86,13 +86,6 @@ export interface OwnerAsk {
   message?: string
 }
 
-interface TaskHold {
-  id: string
-  at: string
-  actor: string
-  reason: string
-}
-
 interface CardFacts {
   childWorking: boolean
   waitTitle?: string
@@ -161,7 +154,8 @@ export interface Card {
   projectRefresh?: Record<string, ProjectRefresh>
   doneCheck?: DoneCheck
   prerequisites?: string[]
-  hold?: TaskHold
+  pause?: import('#pauses/model.ts').Pause
+  interruptedWork?: import('#pauses/model.ts').InterruptedWork
   unstarted?: string
   id: string
   key: string

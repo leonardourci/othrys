@@ -68,7 +68,7 @@ export function optimisticState({
 
     return update({
       patch: {
-        hold: {
+        pause: {
           id,
           reason,
           actor: 'web',

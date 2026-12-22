@@ -554,7 +554,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
             sessions: state.sessions,
           }).text,
           worker: c.sessionIds?.[0] ?? 'none',
-          hold: c.hold?.reason ?? 'none',
+          hold: c.pause?.reason ?? 'none',
           queue: c.queue ? String(queuePosition({
             state,
             card: c,
@@ -721,7 +721,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
             card: c,
           }),
         })) : [],
-        ...(task.hold ? { hold: task.hold } : {}),
+        ...(task.pause ? { pause: task.pause } : {}),
       },
       help: [`Read tasks/${task.id}/task.log in Titan ${titanId} for its record`],
     }

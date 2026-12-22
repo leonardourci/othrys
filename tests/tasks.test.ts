@@ -340,7 +340,7 @@ test(
           'Released',
         ],
       })
-      expect((await titan.task({ key: 'still-held' })).hold).toBeUndefined()
+      expect((await titan.task({ key: 'still-held' })).pause).toBeUndefined()
       expect((await titan.ownerRefused({
         args: [
           'task',
@@ -380,7 +380,7 @@ test(
         'The owner said go',
       ],
     })
-    expect((await titan.task({ key: 'still-held' })).hold).toBeUndefined()
+    expect((await titan.task({ key: 'still-held' })).pause).toBeUndefined()
   },
 )
 
@@ -2329,7 +2329,7 @@ test(
       }
 
       if (args[1] === 'hold') {
-        expect(saved.hold.reason).toBe('Discussion hold requested by worker:policies')
+        expect(saved.pause.reason).toBe('Discussion hold requested by worker:policies')
       }
 
       if (args[1] === 'owner-ask') {
@@ -2407,7 +2407,7 @@ test(
       ],
     })
     expect(released.notices).toBeDefined()
-    expect((await titan.task({ key: 'policies' })).hold).toBeUndefined()
+    expect((await titan.task({ key: 'policies' })).pause).toBeUndefined()
     await titan.owner({
       args: [
         'task',

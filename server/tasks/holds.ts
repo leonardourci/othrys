@@ -27,10 +27,10 @@ export function holdBlocker({
 }
 
 export function requireUnheld({ card }: { card: Card }): void {
-  if (card.hold) {
+  if (card.pause) {
     const blocker = holdBlocker({
       task: card.id,
-      reason: card.hold.reason,
+      reason: card.pause.reason,
     })
     inform({
       task: card.id,
@@ -104,7 +104,7 @@ export function decideHold({
     })
   }
 
-  if (!card.hold) {
+  if (!card.pause) {
     return { skipped: 'unchanged' as const }
   }
 
@@ -125,7 +125,7 @@ export function decideHold({
     change: {
       type: 'task.released',
       data: {
-        hold: card.hold.id,
+        hold: card.pause.id,
         message: recorded,
         direct: true,
       },

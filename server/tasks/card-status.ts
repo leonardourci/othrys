@@ -10,7 +10,7 @@ export interface CardStatus {
   at?: string
 }
 
-export const isParked = ({ card }: { card: Card }) => Boolean(card.queue || card.hold || card.wait)
+export const isParked = ({ card }: { card: Card }) => Boolean(card.queue || card.pause || card.wait)
 
 export function cardStatus({
   card,

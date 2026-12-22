@@ -30,7 +30,7 @@ const holdOfOther = async () => (await titan.owner({
     'other',
     '--full',
   ],
-})).task.hold?.reason as string | undefined
+})).task.pause?.reason as string | undefined
 
 beforeAll(async () => {
   othrys = await startOthrys()
