@@ -323,6 +323,13 @@ test(
       check: () => app.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
     })
 
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        '/synthetic-quota-command',
+      ],
+    })
     for (const suffix of [
       'first',
       'second',
@@ -408,6 +415,12 @@ test(
     expect(receiving.received.at(-1)).toContain('ordered-titan-second')
     expect(receiving.received.at(-1)).toContain('ordered-titan-third')
     expect(receiving.answered).toBeLessThan(receiving.received.length)
+    const command = received({
+      harness: 'claude',
+      titan: titan.id,
+    }).find(text => text.includes('/synthetic-quota-command'))
+    expect(command).toBeDefined()
+    expect(command).not.toContain('ordered-titan-first')
     resumedBatch.release()
     expect(cardInputs()).toEqual([])
     await titan.owner({

@@ -24,6 +24,7 @@ import { accountWait } from '#workers/quota-state.ts'
 import { serverCommandText } from '#upgrade/model.ts'
 
 const RESUME_DETAIL_CHARS = 160
+const commandInput = ({ text }: { text: string }) => text.trimStart().startsWith('/')
 
 export function createPauseControl({
   titanId,
@@ -408,7 +409,7 @@ export function createPauseControl({
       const pending = (state.titanMessages ?? []).filter(message => message.action === 'send'
         && !message.received && !message.stopped && !message.toOwner && !message.failure
         && ownerActor({ actor: message.actor }) && !quotaInputs.has(message.id)
-        && (message.quotaWaiting || interrupted))
+        && !serverCommandText({ text: message.text }) && (message.quotaWaiting || interrupted))
 
       if (quotaWaiting || !mayRun({
         state,
@@ -501,8 +502,8 @@ export function createPauseControl({
 
         for (const message of claimed) {
           const previous = batches.at(-1)
-          const command = serverCommandText({ text: message.text })
-          const previousCommand = previous && serverCommandText({ text: previous[0]!.text })
+          const command = commandInput({ text: message.text })
+          const previousCommand = previous && commandInput({ text: previous[0]!.text })
 
           if (previous && !command && !previousCommand) {
             previous.push(message)
