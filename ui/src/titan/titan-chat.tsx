@@ -195,11 +195,8 @@ export const TitanChat = memo(function TitanChat({
   const stop = async () => {
     try {
       await command({
-        name: 'pause',
-        args: [
-          '--event-id',
-          crypto.randomUUID(),
-        ],
+        name: 'titan',
+        args: ['stop'],
       })
     } catch (error) {
       notify({ text: (error as Error).message })
@@ -678,8 +675,6 @@ export const TitanChat = memo(function TitanChat({
         projectRequest={projectRequest}
         projectRequested={projectRequested}
         stop={canStop ? stop : undefined}
-        stopLabel="Stop everything"
-        stopTitle="Stop Titan, its workers and their jobs"
         meter={<UsageRing card={card} command={command} connected={connected} />}
         settings={(
           <TitanAgent
