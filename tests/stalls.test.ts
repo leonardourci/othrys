@@ -5,6 +5,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
+import { readEvents } from '#core/event-log.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { readyForReview, type Link } from '#tasks/delivery/model.ts'
 import { pullRequestStatus } from '#integrations/github/pull-request.ts'
@@ -1250,7 +1251,7 @@ const commit = ({ copy }: { copy: string }) => {
 }
 
 test(
-  'a done line from a pull request task reaches Titan once, with what git shows is missing in its copy',
+  'a pull request task gives Titan its latest done line with what git shows is missing in its copy',
   async () => {
     const {
       titan,
@@ -1308,15 +1309,13 @@ test(
       line: 'done: Export pushed\ndone: Export ready for review',
     })
     await until({
-      what: 'Titan to hear the second checked done line',
-      check: () => main.received.some(message => message.includes('done: Export pushed. Git: uncommitted changes in the copy; no pull request is linked')),
-    })
-    await until({
       what: 'Titan to hear the next done line from the same append',
       check: () => main.received.some(message => message.includes('done: Export ready for review. Git: uncommitted changes in the copy; no pull request is linked')),
     })
     expect((loadTitan({titanId:titan.id}).state.contextNotes??[])
       .filter(note=>note.text.includes('done: Export ready for review'))).toHaveLength(1)
+    expect(readEvents({titanId:titan.id}).some(event =>
+      event.type === 'task.done-checked' && event.data.text === 'Export pushed')).toBe(true)
   },
 )
 
