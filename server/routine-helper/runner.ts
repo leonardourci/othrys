@@ -38,7 +38,7 @@ import { replaceFile } from '#store/storage.ts'
 import type { HostedSession, Provider } from '#workers/provider.ts'
 import { helperAgent, helperScope } from './route.ts'
 import { releaseTask, taskLease } from './leases.ts'
-import { type HelperAgent, type HelperBatch, type HelperChange, type HelperOutcome, type HelperUsage } from './state.ts'
+import type { HelperAgent, HelperBatch, HelperChange, HelperOutcome, HelperUsage } from './state.ts'
 
 type Completion = {
   change: Extract<HelperChange, { type: 'titan.helper-finished' }>
