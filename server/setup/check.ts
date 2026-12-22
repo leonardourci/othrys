@@ -343,7 +343,12 @@ async function probeTool({
       killed?: boolean
     }
 
-    if (typeof failure.code === 'number' || failure.code === 'ENOENT' || failure.code === 'EACCES' || failure.killed) {
+    // A probe cut off by its time limit says nothing about the tool, so only a real answer or a missing tool counts.
+    if (failure.killed) {
+      return true
+    }
+
+    if (typeof failure.code === 'number' || failure.code === 'ENOENT' || failure.code === 'EACCES') {
       return false
     }
 
