@@ -1,22 +1,19 @@
 import { mayRun } from '#pauses/gate.ts'
 import { background } from '#core/background.ts'
 import { titanHidden } from '#settings/store.ts'
-import { readChanges } from '#core/event-log.ts'
 import type { Host, Live } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
 import { loadTitan } from '#core/store.ts'
-import { helperBatch, helperEvent } from '#routine-helper/route.ts'
+import { helperBatch, helperReason } from '#routine-helper/route.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
-import { activeHelperBatches, failedBatches } from '#routine-helper/state.ts'
+import { activeHelperBatches } from '#routine-helper/state.ts'
 import { INTERRUPTED } from '#workers/session-attachments.ts'
-import { othrysRunsTitan, reportActor } from './titan.ts'
+import { othrysRunsTitan } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
-import { unshownHelperUpdates } from './context-notes.ts'
-import { reasonLine, type WakeReason } from './wake-reasons.ts'
-import { wakeCursor, wakeText, type QueuedUpdate } from './wakes.ts'
-import { wakeId, WAKE_ID } from './wake-ids.ts'
+import type { ContextNote } from './context-notes.ts'
+import { pendingWakeItems, wakeItemDue } from './wake-items.ts'
+import { currentWakeText } from './wakes.ts'
 
-// Titan's unread changes and when it is woken for them: its check turns, the read cursor, and the updates the routine helper takes instead.
 export function createWakeQueue({
   titanId,
   wakeDelay,
@@ -29,188 +26,102 @@ export function createWakeQueue({
   helperOpen,
   host,
 }: {
-  titanId: string
-  wakeDelay: number
-  live: Map<string, Live>
-  queuedTitan: Set<string>
-  closing(): boolean
-  queued(): void
-  helper: ReturnType<typeof createRoutineHelper>
-  helperPending(): boolean
-  helperOpen({ state }: { state: TitanState }): boolean
-  host(): Host
+  titanId:string
+  wakeDelay:number
+  live:Map<string,Live>
+  queuedTitan:Set<string>
+  closing():boolean
+  queued():void
+  helper:ReturnType<typeof createRoutineHelper>
+  helperPending():boolean
+  helperOpen({state}:{state:TitanState}):boolean
+  host():Host
 }) {
-  // Recorded wakes, or wakeStart before the first, say how far Titan has checked.
-  let wakeThrough = 0, wakeStart: number | undefined
+  let ready = false
   let wakeTimer: ReturnType<typeof setTimeout> | undefined
-  // Changes since Titan's last finished check turn; the ones through readThrough are in its running turn.
-  let updates: QueuedUpdate[] = []
-  const reasonsBySequence = new Map<number, WakeReason[]>()
-  const parked = new Set<number>()
-  // Parked updates each main wake delivers, by its through seq; they leave the queue once that turn finishes.
-  const wakeParked = new Map<number, number[]>()
-  let readingParked: number[] = []
-  let readThrough = 0
-
-  // Tasks main's running turn was woken for; the helper leaves them until that turn ends.
   const mainTasks = new Set<string>()
-  // A wake's tasks join mainTasks only once its turn really starts.
-  const wakeTasks = new Map<string, string[]>()
-
-  const wakeMain = ({
-    id,
-    text,
-    tasks,
-  }: {
-    id: string
-    text: string
-    tasks: string[]
-  }) => {
-    wakeTasks.set(
-      id,
-      tasks,
-    )
-
-    return host().titan({
-      id,
-      actor: 'othrys',
-      text,
-    })
-      .finally(() => wakeTasks.delete(id))
-  }
-
-  const reasonLines = ({
-    state,
-    seqs,
-  }: {
-    state: TitanState
-    seqs: number[]
-  }) => [
-    ...new Set(seqs.flatMap(seq => reasonsBySequence.get(seq) ?? [])
-      .map(reason => reasonLine({
-        state,
-        ...reason,
-      }))),
-  ]
-
-  // One check turn at a time; a busy Titan is woken when its turn finishes.
-  const armWake = () => {
-    if (!closing() && !wakeTimer && (wakeThrough || helperPending())) {
-      wakeTimer = setTimeout(
-        () => background({
-          name: 'Titan wake',
-          run: fireWake,
-          retry: armWake,
-        }),
-        wakeDelay,
-      )
-    }
-  }
-
-  const updatesText = ({
-    state,
-    seqs,
-  }: {
-    state: TitanState
-    seqs: number[]
-  }) => {
-    const chosen = new Set(seqs)
-    const reports = (state.titanMessages ?? [])
-      .filter(message => chosen.has(state.eventIds[message.id] ?? -1)
-      && reportActor({ actor: message.actor }))
-
-    return wakeText({
-      titanId,
+  const wakeTasks = new Map<string,string[]>()
+  const availableItems = ({state}:{state:TitanState}) =>
+    pendingWakeItems({state}).filter(note => mayRun({
       state,
-      now: Date.now(),
-      reasons: reasonLines({
-        state,
-        seqs,
-      }),
-      reports,
-      check: reports.length < chosen.size,
-      reportSeqs: seqs,
-      pick: {
-        tasks: updates.filter(update => chosen.has(update.seq)).map(update => update.card),
-      },
-    })
-  }
-
-  // Unread updates the helper may take; main keeps the tasks it handles now or has other updates for.
-  const routeUpdates = ({
+      card:state.cards[note.task ?? ''],
+      account:null,
+    }))
+  const dueItems = ({state}:{state:TitanState}) =>
+    availableItems({state}).filter(note => wakeItemDue({note}))
+  const leased = ({
     state,
-    after,
-  }: {
-    state: TitanState
-    after: number
-  }) => {
-    const unread = updates.filter(update => !state.helper?.handled.includes(update.seq)
-      && ((update.seq > after && update.seq <= wakeThrough) || parked.has(update.seq)))
-    const seqs = new Set(unread.map(update => update.seq))
-    const routed = new Map(seqs.size ? readChanges({
-      titanId,
-      seqs: [...seqs],
-    })
-      .flatMap(event => {
-        const task = helperEvent({
-          state,
-          event,
-        })
+    note,
+  }:{
+    state:TitanState
+    note:ContextNote
+  }) => activeHelperBatches({state}).some(batch => note.task && batch.tasks.includes(note.task))
 
-        return task ? [
-          [
-            event.seq,
-            {
-              task,
-            },
-          ],
-        ] as const : []
-      }) : [])
-    const handbacks = helperOpen({ state }) ? [] : failedBatches({ state })
-    const mainOnly = new Set([
-      ...mainTasks,
-      ...unread.filter(update => !routed.has(update.seq)).map(update => update.card),
-      ...unshownHelperUpdates({ state }).flatMap(note => note.task ?? []),
-      ...handbacks.flatMap(batch => batch.tasks),
-    ])
-    const items = [...routed]
-      .filter(([
-        , item,
-      ]) => !mainOnly.has(item.task))
-      .map(([
-        seq,
-        item,
-      ]) => ({
-        seq,
-        ...item,
-      }))
-
-    return {
-      items,
-      mainOnly,
-    }
-  }
-
-  // Runs before main's wake checks so the helper takes routine tasks even while main works.
-  const offerUpdates = async ({
+  const routable = ({
     state,
-    after,
+    note,
   }: {
-    state: TitanState
-    after: number
-  }) => {
-    if (!helperOpen({ state }) || helper.busy()) {
+    state:TitanState
+    note:ContextNote
+  }) =>
+    !note.mainOnly && !note.helper && !note.presented && !mainTasks.has(note.task ?? '')
+    && !!note.task && helperReason({
+      state,
+      task:note.task,
+      kind:note.wake?.kind ?? 'report',
+    })
+
+  const armWake = () => {
+    if (!ready || closing() || wakeTimer) {
       return
     }
 
+    const state = loadTitan({titanId}).state
+
+    if (!dueItems({state}).length && !helperPending()) {
+      return
+    }
+
+    wakeTimer = setTimeout(
+      () => background({
+        name:'Titan wake',
+        run:fireWake,
+        retry:armWake,
+      }),
+      wakeDelay,
+    )
+  }
+
+  const offerUpdates = async ({state}:{state:TitanState}) => {
+    if (!helperOpen({state}) || helper.busy()) {
+      return
+    }
+
+    const due = dueItems({state})
+    const mainOnly = new Set(due.filter(note => !routable({
+      state,
+      note,
+    })).flatMap(note => note.task ?? []))
+    const candidates = due.filter(note => routable({
+      state,
+      note,
+    }) && !mainOnly.has(note.task ?? '')
+      && !leased({
+        state,
+        note,
+      }))
     const batch = helperBatch({
-      items: routeUpdates({
+      items:candidates.map((
+        note,
+        index,
+      ) => ({
+        task:note.task!,
+        seq:index,
+      })),
+      prompt:({seqs}) => currentWakeText({
         state,
-        after,
-      }).items,
-      prompt: ({ seqs }) => updatesText({
-        state,
-        seqs,
+        notes:seqs.map(index => candidates[index]!),
+        titanId,
       }),
     })
 
@@ -218,269 +129,112 @@ export function createWakeQueue({
       return
     }
 
-    const claimed = new Set(batch.seqs)
-
-    if (await helper.offer({
-      tasks: batch.tasks,
-      prompt: batch.text,
-      seqs: batch.seqs,
-    })) {
-      updates = updates.filter(update => !claimed.has(update.seq))
-
-      for (const seq of claimed) {
-        parked.delete(seq)
-      }
-
-      wakeThrough = Math.max(
-        0,
-        ...updates.map(update => update.seq),
-      )
-      queued()
-    }
+    await helper.offer({
+      tasks:batch.tasks,
+      prompt:batch.text,
+      seqs:batch.seqs.map(index => candidates[index]!.seq),
+    })
   }
 
   const fireWake = async () => {
     wakeTimer = undefined
-    const current = loadTitan({ titanId }).state
+    const current = loadTitan({titanId}).state
 
-    const available = mayRun({
-      state: current,
-      account: null,
-    }) && othrysRunsTitan({ state: current })
-
-    if (!available || closing() || titanHidden({ titanId })) {
-      return
-    }
-
-    await offerUpdates({
-      state: current,
-      after: wakeCursor({
-        state: current,
-        fallback: wakeStart ?? 0,
-      }),
-    })
-    const state = loadTitan({ titanId }).state
-
-    if (closing() || titanHidden({ titanId }) || !mayRun({
-      state,
-      inputs: [],
+    if (closing() || titanHidden({titanId}) || !othrysRunsTitan({state:current}) || !mayRun({
+      state:current,
+      account:null,
     })) {
       return
     }
 
-    const session = state.config?.titan.session
+    await offerUpdates({state:current})
+    const state = loadTitan({titanId}).state
     const card = state.cards[TITAN_CARD]
-    const after = wakeCursor({
-      state,
-      fallback: wakeStart ?? 0,
-    })
+    const session = state.config?.titan.session
 
-    // An interrupted Titan waits for the owner; the next change after that wakes it.
-    if ((card?.sessionActivity ?? card?.activity) === 'interrupted'
-      || card?.attention.some(a => a.key === INTERRUPTED)
-      || queuedTitan.size || (session && live.get(session)?.activity === 'working')) {
+    if (closing() || titanHidden({titanId}) || !mayRun({
+      state,
+      inputs:[],
+    }) || state.titanStatus?.state === 'down'
+      || (card?.sessionActivity ?? card?.activity) === 'interrupted' || card?.attention.some(item => item.key === INTERRUPTED)
+      || queuedTitan.size || session && live.get(session)?.activity === 'working') {
       return
     }
 
-    const open = helperOpen({ state })
-    // Updates the helper can take wait for its next batch rather than riding along with main's.
-    const helperSeqs = new Set(open ? routeUpdates({
+    const helperCanTake = helperOpen({state})
+    const pending = dueItems({state})
+    const mainOnly = new Set(pending.filter(note => !routable({
       state,
-      after,
-    }).items.map(item => item.seq) : [])
-    // A parked update the helper can no longer take is main's, even below main's cursor.
-    const batch = updates.filter(update => !helperSeqs.has(update.seq)
-      && (parked.has(update.seq) || (update.seq > after && update.seq <= wakeThrough)))
+      note,
+    })).flatMap(note => note.task ?? []))
+    const due = pending.filter(note => !leased({
+      state,
+      note,
+    })
+      && (!helperCanTake || !routable({
+        state,
+        note,
+      }) || mainOnly.has(note.task ?? '')))
 
-    if (!batch.length) {
-      if (helperPending()) {
-        return host().titan({
-          id: `helper-outcomes:${state.seq}`,
-          actor: 'othrys',
-          text: '<othrys-wake>The routine helper left outcomes or handed a batch back. Handle the pending records below; relay owner outcomes in one plain line each with full links.</othrys-wake>',
-        })
-      }
-
+    if (!due.length && !helperPending()) {
       return
     }
 
-    const through = Math.max(
-      after,
-      ...batch.map(update => update.seq),
-    )
-    wakeParked.set(
-      through,
-      batch.filter(update => parked.has(update.seq)).map(update => update.seq),
+    const id = `open-items:${state.seq}`
+    wakeTasks.set(
+      id,
+      due.flatMap(note => note.task ?? []),
     )
 
-    for (const seq of helperSeqs) {
-      if (seq <= through) {
-        parked.add(seq)
-      }
-    }
-
-    // Progress is never queued, so main's reports are every unread message the helper does not hold.
-    const held = new Set(activeHelperBatches({ state }).flatMap(batch => batch.seqs))
-    const reports = (state.titanMessages ?? []).filter(message => {
-      const seq = state.eventIds[message.id]
-
-      if (message.toOwner || seq === undefined || !reportActor({ actor: message.actor })) {
-        return false
-      }
-
-      const unread = seq > after && seq <= through && !state.helper?.handled.includes(seq)
-
-      return batch.some(update => update.seq === seq)
-        || (unread && !held.has(seq) && !helperSeqs.has(seq) && !parked.has(seq))
-    })
-    const reportSeqs = new Set(reports.map(message => state.eventIds[message.id]))
-    const text = wakeText({
-      titanId,
-      state,
-      now: Date.now(),
-      reasons: reasonLines({
-        state,
-        seqs: batch.map(update => update.seq),
-      }),
-      reports,
-      check: batch.some(update => !reportSeqs.has(update.seq)) || !reports.length,
-    })
-
-    return wakeMain({
-      id: wakeId({
-        through,
-        state,
-      }),
-      text,
-      tasks: batch.map(update => update.card),
-    })
-  }
-
-  const finishReading = () => {
-    const unread = updates.filter(update => update.seq > readThrough || parked.has(update.seq))
-
-    for (const seq of reasonsBySequence.keys()) {
-      if (seq <= readThrough && !parked.has(seq)) {
-        reasonsBySequence.delete(seq)
-      }
-    }
-
-    if (unread.length !== updates.length) {
-      updates = unread
-      queued()
-    }
-  }
-
-  // Titan's turn stopped working; the parked updates a finished turn read leave the queue.
-  const turnEnded = ({ activity }: { activity: string }) => {
-    mainTasks.clear()
-
-    if (activity === 'finished' && readingParked.length) {
-      const done = new Set(readingParked)
-      updates = updates.filter(update => !done.has(update.seq))
-
-      for (const seq of done) {
-        parked.delete(seq)
-      }
-
-      queued()
-    }
-
-    readingParked = []
-  }
-
-  const handBack = () => {
-    readThrough = wakeCursor({
-      state: loadTitan({ titanId }).state,
-      fallback: wakeStart ?? 0,
-    })
-    queued()
-  }
-
-  // A wake's turn reads the updates through the seq its id names.
-  const readWake = ({ id }: { id: string }) => {
-    const wakeThroughSeq = WAKE_ID.exec(id)?.[1]
-
-    if (wakeThroughSeq) {
-      readThrough = Number(wakeThroughSeq)
-      readingParked = wakeParked.get(readThrough) ?? []
-      wakeParked.delete(readThrough)
-      queued()
-    }
-  }
-
-  const startFrom = ({ after }: { after: number }) => {
-    wakeStart = after
-    readThrough = after
-  }
-
-  const wake: Host['wake'] = ({
-    seq,
-    card,
-    reasons,
-    event,
-  }) => {
-    wakeStart ??= seq - 1
-    reasonsBySequence.set(
-      seq,
-      reasons,
-    )
-    wakeThrough = Math.max(
-      wakeThrough,
-      seq,
-    )
-
-    if (!updates.some(update => update.seq === seq)) {
-      const kinds = reasons.map(reason => reason.kind)
-      const report = event?.type === 'titan.message'
-      updates.push({
-        seq,
-        card: report ? event.data.task ?? card : card,
-        kind: report ? event.data.kind ?? 'report' : [...new Set(kinds)].join(', ') || 'update',
+    try {
+      await host().titan({
+        id,
+        actor:'othrys',
+        text:currentWakeText({
+          state,
+          titanId,
+        }),
+        wake:true,
       })
-      queued()
+    } finally {
+      wakeTasks.delete(id)
     }
-
-    armWake()
   }
 
-  const unread: Host['unread'] = ({ seq }) => {
-    wakeStart ??= seq - 1
+  const wake: Host['wake'] = () => {
+    queued();armWake()
   }
 
   const queue: Host['queue'] = () => {
-    const state = loadTitan({ titanId }).state
+    const state = loadTitan({titanId}).state
+    const waiting = availableItems({state}).filter(note => !leased({
+      state,
+      note,
+    }))
+      .map(note => ({
+        seq:note.seq,
+        card:note.task ?? TITAN_CARD,
+        kind:note.wake?.kind ?? 'report',
+      }))
 
     return {
-      waiting: [
-        ...updates.filter(update => update.seq > readThrough),
-        ...(state.upgrades ?? []).filter(operation => operation.state === 'queued').map(operation => ({
-          seq: state.eventIds[`${operation.id}:hosted`] ?? state.seq,
-          card: TITAN_CARD,
-          kind: 'upgrade',
-        })),
-      ],
-      reading: updates.filter(update => update.seq <= readThrough),
+      waiting,
+      reading:[],
     }
   }
 
   return {
     mainTasks,
     wakeTasks,
-    wakeMain,
     armWake,
-    routeUpdates,
-    finishReading,
-    turnEnded,
-    readThrough: () => readThrough,
-    handBack,
-    readWake,
-    startFrom,
-    wakeStart: () => wakeStart,
     wake,
-    unread,
     queue,
-    queuedSeqs: () => new Set(updates.map(update => update.seq)),
+    startWakes: () => {
+      ready=true;armWake()
+    },
+    turnEnded: () => {
+      mainTasks.clear();armWake()
+    },
     close: () => clearTimeout(wakeTimer),
   }
 }

@@ -9,6 +9,7 @@ import { titanNotice } from './settings-notice.ts'
 import { carryConversation } from '#workers/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
+import { ownerWakeItem, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
 import { agentSettings, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from './history.ts'
@@ -23,7 +24,7 @@ import { taskMention } from './mentions.ts'
 import type { TitanMessage } from './model.ts'
 import type { createTitanOperations, createTitanOutage } from './operations.ts'
 import type { createWakeQueue } from './wake-queue.ts'
-import { REPLY_RULES, sealed, handledWakesThrough } from './wakes.ts'
+import { currentWakeText, ownerWaitingText, REPLY_RULES, sealed } from './wakes.ts'
 import { ownerActor } from '#core/actors.ts'
 import { showTitan, titanHidden } from '#settings/store.ts'
 import { log } from '#core/diagnostics.ts'
@@ -32,11 +33,10 @@ import { applyDecision } from '#core/decision.ts'
 import { titanAgentFolder } from '#core/home-migration.ts'
 import type { Host, Live } from '#core/host-types.ts'
 import { loadTitan } from '#core/store.ts'
-import { readEvents } from '#core/event-log.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Writer } from '#core/writer.ts'
 import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
-import { activeHelperBatches, failedBatches, helperLeases } from '#routine-helper/state.ts'
+import { activeHelperBatches, pendingHelperBatches, helperLeases } from '#routine-helper/state.ts'
 import { setupCheck, setupDigest } from '#setup/check.ts'
 import { prepareTitanFolder } from '#setup/skills.ts'
 import { background } from '#core/background.ts'
@@ -104,11 +104,7 @@ export function createTitanTurns({
   startFailed,
   mainTasks,
   wakeTasks,
-  readWake,
-  finishReading,
   turnEnded,
-  readThrough,
-  handBack,
   armWake,
   models,
   holdInput,
@@ -165,11 +161,7 @@ export function createTitanTurns({
   startFailed: ReturnType<typeof createTitanOutage>['startFailed']
   mainTasks: ReturnType<typeof createWakeQueue>['mainTasks']
   wakeTasks: ReturnType<typeof createWakeQueue>['wakeTasks']
-  readWake: ReturnType<typeof createWakeQueue>['readWake']
-  finishReading: ReturnType<typeof createWakeQueue>['finishReading']
   turnEnded: ReturnType<typeof createWakeQueue>['turnEnded']
-  readThrough: ReturnType<typeof createWakeQueue>['readThrough']
-  handBack: ReturnType<typeof createWakeQueue>['handBack']
   armWake: ReturnType<typeof createWakeQueue>['armWake']
   models: Host['models']
   holdInput({ input }: { input: Omit<CompactInput, 'at'> }): Promise<void>
@@ -215,20 +207,13 @@ export function createTitanTurns({
         return
       }
 
-      if (note.task && status === 'unhandled') {
+      if (note.task && status !== 'handled') {
         mainTasks.add(note.task)
       }
     }
 
     contextPresented.add(note.id)
   }
-
-  const lastSavedSeq = ({ through }: { through: number }) => readEvents({
-    titanId,
-    before: through + 1,
-    descending: true,
-    limit: 1,
-  })[0]?.seq ?? 0
 
   const helperBatchesPresented = new Set<string>()
   const titanInstructions = () =>
@@ -421,6 +406,7 @@ export function createTitanTurns({
     selected,
     carried = [],
     resumeSummary,
+    wake = false,
   }) => {
     if (!mayRun({
       state: loadTitan({ titanId }).state,
@@ -578,6 +564,12 @@ export function createTitanTurns({
       }
 
       let state = loadTitan({ titanId }).state
+
+      const pendingWake = pendingWakeItems({state}).some(note => wakeItemDue({note}))
+
+      if (wake && !pendingWake && !helperPending()) {
+        return {state:'cancelled'}
+      }
 
       if (!mayRun({
         state,
@@ -1010,11 +1002,14 @@ export function createTitanTurns({
         }
 
         const recap = takeRecap({ id })
-        const inputText = recap?.text ?? text
+        const inputText = recap?.text ?? (wake ? currentWakeText({
+          state:loadTitan({titanId}).state,
+          titanId,
+        }) : text)
 
         const helperState = loadTitan({ titanId }).state
         const compacting = compactCommand({ text })
-        const pendingBatches = compacting ? [] : failedBatches({ state: helperState })
+        const pendingBatches = compacting ? [] : pendingHelperBatches({ state: helperState })
         let helperText = ''
         const presentedTasks = pendingBatches.flatMap(batch => batch.tasks)
 
@@ -1036,8 +1031,7 @@ export function createTitanTurns({
 
           const handedBack = pendingBatches.length === 1 ? 'a batch' : `${pendingBatches.length} batches`
           const notice = `The routine helper handed back ${handedBack} for ${tasks.join(', ')}: ${errors.join('; ')}`
-          const wakes = pendingBatches.map(batch => sealed({ text: batch.prompt })).join('\n')
-          helperText += `\n<othrys-wake>${sealed({ text: notice })}. These tasks are yours now: check their current state before acting, because earlier actions may have completed. The wakes it was given:\n${wakes}</othrys-wake>`
+          helperText += `\n<othrys-wake>${sealed({ text: notice })}. These tasks are yours now: check their current state before acting, because earlier actions may have completed.</othrys-wake>`
         }
 
         const continuingTurn = joinsTurn && running?.activity === 'working'
@@ -1046,7 +1040,17 @@ export function createTitanTurns({
           const legacyHelperOutcome = !note.report && note.task !== undefined
             && note.id.endsWith(`:${note.task}`) && note.text.startsWith('Routine helper, ')
 
-          return !legacyHelperOutcome
+          const card = contextState.cards[note.task ?? '']
+          const available = !card || !card.hidden && mayRun({
+            state:contextState,
+            card,
+            account:null,
+          })
+
+          return available && !legacyHelperOutcome && (ownerActor({actor}) || !ownerWakeItem({
+            state:contextState,
+            note,
+          }))
         })
         const joinedNotes = pendingNotes.filter(note =>
           note.helper && !note.shown && isUpdate({ note }))
@@ -1127,6 +1131,7 @@ export function createTitanTurns({
             input: {
               text: compacting ? text : [
                 context,
+                ownerActor({actor}) ? ownerWaitingText({state:contextState}) : undefined,
                 replyRules,
                 resumeSummary ? `<othrys-wake>${resumeSummary}</othrys-wake>` : undefined,
                 inputText + helperText,
@@ -1138,7 +1143,6 @@ export function createTitanTurns({
             },
           },
         })
-        readWake({ id })
 
         return { state: 'queued' }
       } catch (error) {
@@ -1237,7 +1241,6 @@ export function createTitanTurns({
         turn: entry.session?.snapshot().outcome?.turn,
       }),
     })
-    finishReading()
   }
 
   const activityEventId = ({
@@ -1249,14 +1252,7 @@ export function createTitanTurns({
     card: Card
     activity: string
   }) => {
-    const handledThrough = handledWakesThrough({ state: writer.state })
-    // The wake this turn read counts as handled only now that the turn finished.
-    const handledWake = card.id === TITAN_CARD && activity === 'finished' && readThrough() > handledThrough
-    let eventId: string | undefined
-
-    if (handledWake) {
-      eventId = `wake:${readThrough()}:handled`
-    }
+    const eventId: string | undefined = undefined
 
     if (card.id === TITAN_CARD && activity === 'finished') {
       const session = card.agent && live.get(sessionId({ agent: card.agent }))?.session
@@ -1277,7 +1273,7 @@ export function createTitanTurns({
 
       const delivered = contextPresented.size > 0 && outcome?.status === 'completed'
 
-      if (delivered || handledWake) {
+      if (delivered) {
         applyDecision({
           writer,
           decision: titanEvent({
@@ -1290,7 +1286,7 @@ export function createTitanTurns({
             change: {
               type: 'titan.context-delivered',
               data: {
-                through: handledWake ? lastSavedSeq({ through: readThrough() }) : 0,
+                through: 0,
                 ids: delivered ? [...contextPresented] : [],
               },
             },
@@ -1330,15 +1326,9 @@ export function createTitanTurns({
     return eventId
   }
 
-  const sessionEnded = ({ entry }: { entry: Live }) => {
+  const sessionEnded = () => {
     contextPresented.clear()
-
-    // A check turn cut before it finished hands its updates back; they reach Titan once the owner continues it.
-    if (entry.activity === 'working') {
-      handBack()
-    } else {
-      finishReading()
-    }
+    armWake()
   }
 
   return {

@@ -1313,7 +1313,7 @@ export function createLiveSessions({
           entry.activity = recordedActivity
 
           if (card.id === TITAN_CARD && activity !== 'working') {
-            turns().activityChanged({ activity: recordedActivity })
+            turns().activityChanged()
           }
 
           clearTimeout(entry.idle)
@@ -1401,7 +1401,7 @@ export function createLiveSessions({
     })
 
     if (card.id === TITAN_CARD) {
-      turns().sessionEnded({ entry })
+      turns().sessionEnded()
     }
 
     if (!closing() && entry.activity === 'working') {

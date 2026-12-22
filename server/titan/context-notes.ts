@@ -40,10 +40,6 @@ export interface ContextNote {
 
 export const isUpdate = ({ note }: { note: ContextNote }) => note.report === true && !note.handled
 
-export function unshownHelperUpdates({ state }: { state: TitanState }): ContextNote[] {
-  return (state.contextNotes ?? []).filter(note => note.helper && !note.shown && isUpdate({ note }))
-}
-
 function line({
   text,
   limit = CONTEXT_NOTE_CHARS,

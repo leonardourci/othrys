@@ -79,6 +79,7 @@ export interface Host {
     // The owner's messages the text lists, which Titan takes with this input.
     carried?: string[]
     resumeSummary?: string
+    wake?: boolean
   }): Promise<Record<string, unknown>>
   stop({
     card,
@@ -204,8 +205,6 @@ export interface Host {
     reasons: WakeReason[]
     event?: TitanEvent
   }): void
-  // Notes a change at seq that joins Titan's next wake without queuing one, so that wake's cursor still covers it.
-  unread({ seq }: { seq: number }): void
   // The changes waiting for Titan's next check turn and the ones its running turn is reading.
   queue(): TitanQueue
   // Recovers hosted sessions and resumes a cut Titan turn once.

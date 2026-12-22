@@ -1,3 +1,6 @@
+import { mayRun } from '#pauses/gate.ts'
+import { waitingOnOwner } from '#tasks/worker-wait.ts'
+import { taskDone } from '#tasks/select.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { taskMention } from '#titan/mentions.ts'
 import type { AgentConfig, AgentRef } from '#workers/model.ts'
@@ -181,6 +184,27 @@ export function applyHelper({
       ...outcome,
       seq: event.seq,
     })))
+
+    if (!event.data.error) {
+      const completed = new Set(event.data.outcomes.map(outcome => outcome.task))
+
+      for (const [
+        id,
+        failed,
+      ] of Object.entries(helper.runs)) {
+        if (!failed.error) {
+          continue
+        }
+
+        const remaining = failed.tasks.filter(task => !completed.has(task))
+
+        if (remaining.length) {
+          failed.tasks = remaining
+        } else {
+          delete helper.runs[id]
+        }
+      }
+    }
   } else {
     if (event.data.through !== undefined) {
       helper.delivered = Math.max(
@@ -197,21 +221,32 @@ export function applyHelper({
   return true
 }
 
-export const handbackId = ({ id }: { id: string }) => `helper-handback:${id}`
-
 // Batches the helper handed back with an error; their tasks are main's until it has seen them.
-export function failedBatches({ state }: { state: TitanState }): HelperBatch[] {
+function failedBatches({ state }: { state: TitanState }): HelperBatch[] {
   return Object.values(state.helper?.runs ?? {}).filter(batch => batch.error)
 }
 
-export const wakeHandled = ({
-  state,
-  id,
-}: {
-  state: TitanState
-  id: string
-}) =>
-  `${id}:hosted` in state.eventIds || (state.helper?.wakes ?? []).includes(id)
+export function pendingHelperBatches({state}: {state:TitanState}): HelperBatch[] {
+  return failedBatches({state}).flatMap(batch => {
+    const tasks = batch.tasks.filter(task => {
+      const card = state.cards[task]
+
+      return card && !card.hidden && !taskDone({card}) && !waitingOnOwner({card})
+        && mayRun({
+          state,
+          card,
+          account:null,
+        })
+    })
+
+    return tasks.length ? [
+      {
+        ...batch,
+        tasks,
+      },
+    ] : []
+  })
+}
 
 export const coolingDown = ({
   state,

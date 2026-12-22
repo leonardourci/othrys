@@ -217,7 +217,7 @@ function linkReasons({
     reasons.push({
       kind: 'comments',
       card: card.id,
-      detail: `${comments} new on ${after.url}, and no worker watches it`,
+      detail: `${comments} new on ${after.url} (${after.comments} total), and no worker watches it`,
     })
   }
 

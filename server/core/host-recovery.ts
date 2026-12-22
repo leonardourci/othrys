@@ -5,7 +5,6 @@ import { handoffPending, recoverHandoffs } from '#workers/handoff-checkout.ts'
 import { applyDecision } from './decision.ts'
 import { background } from './background.ts'
 import { log } from './diagnostics.ts'
-import { scanEvents } from './event-log.ts'
 import type { Host, Live } from './host-types.ts'
 import { loadTitan } from './store.ts'
 import type { Writer } from './writer.ts'
@@ -17,9 +16,7 @@ import { ownerActor } from './actors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { operationEvent, type createTitanOperations, type createTitanOutage } from '#titan/operations.ts'
 import type { createWakeQueue } from '#titan/wake-queue.ts'
-import { wakeReasons } from '#titan/wake-log.ts'
-import { findTitanTurnToResume, wakeCursor, wakesThrough } from '#titan/wakes.ts'
-import { WAKE_TURN } from '#titan/wake-ids.ts'
+import { findTitanTurnToResume } from '#titan/wakes.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import { liveTask } from '#tasks/select.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
@@ -53,7 +50,7 @@ export function createHostRecovery({
   helper,
   releaseCompact,
   planRetry,
-  startFrom,
+  startWakes,
   host,
 }: {
   titanId: string
@@ -79,7 +76,7 @@ export function createHostRecovery({
   helper: ReturnType<typeof createRoutineHelper>
   releaseCompact: ReturnType<typeof createCompactionControl>['releaseCompact']
   planRetry: ReturnType<typeof createTitanOutage>['planRetry']
-  startFrom: ReturnType<typeof createWakeQueue>['startFrom']
+  startWakes: ReturnType<typeof createWakeQueue>['startWakes']
   host(): Host
 }) {
   let fenced = true
@@ -211,6 +208,29 @@ export function createHostRecovery({
   }
 
   const recover: Host['recover'] = async () => {
+    await write({
+      fn: ({ writer }) => {
+        if (writer.state.wakeItemsVersion === 1) {
+          return
+        }
+
+        applyDecision({
+          writer,
+          decision: titanEvent({
+            state: writer.state,
+            cardId: TITAN_CARD,
+            meta: {
+              actor: 'migration',
+              at: at(),
+            },
+            change: {
+              type: 'titan.wakes-migrated',
+              data: {},
+            },
+          }),
+        })
+      },
+    })
     await restoreSessionActivity({ titanId })
     // A session whose earlier processes could not be stopped is left interrupted rather than run twice.
     fenced = false
@@ -595,66 +615,9 @@ export function createHostRecovery({
       if (state.titanStatus?.state === 'down') {
         planRetry()
       }
-
-      const turns = Object.entries(state.eventIds).flatMap(([
-        id,
-        seq,
-      ]) => id.endsWith(':hosted') ? [seq] : [])
-      const startedWakes = wakesThrough({
-        state,
-        pattern: WAKE_TURN,
-      })
-      let unhandled = Math.max(
-        0,
-        ...turns,
-      )
-
-      // A log from before handled wakes were recorded counts a wake once its turn started.
-      if (startedWakes > 0) {
-        unhandled = startedWakes
-      }
-
-      // The resumed turn answers the wake it continues, so that wake's changes are not offered twice.
-      const after = Math.max(
-        wakeCursor({
-          state,
-          fallback: unhandled,
-        }),
-        cutTitanTurn?.wakeThrough ?? 0,
-      )
-
-      // A Titan that never ran has no cursor yet; its first missed report sets one.
-      if (hostedTitan({ state })) {
-        startFrom({ after })
-      }
-
-      // Changes from while the server was stopped can only be read against the state now.
-      const missed = scanEvents({
-        titanId,
-        after,
-      })
-
-      for (const event of missed) {
-        if (state.helper?.handled.includes(event.seq)) {
-          continue
-        }
-
-        const reasons = wakeReasons({
-          titanId,
-          state,
-          events: [event],
-        })
-
-        if (reasons.length) {
-          host().wake({
-            seq: event.seq,
-            card: event.cardId,
-            reasons,
-            event,
-          })
-        }
-      }
     }
+
+    startWakes()
   }
 
   return {

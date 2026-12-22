@@ -64,7 +64,6 @@ export interface TitanMountOptions {
   stallDelay?: number
   busyDelay?: number
   idleDelay?: number
-  stallRepeatMax?: number
   compactionDelay?: number
   retryDelays?: number[]
   followDelay?: number
@@ -98,7 +97,6 @@ export async function mountOwnedTitan({
     stallDelay,
     busyDelay,
     idleDelay,
-    stallRepeatMax,
     compactionDelay,
     retryDelays,
     followDelay = FOLLOW_POLL_MS,
@@ -423,7 +421,6 @@ export async function mountOwnedTitan({
       stallDelay,
       busyDelay,
       idleDelay,
-      stallRepeatMax,
       stallNow,
       compactionDelay,
       retryDelays,
