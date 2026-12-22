@@ -134,8 +134,7 @@ export async function titanSend({
     return result
   }
 
-  // A queued message waits for Titan to finish everything; the message queue sends it then.
-  if (values.queue && !result.duplicate) {
+  if (values.queue) {
     return {
       ...result,
       state: 'queued',

@@ -23,11 +23,8 @@ import { titanCandidate } from '#titan/agent-choice.ts'
 import { mentionContext } from '#titan/mentions.ts'
 import { resolveSkillReferences } from '#titan/skill-invocation.ts'
 
-// Messages the owner queued wait until the agent has finished everything it is doing, then go together in one turn.
 export interface MessageQueueState {
-  // The owner's order; messages missing from it follow in the order they were sent.
   order?: string[]
-  // Nothing is released after Stop or a failed turn until the owner resumes, retries or sends something.
   held?: {
     reason: 'stopped' | 'failed'
     at: string
@@ -49,7 +46,6 @@ export type MessageQueueChange =
   | {
     change: 'move'
     message: string
-    // The message it now goes before; none puts it last.
     before?: string
   }
   | {
@@ -61,7 +57,6 @@ const COMMAND = /^\/[a-zA-Z][\w:-]*(?:\s|$)/
 
 const isCommand = ({ message }: { message: TitanMessage }) => COMMAND.test(message.text.trimStart())
 
-// A batch goes to Titan under its own input id, so a turn that Stop cuts leaves every message in it queued.
 const BATCH_INPUT = 'queue:'
 
 export const queueBatchInput = ({ id }: { id: string }) => id.startsWith(BATCH_INPUT)
@@ -79,7 +74,6 @@ export function queuedTitanMessages({ state }: { state: TitanState }): TitanMess
   return (state.titanMessages ?? [])
     .filter(message => message.queued && message.titan === titan && !message.toOwner
       && !message.received && !message.stopped && ownerActor({ actor: message.actor })
-      // A command goes out under its own id and may never be confirmed as received, so sending it settles it.
       && !(isCommand({ message }) && titanInputDispatched({
         state,
         message,
@@ -102,7 +96,6 @@ export function titanQueueHeld({ state }: { state: TitanState }) {
   return state.messageQueue?.held
 }
 
-// The messages that go in the next turn: a command alone, or every message up to the next command.
 function nextBatch({ state }: { state: TitanState }): TitanMessage[] | undefined {
   const queue = queuedTitanMessages({ state })
   const first = queue[0]
@@ -189,7 +182,6 @@ export function applyMessageQueue({
   state: TitanState
   event: TitanEvent
 }) {
-  // The owner writing to Titan, retrying a message or resuming a stopped Titan lets the queue go again.
   if (event.type === 'titan.message') {
     if (!event.data.queued && !event.data.toOwner && event.data.action === 'send'
       && ownerActor({ actor: event.actor }) && !event.actor.startsWith('agent:')) {
@@ -257,7 +249,6 @@ export function applyMessageQueue({
   }
 }
 
-// Releases the queue when Titan is idle, and hands the owner's waiting messages to an Othrys wake so they go first.
 export function createMessageQueue({
   titanId,
   host,
@@ -265,12 +256,9 @@ export function createMessageQueue({
 }: {
   titanId: string
   host(): Host
-  // Work the host holds in memory: a turn waiting in its chain or a compaction settling.
   busy(): boolean
 }) {
-  // Set from a release until Titan is idle again, so a batch Titan has not taken yet is never sent twice.
   let inFlight = false
-  // Set until the host has taken the release into its turn chain.
   let releasing = false
 
   const reconcile = ({ state }: { state: TitanState }) => {
@@ -309,12 +297,10 @@ export function createMessageQueue({
 
   return {
     reconcile,
-    // What an Othrys wake about to start a turn does with the queue: carry it first, or yield to a queued command.
     forWake: ({ state }: { state: TitanState }): 'yield' | {
       text: string
       carried: string[]
     } | undefined => {
-      // The turn that asks for an inscribe is a wake too; the queue waits for the compaction after it.
       const batch = inFlight || releasing || titanWorking({ state }) || !nothingPending({ state })
         ? undefined
         : nextBatch({ state })
@@ -334,7 +320,6 @@ export function createMessageQueue({
         carried: batch.map(message => message.id),
       }
     },
-    // A wake that yielded leaves the turn chain on its own; the command goes once it has.
     releaseSoon: () => {
       setImmediate(() => reconcile({ state: loadTitan({ titanId }).state }))
     },
@@ -372,7 +357,6 @@ export async function titanQueueCommand({
 
   const m = commandMeta({ values })
   requireStopAuthority({ meta: m })
-  // Read before the Titan writer, so the shared registry lock is never taken inside it.
   const effective = effectiveDispatch()
   let change: MessageQueueChange
 
@@ -423,7 +407,6 @@ export async function titanQueueCommand({
         })
       }
 
-      // An edit resolves skills and mentions again, as a new message would.
       let data = change
 
       if (change.change === 'edit') {
@@ -464,7 +447,6 @@ export async function titanQueueCommand({
     return result
   }
 
-  // Sent now, it joins Titan's running turn as any message the owner sends.
   const sent = loadTitan({ titanId }).state.titanMessages?.find(message => message.id === id)
 
   if (!sent) {

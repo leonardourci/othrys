@@ -631,7 +631,6 @@ export function createTitanTurns({
         return { state: 'queued' }
       }
 
-      // The owner's queued messages go ahead of an Othrys wake, in the same turn; a queued command goes before it.
       const ownerFirst = actor === 'othrys' ? messageQueue.forWake({ state }) : undefined
 
       if (ownerFirst === 'yield' && /^(wake|helper-outcomes):/.test(id)) {
@@ -1287,7 +1286,6 @@ export function createTitanTurns({
         contextPresented.clear()
       }
 
-      // Nothing more goes to Titan behind an error until the owner retries or writes again.
       if (outcome?.status === 'failed') {
         holdMessageQueue({
           writer,

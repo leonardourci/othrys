@@ -4,7 +4,6 @@ import type { Writer } from '#core/writer.ts'
 import { titanEvent } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 
-// Marks the owner's messages among ids as stopped, unless Titan already received them; a queued message waits for the owner instead.
 export function stopTitanInputs({
   writer,
   ids,

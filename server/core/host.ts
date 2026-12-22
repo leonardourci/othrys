@@ -424,6 +424,7 @@ export function createHost({
     syncCompactions,
   } = compaction
   const messageQueue = createMessageQueue({
+    titanId,
     host: () => host,
     busy: () => closing() || queuedTitan.size > 0 || compaction.settling.has(TITAN_CARD),
   })
@@ -1537,7 +1538,6 @@ export function createHost({
 
         const current = loadTitan({ titanId }).state
 
-        // A queued message stays through Stop, so cancelling one marks it stopped directly.
         if (queuedTitanMessages({ state: current }).some(message => message.id === cancel)) {
           await write({
             fn: ({ writer }) => markMessagesStopped({

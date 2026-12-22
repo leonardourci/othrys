@@ -52,7 +52,6 @@ const queueMessage = async ({
   return sent.message as string
 }
 
-// Any queue command passes through the server's reconcile, so a release that was going to happen has started by now.
 const settle = async ({
   titan,
   message,
