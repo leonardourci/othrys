@@ -2661,7 +2661,9 @@ test(
         },
       })
       await expect.poll(() => form.count()).toBe(0)
-      expect(Object.values(loadTitan({ titanId: titan.id }).state.cards).filter(card => !card.hidden)).toEqual([])
+      const visibleCards = Object.values(loadTitan({ titanId: titan.id }).state.cards)
+        .filter(card => !card.hidden)
+      expect(visibleCards).toEqual([])
 
       await openForm()
       await title.fill('Add a reading list')

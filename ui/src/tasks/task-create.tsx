@@ -42,7 +42,10 @@ const startArgs = ({ agent }: { agent: AgentConfig }) => [
   ] : []),
 ]
 
-const cardTitle = ({ title, text }: {
+const cardTitle = ({
+  title,
+  text,
+}: {
   title: string
   text: string
 }) => title.trim() || (text.trim().split('\n')[0] ?? '').slice(
