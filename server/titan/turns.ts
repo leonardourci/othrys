@@ -1258,7 +1258,13 @@ export function createTitanTurns({
       const session = card.agent && live.get(sessionId({ agent: card.agent }))?.session
       const outcome = session?.snapshot().outcome
       const failed = !!outcome && outcome.status !== 'completed'
-      turnOutcome({ failed })
+
+      if (outcome) {
+        turnOutcome({
+          turn: outcome.turn,
+          failed,
+        })
+      }
 
       for (const note of writer.state.contextNotes ?? []) {
         if (note.report && contextReportStatus({
