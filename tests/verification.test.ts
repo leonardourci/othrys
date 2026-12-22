@@ -766,6 +766,7 @@ test(
       cwd: root,
       args,
     })
+
     const commit = ({
       branch,
       files = {},
@@ -830,6 +831,7 @@ test(
         ],
       })
     }
+
     const fingerprint = () => {
       run({
         args: [
@@ -943,6 +945,10 @@ test(
     expect(fingerprint()).not.toBe(tested)
 
     const block = 'if (ready) {\n  start()\n}\n'
+    const stopped = block.replace(
+      'start',
+      'stop',
+    )
     commit({
       branch: 'main',
       files: { 'src/blocks.ts': `${block}\n${block}` },
@@ -962,12 +968,12 @@ test(
     })
     commit({
       branch: 'change',
-      files: { 'src/blocks.ts': `${block.replace('start', 'stop')}\n${block}` },
+      files: { 'src/blocks.ts': `${stopped}\n${block}` },
     })
     const firstBlock = fingerprint()
     commit({
       branch: 'change',
-      files: { 'src/blocks.ts': `${block}\n${block.replace('start', 'stop')}` },
+      files: { 'src/blocks.ts': `${block}\n${stopped}` },
     })
     expect(fingerprint()).not.toBe(firstBlock)
   },
