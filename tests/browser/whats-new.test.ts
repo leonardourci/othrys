@@ -78,6 +78,7 @@ const open = ({
   beforeLoad: async ({ page }) => {
     await page.route(
       '**/changelog.json',
+      // eslint-disable-next-line othrys/object-params -- Playwright owns the route handler's signature.
       route => route.fulfill({ json: payload }),
     )
   },
@@ -97,7 +98,10 @@ test(
     const window = page.locator('.whats-new-window')
     await window.getByText('A gift shows what changed.').waitFor()
     await window.getByText('Boards open faster.').waitFor()
-    expect(await window.locator('details', { hasText: 'For agents' }).getAttribute('open')).toBeNull()
+    expect(await window.locator(
+      'details',
+      { hasText: 'For agents' },
+    ).getAttribute('open')).toBeNull()
 
     await window.getByRole(
       'tab',
