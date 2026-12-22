@@ -12,6 +12,7 @@ import { effectiveDispatch } from './dispatch-config.ts'
 import { accountWait, quotaReason, quotaWaitId, quotaResetTime } from './quota-state.ts'
 import type { HostedQuota } from './provider.ts'
 import { cardStatus } from '#tasks/card-status.ts'
+import { serverCommandText } from '#upgrade/model.ts'
 
 export function recordQuotaWaitingInput({
   writer,
@@ -48,7 +49,8 @@ export function recordQuotaWaitingInput({
   if (task === TITAN_CARD) {
     for (const message of writer.state.titanMessages ?? []) {
       if (message.action !== 'send' || message.received || message.stopped || message.toOwner
-        || message.failure || !ownerActor({ actor: message.actor }) || message.quotaWaiting) {
+        || message.failure || !ownerActor({ actor: message.actor }) || message.quotaWaiting
+        || serverCommandText({ text: message.text })) {
         continue
       }
 
