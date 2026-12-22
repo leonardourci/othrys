@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Stop and Resume answer at once.** Stop everything and Resume take about a second instead of minutes on a Titan with many finished cards, and saving on such a Titan no longer stalls the page.
+- **Stop and Resume answer quickly.** Stop everything and Resume take under two seconds on a Titan with many finished cards, down from 40 to 90 seconds.
 
 ## Fixed
 
