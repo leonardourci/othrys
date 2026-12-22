@@ -1,5 +1,7 @@
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { taskMention } from '#titan/mentions.ts'
+import { handledWakesThrough } from '#titan/wake-ids.ts'
+import { taskDone } from '#tasks/select.ts'
 import type { AgentConfig, AgentRef } from '#workers/model.ts'
 
 export type HelperAgent = AgentConfig & Pick<AgentRef, 'loginFolder'>
@@ -194,7 +196,25 @@ export function applyHelper({
     }
   }
 
+  pruneHelper({ state })
+
   return true
+}
+
+// Only what the Titan still has to learn stays in the state; the log keeps every record. An outcome stays
+// until it is shown to Titan, or while its card is open or visible, and a handled update stays until
+// Titan's wake cursor passes it, since no wake looks at an update at or below that cursor.
+function pruneHelper({ state }: { state: TitanState }): void {
+  const helper = state.helper!
+  const read = handledWakesThrough({ state })
+  const delivered = helper.delivered ?? 0
+  helper.handled = helper.handled.filter(seq => seq > read)
+  helper.outcomes = helper.outcomes.filter(outcome => {
+    const card = state.cards[outcome.task]
+
+    return !card?.hidden || !taskDone({ card })
+      || (needsMain({ outcome }) && outcome.seq > delivered)
+  })
 }
 
 export const handbackId = ({ id }: { id: string }) => `helper-handback:${id}`

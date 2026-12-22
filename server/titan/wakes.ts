@@ -2,7 +2,7 @@ import { taskDone } from '#tasks/select.ts'
 import { dirname } from 'node:path'
 import { contextReportStatus, turnNotes } from './context-notes.ts'
 import { recordContext, recordFiles } from './file-context.ts'
-import { WAKE_TURN, WAKE_HANDLED } from './wake-ids.ts'
+import { WAKE_TURN, handledWakesThrough } from './wake-ids.ts'
 import { sessionFields } from '#workers/session-facts.ts'
 import type { TitanState } from '#core/model.ts'
 import { QUIET_REPLY, titanDelivery, reportActor } from './titan.ts'
@@ -270,40 +270,6 @@ export function recapText({
     text,
     carried: unread.map(message => message.id),
   }
-}
-
-// The highest change a wake id matching pattern covers, or 0.
-export function wakesThrough({
-  state,
-  pattern,
-}: {
-  state: TitanState
-  pattern: RegExp
-}): number {
-  const observed = Object.values(state.sessions ?? {}).flatMap(session => [
-    session.wakeStarted ?? '',
-    session.wakeHandled ?? '',
-  ])
-  const covered = [
-    ...Object.keys(state.eventIds),
-    ...observed,
-  ].flatMap(id => pattern.exec(id)?.[1] ?? [])
-    .map(Number)
-
-  return Math.max(
-    0,
-    ...covered,
-  )
-}
-
-export function handledWakesThrough({ state }: { state: TitanState }): number {
-  return Math.max(
-    wakesThrough({
-      state,
-      pattern: WAKE_HANDLED,
-    }),
-    state.titanHandledSeq ?? 0,
-  )
 }
 
 // A wake counts once the turn that read it finishes, so a failed turn's updates are offered again.
