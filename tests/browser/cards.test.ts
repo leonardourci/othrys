@@ -3125,9 +3125,17 @@ test(
 
       await openIdeas()
       await title.fill('Only in the first Titan')
+      await form.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click()
       await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${other.id}/`)
       await openIdeas()
       expect(await title.inputValue()).toBe('')
+      expect(await page.locator(`[data-titan-workspace="${titan.id}"] .task-create`).count()).toBe(0)
 
       await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)
       await openIdeas()
