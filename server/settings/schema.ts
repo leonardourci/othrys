@@ -474,7 +474,7 @@ const RAW_TITAN_SCHEMA = {
   }),
   reviewMinutes: {
     type: 'number',
-    description: 'How often this Titan rechecks a stopped worker, and the base of its heartbeat for updates no finished turn has read, in minutes; 0 turns both off. Declared waits keep their own four-hour recheck.',
+    description: 'How soon to check a worker that reported done without an outcome, in minutes; 0 turns this off. Declared waits get one check at their until time, or after four hours.',
     minimum: 0,
     maximum: MAX_TIMER_MINUTES,
     default: DEFAULT_SETTINGS.reviewMinutes,
