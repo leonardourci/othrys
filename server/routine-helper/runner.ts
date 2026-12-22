@@ -1,5 +1,6 @@
 import { mayRun } from '#pauses/gate.ts'
 import { recordQuotaObservation } from '#workers/quota-observation.ts'
+import { recordQuotaWarnings } from '#workers/quota-warning.ts'
 import type { Harness } from '#workers/providers.ts'
 import { readSettings } from '#settings/store.ts'
 import { MILLISECONDS_PER_MINUTE } from '#settings/settings.ts'
@@ -733,6 +734,12 @@ export function createRoutineHelper({
           }
 
           if (typeof event === 'object' && event.type === 'usage') {
+            await recordQuotaWarnings({
+              titanId,
+              account: candidate.account,
+              limits: event.limits,
+            })
+
             if (event.cost !== undefined) {
               usage.cost = Math.max(
                 0,

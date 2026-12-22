@@ -1,6 +1,7 @@
 import { requireMayRun, mayRun } from '#pauses/gate.ts'
 import { recordQuotaObservation } from './quota-observation.ts'
 import { finishQuotaProbe } from './account-waits.ts'
+import { recordQuotaWarnings } from './quota-warning.ts'
 import { REFUSED_TURN } from './activity.ts'
 import { titansDir } from '#core/home-migration.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
@@ -1087,6 +1088,11 @@ export function createLiveSessions({
         }
 
         if (typeof activity !== 'string' && activity.type === 'usage') {
+          await recordQuotaWarnings({
+            titanId: currentOwner().titanId,
+            account: card.agent.account,
+            limits: activity.limits,
+          })
           currentOwner().usageTracker.mergeUsage({
             key,
             activity,
