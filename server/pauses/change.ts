@@ -1,7 +1,7 @@
 import { readEvents } from '#core/event-log.ts'
 import { randomUUID } from 'node:crypto'
 import type { Meta } from '#core/command-meta.ts'
-import { ownerActor } from '#core/actors.ts'
+import { ownerActor, localAgentName } from '#core/actors.ts'
 import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -102,7 +102,9 @@ export function changePause({
     scope = { project: projectFolderName({ name: scope.project }) }
   }
 
-  const reason = meta.reason?.trim() || ask || 'Stopped by Leo'
+  const name = localAgentName({ actor: meta.actor }) ?? meta.actor
+  const notice = ask ? `Stopped by ${name}, you asked: ${ask}` : 'Stopped by you'
+  const reason = meta.reason?.trim() || ask || notice
   const pause: Pause | null = resume ? null : {
     id: meta.id ?? randomUUID(),
     at: meta.at,
@@ -150,7 +152,7 @@ export function changePause({
       ...cards.map(card => card.id),
     ]),
   ]
-  const text = resume ? 'Resumed' : `Stopped by Leo${pause?.reason === 'Stopped by Leo' ? '' : `: ${pause?.reason}`}`
+  const text = resume ? 'Resumed' : notice
 
   for (const task of tasks) {
     applyDecision({
