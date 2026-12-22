@@ -67,7 +67,10 @@ jobs:
         if: steps.scope.outputs.tests == 'all'
         shell: bash
         run: |
-          fingerprint=$(git diff --binary HEAD^1 HEAD -- . ':(exclude)changelog/' | git patch-id --verbatim | cut -d ' ' -f 1)
+          fingerprint=
+          if ! git diff --quiet HEAD^1 HEAD -- . ':(exclude)changelog/'; then
+            fingerprint=$(git diff --binary HEAD^1 HEAD -- . ':(exclude)changelog/' | git hash-object --stdin)
+          fi
           echo "fingerprint=$fingerprint" | tee -a "$GITHUB_OUTPUT"
 
       - id: covered

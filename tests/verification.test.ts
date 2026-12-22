@@ -755,7 +755,7 @@ test.each([
 const fingerprintScript = workflow.jobs.scope.steps.find((step: { id?: string }) => step.id === 'fingerprint').run
 
 test(
-  'CI fingerprint ignores changelog notes and base changes but follows the pull request\'s own changes',
+  'CI fingerprint ignores changelog notes and unrelated base changes but follows the pull request\'s own changes and where they are',
   () => {
     const root = mkdtempSync(join(
       tmpdir(),
@@ -941,6 +941,35 @@ test(
       files: { 'src/feature.ts': 'export const feature = 2\n' },
     })
     expect(fingerprint()).not.toBe(tested)
+
+    const block = 'if (ready) {\n  start()\n}\n'
+    commit({
+      branch: 'main',
+      files: { 'src/blocks.ts': `${block}\n${block}` },
+    })
+    run({
+      args: [
+        'switch',
+        'change',
+      ],
+    })
+    run({
+      args: [
+        'merge',
+        '--no-edit',
+        'main',
+      ],
+    })
+    commit({
+      branch: 'change',
+      files: { 'src/blocks.ts': `${block.replace('start', 'stop')}\n${block}` },
+    })
+    const firstBlock = fingerprint()
+    commit({
+      branch: 'change',
+      files: { 'src/blocks.ts': `${block}\n${block.replace('start', 'stop')}` },
+    })
+    expect(fingerprint()).not.toBe(firstBlock)
   },
 )
 
