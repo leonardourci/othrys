@@ -6,14 +6,9 @@ import { groupUpdates, taskTimeline, updateLayout } from './task-updates.ts'
 import { UpdateRow } from './update-rows.tsx'
 import { useCardUpdates } from './use-card-updates.ts'
 import { TouchSelectionLayer } from '#web-titan/touch-selection-layer.tsx'
-import { setOwnRange, useOwnSelectionEnabled } from '#web-titan/touch-selection.ts'
+import { useOwnSelectionEnabled } from '#web-titan/touch-selection.ts'
 
 const updateOf = ({ target }: { target: Element }) => target.closest('[data-update]')
-
-function copyUpdateText({ text }: { text: string }) {
-  void navigator.clipboard.writeText(text).catch(() => undefined)
-  setOwnRange({ range: null })
-}
 
 function OlderUpdatesSentinel({ load }: { load(): void }) {
   const sentinel = useRef<HTMLDivElement>(null)
@@ -157,7 +152,7 @@ export function TaskUpdates({
           scope={updateOf}
           skip="button, summary"
           keep=".touch-copy-bar"
-          copy={copyUpdateText}
+          copy
         />
       )}
       {!shown.length && !loading && !error && <p className="empty">No updates yet.</p>}

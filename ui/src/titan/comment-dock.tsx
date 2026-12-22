@@ -1,9 +1,14 @@
 import { createPortal } from 'react-dom'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
+import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { SelectionActionButton } from './selection-action-button.tsx'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
 import type { Voice } from '#web-voice/voice-input.ts'
+
+export type SelectionCopy = {
+  text(): string
+  afterCopied(): void
+}
 
 export function CommentDock({
   host,
@@ -17,7 +22,7 @@ export function CommentDock({
   passage: string
   comment(): void
   quote(): void
-  copy?(): void
+  copy?: SelectionCopy
   voice: Voice
 }) {
   const compact = voice.phase !== 'idle'
@@ -30,15 +35,7 @@ export function CommentDock({
       aria-label="Selected text"
     >
       <span className="comment-dock-quote min-w-0 flex-1 truncate pl-1.5 text-meta text-muted max-phone:hidden">“{passage}”</span>
-      {copy && (
-        <Button
-          onPointerDown={event => event.preventDefault()}
-          onClick={copy}
-        >
-          <Icon name="copy" size={ICON_SIZE.inline} />
-          <span className={label}>Copy</span>
-        </Button>
-      )}
+      {copy && <CopyButton label="Copy" caption={label} {...copy} />}
       <SelectionActionButton act={comment}>
         <Icon name="comment" size={ICON_SIZE.inline} />
         <span className={label}>Comment</span>

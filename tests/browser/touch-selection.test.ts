@@ -375,9 +375,17 @@ for (const engine of [
           name: 'Copy',
           exact: true,
         },
-      ).click()
+      ).tap()
       await expect.poll(() => copied).toEqual(['charlie delta echo'])
-      expect(await bar.count()).toBe(0)
+      const done = bar.getByRole(
+        'button',
+        {
+          name: 'Copied',
+          exact: true,
+        },
+      )
+      expect(await done.getAttribute('data-ui-action')).toBe('check')
+      await expect.poll(() => bar.count()).toBe(0)
 
       await select()
       await bar.getByRole(
@@ -496,7 +504,9 @@ test(
     const row = page.locator('.update-row').filter({ hasText: 'unmistakable' })
       .first()
     await row.waitFor()
-    const copied = await recordCopies({ page })
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error('Refused'))
+    })
     const point = await row.evaluate(element => {
       const walker = document.createTreeWalker(
         element,
@@ -535,14 +545,32 @@ test(
       point.x,
       point.y,
     )
-    const copy = page.locator('.touch-copy-bar').getByRole(
+    const bar = page.locator('.touch-copy-bar')
+    await bar.getByRole(
       'button',
       {
         name: 'Copy',
         exact: true,
       },
-    )
-    await copy.tap()
+    ).tap()
+    await bar.getByRole(
+      'button',
+      {
+        name: 'Could not copy',
+        exact: true,
+      },
+    ).waitFor()
+
+    const copied = await recordCopies({ page })
+    await bar.getByRole('button').tap()
     await expect.poll(() => copied).toEqual(['unmistakable'])
+    await bar.getByRole(
+      'button',
+      {
+        name: 'Copied',
+        exact: true,
+      },
+    ).waitFor()
+    await expect.poll(() => bar.count()).toBe(0)
   },
 )

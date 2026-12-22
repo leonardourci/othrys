@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
-import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
+import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { isEditing } from '#web-shared/ui/focus.ts'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { ownOwner, setOwnRange, useOwnRange } from './touch-selection.ts'
@@ -141,7 +140,7 @@ export function TouchSelectionLayer({
   within?: string
   skip: string
   keep: string
-  copy?({ text }: { text: string }): void
+  copy?: boolean
 }) {
   const range = useOwnRange()
   const mine = range && ownOwner() === host.current ? range : null
@@ -835,14 +834,13 @@ export function TouchSelectionLayer({
           role="group"
           aria-label="Actions by selected text"
         >
-          <Button
+          <CopyButton
             className="min-h-9 gap-1.25 px-3 text-meta font-bold text-gold"
-            onPointerDown={event => event.preventDefault()}
-            onClick={() => copy({ text: mine.toString() })}
-          >
-            <Icon name="copy" size={ICON_SIZE.inline} />
-            Copy
-          </Button>
+            label="Copy"
+            caption=""
+            text={() => mine.toString()}
+            afterCopied={() => setOwnRange({ range: null })}
+          />
         </div>
       )}
     </>

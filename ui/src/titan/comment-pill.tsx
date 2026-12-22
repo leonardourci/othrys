@@ -1,9 +1,10 @@
 import type { Ref } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
+import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { SelectionActionButton } from './selection-action-button.tsx'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
 import type { Voice } from '#web-voice/voice-input.ts'
+import type { SelectionCopy } from './comment-dock.tsx'
 
 export function CommentPill({
   ref,
@@ -15,7 +16,7 @@ export function CommentPill({
   ref: Ref<HTMLDivElement>
   comment(): void
   quote(): void
-  copy?(): void
+  copy?: SelectionCopy
   voice: Voice
 }) {
   const compact = voice.phase !== 'idle'
@@ -31,14 +32,7 @@ export function CommentPill({
     >
       {copy && (
         <>
-          <Button
-            aria-label="Copy selection"
-            onPointerDown={event => event.preventDefault()}
-            onClick={copy}
-          >
-            <Icon name="copy" size={ICON_SIZE.inline} />
-            <span className={actionLabelClass}>Copy</span>
-          </Button>
+          <CopyButton label="Copy selection" caption={actionLabelClass} {...copy} />
           <span className="comment-pill-divider mx-px my-1 w-px self-stretch bg-line" />
         </>
       )}
