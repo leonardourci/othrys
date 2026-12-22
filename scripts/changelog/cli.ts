@@ -143,6 +143,16 @@ function newNote({
     pr: pullRequestNumber({ pr }),
     slug,
   })
+  const sections = readSections({ root })
+  const nameProblems = problems({
+    file,
+    text: emptyNote({ sections }),
+    sections,
+  })
+
+  if (nameProblems.length) {
+    return fail({ message: nameProblems.join('\n') })
+  }
   mkdirSync(
     join(
       root,
@@ -152,7 +162,7 @@ function newNote({
   )
   writeFileSync(
     notePath({ file }),
-    emptyNote({ sections: readSections({ root }) }),
+    emptyNote({ sections }),
     { flag: 'wx' },
   )
   console.log(`Wrote ${NOTES_FOLDER}/${file}`)
@@ -207,6 +217,16 @@ function check({
           date,
         })
 
+        const nameProblems = problems({
+          file: target,
+          text: emptyNote({ sections }),
+          sections,
+        })
+
+        if (nameProblems.length) {
+          fail({ message: nameProblems.join('\n') })
+        }
+
         if (target !== original && existsSync(notePath({ file: target }))) {
           fail({ message: `${NOTES_FOLDER}/${target} already exists; refusing to overwrite it` })
         }
@@ -235,6 +255,9 @@ function check({
 
   if (number !== undefined && changed && !hasOwn) {
     found.push(`This pull request has no note in ${NOTES_FOLDER}/: run pnpm changelog new <name>`)
+    for (const file of current) {
+      found.push(`${NOTES_FOLDER}/${file}: changed note`)
+    }
   }
 
   for (const file of readdirSync(join(

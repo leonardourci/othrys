@@ -202,6 +202,32 @@ test(
   },
 )
 
+test(
+  'new and check --fix refuse a malformed date',
+  () => {
+    const root = repository()
+    const result = changelog({
+      root,
+      args: ['new', 'boards', '--pr', '901', '--date', '../outside'],
+    })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('the name must be')
+    expect(notes({ root })).toEqual([])
+
+    const file = '2026-12-20-901-boards.md'
+    write({ root, file, text: note({}) })
+    const fixed = changelog({
+      root,
+      args: ['check', '--fix', '--pr', '901', '--base', 'main', '--date', '../outside'],
+    })
+
+    expect(fixed.status).toBe(1)
+    expect(fixed.stderr).toContain('the name must be')
+    expect(notes({ root })).toEqual([file])
+  },
+)
+
 test.each([
   {
     name: 'a missing section',
@@ -299,6 +325,7 @@ test(
 
     expect(missing.status).toBe(1)
     expect(missing.stderr).toContain('This pull request has no note')
+    expect(missing.stderr).toContain('2026-12-20-900-other.md')
 
     write({
       root,
