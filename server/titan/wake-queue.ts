@@ -41,7 +41,7 @@ export function createWakeQueue({
 }) {
   let ready = false
   let failedTurns = 0
-  let lastTurn: string | undefined
+  let lastBackoffTurn: string | undefined
   let wakeTimer: ReturnType<typeof setTimeout> | undefined
   const mainTasks = new Set<string>()
   const readingNotes = new Set<string>()
@@ -259,7 +259,6 @@ export function createWakeQueue({
       ready = true
       armWake()
     },
-    // A turn's end can be recorded more than once; each turn moves the backoff once.
     turnOutcome: ({
       turn,
       failed,
@@ -267,8 +266,8 @@ export function createWakeQueue({
       turn: string
       failed: boolean
     }) => {
-      if (turn !== lastTurn) {
-        lastTurn = turn
+      if (turn !== lastBackoffTurn) {
+        lastBackoffTurn = turn
         failedTurns = failed ? failedTurns + 1 : 0
       }
     },

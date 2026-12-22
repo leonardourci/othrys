@@ -17,6 +17,10 @@ export function observeWakeEvent({
     state.contextNotes = state.contextNotes?.filter(note => !note.episode || !checked.has(note.task ?? '') || episodes.has(note.episode))
 
     for (const item of event.data.items) {
+      if (state.processedUpdates?.[`episode:${item.episode}`]) {
+        continue
+      }
+
       upsertWakeItem({
         state,
         note: {
