@@ -980,11 +980,12 @@ test(
   async () => {
     const titan = await app.titan()
     const folder = titan.folder({ name: 'divider-running' })
-    app.claude.plan({
+    const heldTurn = app.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Keep this divider turn open'),
       hold: true,
     })
+    onTestFinished(() => heldTurn.release())
     const running = (await titan.owner({
       args: [
         'task',
