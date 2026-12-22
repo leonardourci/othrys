@@ -6,7 +6,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { PassThrough } from 'node:stream'
-import type { ModelInfo, Options, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { ModelInfo, Options, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage, SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 import { transcriptPath, type QueryFn } from '#workers/claude.ts'
 import type { SpawnCodex } from '#workers/codex.ts'
 
@@ -61,6 +61,9 @@ export interface AgentSession {
 }
 
 interface TurnPlan {
+  quota?: SDKRateLimitInfo
+  rateLimits?: Record<string, unknown>
+  codexErrorInfo?: string
   // The next prompt ending with this text, or the one match accepts, takes the plan.
   text?: string
   match?({ text }: { text: string }): boolean
@@ -428,6 +431,7 @@ export function fakeClaude() {
           env: session.env,
         })
         const answer = plan?.reply ?? recordedReply
+
         folding = Boolean(plan?.folds)
 
         if (plan?.window !== undefined) {
@@ -570,6 +574,10 @@ export function fakeClaude() {
         }
 
         for (const template of claudeRecording.turn) {
+          if (template.type === 'rate_limit_event' && plan?.quota) {
+            continue
+          }
+
           const recorded = JSON.parse(JSON.stringify(template).replaceAll(
             recordedAssistant.message.id,
             nativeId,
@@ -607,6 +615,15 @@ export function fakeClaude() {
                     text: partial,
                   },
                 },
+              }
+            }
+
+            if (plan?.quota) {
+              yield {
+                type: 'rate_limit_event',
+                uuid: randomUUID(),
+                session_id: id,
+                rate_limit_info: plan.quota,
               }
             }
 
@@ -1095,6 +1112,15 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
           })
         }
 
+        if (plan?.rateLimits) {
+          send({
+            message: {
+              method: 'account/rateLimits/updated',
+              params: { rateLimits: plan.rateLimits },
+            },
+          })
+        }
+
         if (plan?.refuse) {
           send({
             message: {
@@ -1102,6 +1128,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
               error: {
                 code: -32000,
                 message: plan.refusalReason ?? 'the app-server refused this turn',
+                ...(plan.codexErrorInfo ? { data: { codexErrorInfo: plan.codexErrorInfo } } : {}),
               },
             },
           })
@@ -1226,9 +1253,15 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         let sentText = false
 
         for (const recordedNotification of found.notifications) {
-          const notificationParams = recordedNotification.params as Message
+          const recordedParams = recordedNotification.params as Message
+          const notificationParams = recordedNotification.method === 'account/rateLimits/updated' && plan?.rateLimits
+            ? {
+              ...recordedParams,
+              rateLimits: plan.rateLimits,
+            } : recordedParams
+
           const notificationItem = notificationParams.item as Message | undefined
-          const notification = notificationItem?.type === 'agentMessage' ? {
+          const notification: Message = notificationItem?.type === 'agentMessage' ? {
             ...recordedNotification,
             params: {
               ...notificationParams,
@@ -1237,7 +1270,10 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
                 text: answer,
               },
             },
-          } : recordedNotification
+          } : {
+            ...recordedNotification,
+            params: notificationParams,
+          }
 
           if (replay?.cancelled) {
             return
