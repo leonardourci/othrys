@@ -232,6 +232,8 @@ test(
       "await until({ what: 'the card', check: () => card })",
       "vi.mock('node:fs')",
       'await expect.poll(() => count).toBe(2)',
+      'expect(value).toEqual({ timeout: 30_000 })',
+      'store.toJSON({ timeout: 1 })',
       'await new Promise(resolve => setImmediate(resolve))',
     ]
     const cases = [
