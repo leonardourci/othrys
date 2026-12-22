@@ -14,6 +14,8 @@ import type { ContextNote } from './context-notes.ts'
 import { pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { currentWakeText, type QueuedUpdate } from './wakes.ts'
 
+const FAILED_WAKE_MAX_MS = 10 * 60_000
+
 export function createWakeQueue({
   titanId,
   wakeDelay,
@@ -38,6 +40,8 @@ export function createWakeQueue({
   host():Host
 }) {
   let ready = false
+  // Titan turns failed in a row; wakes back off until one succeeds, so a provider that stays down is retried, not hammered.
+  let failedTurns = 0
   let wakeTimer: ReturnType<typeof setTimeout> | undefined
   const mainTasks = new Set<string>()
   const readingNotes = new Set<string>()
@@ -89,7 +93,10 @@ export function createWakeQueue({
         run:fireWake,
         retry:armWake,
       }),
-      wakeDelay,
+      failedTurns ? Math.min(
+        wakeDelay * 4 ** failedTurns,
+        FAILED_WAKE_MAX_MS,
+      ) : wakeDelay,
     )
   }
 
@@ -251,6 +258,9 @@ export function createWakeQueue({
     startWakes: () => {
       ready = true
       armWake()
+    },
+    turnOutcome: ({ failed }: { failed: boolean }) => {
+      failedTurns = failed ? failedTurns + 1 : 0
     },
     turnEnded: () => {
       mainTasks.clear()

@@ -106,6 +106,7 @@ export function createTitanTurns({
   readingNotes:contextPresented,
   wakeTasks,
   turnEnded,
+  turnOutcome,
   armWake,
   models,
   holdInput,
@@ -164,6 +165,7 @@ export function createTitanTurns({
   mainTasks: ReturnType<typeof createWakeQueue>['mainTasks']
   wakeTasks: ReturnType<typeof createWakeQueue>['wakeTasks']
   turnEnded: ReturnType<typeof createWakeQueue>['turnEnded']
+  turnOutcome: ReturnType<typeof createWakeQueue>['turnOutcome']
   armWake: ReturnType<typeof createWakeQueue>['armWake']
   models: Host['models']
   holdInput({ input }: { input: Omit<CompactInput, 'at'> }): Promise<void>
@@ -1255,6 +1257,8 @@ export function createTitanTurns({
     if (card.id === TITAN_CARD && activity === 'finished') {
       const session = card.agent && live.get(sessionId({ agent: card.agent }))?.session
       const outcome = session?.snapshot().outcome
+      const failed = !!outcome && outcome.status !== 'completed'
+      turnOutcome({ failed })
 
       for (const note of writer.state.contextNotes ?? []) {
         if (note.report && contextReportStatus({
@@ -1280,6 +1284,7 @@ export function createTitanTurns({
               data: {
                 through: 0,
                 ids: [...contextPresented],
+                ...(failed ? { failed } : {}),
               },
             },
           }),

@@ -908,6 +908,7 @@ export function createHost({
     wakeTasks,
     armWake,
     turnEnded,
+    turnOutcome,
     startWakes,
     wake,
     queue,
@@ -952,6 +953,7 @@ export function createHost({
     readingNotes,
     wakeTasks,
     turnEnded,
+    turnOutcome,
     armWake,
     models: ({
       harness,
