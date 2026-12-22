@@ -166,11 +166,12 @@ export function createWakeQueue({
           ],
         ] as const : []
       }) : [])
+    const handbacks = helperOpen({ state }) ? [] : failedBatches({ state })
     const mainOnly = new Set([
       ...mainTasks,
       ...unread.filter(update => !routed.has(update.seq)).map(update => update.card),
       ...unshownHelperUpdates({ state }).flatMap(note => note.task ?? []),
-      ...failedBatches({ state }).flatMap(batch => batch.tasks),
+      ...handbacks.flatMap(batch => batch.tasks),
     ])
     const items = [...routed]
       .filter(([

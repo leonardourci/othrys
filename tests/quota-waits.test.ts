@@ -5,6 +5,7 @@ import { readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
+import { workerLine } from './setup/worker-log.ts'
 
 let app: Othrys
 beforeAll(async () => {
@@ -885,5 +886,159 @@ test(
       harness: 'claude',
       titan: titan.id,
     })).toHaveLength(1)
+  },
+)
+
+test(
+  'a helper on another account can work while Titan waits, and its own quota ends its batch once',
+  async () => {
+    const titan = await app.titan()
+    const { worker } = await startWorker({
+      titan,
+      key: 'helper-quota',
+    })
+    await until({
+      what: 'the worker launch to finish',
+      check: () => worker.answered === 1,
+    })
+    const task = await titan.task({ key: 'helper-quota' })
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Wait before helper work'),
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'seven_day',
+        resetsAt: Date.parse('2099-01-01T21:00:00Z') / 1000,
+      },
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Wait before helper work',
+      ],
+    })
+    await until({
+      what: 'Titan to wait on its account',
+      check: () => app.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({
+          helper: {
+            harness: 'codex',
+            model: 'gpt-6-luna',
+            account: 'codex:test',
+          },
+        }),
+      ],
+    })
+    const helper = app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Granted tasks:'),
+      hold: true,
+      rateLimits: {
+        rateLimitReachedType: 'secondary',
+        secondary: {
+          usedPercent: 100,
+          windowDurationMins: 10080,
+          resetsAt: Date.parse('2099-01-07T21:00:00Z') / 1000,
+        },
+      },
+    })
+    onTestFinished(() => helper.release())
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'blocked: Inspect the synthetic build failure',
+    })
+    await until({
+      what: 'the healthy helper account to start and record its own quota refusal',
+      check: () => app.home().scopes[titan.id]?.state.accountWaits?.['codex:test'],
+    })
+    expect(waits()['codex:test']).toMatchObject({
+      limit: 'week',
+      until: '2099-01-07T21:00:00.000Z',
+    })
+    await until({
+      what: 'the limited helper batch to finish',
+      check: () => readEvents({
+        titanId: titan.id,
+        types: ['titan.helper-finished'],
+      }).some(event => event.type === 'titan.helper-finished' && event.data.error?.includes('quota')),
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'blocked: The same synthetic result still needs inspection',
+    })
+    await app.restart({ restored: { id: titan.id } })
+    expect(app.codex.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR?.startsWith('helper:'))).toHaveLength(1)
+    const secondFolder = titan.folder({ name: 'other-helper-login' })
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['other-helper'] = {
+          provider: 'codex',
+          folder: secondFolder,
+        }
+      },
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({
+          helper: {
+            harness: 'codex',
+            model: 'gpt-6-luna',
+            account: 'other-helper',
+          },
+        }),
+      ],
+    })
+    app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Granted tasks:'),
+      reply: JSON.stringify({
+        outcomes: [
+          {
+            task: task.id,
+            audience: 'routine',
+            silent: false,
+            summary: 'Inspected the synthetic build result.',
+          },
+        ],
+      }),
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'blocked: Inspect the result using the selected helper account',
+    })
+    await until({
+      what: 'another helper account to finish despite both earlier waits',
+      check: () => {
+        const sessions = app.codex.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
+
+        return sessions.some(session =>
+          session.env.CODEX_HOME === secondFolder && session.answered > 0)
+      },
+    })
+    expect(waits()['claude:test']).toBeDefined()
+    expect(waits()['codex:test']).toBeDefined()
+    expect(waits()['other-helper']).toBeUndefined()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ helper: 'off' }),
+      ],
+    })
   },
 )
