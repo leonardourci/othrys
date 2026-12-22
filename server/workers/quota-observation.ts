@@ -9,6 +9,7 @@ import { observeAccountQuota } from './account-waits.ts'
 import { effectiveDispatch } from './dispatch-config.ts'
 import { accountWait, quotaReason, quotaWaitId } from './quota-state.ts'
 import type { HostedQuota } from './provider.ts'
+import { cardStatus } from '#tasks/card-status.ts'
 
 export function recordQuotaWaitingInput({
   writer,
@@ -139,7 +140,11 @@ function quotaNotices({ state }: { state: TitanState }) {
     }
 
     const cards = Object.values(state.cards).filter(card => card.id !== TITAN_CARD && !card.hidden
-      && card.agent?.account === account)
+      && card.agent?.account === account && cardStatus({
+      card,
+      cards: state.cards,
+      sessions: state.sessions,
+    }).kind !== 'done')
 
     if (cards.length && state.eventIds[`${episode}:workers`] === undefined) {
       notices.push({

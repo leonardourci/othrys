@@ -115,6 +115,35 @@ test(
       key: 'other-account',
       harness: 'codex',
     })
+    const secondLogin = titan.folder({ name: 'second-login' })
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['another-claude'] = {
+          provider: 'claude',
+          folder: secondLogin,
+        }
+      },
+    })
+    const { worker: sameProvider } = await startWorker({
+      titan,
+      key: 'another-login',
+      account: 'another-claude',
+    })
+    const { worker: completed } = await startWorker({
+      titan,
+      key: 'finished-before-limit',
+    })
+    await until({
+      what: 'the completed worker to finish its turn',
+      check: () => completed.answered === 1,
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished-before-limit',
+        'done',
+      ],
+    })
     app.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Brief for same-account'),
@@ -171,7 +200,7 @@ test(
     expect(received({
       harness: 'claude',
       titan: titan.id,
-    })).toHaveLength(2)
+    })).toHaveLength(4)
     const full = await titan.owner({
       args: [
         'task',
@@ -189,6 +218,8 @@ test(
     expect(reports).toHaveLength(1)
     expect(reports[0].text).toContain('(limited)')
     expect(reports[0].text).toContain('(same-account)')
+    expect(reports[0].text).not.toContain('(finished-before-limit)')
+    expect(reports[0].text).not.toContain('(another-login)')
     const notices = readEvents({
       titanId: titan.id,
       types: ['titan.message'],
@@ -196,6 +227,25 @@ test(
       .filter(event => event.type === 'titan.message' && event.data.text.startsWith('Claude is out') && !event.data.quotaAccount)
     expect(notices).toHaveLength(1)
     expect(other.closed).toBe(false)
+    expect(sameProvider.closed).toBe(false)
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'another-login',
+        '--harness',
+        'claude',
+        '--account',
+        'another-claude',
+        '--text',
+        'Continue on the other Claude login',
+      ],
+    })
+    await until({
+      what: 'the other login on the same provider to accept more work',
+      check: () => sameProvider.received.some(text => text.includes('Continue on the other Claude login')),
+    })
+    expect(waits()['another-claude']).toBeUndefined()
     await app.restart({ restored: { id: titan.id } })
     expect((await titan.ownerRefused({
       args: [
