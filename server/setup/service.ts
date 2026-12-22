@@ -151,14 +151,13 @@ export function interactiveServiceFile({
     'utf8',
   )
 
-  if (plist.includes('<key>ProcessType</key>')) {
+  const interactive = plist.includes('<key>ProcessType</key>')
+    ? plist.replace(/<key>ProcessType<\/key>\s*<string>[^<]*<\/string>/, PROCESS_TYPE)
+    : plist.replace('</dict></plist>', () => `${PROCESS_TYPE}\n</dict></plist>`)
+
+  if (interactive === plist) {
     return false
   }
-
-  const interactive = plist.replace(
-    '</dict></plist>',
-    () => `${PROCESS_TYPE}\n</dict></plist>`,
-  )
   const marker = desktopServiceMarker()
 
   try {

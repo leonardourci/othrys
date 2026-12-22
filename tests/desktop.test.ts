@@ -175,6 +175,12 @@ test(
       'utf8',
     ))).toEqual(ownership)
     expect(interactiveServiceFile({ platform: 'darwin' })).toBe(false)
+    const background = before.replace(key, '<key>ProcessType</key><string>Background</string>')
+    writeFileSync(plist, background)
+    writeFileSync(marker, JSON.stringify({ ...ownership, plist: background }))
+    expect(interactiveServiceFile({ platform: 'darwin' })).toBe(true)
+    expect(readFileSync(plist, 'utf8')).toBe(before)
+    expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(ownership)
     rmSync(shim)
     const attached = await startDesktop({
       platform: 'darwin',

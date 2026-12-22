@@ -109,6 +109,7 @@ function replaceFileWhenChanged({
   if (!unchanged) {
     if (budget.left <= 0) {
       budget.deferred = true
+      written.delete(key)
 
       return
     }

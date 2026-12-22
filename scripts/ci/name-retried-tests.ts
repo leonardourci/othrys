@@ -128,10 +128,9 @@ const [
   firstPath,
   secondPath,
 ] = process.argv.slice(2)
-const retried = retriedTests({
-  first: readReport({ path: firstPath }),
-  second: readReport({ path: secondPath }),
-})
+const first = readReport({ path: firstPath })
+const second = readReport({ path: secondPath })
+const retried = retriedTests({ first, second })
 
 for (const test of retried) {
   console.log(warning({ test }))
@@ -142,4 +141,14 @@ if (retried.length > 0) {
     summaryFile,
     summary({ retried }),
   )
+}
+
+for (const file of first.testResults.filter(result => result.status === 'failed')) {
+  const rerun = second.testResults.find(result => result.name === file.name)
+  const failures = file.assertionResults.filter(test => test.status === 'failed')
+
+  if (!rerun || (failures.length === 0 && rerun.status !== 'passed')
+    || failures.some(test => !rerun.assertionResults.some(again => again.fullName === test.fullName && again.status === 'passed'))) {
+    throw new Error(`Not every first-run failure passed on retry: ${file.name}`)
+  }
 }
