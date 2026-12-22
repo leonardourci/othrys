@@ -763,6 +763,7 @@ export function fakeClaude() {
       {
         close: () => {
           session.closed = true
+          stop?.()
           nudge()
         },
         // Claude Code cancels the messages it has not taken only when asked to.
@@ -891,7 +892,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
       type: string
       payload: Message
     }) => {
-      if (transcript) {
+      if (transcript && !session.closed) {
         appendFileSync(
           transcript,
           `${JSON.stringify({
@@ -906,6 +907,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     const stdin = new PassThrough()
     const stdout = new PassThrough()
     const stderr = new PassThrough()
+    const requests = createInterface({ input: stdin })
     let exited = false
     let activeReplay: {
       id: string
@@ -921,6 +923,12 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
           if (!exited) {
             exited = true
             session.closed = true
+            requests.close()
+
+            if (activeReplay) {
+              activeReplay.cancelled = true
+            }
+
             stdout.end()
             setImmediate(() => child.emit(
               'exit',
@@ -999,9 +1007,13 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
 
     let experimentalApi = false
 
-    createInterface({ input: stdin }).on(
+    requests.on(
       'line',
       async line => {
+        if (exited) {
+          return
+        }
+
         const message = JSON.parse(line) as Message
 
         if (typeof message.method !== 'string' || message.id === undefined) {
@@ -1037,6 +1049,10 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
             starts.delete(env.OTHRYS_ACTOR)
             held.entered = true
             await held.wait
+
+            if (exited) {
+              return
+            }
           }
         }
 
@@ -1302,7 +1318,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
 
             await plan?.wait
 
-            if (replay?.cancelled) {
+            if (exited || replay?.cancelled) {
               return
             }
 
@@ -1323,7 +1339,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
             await plan?.wait
           }
 
-          if (replay?.cancelled) {
+          if (exited || replay?.cancelled) {
             return
           }
 
