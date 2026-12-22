@@ -12,7 +12,7 @@ import { useCardAgent, RepositoryPicker, type RepositoryOption } from '#web-work
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import type { Command } from '#web-app/connection.ts'
 import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } from './description.ts'
-import { StartComposer, StartControl } from './start-control.tsx'
+import { AgentStartLabel, StartComposer, StartControl } from './start-control.tsx'
 import { useClickAway } from './click-away.ts'
 
 const OWNER_SAVED = 'saved by the owner'
@@ -354,12 +354,16 @@ export function TaskCreate({
           ><Icon name="save" />Save
           </Button>
           <StartControl
-            agent={agent}
+            label={(
+              <AgentStartLabel
+                agent={agent}
+                command={command}
+                connected={connected}
+              />
+            )}
             disabled={unavailable || !written}
             start={() => void submit({ start: true })}
             prompt={() => setPrompting(true)}
-            command={command}
-            connected={connected}
           />
         </div>
       )}

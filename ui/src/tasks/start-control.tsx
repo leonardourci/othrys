@@ -4,6 +4,7 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ContextMenu, menuPoint } from '#web-shared/ui/menu.tsx'
 import { Icon } from '#web-shared/icons.tsx'
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Composer } from '#web-titan/composer.tsx'
 import type { ChatDrafts } from '#web-titan/chat-drafts.ts'
 import type { Command } from '#web-app/connection.ts'
@@ -11,26 +12,35 @@ import { useAgentLabel } from '#web-workers/agent-label.ts'
 
 const PREVIEW_LENGTH = 60
 
-export function StartControl({
+// Rendered only in the tooltip and the menu, so a card reads no model catalog until one opens.
+export function AgentStartLabel({
   agent,
-  disabled,
-  start,
-  prompt,
   command,
   connected,
 }: {
   agent: AgentConfig
-  disabled: boolean
-  start(): void
-  prompt(): void
   command: Command
   connected: boolean
 }) {
-  const startLabel = `Start · ${useAgentLabel({
+  return `Start · ${useAgentLabel({
     agent,
     command,
     connected,
   })}`
+}
+
+export function StartControl({
+  label,
+  disabled,
+  start,
+  prompt,
+}: {
+  // What Start runs, named in its tooltip and as the menu's first item, since a phone has no tooltip.
+  label: ReactNode
+  disabled: boolean
+  start(): void
+  prompt(): void
+}) {
   const [
     menu,
     setMenu,
@@ -41,15 +51,19 @@ export function StartControl({
 
   return (
     <div className="inline-flex">
-      <Button
-        variant="primary"
-        className="rounded-r-none"
-        aria-label="Start worker"
-        title={startLabel}
-        disabled={disabled}
-        onClick={start}
-      ><Icon name="play" />Start
-      </Button>
+      <Tooltip
+        asChild
+        content={label}
+      >
+        <Button
+          variant="primary"
+          className="rounded-r-none"
+          aria-label="Start worker"
+          disabled={disabled}
+          onClick={start}
+        ><Icon name="play" />Start
+        </Button>
+      </Tooltip>
       <Button
         variant="primary"
         className="rounded-l-none border-l-gold-ink/20 px-1.5"
@@ -63,7 +77,7 @@ export function StartControl({
       </Button>
       {menu && (
         <ContextMenu label="Start options" at={menu} close={() => setMenu(null)}>
-          <Button onClick={start}>{startLabel}</Button>
+          <Button onClick={start}>{label}</Button>
           <Button onClick={prompt}>Start with a prompt</Button>
         </ContextMenu>
       )}
