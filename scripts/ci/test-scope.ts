@@ -162,8 +162,9 @@ const summaryOf = ({
 }: ReturnType<typeof select>) => {
   if (everything.length > 0) {
     const why = everything.map(reason => `- ${reason}`).join('\n')
+    const files = [...tests].sort().map(test => `- \`${fileOf({ test })}\``).join('\n')
 
-    return `## Test scope\n\nRuns all ${tests.length} test files:\n\n${why}\n`
+    return `## Test scope\n\nRuns all ${tests.length} test files:\n\n${why}\n\n${files}\n`
   }
 
   const rows = [...reasons.keys()].sort().map(test => {
@@ -194,7 +195,7 @@ const problems = () => {
   ].filter(pattern => pattern !== EVERYTHING)
   const covered = new Set(matching({
     patterns: [
-      ...keys.flatMap(key => testPatternsForPath({ key })),
+      ...keys.flatMap(key => testPatternsForPath({ key }).filter(pattern => key !== 'tests/browser' || pattern !== 'browser/*')),
       ...scope.always,
     ].filter(pattern => pattern !== EVERYTHING),
   }))

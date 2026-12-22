@@ -374,6 +374,7 @@ const writeTestMap = ({ root }: { root: string }) => {
         'server/core': ['*'],
         'server/tasks': ['cards'],
         'skills': ['cards'],
+        'tests/browser': ['browser/*'],
       },
     }),
     'tests/basics.test.ts': '',
@@ -490,7 +491,10 @@ test.each([
       'server/core/store.ts',
     ],
     output: 'tests=all\nvoice=false\n',
-    summary: ['`server/core/store.ts` is shared code (`server/core`)'],
+    summary: [
+      '`server/core/store.ts` is shared code (`server/core`)',
+      '- `tests/cards.test.ts`',
+    ],
     status: 0,
   },
   {
@@ -920,6 +924,13 @@ test(
       ),
       '',
     )
+    writeFileSync(
+      join(
+        root,
+        'tests/browser/orphan.test.ts',
+      ),
+      '',
+    )
     rmSync(
       join(
         root,
@@ -947,6 +958,7 @@ test(
     const problems = result.stderr.trim().split('\n')
     expect(problems.sort()).toEqual([
       'server/voice has no entry in tests/scope.json',
+      'tests/browser/orphan.test.ts is in no entry of tests/scope.json',
       'tests/orphan.test.ts is in no entry of tests/scope.json',
       'tests/scope.json names gone, which matches no test file',
       'tests/scope.json names server/core, which does not exist',
