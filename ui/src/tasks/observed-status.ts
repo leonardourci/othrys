@@ -60,7 +60,9 @@ export function observedStatus({
   if (pause) {
     let text = 'Paused · conversation kept'
 
-    if (state?.pause) {
+    if (pause.account) {
+      text = `Waiting · ${pause.reason}`
+    } else if (state?.pause) {
       text = 'Waiting · Titan is stopped'
     } else if (card?.project && projectPause({
       pauses: state?.projectPauses,
