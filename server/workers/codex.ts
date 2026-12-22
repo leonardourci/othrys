@@ -1479,6 +1479,24 @@ export function codexProvider({
                       },
                     })
                   } catch (error) {
+                    const quota = rpc.quota({ error })
+
+                    if (quota?.blocked) {
+                      yield quota
+                      emit({
+                        event: {
+                          type: 'input',
+                          receipt: {
+                            inputId: message.id,
+                            phase: 'refused',
+                            error: 'Account quota is exhausted',
+                          },
+                        },
+                      })
+
+                      continue
+                    }
+
                     // Codex refused the message mid-turn, so it starts the next turn instead.
                     log({
                       level: 'warn',
