@@ -85,10 +85,8 @@ function configPath({ harness }: { harness: HookHarness }): string {
   )
 }
 
-const CONTEXT_ENTRY = import.meta.url.endsWith('.ts') ? join(
-  import.meta.dirname,
-  'hook-context.ts',
-) : join(
+// The installation folder, the same from source and from every build, so servers and setup of any build agree.
+const CONTEXT_ENTRY = join(
   import.meta.dirname,
   '..',
   '..',
