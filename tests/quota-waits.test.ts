@@ -13,6 +13,7 @@ beforeAll(async () => {
 })
 afterEach(async () => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
   await app.restart({
     whileStopped: async () => {
       rmSync(
@@ -22,6 +23,11 @@ afterEach(async () => {
         ),
         { force: true },
       )
+      editSettings({
+        change: ({ document }) => {
+          document.global.quotaWarningPercent = 10
+        },
+      })
     },
   })
 })
@@ -331,6 +337,80 @@ test(
       }).length === 2,
     })
     expect((await titan.task({ key: 'reset-work' })).pause).toBeUndefined()
+    await titan.owner({
+      args: [
+        'pause',
+        '--task',
+        'reset-work',
+      ],
+    })
+    vi.setSystemTime('2026-12-22T12:00:00Z')
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Reach the next online reset'),
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'five_hour',
+        resetsAt: Date.parse('2026-12-22T12:00:01Z') / 1000,
+      },
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'unpaused-reset',
+        '--harness',
+        'claude',
+        '--text',
+        'Reach the next online reset',
+      ],
+    })
+    await until({
+      what: 'the online quota wait to be recorded',
+      check: () => app.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'unpaused-reset',
+        '--harness',
+        'claude',
+        '--text',
+        'Keep this card message until the online reset',
+        '--event-id',
+        'online-card-message',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Keep this Titan message until the online reset',
+      ],
+    })
+    vi.setSystemTime('2026-12-22T12:01:00Z')
+    await until({
+      what: 'the live reset timer to release the card message once',
+      check: () => received({
+        harness: 'claude',
+        folder: unpaused,
+      }).filter(text => text.includes('Keep this card message until the online reset')).length === 1,
+    })
+    await until({
+      what: 'the live reset timer to release the Titan message once',
+      check: () => received({
+        harness: 'claude',
+        titan: titan.id,
+      }).filter(text => text.includes('Keep this Titan message until the online reset')).length === 1,
+    })
+    expect(waits()['claude:test']).toBeUndefined()
+    expect(received({
+      harness: 'claude',
+      folder,
+    })).toHaveLength(2)
+    expect((await titan.task({ key: 'reset-work' })).pause).toBeDefined()
   },
 )
 
@@ -767,12 +847,18 @@ test(
 test(
   'low quota warns once per window over restart, and its setting never changes worker dispatch',
   async () => {
+    vi.stubEnv(
+      'TZ',
+      'UTC',
+    )
     const titan = await app.titan()
-    const warningCount = () => readEvents({
+    const warnings = () => readEvents({
       titanId: titan.id,
       types: ['titan.message'],
     })
-      .filter(event => event.type === 'titan.message' && event.id.startsWith('quota-warning:')).length
+      .flatMap(event => event.type === 'titan.message' && event.data.text.startsWith('Claude has ')
+        ? [event.data.text] : [])
+    const warningCount = () => warnings().length
     app.claude.plan({
       titan: titan.id,
       text: 'Read the first usage window',
@@ -808,8 +894,60 @@ test(
       what: 'the second usage turn to finish',
       check: () => next.answered === 1,
     })
-    expect(warningCount()).toBe(1)
+    expect(warnings()).toEqual(['Claude has 10% left in week (resets Thursday 21:00)'])
+    app.claude.plan({
+      titan: titan.id,
+      text: 'Read the next enabled window',
+      quota: {
+        status: 'allowed_warning',
+        utilization: 0.95,
+        rateLimitType: 'seven_day',
+        resetsAt: Date.parse('2099-02-01T21:00:00Z') / 1000,
+      },
+    })
+    await titan.chat({ text: 'Read the next enabled window' })
+    await until({
+      what: 'the new limit window to get its own warning',
+      check: () => warningCount() === 2,
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['warning-login'] = {
+          provider: 'claude',
+          folder: titan.folder({ name: 'warning-login' }),
+        }
+      },
+    })
     const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'claude',
+          account: 'warning-login',
+        }),
+      ],
+    })
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Read the other account window'),
+      quota: {
+        status: 'allowed_warning',
+        utilization: 0.95,
+        rateLimitType: 'seven_day',
+        resetsAt: Date.parse('2099-02-01T21:00:00Z') / 1000,
+      },
+    })
+    await titan.chat({ text: 'Read the other account window' })
+    await until({
+      what: 'the second used account to warn independently',
+      check: () => warningCount() === 3,
+    })
+    expect(warnings()).toEqual([
+      'Claude has 10% left in week (resets Thursday 21:00)',
+      'Claude has 5% left in week (resets Sunday 21:00)',
+      'Claude has 5% left in week (resets Sunday 21:00)',
+    ])
     await page.send({
       name: 'settings',
       args: [
@@ -826,7 +964,7 @@ test(
         status: 'allowed_warning',
         utilization: 0.99,
         rateLimitType: 'seven_day',
-        resetsAt: Date.parse('2099-02-01T21:00:00Z') / 1000,
+        resetsAt: Date.parse('2099-03-01T21:00:00Z') / 1000,
       },
     })
     const disabled = await titan.chat({ text: 'Read a new disabled window' })
@@ -834,7 +972,7 @@ test(
       what: 'the disabled warning turn to finish',
       check: () => disabled.answered === 2,
     })
-    expect(warningCount()).toBe(1)
+    expect(warningCount()).toBe(3)
     const worker = await startWorker({
       titan,
       key: 'warning-keeps-dispatch',
@@ -847,6 +985,10 @@ test(
   'the existing Titan agent picker releases waiting messages on another account immediately',
   async () => {
     const titan = await app.titan()
+    const { folder: workerFolder } = await startWorker({
+      titan,
+      key: 'card-switch',
+    })
     app.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Trigger quota before switching'),
@@ -901,6 +1043,40 @@ test(
     })
       .filter(text => text.includes('Remember this while waiting'))).toHaveLength(1)
     expect(waits()['claude:test']).toBeDefined()
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'card-switch',
+        '--harness',
+        'codex',
+        '--account',
+        'codex:test',
+        '--text',
+        'Continue this card on its selected account',
+        '--event-id',
+        'quota-card-switch',
+      ],
+    })
+    await until({
+      what: 'the waiting card to start immediately on its selected account',
+      check: () => received({
+        harness: 'codex',
+        folder: workerFolder,
+      }).some(text => text.includes('Continue this card on its selected account')),
+    })
+    expect(received({
+      harness: 'codex',
+      folder: workerFolder,
+    }).filter(text => text.includes('Continue this card on its selected account'))).toHaveLength(1)
+    await until({
+      what: 'the selected-account message receipt to be durably delivered',
+      check: () => readEvents({
+        titanId: titan.id,
+        types: ['card.replied'],
+      })
+        .some(event => event.type === 'card.replied' && event.data.reply === 'quota-card-switch' && event.data.state === 'delivered'),
+    })
   },
 )
 

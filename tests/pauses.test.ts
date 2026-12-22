@@ -868,7 +868,7 @@ test(
     })
       .flatMap(event => event.type === 'titan.message' && event.data.kind === 'divider'
         ? [event.data.text] : [])
-    expect(notices.at(-1)).toMatch(/^Stopped by .+, you asked: Pause the quoted card for review\.$/)
+    expect(notices.at(-1)).toBe('Stopped by titan, you asked: Pause the quoted card for review.')
   },
 )
 

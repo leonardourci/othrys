@@ -92,6 +92,11 @@ test.each([
       { exact: true },
     ).waitFor()
     expect(await notice.count()).toBe(1)
+    expect(await chat.getByText(/^queued$/i).count()).toBe(0)
+    expect(await chat.getByText(
+      'Not sent',
+      { exact: true },
+    ).count()).toBe(0)
     expect(await chat.getByText(/Your message is queued/).count()).toBe(0)
     expect(await chat.getByRole(
       'button',
