@@ -138,7 +138,6 @@ export function writeTools({
   }
 }
 
-// Only a task's worker asks Titan for another tool; Titan reads its own grants.
 export function toolInstructions({
   tools,
 }: {
