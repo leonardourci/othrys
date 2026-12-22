@@ -392,7 +392,7 @@ export type TitanChange = EventBase & (
     type: 'titan.input'
     data: {
       message: string
-      state: 'failed' | 'retrying'
+      state: 'failed' | 'retrying' | 'quota-waiting'
       error?: string
     }
   }
