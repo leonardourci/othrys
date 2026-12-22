@@ -163,7 +163,6 @@ export function PauseControl({
         >
           {confirmation.text}
         </ConfirmDialog>,
-        // Outside the header, whose brand type the dialog would otherwise inherit.
         document.body,
       )}
     </>
