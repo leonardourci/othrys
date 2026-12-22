@@ -59,9 +59,17 @@ test(
       },
       reducedMotion: true,
     })
-    const column = page.locator(`[data-titan-workspace="${titan.id}"] [data-column="ideas"]`)
-    const order = async () => Promise.all((await column.locator('[data-task]:not([data-parent])').all())
-      .map(card => card.getAttribute('data-task')))
+    const columnSelector = `[data-titan-workspace="${titan.id}"] [data-column="ideas"]`
+    const column = page.locator(columnSelector)
+    const taskIds = ({ selector }: { selector: string }) => page.evaluate(
+      ({ selector }) =>
+        Array.from(
+          document.querySelectorAll(selector),
+          card => card.getAttribute('data-task'),
+        ),
+      { selector },
+    )
+    const order = () => taskIds({ selector: `${columnSelector} [data-task]:not([data-parent])` })
     await until({
       what: 'rank order instead of state groups',
       check: async () => JSON.stringify(await order()) === JSON.stringify(ids),
@@ -132,8 +140,7 @@ test(
         'done',
       ],
     })
-    const childOrder = async () => Promise.all((await column.locator(`[data-parent="${ids[1]}"]`).all())
-      .map(card => card.getAttribute('data-task')))
+    const childOrder = () => taskIds({ selector: `${columnSelector} [data-parent="${ids[1]}"]` })
     await until({
       what: 'mixed-state children in newest-first order',
       check: async () => JSON.stringify(await childOrder()) === JSON.stringify([
