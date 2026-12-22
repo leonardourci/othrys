@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 interface Section {
@@ -32,6 +32,11 @@ const HEADING = /^## (.+?)\s*(?:<!--(.*)-->)?\s*$/
 const TITLED_ITEM = /^- \*\*\S[^*]*\.\*\* \S/
 const BULLET = /^[-*] /
 const SHORT_DATE = 10
+const KEY_NUMBER_WIDTH = 8
+const VERSION_FILE = /^(\d+\.\d+\.\d+)\.md$/
+const FOLDED_HEADING = /^<details><summary>(.+)<\/summary>$/
+const ITEM_DATE = /\s\((\d{4}-\d{2}-\d{2}), #(\d+)\)(?=\n|$)/
+const RELEASE_TITLE = /^# Othrys [^:]+:\s*(.*)$/
 
 export const todayUtc = () => new Date().toISOString()
   .slice(
@@ -345,4 +350,183 @@ export function hasChanges({
 
   return !!found && sectionBody({ lines: found.lines }).join('\n') !== NOTHING
     && sectionBody({ lines: found.lines }).length > 0
+}
+
+export interface ChangelogItem {
+  key: string
+  date: string
+  pr: number
+  section: string
+  fold: boolean
+  text: string
+  release?: string
+}
+
+export interface ChangelogRelease {
+  version: string
+  title: string
+  intro: string
+}
+
+// Sorts by date, then pull request number, as plain text.
+const itemKey = ({
+  date,
+  pr,
+}: {
+  date: string
+  pr: number
+}) => `${date}-${String(pr).padStart(
+  KEY_NUMBER_WIDTH,
+  '0',
+)}`
+
+function noteItems({
+  text,
+  note,
+  sections,
+}: {
+  text: string
+  note: Note
+  sections: Section[]
+}): ChangelogItem[] {
+  return parse({ text }).sections.flatMap(found => {
+    const rule = sections.find(section => section.name === found.name)
+
+    if (!rule || sectionBody({ lines: found.lines }).join('\n') === NOTHING) {
+      return []
+    }
+
+    return (items({ lines: found.lines }) ?? []).map(item => ({
+      key: itemKey(note),
+      date: note.date,
+      pr: note.pr,
+      section: rule.name,
+      fold: rule.fold,
+      text: item.slice(2),
+    }))
+  })
+}
+
+function releaseItems({
+  version,
+  text,
+  sections,
+}: {
+  version: string
+  text: string
+  sections: Section[]
+}) {
+  const plain = text.split('\n').flatMap(line => {
+    const folded = FOLDED_HEADING.exec(line.trim())
+
+    if (folded) {
+      return [`## ${folded[1]}`]
+    }
+
+    return line.trim() === '</details>' ? [] : [line]
+  })
+    .join('\n')
+  const parsed = parse({ text: plain })
+  const [
+    heading = '',
+    ...intro
+  ] = parsed.preamble.filter(line => line.trim())
+  const found = parsed.sections.flatMap(section => {
+    const rule = sections.find(known => known.name === section.name)
+
+    return rule ? (items({ lines: section.lines }) ?? []).flatMap(item => {
+      const dated = ITEM_DATE.exec(item)
+
+      if (!dated) {
+        return []
+      }
+
+      const pr = Number(dated[2])
+
+      return [
+        {
+          key: itemKey({
+            date: dated[1],
+            pr,
+          }),
+          date: dated[1],
+          pr,
+          section: rule.name,
+          fold: rule.fold,
+          text: item.replace(
+            ITEM_DATE,
+            '',
+          ).slice(2),
+          release: version,
+        },
+      ]
+    }) : []
+  })
+
+  const release: ChangelogRelease = {
+    version,
+    title: RELEASE_TITLE.exec(heading)?.[1] ?? '',
+    intro: intro.join('\n'),
+  }
+
+  return {
+    release,
+    items: found,
+  }
+}
+
+// Everything the What's new window shows, newest first: the unreleased notes and every release file.
+export function changelogData({ root }: { root: string }) {
+  const sections = readSections({ root })
+  const folder = join(
+    root,
+    NOTES_FOLDER,
+  )
+  const notes = existsSync(folder) ? readdirSync(folder).flatMap(file => {
+    const note = noteName({ file })
+
+    return note ? noteItems({
+      text: readFileSync(
+        join(
+          folder,
+          file,
+        ),
+        'utf8',
+      ),
+      note,
+      sections,
+    }) : []
+  }) : []
+  const released = readdirSync(join(
+    root,
+    'changelog',
+  )).flatMap(file => {
+    const version = VERSION_FILE.exec(file)?.[1]
+
+    return version ? [
+      releaseItems({
+        version,
+        text: readFileSync(
+          join(
+            root,
+            'changelog',
+            file,
+          ),
+          'utf8',
+        ),
+        sections,
+      }),
+    ] : []
+  })
+
+  return {
+    items: [
+      ...notes,
+      ...released.flatMap(release => release.items),
+    ].toSorted((
+      first,
+      second,
+    ) => second.key.localeCompare(first.key)),
+    releases: released.map(release => release.release),
+  }
 }

@@ -43,6 +43,7 @@ export const MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.ttf': 'font/ttf',
   '.txt': 'text/plain; charset=utf-8',
+  '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
 }
 

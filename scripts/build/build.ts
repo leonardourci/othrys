@@ -4,6 +4,7 @@ import { copyFileSync, chmodSync, readdirSync, readFileSync, writeFileSync } fro
 import { extname, join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { buildVersion, writeBuildVersion } from '#cli/version.ts'
+import { changelogData } from '#changelog/notes.ts'
 import { stagedBuild } from '#upgrade/staged-build.ts'
 import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 
@@ -151,6 +152,13 @@ try {
           NODE_OPTIONS: '--conditions=source',
         },
       })
+      writeFileSync(
+        join(
+          web,
+          'changelog.json',
+        ),
+        JSON.stringify(changelogData({ root })),
+      )
       saveBrotliCopies({ web })
     },
   })
