@@ -335,10 +335,24 @@ test(
 )
 
 test(
-  'scripts check saved pause state without a server and missing task files mean allowed',
+  'offline checks follow parent pauses, resume tombstones and a moved task',
   async () => {
     const titan = await app.titan()
-    await titan.owner({
+
+    for (const name of [
+      'offline-one',
+      'offline-two',
+    ]) {
+      await titan.owner({
+        args: [
+          'project',
+          'add',
+          titan.folder({ name }),
+        ],
+      })
+    }
+
+    const created = await titan.owner({
       args: [
         'task',
         'create',
@@ -347,50 +361,103 @@ test(
         'offline-check',
         '--title',
         'Offline check',
+        '--project',
+        'offline-one',
       ],
     })
-    const card = await titan.task({ key: 'offline-check' })
+    const task = created.card.id as string
     await titan.owner({
       args: [
         'pause',
         '--task',
-        card.id,
+        task,
         '--reason',
-        'Paused offline',
+        'Card offline',
       ],
     })
-    await app.restart({
-      restored: { id: titan.id },
-      whileStopped: async () => {
-        const paused = await othrys({
-          args: [
-            'pause',
-            '--task',
-            card.id,
-            '--check',
-            '--json',
-          ],
-          env: { ...process.env },
-        })
-        expect(paused.status).toBe(3)
-        expect(JSON.parse(paused.stdout)).toEqual({
-          mayRun: false,
-          reason: 'Paused offline',
-        })
-        const missing = await othrys({
-          args: [
-            'pause',
-            '--task',
-            'task-missing',
-            '--check',
-            '--json',
-          ],
-          env: { ...process.env },
-        })
-        expect(missing.status).toBe(0)
-        expect(JSON.parse(missing.stdout)).toEqual({ mayRun: true })
-      },
+    await titan.owner({
+      args: [
+        'pause',
+        '--project',
+        'offline-one',
+        '--reason',
+        'Project offline',
+      ],
     })
+    await titan.owner({
+      args: [
+        'pause',
+        '--reason',
+        'Titan offline',
+      ],
+    })
+
+    const check = async ({ reason }: { reason?: string }) => {
+      let saved: Awaited<ReturnType<typeof othrys>> | undefined
+      await app.restart({
+        restored: { id: titan.id },
+        whileStopped: async () => {
+          saved = await othrys({
+            args: [
+              'pause',
+              '--task',
+              task,
+              '--check',
+              '--json',
+            ],
+            env: { ...process.env },
+          })
+        },
+      })
+      expect(saved?.status).toBe(reason ? 3 : 0)
+      expect(JSON.parse(saved!.stdout)).toEqual(reason
+        ? {
+          mayRun: false,
+          reason,
+        } : { mayRun: true })
+    }
+
+    await check({ reason: 'Titan offline' })
+    await titan.owner({ args: ['resume'] })
+    await check({ reason: 'Project offline' })
+    await titan.owner({
+      args: [
+        'resume',
+        '--project',
+        'offline-one',
+      ],
+    })
+    await check({ reason: 'Card offline' })
+    await titan.owner({
+      args: [
+        'task',
+        'project',
+        task,
+        '--project',
+        'offline-two',
+      ],
+    })
+    await check({ reason: 'Card offline' })
+    await titan.owner({
+      args: [
+        'resume',
+        '--task',
+        task,
+      ],
+    })
+    await check({})
+    const missing = await othrys({
+      args: [
+        'pause',
+        '--task',
+        'task-missing',
+        '--check',
+        '--json',
+      ],
+      env: { ...process.env },
+    })
+    expect(missing.status).toBe(0)
+    expect(JSON.parse(missing.stdout)).toEqual({ mayRun: true })
   },
 )
 test(
