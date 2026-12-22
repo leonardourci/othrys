@@ -69,13 +69,12 @@ function createTitanResource({
           id,
           seq,
         )
-        resource.accept({ id })
-      } else {
-        resource.accept({
-          id,
-          complete: event === 'none: unchanged',
-        })
       }
+
+      resource.accept({
+        id,
+        complete: typeof seq !== 'number',
+      })
     },
   }
 }
