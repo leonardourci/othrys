@@ -205,11 +205,13 @@ export function probeAccountQuota({
   titanId,
   task,
   input,
+  request = input,
 }: {
   account?: string
   titanId: string
   task: string
   input: string
+  request?: string
 }): boolean {
   const current = accounts()
 
@@ -234,6 +236,7 @@ export function probeAccountQuota({
     [account]: {
       scope: `${titanId}:${task}`,
       input,
+      request,
     },
   }
 
@@ -249,19 +252,19 @@ export function finishQuotaProbe({
   completed,
   titanId,
   task,
-  input,
+  request,
 }: {
   account?: string
   completed: boolean
   titanId: string
   task: string
-  input?: string
+  request?: string
 }): void {
   const current = accounts()
 
   const probe = account && current.probes[account]
 
-  if (!account || !probe || probe.scope !== `${titanId}:${task}` || probe.input !== input) {
+  if (!account || !probe || probe.scope !== `${titanId}:${task}` || probe.request !== request) {
     return
   }
 

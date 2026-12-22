@@ -266,7 +266,7 @@ export async function titanSend({
       }).account,
       titanId,
       task: TITAN_CARD,
-      input: message.id,
+      request: message.id,
       completed: false,
     })
     await withWriter({

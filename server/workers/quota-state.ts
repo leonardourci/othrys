@@ -9,6 +9,7 @@ export interface AccountWait {
 export interface AccountProbe {
   scope: string
   input: string
+  request: string
 }
 
 export const accountWait = ({

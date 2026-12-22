@@ -313,6 +313,7 @@ export function createPauseControl({
           titanId,
           task: card.id,
           input: card.id === TITAN_CARD ? `${meta.id}:resume-summary` : retry,
+          request: meta.id,
         })
 
         if (card.id === TITAN_CARD && probing) {

@@ -335,7 +335,7 @@ export function createLiveSessions({
     const quotaInputs = new Map<string, string>()
     const initialState = loadTitan({ titanId: currentOwner().titanId }).state
     const openingProbe = card.agent.account && initialState.accountProbes?.[card.agent.account]
-    const openingInput = openingProbe && openingProbe.scope === `${currentOwner().titanId}:${card.id}` ? openingProbe.input : undefined
+    const openingRequest = openingProbe && openingProbe.scope === `${currentOwner().titanId}:${card.id}` ? openingProbe.request : undefined
     const env = environment(card.id === TITAN_CARD ? { titan: true } : {
       task: card.id,
       steeringWorker: steeringWorkerIdentity({
@@ -626,7 +626,7 @@ export function createLiveSessions({
           if (probe && inputs.includes(probe.input)) {
             quotaInputs.set(
               inputId,
-              probe.input,
+              probe.request,
             )
           }
 
@@ -728,7 +728,7 @@ export function createLiveSessions({
               account: card.agent.account,
               titanId: currentOwner().titanId,
               task: card.id,
-              input: quotaInputs.get(input),
+              request: quotaInputs.get(input),
               completed: received.outcome.status === 'completed',
             })
             quotaInputs.delete(input)
@@ -1332,14 +1332,14 @@ export function createLiveSessions({
     }
 
     for (const input of new Set([
-      openingInput,
+      openingRequest,
       ...quotaInputs.values(),
     ])) {
       finishQuotaProbe({
         account: card.agent.account,
         titanId: currentOwner().titanId,
         task: card.id,
-        input,
+        request: input,
         completed: false,
       })
     }
