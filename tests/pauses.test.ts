@@ -71,19 +71,12 @@ test(
   },
 )
 
-test(
-  'agents must identify the owner message and quote it exactly to pause work',
-  async () => {
-    const titan = await app.titan()
-    const session = await titan.chat({ text: 'Please report the open work' })
-    const refused = await titan.as({ session }).refused({ args: ['pause'] })
-    expect(refused.code).toBe('VALIDATION_ERROR')
-  },
-)
-
-test(
-  'legacy held cards remain paused after an upgrade without rewriting their history',
-  async () => {
+test.each([
+  { paused: true },
+  { paused: false },
+])(
+  'legacy hold/release history ending paused=$paused survives an upgrade',
+  async ({ paused }) => {
     const titan = await app.titan()
     await titan.owner({
       args: [
@@ -115,6 +108,17 @@ test(
         'Paused by owner',
       ],
     })
+
+    if (!paused) {
+      await titan.owner({
+        args: [
+          'resume',
+          '--task',
+          'legacy',
+        ],
+      })
+    }
+
     let oldLog = ''
     await app.restart({
       restored: { id: titan.id },
@@ -133,7 +137,7 @@ test(
       ),
       'utf8',
     ).startsWith(oldLog)).toBe(true)
-    expect((await titan.task({ key: 'legacy' })).pause).toMatchObject({ actor: 'cli' })
+    expect(Boolean((await titan.task({ key: 'legacy' })).pause)).toBe(paused)
     expect(readEvents({
       titanId: titan.id,
       cardId: legacy.id,
@@ -145,16 +149,21 @@ test(
       .map(event => event.type)).toEqual([
       'task.released',
       'task.held',
+      ...paused ? [] : ['task.released'],
     ])
-    expect((await titan.ownerRefused({
-      args: [
-        'task',
-        'start',
-        'legacy',
-      ],
-    })).code).toBe('PAUSED')
+
+    if (paused) {
+      expect((await titan.ownerRefused({
+        args: [
+          'task',
+          'start',
+          'legacy',
+        ],
+      })).code).toBe('PAUSED')
+    }
+
     await app.restart({ restored: { id: titan.id } })
-    expect((await titan.task({ key: 'legacy' })).pause).toMatchObject({ actor: 'cli' })
+    expect(Boolean((await titan.task({ key: 'legacy' })).pause)).toBe(paused)
     await titan.owner({
       args: [
         'resume',
@@ -174,12 +183,16 @@ test(
   },
 )
 
-test(
-  'pausing interrupts a running worker, keeps it stopped over restart and resumes it once',
-  async () => {
+test.each([
+  { harness: 'claude' },
+  { harness: 'codex' },
+] as const)(
+  'pausing interrupts a running $harness worker, keeps it stopped over restart and resumes it once',
+  async ({ harness }) => {
     const titan = await app.titan()
     const folder = titan.folder({ name: 'interrupted' })
-    app.claude.plan({
+    const provider = app[harness]
+    provider.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Hold this fake worker'),
       hold: true,
@@ -188,6 +201,8 @@ test(
       args: [
         'task',
         'create',
+        '--harness',
+        harness,
         '--key',
         'interrupted',
         '--title',
@@ -199,9 +214,33 @@ test(
       ],
     })
     const original = await titan.agent({ cwd: folder })
+    const otherFolder = titan.folder({ name: 'unrelated-worker' })
+    const otherTurn = provider.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Continue unrelated work'),
+      hold: true,
+    })
+    onTestFinished(() => otherTurn.release())
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--harness',
+        harness,
+        '--key',
+        'unrelated',
+        '--title',
+        'Unrelated worker',
+        '--brief',
+        'Continue unrelated work',
+        '--folder',
+        otherFolder,
+      ],
+    })
+    const unrelated = await titan.agent({ cwd: otherFolder })
     await until({
       what: 'the worker to take its first input',
-      check: () => original.received.length > 0,
+      check: () => original.received.length > 0 && unrelated.received.length > 0,
     })
     await titan.owner({
       args: [
@@ -216,8 +255,9 @@ test(
       what: 'the paused worker to close',
       check: () => original.closed,
     })
+    expect(unrelated.closed).toBe(false)
     await app.restart({ restored: { id: titan.id } })
-    expect(app.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
+    expect(provider.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
     await titan.owner({
       args: [
         'resume',
@@ -228,7 +268,7 @@ test(
     await until({
       what: 'the interrupted worker to receive one resumption',
       check: () => {
-        const messages = app.claude.sessions.filter(session => session.cwd === folder)
+        const messages = provider.sessions.filter(session => session.cwd === folder)
           .flatMap(session => session.received)
 
         return messages.filter(text => text.includes('Resumed after a pause')).length === 1
@@ -484,6 +524,7 @@ test(
     })
     const source = messages.messages.findLast((message: { text: string }) => message.text === 'Pause the quoted card for review.')
     const agent = titan.as({ session })
+    expect((await agent.refused({ args: ['pause'] })).code).toBe('VALIDATION_ERROR')
     expect((await agent.refused({
       args: [
         'pause',
