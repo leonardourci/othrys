@@ -53,7 +53,7 @@ const retriedTests = ({
   for (const rerun of second.testResults) {
     const before = first.testResults.find(file => file.name === rerun.name)
 
-    if (!before) {
+    if (!before || before.status !== 'failed') {
       continue
     }
 

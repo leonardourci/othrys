@@ -34,7 +34,7 @@ Each test file runs in its own process with a scratch `HOME` and `OTHRYS_HOME`, 
 
 ## Tests that pass only when run again
 
-In CI, the Tests step runs each failed test once more with Vitest's `--lastFailed`, in a fresh process with its own scratch home and server. The job fails only when a test fails both times. `scripts/ci/name-retried-tests.ts` names each test that failed and then passed, with its file and first error, as a warning on the check and under "Passed only when run again" in the job summary. Local runs never retry.
+In CI, the Tests step runs each failed test once more with Vitest's `--lastFailed`, in a fresh process with its own scratch home and server. A test that fails again fails the job; unhandled errors and failures without a reported failed test or file also fail it. `scripts/ci/name-retried-tests.ts` names each test that failed and then passed, with its file and first error, as a warning on the check and under "Passed only when run again" in the job summary. Local runs never retry.
 
 A green run with such a warning still needs follow-up. The PR's worker names each one, with its file, first error and the run link, in its ready-to-merge report, and Titan has it fixed in its own PR. A real bug in the app gets fixed; a test that fails only from timing while the app works gets deleted.
 

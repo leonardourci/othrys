@@ -863,6 +863,15 @@ test.each<{
     warnings: [],
   },
   {
+    name: 'a missing JUnit report keeps the first failure',
+    first: {
+      ...firstRun,
+      junit: '',
+    },
+    status: 1,
+    warnings: [],
+  },
+  {
     name: 'failed tests that pass when run again keep the job green and are named',
     first: firstRun,
     second: secondRun({ failedAgain: [] }),

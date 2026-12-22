@@ -109,8 +109,7 @@ jobs:
           first=0
           pnpm exec vitest run --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$REPORTS/first.json" --reporter=junit --outputFile.junit="$REPORTS/first.xml" || first=$?
           if [ "$first" = 0 ]; then exit 0; fi
-          # Only failed tests and files run again; any other failure, such as an unhandled error, keeps its exit code.
-          if ! jq --exit-status 'any(.testResults[]; .status == "failed")' "$REPORTS/first.json" > /dev/null || grep --quiet 'name="vitest unhandled errors"' "$REPORTS/first.xml"; then
+          if ! jq --exit-status 'any(.testResults[]; .status == "failed")' "$REPORTS/first.json" > /dev/null || [ ! -s "$REPORTS/first.xml" ] || grep --quiet 'name="vitest unhandled errors"' "$REPORTS/first.xml"; then
             exit "$first"
           fi
           status=0
