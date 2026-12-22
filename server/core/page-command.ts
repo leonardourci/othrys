@@ -35,13 +35,6 @@ const handlerOf = ({ name }: { name: string }) => {
     })
   }
 
-  const defined = definedCommand({ name })
-
-  if (defined) {
-    // eslint-disable-next-line othrys/object-params -- CLI handlers receive their argument vector.
-    return (args: string[]) => defined.execute({ args })
-  }
-
   return name === 'integrations'
     ? integrationsCommand
     : commands[name as Exclude<(typeof CLI_COMMANDS)[number], 'integrations' | 'pause' | 'resume'>]
@@ -54,13 +47,13 @@ export async function runPageCommand({ argv }: { argv: string[] }): Promise<Page
   ] = argv
 
   try {
-    const handler = handlerOf({ name })
+    const defined = (CLI_COMMANDS as readonly string[]).includes(name) ? definedCommand({ name }) : undefined
     const result = await runForClient({
       identity: {},
       cwd: process.cwd(),
       run: () => browserCommand.run(
         true,
-        () => handler(args),
+        () => defined ? defined.execute({ args }) : handlerOf({ name })(args),
       ),
     })
 

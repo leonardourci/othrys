@@ -10,6 +10,7 @@ import { TitanError } from '#store/errors.ts'
 import type { PauseScope } from './model.ts'
 import { changePause, requirePauseAuthority } from './change.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
+import { findCard } from '#tasks/push-rules.ts'
 
 async function requestPauseUnlocked({
   titanId,
@@ -91,15 +92,22 @@ async function requestPauseUnlocked({
 
       await withWriter({
         titanId: target,
-        fn: ({ writer }) => changePause({
-          writer,
-          scope,
-          resume,
-          meta: actionMeta,
-          ask,
-          message,
-          sourceState,
-        }),
+        fn: ({ writer }) => {
+          const targetScope = 'task' in scope ? { task: findCard({
+            state: writer.state,
+            ref: scope.task,
+          }).id } : scope
+
+          changePause({
+            writer,
+            scope: targetScope,
+            resume,
+            meta: actionMeta,
+            ask,
+            message,
+            sourceState,
+          })
+        },
       })
       results.push({ [resume ? 'resumed' : 'paused']: scope })
     }
