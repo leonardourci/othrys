@@ -862,7 +862,6 @@ export function Messages({
     passage: toolbarPassage.quote,
     afterCopied: () => {
       clearSelections()
-      // A touch keeps the passage when its selection collapses, so the bar would stay open.
       setSelection(null)
     },
   } : undefined
