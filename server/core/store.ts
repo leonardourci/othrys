@@ -5,6 +5,7 @@ import { DEFAULT_TITAN } from './home-migration.ts'
 import { TitanError } from '#store/errors.ts'
 import { log } from './diagnostics.ts'
 import { withSettings } from '#settings/overlay.ts'
+import { withWakeAttention } from '#titan/wake-items.ts'
 import { withAccountWaits } from '#workers/account-waits.ts'
 
 export interface TitanSnapshot {
@@ -90,10 +91,12 @@ export function loadTitan({
 
     return {
       ...read,
-      state: withAccountWaits({
-        state: withSettings({
-          state: read.state,
-          titanId,
+      state: withWakeAttention({
+        state: withAccountWaits({
+          state: withSettings({
+            state: read.state,
+            titanId,
+          }),
         }),
       }),
     }
