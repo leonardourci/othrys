@@ -286,8 +286,6 @@ export function setupHooks(
       remove: boolean
       preview: boolean
     }
-    // Only this home's handlers, keeping the runtime they were installed with, as the startup refresh
-    // and setup check need; plain setup also takes over another home's Othrys hooks.
     thisHome?: boolean
   },
 ): SetupResult {
