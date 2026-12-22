@@ -630,6 +630,47 @@ export function migrateFocusModeDefault(): string | undefined {
   return needsReset ? 'Enabled Focus mode for existing settings' : undefined
 }
 
+// A new home has seen the changes its own build ships, so What's new starts empty there; a home that already has Titans shows them as new once.
+export function markInstalledChangesSeen({ newest }: { newest: string }): string | undefined {
+  const marker = join(
+    othrysHome(),
+    'whats-new-seen-v1',
+  )
+
+  if (existsSync(marker)) {
+    return undefined
+  }
+
+  if (readSettingsFile().issue) {
+    return undefined
+  }
+
+  const fresh = titanIds({ includeRemoved: true }).length === 0
+
+  if (fresh && newest) {
+    updateSettingsFile({
+      meta: {
+        actor: 'othrys',
+        at: new Date().toISOString(),
+      },
+      update: ({ document }) => ({
+        ...document,
+        global: {
+          ...document.global,
+          whatsNewSeen: newest,
+        },
+      }),
+    })
+  }
+
+  replaceFile({
+    path: marker,
+    text: '1\n',
+  })
+
+  return fresh && newest ? 'Marked this build\'s changes as seen on a new home' : undefined
+}
+
 const RULE_LEVELS: Record<string, LevelName> = {
   mechanical: 'simple',
   build: 'medium',

@@ -64,6 +64,8 @@ export interface Settings extends SharedView {
   desktopUpdateChannel: UpgradeChannel
   desktopStopOnQuit: boolean
   upgradeChannel: UpgradeChannel
+  // The newest change the What's new window has shown on this install.
+  whatsNewSeen: string
 }
 
 export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>> }
@@ -91,6 +93,7 @@ export const SETTING_KEYS = [
   'desktopUpdateChannel',
   'desktopStopOnQuit',
   'upgradeChannel',
+  'whatsNewSeen',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]

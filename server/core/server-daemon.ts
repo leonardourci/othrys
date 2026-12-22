@@ -21,14 +21,14 @@ import { recoverOwnerCommands } from './confirmations.ts'
 import { withLogRequest } from '#diagnostics/context.ts'
 import { type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
-import { basename, dirname } from 'node:path'
-import { mkdirSync, rmSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { WebSocketServer } from 'ws'
 import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
 import { agentsMidTurn, reserveIdleRestart } from './host.ts'
-import { allowedRequest, pageRoute, requestUrl, TITAN_PATH, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
+import { allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_ROOT, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
 import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
@@ -46,7 +46,7 @@ import { watchPath } from './watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
 import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
-import { finishSettingsMove, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, moveSettingsFile } from '#settings/migrate.ts'
+import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
 import { comingChanges } from '#upgrade/coming.ts'
@@ -74,6 +74,21 @@ const parseJson = ({ text }: { text: string | null }): unknown => {
   } catch {
     // An unreadable value is the same as none: the page sends its cards again as a page command.
     return undefined
+  }
+}
+
+// The newest change in the built page's changelog.json; empty when the build has none.
+function newestBuiltChange() {
+  try {
+    return (JSON.parse(readFileSync(
+      join(
+        WEB_ROOT,
+        'changelog.json',
+      ),
+      'utf8',
+    )) as Changelog).items[0]?.key ?? ''
+  } catch {
+    return ''
   }
 }
 
@@ -120,6 +135,7 @@ export async function startServer({
     const moved = await moveSettingsFile()
     const focusMigration = migrateFocusModeDefault()
     const levelsMigration = migrateDispatchLevels()
+    const seenMigration = markInstalledChangesSeen({ newest: newestBuiltChange() })
     const { settings } = readSettings()
     settingsLoaded()
     logs = startServerLogs({
@@ -156,6 +172,7 @@ export async function startServer({
       moved,
       focusMigration,
       levelsMigration,
+      seenMigration,
       finished,
     ]) {
       if (name) {

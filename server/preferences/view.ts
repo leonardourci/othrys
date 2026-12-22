@@ -30,7 +30,6 @@ export const DEFAULT_VIEW: ViewPreferences = {
   cardHeights: {},
   closedCardHeights: {},
   cardTraceOverrides: {},
-  whatsNewSeen: '',
 }
 
 export const VIEW_SIZE_LIMITS = {
@@ -347,12 +346,6 @@ export function patchView({
         ...VIEW_SIZE_LIMITS.cardHeight,
         key,
       }); break
-      case 'whatsNewSeen':
-        if (typeof value !== 'string' || !/^(?:\d{4}-\d{2}-\d{2}-\d{8})?$/.test(value)) {
-          return invalid({ detail: key })
-        }
-
-        next.whatsNewSeen = value; break
       case 'panelPlacement':
         if (value !== 'right' && value !== 'inline') {
           return invalid({ detail: key })

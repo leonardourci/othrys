@@ -22,7 +22,6 @@ export interface ViewPreferences {
     tools?: boolean
     thinking?: boolean
   }>
-  whatsNewSeen: string
 }
 
 export type ViewEvent = EventBase & {

@@ -50,6 +50,9 @@ interface SettingsRoot extends SettingSchema {
 
 type DescribedSetting = SettingSchema & { description: string }
 
+// A change's key from changelog.json (date and zero-padded pull request number), or empty.
+const SEEN_CHANGE = /^(?:\d{4}-\d{2}-\d{2}-\d{8})?$/
+
 const bool = ({
   description,
   default: value,
@@ -370,6 +373,12 @@ const RAW_GLOBAL_SCHEMA = {
     values: CHANNEL_OPTIONS,
     default: DEFAULT_SETTINGS.upgradeChannel,
   }),
+  whatsNewSeen: {
+    type: 'string',
+    description: 'The newest change the What’s new window has shown, as its date and pull request number. Changes after it show as new on every Titan.',
+    pattern: SEEN_CHANGE.source,
+    default: DEFAULT_SETTINGS.whatsNewSeen,
+  },
 } satisfies Record<Exclude<keyof Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>, DescribedSetting>
 
 export const GLOBAL_SCHEMA = noted({ schema: RAW_GLOBAL_SCHEMA })

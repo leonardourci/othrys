@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   desktopUpdateChannel: 'stable',
   desktopStopOnQuit: false,
   upgradeChannel: 'stable',
+  whatsNewSeen: '',
 }
 
 // Settings stored before a key existed lack it, so each missing key reads as its default.

@@ -778,6 +778,12 @@
               "update"
             ]
           }
+        },
+        "whatsNewSeen": {
+          "type": "string",
+          "description": "The newest change the What’s new window has shown, as its date and pull request number. Changes after it show as new on every Titan.",
+          "pattern": "^(?:\\d{4}-\\d{2}-\\d{2}-\\d{8})?$",
+          "default": ""
         }
       }
     },

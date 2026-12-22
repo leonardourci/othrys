@@ -1187,7 +1187,7 @@ export function TitanView({
             <WhatsNew
               status={upgrade}
               upgrade={startUpgrade}
-              seen={view.whatsNewSeen}
+              seen={shared?.whatsNewSeen}
               markSeen={({ key }) => void save({ patch: { whatsNewSeen: key } })}
             />
           )}
