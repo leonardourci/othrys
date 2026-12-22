@@ -144,6 +144,14 @@ function readConfig({ path }: { path: string }): Config {
   return config as Config
 }
 
+function installedCommand({ config, script }: { config: Config, script: string }): string | undefined {
+  return Object.values(config.hooks ?? {})
+    .flatMap(groups => Array.isArray(groups) ? groups : [])
+    .flatMap(group => Array.isArray(group?.hooks) ? group.hooks : [])
+    .map(handler => handler.command)
+    .find((command): command is string => typeof command === 'string' && command.includes(script))
+}
+
 // The config with each event's first Othrys handler updated in place and any other Othrys
 // handler taken out; Othrys entries still missing are appended. Removing takes them all out.
 function merged({
@@ -266,6 +274,7 @@ export function setupHooks(
     harness,
     opts,
     installedScript,
+    checkInstalled = false,
     runtime = process.env.ELECTRON_RUN_AS_NODE === '1'
       ? `ELECTRON_RUN_AS_NODE=1 OTHRYS_NODE=${quote({ value: process.execPath })} `
       : '',
@@ -277,10 +286,18 @@ export function setupHooks(
     }
     runtime?: string
     installedScript?: string
+    checkInstalled?: boolean
   },
 ): SetupResult {
   const path = configPath({ harness })
   const config = readConfig({ path })
+  if (checkInstalled) {
+    installedScript = quote({ value: scriptPath() })
+    const command = installedCommand({ config, script: installedScript })
+    if (command) {
+      runtime = command.slice(0, command.indexOf(installedScript))
+    }
+  }
   const next = merged({
     config,
     harness,
@@ -341,11 +358,8 @@ export function refreshInstalledHooks() {
   const script = quote({ value: scriptPath() })
 
   for (const harness of HOOK_HARNESSES) {
-    const command = Object.values(readConfig({ path: configPath({ harness }) }).hooks ?? {})
-      .flatMap(groups => Array.isArray(groups) ? groups : [])
-      .flatMap(group => Array.isArray(group?.hooks) ? group.hooks : [])
-      .map(handler => handler.command)
-      .find(text => typeof text === 'string' && text.includes(script)) as string | undefined
+    const config = readConfig({ path: configPath({ harness }) })
+    const command = installedCommand({ config, script })
 
     if (command) {
       setupHooks({
