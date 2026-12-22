@@ -2672,7 +2672,7 @@ test(
       }))
       await page.keyboard.type('Typed at once')
       expect(await title.inputValue()).toBe('')
-      expect(await descriptionField.inputValue()).toBe('Typed at once')
+      expect(await descriptionField.innerText()).toBe('Typed at once')
       await descriptionField.fill('')
       await title.fill('Add a reading list')
       await descriptionField.fill(description)
