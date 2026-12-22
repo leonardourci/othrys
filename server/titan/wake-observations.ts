@@ -20,7 +20,7 @@ export function observeWakeEvent({
       upsertWakeItem({
         state,
         note: {
-          id: `${event.id}:${item.card}:${item.reason.kind}`,
+          id: `${event.id}:${item.episode}`,
           source: event.id,
           seq: event.seq,
           text: reasonLine({
