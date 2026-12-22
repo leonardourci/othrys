@@ -47,7 +47,8 @@ export async function runPageCommand({ argv }: { argv: string[] }): Promise<Page
   ] = argv
 
   try {
-    const defined = (CLI_COMMANDS as readonly string[]).includes(name) ? definedCommand({ name }) : undefined
+    const defined = (CLI_COMMANDS as readonly string[]).includes(name)
+      ? definedCommand({ name }) : undefined
     const result = await runForClient({
       identity: {},
       cwd: process.cwd(),
