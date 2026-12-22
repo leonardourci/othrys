@@ -728,7 +728,15 @@ test(
 test(
   'a large pending batch delivers each item and its reminder without starving later cards',
   async()=>{
-    const {titan}=await watching()
+    const {
+      titan,
+      task,
+    }=await watching()
+    await workerLine({
+      titan,
+      key: task.id,
+      line: `waiting: Source review until ${new Date(clock + 24 * HOUR).toISOString()}`,
+    })
     await titan.owner({args:['pause']})
     const tasks:string[]=[]
 
