@@ -106,11 +106,17 @@ test.each([
       root,
       initialFiles: {
         'setup/config/titan-dispatch.example.json': readFileSync(
-          join(repository, 'setup/config/titan-dispatch.example.json'),
+          join(
+            repository,
+            'setup/config/titan-dispatch.example.json',
+          ),
           'utf8',
         ),
         'setup/config/titan-accounts.example.json': readFileSync(
-          join(repository, 'setup/config/titan-accounts.example.json'),
+          join(
+            repository,
+            'setup/config/titan-accounts.example.json',
+          ),
           'utf8',
         ),
       },
@@ -538,7 +544,10 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
       root: folder.install,
       channel: 'canary',
     })
-    expect(result, JSON.stringify(result)).toMatchObject({
+    expect(
+      result,
+      JSON.stringify(result),
+    ).toMatchObject({
       state: 'upgraded',
       to: commit,
     })
