@@ -189,6 +189,10 @@ test(
       }).length === 1,
     })
     await idle({ titan })
+    expect(inputsWith({
+      titan,
+      text: 'Add an empty state',
+    })).toHaveLength(1)
 
     const failing = othrys.claude.plan({
       titan: titan.id,
@@ -227,6 +231,11 @@ test(
         text: 'Sort finished books last',
       }).length === 1,
     })
+    await idle({ titan })
+    expect(inputsWith({
+      titan,
+      text: 'Sort finished books last',
+    })).toHaveLength(1)
   },
 )
 
@@ -242,9 +251,13 @@ test(
       titan,
       text: 'First thing',
     })
-    await queueMessage({
+    const second = await queueMessage({
       titan,
       text: 'Second thing',
+    })
+    const dropped = await queueMessage({
+      titan,
+      text: 'Dropped thing',
     })
     const third = await queueMessage({
       titan,
@@ -259,6 +272,22 @@ test(
         first,
       ],
     })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        second,
+        '--text',
+        'Second thing, edited',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'cancel',
+        dropped,
+      ],
+    })
 
     await othrys.restart()
     await titan.owner({ args: ['resume'] })
@@ -270,10 +299,16 @@ test(
       }).length === 1,
     })
 
-    const [turn] = inputsWith({
+    await idle({ titan })
+
+    const turns = inputsWith({
       titan,
       text: 'Second thing',
     })
+    expect(turns).toHaveLength(1)
+    const [turn] = turns
+    expect(turn).toContain('Second thing, edited')
+    expect(turn).not.toContain('Dropped thing')
     expect(turn!.indexOf('Third thing')).toBeGreaterThanOrEqual(0)
     expect(turn!.indexOf('Third thing')).toBeLessThan(turn!.indexOf('First thing'))
     expect(turn!.indexOf('First thing')).toBeLessThan(turn!.indexOf('Second thing'))
@@ -347,6 +382,11 @@ test(
       }).length === 1,
     })
 
+    await idle({ titan })
+    expect(inputsWith({
+      titan,
+      text: 'Then tag the release',
+    })).toHaveLength(1)
     const inputs = titanInputs({ titan })
     const ask = inputs.findIndex(text => text.includes(COMMAND_ASK))
     const compact = inputs.indexOf('/compact')
