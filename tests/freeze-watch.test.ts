@@ -19,6 +19,14 @@ const freezeLines = () => logFiles().flatMap(file => readFileSync(
   .map(line => JSON.parse(line)))
   .filter(line => line.operation === 'loop.freeze')
 
+function spinAgainWithoutYielding() {
+  const until = performance.now() + FREEZE_MS
+
+  while (performance.now() < until) {
+    Math.sqrt(until)
+  }
+}
+
 function spinWithoutYielding() {
   const until = performance.now() + FREEZE_MS
 
@@ -98,7 +106,7 @@ test(
         1000,
       ))
       const secondStart = Date.now()
-      spinWithoutYielding()
+      spinAgainWithoutYielding()
       await until({
         what: 'the second freeze line with the blocking stack',
         check: async () => {
@@ -106,7 +114,7 @@ test(
 
           return freezeLines().find(freeze => Date.parse(freeze.at) > secondStart
             && freeze.stacks.some(
-              ({ stack }: { stack: string[] }) => stack.some(frame => /spinWithoutYielding .*freeze-watch\.test\.ts:\d+/.test(frame)),
+              ({ stack }: { stack: string[] }) => stack.some(frame => /spinAgainWithoutYielding .*freeze-watch\.test\.ts:\d+/.test(frame)),
             ))
         },
       })
