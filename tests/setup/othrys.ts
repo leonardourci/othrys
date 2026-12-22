@@ -15,7 +15,6 @@ import { fakePi } from './fake-pi.ts'
 
 const testServerStops: (() => Promise<void>)[] = []
 
-// Hooks registered inside beforeAll miss Vitest's collection of the file's hooks.
 afterAll(async () => {
   const errors: unknown[] = []
 
