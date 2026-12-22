@@ -364,12 +364,16 @@ test(
         'quota-recovery',
       ],
     })
-    vi.setSystemTime('2026-12-22T12:00:00Z')
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: async () => {
+        vi.setSystemTime('2026-12-22T12:00:00Z')
+      },
+    })
     await until({
-      what: 'the reset to pass while owner pauses prevent delivery',
+      what: 'the offline reset to pass while owner pauses prevent delivery',
       check: () => !waits()['claude:test'],
     })
-    await app.restart({ restored: { id: titan.id } })
     const cardInputs = () => received({
       harness: 'claude',
       folder,
