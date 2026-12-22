@@ -64,6 +64,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `server/routine-helper/` | the routine helper: its state, leases, runner and commands |
 | `server/setup/` | setup checks, the hook and skill installers, skill names and the login service |
 | `server/upgrade/` | `/upgrade`: the queue, runner and restart |
+| `server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, and joining notes into a release |
 | `server/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `server/integrations/cli.ts` |
 | `ui/` | the React + Vite + Tailwind Titan: its page shell in `ui/src/app/`, shared UI primitives in `ui/src/shared/ui/`, and one folder per feature beside them |
 | `shells/` | Electron desktop and Capacitor Android hosts; UI stays in `ui/` |
@@ -73,8 +74,10 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `server/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
 | `scripts/ci/` | `name-retried-tests.ts`, which names in CI the tests that passed only when run again |
+| `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes |
 | `scripts/migrations/` | one-time home migrations, run by hand with the server stopped, such as `pnpm migrate-session-turns` |
 | `tests/` | the test suite: one `<area>.test.ts` per area driving a real server through `othrys` and the page's data calls, a few checks of the real page in `browser/`, and the shared setup, fakes and fixtures in `setup/` |
+| `changelog/` | `template.md` (the sections of a note), `release-template.md`, the notes of unreleased pull requests in `next/` and one file per release |
 | `docs/media/` | the README's screenshot |
 
 Repo skills for contributors live in `.agents/skills/`; `.claude/skills` links to it. For pull requests, follow [write-pull-request](.agents/skills/write-pull-request/SKILL.md). When the owner asks for a release, follow [ship-release](.agents/skills/ship-release/SKILL.md). Run `pnpm deslop` on committed work pushed to an open PR before readiness. It reviews and fixes the branch with the instructions in `deslop.config.json`, runs the quick local checks, waits for required CI and marks the commit; see [Development](docs/development.md#verification).
