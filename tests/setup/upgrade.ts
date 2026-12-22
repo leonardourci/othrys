@@ -48,7 +48,13 @@ echo '${version}' > "\${OTHRYS_BUILD_DIRECTORY:-.}/dist/built.txt"
 echo '{}' > "\${OTHRYS_BUILD_DIRECTORY:-.}/dist/version.json"
 `
 
-export function upgradeFolder({ root }: { root: string }) {
+export function upgradeFolder({
+  root,
+  initialFiles = {},
+}: {
+  root: string
+  initialFiles?: Record<string, string>
+}) {
   const bin = join(
     root,
     'upgrade-bin',
@@ -277,6 +283,7 @@ esac
   )
   const first = publish({
     files: {
+      ...initialFiles,
       '.gitignore': 'built.txt\ndist/\n',
       'server/store/home-format.json': '{"version":2}',
       'build.sh': building({ version: 'one' }),

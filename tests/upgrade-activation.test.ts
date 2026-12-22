@@ -102,7 +102,19 @@ test.each([
       `activation-${prebuilt}-${recovery}`,
     )
     mkdirSync(root)
-    const folder = upgradeFolder({ root })
+    const folder = upgradeFolder({
+      root,
+      initialFiles: {
+        'setup/config/titan-dispatch.example.json': readFileSync(
+          join(repository, 'setup/config/titan-dispatch.example.json'),
+          'utf8',
+        ),
+        'setup/config/titan-accounts.example.json': readFileSync(
+          join(repository, 'setup/config/titan-accounts.example.json'),
+          'utf8',
+        ),
+      },
+    })
     const home = join(
       root,
       'home',
@@ -126,23 +138,6 @@ test.each([
         join(
           destination,
           'dist',
-        ),
-        { recursive: true },
-      )
-    }
-
-    for (const destination of [
-      folder.install,
-      folder.authorCheckout,
-    ]) {
-      cpSync(
-        join(
-          repository,
-          'setup/config',
-        ),
-        join(
-          destination,
-          'setup/config',
         ),
         { recursive: true },
       )
@@ -543,7 +538,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
       root: folder.install,
       channel: 'canary',
     })
-    expect(result).toMatchObject({
+    expect(result, JSON.stringify(result)).toMatchObject({
       state: 'upgraded',
       to: commit,
     })
