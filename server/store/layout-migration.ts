@@ -840,12 +840,17 @@ function auditCleanup({ home }: { home: string }): {
     }
   }
 
-  for (const { to } of manifest.memory) {
+  for (const { from, to } of manifest.memory) {
     if (!lstatSync(
       to,
       { throwIfNoEntry: false },
     )?.isFile()) {
       problems.push(`${to}: memory file is missing`)
+    } else if (existsSync(from) && !startsWith({
+      whole: readFileSync(to),
+      beginning: readFileSync(from),
+    })) {
+      problems.push(`${to}: memory file differs from the original`)
     }
   }
 

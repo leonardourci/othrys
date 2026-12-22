@@ -1067,6 +1067,18 @@ test(
 )
 
 test(
+  'cleanup preserves old memory when its destination has different content',
+  () => {
+    const home = migrated()
+    const original = join(home, 'memory/projects/off-finance.md')
+    writeFileSync(join(home, 'projects/off-finance/memory.md'), 'replacement notes\n')
+
+    expect(() => removeOldLayout({ home })).toThrow(/memory file differs from the original/)
+    expect(readFileSync(original, 'utf8')).toBe('finance notes\n')
+  },
+)
+
+test(
   'cleanup refuses a shorter runtime worker log and preserves both histories',
   () => {
     const home = migrated()
