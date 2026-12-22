@@ -93,7 +93,7 @@ export function cardStatus({
   }
 }
 
-const neverStarted = ({ card }: { card: Card }) => !card.agent && !card.launch
+export const neverStarted = ({ card }: { card: Card }) => !card.agent && !card.launch
 
 function noWorkerText({ card }: { card: Card }): string {
   if (!neverStarted({ card })) {

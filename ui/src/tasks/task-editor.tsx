@@ -2,7 +2,8 @@ import { useSessionView } from '#web-app/session-view.ts'
 import { taskViewKey, useTaskEditorFocus } from './task-view.ts'
 import { useRef } from 'react'
 import type { Card } from '#tasks/model.ts'
-import { Button, Input } from '#web-shared/ui/controls.tsx'
+import { Input } from '#web-shared/ui/controls.tsx'
+import { useClickAway } from './click-away.ts'
 import { ComposerField, type ComposerFieldHandle } from '#web-titan/composer-field.tsx'
 import { hasPendingImage } from '#web-titan/draft.ts'
 import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } from './description.ts'
@@ -21,6 +22,7 @@ export function TaskEditor({
   command,
   close,
   failed,
+  notify,
 }: {
   titanId: string
   card: Card
@@ -28,6 +30,7 @@ export function TaskEditor({
   draft?: TaskDraft
   command: Command
   close(): void
+  notify({ text }: { text: string }): void
   failed({
     draft,
     error,
@@ -60,6 +63,7 @@ export function TaskEditor({
   })
   const titleField = useRef<HTMLTextAreaElement>(null)
   const briefField = useRef<ComposerFieldHandle>(null)
+  const form = useRef<HTMLFormElement>(null)
   useTaskEditorFocus({
     titanId,
     id: card.id,
@@ -121,8 +125,16 @@ export function TaskEditor({
     }))
   }
 
+  const leave = () => blocked ? notify({ text: blockedReason }) : save()
+
+  useClickAway({
+    area: form,
+    away: leave,
+  })
+
   return (
     <form
+      ref={form}
       noValidate
       className="task-editor flex flex-col gap-1.5 [&>.row]:flex-wrap"
       aria-label="Edit title and description"
@@ -160,11 +172,7 @@ export function TaskEditor({
         value={brief}
         change={({ text }) => setBrief(text)}
       />
-      <div className="row">
-        <Button type="submit" variant="primary" disabled={blocked}>Save</Button>
-        <Button onClick={close}>Cancel</Button>
-        <span className="muted small">{blocked ? blockedReason : '⌘/Ctrl+Enter saves · Esc cancels'}</span>
-      </div>
+      {blocked && <p className="muted small">{blockedReason}</p>}
     </form>
   )
 }

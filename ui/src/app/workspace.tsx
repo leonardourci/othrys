@@ -1071,6 +1071,7 @@ export function TitanView({
         key={item.key}
         card={item}
         titanId={navigation.titanId}
+        storageIdentity={titan.storageTitan}
         sortScope={`${navigation.titanId}:${column.id}:${item.parentId ?? 'root'}`}
         rootColumn={rootColumn}
         rootScope={rootColumn && `${navigation.titanId}:${rootColumn}:root`}
