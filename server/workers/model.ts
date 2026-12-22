@@ -53,6 +53,10 @@ export interface CardWorkerInput {
 
 // A reply's latest receipt. The text stays in the log, on its queued event; a card send keeps it on the receipt
 // too, so a refused or restarted send can go again under the same id.
+// A message that starts or switches a card's worker and has no session yet.
+export const waitingCardInput = ({ reply }: { reply: Reply }) =>
+  !!reply.worker && !reply.worker.session && reply.state === 'queued'
+
 export interface Reply {
   updatedSeq?: number
   turnStartedAt?: string

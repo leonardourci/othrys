@@ -723,3 +723,60 @@ test(
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(0)
   },
 )
+
+test(
+  'a started card gives its worker the description once, then the prompt',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'prompted-start' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'prompted',
+        '--title',
+        'Add a reading list',
+        '--brief',
+        'Let readers save books and mark them as finished.',
+        '--folder',
+        folder,
+        '--start',
+        '--harness',
+        'claude',
+        '--prompt',
+        'Start with a minimal list.',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the prompted start to reach the worker',
+      check: () => worker.answered === 1,
+    })
+    const [opening = ''] = worker.received
+    expect(opening.split('Let readers save books and mark them as finished.')).toHaveLength(2)
+    expect(opening.indexOf('Let readers save books')).toBeLessThan(opening.indexOf('Start with a minimal list.'))
+    const plainFolder = titan.folder({ name: 'plain-start' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Add a shelf',
+        '--brief',
+        'Group saved books by shelf.',
+        '--folder',
+        plainFolder,
+        '--start',
+        '--harness',
+        'claude',
+      ],
+    })
+    const plain = await titan.agent({ cwd: plainFolder })
+    await until({
+      what: 'the plain start to reach the worker',
+      check: () => plain.answered === 1,
+    })
+    expect((plain.received[0] ?? '').split('Group saved books by shelf.')).toHaveLength(2)
+  },
+)

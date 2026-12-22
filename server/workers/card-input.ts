@@ -17,15 +17,12 @@ import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { Card } from '#tasks/model.ts'
 import { candidateIssues } from './dispatch-check.ts'
-import type { AgentConfig, Reply } from './model.ts'
+import { waitingCardInput, type AgentConfig, type Reply } from './model.ts'
 import { harnessOf } from './providers.ts'
 import { decideReply } from './reply-rules.ts'
 import { sessionId } from './session-attachments.ts'
 import { startTask } from './start.ts'
 import { sessionCommand } from './session-seam.ts'
-
-export const waitingCardInput = ({ reply }: { reply: Reply }) =>
-  !!reply.worker && !reply.worker.session && reply.state === 'queued'
 
 export function validateCardInput({
   text,
@@ -328,6 +325,8 @@ export function createCardInputs({
           harness: targetHarness,
           ...override
         } = agent
+        // The worker's prompt already opens with the card's brief, so a start message that repeats it is left out.
+        const repeatsBrief = reply.text?.trim() === card.brief?.trim()
         const started = await startTask({
           titanId,
           task: card.id,
@@ -339,8 +338,8 @@ export function createCardInputs({
           inputId: reply.id,
           prompt: [
             history.join(' '),
-            reply.text,
-          ].filter(Boolean).join('\n\n'),
+            repeatsBrief ? undefined : reply.text,
+          ].filter(Boolean).join('\n\n') || undefined,
           meta: {
             actor: 'web',
             at: new Date().toISOString(),
