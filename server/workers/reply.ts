@@ -1,4 +1,5 @@
 import { requireHandoffAvailable } from './handoff-checkout.ts'
+import { mayRun } from '#pauses/gate.ts'
 import { copySettling } from '#projects/copy-lease.ts'
 import { compactCommand } from '#workers/compaction/state.ts'
 import { resolveSkillReferences } from '#titan/skill-invocation.ts'
@@ -223,11 +224,19 @@ export async function sendReply({
       const ownerInput = !agentRequest() && ownerActor({ actor }) && !actor.startsWith('agent:')
 
       if (ownerInput && route?.kind === 'othrys') {
-        probeAccountQuota({
-          account: card.agent?.account,
-          titanId,
-          task: card.id,
-        })
+        if (mayRun({
+          state: writer.state,
+          card: writer.state.cards[card.id],
+          account: null,
+        })) {
+          probeAccountQuota({
+            account: card.agent?.account,
+            titanId,
+            task: card.id,
+            input: reply,
+          })
+        }
+
         recordQuotaWaitingInput({
           writer,
           task: card.id,

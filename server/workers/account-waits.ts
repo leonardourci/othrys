@@ -6,12 +6,12 @@ import type { TitanState } from '#core/model.ts'
 import type { HostedQuota } from './provider.ts'
 import { effectiveDispatch, loginFolder, type Account } from './dispatch-config.ts'
 import type { PlanWindow } from './provider.ts'
-import { accountWait, type AccountWait } from './quota-state.ts'
+import { accountWait, type AccountWait, type AccountProbe } from './quota-state.ts'
 
 interface AccountState {
   text?: string
   waits: Record<string, AccountWait>
-  probes: Record<string, string>
+  probes: Record<string, AccountProbe>
   listeners: Set<() => void>
 }
 
@@ -204,10 +204,12 @@ export function probeAccountQuota({
   account,
   titanId,
   task,
+  input,
 }: {
   account?: string
   titanId: string
   task: string
+  input: string
 }): boolean {
   const current = accounts()
 
@@ -229,7 +231,10 @@ export function probeAccountQuota({
 
   current.probes = {
     ...current.probes,
-    [account]: `${titanId}:${task}`,
+    [account]: {
+      scope: `${titanId}:${task}`,
+      input,
+    },
   }
 
   for (const changed of current.listeners) {
@@ -244,15 +249,19 @@ export function finishQuotaProbe({
   completed,
   titanId,
   task,
+  input,
 }: {
   account?: string
   completed: boolean
   titanId: string
   task: string
+  input?: string
 }): void {
   const current = accounts()
 
-  if (!account || current.probes[account] !== `${titanId}:${task}`) {
+  const probe = account && current.probes[account]
+
+  if (!account || !probe || probe.scope !== `${titanId}:${task}` || probe.input !== input) {
     return
   }
 

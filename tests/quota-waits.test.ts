@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
+import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
 
@@ -28,18 +29,21 @@ async function startWorker({
   titan,
   key,
   harness = 'claude',
+  account,
+  project,
 }: {
   titan: Awaited<ReturnType<Othrys['titan']>>
   key: string
   harness?: 'claude' | 'codex'
+  account?: string
+  project?: string
 }) {
   const folder = titan.folder({ name: key })
   await titan.owner({
     args: [
       'task',
       'create',
-      '--harness',
-      harness,
+      '--no-start',
       '--key',
       key,
       '--title',
@@ -48,6 +52,25 @@ async function startWorker({
       `Brief for ${key}`,
       '--folder',
       folder,
+      ...project ? [
+        '--project',
+        project,
+      ] : [],
+    ],
+  })
+  await titan.owner({
+    args: [
+      'task',
+      'start',
+      key,
+      '--harness',
+      harness,
+      '--folder',
+      folder,
+      ...account ? [
+        '--account',
+        account,
+      ] : [],
     ],
   })
   const worker = await titan.agent({ cwd: folder })
@@ -275,13 +298,64 @@ test(
       ],
     })
     page.close()
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        titan.folder({ name: 'Probe' }),
+      ],
+    })
+    const { worker: independentlyPaused } = await startWorker({
+      titan,
+      key: 'paused-probe',
+      harness: 'codex',
+      project: 'Probe',
+    })
+    const { worker: openWorker } = await startWorker({
+      titan,
+      key: 'open-probe',
+      harness: 'codex',
+      project: 'Probe',
+    })
+    await until({
+      what: 'both initial Codex worker turns to settle',
+      check: () => independentlyPaused.answered === 2 && openWorker.answered === 2,
+    })
+    const activeProbeWorker = app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep the probe worker active'),
+      hold: true,
+    })
+    onTestFinished(() => activeProbeWorker.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'open-probe',
+        '--harness',
+        'codex',
+        '--text',
+        'Keep the probe worker active',
+      ],
+    })
+    await until({
+      what: 'the probe worker to run before quota stops it',
+      check: () => openWorker.received.some(text => text.includes('Keep the probe worker active')),
+    })
+    await titan.owner({
+      args: [
+        'pause',
+        '--task',
+        'paused-probe',
+      ],
+    })
     app.codex.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Hit a structured limit'),
       refuse: true,
       codexErrorInfo: 'usageLimitExceeded',
     })
-    await titan.owner({
+    const firstInput = await titan.owner({
       args: [
         'send',
         '--text',
@@ -293,6 +367,33 @@ test(
       check: () => app.home().scopes[titan.id]?.state.accountWaits?.['codex:test'],
     })
     expect(waits()['codex:test'].until).toBeUndefined()
+    await until({
+      what: 'the unpaused worker to stop on quota',
+      check: () => openWorker.closed,
+    })
+    app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Resumed after a pause'),
+      refuse: true,
+      codexErrorInfo: 'usageLimitExceeded',
+    })
+    const openTask = await titan.task({ key: 'open-probe' })
+    await titan.owner({
+      args: [
+        'resume',
+        '--project',
+        openTask.project,
+      ],
+    })
+    await until({
+      what: 'Resume to offer the retry to runnable work instead of an independently paused card',
+      check: () => received({
+        harness: 'codex',
+        folder: openWorker.cwd,
+      }).filter(text => text.includes('Resumed after a pause')).length === 1
+        && app.home().scopes[titan.id]?.state.accountProbes?.['codex:test'] === undefined,
+    })
+    expect(independentlyPaused.received).toHaveLength(2)
     await app.restart({ restored: { id: titan.id } })
     const before = received({
       harness: 'codex',
@@ -304,7 +405,7 @@ test(
       refuse: true,
       codexErrorInfo: 'usageLimitExceeded',
     })
-    await titan.owner({
+    const retryInput = await titan.owner({
       args: [
         'send',
         '--text',
@@ -329,6 +430,24 @@ test(
       types: ['titan.message'],
     }).filter(event => event.type === 'titan.message' && event.data.text.startsWith('Your message is queued.'))
     expect(notices).toHaveLength(0)
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Quota is available on this attempt',
+      ],
+    })
+    await until({
+      what: 'a successful owner probe to release all earlier waiting messages',
+      check: () => {
+        const state = app.home().scopes[titan.id]?.state
+        const messages = loadTitan({ titanId: titan.id }).state.titanMessages ?? []
+        const first = messages.find(message => message.id === firstInput.message)
+        const retry = messages.find(message => message.id === retryInput.message)
+
+        return !state?.accountWaits?.['codex:test'] && first?.received && retry?.received
+      },
+    })
   },
 )
 

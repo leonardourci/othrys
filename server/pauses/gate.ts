@@ -44,11 +44,13 @@ export function runBlocker({
   state,
   card,
   account,
+  inputs,
   now = Date.now(),
 }: {
   state: Pick<TitanState, 'pause' | 'projectPauses' | 'accountWaits' | 'accountProbes' | 'accountProviders' | 'config' | 'titanAgent'>
   card?: Pick<Card, 'id' | 'project' | 'pause' | 'agent'>
   account?: string | null
+  inputs?: readonly string[]
   now?: number
 }): (Pause & {
   account?: string
@@ -77,7 +79,9 @@ export function runBlocker({
     waits: state.accountWaits,
     account: selected ?? undefined,
   })
-  const probing = selected && state.accountProbes?.[selected] === `${state.config?.id}:${card?.id ?? TITAN_CARD}`
+  const probe = selected && state.accountProbes?.[selected]
+  const probing = probe && probe.scope === `${state.config?.id}:${card?.id ?? TITAN_CARD}`
+    && (!inputs || inputs.includes(probe.input))
 
   if (!selected || !wait || probing || wait.until && Date.parse(wait.until) <= now) {
     return

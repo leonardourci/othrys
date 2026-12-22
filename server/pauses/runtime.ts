@@ -152,9 +152,10 @@ export function createPauseControl({
         waits: state.accountWaits,
         account: card.agent?.account,
       })
+      const running = [...live.values()].some(entry => entry.task === card.id && entry.activity === 'working')
       const key = `${work?.id}:${card.id}`
 
-      if (card.id === TITAN_CARD || !work || quotaWaiting
+      if (card.id === TITAN_CARD || !work || quotaWaiting || quotaOnly && running
         || quotaOnly && (!work.id.startsWith('quota:') || quotaResumes.has(key)) || !mayRun({
         state,
         card,
@@ -285,6 +286,22 @@ export function createPauseControl({
         .filter(card => inScope({ card }))
 
       for (const card of cards) {
+        if (!mayRun({
+          state: loadTitan({ titanId }).state,
+          card,
+          account: null,
+        })) {
+          continue
+        }
+
+        const queued = card.replies?.find(reply => reply.worker && reply.state === 'queued')
+        const steering = pendingSteering({ card })[0]
+
+        if (card.id !== TITAN_CARD && !card.interruptedWork && !queued && !steering) {
+          continue
+        }
+
+        const retry = queued?.id ?? steering?.id ?? `${card.interruptedWork?.id}:pause-resume:${card.id}`
         const account = card.id === TITAN_CARD ? withAccount({
           agent: titanCandidate({
             state,
@@ -295,6 +312,7 @@ export function createPauseControl({
           account,
           titanId,
           task: card.id,
+          input: card.id === TITAN_CARD ? `${meta.id}:resume-summary` : retry,
         })
 
         if (card.id === TITAN_CARD && probing) {

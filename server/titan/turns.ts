@@ -582,6 +582,10 @@ export function createTitanTurns({
       if (!mayRun({
         state,
         account: chosenAgent.account,
+        inputs: [
+          id,
+          ...carried,
+        ],
       })) {
         return { state: 'paused' }
       }

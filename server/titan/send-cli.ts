@@ -17,7 +17,7 @@ import { applyDecision } from '#core/decision.ts'
 import { TITAN_CARD } from './identity.ts'
 import { failTitanInput } from './received.ts'
 import { agentRequest } from '#core/request-context.ts'
-import { probeAccountQuota } from '#workers/account-waits.ts'
+import { finishQuotaProbe, probeAccountQuota } from '#workers/account-waits.ts'
 import { recordQuotaWaitingInput } from '#workers/quota-observation.ts'
 import { withAccount } from './agent-choice.ts'
 
@@ -187,12 +187,14 @@ export async function titanSend({
         dispatch: effective.dispatch,
       }),
     })
+    let probing = false
 
     if (fromOwner && !result.duplicate) {
-      probeAccountQuota({
+      probing = probeAccountQuota({
         account: chosen.account,
         titanId,
         task: TITAN_CARD,
+        input: message.id,
       })
       await withWriter({
         titanId,
@@ -228,13 +230,22 @@ export async function titanSend({
       resumeSummary = typeof resumed.summary === 'string' ? resumed.summary : undefined
     }
 
+    const messages = loadTitan({ titanId }).state.titanMessages ?? []
+    const pending = messages.filter(input => probing && input.id !== message.id
+      && input.action === 'send' && !input.toOwner && !input.received
+      && !input.stopped && !input.failure && ownerActor({ actor: input.actor }))
+    const text = [
+      ...pending,
+      message,
+    ].map(input => titanDelivery({ message: input })).join('\n\n')
     const hosted = await askHost({
       titanId,
       body: {
         action: 'titan',
         id: message.id,
-        text: titanDelivery({ message }),
+        text,
         actor: m.actor,
+        carried: pending.map(input => input.id),
         resumeSummary,
       },
     })
@@ -245,6 +256,19 @@ export async function titanSend({
       help: ['The Othrys server runs Titan; replies and startup errors appear in its chat'],
     }
   } catch (error) {
+    const state = loadTitan({ titanId }).state
+    finishQuotaProbe({
+      account: withAccount({
+        agent: titanCandidate({
+          state,
+          dispatch: effective.dispatch,
+        }),
+      }).account,
+      titanId,
+      task: TITAN_CARD,
+      input: message.id,
+      completed: false,
+    })
     await withWriter({
       titanId,
       fn: ({ writer }) => failTitanInput({

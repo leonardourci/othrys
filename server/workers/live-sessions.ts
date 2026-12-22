@@ -1,4 +1,4 @@
-import { requireMayRun, mayRun } from '#pauses/gate.ts'
+import { requireMayRun, runBlocker } from '#pauses/gate.ts'
 import { recordQuotaObservation } from './quota-observation.ts'
 import { finishQuotaProbe } from './account-waits.ts'
 import { recordQuotaWarnings } from './quota-warning.ts'
@@ -332,6 +332,10 @@ export function createLiveSessions({
     const resumeTools: TaskSessionOwner['resumeTools'] = ({ ...input }) => currentOwner().resumeTools(input)
 
     let failure: string | undefined
+    const quotaInputs = new Map<string, string>()
+    const initialState = loadTitan({ titanId: currentOwner().titanId }).state
+    const openingProbe = card.agent.account && initialState.accountProbes?.[card.agent.account]
+    const openingInput = openingProbe && openingProbe.scope === `${currentOwner().titanId}:${card.id}` ? openingProbe.input : undefined
     const env = environment(card.id === TITAN_CARD ? { titan: true } : {
       task: card.id,
       steeringWorker: steeringWorkerIdentity({
@@ -427,11 +431,23 @@ export function createLiveSessions({
       const input = async function* () {
         for await (const item of entry.input) {
           const state = loadTitan({ titanId: currentOwner().titanId }).state
-
-          if (!mayRun({
+          const inputId = item.id ?? randomUUID()
+          const inputs = [
+            inputId,
+            ...item.steeringIds ?? [],
+          ]
+          const blocked = runBlocker({
             state,
             card: state.cards[card.id],
-          })) {
+            account: card.agent.account,
+            inputs,
+          })
+
+          if (blocked?.account) {
+            continue
+          }
+
+          if (blocked) {
             return
           }
 
@@ -586,7 +602,6 @@ export function createLiveSessions({
           }
 
           const original = item.original ?? item.text
-          const inputId = item.id ?? randomUUID()
           const latest = loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]
           const interrupted = latest?.interruptedWork
 
@@ -603,6 +618,15 @@ export function createLiveSessions({
             entry.carried.set(
               item.id,
               item.carried,
+            )
+          }
+
+          const probe = card.agent.account && state.accountProbes?.[card.agent.account]
+
+          if (probe && inputs.includes(probe.input)) {
+            quotaInputs.set(
+              inputId,
+              probe.input,
             )
           }
 
@@ -699,12 +723,16 @@ export function createLiveSessions({
         const activity = typeof received === 'object' && received.type === 'turn-ended' ? 'finished' : received
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
-          finishQuotaProbe({
-            account: card.agent.account,
-            titanId: currentOwner().titanId,
-            task: card.id,
-            completed: received.outcome.status === 'completed',
-          })
+          for (const input of received.outcome.inputIds) {
+            finishQuotaProbe({
+              account: card.agent.account,
+              titanId: currentOwner().titanId,
+              task: card.id,
+              input: quotaInputs.get(input),
+              completed: received.outcome.status === 'completed',
+            })
+            quotaInputs.delete(input)
+          }
         }
 
         if (typeof received === 'object' && received.type === 'quota') {
@@ -1018,7 +1046,7 @@ export function createLiveSessions({
         }
 
         if (entry.replaced || !closing() && currentOwner().live.get(key) !== entry) {
-          return
+          break
         }
 
         if (typeof activity !== 'string' && activity.type === 'compaction') {
@@ -1303,12 +1331,18 @@ export function createLiveSessions({
       failure = (error as Error).message
     }
 
-    finishQuotaProbe({
-      account: card.agent.account,
-      titanId: currentOwner().titanId,
-      task: card.id,
-      completed: false,
-    })
+    for (const input of new Set([
+      openingInput,
+      ...quotaInputs.values(),
+    ])) {
+      finishQuotaProbe({
+        account: card.agent.account,
+        titanId: currentOwner().titanId,
+        task: card.id,
+        input,
+        completed: false,
+      })
+    }
 
     // A session that ended before confirming a direct input: an input the agent took may have arrived; one it never took did not.
     if (!closing() && !entry.replaced) {
@@ -1335,6 +1369,10 @@ export function createLiveSessions({
       entry.pendingDirect.clear()
     }
 
+    if (entry.replaced || !closing() && currentOwner().live.get(key) !== entry) {
+      return
+    }
+
     const compactCard = compactOwner()
     const unfinishedCompact = activeCompaction({ card: compactCard })
 
@@ -1352,10 +1390,6 @@ export function createLiveSessions({
         },
       })
       releaseCompact({ card: card.id })
-    }
-
-    if (entry.replaced || !closing() && currentOwner().live.get(key) !== entry) {
-      return
     }
 
     const pendingTools = loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]

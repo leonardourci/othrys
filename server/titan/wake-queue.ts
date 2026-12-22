@@ -242,7 +242,10 @@ export function createWakeQueue({
     wakeTimer = undefined
     const current = loadTitan({ titanId }).state
 
-    const available = mayRun({ state: current }) && othrysRunsTitan({ state: current })
+    const available = mayRun({
+      state: current,
+      account: null,
+    }) && othrysRunsTitan({ state: current })
 
     if (!available || closing() || titanHidden({ titanId })) {
       return
@@ -257,7 +260,10 @@ export function createWakeQueue({
     })
     const state = loadTitan({ titanId }).state
 
-    if (closing() || titanHidden({ titanId })) {
+    if (closing() || titanHidden({ titanId }) || !mayRun({
+      state,
+      inputs: [],
+    })) {
       return
     }
 

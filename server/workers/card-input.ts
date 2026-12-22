@@ -150,11 +150,20 @@ export async function queueCardInput({
 
       if (!agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
         const account = inputAccount({ agent })
-        probeAccountQuota({
-          account,
-          titanId,
-          task: card.id,
-        })
+
+        if (mayRun({
+          state: writer.state,
+          card: writer.state.cards[card.id],
+          account: null,
+        })) {
+          probeAccountQuota({
+            account,
+            titanId,
+            task: card.id,
+            input: id,
+          })
+        }
+
         recordQuotaWaitingInput({
           writer,
           task: card.id,

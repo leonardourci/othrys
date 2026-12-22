@@ -643,6 +643,8 @@ export function createHost({
         requireMayRun({
           state: current,
           card: taskId ? current.cards[taskId] : undefined,
+          account: options.account ?? options.agent?.account ?? null,
+          inputs: taskId ? undefined : [],
         })
         const opening = performance.now()
         const ids: Parameters<typeof watchAgent>[0]['ids'] = {
@@ -713,11 +715,15 @@ export function createHost({
         if (!mayRun({
           state: latest,
           card: taskId ? latest.cards[taskId] : undefined,
+          account: options.account ?? options.agent?.account ?? null,
+          inputs: taskId ? undefined : [],
         })) {
           session.close()
           requireMayRun({
             state: latest,
             card: taskId ? latest.cards[taskId] : undefined,
+            account: options.account ?? options.agent?.account ?? null,
+            inputs: taskId ? undefined : [],
           })
         }
 

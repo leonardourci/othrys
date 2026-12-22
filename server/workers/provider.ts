@@ -302,6 +302,7 @@ export interface Provider {
   open({
     cwd,
     agent,
+    account,
     settings,
     env,
     signal,
@@ -322,6 +323,7 @@ export interface Provider {
     // Commands the session runs without asking, such as Othrys's own CLI for Titan.
     allow?: string[]
     agent?: AgentRef
+    account?: string
     settings: AgentSettings
     env: NodeJS.ProcessEnv
     signal: AbortSignal

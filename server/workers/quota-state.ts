@@ -6,6 +6,11 @@ export interface AccountWait {
   limit: string
 }
 
+export interface AccountProbe {
+  scope: string
+  input: string
+}
+
 export const accountWait = ({
   waits,
   account,
