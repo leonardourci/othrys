@@ -207,7 +207,7 @@ test(
       { name: 'Resume everything?' },
     )
     await resuming.getByText(
-      'Titan and the 1 worker that was stopped start again.',
+      'Titan and 1 stopped worker start again.',
       { exact: true },
     ).waitFor()
     await resuming.getByRole(
