@@ -211,7 +211,10 @@ export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
     try {
       staged = stagedRestart({ root })
     } catch (error) {
-      writeSync(log, `The upgraded restart could not be prepared: ${String(error)}\n`)
+      writeSync(
+        log,
+        `The upgraded restart could not be prepared: ${String(error)}\n`,
+      )
     }
 
     child = spawn(

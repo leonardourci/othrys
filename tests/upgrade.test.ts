@@ -1543,6 +1543,7 @@ export function restartInstall({ root }) { writeFileSync(process.env.RESTART_MAR
     )
     const active = 'dist.build.0a0a0a0a-0000-4000-8000-000000000001'
     const incoming = 'dist.build.0b0b0b0b-0000-4000-8000-000000000002'
+
     const write = ({
       path,
       text,
@@ -1565,6 +1566,7 @@ export function restartInstall({ root }) { writeFileSync(process.env.RESTART_MAR
         text,
       )
     }
+
     write({
       path: 'dist/active-build.json',
       text: JSON.stringify({
@@ -1612,6 +1614,7 @@ export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON
       path: '.othrys-upgrade/source/node_modules/staged-word/index.js',
       text: 'export default \'from the staged source\'',
     })
+
     if (staged === 'cannot be prepared') {
       mkdirSync(join(
         install,
