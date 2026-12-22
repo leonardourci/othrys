@@ -276,7 +276,7 @@ test(
 )
 
 test(
-  'an item whose wakes keep failing gets one reminder then stays on its card',
+  'an item shown to failing turns keeps its reminder until the provider is back, then wakes Titan once',
   async () => {
     const {
       titan,
@@ -301,14 +301,30 @@ test(
       key: task.id,
       line: `waiting: Provider review until ${new Date(clock + 24 * HOUR).toISOString()}`,
     })
+    const wakes = () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
+      && !session.env.OTHRYS_TASK && !session.env.OTHRYS_ACTOR?.startsWith('helper:'))
+      .flatMap(session => session.received.slice(0, session.answered))
+      .filter(input => input.includes('<othrys-wake>') && input.includes('A result behind a failing provider'))
     await until({
-      what: 'the result to appear on the card after the failed wake and its reminder',
-      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.attention
-        .some(item => item.kind === 'unhandled-update' && item.text?.includes('A result behind a failing provider')),
+      what: 'three failed wakes and one answered once the provider is back',
+      check: () => wakes().length === 4,
     })
     await observePolls()
-    expect(heard({ titan }).filter(input => input.includes('<othrys-wake>')
-      && input.includes('A result behind a failing provider'))).toHaveLength(2)
+    expect(wakes()).toHaveLength(4)
+    const [item] = reports({
+      titan,
+      task: task.id,
+    }).filter(note => note.text.includes('A result behind a failing provider'))
+    await titan.owner({
+      args: [
+        'titan',
+        'processed',
+        item!.id,
+      ],
+    })
+    clock += 5 * HOUR
+    await observePolls()
+    expect(wakes()).toHaveLength(4)
   },
 )
 
