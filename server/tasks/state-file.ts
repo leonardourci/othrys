@@ -14,6 +14,7 @@ import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 export const STATE_FILE = 'state.md'
 
 const RECHECK_WRITTEN_FILES_EVERY_MS = 60_000
+export const TASK_STATE_WRITES_PER_PASS = 8
 const writtenFilesRecheckedAt = new WeakMap<Map<string, string>, Map<string, number>>()
 
 function taskStateText({
@@ -69,18 +70,25 @@ export function forgetWrittenTaskFiles({
   written.delete(writtenTaskJsonKey({ task }))
 }
 
+interface WriteBudget {
+  left: number
+  deferred: boolean
+}
+
 function replaceFileWhenChanged({
   written,
   key,
   path,
   text,
   recheck,
+  budget,
 }: {
   written: Map<string, string>
   key: string
   path: string
   text: string
   recheck: boolean
+  budget: WriteBudget
 }): void {
   const previous = written.get(key)
 
@@ -99,6 +107,14 @@ function replaceFileWhenChanged({
     }) : previous === text)
 
   if (!unchanged) {
+    if (budget.left <= 0) {
+      budget.deferred = true
+      written.delete(key)
+
+      return
+    }
+
+    budget.left -= 1
     replaceFile({
       path,
       text,
@@ -116,12 +132,18 @@ export function* writeTaskStateSteps({
   titan,
   state,
   written,
+  limit = Infinity,
 }: {
   home: string
   titan: string
   state: TitanState
   written: Map<string, string>
-}): Generator<void> {
+  limit?: number
+}): Generator<void, boolean> {
+  const budget: WriteBudget = {
+    left: limit,
+    deferred: false,
+  }
   const cards = Object.values(state.cards)
   const queued = {
     ...state,
@@ -176,6 +198,7 @@ export function* writeTaskStateSteps({
           sessionsWithWorkingChild,
         }),
         recheck: recheckWrittenFiles,
+        budget,
       })
       const jsonKey = writtenTaskJsonKey({ task: card.id })
       const jsonPath = join(
@@ -227,6 +250,7 @@ export function* writeTaskStateSteps({
           sessionsWithWorkingChild,
         }),
         recheck: recheckWrittenFiles,
+        budget,
       })
     } catch (error) {
       forgetWrittenTaskFiles({
@@ -242,8 +266,12 @@ export function* writeTaskStateSteps({
       })
     }
   }
+
+  return budget.deferred
 }
 
-export function writeTaskStates({ ...options }: Parameters<typeof writeTaskStateSteps>[0]): void {
-  finishLoading({ steps: writeTaskStateSteps(options) })
+export function writeTaskStates({
+  ...options
+}: Parameters<typeof writeTaskStateSteps>[0]): boolean {
+  return finishLoading({ steps: writeTaskStateSteps(options) })
 }
