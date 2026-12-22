@@ -25,7 +25,7 @@ export function CopyButton({
   const [
     result,
     setResult,
-  ] = useState<'copied' | 'failed' | null>(null)
+  ] = useState<{ status: 'copied' | 'failed' } | null>(null)
   const shown = useEffectEvent(({ copiedNow }: { copiedNow: boolean }) => {
     setResult(null)
 
@@ -40,7 +40,7 @@ export function CopyButton({
       }
 
       const timer = setTimeout(
-        () => shown({ copiedNow: result === 'copied' }),
+        () => shown({ copiedNow: result.status === 'copied' }),
         SHOWN_MS,
       )
 
@@ -49,25 +49,25 @@ export function CopyButton({
     [result],
   )
 
-  const title = (result && RESULTS[result]) || label
-  const icon = result === 'copied' ? 'check' : 'copy'
+  const title = result ? RESULTS[result.status] : label
+  const icon = result?.status === 'copied' ? 'check' : 'copy'
 
   // eslint-disable-next-line othrys/object-params -- React owns the button event signature.
   const copy = async (event: MouseEvent<HTMLButtonElement>) => {
-    // Inside a summary, a click would also fold the row.
     event.preventDefault()
+    setResult(null)
 
     try {
       await ('write' in copied ? copied.write() : writeClipboard({ content: copied.text() }))
-      setResult('copied')
+      setResult({ status: 'copied' })
     } catch {
-      setResult('failed')
+      setResult({ status: 'failed' })
     }
   }
 
   const state = {
     'className': `copy-button data-copied:text-green ${className}`,
-    'data-copied': result === 'copied' || undefined,
+    'data-copied': result?.status === 'copied' || undefined,
     // eslint-disable-next-line othrys/object-params -- React owns the button event signature.
     'onMouseDown': (event: MouseEvent<HTMLButtonElement>) => event.preventDefault(),
     'onClick': copy,
@@ -89,7 +89,7 @@ export function CopyButton({
   return (
     <Button {...state} aria-label={title} data-ui-action={icon}>
       <Icon name={icon} size={ICON_SIZE.inline} />
-      <span className={caption}>{(result && RESULTS[result]) || 'Copy'}</span>
+      <span className={caption}>{result ? RESULTS[result.status] : 'Copy'}</span>
     </Button>
   )
 }
