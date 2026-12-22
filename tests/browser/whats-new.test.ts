@@ -1,10 +1,11 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
-import { changelogData } from '#changelog/notes.ts'
+import { changelogData, type Changelog } from '#changelog/notes.ts'
 import { changelog, note, repository, write } from '../setup/changelog.ts'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { git, upgradeFolder } from '../setup/upgrade.ts'
 import { openTitan } from './page.ts'
 
 const PHONE = {
@@ -12,9 +13,17 @@ const PHONE = {
   height: 844,
 }
 const NEWEST = '2026-12-22-00000910'
+const REPOSITORY = join(
+  import.meta.dirname,
+  '..',
+  '..',
+)
 
 let othrys: Othrys
-let payload: ReturnType<typeof changelogData>
+let owner: Titan
+let folder: ReturnType<typeof upgradeFolder>
+let payload: Changelog
+let seenAtStart: string
 
 function releasedChangelog() {
   const root = repository()
@@ -58,17 +67,43 @@ function releasedChangelog() {
   return changelogData({ root })
 }
 
+const settings = async () => (await owner.owner({
+  args: [
+    'settings',
+    'show',
+  ],
+})).settings
+
+const setSettings = ({ patch }: { patch: Record<string, unknown> }) => owner.owner({
+  args: [
+    'settings',
+    'set',
+    '--json',
+    JSON.stringify(patch),
+  ],
+})
+
 beforeAll(async () => {
-  othrys = await startOthrys()
+  const root = join(
+    process.env.TMPDIR!,
+    'upgrades',
+  )
+  mkdirSync(root)
+  folder = upgradeFolder({ root })
+  othrys = await startOthrys({ upgradeRoot: folder.install })
+  owner = await othrys.titan()
+  seenAtStart = (await settings()).whatsNewSeen
   payload = releasedChangelog()
 })
 
 const open = ({
   titanId,
   viewport,
+  shown = payload,
 }: {
   titanId: string
   viewport?: typeof PHONE
+  shown?: Changelog
 }) => openTitan({
   port: othrys.port(),
   titanId,
@@ -77,7 +112,8 @@ const open = ({
   beforeLoad: async ({ page }) => {
     await page.route(
       '**/changelog.json',
-      route => route.fulfill({ json: payload }),
+      // eslint-disable-next-line othrys/object-params -- Playwright owns the route handler's signature.
+      route => route.fulfill({ json: shown }),
     )
   },
 })
@@ -85,8 +121,26 @@ const open = ({
 const gift = ({ page }: { page: Page }) => page.locator('.whats-new button')
 
 test(
-  'the gift shows a dot for unseen changes, New for you lists them once, and History groups every change by release or day',
+  'a new home counts the changes in its own build as seen',
+  () => {
+    const built = JSON.parse(readFileSync(
+      join(
+        REPOSITORY,
+        'dist',
+        'ui',
+        'changelog.json',
+      ),
+      'utf8',
+    )) as Changelog
+
+    expect(seenAtStart).toBe(built.items[0]?.key ?? '')
+  },
+)
+
+test(
+  'the gift shows a dot for unseen changes, New for you lists them once on every Titan, and History groups every change by release or day',
   async () => {
+    await setSettings({ patch: { whatsNewSeen: '' } })
     const titan = await othrys.titan()
     const page = await open({ titanId: titan.id })
 
@@ -113,13 +167,8 @@ test(
     await page.keyboard.press('Escape')
     await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
     await until({
-      what: 'the Titan\'s view to keep the newest change shown',
-      check: async () => (await titan.owner({
-        args: [
-          'view',
-          'show',
-        ],
-      })).view.whatsNewSeen === NEWEST,
+      what: 'the install to keep the newest change shown',
+      check: async () => (await settings()).whatsNewSeen === NEWEST,
     })
 
     await page.reload()
@@ -128,6 +177,57 @@ test(
     await gift({ page }).click()
     await page.locator('.whats-new-window').getByText('Nothing new since you last looked.')
       .waitFor()
+
+    const other = await open({ titanId: (await othrys.titan()).id })
+    await expect.poll(() => gift({ page: other }).getAttribute('aria-label')).toBe('What\'s new')
+  },
+)
+
+test(
+  'New for you lists the changes an upgrade would install, and leaves out the installed ones',
+  async () => {
+    folder.publish({
+      files: {
+        'changelog/template.md': readFileSync(
+          join(
+            REPOSITORY,
+            'changelog',
+            'template.md',
+          ),
+          'utf8',
+        ),
+        'changelog/next/2026-12-20-901-boards.md': note({ newItem: '- **Boards.** Already installed.' }),
+      },
+      message: 'installed notes',
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'pull',
+        '-q',
+        '--ff-only',
+      ],
+    })
+    folder.publish({
+      files: { 'changelog/next/2026-12-21-905-freeze.md': note({ fixed: '- **No more freezes.** The server keeps answering.' }) },
+      message: 'coming notes',
+    })
+    await setSettings({ patch: { upgradeChannel: 'canary' } })
+    await until({
+      what: 'the upgrade check to read the changes it would install',
+      check: () => othrys.home().upgrade?.coming?.items.length,
+    })
+    const page = await open({ titanId: owner.id })
+
+    await gift({ page }).click()
+    const offer = page.locator('.upgrade-offer')
+    await offer.getByText('Upgrading restarts Othrys. Workers stop for a moment and pick up where they were.').waitFor()
+    await offer.getByRole(
+      'region',
+      { name: 'Not installed yet' },
+    ).getByText('The server keeps answering.')
+      .waitFor()
+    expect(await offer.getByText('Already installed.').count()).toBe(0)
   },
 )
 
@@ -151,41 +251,49 @@ test(
   'history keeps a release together when an unreleased change falls between its items',
   async () => {
     const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
+    const page = await open({
       titanId: titan.id,
-      engine: 'chromium',
-      beforeLoad: async ({ page }) => {
-        await page.route('**/changelog.json', route => route.fulfill({ json: {
-          ...payload,
-          items: [
-            { key: '2026-12-23-00000911', date: '2026-12-23', pr: 911, section: 'New', fold: false, text: 'A later released change.', release: '0.6.0' },
-            ...payload.items,
-          ],
-        } }))
+      shown: {
+        ...payload,
+        items: [
+          {
+            key: '2026-12-23-00000911',
+            date: '2026-12-23',
+            pr: 911,
+            section: 'New',
+            fold: false,
+            text: 'A later released change.',
+            release: '0.6.0',
+          },
+          ...payload.items,
+        ],
       },
     })
 
     await gift({ page }).click()
-    await page.getByRole('tab', { name: 'History' }).click()
+    await page.getByRole(
+      'tab',
+      { name: 'History' },
+    ).click()
     await page.getByText('A later released change.').waitFor()
-    expect(await page.getByRole('heading', { name: 'Othrys 0.6.0: Faster boards' }).count()).toBe(1)
+    expect(await page.getByRole(
+      'heading',
+      { name: 'Othrys 0.6.0: Faster boards' },
+    ).count()).toBe(1)
     await page.getByText('Boards open faster.').waitFor()
   },
 )
 
 test(
-  'a Titan view refuses a seen value that is not a change key',
+  'the install refuses a seen value that is not a change key',
   async () => {
-    const titan = await othrys.titan()
-
-    expect((await titan.ownerRefused({
+    expect((await owner.ownerRefused({
       args: [
-        'view',
+        'settings',
         'set',
         '--json',
         '{"whatsNewSeen":"soon"}',
       ],
-    })).error).toContain('invalid view preference: whatsNewSeen')
+    })).error).toContain('whatsNewSeen')
   },
 )

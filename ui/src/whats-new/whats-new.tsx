@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { ChangelogItem, ChangelogRelease } from '#changelog/notes.ts'
+import type { Changelog, ChangelogItem, ChangelogRelease } from '#changelog/notes.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { upgradeStatus } from '#web-app/about.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
@@ -9,12 +9,6 @@ import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { panelId, tabId, Tabs } from '#web-shared/ui/tabs.tsx'
-
-interface Changelog {
-  items: ChangelogItem[]
-  releases: ChangelogRelease[]
-  sections: string[]
-}
 
 interface Group {
   id: string
@@ -155,18 +149,29 @@ function NewForYou({
   sections: string[]
 }) {
   const available = !!status?.available
+  const coming = status?.coming
+  const comingGroups = coming ? groups(coming) : []
 
   return (
     <>
       {available && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-gold-line bg-gold-wash px-3 py-2">
-          <span>
-            {upgradeStatus({ upgrade: status })}
-            {' '}Upgrading restarts the server; workers keep going and the page reconnects.
-          </span>
-          <Button variant="primary" onClick={upgrade}>Upgrade</Button>
+        <div className="upgrade-offer grid gap-3 rounded-md border border-gold-line bg-gold-wash px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {upgradeStatus({ upgrade: status })}
+              {' '}Upgrading restarts Othrys. Workers stop for a moment and pick up where they were.
+            </span>
+            <Button variant="primary" onClick={upgrade}>Upgrade</Button>
+          </div>
+          {comingGroups.length > 0 && (
+            <section className="grid gap-3" aria-label="Not installed yet">
+              <span className="eyebrow">Not installed yet</span>
+              <Groups shown={comingGroups} sections={coming?.sections ?? sections} />
+            </section>
+          )}
         </div>
       )}
+      {available && unseen.length > 0 && <span className="eyebrow">In this version</span>}
       {unseen.length ? <Groups shown={unseen} sections={sections} /> : !available && <p className="m-0 text-muted">Nothing new since you last looked.</p>}
     </>
   )
@@ -180,7 +185,8 @@ export function WhatsNew({
 }: {
   status?: UpgradeStatus
   upgrade(): void
-  seen: string
+  // Undefined until the install's settings arrive.
+  seen?: string
   markSeen({ key }: { key: string }): void
 }) {
   const changelog = useChangelog()
@@ -196,14 +202,16 @@ export function WhatsNew({
     answeredCheck,
     setAnsweredCheck,
   ] = useState<string>()
+  // The newest key already sent, so renders before the saved setting returns send it once.
+  const marked = useRef('')
   const items = changelog?.items ?? []
   const releases = changelog?.releases ?? []
   const sections = changelog?.sections ?? []
   const newest = items[0]?.key ?? ''
-  const fresh = newest > seen
+  const fresh = seen !== undefined && newest > seen
   const dot = (!!status?.available && answeredCheck !== status.checkedAt) || fresh
   const unseen = groups({
-    items: items.filter(item => item.key > (openedSeen ?? seen)),
+    items: items.filter(item => item.key > (openedSeen ?? seen ?? newest)),
     releases,
   })
   const history = groups({
@@ -213,15 +221,21 @@ export function WhatsNew({
 
   useEffect(
     () => {
-      if (openedSeen !== undefined && fresh) {
+      if (openedSeen !== undefined && fresh && marked.current !== newest) {
+        marked.current = newest
         markSeen({ key: newest })
       }
     },
-    [openedSeen, fresh, newest, markSeen],
+    [
+      openedSeen,
+      fresh,
+      newest,
+      markSeen,
+    ],
   )
 
   const open = () => {
-    setOpenedSeen(seen)
+    setOpenedSeen(seen ?? newest)
     setAnsweredCheck(status?.checkedAt)
     setTab('new')
   }
