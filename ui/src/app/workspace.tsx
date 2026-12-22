@@ -48,9 +48,8 @@ import { expandedTaskWidth } from '#web-tasks/project-layout.ts'
 import { projectColumns, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { Detail } from '#web-tasks/detail.tsx'
-import { argument } from '#web-tasks/optimistic.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
-import { TaskCreate,type TaskDraft } from '#web-tasks/task-create.tsx'
+import { TaskCreate } from '#web-tasks/task-create.tsx'
 import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
 import { showTaskModal, useModalTask } from '#web-tasks/presentation.ts'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
@@ -175,7 +174,6 @@ export function TitanView({
     project?: string
     group?: string
     parent?: string
-    draft?: TaskDraft
     version: number
   } | null>({
     key: sessionViewKey({
@@ -403,64 +401,11 @@ export function TitanView({
   }) => {
     setPage({ page: 'titan' }); clearSelection()
     taskFormVersion.current++
-    const refused = titan.edits.findLast(intent => {
-      const {
-        name,
-        args,
-      } = intent.patch
-      const attempt = argument({
-        args,
-        flag: '--event-id',
-      }) ?? intent.id
-      const matchesForm = argument({
-        args,
-        flag: '--parent',
-      }) === parent
-      const refusedProject = argument({
-        args,
-        flag: '--project',
-      })
-      const destination = columns.find(column => column.id === group)
-      let matchesProject = !refusedProject
-
-      if (project !== undefined) {
-        matchesProject = refusedProject === project
-      } else if (destination && destination.repositories.length > 0) {
-        matchesProject = refusedProject !== undefined
-          && destination.repositories.includes(refusedProject)
-      }
-
-      return intent.stage === 'refused' && name === 'task' && args[0] === 'create'
-        && matchesForm && matchesProject && !state.keys[`task:${attempt}`]
-    })
-    const draft = refused && {
-      title: argument({
-        args: refused.patch.args,
-        flag: '--title',
-      }) ?? '',
-      description: argument({
-        args: refused.patch.args,
-        flag: '--brief',
-      }) ?? '',
-      prompt: argument({
-        args: refused.patch.args,
-        flag: '--prompt',
-      }) ?? '',
-      project: argument({
-        args: refused.patch.args,
-        flag: '--project',
-      }),
-      attempt: argument({
-        args: refused.patch.args,
-        flag: '--event-id',
-      }) ?? refused.id,
-    }
     setCreatingTask({
       identity: crypto.randomUUID(),
       project,
       group,
       version: taskFormVersion.current,
-      draft,
       parent,
     })
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -1466,18 +1411,15 @@ export function TitanView({
                                         connected={connected}
                                         notify={notify}
                                         close={() => setCreatingTask(null)}
-                                        recover={({ draft }) => {
+                                        reopen={({ attempt }) => {
                                           const current = taskFormVersion.current
                                                 === creatingTask.version
 
                                           if (current) {
-                                            setCreatingTask({
-                                              ...creatingTask,
-                                              draft,
-                                            })
+                                            setCreatingTask(creatingTask)
                                           }
 
-                                          const key = `task:${draft.attempt}`
+                                          const key = `task:${attempt}`
                                           setPageView(view => ({
                                             ...view,
                                             selected: view.selected === key

@@ -18,14 +18,6 @@ import { useClickAway } from './click-away.ts'
 const OWNER_SAVED = 'saved by the owner'
 const DERIVED_TITLE_LENGTH = 80
 
-export interface TaskDraft {
-  title: string
-  description: string
-  prompt: string
-  attempt: string
-  project?: string
-}
-
 const AGENT_FLAGS = [
   'account',
   'model',
@@ -65,8 +57,7 @@ export function TaskCreate({
   command,
   connected,
   submitted,
-  recover,
-  draft,
+  reopen,
   close,
   notify,
 }: {
@@ -84,8 +75,7 @@ export function TaskCreate({
   command: Command
   connected: boolean
   submitted(): void
-  recover({ draft }: { draft: TaskDraft }): void
-  draft?: TaskDraft
+  reopen({ attempt }: { attempt: string }): void
   close(): void
   notify({ text }: { text: string }): void
 }) {
@@ -98,23 +88,25 @@ export function TaskCreate({
   const [
     title,
     setTitle,
+    titleView,
   ] = useSessionView({
     key: viewKey({ field: 'title' }),
-    initial: draft?.title ?? '',
+    initial: '',
   })
   const [
     description,
     setDescription,
+    descriptionView,
   ] = useSessionView({
     key: viewKey({ field: 'description' }),
-    initial: draft?.description ?? '',
+    initial: '',
   })
   const [
     prompting,
     setPrompting,
   ] = useSessionView({
     key: viewKey({ field: 'prompting' }),
-    initial: !!draft?.prompt,
+    initial: false,
   })
   const [
     chosenProject,
@@ -125,15 +117,18 @@ export function TaskCreate({
       id: group,
       field: 'project',
     }),
-    initial: draft?.project ?? '',
+    initial: '',
   })
   const grouped = repositories.length > 1
   const repository = grouped && repositories.some(option => option.value === chosenProject)
     ? chosenProject : repositories[0]?.value
   const cardProject = grouped ? repository : project
-  const [attempt] = useSessionView({
+  const [
+    attempt,,
+    attemptView,
+  ] = useSessionView({
     key: viewKey({ field: 'attempt' }),
-    initial: draft?.attempt ?? crypto.randomUUID(),
+    initial: crypto.randomUUID(),
   })
   const area = useRef<HTMLElement>(null)
   const titleField = useRef<HTMLTextAreaElement>(null)
@@ -155,7 +150,6 @@ export function TaskCreate({
   const drafts = useChatDrafts({
     titanId,
     chat: `task:${attempt}`,
-    text: draft?.prompt ?? '',
     commentsKey: `${storageIdentity}:task:${attempt}:comments`,
     command,
     connected,
@@ -174,7 +168,7 @@ export function TaskCreate({
   const sameGroup = before && (cardProject
     ? before.repositories.includes(cardProject) : !before.repositories.length)
   const beforeTask = sameGroup ? before.task : undefined
-  const unavailable = !connected || imagesLoading || descriptionTooLong
+  const unavailable = imagesLoading || descriptionTooLong
 
   const forgetForm = () => {
     for (const field of [
@@ -240,30 +234,34 @@ export function TaskCreate({
       args,
     })
     const submittedDraft = drafts.read()
-    forgetForm()
     submitted()
 
     try {
       await saving
-
-      if (text && drafts.read().id === submittedDraft.id) {
-        drafts.setDraft({ text: '' })
-        drafts.flush()
-      }
     } catch (error) {
       if (!(error instanceof CommandFailure) || error.outcome === 'refused') {
-        recover({
-          draft: {
-            title,
-            description,
-            prompt: text || prompt,
-            attempt,
-            project: cardProject,
-          },
-        })
+        if (text && !drafts.read().text.trim()) {
+          drafts.setDraft({ text })
+        }
+
+        reopen({ attempt })
       }
 
       notify({ text: error instanceof Error ? error.message : String(error) })
+
+      return
+    }
+
+    const unchanged = attemptView.snapshot() === attempt && titleView.snapshot() === title
+      && descriptionView.snapshot() === description
+
+    if (unchanged) {
+      forgetForm()
+    }
+
+    if (text && drafts.read().id === submittedDraft.id) {
+      drafts.setDraft({ text: '' })
+      drafts.flush()
     }
   }
 
@@ -314,7 +312,6 @@ export function TaskCreate({
           value={repository}
           repositories={repositories}
           change={({ value }) => chooseProject(value)}
-          disabled={!connected}
         />
       )}
       <span className="eyebrow">Description</span>

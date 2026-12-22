@@ -2766,6 +2766,138 @@ test(
 )
 
 test(
+  'a new card keeps what was typed through a reload, a dropped save and a refused one, and saves once',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'Archive' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const column = columnOf({ path: folder })
+    let next: 'drop' | 'refuse' | 'pass' = 'pass'
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+              const create = sent.name === 'task' && sent.args?.[0] === 'create'
+
+              if (create && next === 'drop') {
+                next = 'pass'
+                socket.close()
+
+                return
+              }
+
+              if (create && next === 'refuse') {
+                next = 'pass'
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope: sent.scope,
+                  id: sent.id,
+                  code: 'CONFLICT',
+                  error: 'Synthetic create refused',
+                  saved: false,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+
+    try {
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const form = workspace.locator('.task-create')
+      const title = form.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      )
+      const description = form.getByRole(
+        'textbox',
+        {
+          name: 'Description',
+          exact: true,
+        },
+      )
+      const save = form.getByRole(
+        'button',
+        {
+          name: 'Save task',
+          exact: true,
+        },
+      )
+      const openForm = () => workspace.getByRole(
+        'button',
+        {
+          name: `New task in ${column}`,
+          exact: true,
+        },
+      ).click()
+
+      const titled = ({ name }: { name: string }) => {
+        const { cards } = loadTitan({ titanId: titan.id }).state
+
+        return Object.values(cards).filter(card => card.title === name)
+      }
+
+      await openForm()
+      await title.fill('Kept through a reload')
+      await page.reload()
+      expect(await title.inputValue()).toBe('Kept through a reload')
+
+      next = 'drop'
+      await save.click()
+      await page.reload()
+      await openForm()
+      expect(await title.inputValue()).toBe('Kept through a reload')
+      await save.click()
+      await until({
+        what: 'the save after the dropped one to reach the server',
+        check: () => titled({ name: 'Kept through a reload' }).length === 1,
+      })
+      const reloadedCards = workspace.locator('[data-task]').filter({ hasText: 'Kept through a reload' })
+      await expect.poll(() => reloadedCards.count()).toBe(1)
+
+      next = 'refuse'
+      await openForm()
+      await title.fill('Kept through a refusal')
+      await description.fill('The server said no the first time.')
+      await save.click()
+      await expect.poll(() => title.inputValue()).toBe('Kept through a refusal')
+      expect(await description.innerText()).toBe('The server said no the first time.')
+      await save.click()
+      await until({
+        what: 'the retried save to reach the server',
+        check: () => titled({ name: 'Kept through a refusal' }).length === 1,
+      })
+      await expect.poll(() => form.count()).toBe(0)
+      await openForm()
+      expect(await title.inputValue()).toBe('')
+      expect(titled({ name: 'Kept through a reload' })).toHaveLength(1)
+    } finally {
+      await page.context().close()
+    }
+  },
+)
+
+test(
   'a saved card edits in place, saves on leaving and starts with the agent its menu names',
   async () => {
     const titan = await othrys.titan()

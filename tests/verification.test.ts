@@ -752,6 +752,241 @@ test.each([
   },
 )
 
+const fingerprintScript = workflow.jobs.scope.steps.find((step: { id?: string }) => step.id === 'fingerprint').run
+
+test(
+  'CI fingerprint ignores changelog notes and unrelated base changes but follows the pull request\'s own changes and where they are',
+  () => {
+    const root = mkdtempSync(join(
+      tmpdir(),
+      'ci-fingerprint-',
+    ))
+    temporaryFolders.push(root)
+    const run = ({ args }: { args: string[] }) => git({
+      cwd: root,
+      args,
+    })
+
+    const commit = ({
+      branch,
+      files = {},
+      moves = {},
+    }: {
+      branch: string
+      files?: Record<string, string>
+      moves?: Record<string, string>
+    }) => {
+      run({
+        args: [
+          'switch',
+          branch,
+        ],
+      })
+
+      for (const [
+        path,
+        text,
+      ] of Object.entries(files)) {
+        mkdirSync(
+          dirname(join(
+            root,
+            path,
+          )),
+          { recursive: true },
+        )
+        writeFileSync(
+          join(
+            root,
+            path,
+          ),
+          text,
+        )
+      }
+
+      for (const [
+        from,
+        to,
+      ] of Object.entries(moves)) {
+        run({
+          args: [
+            'mv',
+            from,
+            to,
+          ],
+        })
+      }
+
+      run({
+        args: [
+          'add',
+          '-A',
+        ],
+      })
+      run({
+        args: [
+          'commit',
+          '--allow-empty',
+          '-m',
+          'change',
+        ],
+      })
+    }
+
+    const fingerprint = () => {
+      run({
+        args: [
+          'switch',
+          '--detach',
+          'main',
+        ],
+      })
+      run({
+        args: [
+          'merge',
+          '--no-ff',
+          '--no-edit',
+          'change',
+        ],
+      })
+      const output = join(
+        root,
+        '.git/fingerprint-output',
+      )
+      const result = spawnSync(
+        '/bin/bash',
+        [
+          '-e',
+          '-o',
+          'pipefail',
+          '-c',
+          fingerprintScript,
+        ],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          timeout: CHILD_PROCESS_TIMEOUT_MS,
+          env: {
+            ...process.env,
+            GITHUB_OUTPUT: output,
+          },
+        },
+      )
+      expect(
+        result.status,
+        result.stderr,
+      ).toBe(0)
+      const value = /^fingerprint=(.*)$/m.exec(readFileSync(
+        output,
+        'utf8',
+      ))?.[1]
+      rmSync(output)
+
+      return value
+    }
+
+    run({
+      args: [
+        'init',
+        '--initial-branch=main',
+      ],
+    })
+    run({
+      args: [
+        'commit',
+        '--allow-empty',
+        '-m',
+        'start',
+      ],
+    })
+    commit({
+      branch: 'main',
+      files: { 'src/base.ts': 'export const base = 1\n' },
+    })
+    run({
+      args: [
+        'branch',
+        'change',
+      ],
+    })
+    commit({
+      branch: 'change',
+      files: { 'changelog/next/2026-12-21-7-note.md': '## Internal\n' },
+    })
+    expect(fingerprint()).toBe('')
+
+    commit({
+      branch: 'change',
+      files: { 'src/feature.ts': 'export const feature = 1\n' },
+    })
+    const tested = fingerprint()
+    expect(tested).toMatch(/^[0-9a-f]{40}$/)
+
+    commit({
+      branch: 'change',
+      moves: { 'changelog/next/2026-12-21-7-note.md': 'changelog/next/2026-12-22-7-note.md' },
+    })
+    commit({
+      branch: 'main',
+      files: { 'src/other.ts': 'export const other = 1\n' },
+    })
+    expect(fingerprint()).toBe(tested)
+
+    run({
+      args: [
+        'switch',
+        'change',
+      ],
+    })
+    run({
+      args: [
+        'merge',
+        '--no-edit',
+        'main',
+      ],
+    })
+    expect(fingerprint()).toBe(tested)
+
+    commit({
+      branch: 'change',
+      files: { 'src/feature.ts': 'export const feature = 2\n' },
+    })
+    expect(fingerprint()).not.toBe(tested)
+
+    const block = 'if (ready) {\n  start()\n}\n'
+    const stopped = block.replace(
+      'start',
+      'stop',
+    )
+    commit({
+      branch: 'main',
+      files: { 'src/blocks.ts': `${block}\n${block}` },
+    })
+    run({
+      args: [
+        'switch',
+        'change',
+      ],
+    })
+    run({
+      args: [
+        'merge',
+        '--no-edit',
+        'main',
+      ],
+    })
+    commit({
+      branch: 'change',
+      files: { 'src/blocks.ts': `${stopped}\n${block}` },
+    })
+    const firstBlock = fingerprint()
+    commit({
+      branch: 'change',
+      files: { 'src/blocks.ts': `${block}\n${stopped}` },
+    })
+    expect(fingerprint()).not.toBe(firstBlock)
+  },
+)
+
 type PreparedRun = {
   status: number
   report: object
