@@ -1049,17 +1049,42 @@ test(
   'cleanup preserves files when a copied directory links to the old directory',
   () => {
     const home = oldHome()
-    const old = join(home, 'titans/a/tasks/in-project/notes')
+    const old = join(
+      home,
+      'titans/a/tasks/in-project/notes',
+    )
     mkdirSync(old)
-    writeFileSync(join(old, 'note.md'), 'only old\n')
+    writeFileSync(
+      join(
+        old,
+        'note.md',
+      ),
+      'only old\n',
+    )
     copyIntoNewLayout({ home })
     switchHomeFormat({ home })
-    const copy = join(home, 'projects/off-finance/tasks/in-project/notes')
-    rmSync(copy, { recursive: true })
-    symlinkSync(old, copy, 'dir')
+    const copy = join(
+      home,
+      'projects/off-finance/tasks/in-project/notes',
+    )
+    rmSync(
+      copy,
+      { recursive: true },
+    )
+    symlinkSync(
+      old,
+      copy,
+      'dir',
+    )
 
     expect(() => removeOldLayout({ home })).toThrow(/note\.md exists only in the old place/)
-    expect(readFileSync(join(old, 'note.md'), 'utf8')).toBe('only old\n')
+    expect(readFileSync(
+      join(
+        old,
+        'note.md',
+      ),
+      'utf8',
+    )).toBe('only old\n')
   },
 )
 

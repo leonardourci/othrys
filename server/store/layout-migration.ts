@@ -670,18 +670,36 @@ function oldFiles({ dir }: { dir: string }): string[] {
   })
 }
 
-function hasRegularCopy({ root, name }: { root: string, name: string }): boolean {
+function hasRegularCopy({
+  root,
+  name,
+}: {
+  root: string
+  name: string
+}): boolean {
   const parts = name.split('/')
   let path = root
 
   for (const part of parts.slice(0, -1)) {
-    path = join(path, part)
-    if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) {
+    path = join(
+      path,
+      part,
+    )
+    if (!lstatSync(
+      path,
+      { throwIfNoEntry: false },
+    )?.isDirectory()) {
       return false
     }
   }
 
-  return lstatSync(join(root, name), { throwIfNoEntry: false })?.isFile() === true
+  return lstatSync(
+    join(
+      root,
+      name,
+    ),
+    { throwIfNoEntry: false },
+  )?.isFile() === true
 }
 
 function runtimeLinked({
