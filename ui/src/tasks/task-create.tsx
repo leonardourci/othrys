@@ -176,14 +176,6 @@ export function TaskCreate({
     ? before.repositories.includes(cardProject) : !before.repositories.length)
   const beforeTask = sameGroup ? before.task : undefined
   const unavailable = !connected || imagesLoading || descriptionTooLong
-  createTrace({
-    entry: {
-      stage: 'render',
-      title,
-      connected,
-      attempt,
-    },
-  })
 
   const forgetForm = () => {
     for (const field of [
@@ -215,6 +207,7 @@ export function TaskCreate({
         unavailable,
         connected,
         name,
+        written,
         attempt,
       },
     })
