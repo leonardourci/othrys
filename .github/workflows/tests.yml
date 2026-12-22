@@ -134,7 +134,8 @@ jobs:
         run: |
           # Throwaway: repeat the grouped-save step and keep going after failures.
           status=0
-          pnpm exec vitest run tests/browser/cards.test.ts -t "saving a task leaves|grouped save alone" || status=$?
+          # The whole suite, as on any pull request, with the two grouped-save tests repeated inside it.
+          pnpm exec vitest run || status=$?
           exit "$status"
 
       # The tests' scratch homes and the Postgres log, so a failure only CI shows can be read.
