@@ -1,4 +1,3 @@
-// Safari only accepts a clipboard item made during the click, so content still loading goes in as a promise.
 export async function writeClipboard({
   content,
   type = 'text/plain',

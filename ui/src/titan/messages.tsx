@@ -858,7 +858,6 @@ export function Messages({
     }
   }
 
-  // The bar stays until its check mark has shown, then the selection clears.
   const copySelected = ownSelection ? {
     text: () => toolbarPassage?.quote ?? '',
     afterCopied: clearSelections,

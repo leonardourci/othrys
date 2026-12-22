@@ -75,10 +75,9 @@ export function ProgressTrace({
       return row.entry.text
     }
 
-    // A folded row has not loaded its texts yet, so they arrive while the clipboard waits.
     return loaded.texts || !readTraceTexts
       ? toolText({ texts: loaded.texts ?? {} })
-      : readTraceTexts({ ids: tool.texts }).then(texts => toolText({ texts }))
+      : readTraceTexts({ ids: tool.texts }).then(texts => texts ? toolText({ texts }) : fallback)
   }
   const words = label.sentence.map((
     part,

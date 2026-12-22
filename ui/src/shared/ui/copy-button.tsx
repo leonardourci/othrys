@@ -10,7 +10,6 @@ const RESULTS = {
 }
 const SHOWN_MS = 1500
 
-// Every copy action in the app goes through this button, so each one shows a check mark or says it failed.
 export function CopyButton({
   label,
   caption,
@@ -19,10 +18,8 @@ export function CopyButton({
   ...copied
 }: {
   label: string
-  // Shows the action as text beside the icon, in a span with this class.
   caption?: string
   className?: string
-  // Runs once the check mark has been shown, for a selection bar that should close afterwards.
   afterCopied?(): void
 } & ({ text(): string | Promise<string> } | { write(): Promise<void> })) {
   const [
@@ -55,7 +52,6 @@ export function CopyButton({
   const icon = result === 'copied' ? 'check' : 'copy'
   // eslint-disable-next-line othrys/object-params -- React owns the button event signature.
   const copy = async (event: MouseEvent<HTMLButtonElement>) => {
-    // Inside a summary, a click would also fold the row.
     event.preventDefault()
 
     try {
