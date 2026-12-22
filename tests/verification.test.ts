@@ -357,6 +357,58 @@ test(
   },
 )
 
+// A small repository with the real test selector and a map of its own: basics always runs, server/core runs everything,
+// server/tasks runs the tests named after it and cards, and skills runs cards.
+const writeTestMap = ({ root }: { root: string }) => {
+  const files = {
+    'package.json': JSON.stringify({ type: 'module' }),
+    'scripts/ci/test-scope.ts': readFileSync(
+      join(
+        policyRoot,
+        'scripts/ci/test-scope.ts',
+      ),
+      'utf8',
+    ),
+    'tests/scope.json': JSON.stringify({
+      always: ['basics'],
+      paths: {
+        'docs': [],
+        'server/core': ['*'],
+        'server/tasks': ['cards'],
+        'skills': ['cards'],
+      },
+    }),
+    'tests/basics.test.ts': '',
+    'tests/cards.test.ts': '',
+    'tests/tasks.test.ts': '',
+    'tests/browser/tasks-board.test.ts': '',
+    'server/core/store.ts': '',
+    'server/tasks/model.ts': '',
+    'skills/othrys-use-cli/SKILL.md': '',
+    'docs/testing.md': '',
+  }
+
+  for (const [
+    path,
+    text,
+  ] of Object.entries(files)) {
+    mkdirSync(
+      dirname(join(
+        root,
+        path,
+      )),
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        root,
+        path,
+      ),
+      text,
+    )
+  }
+}
+
 const workflow = parse(readFileSync(
   new URL(
     '../.github/workflows/tests.yml',
@@ -415,6 +467,38 @@ test.each([
   {
     name: 'test-only changes',
     paths: ['tests/access.test.ts'],
+    output: 'tests=tests/access.test.ts tests/basics.test.ts\nvoice=false\n',
+    status: 0,
+  },
+  {
+    name: 'a feature folder with docs',
+    paths: [
+      'server/tasks/model.ts',
+      'docs/tasks.md',
+      'README.md',
+    ],
+    output: 'tests=tests/basics.test.ts tests/browser/tasks-board.test.ts tests/cards.test.ts tests/tasks.test.ts\nvoice=false\n',
+    summary: [
+      '| `tests/basics.test.ts` | always runs |',
+      '| `tests/cards.test.ts` | `server/tasks/model.ts` |',
+      '| `tests/browser/tasks-board.test.ts` | `server/tasks/model.ts` |',
+    ],
+    status: 0,
+  },
+  {
+    name: 'shared code',
+    paths: [
+      'server/tasks/model.ts',
+      'server/core/store.ts',
+    ],
+    output: 'tests=all\nvoice=false\n',
+    summary: ['`server/core/store.ts` is shared code (`server/core`)'],
+    status: 0,
+  },
+  {
+    name: 'a push to main',
+    paths: ['server/tasks/model.ts'],
+    push: true,
     output: 'tests=all\nvoice=false\n',
     status: 0,
   },
@@ -454,20 +538,20 @@ test.each([
   {
     name: 'shipped skills',
     paths: ['skills/othrys-use-cli/SKILL.md'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\n',
     status: 0,
   },
   {
     name: 'fixture Markdown',
     paths: ['skills/othrys-use-cli/fixtures/input.md'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\n',
     status: 0,
   },
   {
     name: 'check requirement without local commands or ciRequired',
     paths: ['docs/testing.md'],
     checkOnly: true,
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts\nvoice=false\n',
     status: 0,
   },
   {
@@ -544,8 +628,20 @@ test.each([
     missingConfig = false,
     missingSelector = false,
     checkOnly = false,
+    push = false,
     output,
+    summary = [],
     status,
+  }: {
+    paths: string[]
+    rename?: boolean
+    missingConfig?: boolean
+    missingSelector?: boolean
+    checkOnly?: boolean
+    push?: boolean
+    output: string
+    summary?: string[]
+    status: number
   }) => {
     const runnerTemp = mkdtempSync(join(
       tmpdir(),
@@ -598,6 +694,7 @@ test.each([
       ),
       'export {}\n',
     )
+    writeTestMap({ root })
     git({
       cwd: root,
       args: [
@@ -720,6 +817,10 @@ test.each([
       runnerTemp,
       'output',
     )
+    const summaryPath = join(
+      runnerTemp,
+      'summary.md',
+    )
     const result = spawnSync(
       '/bin/bash',
       [
@@ -737,6 +838,8 @@ test.each([
           ...process.env,
           RUNNER_TEMP: runnerTemp,
           GITHUB_OUTPUT: outputPath,
+          GITHUB_STEP_SUMMARY: summaryPath,
+          GITHUB_EVENT_NAME: push ? 'push' : 'pull_request',
         },
       },
     )
@@ -745,17 +848,110 @@ test.each([
       result.stderr,
     ).toBe(status)
     expect(result.stdout).toBe(output)
-    expect(readFileSync(
+    expect(existsSync(outputPath) ? readFileSync(
       outputPath,
       'utf8',
-    )).toBe(output)
+    ) : '').toBe(output)
+
+    for (const line of summary) {
+      expect(readFileSync(
+        summaryPath,
+        'utf8',
+      )).toContain(line)
+    }
+  },
+)
+
+test(
+  'the test map check names feature folders and test files the map misses and entries that are gone',
+  () => {
+    const root = mkdtempSync(join(
+      tmpdir(),
+      'test-map-',
+    ))
+    temporaryFolders.push(root)
+    writeTestMap({ root })
+    mkdirSync(join(
+      root,
+      'ui/src',
+    ))
+    const check = () => spawnSync(
+      process.execPath,
+      [
+        'scripts/ci/test-scope.ts',
+        '--check',
+      ],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: CHILD_PROCESS_TIMEOUT_MS,
+      },
+    )
+    const clean = check()
+    expect(
+      clean.status,
+      clean.stderr,
+    ).toBe(0)
+
+    for (const folder of [
+      'server/voice',
+      'ui/src/voice',
+    ]) {
+      mkdirSync(
+        join(
+          root,
+          folder,
+        ),
+        { recursive: true },
+      )
+    }
+
+    writeFileSync(
+      join(
+        root,
+        'tests/orphan.test.ts',
+      ),
+      '',
+    )
+    rmSync(
+      join(
+        root,
+        'server/core',
+      ),
+      { recursive: true },
+    )
+    const map = JSON.parse(readFileSync(
+      join(
+        root,
+        'tests/scope.json',
+      ),
+      'utf8',
+    ))
+    map.paths['server/tasks'].push('gone')
+    writeFileSync(
+      join(
+        root,
+        'tests/scope.json',
+      ),
+      JSON.stringify(map),
+    )
+    const result = check()
+    expect(result.status).toBe(1)
+    const problems = result.stderr.trim().split('\n')
+    expect(problems.sort()).toEqual([
+      'server/voice has no entry in tests/scope.json',
+      'tests/orphan.test.ts is in no entry of tests/scope.json',
+      'tests/scope.json names gone, which matches no test file',
+      'tests/scope.json names server/core, which does not exist',
+      'ui/src/voice has no entry in tests/scope.json',
+    ])
   },
 )
 
 const fingerprintScript = workflow.jobs.scope.steps.find((step: { id?: string }) => step.id === 'fingerprint').run
 
 test(
-  'CI fingerprint ignores changelog notes and unrelated base changes but follows the pull request\'s own changes and where they are',
+  'CI fingerprint ignores changelog notes and unrelated base changes but follows the pull request\'s own changes, where they are and the tests chosen for them',
   () => {
     const root = mkdtempSync(join(
       tmpdir(),
@@ -832,7 +1028,7 @@ test(
       })
     }
 
-    const fingerprint = () => {
+    const fingerprint = ({ tests = 'all' }: { tests?: string } = {}) => {
       run({
         args: [
           'switch',
@@ -868,6 +1064,7 @@ test(
           env: {
             ...process.env,
             GITHUB_OUTPUT: output,
+            TESTS: tests,
           },
         },
       )
@@ -920,6 +1117,7 @@ test(
     })
     const tested = fingerprint()
     expect(tested).toMatch(/^[0-9a-f]{40}$/)
+    expect(fingerprint({ tests: 'tests/basics.test.ts' })).not.toBe(tested)
 
     commit({
       branch: 'change',
@@ -1069,6 +1267,7 @@ test.each<{
   second?: PreparedRun
   status: number
   warnings: string[]
+  tests?: string
 }>([
   {
     name: 'a green first run skips the second',
@@ -1078,6 +1277,16 @@ test.each<{
     },
     status: 0,
     warnings: [],
+  },
+  {
+    name: 'a run of every test file names none',
+    first: {
+      status: 0,
+      report: { testResults: [] },
+    },
+    status: 0,
+    warnings: [],
+    tests: 'all',
   },
   {
     name: 'a first run that failed with no failed test or file keeps its exit code',
@@ -1144,6 +1353,7 @@ test.each<{
     second,
     status,
     warnings,
+    tests = 'tests/area.test.ts tests/setup-fails.test.ts',
   }) => {
     const runnerTemp = realpathSync(mkdtempSync(join(
       tmpdir(),
@@ -1211,6 +1421,7 @@ for arg; do
   esac
 done
 echo "$run" >> "${runs}"
+printf '%s\\n' "$@" > "${runnerTemp}/$run.args"
 mkdir -p "$(dirname "$out")"
 cp "${runnerTemp}/$run.json" "$out"
 if [ -n "$junit" ]; then cp "${runnerTemp}/$run.xml" "$junit"; fi
@@ -1237,6 +1448,7 @@ exit "$(cat "${runnerTemp}/$run.status")"
             'reports',
           ),
           GITHUB_STEP_SUMMARY: summaryPath,
+          TESTS: tests,
         },
       },
     )
@@ -1248,6 +1460,16 @@ exit "$(cat "${runnerTemp}/$run.status")"
       runs,
       'utf8',
     )).toBe(second ? 'first\nsecond\n' : 'first\n')
+    const testArguments = readFileSync(
+      join(
+        runnerTemp,
+        'first.args',
+      ),
+      'utf8',
+    ).split('\n')
+    expect(testArguments.filter(argument => argument.startsWith('tests/'))).toEqual(
+      tests === 'all' ? [] : tests.split(' '),
+    )
     const output = result.stdout.split('\n')
     expect(output.filter(line => line.startsWith('::'))).toEqual(warnings)
 

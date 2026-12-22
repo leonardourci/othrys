@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           git diff --no-renames --name-only -z HEAD^1 HEAD > "$RUNNER_TEMP/paths"
-          node --input-type=module -e "
+          scope=$(node --input-type=module -e "
             import { readFileSync, realpathSync } from 'node:fs'
             import { createRequire } from 'node:module'
             const deslop = realpathSync(process.env.RUNNER_TEMP + '/deslop-scope/node_modules/deslop')
@@ -51,7 +51,6 @@ jobs:
             const paths = readFileSync(process.argv[1], 'utf8').split('\0').filter(Boolean)
             if (!paths.length) throw new Error('Empty change list')
             const selected = select({ config, paths })
-            const tests = selected.checks.includes('Lint, build and tests') ? 'all' : 'none'
             const voice = paths.some(path =>
               ((path.startsWith('voice-server/') || path.startsWith('scripts/voice/')) && !path.endsWith('.md')) ||
               ['server/store/storage.ts', 'server/cli/version.ts', 'server/cli/voice-inputs.ts', 'server/core/run-process.ts', 'server/voice/protocol.ts'].includes(path) ||
@@ -60,18 +59,28 @@ jobs:
               path === '.github/workflows/voice-build.yml' ||
               path === '.github/workflows/tests.yml' ||
               path === '.github/workflows/release.yml')
-            console.log('tests=' + tests)
-            console.log('voice=' + voice)
-          " "$RUNNER_TEMP/paths" >> "$GITHUB_OUTPUT"
-          cat "$GITHUB_OUTPUT"
+            console.log(selected.checks.includes('Lint, build and tests') + ' ' + voice)
+          " "$RUNNER_TEMP/paths")
+          read -r wants_tests voice <<< "$scope"
+          # Pull requests run the test files tests/scope.json chooses; pushes to main run every one.
+          tests=none
+          if [ "$wants_tests" = true ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            tests=$(node scripts/ci/test-scope.ts "$RUNNER_TEMP/paths")
+          elif [ "$wants_tests" = true ]; then
+            tests=all
+          fi
+          printf 'tests=%s\nvoice=%s\n' "$tests" "$voice" | tee -a "$GITHUB_OUTPUT"
 
+      # The chosen test files are part of the fingerprint, so a pass with fewer tests never covers a run that needs more.
       - id: fingerprint
-        if: steps.scope.outputs.tests == 'all'
+        if: steps.scope.outputs.tests != 'none'
         shell: bash
+        env:
+          TESTS: ${{ steps.scope.outputs.tests }}
         run: |
           fingerprint=
           if ! git diff --quiet HEAD^1 HEAD -- . ':(exclude)changelog/'; then
-            fingerprint=$(git diff --binary HEAD^1 HEAD -- . ':(exclude)changelog/' | git hash-object --stdin)
+            fingerprint=$( { git diff --binary HEAD^1 HEAD -- . ':(exclude)changelog/'; echo "tests=$TESTS"; } | git hash-object --stdin)
           fi
           echo "fingerprint=$fingerprint" | tee -a "$GITHUB_OUTPUT"
 
@@ -128,8 +137,9 @@ jobs:
           pnpm exec eslint . & eslint=$!
           pnpm run lint:css & css=$!
           pnpm run build & build=$!
+          node scripts/ci/test-scope.ts --check & scope=$!
           failed=0
-          for job in "$typecheck" "$eslint" "$css" "$build"; do wait "$job" || failed=1; done
+          for job in "$typecheck" "$eslint" "$css" "$build" "$scope"; do wait "$job" || failed=1; done
           exit "$failed"
 
       - name: Unused code and dependencies
@@ -141,9 +151,14 @@ jobs:
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
           REPORTS: ${{ runner.temp }}/test-reports
+          # Pushes to main and a failed Test scope run every test file.
+          TESTS: ${{ github.event_name == 'pull_request' && needs.scope.outputs.tests || 'all' }}
         run: |
+          files=
+          if [ "$TESTS" != all ]; then files=$TESTS; fi
           first=0
-          pnpm exec vitest run --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$REPORTS/first.json" --reporter=junit --outputFile.junit="$REPORTS/first.xml" || first=$?
+          # $files stays unquoted so each test file is its own argument.
+          pnpm exec vitest run $files --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$REPORTS/first.json" --reporter=junit --outputFile.junit="$REPORTS/first.xml" || first=$?
           if [ "$first" = 0 ]; then exit 0; fi
           if ! jq --exit-status 'any(.testResults[]; .status == "failed")' "$REPORTS/first.json" > /dev/null || [ ! -s "$REPORTS/first.xml" ] || grep --quiet 'name="vitest unhandled errors"' "$REPORTS/first.xml"; then
             exit "$first"
