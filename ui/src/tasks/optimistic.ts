@@ -1,4 +1,4 @@
-import { taskRank } from '#tasks/order.ts'
+import { newTaskRank, taskRank } from '#tasks/order.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card, TaskReminder } from '#tasks/model.ts'
@@ -111,20 +111,18 @@ export function optimisticState({
 
     const before = option({ flag: '--before' })
 
-    if (before) {
-      try {
-        pending.rank = taskRank({
-          state,
-          card: pending,
-          before,
-        })
-      } catch (error) {
-        if (error instanceof TitanError) {
-          return state
-        }
-
-        throw error
+    try {
+      pending.rank = newTaskRank({
+        state,
+        card: pending,
+        before,
+      })
+    } catch (error) {
+      if (error instanceof TitanError) {
+        return state
       }
+
+      throw error
     }
 
     return {

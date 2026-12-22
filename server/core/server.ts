@@ -1,3 +1,4 @@
+import { migrateTaskOrder } from '#tasks/order-migration.ts'
 import type { TitanState } from './model.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { isSavedStateOutput } from './card-files.ts'
@@ -125,12 +126,13 @@ export async function mountOwnedTitan({
       titanId,
       changed: () => notifyChange(),
     })
+    failedRelease = releaseHold
     held()
+    await migrateTaskOrder({ titanId })
     const setup = startupPhase({
       name: 'titan.setup',
       titanId,
     })
-    failedRelease = releaseHold
     privateDir({ dir: spoolDir({ dir }) })
     const token = Buffer.from(localToken())
     const identity = titanIdentity({ titanId })

@@ -53,7 +53,10 @@ export function taskRank({
     .sort((
       a,
       b,
-    ) => rankOf({ card: a }) - rankOf({ card: b }))
+    ) => compareTasks({
+      a,
+      b,
+    }))
   const beforeIndex = others.findIndex(item => item.id === before || item.key === before)
   const at = before ? beforeIndex : others.length
 
@@ -68,5 +71,47 @@ export function taskRank({
     card,
     others,
     at,
+  })
+}
+
+export function compareTasks({
+  a,
+  b,
+}: {
+  a: Pick<Card, 'rank' | 'createdSeq' | 'id'>
+  b: Pick<Card, 'rank' | 'createdSeq' | 'id'>
+}): number {
+  return rankOf({ card: a }) - rankOf({ card: b }) || a.id.localeCompare(b.id)
+}
+
+export function newTaskRank({
+  state,
+  card,
+  before,
+}: {
+  state: TitanState
+  card: Pick<Card, 'id' | 'parentId' | 'project' | 'rank' | 'createdSeq'>
+  before?: string
+}): number {
+  const first = Object.values(state.cards).filter(item => item.parentId === card.parentId
+    && taskProjectGroup({
+      state,
+      card: item,
+    }) === taskProjectGroup({
+      state,
+      card,
+    }))
+    .sort((
+      a,
+      b,
+    ) => compareTasks({
+      a,
+      b,
+    }))[0]
+
+  return taskRank({
+    state,
+    card,
+    before: before ?? first?.id,
   })
 }
