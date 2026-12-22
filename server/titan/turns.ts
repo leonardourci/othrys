@@ -582,6 +582,7 @@ export function createTitanTurns({
       if (!mayRun({
         state,
         account: chosenAgent.account,
+        model: chosenAgent.model,
         inputs: [
           id,
           ...carried,

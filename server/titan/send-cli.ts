@@ -192,6 +192,7 @@ export async function titanSend({
     if (fromOwner && !result.duplicate) {
       probing = probeAccountQuota({
         account: chosen.account,
+        model: chosen.model,
         titanId,
         task: TITAN_CARD,
         input: message.id,

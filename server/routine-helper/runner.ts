@@ -537,6 +537,7 @@ export function createRoutineHelper({
     let agentFailed = false
     const usage: HelperUsage = {}
     let quotaAccount: string | null = null
+    let quotaModel: string | undefined
 
     const canRun = () => {
       const state = loadTitan({ titanId }).state
@@ -545,6 +546,7 @@ export function createRoutineHelper({
         state,
         card: state.cards[task],
         account: quotaAccount,
+        model: quotaModel,
         inputs: [],
       }))
     }
@@ -559,6 +561,7 @@ export function createRoutineHelper({
       const current = await configuredAgent({ state })
       const candidate: HelperAgent | undefined = batch.agent ?? current
       quotaAccount = candidate?.account ?? null
+      quotaModel = candidate?.model
 
       if (!current || !candidate || !batch.tasks.every(task => helperScope({
         state,
@@ -839,6 +842,7 @@ export function createRoutineHelper({
         const waiting = accountWait({
           waits: loadTitan({ titanId }).state.accountWaits,
           account: quotaAccount ?? undefined,
+          model: quotaModel,
         })
         agentFailed = !closed && !waiting
         throw error
@@ -1017,6 +1021,7 @@ export function createRoutineHelper({
       if (!candidate || !mayRun({
         state: loadTitan({ titanId }).state,
         account: candidate.account,
+        model: candidate.model,
         inputs: [],
       })) {
         busy = false
@@ -1194,6 +1199,7 @@ export function createRoutineHelper({
         state,
         card: state.cards[task],
         account: batch.agent?.account ?? null,
+        model: batch.agent?.model,
         inputs: [],
       }))) {
         return

@@ -231,6 +231,7 @@ export async function sendReply({
         })) {
           probeAccountQuota({
             account: card.agent?.account,
+            model: card.settings?.model,
             titanId,
             task: card.id,
             input: reply,

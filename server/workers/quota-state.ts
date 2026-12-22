@@ -1,28 +1,80 @@
 import { knownHarness, PROVIDERS } from './providers.ts'
 
-export interface AccountWait {
+export interface QuotaLimitWait {
   seenAt: string
   until?: string
   limit: string
+}
+
+export interface AccountWait extends QuotaLimitWait {
+  additionalLimits?: QuotaLimitWait[]
+}
+
+export function quotaLimits({wait}: {wait?:AccountWait}): QuotaLimitWait[] {
+  if (!wait) {
+    return []
+  }
+
+  const {
+    additionalLimits,
+    ...first
+  } = wait
+
+  return [
+    first,
+    ...additionalLimits ?? [],
+  ]
+}
+
+export function quotaLimitApplies({
+  limit,
+  model,
+}: {
+  limit:string
+  model?:string
+}): boolean {
+  const family = quotaModelFamily({limit})
+
+  return !family || !model || model.toLowerCase().includes(family.toLowerCase())
 }
 
 export interface AccountProbe {
   scope: string
   input: string
   request: string
+  limits: string[]
 }
 
-export const accountWait = ({
+export const quotaModelFamily = ({limit}: {limit:string}): string | undefined =>
+  /^(Opus|Sonnet) week$/i.exec(limit)?.[1]
+
+export function accountWait({
   waits,
   account,
+  model,
 }: {
   waits?: Record<string, AccountWait>
   account?: string
-}): AccountWait | undefined =>
-  account && waits && Object.hasOwn(
+  model?: string
+}): AccountWait | undefined {
+  const wait = account && waits && Object.hasOwn(
     waits,
     account,
   ) ? waits[account] : undefined
+
+  if (!wait) {
+    return
+  }
+
+  if (!model) {
+    return wait
+  }
+
+  return quotaLimits({wait}).find(wait => quotaLimitApplies({
+    limit:wait.limit,
+    model,
+  }))
+}
 
 export function quotaResetTime({
   at,
@@ -54,7 +106,7 @@ export const quotaWaitId = ({
   account: string
   wait: AccountWait
 }) =>
-  `quota:${account}:${wait.seenAt}`
+  `quota:${account}:${wait.seenAt}:${encodeURIComponent(wait.limit)}`
 
 export function quotaReason({
   account,

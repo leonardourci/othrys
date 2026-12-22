@@ -109,15 +109,17 @@ export function createHostedHelper({
     const needsMain = failedBatches({ state }).some(batch => {
       const account = batch.agent?.account
 
-      return !account || account === name || !accountWait({
+      return !account || !accountWait({
         waits: state.accountWaits,
         account,
+        model: batch.agent?.model,
       })
     })
 
     return !needsMain && mayRun({
       state,
       account: name,
+      model: candidate.model,
       inputs: [],
     }) && !coolingDown({
       state,
