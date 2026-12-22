@@ -27,6 +27,7 @@ const RESUME_DETAIL_CHARS = 160
 export function createPauseControl({
   titanId,
   live,
+  queuedTitan,
   write,
   host,
   stopHelper,
@@ -34,6 +35,7 @@ export function createPauseControl({
 }: {
   titanId: string
   live: Map<string, Live>
+  queuedTitan: Set<string>
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
   host(): Host
   stopHelper(): void
@@ -386,8 +388,8 @@ export function createPauseControl({
     pause,
     enforce,
     resumeQuota: async () => {
-      const state = loadTitan({ titanId }).state
       await resumeWorkers({ quotaOnly: true })
+      const state = loadTitan({ titanId }).state
       const titan = state.cards[TITAN_CARD]
       const candidate = withAccount({
         agent: titanCandidate({
@@ -400,13 +402,11 @@ export function createPauseControl({
         account: candidate.account,
       })
       const work = titan?.interruptedWork
+      const interrupted = work?.id.startsWith('quota:')
       const pending = (state.titanMessages ?? []).filter(message => message.action === 'send'
         && !message.received && !message.stopped && !message.toOwner && !message.failure
         && ownerActor({ actor: message.actor })
-        && !quotaResumes.has(message.id)
-        && work?.id.startsWith('quota:'))
-      const [first] = pending
-      const interrupted = work?.id.startsWith('quota:')
+        && (message.quotaWaiting || interrupted))
 
       if (quotaWaiting || !mayRun({
         state,
@@ -416,19 +416,33 @@ export function createPauseControl({
         return
       }
 
-      if (first) {
-        for (const message of pending) {
-          quotaResumes.add(message.id)
-        }
-
-        await write({
+      for (const message of pending) {
+        const claimed = await write({
           fn: ({ writer }) => {
-            const current = writer.state.titanMessages?.find(message => message.id === first.id)
+            const current = writer.state.titanMessages?.find(saved => saved.id === message.id)
 
-            if (current && titanInputDispatched({
+            const running = [...live.values()].some(entry => entry.task === TITAN_CARD && entry.activity === 'working')
+
+            if (!current || current.received || current.stopped || current.failure || queuedTitan.size || running
+              || current.attempt !== message.attempt || !mayRun({
+              state: loadTitan({ titanId }).state,
+              card: writer.state.cards[TITAN_CARD],
+              account: candidate.account,
+            })) {
+              return undefined
+            }
+
+            const dispatched = titanInputDispatched({
               state: writer.state,
               message: current,
-            })) {
+            })
+            const legacyQuota = writer.state.cards[TITAN_CARD]?.interruptedWork?.id.startsWith('quota:')
+
+            if (dispatched && !current.quotaWaiting && !legacyQuota) {
+              return undefined
+            }
+
+            if (dispatched) {
               applyDecision({
                 writer,
                 decision: titanEvent({
@@ -441,24 +455,29 @@ export function createPauseControl({
                   change: {
                     type: 'titan.input',
                     data: {
-                      message: first.id,
+                      message: current.id,
                       state: 'retrying',
                     },
                   },
                 }),
               })
             }
+
+            return current
           },
         })
 
-        await host().titan({
-          id: first.id,
-          actor: first.actor,
-          selected: candidate,
-          text: pending.map(message => titanDelivery({ message })).join('\n\n'),
-          carried: pending.slice(1).map(message => message.id),
-        })
+        if (claimed) {
+          await host().titan({
+            id: claimed.id,
+            actor: claimed.actor,
+            selected: candidate,
+            text: titanDelivery({ message: claimed }),
+          })
+        }
+      }
 
+      if (pending.length) {
         return
       }
 
