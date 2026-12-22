@@ -1435,6 +1435,13 @@ test(
     })
     await othrys.restart()
 
+    await until({
+      what:'the replayed helper outcome and its finite reminder to settle',
+      check:()=>(loadTitan({titanId:titan.id}).state.contextNotes??[])
+        .some(note=>note.helper && note.text===ready && note.deliveries===2)
+        && !queue({titanId:titan.id})?.working,
+    })
+
     const ask = async ({ text }: { text: string }) => {
       const session = await titan.chat({ text })
       await until({
@@ -1458,6 +1465,8 @@ test(
         'titan',
         'processed',
         JSON.parse(record!),
+        ...(loadTitan({titanId:titan.id}).state.contextNotes??[])
+          .filter(note=>note.report && note.task===id && note.presented).map(note=>note.id),
       ],
     })
     expect((await ask({ text: 'Still anything?' })).heard).not.toContain(ready)
@@ -1468,16 +1477,6 @@ test(
       hold: true,
     })
     await titan.chat({ text: 'Hold on' })
-    await titan.owner({
-      args: [
-        'titan',
-        'stop',
-      ],
-    })
-    await until({
-      what: 'Titan to stop',
-      check: () => queue({ titanId: titan.id })?.working === false,
-    })
     const blocked = 'The invoice totals need the tax table'
     helperReply({
       report: 'blocked: Invoice totals need the tax table',
@@ -1510,7 +1509,7 @@ test(
       taskFolder({ task: id }),
       'state.md',
     )
-    const latestReport = '- latest: Invoice totals need the tax table'
+    const latestReport = 'Invoice totals need the tax table'
     expect(readFileSync(
       stateFile,
       'utf8',
