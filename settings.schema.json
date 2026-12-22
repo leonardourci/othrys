@@ -37,7 +37,7 @@
       "id": "accounts",
       "label": "Accounts",
       "icon": "you",
-      "note": "Claude Code and Codex logins from homes you already use. Titan can also add one for you."
+      "note": "Agent logins from homes you already use. Titan can also add one for you."
     },
     {
       "id": "routine",
@@ -1088,7 +1088,7 @@
     },
     "accounts": {
       "type": "object",
-      "description": "Claude Code and Codex logins from homes you already use. Titan can also add one for you.",
+      "description": "Agent logins from homes you already use. Titan can also add one for you.",
       "propertyNames": {
         "type": "string",
         "description": "An account name",
