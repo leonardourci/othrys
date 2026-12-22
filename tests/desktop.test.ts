@@ -3,10 +3,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterAll, expect, test } from 'vitest'
 import { startDesktop, stopDesktop } from '#setup/desktop.ts'
-import { serviceFile, setupService } from '#setup/service.ts'
+import { interactiveServiceFile, serviceFile, setupService } from '#setup/service.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { installDesktopApp } from '../shells/desktop/install.ts'
@@ -414,5 +414,53 @@ test(
       bundle,
       userHome: root,
     })).rejects.toThrow()
+  },
+)
+
+test(
+  'the Mac login service runs as an interactive process and an installed service file gains it once',
+  async () => {
+    const userHome = await mkdtemp(join(
+      homedir(),
+      'service-type-',
+    ))
+    const preview = setupService({
+      platform: 'darwin',
+      userHome,
+      preview: true,
+    })
+    const key = '<key>ProcessType</key><string>Interactive</string>'
+    expect(preview.plist).toContain(key)
+    const { path } = serviceFile({
+      platform: 'darwin',
+      userHome,
+    })
+    mkdirSync(
+      dirname(path),
+      { recursive: true },
+    )
+    const earlier = preview.plist!.replace(
+      `${key}\n`,
+      '',
+    )
+    writeFileSync(
+      path,
+      earlier,
+    )
+    expect(interactiveServiceFile({
+      platform: 'darwin',
+      userHome,
+    })).toBe(true)
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe(earlier.replace(
+      '</dict></plist>',
+      `${key}\n</dict></plist>`,
+    ))
+    expect(interactiveServiceFile({
+      platform: 'darwin',
+      userHome,
+    })).toBe(false)
   },
 )
