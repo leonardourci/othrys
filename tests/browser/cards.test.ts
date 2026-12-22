@@ -1684,9 +1684,24 @@ test(
     await page.click('.task-create [aria-label="Close"]');
     console.log(await page.eval(() => JSON.stringify([...document.querySelectorAll('[data-column="${group}"] [data-task]')].map(card => card.dataset.task))));
   `,
-    }).then(ordered => {
-      expect(JSON.parse(ordered).at(-1)).toBe(existing.card.id)
+    }).catch(async (error: Error) => {
+      const { state } = loadTitan({ titanId: titan.id })
+      const page = await chrome({ script: 'console.log(await page.eval(() => JSON.stringify({ title: document.querySelector(\'.task-create [aria-label="Task title"]\')?.value, text: document.body.innerText.slice(-600) })))' })
+      throw new Error(`DIAG ${error.message} ${JSON.stringify({
+        cards: Object.values(state.cards).map(card => [
+          card.title,
+          card.project,
+          card.unstarted,
+        ]),
+        projects: state.projects?.map(project => [
+          project.name,
+          project.group?.id,
+        ]),
+      })} ${page}`)
     })
+      .then(ordered => {
+        expect(JSON.parse(ordered).at(-1)).toBe(existing.card.id)
+      })
   },
 )
 
