@@ -15,7 +15,6 @@ const git = ({ args }) => execFileSync(
   },
 )
 
-// Glob patterns for the files under `folder` that this branch adds or edits against origin/main, untracked ones included.
 export default function changedFiles({ folder }) {
   const changed = git({
     args: [

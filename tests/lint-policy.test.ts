@@ -9,7 +9,6 @@ const ROOT = join(
 )
 let changedTest: string
 
-// The config lists changed tests when it loads, so the untracked probe must exist before the first lint.
 beforeAll(() => {
   const directory = mkdtempSync(join(
     ROOT,
@@ -218,6 +217,8 @@ test(
       'await page.waitForTimeout(500)',
       'vi.useFakeTimers()',
       'vi.setSystemTime(0)',
+      'vi.runAllTicks()',
+      'vi.runToLastTimerAsync()',
       "vi.mock('#core/store.ts')",
       "vi.mock('../server/core/store.ts', () => ({}))",
       "test('saves', async () => {}, 60_000)",

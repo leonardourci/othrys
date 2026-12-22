@@ -149,7 +149,6 @@ const DOM_STYLE_RESTRICTION = {
 
 const RUNTIME_STYLE = 'ui/src/shared/ui/runtime-style.ts'
 
-// Test files this branch adds or edits; older tests follow these rules once someone changes them.
 const CHANGED_TESTS = changedFiles({ folder: 'tests/' }).filter(file => /\.test\.tsx?$/.test(file))
 
 const CLOCK_MESSAGE = "Give the code a fixed time (new Date('2026-01-05T10:00:00Z') or a now option): the real clock makes the result depend on when the test runs."
@@ -171,7 +170,7 @@ const TEST_RESTRICTIONS = [
     message: SLEEP_MESSAGE,
   },
   {
-    selector: 'CallExpression[callee.object.name="vi"][callee.property.name=/^(?:useFakeTimers|setSystemTime|advanceTimers[A-Za-z]*|runAllTimers[A-Za-z]*|runOnlyPendingTimers[A-Za-z]*|runToLastTimer)$/]',
+    selector: 'CallExpression[callee.object.name="vi"][callee.property.name=/^(?:useFakeTimers|setSystemTime|advanceTimers[A-Za-z]*|runAllTimers[A-Za-z]*|runAllTicks|runOnlyPendingTimers[A-Za-z]*|runToLastTimer[A-Za-z]*)$/]',
     message: FAKE_TIMERS_MESSAGE,
   },
   {
