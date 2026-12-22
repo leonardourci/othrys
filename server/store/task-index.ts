@@ -3,6 +3,9 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { TitanError } from './errors.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 import { TITAN_ID } from '#titan/identity.ts'
+import { projectFolderName } from '#projects/folder-name.ts'
+
+export { projectFolderName } from '#projects/folder-name.ts'
 
 export const COMPONENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
 const OWNER_FILE = 'owner'
@@ -67,15 +70,6 @@ export function taskIdOfFolder({ name }: { name: string }): string {
 
   return UUID.test(suffix) ? `${TASK_PREFIX}${suffix}` : name
 }
-
-export const projectFolderName = ({ name }: { name: string }) => name.toLowerCase().replace(
-  /[^a-z0-9]+/g,
-  '-',
-)
-  .replace(
-    /^-+|-+$/g,
-    '',
-  ) || 'project'
 
 export const projectTasksDir = ({
   home,
