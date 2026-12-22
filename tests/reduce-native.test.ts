@@ -184,20 +184,29 @@ test(
 test(
   'an array that lost items from its middle and gained items at its end is written as small splices that rebuild it',
   () => {
-    const before = Array.from(
-      { length: 500 },
-      (_, index) => ({
+    const before: { task: string; summary: string }[] = []
+
+    for (let index = 0; index < 500; index += 1) {
+      before.push({
         task: `task-${index}`,
         summary: `A summary that takes room in the log for item ${index}`,
-      }),
-    )
+      })
+    }
+
+    const removed = new Set(['task-300'])
+
+    for (let index = 100; index < 130; index += 1) {
+      removed.add(`task-${index}`)
+    }
+
     const after = [
-      ...before.filter((_, index) => index < 100 || index >= 130 && index !== 300),
+      ...before.filter(item => !removed.has(item.task)),
       {
         task: 'task-new',
         summary: 'A new one',
       },
     ]
+
     const changes = nativeChanges({
       before: { list: before },
       after: { list: after },
