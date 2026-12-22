@@ -102,6 +102,19 @@ function factDigest({ entry }: { entry: LogFact }): string {
   return digest({ value: intent })
 }
 
+// Test-only guard: a value that is shared with committed state throws, naming the writer, if changed in place.
+export function freezeInTests({ value }: { value: unknown }): void {
+  if (!process.env.OTHRYS_FREEZE_STATE || !value || typeof value !== 'object' || Object.isFrozen(value)) {
+    return
+  }
+
+  Object.freeze(value)
+
+  for (const item of Object.values(value)) {
+    freezeInTests({ value: item })
+  }
+}
+
 export function emptyFileSegment<Value>(): FileSegment<Value> {
   return {
     position: {
@@ -218,6 +231,7 @@ export function applyFileFacts<Value>({
       id,
     })
     next.value = plainJson({ value })
+    freezeInTests({ value: next.value })
     next.position = prepared.position
 
     Object.assign(
@@ -431,6 +445,7 @@ function* replayFileSteps<Value>({
           id,
         }),
       })
+      freezeInTests({ value })
       accepted.set(
         entry.id,
         {

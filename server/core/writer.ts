@@ -1,3 +1,4 @@
+import { freezeInTests } from '#store/file-memory.ts'
 import { savePauseScope } from '#pauses/files.ts'
 import { collectingNotices, commandNotices, inform } from './command-notices.ts'
 import { recycleSavedEventIds, takeWritableEventIds } from './event-id-spares.ts'
@@ -195,16 +196,18 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             scope,
             facts,
           )
+          const projected = reduceNative({
+            state: basis({ scope }),
+            entry: {
+              ...fact,
+              n: 0,
+            },
+            id: scope,
+          })
+          freezeInTests({ value: projected })
           stage.projections.set(
             scope,
-            reduceNative({
-              state: basis({ scope }),
-              entry: {
-                ...fact,
-                n: 0,
-              },
-              id: scope,
-            }),
+            projected,
           )
         }
 
