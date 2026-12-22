@@ -131,6 +131,7 @@ test(
   'a closed hidden card keeps an outcome only while Titan has to be offered it, and an open card keeps its latest still waiting',
   () => {
     const state = freshState()
+
     const apply = ({ items }: { items: TitanEvent[] }) => {
       for (const item of items) {
         applyHelper({

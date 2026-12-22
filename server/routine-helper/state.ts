@@ -232,6 +232,7 @@ function pruneHelper({ state }: { state: TitanState }): void {
 
     return outcome.record
   }
+
   const latestWaiting = new Map<string, HelperState['outcomes'][number]>()
 
   for (const outcome of helper.outcomes) {
