@@ -2,12 +2,15 @@ name: Tests
 
 on:
   pull_request:
+  # After a merge, the full tests decide whether the canary ref moves to that commit.
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.event.pull_request.number }}
+  group: tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -74,7 +77,7 @@ jobs:
           echo "fingerprint=$fingerprint" | tee -a "$GITHUB_OUTPUT"
 
       - id: covered
-        if: steps.fingerprint.outputs.fingerprint != ''
+        if: github.event_name == 'pull_request' && steps.fingerprint.outputs.fingerprint != ''
         uses: actions/cache/restore@v4
         with:
           path: tests-passed
@@ -86,12 +89,12 @@ jobs:
     needs: scope
     # A failed scope runs tests; a docs-only skip still satisfies branch protection.
     if: ${{ !cancelled() && !github.event.repository.private && !(needs.scope.result == 'success' && needs.scope.outputs.tests == 'none') }}
-    environment: ${{ needs.scope.outputs.covered != 'true' && 'ci' || '' }}
+    environment: ${{ github.event_name == 'pull_request' && needs.scope.outputs.covered != 'true' && 'ci' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       COVERED: ${{ needs.scope.outputs.covered == 'true' }}
-      FINGERPRINT: ${{ needs.scope.outputs.fingerprint }}
+      FINGERPRINT: ${{ github.event_name == 'pull_request' && needs.scope.outputs.fingerprint || '' }}
     steps:
       - name: Covered by an earlier green run
         if: env.COVERED == 'true'
@@ -174,7 +177,7 @@ jobs:
   voice:
     name: Voice server
     needs: scope
-    if: ${{ !cancelled() && !github.event.repository.private && (needs.scope.result != 'success' || needs.scope.outputs.voice == 'true') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.repository.private && (needs.scope.result != 'success' || needs.scope.outputs.voice == 'true') }}
     environment: ci
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -198,7 +201,7 @@ jobs:
   voice-windows:
     name: Windows voice server
     needs: scope
-    if: ${{ !cancelled() && !github.event.repository.private && (needs.scope.result != 'success' || needs.scope.outputs.voice == 'true') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.repository.private && (needs.scope.result != 'success' || needs.scope.outputs.voice == 'true') }}
     environment: ci
     permissions:
       contents: read
