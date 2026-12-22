@@ -115,6 +115,10 @@ const waits = () => JSON.parse(readFileSync(
 test(
   'a structured Claude refusal stops only its account and repeated wakes keep one quota notice',
   async () => {
+    vi.stubEnv(
+      'TZ',
+      'UTC',
+    )
     const titan = await app.titan()
     const { worker: other } = await startWorker({
       titan,
@@ -224,6 +228,7 @@ test(
     expect(reports).toHaveLength(1)
     expect(reports[0].text).toContain('(limited)')
     expect(reports[0].text).toContain('(same-account)')
+    expect(reports[0].text).toContain('Claude is out until 21:00')
     expect(reports[0].text).not.toContain('(finished-before-limit)')
     expect(reports[0].text).not.toContain('(another-login)')
     const notices = readEvents({
@@ -258,6 +263,30 @@ test(
         'limited',
       ],
     })).code).toBe('OUT_OF_QUOTA')
+    expect(loadTitan({ titanId: titan.id }).state.contextNotes?.filter(note => note.quotaAccount === 'claude:test')).toHaveLength(1)
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'codex',
+          account: 'codex:test',
+        }),
+      ],
+    })
+    page.close()
+    await until({
+      what: 'the retained account report to reach Titan after switching accounts',
+      check: () => received({
+        harness: 'codex',
+        titan: titan.id,
+      }).some(text =>
+        text.includes('Waiting cards:') && text.includes('(limited)') && text.includes('(same-account)') && text.includes('21:00')),
+    })
+    expect(received({
+      harness: 'codex',
+      titan: titan.id,
+    }).filter(text => text.includes('Waiting cards:'))).toHaveLength(1)
   },
 )
 
@@ -564,6 +593,16 @@ test(
       types: ['titan.message'],
     })
       .filter(event => event.type === 'titan.message' && event.data.text.startsWith('Codex is out') && !event.data.quotaAccount)).toHaveLength(1)
+    const credited = app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Quota is available on this attempt'),
+      hold: true,
+      rateLimits: {
+        rateLimitReachedType: null,
+        credits: { hasCredits: true },
+      },
+    })
+    onTestFinished(() => credited.release())
     await titan.owner({
       args: [
         'send',
@@ -571,6 +610,11 @@ test(
         'Quota is available on this attempt',
       ],
     })
+    await until({
+      what: 'available credits in a structured Codex reading to clear the wait during the probe',
+      check: () => !app.home().scopes[titan.id]?.state.accountWaits?.['codex:test'],
+    })
+    credited.release()
     await until({
       what: 'a successful owner probe to release all earlier waiting messages',
       check: () => {
@@ -810,6 +854,10 @@ test(
           harness: 'claude',
           folder: session.cwd,
         }).length === 3,
+    })
+    await until({
+      what: 'the recovered account report to leave the retained context',
+      check: () => !loadTitan({ titanId: titan.id }).state.contextNotes?.some(note => note.quotaAccount === 'claude:test'),
     })
     app.codex.plan({
       titan: titan.id,
@@ -1246,6 +1294,11 @@ test(
       hold: true,
       rateLimits: {
         rateLimitReachedType: 'secondary',
+        primary: {
+          usedPercent: 100,
+          windowDurationMins: 300,
+          resetsAt: Date.parse('2099-01-01T21:00:00Z') / 1000,
+        },
         secondary: {
           usedPercent: 100,
           windowDurationMins: 10080,
@@ -1264,7 +1317,7 @@ test(
       check: () => app.home().scopes[titan.id]?.state.accountWaits?.['codex:test'],
     })
     expect(waits()['codex:test']).toMatchObject({
-      limit: 'week',
+      limit: 'account',
       until: '2099-01-07T21:00:00.000Z',
     })
     await until({
