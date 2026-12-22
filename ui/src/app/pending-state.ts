@@ -38,8 +38,11 @@ function createTitanResource({
         intent,
       }) => {
         const seq = receipts.get(intent.id)
+        // A new card is saved once the Titan holds its key, even when its receipt never arrives.
+        const created = intent.patch.name === 'task' && intent.patch.args[0] === 'create'
+          && editTargets({ edit: intent.patch }).some(key => state.keys[key])
 
-        if (seq === undefined || state.seq < seq) {
+        if (!created && (seq === undefined || state.seq < seq)) {
           return false
         }
 
