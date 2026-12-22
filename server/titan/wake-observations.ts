@@ -43,7 +43,7 @@ export function observeWakeEvent({
 
   if (event.type === 'task.worker-line') {
     state.contextNotes = state.contextNotes?.filter(note => note.task !== event.cardId
-      || !note.episode || note.wake?.kind === 'checks')
+      || !note.episode || note.wake?.kind === 'checks' || note.wake?.kind === 'not confirmed')
 
     if (event.data.code === 'done' || event.data.code === 'waiting') {
       state.contextNotes = state.contextNotes?.filter(note => note.task !== event.cardId

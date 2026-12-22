@@ -712,6 +712,16 @@ test(
       titan,
       text: 'Synthetic legacy alarm pile-up',
     })).toHaveLength(1)
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'note: Synthetic progress while the reply is unconfirmed',
+    })
+    await observePolls()
+    expect(reports({
+      titan,
+      task: task.id,
+    }).filter(note => note.wake?.kind === 'not confirmed')).toHaveLength(1)
   },
 )
 
