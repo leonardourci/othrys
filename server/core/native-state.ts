@@ -595,6 +595,7 @@ const SEQUENCE_FIELDS = new Set([
   'steeringGeneration',
   'stateSeq',
   'titanHandledSeq',
+  'presentedSeq',
 ])
 const HELPER_SEQUENCE_FIELDS = new Set([
   'handled',

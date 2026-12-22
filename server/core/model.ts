@@ -126,6 +126,23 @@ export type TitanChange = EventBase & (
     data: { ids: string[] }
   }
   | {
+    type: 'titan.wakes-observed'
+    data: {
+      items: {
+        card: string
+        episode: string
+        reason: import('#titan/wake-reasons.ts').WakeReason
+        checkOnce?: boolean
+        mainOnly?: boolean
+      }[]
+      checked: string[]
+    }
+  }
+  | {
+    type: 'titan.wakes-migrated'
+    data: Record<string, never>
+  }
+  | {
     type: 'titan.updates-carried'
     data: Record<string, never>
   }
@@ -450,6 +467,8 @@ export type EventType = TitanEvent['type']
 
 export const EVENT_TYPES: readonly EventType[] = [
   'titan.task-order-migrated',
+  'titan.wakes-migrated',
+  'titan.wakes-observed',
   'task.wait-resumed',
   'titan.context-delivered',
   'diagnostic.retry',
@@ -554,6 +573,7 @@ export interface TitanState {
     at: string
   }[]
   contextNotes?: import('#titan/context-notes.ts').ContextNote[]
+  wakeItemsVersion?: 1
   processedUpdates?: Record<string, true>
   titanHandledSeq?: number
   diagnosticRetries?: Record<string, RecoveryAttempt[]>

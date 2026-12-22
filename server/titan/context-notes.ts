@@ -4,6 +4,8 @@ import { UPGRADE_NOTES_ID_PREFIX } from '#upgrade/model.ts'
 import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from './mentions.ts'
+import type { WakeReason } from './wake-reasons.ts'
+import { normalizeWakeItems, upsertWakeItem, wakeItemDue } from './wake-items.ts'
 
 const CONTEXT_NOTE_LIMIT = 20
 const CONTEXT_TURN_LINES = 8
@@ -13,6 +15,14 @@ const ROUTINE_TURN_CHARS = 2000
 const UPDATES_TURN_CHARS = 3000
 
 export interface ContextNote {
+  topic?: string
+  source?: string
+  episode?: string
+  wake?: WakeReason
+  checkOnce?: boolean
+  deliveries?: number
+  presentedSeq?: number
+  helperAttempted?: boolean
   quotaAccount?: string
   id: string
   seq: number
@@ -59,10 +69,19 @@ export function applyContextNotes({
   state: TitanState
   event: TitanEvent
 }): void {
+  if (event.type === 'titan.wakes-migrated') {
+    normalizeWakeItems({ state })
+    state.wakeItemsVersion = 1
+
+    return
+  }
+
   if (event.type === 'titan.presented') {
     for (const note of state.contextNotes ?? []) {
       if (event.data.ids.includes(note.id)) {
         note.presented = true
+        note.helperAttempted = false
+        note.presentedSeq = note.seq
       }
     }
 
@@ -71,6 +90,12 @@ export function applyContextNotes({
 
   if (event.type === 'titan.processed') {
     state.processedUpdates ??= {}
+
+    for (const note of state.contextNotes ?? []) {
+      if (note.episode && event.data.ids.includes(note.id)) {
+        state.processedUpdates[`episode:${note.episode}`] = true
+      }
+    }
 
     for (const id of event.data.ids) {
       state.processedUpdates[`record:${id}`] = true
@@ -89,11 +114,17 @@ export function applyContextNotes({
         return true
       }
 
-      if (!note.presented || !isUpdate({ note })) {
+      if (!note.report) {
         return false
       }
 
-      note.shown = true
+      if (note.presented && (note.presentedSeq === undefined || note.presentedSeq === note.seq)) {
+        note.shown = true
+        note.deliveries = Math.min(
+          2,
+          (note.deliveries ?? 0) + 1,
+        )
+      }
 
       return true
     })
@@ -107,7 +138,8 @@ export function applyContextNotes({
 
   if (event.type === 'titan.helper-acknowledged' && event.data.through !== undefined) {
     const through = event.data.through
-    state.contextNotes = state.contextNotes?.filter(note => !(note.helper && note.seq <= through))
+    state.contextNotes = state.contextNotes?.filter(note => note.report || !note.helper
+      || note.seq > through)
   }
 
   const add = ({
@@ -165,6 +197,12 @@ export function applyContextNotes({
 
     if (report) {
       next.report = true
+      upsertWakeItem({
+        state,
+        note: next,
+      })
+
+      return
     }
 
     const pending = [
@@ -181,15 +219,15 @@ export function applyContextNotes({
   const quotaNotes = event.type === 'titan.message' && !!event.data.quotaAccount
 
   if (reportActor({ actor: event.actor }) || upgradeNotes || quotaNotes) {
-    if (event.type === 'titan.message') {
+    if (event.type === 'titan.message' && !event.data.toOwner) {
       add({
         text: event.data.text,
         report: true,
         verbatim: upgradeNotes || quotaNotes,
         mainOnly: quotaNotes,
       })
-    } else if (event.type === 'task.worker-line' && (
-      event.data.code === 'needs-you' || event.data.code === 'blocked' || event.data.code === 'done'
+    } else if (event.type === 'task.worker-line' && !event.data.checkCopy && (
+      event.data.code === 'blocked' || event.data.code === 'done'
       || event.data.code === 'reply'
     )) {
       add({
@@ -209,34 +247,25 @@ export function applyContextNotes({
   if (event.type === 'titan.helper-finished') {
     const batch = state.helper?.runs[event.data.batch]
 
-    state.contextNotes = state.contextNotes?.filter(note => {
-      if (!note.report || !batch?.seqs.includes(note.seq)) {
-        return true
+    for (const note of state.contextNotes ?? []) {
+      if (note.report && batch?.seqs.includes(note.seq) && batch.tasks.includes(note.task ?? '')
+        && !event.data.error && event.data.outcomes.some(outcome => outcome.task === note.task)) {
+        note.helperAttempted = true
       }
-
-      const outcome = event.data.error ? undefined
-        : event.data.outcomes.find(outcome => outcome.task === note.task)
-
-      if (outcome && needsMain({ outcome })) {
-        return false
-      }
-
-      note.handled = outcome !== undefined
-
-      return true
-    })
+    }
 
     for (const outcome of event.data.outcomes) {
-      const forTitan = needsMain({ outcome })
+      const forTitan = needsMain({outcome})
 
       if (forTitan || outcome.silent === false) {
         add({
-          id: `${event.id}:${outcome.task}`,
-          task: outcome.task,
-          text: outcome.summary,
-          report: forTitan,
-          helper: true,
-          routine: !forTitan,
+          id:`${event.id}:${outcome.task}`,
+          task:outcome.task,
+          text:outcome.summary,
+          report:forTitan,
+          helper:true,
+          routine:!forTitan,
+          mainOnly:forTitan,
         })
       }
     }
@@ -269,13 +298,17 @@ export function contextReportStatus({
 }: {
   note: ContextNote
   state: TitanState
-}): 'handled' | 'helper handling' | 'unprocessed' | 'unhandled' {
+}): 'handled' | 'helper handling' | 'helper checked' | 'unprocessed' | 'unhandled' {
   if (note.handled) {
     return 'handled'
   }
 
   if (note.shown) {
     return 'unprocessed'
+  }
+
+  if (note.helperAttempted) {
+    return 'helper checked'
   }
 
   const leased = !note.helper && !note.mainOnly && activeHelperBatches({ state }).some(batch =>
@@ -321,8 +354,9 @@ function noteLine({
   }
 
   const from = note.from ? ` (from ${note.from})` : ''
+  const source = note.source && note.source !== note.id ? `; latest record ${JSON.stringify(note.source)}` : ''
 
-  return `${record} ${note.task ?? 'no task'} [${status}]: ${escaped({ text: note.text })}${from}`
+  return `${record} ${note.task ?? 'no task'} [${status}]: ${escaped({ text: note.text })}${from}${source}`
 }
 
 export function turnNotes({
@@ -341,11 +375,11 @@ export function turnNotes({
     note,
     state,
   }) !== 'helper handling')
-  const unshown = listable.filter(note => !note.shown)
-  const shown = listable.filter(note => note.shown)
+  const due = listable.filter(note => wakeItemDue({note}))
   const ordered = [
-    ...unshown,
-    ...shown,
+    ...due.filter(note=>!note.shown),
+    ...due.filter(note=>note.shown),
+    ...listable.filter(note=>!wakeItemDue({note})),
   ]
   const updates: ContextNote[] = []
   let used = 0
@@ -464,7 +498,7 @@ export function contextNoteBlock({
   }
 
   if (updates.length) {
-    lines.push(`Records marked unhandled or unprocessed stay pending. Check each task's current state and act on what is still open. Run \`othrys titan processed <record-id>... --titan ${state.config?.id ?? 'default'}\` with the IDs you have dealt with.`)
+    lines.push(`All listed record IDs stay pending until you mark them processed. A helper-checked record is context for its outcome; do not repeat the helper action. Check each task's current state and act on what is still open. Run \`othrys titan processed <record-id>... --titan ${state.config?.id ?? 'default'}\` with the IDs you have dealt with.`)
   }
 
   lines.push(...routineLines({
@@ -472,5 +506,5 @@ export function contextNoteBlock({
     state,
   }))
 
-  return `<othrys-context>Since your last turn, from workers and the routine helper rather than the owner. Act on unhandled reports that need you. Reports marked handled or helper handling and other notes are context. ${records}\n${lines.join('\n')}\n</othrys-context>`
+  return `<othrys-context>Since your last turn, from workers and the routine helper rather than the owner. Act on unhandled reports that need you. Reports marked handled, helper handling or helper checked and other notes are context. ${records}\n${lines.join('\n')}\n</othrys-context>`
 }
