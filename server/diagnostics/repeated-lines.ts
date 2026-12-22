@@ -18,7 +18,8 @@ export function repeatedLine({
   line: LogLine
   write({ line }: { line: LogLine }): void
 }): boolean {
-  if (!line.level) {
+  // Each freeze carries its own stacks, so a second one a few seconds after the first is still logged.
+  if (!line.level || line.operation === 'loop.freeze') {
     return false
   }
 
