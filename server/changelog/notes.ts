@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 interface Section {
   name: string
@@ -23,6 +23,8 @@ interface Parsed {
 
 const NOTHING = 'Nothing.'
 export const NOTES_FOLDER = 'changelog/next'
+const CHANGELOG_FOLDER = 'changelog'
+const TEMPLATE = 'changelog/template.md'
 export const PLACEHOLDERS = [
   '{title}',
   '{text}',
@@ -44,32 +46,34 @@ export const todayUtc = () => new Date().toISOString()
     SHORT_DATE,
   )
 
-export function readSections({ root }: { root: string }): Section[] {
-  return readFileSync(
+const sectionsOf = ({ text }: { text: string }): Section[] => text.split('\n')
+  .flatMap(line => {
+    const heading = HEADING.exec(line)
+
+    if (!heading) {
+      return []
+    }
+
+    const marks = (heading[2] ?? '').split(',').map(mark => mark.trim())
+
+    return [
+      {
+        name: heading[1],
+        fold: marks.includes('fold'),
+        titled: marks.includes('titled'),
+      },
+    ]
+  })
+
+export const readSections = ({ root }: { root: string }) => sectionsOf({
+  text: readFileSync(
     join(
       root,
-      'changelog/template.md',
+      TEMPLATE,
     ),
     'utf8',
-  ).split('\n')
-    .flatMap(line => {
-      const heading = HEADING.exec(line)
-
-      if (!heading) {
-        return []
-      }
-
-      const marks = (heading[2] ?? '').split(',').map(mark => mark.trim())
-
-      return [
-        {
-          name: heading[1],
-          fold: marks.includes('fold'),
-          titled: marks.includes('titled'),
-        },
-      ]
-    })
-}
+  ),
+})
 
 export function noteName({ file }: { file: string }): Note | undefined {
   const parts = NOTE_NAME.exec(file)
@@ -474,44 +478,48 @@ function releaseItems({
   }
 }
 
-export function changelogData({ root }: { root: string }) {
-  const sections = readSections({ root })
-  const folder = join(
-    root,
-    NOTES_FOLDER,
-  )
-  const notes = existsSync(folder) ? readdirSync(folder).flatMap(file => {
-    const note = noteName({ file })
+export interface Changelog {
+  items: ChangelogItem[]
+  releases: ChangelogRelease[]
+  sections: string[]
+}
+
+// Files are keyed by their path in the repository, so a commit's files read the same as the folder's.
+export function changelogOf({ files }: { files: Record<string, string> }): Changelog {
+  const template = files[TEMPLATE]
+
+  if (template === undefined) {
+    return {
+      items: [],
+      releases: [],
+      sections: [],
+    }
+  }
+
+  const sections = sectionsOf({ text: template })
+  const entries = Object.entries(files)
+  const notes = entries.flatMap(([
+    path,
+    text,
+  ]) => {
+    const note = dirname(path) === NOTES_FOLDER ? noteName({ file: basename(path) }) : undefined
 
     return note ? noteItems({
-      text: readFileSync(
-        join(
-          folder,
-          file,
-        ),
-        'utf8',
-      ),
+      text,
       note,
       sections,
     }) : []
-  }) : []
-  const released = readdirSync(join(
-    root,
-    'changelog',
-  )).flatMap(file => {
-    const version = VERSION_FILE.exec(file)?.[1]
+  })
+  const released = entries.flatMap(([
+    path,
+    text,
+  ]) => {
+    const version = dirname(path) === CHANGELOG_FOLDER ? VERSION_FILE.exec(basename(path))?.[1] : undefined
 
     return version ? [
       releaseItems({
         version,
-        text: readFileSync(
-          join(
-            root,
-            'changelog',
-            file,
-          ),
-          'utf8',
-        ),
+        text,
         sections,
       }),
     ] : []
@@ -528,4 +536,30 @@ export function changelogData({ root }: { root: string }) {
     releases: released.map(release => release.release),
     sections: sections.map(section => section.name),
   }
+}
+
+export function changelogData({ root }: { root: string }): Changelog {
+  const files = [
+    CHANGELOG_FOLDER,
+    NOTES_FOLDER,
+  ].flatMap(folder => {
+    const path = join(
+      root,
+      folder,
+    )
+
+    return existsSync(path) ? readdirSync(path).filter(file => file.endsWith('.md'))
+      .map(file => [
+        `${folder}/${file}`,
+        readFileSync(
+          join(
+            path,
+            file,
+          ),
+          'utf8',
+        ),
+      ]) : []
+  })
+
+  return changelogOf({ files: Object.fromEntries(files) })
 }
