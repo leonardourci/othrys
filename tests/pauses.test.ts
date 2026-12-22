@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -747,6 +747,17 @@ test(
       await app.restart({
         restored: { id: titan.id },
         whileStopped: async () => {
+          rmSync(
+            join(
+              process.env.OTHRYS_HOME!,
+              'runtime',
+              'tasks',
+              task,
+              'task.json',
+            ),
+            { force: true },
+          )
+          expect(taskFolder({ task })).toMatch(/projects\/offline-(one|two)\/tasks\/\d{4}-\d{2}-\d{2}-\d{4}--/)
           saved = await othrys({
             args: [
               'pause',
@@ -808,6 +819,98 @@ test(
     })
     expect(missing.status).toBe(0)
     expect(JSON.parse(missing.stdout)).toEqual({ mayRun: true })
+  },
+)
+test(
+  'offline pause checks find sub-tasks and cards without a project in their own folders',
+  async () => {
+    const titan = await app.titan()
+    const parent = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Parent',
+      ],
+    })).card.id as string
+    const child = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Child',
+        '--parent',
+        parent,
+      ],
+    })).card.id as string
+    const unassigned = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Unassigned',
+      ],
+    })).card.id as string
+
+    expect(taskFolder({ task: child })).toContain('/subtasks/')
+    expect(taskFolder({ task: unassigned })).toContain('/projects/ideas/tasks/')
+
+    for (const task of [
+      child,
+      unassigned,
+    ]) {
+      await titan.owner({
+        args: [
+          'pause',
+          '--task',
+          task,
+          '--reason',
+          'Offline card pause',
+        ],
+      })
+    }
+
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: async () => {
+        for (const task of [
+          child,
+          unassigned,
+        ]) {
+          rmSync(
+            join(
+              process.env.OTHRYS_HOME!,
+              'runtime',
+              'tasks',
+              task,
+              'task.json',
+            ),
+            { force: true },
+          )
+          const checked = await othrys({
+            args: [
+              'pause',
+              '--task',
+              task,
+              '--check',
+              '--json',
+            ],
+            env: {
+              ...process.env,
+              OTHRYS_TITAN: 'default',
+            },
+          })
+          expect(checked.status).toBe(3)
+          expect(JSON.parse(checked.stdout)).toEqual({
+            mayRun: false,
+            reason: 'Offline card pause',
+          })
+        }
+      },
+    })
   },
 )
 test(

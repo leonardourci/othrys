@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { othrysHome } from '#store/paths.ts'
-import { COMPONENT } from '#store/task-index.ts'
+import { COMPONENT, indexTaskFolders, indexedTaskFolder } from '#store/task-index.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { mayRun, runBlocker } from './gate.ts'
@@ -43,17 +43,27 @@ export function checkPause({
   reason?: string
 } {
   const home = othrysHome()
-  const card = task && COMPONENT.test(task) ? readSmallState({
-    path: join(
+  let card: SmallState | undefined
+
+  if (task && COMPONENT.test(task)) {
+    indexTaskFolders({ home })
+    const folder = indexedTaskFolder({
       home,
-      'runtime',
-      'tasks',
       task,
-      'task.json',
-    ),
-  }) : undefined
+    })
+
+    if (folder) {
+      card = readSmallState({
+        path: join(
+          folder,
+          'task.json',
+        ),
+      })
+    }
+  }
+
   const titanId = card?.titan ?? titan
-  const projectName = card?.project ?? project
+  const projectName = card ? card.project ?? undefined : project
   const own = titanId && TITAN_ID.test(titanId) ? readSmallState({
     path: join(
       home,
