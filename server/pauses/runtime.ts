@@ -434,8 +434,8 @@ export function createPauseControl({
             return pending.flatMap(message => {
               const current = writer.state.titanMessages?.find(saved => saved.id === message.id)
 
-              if (!current || current.received || current.stopped || current.failure || quotaInputs.has(current.id)
-                || current.attempt !== message.attempt) {
+              if (!current || current.received || current.stopped || current.failure
+                || quotaInputs.has(current.id) || current.attempt !== message.attempt) {
                 return []
               }
 

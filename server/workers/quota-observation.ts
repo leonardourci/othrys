@@ -38,6 +38,7 @@ export function recordQuotaWaitingInput({
     account,
     wait,
   })
+
   if (task === TITAN_CARD) {
     for (const message of writer.state.titanMessages ?? []) {
       if (message.action !== 'send' || message.received || message.stopped || message.toOwner
