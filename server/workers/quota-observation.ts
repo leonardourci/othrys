@@ -27,7 +27,6 @@ export function recordQuotaWaitingInput({
   task: string
   account?: string
   jobs?: string[]
-  // The wait a refusal just saved: a fresh reading may clear it before this write runs, and the refused work must still resume.
   wait?: AccountWait
 }): void {
   const card = writer.state.cards[task]
