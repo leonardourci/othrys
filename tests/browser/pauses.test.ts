@@ -90,10 +90,45 @@ test(
         folder,
       ],
     })
+    let holdCard = true
+    let pending: {
+      confirm(): void
+      refuse(): void
+    } | undefined
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
       reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+              const cardPause = (sent.name === 'pause' || sent.name === 'resume')
+              && sent.args?.includes('--task')
+
+              if (holdCard && cardPause) {
+                pending = {
+                  confirm: () => server.send(message),
+                  refuse: () => socket.send(JSON.stringify({
+                    type: 'error',
+                    scope: sent.scope,
+                    id: sent.id,
+                    code: 'CONFLICT',
+                    error: 'Synthetic pause command refused',
+                  })),
+                }
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
     })
     const column = page.locator('[data-column="Controls"]')
     const pause = column.locator('.project-column-heading').getByRole(
@@ -142,6 +177,50 @@ test(
       'Paused · conversation kept',
       { exact: true },
     ).waitFor()
+    const first = await until({
+      what: 'the card pause to wait at the socket',
+      check: () => pending,
+    })
+    expect(app.home().scopes[titan.id].state.cards[created.card.id].pause).toBeUndefined()
+    expect(await sameCard!.evaluate(node => node.isConnected)).toBe(true)
+    holdCard = false
+    first.confirm()
+    await until({
+      what: 'the card pause to be confirmed',
+      check: () => app.home().scopes[titan.id].state.cards[created.card.id].pause,
+    })
+    pending = undefined
+    holdCard = true
+    await card.getByRole(
+      'button',
+      {
+        name: 'Resume task',
+        exact: true,
+      },
+    ).click()
+    await card.getByRole(
+      'button',
+      {
+        name: 'Pause task',
+        exact: true,
+      },
+    ).waitFor()
+    const second = await until({
+      what: 'the card resume to wait at the socket',
+      check: () => pending,
+    })
+    second.refuse()
+    await page.getByText(
+      'Synthetic pause command refused',
+      { exact: true },
+    ).waitFor()
+    await card.getByText(
+      'Paused · conversation kept',
+      { exact: true },
+    ).waitFor()
+    expect(app.home().scopes[titan.id].state.cards[created.card.id].pause).toBeDefined()
+    expect(await sameCard!.evaluate(node => node.isConnected)).toBe(true)
+    holdCard = false
     await card.getByRole(
       'button',
       {
