@@ -187,7 +187,6 @@ function check({
 
   for (const original of noteFiles()) {
     let file = original
-    const ours = number !== undefined && !!changed?.added.has(original)
 
     if (fix) {
       writeFileSync(
@@ -202,11 +201,10 @@ function check({
       )
       const name = noteName({ file })
 
-      if (ours && name) {
+      if (name && name.pr === number && changed?.added.has(original)) {
         const target = noteFile({
           ...name,
           date,
-          pr: number,
         })
 
         if (target !== original && existsSync(notePath({ file: target }))) {
@@ -230,7 +228,6 @@ function check({
         'utf8',
       ),
       sections,
-      pr: ours ? number : undefined,
     }).map(problem => `${NOTES_FOLDER}/${file}: ${problem}`))
   }
 
@@ -324,9 +321,11 @@ function release({ version }: { version?: string }) {
     last,
     minor,
   })
+
   if (target === undefined) {
     return fail({ message: 'A version or release tag is required.' })
   }
+
   const file = join(
     root,
     'changelog',

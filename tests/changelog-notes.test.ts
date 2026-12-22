@@ -278,7 +278,7 @@ test.each([
 )
 
 test(
-  'a pull request needs its own note, named with its number',
+  'a pull request needs a note of its own, and may add notes for others',
   () => {
     const root = repository()
     write({
@@ -299,7 +299,6 @@ test(
 
     expect(missing.status).toBe(1)
     expect(missing.stderr).toContain('This pull request has no note')
-    expect(missing.stderr).toContain(`${NOTES}/2026-12-20-900-other.md: the name carries #900, not this pull request's #901`)
 
     write({
       root,
@@ -322,7 +321,7 @@ test(
       ],
     })
 
-    expect(changelog({
+    const found = changelog({
       root,
       args: [
         'check',
@@ -331,7 +330,12 @@ test(
         '--base',
         'v0.5.0',
       ],
-    }).stderr).toContain(`${NOTES}/2026-12-20-900-other.md: the name carries #900`)
+    })
+
+    expect(
+      found.status,
+      found.stderr,
+    ).toBe(0)
   },
 )
 
@@ -341,7 +345,7 @@ test(
     const root = repository()
     write({
       root,
-      file: '2026-12-01-1-faster-boards.md',
+      file: '2026-12-01-901-faster-boards.md',
       text: '## New\n* **Faster boards.** Boards open faster.   \n\n\n## Internal\n',
     })
     const fixed = changelog({
@@ -477,16 +481,36 @@ test(
   'an explicit release version works without a previous tag',
   () => {
     const root = repository()
-    git({ cwd: root, args: ['tag', '-d', 'v0.5.0'] })
+    git({
+      cwd: root,
+      args: [
+        'tag',
+        '-d',
+        'v0.5.0',
+      ],
+    })
     write({
       root,
       file: '2026-12-21-905-freeze.md',
       text: note({ fixed: '- **No more freezes.** The server keeps answering.' }),
     })
-    const result = changelog({ root, args: ['release', '0.6.0'] })
+    const result = changelog({
+      root,
+      args: [
+        'release',
+        '0.6.0',
+      ],
+    })
 
-    expect(result.status, result.stderr).toBe(0)
-    expect(existsSync(join(root, 'changelog', '0.6.0.md'))).toBe(true)
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(existsSync(join(
+      root,
+      'changelog',
+      '0.6.0.md',
+    ))).toBe(true)
   },
 )
 
@@ -528,7 +552,7 @@ test(
   () => {
     const root = repository()
     const existing = '2026-12-20-901-boards.md'
-    const original = '2026-12-01-1-boards.md'
+    const original = '2026-12-01-901-boards.md'
     const kept = note({ fixed: '- **Existing.** Keep this note.' })
     write({
       root,

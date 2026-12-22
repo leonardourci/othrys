@@ -147,13 +147,11 @@ export function problems({
   text,
   sections,
   today = todayUtc(),
-  pr,
 }: {
   file: string
   text: string
   sections: Section[]
   today?: string
-  pr?: number
 }): string[] {
   const found: string[] = []
   const name = noteName({ file })
@@ -164,10 +162,6 @@ export function problems({
     found.push(`${name.date} is not a date`)
   } else if (name.date > today) {
     found.push(`${name.date} is after today (${today}, UTC)`)
-  }
-
-  if (name && pr !== undefined && name.pr !== pr) {
-    found.push(`the name carries #${name.pr}, not this pull request's #${pr}`)
   }
 
   const parsed = parse({ text })
