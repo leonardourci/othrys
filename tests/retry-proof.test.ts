@@ -17,3 +17,13 @@ test(
     ).toBe(true)
   },
 )
+
+test(
+  'throwaway proof: fails on every run',
+  () => {
+    expect(
+      1,
+      'this test fails on purpose every time',
+    ).toBe(2)
+  },
+)

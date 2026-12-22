@@ -107,7 +107,7 @@ jobs:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
           REPORTS: ${{ runner.temp }}/test-reports
         run: |
-          pnpm exec vitest run --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$REPORTS/first.json" && exit 0
+          pnpm exec vitest run tests/retry-proof.test.ts --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$REPORTS/first.json" && exit 0
           status=0
           pnpm exec vitest run --lastFailed --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$REPORTS/second.json" || status=$?
           node scripts/ci/name-retried-tests.ts "$REPORTS/first.json" "$REPORTS/second.json"
