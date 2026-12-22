@@ -138,6 +138,7 @@ test(
         exact: true,
       },
     )
+    expect((await pause.innerText()).trim()).toBe('')
     await pause.click()
     await until({
       what: 'project pause to be saved',

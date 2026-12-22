@@ -61,8 +61,12 @@ export function ProjectColumnHeader({
           >{title}
           </div>
         )}
-        {!folded && pause}
-        {!folded && <IconButton icon="plus" label={`New task in ${column.title}`} onClick={create} />}
+        {!folded && (
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {pause}
+            <IconButton icon="plus" label={`New task in ${column.title}`} onClick={create} />
+          </div>
+        )}
       </div>
       {hint && (
         <motion.p
