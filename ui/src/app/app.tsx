@@ -266,7 +266,7 @@ export function App() {
       })
       const childCards = Object.values(workspace.state.cards).filter(item =>
         item.parentId === card.parentId)
-        .sort(compareTasks)
+        .sort((a, b) => compareTasks({ a, b }))
       const siblings = card.parentId ? childCards
         : columns.find(column => column.id === taskProjectGroup({
           state: workspace.state,

@@ -232,7 +232,7 @@ export function projectColumns({
     }).status.kind)
     column.needsYou = statuses.filter(kind => kind === 'needs-you').length
     column.running = statuses.filter(kind => kind === 'working').length
-    column.cards.sort(compareTasks)
+    column.cards.sort((a, b) => compareTasks({ a, b }))
   }
 
   return [...columns.values()].sort((

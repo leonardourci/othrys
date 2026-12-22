@@ -60,8 +60,8 @@ test(
       reducedMotion: true,
     })
     const column = page.locator(`[data-titan-workspace="${titan.id}"] [data-column="ideas"]`)
-    // eslint-disable-next-line othrys/object-params -- Playwright supplies the element list.
-    const order = () => column.locator('[data-task]:not([data-parent])').evaluateAll(cards => cards.map(card => card.getAttribute('data-task')))
+    const order = async () => Promise.all((await column.locator('[data-task]:not([data-parent])').all())
+      .map(card => card.getAttribute('data-task')))
     await until({
       what: 'rank order instead of state groups',
       check: async () => JSON.stringify(await order()) === JSON.stringify(ids),
@@ -132,8 +132,8 @@ test(
         'done',
       ],
     })
-    // eslint-disable-next-line othrys/object-params -- Playwright supplies the element list.
-    const childOrder = () => column.locator(`[data-parent="${ids[1]}"]`).evaluateAll(cards => cards.map(card => card.getAttribute('data-task')))
+    const childOrder = async () => Promise.all((await column.locator(`[data-parent="${ids[1]}"]`).all())
+      .map(card => card.getAttribute('data-task')))
     await until({
       what: 'mixed-state children in newest-first order',
       check: async () => JSON.stringify(await childOrder()) === JSON.stringify([

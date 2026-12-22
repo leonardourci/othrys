@@ -336,7 +336,6 @@ test(
       'z-child': 0,
       'a-child': 1,
     })
-    // An old home has no manual-order marker.
     await nativeHome().files.changeTitan({
       titan: titan.id,
       decide: () => [
@@ -386,7 +385,7 @@ test(
       card: upgraded.cards[familyId]!,
       actions: {},
     }).children
-    expect(children.toSorted(compareTasks).map(card => card.key)).toEqual([
+    expect(children.toSorted((a, b) => compareTasks({ a, b })).map(card => card.key)).toEqual([
       'child-review',
       'child-tie-second',
       'child-tie-first',

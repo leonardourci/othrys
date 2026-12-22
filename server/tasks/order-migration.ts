@@ -96,10 +96,7 @@ export function legacyTaskRanks({ state }: { state: TitanState }): Record<string
       const priority = priorities.get(a.id)! - priorities.get(b.id)!
       const rank = rankOf({ card: a }) - rankOf({ card: b })
 
-      return priority || (a.parentId ? rank : compareTasks(
-        a,
-        b,
-      ))
+      return priority || (a.parentId ? rank : compareTasks({ a, b }))
     })
 
     for (const [
