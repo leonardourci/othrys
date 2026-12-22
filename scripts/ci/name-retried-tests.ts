@@ -150,7 +150,7 @@ for (const file of first.testResults.filter(result => result.status === 'failed'
   const rerun = second.testResults.find(result => result.name === file.name)
   const failures = file.assertionResults.filter(test => test.status === 'failed')
 
-  if (!rerun || (failures.length === 0 && rerun.status !== 'passed')
+  if (!rerun || rerun.status !== 'passed'
     || failures.some(test => !rerun.assertionResults.some(again => again.fullName === test.fullName && again.status === 'passed'))) {
     throw new Error(`Not every first-run failure passed on retry: ${file.name}`)
   }
