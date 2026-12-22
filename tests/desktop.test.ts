@@ -3,10 +3,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterAll, expect, test } from 'vitest'
 import { startDesktop, stopDesktop } from '#setup/desktop.ts'
-import { interactiveServiceFile, serviceFile, setupService } from '#setup/service.ts'
+import { desktopServiceMarker, interactiveServiceFile, serviceFile, setupService } from '#setup/service.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { installDesktopApp } from '../shells/desktop/install.ts'
@@ -147,6 +147,34 @@ test(
     )
     expect(before).toContain('<key>ELECTRON_RUN_AS_NODE</key><string>1</string>')
     expect(before).toContain(`<key>HOME</key><string>${homedir()}</string>`)
+    const key = '<key>ProcessType</key><string>Interactive</string>'
+    expect(before).toContain(key)
+    const legacy = before.replace(
+      `${key}\n`,
+      '',
+    )
+    const marker = desktopServiceMarker()
+    const ownership = JSON.parse(readFileSync(
+      marker,
+      'utf8',
+    ))
+    writeFileSync(
+      plist,
+      legacy,
+    )
+    writeFileSync(
+      marker,
+      JSON.stringify({
+        ...ownership,
+        plist: legacy,
+      }),
+    )
+    expect(interactiveServiceFile({ platform: 'darwin' })).toBe(true)
+    expect(JSON.parse(readFileSync(
+      marker,
+      'utf8',
+    ))).toEqual(ownership)
+    expect(interactiveServiceFile({ platform: 'darwin' })).toBe(false)
     rmSync(shim)
     const attached = await startDesktop({
       platform: 'darwin',
@@ -155,6 +183,7 @@ test(
     })
     expect(attached.pid).toBe(installed.pid)
     expect(attached.installed).toBe(false)
+    expect(attached.owned).toBe(true)
     expect(existsSync(shim)).toBe(true)
     expect(readFileSync(
       plist,
@@ -321,8 +350,13 @@ test(
     )).toContain('othrys')
     writeFileSync(
       plist,
-      `${before}\n`,
+      `${legacy}\n`,
     )
+    expect(interactiveServiceFile({ platform: 'darwin' })).toBe(true)
+    expect(JSON.parse(readFileSync(
+      marker,
+      'utf8',
+    ))).toEqual(ownership)
     const external = await startDesktop({
       platform: 'darwin',
       node: '/not-used',
@@ -414,53 +448,5 @@ test(
       bundle,
       userHome: root,
     })).rejects.toThrow()
-  },
-)
-
-test(
-  'the Mac login service runs as an interactive process and an installed service file gains it once',
-  async () => {
-    const userHome = await mkdtemp(join(
-      homedir(),
-      'service-type-',
-    ))
-    const preview = setupService({
-      platform: 'darwin',
-      userHome,
-      preview: true,
-    })
-    const key = '<key>ProcessType</key><string>Interactive</string>'
-    expect(preview.plist).toContain(key)
-    const { path } = serviceFile({
-      platform: 'darwin',
-      userHome,
-    })
-    mkdirSync(
-      dirname(path),
-      { recursive: true },
-    )
-    const earlier = preview.plist!.replace(
-      `${key}\n`,
-      '',
-    )
-    writeFileSync(
-      path,
-      earlier,
-    )
-    expect(interactiveServiceFile({
-      platform: 'darwin',
-      userHome,
-    })).toBe(true)
-    expect(readFileSync(
-      path,
-      'utf8',
-    )).toBe(earlier.replace(
-      '</dict></plist>',
-      `${key}\n</dict></plist>`,
-    ))
-    expect(interactiveServiceFile({
-      platform: 'darwin',
-      userHome,
-    })).toBe(false)
   },
 )

@@ -119,6 +119,11 @@ export function serviceFile({
   }
 }
 
+export const desktopServiceMarker = () => join(
+  othrysHome(),
+  'desktop-service.json',
+)
+
 const PROCESS_TYPE = '<key>ProcessType</key><string>Interactive</string>'
 
 export function interactiveServiceFile({
@@ -150,12 +155,41 @@ export function interactiveServiceFile({
     return false
   }
 
+  const interactive = plist.replace(
+    '</dict></plist>',
+    () => `${PROCESS_TYPE}\n</dict></plist>`,
+  )
+  const marker = desktopServiceMarker()
+
+  try {
+    const installed = JSON.parse(readFileSync(
+      marker,
+      'utf8',
+    )) as {
+      plist?: string
+      node?: string
+      cli?: string
+    } | null
+    const owned = typeof installed?.node === 'string' && typeof installed.cli === 'string'
+
+    if (owned && installed.plist === plist) {
+      replaceFile({
+        path: marker,
+        text: JSON.stringify({
+          ...installed,
+          plist: interactive,
+        }),
+      })
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+  }
+
   replaceFile({
     path,
-    text: plist.replace(
-      '</dict></plist>',
-      () => `${PROCESS_TYPE}\n</dict></plist>`,
-    ),
+    text: interactive,
   })
 
   return true
