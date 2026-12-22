@@ -153,6 +153,7 @@ function newNote({
   if (nameProblems.length) {
     return fail({ message: nameProblems.join('\n') })
   }
+
   mkdirSync(
     join(
       root,
@@ -255,6 +256,7 @@ function check({
 
   if (number !== undefined && changed && !hasOwn) {
     found.push(`This pull request has no note in ${NOTES_FOLDER}/: run pnpm changelog new <name>`)
+
     for (const file of current) {
       found.push(`${NOTES_FOLDER}/${file}: changed note`)
     }

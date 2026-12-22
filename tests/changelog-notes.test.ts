@@ -208,7 +208,14 @@ test(
     const root = repository()
     const result = changelog({
       root,
-      args: ['new', 'boards', '--pr', '901', '--date', '../outside'],
+      args: [
+        'new',
+        'boards',
+        '--pr',
+        '901',
+        '--date',
+        '../outside',
+      ],
     })
 
     expect(result.status).toBe(1)
@@ -216,10 +223,23 @@ test(
     expect(notes({ root })).toEqual([])
 
     const file = '2026-12-20-901-boards.md'
-    write({ root, file, text: note({}) })
+    write({
+      root,
+      file,
+      text: note({}),
+    })
     const fixed = changelog({
       root,
-      args: ['check', '--fix', '--pr', '901', '--base', 'main', '--date', '../outside'],
+      args: [
+        'check',
+        '--fix',
+        '--pr',
+        '901',
+        '--base',
+        'main',
+        '--date',
+        '../outside',
+      ],
     })
 
     expect(fixed.status).toBe(1)
