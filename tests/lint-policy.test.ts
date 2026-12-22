@@ -292,13 +292,19 @@ test(
         ?.messages
         .filter(message => message.ruleId === 'othrys/test-determinism')
         .map(message => message.line)
-      const rejectedLines = REJECTED_IN_TESTS.map((_source, index) => index + 1)
+      const rejectedLines = REJECTED_IN_TESTS.map((
+        _source,
+        index,
+      ) => index + 1)
 
       expect(results.map(result => result.fatalErrorCount)).toEqual([
         0,
         0,
       ])
-      expect(linesFor({ filePath: old })).toEqual([3, 6])
+      expect(linesFor({ filePath: old })).toEqual([
+        3,
+        6,
+      ])
       expect(linesFor({ filePath: added })).toEqual(rejectedLines)
     } finally {
       rmSync(

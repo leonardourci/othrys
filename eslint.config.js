@@ -177,8 +177,8 @@ const TEST_RESTRICTIONS = [
   },
   {
     selector: [
-      'CallExpression:matches([callee.name=/^(?:test|it)$/], [callee.object.name=/^(?:test|it)$/])[arguments.length>2]',
-      'CallExpression[callee.name=/^(?:before|after)(?:All|Each)$/][arguments.length>1]',
+      'CallExpression:matches([callee.name=/^(?:test|it)$/], [callee.object.name=/^(?:test|it)$/]) > :not(:function):nth-child(3)',
+      'CallExpression[callee.name=/^(?:before|after)(?:All|Each)$/] > :nth-child(2)',
       'CallExpression:matches([callee.name=/^(?:test|it|describe|until)$/], [callee.object.name=/^(?:test|it|describe)$/], [callee.object.name="expect"][callee.property.name="poll"], [callee.object.name="vi"][callee.property.name=/^(?:waitFor|waitUntil|setConfig)$/], [callee.property.name=/^(?:waitFor[A-Za-z]*|to(?:Be(?:Attached|Checked|Disabled|Editable|Empty|Enabled|Focused|Hidden|InViewport|Visible)|Contain(?:Class|Text)|Have(?:Accessible[A-Za-z]*|Attribute|Class|Count|CSS|Id|JSProperty|Role|Screenshot|Text|Title|URL|Values?)|Pass))$/]) > ObjectExpression > Property[key.name=/^(?:timeout|timeoutMs|testTimeout|hookTimeout)$/]',
       'CallExpression[callee.property.name=/^setDefault(?:Navigation)?Timeout$/]',
     ].join(', '),

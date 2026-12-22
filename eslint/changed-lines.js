@@ -1,95 +1,54 @@
 import { execFileSync } from 'node:child_process'
-import { resolve } from 'node:path'
+import { basename, dirname } from 'node:path'
 
-const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/
+const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm
 
 const git = ({
-  cwd,
+  file,
   args,
 }) => execFileSync(
   'git',
-  args,
+  [
+    ...args,
+    '--',
+    `:(literal)${basename(file)}`,
+  ],
   {
     encoding: 'utf8',
-    cwd,
+    cwd: dirname(file),
   },
 )
 
-export default function changedLines({
-  cwd,
-  folder,
-}) {
-  const root = git({
-    cwd,
+// Read fresh for every file so a long-running ESLint never lints against an old diff.
+export default function changedLines({ file }) {
+  if (git({
+    file,
     args: [
-      'rev-parse',
-      '--show-toplevel',
+      'ls-files',
+      '--others',
+      '--exclude-standard',
     ],
-  }).trim()
+  })) {
+    return 'all'
+  }
+
   const diff = git({
-    cwd: root,
+    file,
     args: [
-      '-c',
-      'core.quotePath=false',
       'diff',
       '--merge-base',
       '-U0',
       '--no-color',
       '--no-ext-diff',
-      '--diff-filter=ACMRT',
       'origin/main',
-      '--',
-      folder,
     ],
-  }).split('\n')
-  const untracked = git({
-    cwd: root,
-    args: [
-      'ls-files',
-      '--others',
-      '--exclude-standard',
-      '-z',
-      '--',
-      folder,
-    ],
-  }).split('\0')
-    .filter(Boolean)
-  const lines = new Map()
-  let current = new Set()
-
-  diff.forEach((row, index) => {
-    if (row.startsWith('+++ b/') && diff[index - 1]?.startsWith('--- ')) {
-      current = new Set()
-      lines.set(
-        resolve(
-          root,
-          row.slice('+++ b/'.length),
-        ),
-        current,
-      )
-    }
-
-    const hunk = HUNK.exec(row)
-
-    if (hunk) {
-      const start = Number(hunk[1])
-      const count = hunk[2] === undefined ? 1 : Number(hunk[2])
-
-      for (let line = start; line < start + count; line += 1) {
-        current.add(line)
-      }
-    }
   })
 
-  for (const file of untracked) {
-    lines.set(
-      resolve(
-        root,
-        file,
-      ),
-      'all',
-    )
-  }
-
-  return lines
+  return new Set([...diff.matchAll(HUNK)].flatMap(hunk => Array.from(
+    { length: Number(hunk[2] ?? 1) },
+    (
+      _,
+      offset,
+    ) => Number(hunk[1]) + offset,
+  )))
 }

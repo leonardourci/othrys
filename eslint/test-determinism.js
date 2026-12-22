@@ -1,30 +1,14 @@
 import changedLines from './changed-lines.js'
 
-const changedByCwd = new Map()
-
-const changedFor = ({ cwd }) => {
-  if (!changedByCwd.has(cwd)) {
-    changedByCwd.set(
-      cwd,
-      changedLines({
-        cwd,
-        folder: 'tests/',
-      }),
-    )
-  }
-
-  return changedByCwd.get(cwd)
-}
-
 export default {
   meta: {
     type: 'problem',
     schema: [{ type: 'array' }],
   },
   create(context) {
-    const lines = changedFor({ cwd: context.cwd }).get(context.filename)
+    const lines = changedLines({ file: context.filename })
 
-    if (!lines) {
+    if (lines !== 'all' && lines.size === 0) {
       return {}
     }
 
