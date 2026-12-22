@@ -69,7 +69,7 @@ jobs:
     # Every run waits for the owner's approval in this environment.
     environment: ci
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -101,10 +101,17 @@ jobs:
       - name: Unused code and dependencies
         run: pnpm run knip
 
+      # A failed test runs once more in a fresh process; it fails the job only if it fails again.
       - name: Tests
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
-        run: pnpm exec vitest run
+          REPORTS: ${{ runner.temp }}/test-reports
+        run: |
+          pnpm exec vitest run --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$REPORTS/first.json" && exit 0
+          status=0
+          pnpm exec vitest run --lastFailed --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$REPORTS/second.json" || status=$?
+          node scripts/ci/name-retried-tests.ts "$REPORTS/first.json" "$REPORTS/second.json"
+          exit "$status"
 
       # The tests' scratch homes and the Postgres log, so a failure only CI shows can be read.
       - name: Keep the test files

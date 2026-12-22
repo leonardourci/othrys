@@ -27,12 +27,37 @@ runs:
         path: |
           ~/.cache/ms-playwright
           ~/.cache/playwright-apt/*.deb
-        key: playwright-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-${{ steps.versions.outputs.playwright }}-${{ steps.versions.outputs.image }}
-        restore-keys: playwright-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-
+        key: playwright-installed-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-${{ steps.versions.outputs.playwright }}-${{ steps.versions.outputs.image }}
+        restore-keys: |
+          playwright-installed-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-
+          playwright-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-
 
+    # An exact hit holds the packages installed on this same runner image, so apt installs them without the Ubuntu mirror.
     - name: Install Chromium, WebKit and system packages
       shell: bash
-      run: pnpm exec playwright-core install --with-deps chromium webkit
+      env:
+        CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+      run: |
+        if [ "$CACHE_HIT" = true ] && sudo apt-get install --yes --no-install-recommends --no-download "$HOME"/.cache/playwright-apt/*.deb; then
+          pnpm exec playwright-core install chromium webkit
+        else
+          pnpm exec playwright-core install --with-deps chromium webkit
+        fi
+
+    # Keep only the packages at their installed version, so the saved set installs cleanly on this image.
+    - name: Keep only the installed Ubuntu packages
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        shopt -s nullglob
+        for deb in "$HOME"/.cache/playwright-apt/*.deb; do
+          package=$(dpkg-deb --field "$deb" Package)
+          version=$(dpkg-deb --field "$deb" Version)
+          installed=$(dpkg-query --show --showformat='${Version}\n' "$package" 2>/dev/null | head -n 1 || true)
+          if [ "$installed" != "$version" ]; then
+            rm "$deb"
+          fi
+        done
 
     - if: steps.restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
