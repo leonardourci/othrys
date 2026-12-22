@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { homedir } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
-import { othrysHome, privateDir } from '#store/storage.ts'
+import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 import { canonical } from '#store/paths.ts'
 import { DEFAULT_PORT } from '#core/server-state.ts'
 import { SOURCE_CONDITIONS } from '#core/source-conditions.ts'
@@ -117,6 +117,88 @@ export function serviceFile({
     label,
     path,
   }
+}
+
+export const desktopServiceMarker = () => join(
+  othrysHome(),
+  'desktop-service.json',
+)
+
+const PROCESS_TYPE = '<key>ProcessType</key><string>Interactive</string>'
+
+export function interactiveServiceFile({
+  platform = process.platform,
+  userHome = homedir(),
+}: {
+  platform?: NodeJS.Platform
+  userHome?: string
+} = {}): boolean {
+  if (platform !== 'darwin') {
+    return false
+  }
+
+  const { path } = serviceFile({
+    platform,
+    userHome,
+  })
+
+  if (!existsSync(path)) {
+    return false
+  }
+
+  const plist = readFileSync(
+    path,
+    'utf8',
+  )
+
+  const interactive = plist.includes('<key>ProcessType</key>')
+    ? plist.replace(
+      /<key>ProcessType<\/key>\s*<string>[^<]*<\/string>/,
+      PROCESS_TYPE,
+    )
+    : plist.replace(
+      '</dict></plist>',
+      () => `${PROCESS_TYPE}\n</dict></plist>`,
+    )
+
+  if (interactive === plist) {
+    return false
+  }
+
+  const marker = desktopServiceMarker()
+
+  try {
+    const installed = JSON.parse(readFileSync(
+      marker,
+      'utf8',
+    )) as {
+      plist?: string
+      node?: string
+      cli?: string
+    } | null
+    const owned = typeof installed?.node === 'string' && typeof installed.cli === 'string'
+
+    if (owned && installed.plist === plist) {
+      replaceFile({
+        path: marker,
+        text: JSON.stringify({
+          ...installed,
+          plist: interactive,
+        }),
+      })
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+  }
+
+  replaceFile({
+    path,
+    text: interactive,
+  })
+
+  return true
 }
 
 // Starts this home's installed login service, so the server it runs keeps the service's supervision,
@@ -715,6 +797,7 @@ export function setupService({
 <key>WorkingDirectory</key><string>${xml({ text: home })}</string>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>ThrottleInterval</key><integer>5</integer>
+${PROCESS_TYPE}
 <key>StandardOutPath</key><string>${xml({ text: log })}</string>
 <key>StandardErrorPath</key><string>${xml({ text: log })}</string>
 </dict></plist>

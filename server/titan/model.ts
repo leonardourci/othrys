@@ -49,6 +49,7 @@ export interface TitanMessage {
   titan: string
   // When Titan's harness confirmed it took the message.
   received?: string
+  quotaWaiting?: boolean
   stopped?: boolean
   failure?: string
   attempt?: number
