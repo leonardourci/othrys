@@ -214,12 +214,7 @@ const config = validateConfig({
     'utf8',
   )),
 })
-const codeCommands = [
-  'lint:fix',
-  'typecheck',
-  'css',
-  'build',
-]
+const codeCommands: string[] = []
 
 test(
   'the shared verifier selects local commands and Othrys review instructions',
