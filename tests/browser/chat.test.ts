@@ -1560,6 +1560,30 @@ test.each([
         .count()).toBe(1)
     }
 
+    const lastTurn = othrys[harness].plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep working once more'),
+      partial: 'Working once more',
+      hold: true,
+    })
+    onTestFinished(() => {
+      lastTurn.release()
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'interrupt',
+        '--harness',
+        harness,
+        '--text',
+        'Keep working once more',
+      ],
+    })
+    await until({
+      what: 'the worker to start the turn that Stop everything stops',
+      check: () => worker.received.some(input => input.includes('Keep working once more')),
+    })
     const titanChat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
       'region',
       { name: 'Titan conversation' },
