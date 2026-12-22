@@ -528,5 +528,6 @@ export function changelogData({ root }: { root: string }) {
       second,
     ) => second.key.localeCompare(first.key)),
     releases: released.map(release => release.release),
+    sections: sections.map(section => section.name),
   }
 }

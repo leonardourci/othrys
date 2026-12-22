@@ -13,6 +13,7 @@ import { panelId, tabId, Tabs } from '#web-shared/ui/tabs.tsx'
 interface Changelog {
   items: ChangelogItem[]
   releases: ChangelogRelease[]
+  sections: string[]
 }
 
 interface Group {
@@ -101,10 +102,16 @@ function groups({
   return found
 }
 
-function Items({ items }: { items: ChangelogItem[] }) {
-  const sections = [...new Set(items.map(item => item.section))]
+function Items({
+  items,
+  sections,
+}: {
+  items: ChangelogItem[]
+  sections: string[]
+}) {
+  const shown = sections.filter(section => items.some(item => item.section === section))
 
-  return sections.map(section => {
+  return shown.map(section => {
     const inSection = items.filter(item => item.section === section)
     const list = (
       <ul className="m-0 grid list-none gap-2 p-0">
@@ -123,12 +130,18 @@ function Items({ items }: { items: ChangelogItem[] }) {
   })
 }
 
-function Groups({ shown }: { shown: Group[] }) {
+function Groups({
+  shown,
+  sections,
+}: {
+  shown: Group[]
+  sections: string[]
+}) {
   return shown.map(group => (
     <section key={group.id} className="grid gap-3 border-t border-line pt-3 first:border-t-0 first:pt-0" aria-label={group.label}>
       <h3 className="m-0 font-brand text-pane font-bold">{group.label}</h3>
       {group.intro && <RichText text={group.intro} />}
-      <Items items={group.items} />
+      <Items items={group.items} sections={sections} />
     </section>
   ))
 }
@@ -137,10 +150,12 @@ function NewForYou({
   status,
   upgrade,
   unseen,
+  sections,
 }: {
   status?: UpgradeStatus
   upgrade(): void
   unseen: Group[]
+  sections: string[]
 }) {
   const available = !!status?.available
 
@@ -148,11 +163,14 @@ function NewForYou({
     <>
       {available && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-gold-line bg-gold-wash px-3 py-2">
-          <span>{upgradeStatus({ upgrade: status })} Upgrading restarts the server; workers keep going and the page reconnects.</span>
+          <span>
+            {upgradeStatus({ upgrade: status })}
+            {' '}Upgrading restarts the server; workers keep going and the page reconnects.
+          </span>
           <Button variant="primary" onClick={upgrade}>Upgrade</Button>
         </div>
       )}
-      {unseen.length ? <Groups shown={unseen} /> : !available && <p className="m-0 text-muted">Nothing new since you last looked.</p>}
+      {unseen.length ? <Groups shown={unseen} sections={sections} /> : !available && <p className="m-0 text-muted">Nothing new since you last looked.</p>}
     </>
   )
 }
@@ -185,6 +203,7 @@ export function WhatsNew({
   ] = useState<string>()
   const items = changelog?.items ?? []
   const releases = changelog?.releases ?? []
+  const sections = changelog?.sections ?? []
   const newest = items[0]?.key ?? ''
   const fresh = newest > seen
   const dot = (!!status?.available && answeredCheck !== status.checkedAt) || fresh
@@ -214,8 +233,9 @@ export function WhatsNew({
         setOpenedSeen(undefined); upgrade()
       }}
       unseen={unseen}
+      sections={sections}
     />
-  ) : history.length ? <Groups shown={history} /> : <p className="m-0 text-muted">No changes recorded in this build yet.</p>
+  ) : history.length ? <Groups shown={history} sections={sections} /> : <p className="m-0 text-muted">No changes recorded in this build yet.</p>
 
   return (
     <>
@@ -227,7 +247,7 @@ export function WhatsNew({
       {openedSeen !== undefined && createPortal(
         <Dialog
           title="What's new"
-          className="whats-new-window max-phone:m-0 max-phone:h-dvh! max-phone:max-h-none! max-phone:w-screen! max-phone:rounded-none max-phone:border-0"
+          className="whats-new-window max-phone:m-0 max-phone:h-dvh! max-phone:max-h-none! max-phone:w-screen! max-phone:max-w-none! max-phone:rounded-none max-phone:border-0"
           close={() => setOpenedSeen(undefined)}
         >
           <div className="px-4 pt-2">

@@ -432,6 +432,14 @@ test(
           intro: 'Boards open at once.',
         },
       ],
+      sections: [
+        'New',
+        'Improved',
+        'Fixed',
+        'Upgrade notes',
+        'For agents',
+        'Internal',
+      ],
     })
   },
 )
