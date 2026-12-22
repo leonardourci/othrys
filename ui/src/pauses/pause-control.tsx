@@ -27,15 +27,18 @@ export function PauseControl({
   const titan = scopes.some(scope => 'titan' in scope)
   let label = 'Pause'
   let icon = 'pause'
+  let hint = label
 
   if (titan) {
     label = 'Stop everything'
     icon = 'stop'
+    hint = 'Stop Titan, its workers and their jobs'
   }
 
   if (paused) {
     label = 'Resume'
     icon = 'play'
+    hint = label
   }
 
   const change = async () => {
@@ -70,7 +73,7 @@ export function PauseControl({
   }
 
   return (
-    <Tooltip content={tooltip ?? label} asChild>
+    <Tooltip content={tooltip ?? hint} asChild>
       {!titan && !paused ? (
         <IconButton
           icon={icon}
