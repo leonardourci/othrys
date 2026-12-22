@@ -131,6 +131,23 @@ test.each([
       )
     }
 
+    for (const destination of [
+      folder.install,
+      folder.authorCheckout,
+    ]) {
+      cpSync(
+        join(
+          repository,
+          'setup/config',
+        ),
+        join(
+          destination,
+          'setup/config',
+        ),
+        { recursive: true },
+      )
+    }
+
     cpSync(
       join(
         repository,
