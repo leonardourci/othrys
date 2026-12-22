@@ -1281,6 +1281,7 @@ export async function startServer({
           root,
           target,
         })
+
         if (closed || checkId !== upgradeCheckId) {
           return
         }
