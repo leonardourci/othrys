@@ -840,7 +840,10 @@ function auditCleanup({ home }: { home: string }): {
     }
   }
 
-  for (const { from, to } of manifest.memory) {
+  for (const {
+    from,
+    to,
+  } of manifest.memory) {
     if (!lstatSync(
       to,
       { throwIfNoEntry: false },

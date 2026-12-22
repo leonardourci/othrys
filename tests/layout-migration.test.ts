@@ -1083,7 +1083,10 @@ test(
     )
 
     expect(() => removeOldLayout({ home })).toThrow(/memory file differs from the original/)
-    expect(readFileSync(original, 'utf8')).toBe('finance notes\n')
+    expect(readFileSync(
+      original,
+      'utf8',
+    )).toBe('finance notes\n')
   },
 )
 
