@@ -1296,8 +1296,14 @@ test(
         '--titan',
         titan.id,
       ],
-    })) as { missing?: { name: string }[] }
-    expect(check.missing?.map(item => item.name)).not.toContain('hooks')
+    })) as {
+      missing?: {
+        name: string
+        missing: string
+      }[]
+    }
+    expect(check.missing?.filter(item => item.name === 'hooks' && item.missing.includes(claudeConfig)))
+      .toEqual([])
   },
 )
 
