@@ -41,7 +41,7 @@ type HelperScope = 'routine' | 'owner'
 export type HelperAction = 'reply' | 'continue'
 
 // The helper the settings ask for, before an automatic one gets its harness.
-export function helperChoice({ state }: { state: Pick<TitanState, 'config'> }): Exclude<HelperSetting, 'off'> | undefined {
+function helperChoice({ state }: { state: Pick<TitanState, 'config'> }): Exclude<HelperSetting, 'off'> | undefined {
   const helper = readSettings({ titanId: state.config?.id }).settings.helper
 
   return helper === 'off' ? undefined : helper

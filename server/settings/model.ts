@@ -41,6 +41,7 @@ export const HELPER_MODELS = {
 } as const
 
 export interface Settings extends SharedView {
+  quotaWarningPercent: number
   voice: VoiceSettings
   doneAfterHours: DoneAfterHours
   reviewMinutes: number
@@ -68,6 +69,7 @@ export interface Settings extends SharedView {
 export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>> }
 
 export const SETTING_KEYS = [
+  'quotaWarningPercent',
   ...SHARED_VIEW_KEYS,
   'voice',
   'doneAfterHours',

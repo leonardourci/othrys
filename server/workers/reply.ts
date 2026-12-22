@@ -1,4 +1,5 @@
 import { requireHandoffAvailable } from './handoff-checkout.ts'
+import { mayRun } from '#pauses/gate.ts'
 import { copySettling } from '#projects/copy-lease.ts'
 import { compactCommand } from '#workers/compaction/state.ts'
 import { resolveSkillReferences } from '#titan/skill-invocation.ts'
@@ -22,6 +23,8 @@ import { isManagedTask } from '#tasks/select.ts'
 import { ownerActor } from '#core/actors.ts'
 import { changePause } from '#pauses/change.ts'
 import { agentRequest } from '#core/request-context.ts'
+import { probeAccountQuota } from './account-waits.ts'
+import { recordQuotaWaitingInput } from './quota-observation.ts'
 
 export interface ReplyRequest {
   card: string
@@ -216,6 +219,29 @@ export async function sendReply({
 
       if ('event' in decision) {
         writer.append({ event: decision.event })
+      }
+
+      const ownerInput = !agentRequest() && ownerActor({ actor }) && !actor.startsWith('agent:')
+
+      if (ownerInput && route?.kind === 'othrys') {
+        if (mayRun({
+          state: writer.state,
+          card: writer.state.cards[card.id],
+          account: null,
+        })) {
+          probeAccountQuota({
+            account: card.agent?.account,
+            titanId,
+            task: card.id,
+            input: reply,
+          })
+        }
+
+        recordQuotaWaitingInput({
+          writer,
+          task: card.id,
+          account: card.agent?.account,
+        })
       }
 
       return {

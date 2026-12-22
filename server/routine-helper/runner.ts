@@ -1,4 +1,7 @@
 import { mayRun } from '#pauses/gate.ts'
+import { recordQuotaObservation } from '#workers/quota-observation.ts'
+import { recordQuotaWarnings } from '#workers/quota-warning.ts'
+import { accountWait } from '#workers/quota-state.ts'
 import type { Harness } from '#workers/providers.ts'
 import { readSettings } from '#settings/store.ts'
 import { MILLISECONDS_PER_MINUTE } from '#settings/settings.ts'
@@ -533,6 +536,7 @@ export function createRoutineHelper({
     let cancelDeadline = () => {}
     let agentFailed = false
     const usage: HelperUsage = {}
+    let quotaAccount: string | null = null
 
     const canRun = () => {
       const state = loadTitan({ titanId }).state
@@ -540,6 +544,8 @@ export function createRoutineHelper({
       return batch.tasks.every(task => mayRun({
         state,
         card: state.cards[task],
+        account: quotaAccount,
+        inputs: [],
       }))
     }
 
@@ -552,6 +558,7 @@ export function createRoutineHelper({
 
       const current = await configuredAgent({ state })
       const candidate: HelperAgent | undefined = batch.agent ?? current
+      quotaAccount = candidate?.account ?? null
 
       if (!current || !candidate || !batch.tasks.every(task => helperScope({
         state,
@@ -678,6 +685,7 @@ export function createRoutineHelper({
         const session = await selectedProvider.open({
           cwd,
           agent,
+          account: candidate.account,
           settings,
           env,
           instructions: 'You are the Othrys routine helper. Follow AGENTS.md in this folder and work only on the granted tasks.',
@@ -716,7 +724,25 @@ export function createRoutineHelper({
         for await (const event of active.run({
           input: input(),
         })) {
+          if (typeof event === 'object' && event.type === 'quota') {
+            await recordQuotaObservation({
+              titanId,
+              account: candidate.account,
+              quota: event,
+            })
+
+            if (event.blocked) {
+              throw new Error('Helper account is out of quota')
+            }
+          }
+
           if (typeof event === 'object' && event.type === 'usage') {
+            await recordQuotaWarnings({
+              titanId,
+              account: candidate.account,
+              limits: event.limits,
+            })
+
             if (event.cost !== undefined) {
               usage.cost = Math.max(
                 0,
@@ -810,7 +836,11 @@ export function createRoutineHelper({
           stopped,
         ])
       } catch (error) {
-        agentFailed = !closed
+        const waiting = accountWait({
+          waits: loadTitan({ titanId }).state.accountWaits,
+          account: quotaAccount ?? undefined,
+        })
+        agentFailed = !closed && !waiting
         throw error
       } finally {
         cancelDeadline()
@@ -968,6 +998,7 @@ export function createRoutineHelper({
       if (closed || busy || !tasks.length || !tasks.every(task => mayRun({
         state,
         card: state.cards[task],
+        account: null,
       }))) {
         return false
       }
@@ -983,7 +1014,11 @@ export function createRoutineHelper({
         throw error
       }
 
-      if (!candidate) {
+      if (!candidate || !mayRun({
+        state: loadTitan({ titanId }).state,
+        account: candidate.account,
+        inputs: [],
+      })) {
         busy = false
 
         return false
@@ -1158,6 +1193,8 @@ export function createRoutineHelper({
       if (!batch || batch.tasks.every(task => mayRun({
         state,
         card: state.cards[task],
+        account: batch.agent?.account ?? null,
+        inputs: [],
       }))) {
         return
       }

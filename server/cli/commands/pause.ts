@@ -8,7 +8,7 @@ import type { PauseScope } from '#pauses/model.ts'
 function pauseCommand({ resume }: { resume: boolean }) {
   return defineCommand({
     name: resume ? 'resume' : 'pause',
-    summary: resume ? 'Resumes this scope; independent pauses at other levels remain.' : 'Stops this scope and keeps it paused across restarts.',
+    summary: resume ? 'Resumes this scope; independent pauses remain. An account without quota waits for its reset, or tries once when no reset is known.' : 'Stops this scope and keeps it paused across restarts.',
     example: `othrys ${resume ? 'resume' : 'pause'} --titan default`,
     flags: {
       check: {

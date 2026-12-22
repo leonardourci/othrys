@@ -32,6 +32,7 @@ export interface TitanConfig {
 }
 
 export interface TitanMessage {
+  quotaAccount?: string
   id: string
   task?: string
   toOwner?: boolean
@@ -48,6 +49,7 @@ export interface TitanMessage {
   titan: string
   // When Titan's harness confirmed it took the message.
   received?: string
+  quotaWaiting?: boolean
   stopped?: boolean
   failure?: string
   attempt?: number

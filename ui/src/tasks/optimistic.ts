@@ -71,7 +71,7 @@ export function optimisticState({
 
     const pause = name === 'resume' ? undefined : {
       id,
-      reason: 'Stopped by Leo',
+      reason: 'Stopped by you',
       actor: 'web',
       at: new Date().toISOString(),
     }

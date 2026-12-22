@@ -43,9 +43,13 @@ export function messageInConversation({
   message,
   task,
 }: {
-  message: Pick<TitanMessage, 'kind' | 'task'>
+  message: Pick<TitanMessage, 'kind' | 'task' | 'quotaAccount'>
   task?: string
 }): boolean {
+  if (message.quotaAccount) {
+    return false
+  }
+
   if (task !== undefined) {
     return message.task === task
   }

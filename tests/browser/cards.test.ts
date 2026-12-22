@@ -2660,6 +2660,14 @@ test(
       expect(visibleCards).toEqual([])
 
       await openForm()
+      await descriptionField.focus()
+      await page.evaluate(() => new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      }))
+      await page.keyboard.type('Typed at once')
+      expect(await title.inputValue()).toBe('')
+      expect(await descriptionField.innerText()).toBe('Typed at once')
+      await descriptionField.fill('')
       await title.fill('Add a reading list')
       await descriptionField.fill(description)
       await form.getByRole(

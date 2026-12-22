@@ -1552,7 +1552,7 @@ test.each([
         const pauseNotice = conversation.getByRole(
           'separator',
           {
-            name: 'Stopped by Leo',
+            name: 'Stopped by you',
             exact: true,
           },
         )
@@ -1566,7 +1566,7 @@ test.each([
         const workerNotice = workerChat.getByRole(
           'separator',
           {
-            name: 'Stopped by Leo',
+            name: 'Stopped by you',
             exact: true,
           },
         )

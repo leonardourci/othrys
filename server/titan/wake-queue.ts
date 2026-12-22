@@ -166,11 +166,12 @@ export function createWakeQueue({
           ],
         ] as const : []
       }) : [])
+    const handbacks = helperOpen({ state }) ? [] : failedBatches({ state })
     const mainOnly = new Set([
       ...mainTasks,
       ...unread.filter(update => !routed.has(update.seq)).map(update => update.card),
       ...unshownHelperUpdates({ state }).flatMap(note => note.task ?? []),
-      ...failedBatches({ state }).flatMap(batch => batch.tasks),
+      ...handbacks.flatMap(batch => batch.tasks),
     ])
     const items = [...routed]
       .filter(([
@@ -242,7 +243,10 @@ export function createWakeQueue({
     wakeTimer = undefined
     const current = loadTitan({ titanId }).state
 
-    const available = mayRun({ state: current }) && othrysRunsTitan({ state: current })
+    const available = mayRun({
+      state: current,
+      account: null,
+    }) && othrysRunsTitan({ state: current })
 
     if (!available || closing() || titanHidden({ titanId })) {
       return
@@ -257,7 +261,10 @@ export function createWakeQueue({
     })
     const state = loadTitan({ titanId }).state
 
-    if (closing() || titanHidden({ titanId })) {
+    if (closing() || titanHidden({ titanId }) || !mayRun({
+      state,
+      inputs: [],
+    })) {
       return
     }
 

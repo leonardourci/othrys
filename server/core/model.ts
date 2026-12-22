@@ -375,7 +375,7 @@ export type TitanChange = EventBase & (
     type: 'titan.input'
     data: {
       message: string
-      state: 'failed' | 'retrying'
+      state: 'failed' | 'retrying' | 'quota-waiting'
       error?: string
     }
   }
@@ -541,6 +541,9 @@ export const EVENT_TYPES: readonly EventType[] = [
 ]
 
 export interface TitanState {
+  accountProviders?: Record<string, import('#workers/providers.ts').Harness>
+  accountWaits?: Record<string, import('#workers/quota-state.ts').AccountWait>
+  accountProbes?: Record<string, import('#workers/quota-state.ts').AccountProbe>
   pauseChanges?: Record<string, string>
   pause?: import('#pauses/model.ts').Pause
   projectPauses?: Record<string, import('#pauses/model.ts').Pause>

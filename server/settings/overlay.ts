@@ -79,6 +79,14 @@ export function withSettings({
   })
   const next: TitanState = {
     ...state,
+    accountProviders: Object.fromEntries(Object.entries(document.accounts ?? {})
+      .map(([
+        name,
+        account,
+      ]) => [
+        name,
+        account.provider,
+      ])),
     projects,
     projectsRevision: read.revision,
   }
@@ -105,6 +113,10 @@ export function withSettings({
   }
 
   if (next.projectsRevision === state.projectsRevision
+    && isDeepStrictEqual(
+      next.accountProviders,
+      state.accountProviders,
+    )
     && isDeepStrictEqual(
       next.projects,
       state.projects,
