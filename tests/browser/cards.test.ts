@@ -2992,7 +2992,6 @@ test(
             hold,
           },
         )
-        await openForm()
         await type()
         await form.getByRole(
           'button',
@@ -3015,6 +3014,7 @@ test(
             .waitFor()
         }
 
+        await expect(form).toHaveCount(0)
         await expect(page.getByRole(
           'button',
           {
@@ -3034,6 +3034,7 @@ test(
         await openForm()
       }
 
+      await openForm()
       await save({
         saved: 'State before its receipt',
         hold: 'receipt',
