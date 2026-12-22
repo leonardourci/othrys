@@ -358,6 +358,8 @@ export function TaskCreate({
             disabled={unavailable || !written}
             start={() => void submit({ start: true })}
             prompt={() => setPrompting(true)}
+            command={command}
+            connected={connected}
           />
         </div>
       )}

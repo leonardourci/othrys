@@ -2754,3 +2754,164 @@ test(
     }
   },
 )
+
+test(
+  'a saved card edits in place, saves on leaving and starts with the agent its menu names',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'Shelf' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const saveCard = async ({
+      title,
+      brief,
+    }: {
+      title: string
+      brief: string
+    }) => (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--reason',
+        'saved by the owner',
+        '--title',
+        title,
+        '--brief',
+        brief,
+        '--project',
+        folder,
+      ],
+    })).card as { id: string }
+    const prompted = await saveCard({
+      title: 'Add a reading list',
+      brief: 'Let readers save books.',
+    })
+    const plain = await saveCard({
+      title: 'Add a shelf',
+      brief: 'Group saved books by shelf.',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+
+    try {
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const cardOf = ({ id }: { id: string }) => workspace.locator(`[data-task="${id}"]`)
+      const button = ({
+        within,
+        name,
+      }: {
+        within: ReturnType<typeof cardOf>
+        name: string
+      }) => within.getByRole(
+        'button',
+        {
+          name,
+          exact: true,
+        },
+      )
+      const promptedCard = cardOf({ id: prompted.id })
+      expect(await promptedCard.innerText()).toContain('Let readers save books.')
+
+      await button({
+        within: promptedCard,
+        name: 'Edit title and description',
+      }).click()
+      await promptedCard.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      ).fill('Add a reading list for members')
+      await promptedCard.locator('.card-state').click()
+      await until({
+        what: 'the edit saved on leaving',
+        check: async () => (await titan.task({ key: prompted.id })).title === 'Add a reading list for members',
+      })
+      expect(taskLog({ task: prompted.id })).toContainEqual(expect.objectContaining({
+        type: 'task.edited',
+        actor: 'web',
+      }))
+
+      await button({
+        within: promptedCard,
+        name: 'More start options',
+      }).click()
+      await page.getByRole(
+        'menu',
+        { name: 'Start options' },
+      ).getByRole(
+        'button',
+        { name: 'Start with a prompt' },
+      )
+        .click()
+      expect(await promptedCard.getByLabel('Start context').innerText()).toBe(`Let readers save books. · ${columnOf({ path: folder })} memory`)
+      await promptedCard.getByRole(
+        'textbox',
+        {
+          name: 'Initial prompt',
+          exact: true,
+        },
+      ).fill('Start with the list page.')
+      await button({
+        within: promptedCard,
+        name: 'Start agent',
+      }).click()
+
+      const plainCard = cardOf({ id: plain.id })
+      await button({
+        within: plainCard,
+        name: 'More start options',
+      }).click()
+      const startItem = page.getByRole(
+        'menu',
+        { name: 'Start options' },
+      ).getByRole('button')
+        .first()
+      expect(await startItem.innerText()).toMatch(/^Start · \S/)
+      await startItem.click()
+
+      for (const {
+        id,
+        brief,
+        prompt,
+      } of [
+          {
+            id: prompted.id,
+            brief: 'Let readers save books.',
+            prompt: 'Start with the list page.',
+          },
+          {
+            id: plain.id,
+            brief: 'Group saved books by shelf.',
+          },
+        ]) {
+        const started = await until({
+          what: 'the saved card to start',
+          check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.agent,
+        })
+        const worker = await titan.agent({ cwd: started.cwd })
+        await until({
+          what: 'the first message to reach the worker',
+          check: () => worker.answered === 1,
+        })
+        const opening = worker.received[0] ?? ''
+        expect(opening.split(brief)).toHaveLength(2)
+
+        if (prompt) {
+          expect(opening.indexOf(brief)).toBeLessThan(opening.indexOf(prompt))
+        }
+      }
+    } finally {
+      await page.context().close()
+    }
+  },
+)

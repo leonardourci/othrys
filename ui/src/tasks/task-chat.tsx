@@ -39,6 +39,19 @@ type ReplyResource = ReturnType<typeof createPendingResource<WorkerMessage[], Wo
 const replies = new Map<string, ReplyResource>()
 const NO_WAKE_QUEUE: [] = []
 
+// Where a task chat keeps its unsent messages and legacy comments in this browser.
+export function taskChatKey({
+  titanId,
+  card,
+}: {
+  titanId: string
+  card: string
+}) {
+  const installation = document.querySelector<HTMLMetaElement>('meta[name=othrys-installation]')?.content
+
+  return `${location.origin}:${installation}:${titanId}:${card}`
+}
+
 export function TaskChat({
   titanId,
   storageIdentity,
@@ -94,8 +107,10 @@ export function TaskChat({
       label: project.name,
     }))
 
-  const installation = document.querySelector<HTMLMetaElement>('meta[name=othrys-installation]')?.content
-  const key = `${location.origin}:${installation}:${titanId}:${card.id}`
+  const key = taskChatKey({
+    titanId,
+    card: card.id,
+  })
   const [resource] = useState(() => {
     const existing = replies.get(key)
 

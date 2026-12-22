@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import type { AgentConfig } from '#workers/model.ts'
-import { PROVIDERS } from '#workers/providers.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ContextMenu, menuPoint } from '#web-shared/ui/menu.tsx'
@@ -8,26 +7,31 @@ import { Icon } from '#web-shared/icons.tsx'
 import { Composer } from '#web-titan/composer.tsx'
 import type { ChatDrafts } from '#web-titan/chat-drafts.ts'
 import type { Command } from '#web-app/connection.ts'
+import { useAgentLabel } from '#web-workers/agent-label.ts'
 
 const PREVIEW_LENGTH = 60
-
-const agentLabel = ({ agent }: { agent: AgentConfig }) => [
-  PROVIDERS[agent.harness].name,
-  agent.model,
-  agent.account,
-].filter(Boolean).join(' · ')
 
 export function StartControl({
   agent,
   disabled,
   start,
   prompt,
+  command,
+  connected,
 }: {
   agent: AgentConfig
   disabled: boolean
   start(): void
   prompt(): void
+  command: Command
+  connected: boolean
 }) {
+  // A phone has no tooltips, so the menu names the agent too.
+  const startLabel = `Start · ${useAgentLabel({
+    agent,
+    command,
+    connected,
+  })}`
   const [
     menu,
     setMenu,
@@ -42,7 +46,7 @@ export function StartControl({
         variant="primary"
         className="rounded-r-none"
         aria-label="Start worker"
-        title={`Start with ${agentLabel({ agent })}`}
+        title={startLabel}
         disabled={disabled}
         onClick={start}
       ><Icon name="play" />Start
@@ -60,6 +64,7 @@ export function StartControl({
       </Button>
       {menu && (
         <ContextMenu label="Start options" at={menu} close={() => setMenu(null)}>
+          <Button onClick={start}>{startLabel}</Button>
           <Button onClick={prompt}>Start with a prompt</Button>
         </ContextMenu>
       )}
