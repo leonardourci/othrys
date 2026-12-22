@@ -714,7 +714,7 @@ interface Relink {
  * What cleanup may rely on once the new layout has been in use: a log that grew is fine when the original is its
  * exact beginning, derived files are not compared, and anything else must be the same file or is listed.
  */
-export function auditCleanup({ home }: { home: string }): {
+function auditCleanup({ home }: { home: string }): {
   problems: string[]
   relinks: Relink[]
 } {
