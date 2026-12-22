@@ -1,4 +1,4 @@
-import { runBlocker } from '#pauses/gate.ts'
+import { runBlocker, projectPause } from '#pauses/gate.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
@@ -62,7 +62,10 @@ export function observedStatus({
 
     if (state?.pause) {
       text = 'Waiting · Titan is stopped'
-    } else if (card?.project && state?.projectPauses?.[card.project]) {
+    } else if (card?.project && projectPause({
+      pauses: state?.projectPauses,
+      project: card?.project,
+    })) {
       text = `Waiting · ${card.project} is paused`
     }
 

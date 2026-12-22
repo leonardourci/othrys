@@ -4,6 +4,8 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import type { TitanState } from '#core/model.ts'
+import { projectPause } from '#pauses/gate.ts'
+import { projectFolderName } from '#projects/folder-name.ts'
 
 export function PauseControl({
   scope,
@@ -92,9 +94,16 @@ export function ProjectPauseControl({
     return null
   }
 
-  const stopped = projects.filter(project => pauses?.[project])
+  const stopped = projects.filter(project => projectPause({
+    pauses,
+    project,
+  }))
   const allPaused = stopped.length === projects.length
-  const targets = allPaused ? projects : projects.filter(project => !pauses?.[project])
+  const remaining = allPaused ? projects : projects.filter(project => !projectPause({
+    pauses,
+    project,
+  }))
+  const targets = [...new Set(remaining.map(name => projectFolderName({ name })))]
   const tooltip = !allPaused && stopped.length ? `Already paused: ${stopped.join(', ')}` : undefined
 
   return (

@@ -6,6 +6,7 @@ import { reminderRepeat } from '#tasks/reminders.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { titanConfig } from '#titan/config.ts'
 import { patchView } from '#preferences/view.ts'
+import { projectFolderName } from '#projects/folder-name.ts'
 
 export interface Edit {
   name: string
@@ -90,12 +91,16 @@ export function optimisticState({
     }
 
     if (project) {
-      const projects = { ...state.projectPauses }
+      let projects = { ...state.projectPauses }
+      const folder = projectFolderName({ name: project })
 
       if (pause) {
-        projects[project] = pause
+        projects = {
+          ...projects,
+          [folder]: pause,
+        }
       } else {
-        delete projects[project]
+        delete projects[folder]
       }
 
       return {
