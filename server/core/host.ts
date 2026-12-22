@@ -904,6 +904,7 @@ export function createHost({
 
   const {
     mainTasks,
+    readingNotes,
     wakeTasks,
     armWake,
     turnEnded,
@@ -948,6 +949,7 @@ export function createHost({
     takeRecap,
     startFailed,
     mainTasks,
+    readingNotes,
     wakeTasks,
     turnEnded,
     armWake,

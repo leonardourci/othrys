@@ -103,6 +103,7 @@ export function createTitanTurns({
   takeRecap,
   startFailed,
   mainTasks,
+  readingNotes:contextPresented,
   wakeTasks,
   turnEnded,
   armWake,
@@ -159,6 +160,7 @@ export function createTitanTurns({
   back: ReturnType<typeof createTitanOutage>['back']
   takeRecap: ReturnType<typeof createTitanOutage>['takeRecap']
   startFailed: ReturnType<typeof createTitanOutage>['startFailed']
+  readingNotes: Set<string>
   mainTasks: ReturnType<typeof createWakeQueue>['mainTasks']
   wakeTasks: ReturnType<typeof createWakeQueue>['wakeTasks']
   turnEnded: ReturnType<typeof createWakeQueue>['turnEnded']
@@ -187,8 +189,6 @@ export function createTitanTurns({
       ))
     }
   }
-
-  const contextPresented = new Set<string>()
 
   const readContextNote = ({
     note,

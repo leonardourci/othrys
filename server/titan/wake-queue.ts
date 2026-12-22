@@ -12,7 +12,7 @@ import { othrysRunsTitan } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import type { ContextNote } from './context-notes.ts'
 import { pendingWakeItems, wakeItemDue } from './wake-items.ts'
-import { currentWakeText } from './wakes.ts'
+import { currentWakeText, type QueuedUpdate } from './wakes.ts'
 
 export function createWakeQueue({
   titanId,
@@ -40,6 +40,7 @@ export function createWakeQueue({
   let ready = false
   let wakeTimer: ReturnType<typeof setTimeout> | undefined
   const mainTasks = new Set<string>()
+  const readingNotes = new Set<string>()
   const wakeTasks = new Map<string,string[]>()
   const availableItems = ({state}:{state:TitanState}) =>
     pendingWakeItems({state}).filter(note => mayRun({
@@ -207,23 +208,33 @@ export function createWakeQueue({
 
   const queue: Host['queue'] = () => {
     const state = loadTitan({titanId}).state
-    const waiting = availableItems({state}).filter(note => !leased({
-      state,
-      note,
-    }))
-      .map(note => ({
+    const waiting:QueuedUpdate[]=[]
+    const reading:QueuedUpdate[]=[]
+
+    for (const note of availableItems({state})) {
+      if (leased({
+        state,
+        note,
+      })) {
+        continue
+      }
+
+      const target=readingNotes.has(note.id)?reading:waiting
+      target.push({
         seq:note.seq,
-        card:note.task ?? TITAN_CARD,
-        kind:note.wake?.kind ?? 'report',
-      }))
+        card:note.task??TITAN_CARD,
+        kind:note.wake?.kind??'report',
+      })
+    }
 
     return {
       waiting,
-      reading:[],
+      reading,
     }
   }
 
   return {
+    readingNotes,
     mainTasks,
     wakeTasks,
     armWake,
