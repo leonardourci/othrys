@@ -514,7 +514,9 @@ export function changelogOf({ files }: { files: Record<string, string> }): Chang
     path,
     text,
   ]) => {
-    const version = dirname(path) === CHANGELOG_FOLDER ? VERSION_FILE.exec(basename(path))?.[1] : undefined
+    const version = dirname(path) === CHANGELOG_FOLDER
+      ? VERSION_FILE.exec(basename(path))?.[1]
+      : undefined
 
     return version ? [
       releaseItems({

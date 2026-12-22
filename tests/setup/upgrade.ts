@@ -3,7 +3,7 @@ import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 // A throwaway Othrys folder whose fake pnpm runs the commit's own install.sh and build.sh, so a commit decides what fails.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 export const git = ({
   cwd,
