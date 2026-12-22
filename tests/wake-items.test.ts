@@ -303,7 +303,10 @@ test(
     })
     const wakes = () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
       && !session.env.OTHRYS_TASK && !session.env.OTHRYS_ACTOR?.startsWith('helper:'))
-      .flatMap(session => session.received.slice(0, session.answered))
+      .flatMap(session => session.received.slice(
+        0,
+        session.answered,
+      ))
       .filter(input => input.includes('<othrys-wake>') && input.includes('A result behind a failing provider'))
     await until({
       what: 'three failed wakes and one answered once the provider is back',
