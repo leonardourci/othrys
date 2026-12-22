@@ -7,6 +7,11 @@ type Scope = {
 
 const MAP = 'tests/scope.json'
 const EVERYTHING = '*'
+// Patterns that take every test, or every browser check, never count as a test's own entry.
+const WHOLE_FOLDERS = [
+  EVERYTHING,
+  'browser/*',
+]
 const TEST_SUFFIX = '.test.ts'
 const FEATURE_FOLDER = /^(?:server|ui\/src)\/([^/]+)$/
 const TEST_FILE = /^tests\/((?:browser\/)?[^/]+)\.test\.ts$/
@@ -162,7 +167,10 @@ const summaryOf = ({
 }: ReturnType<typeof select>) => {
   if (everything.length > 0) {
     const why = everything.map(reason => `- ${reason}`).join('\n')
-    const files = [...tests].sort().map(test => `- \`${fileOf({ test })}\``).join('\n')
+    const files = [...tests]
+      .sort()
+      .map(test => `- \`${fileOf({ test })}\``)
+      .join('\n')
 
     return `## Test scope\n\nRuns all ${tests.length} test files:\n\n${why}\n\n${files}\n`
   }
@@ -195,9 +203,9 @@ const problems = () => {
   ].filter(pattern => pattern !== EVERYTHING)
   const covered = new Set(matching({
     patterns: [
-      ...keys.flatMap(key => testPatternsForPath({ key }).filter(pattern => key !== 'tests/browser' || pattern !== 'browser/*')),
+      ...keys.flatMap(key => testPatternsForPath({ key })),
       ...scope.always,
-    ].filter(pattern => pattern !== EVERYTHING),
+    ].filter(pattern => !WHOLE_FOLDERS.includes(pattern)),
   }))
 
   return [
