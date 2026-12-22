@@ -464,6 +464,7 @@ function commandQueue() {
       randomUUID(),
     ],
   })
+
   const answer = ({
     index,
     stateSeq,

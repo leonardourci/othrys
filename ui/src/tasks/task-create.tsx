@@ -135,8 +135,11 @@ export function TaskCreate({
     initial: crypto.randomUUID(),
   })
   const saved = savedCard({ attempt })
-  const holdsSaved = !!saved && saved.title === cardTitle({ title, text: taskDescription({ text: description }) })
-    && (saved.brief ?? '') === taskDescription({ text: description })
+  const typedDescription = taskDescription({ text: description })
+  const holdsSaved = !!saved && saved.title === cardTitle({
+    title,
+    text: typedDescription,
+  }) && (saved.brief ?? '') === typedDescription
   useEffect(
     () => {
       if (!saved) {

@@ -2987,9 +2987,21 @@ test(
       await openForm()
       await expect.poll(() => title.inputValue()).toBe('')
 
-      const description = form.getByRole('textbox', { name: 'Description' })
+      const description = form.getByRole(
+        'textbox',
+        {
+          name: 'Description',
+          exact: true,
+        },
+      )
       await description.fill('A description without a title')
-      await form.getByRole('button', { name: 'Save task', exact: true }).click()
+      await form.getByRole(
+        'button',
+        {
+          name: 'Save task',
+          exact: true,
+        },
+      ).click()
       await until({
         what: 'the server to take the description-only save',
         check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
@@ -2997,7 +3009,7 @@ test(
       })
       await page.reload()
       await openForm()
-      await expect.poll(() => description.inputValue()).toBe('')
+      await expect.poll(async () => (await description.innerText()).trim()).toBe('')
     } finally {
       await page.context().close()
     }
