@@ -164,7 +164,7 @@ export function createWakeQueue({
       state,
       inputs:[],
     }) || state.titanStatus?.state === 'down'
-      || (card?.sessionActivity ?? card?.activity) === 'interrupted' || card?.attention.some(item => item.key === INTERRUPTED)
+      || !failedTurns && ((card?.sessionActivity ?? card?.activity) === 'interrupted' || card?.attention.some(item => item.key === INTERRUPTED))
       || queuedTitan.size || session && live.get(session)?.activity === 'working') {
       return
     }
@@ -263,11 +263,11 @@ export function createWakeQueue({
       turn,
       failed,
     }: {
-      turn: string
+      turn?: string
       failed: boolean
     }) => {
-      if (turn !== lastBackoffTurn) {
-        lastBackoffTurn = turn
+      if (turn === undefined || turn !== lastBackoffTurn) {
+        lastBackoffTurn = turn ?? lastBackoffTurn
         failedTurns = failed ? failedTurns + 1 : 0
       }
     },

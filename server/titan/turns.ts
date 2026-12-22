@@ -1262,7 +1262,7 @@ export function createTitanTurns({
       if (outcome) {
         turnOutcome({
           turn: outcome.turn,
-          failed,
+          failed: outcome.status === 'failed',
         })
       }
 
@@ -1322,10 +1322,41 @@ export function createTitanTurns({
     }
   }
 
-  const sessionEnded = () => {
-    contextPresented.clear()
-    armWake()
-  }
+  // A session that ends mid-turn, as Claude's does on a provider error, never records the turn's end.
+  const sessionEnded = () => background({
+    name: 'Titan session end',
+    run: async () => {
+      const ids = [...contextPresented]
+      contextPresented.clear()
+
+      if (ids.length) {
+        turnOutcome({ failed: true })
+        await write({
+          fn: ({ writer }) => applyDecision({
+            writer,
+            decision: titanEvent({
+              state: writer.state,
+              cardId: TITAN_CARD,
+              meta: {
+                at: at(),
+                actor: 'othrys',
+              },
+              change: {
+                type: 'titan.context-delivered',
+                data: {
+                  through: 0,
+                  ids,
+                  failed: true,
+                },
+              },
+            }),
+          }),
+        })
+      }
+
+      armWake()
+    },
+  })
 
   return {
     cancel: () => {
