@@ -185,6 +185,8 @@ Every pull request adds one note to `changelog/next/`, named `<YYYY-MM-DD>-<pull
 
 `pnpm changelog release [<version>]` joins the notes into `changelog/<version>.md` from `changelog/release-template.md`: each section's items newest first, ending in `(date, #number)`, folded sections in `<details>`, empty sections left out. Without a version it picks a minor release when a note has something under New or Improved or `server/store/home-format.json` changed since the last tag, and a patch otherwise. It empties `changelog/next/`; write the title and short text in place of `{title}` and `{text}`, which the check refuses.
 
+The build writes the notes in `changelog/next/` and the release files into `changelog.json` beside the page, newest first, and the page's What's new window reads it. Each Titan's view keeps the newest change it has shown (`whatsNewSeen`), so New for you lists only later ones.
+
 ## Releases
 
 Othrys uses SemVer below 1.0 (`0.MINOR.PATCH`). A minor release adds features, and a patch release only fixes bugs. A build on a release tag uses that version, such as `v0.1.0`. Later builds on `main` use the next patch's canary version and count merge commits on the first-parent history since the last release tag. After 14 merges, the label is `v0.1.1-canary.14`. `othrys --version` includes the commit as build metadata, for example `v0.1.1-canary.14+944ad43`. The app shows the label in Settings › About and on the upgrade line in Titan's chat, where you can hover or tap to see the commit.
