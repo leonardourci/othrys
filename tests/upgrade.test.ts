@@ -1531,6 +1531,11 @@ export function restartInstall({ root }) { writeFileSync(process.env.RESTART_MAR
     restart: 'export function restartInstall() { throw new Error(\'not this one\') }',
     ran: 'active',
   },
+  {
+    staged: 'fails after starting',
+    restart: 'export function restartInstall() { throw new Error(\'restart failed\') }',
+    ran: 'neither',
+  },
 ])(
   'a restart with a staged build that $staged runs the $ran build\'s restart code',
   async ({
@@ -1635,16 +1640,20 @@ export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON
       vi.unstubAllEnvs()
     })
 
-    await requestRestart({ root: install })
-
-    expect(JSON.parse(readFileSync(
-      marker,
-      'utf8',
-    ))).toEqual(ran === 'staged' ? {
-      build: 'staged',
-      word: 'from the staged source',
-      root: install,
-    } : { build: 'active' })
+    if (ran === 'neither') {
+      await expect(requestRestart({ root: install })).rejects.toThrow('The restart process failed')
+      expect(existsSync(marker)).toBe(false)
+    } else {
+      await requestRestart({ root: install })
+      expect(JSON.parse(readFileSync(
+        marker,
+        'utf8',
+      ))).toEqual(ran === 'staged' ? {
+        build: 'staged',
+        word: 'from the staged source',
+        root: install,
+      } : { build: 'active' })
+    }
     expect(activatePendingBuild({ root: install })).toBe(true)
     expect(existsSync(join(
       install,
