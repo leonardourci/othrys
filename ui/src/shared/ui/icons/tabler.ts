@@ -1,5 +1,5 @@
 import {
-  IconCurrencyDollar, IconAlertCircle, IconAlertTriangle,
+  IconGift, IconCurrencyDollar, IconAlertCircle, IconAlertTriangle,
   IconArrowDown, IconArrowLeft, IconArrowFork, IconArrowRight,
   IconArrowsMinimize, IconArrowsMoveHorizontal,
   IconArrowsSplit2, IconArrowUpRight, IconIndentDecrease, IconBellPlus, IconPlayerStop,
@@ -140,6 +140,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   IconArrowsMoveHorizontal,
 
   logs: IconFileAnalytics,
+  'whats-new': IconGift,
   'log-days': IconHistory,
   'log-size': IconDatabase,
 }

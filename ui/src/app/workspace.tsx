@@ -68,6 +68,7 @@ import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
 import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
+import { WhatsNew } from '#web-whats-new/whats-new.tsx'
 import type { Harness } from '#workers/providers.ts'
 
 const NAV_SHORTCUT_LABEL = shortcutLabel({ id: 'hide-nav' })
@@ -1182,8 +1183,14 @@ export function TitanView({
           sheet={navSheet}
           connected={connected}
           offline={offline}
-          upgrade={upgrade}
-          startUpgrade={startUpgrade}
+          news={(
+            <WhatsNew
+              status={upgrade}
+              upgrade={startUpgrade}
+              seen={view.whatsNewSeen}
+              markSeen={({ key }) => void save({ patch: { whatsNewSeen: key } })}
+            />
+          )}
           page={page}
           navigate={({ page }) => {
             setSettingsQuery(''); setPage({ page })
