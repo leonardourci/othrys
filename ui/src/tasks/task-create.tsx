@@ -258,6 +258,8 @@ export function TaskCreate({
       chooseProject(repository)
     }
 
+    // A reload must find the card this attempt saved, so the id is stored before it is sent.
+    attemptView.flush()
     const saving = command({
       name: 'task',
       args,
