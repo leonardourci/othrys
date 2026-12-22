@@ -1,28 +1,61 @@
-import { useSessionView, sessionViewKey } from '#web-app/session-view.ts'
+import { useSessionView, sessionViewKey, forgetSessionView } from '#web-app/session-view.ts'
 import { useTaskEditorFocus } from './task-view.ts'
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useRef, useSyncExternalStore } from 'react'
 import type { AgentConfig } from '#workers/model.ts'
 import { Button, Input } from '#web-shared/ui/controls.tsx'
-import { Composer } from '#web-titan/composer.tsx'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { Icon } from '#web-shared/icons.tsx'
+import { ComposerField } from '#web-titan/composer-field.tsx'
 import { useChatDrafts } from '#web-titan/chat-drafts.ts'
 import { hasPendingImage } from '#web-titan/draft.ts'
 import { useCardAgent, RepositoryPicker, type RepositoryOption } from '#web-workers/card-agent.tsx'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import type { Command } from '#web-app/connection.ts'
 import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } from './description.ts'
+import { StartComposer, StartControl } from './start-control.tsx'
+import { useClickAway } from './click-away.ts'
+
+// Titan reads this as the card's state, `not started: saved by the owner`, and leaves the card for the owner to start.
+const OWNER_SAVED = 'saved by the owner'
+const DERIVED_TITLE_LENGTH = 80
 
 export interface TaskDraft {
   title: string
+  description: string
   prompt: string
   attempt: string
   project?: string
-  agent?: AgentConfig
 }
+
+const AGENT_FLAGS = [
+  'account',
+  'model',
+  'effort',
+] as const
+
+const startArgs = ({ agent }: { agent: AgentConfig }) => [
+  '--start',
+  '--harness',
+  agent.harness,
+  ...AGENT_FLAGS.flatMap(field => agent[field] ? [
+    `--${field}`,
+    agent[field],
+  ] : []),
+]
+
+// A card saved without a title takes the start of the first line written.
+const cardTitle = ({ title, text }: {
+  title: string
+  text: string
+}) => title.trim() || (text.trim().split('\n')[0] ?? '').slice(
+  0,
+  DERIVED_TITLE_LENGTH,
+)
 
 export function TaskCreate({
   titanId,
   storageIdentity,
-  identity,
+  group,
   version,
   project,
   repositories = [],
@@ -33,14 +66,16 @@ export function TaskCreate({
   submitted,
   recover,
   draft,
-  cancel,
+  close,
   notify,
 }: {
   titanId: string
   version: number
   storageIdentity: string
-  identity: string
+  // The column, and the parent for a subtask: the form keeps one unsaved draft for each.
+  group: string
   project?: string
+  // A column holding several projects is the only place the owner picks one.
   repositories?: RepositoryOption[]
   parent?: string
   before?: {
@@ -52,48 +87,61 @@ export function TaskCreate({
   submitted(): void
   recover({ draft }: { draft: TaskDraft }): void
   draft?: TaskDraft
-  cancel(): void
+  close(): void
   notify({ text }: { text: string }): void
 }) {
+  const formId = `${group}:${parent ?? ''}`
+  const viewKey = ({ field }: { field: string }) => sessionViewKey({
+    scope: 'create',
+    id: formId,
+    field,
+  })
   const [
     title,
     setTitle,
   ] = useSessionView({
-    key: sessionViewKey({
-      scope: 'create',
-      id: identity,
-      field: 'title',
-    }),
+    key: viewKey({ field: 'title' }),
     initial: draft?.title ?? '',
   })
   const [
-    busy,
-    setBusy,
-  ] = useState(false)
+    description,
+    setDescription,
+  ] = useSessionView({
+    key: viewKey({ field: 'description' }),
+    initial: draft?.description ?? '',
+  })
   const [
-    repository,
-    setRepository,
+    prompting,
+    setPrompting,
+  ] = useSessionView({
+    key: viewKey({ field: 'prompting' }),
+    initial: !!draft?.prompt,
+  })
+  // The project picked last in this column stays picked for its next card.
+  const [
+    chosenProject,
+    chooseProject,
   ] = useSessionView({
     key: sessionViewKey({
-      scope: 'create',
-      id: identity,
+      scope: 'create-project',
+      id: group,
       field: 'project',
     }),
-    initial: draft?.project ?? project ?? '',
+    initial: draft?.project ?? '',
   })
-  const [attemptId] = useSessionView({
-    key: sessionViewKey({
-      scope: 'create',
-      id: identity,
-      field: 'attempt',
-    }),
+  const grouped = repositories.length > 1
+  const repository = grouped && repositories.some(option => option.value === chosenProject)
+    ? chosenProject : repositories[0]?.value
+  const cardProject = grouped ? repository : project
+  const [attempt] = useSessionView({
+    key: viewKey({ field: 'attempt' }),
     initial: draft?.attempt ?? crypto.randomUUID(),
   })
-  const attempt = useRef(attemptId)
+  const area = useRef<HTMLElement>(null)
   const titleField = useRef<HTMLTextAreaElement>(null)
   useTaskEditorFocus({
     titanId,
-    id: `new:${attemptId}`,
+    id: `new:${attempt}`,
     kind: 'edit',
     version,
     field: titleField,
@@ -102,119 +150,106 @@ export function TaskCreate({
     agent,
     settings,
   } = useCardAgent({
-    identity: attemptId,
+    identity: attempt,
     command,
     connected,
-    initial: draft?.agent,
   })
+  // The prompt is the new card's own chat draft, so an unsent one stays on the saved card.
   const drafts = useChatDrafts({
     titanId,
-    chat: `new:${identity}`,
+    chat: `task:${attempt}`,
     text: draft?.prompt ?? '',
-    commentsKey: `${storageIdentity}:new:${attempt.current}:comments`,
+    commentsKey: `${storageIdentity}:task:${attempt}:comments`,
     command,
     connected,
   })
-  const description = useSyncExternalStore(
+  const prompt = useSyncExternalStore(
     drafts.subscribe,
     () => drafts.read().text,
   )
   const imagesLoading = hasPendingImage({ text: description })
   const descriptionTooLong = descriptionExceedsLimit({ text: description })
-  const sameGroup = before && (repository
-    ? before.repositories.includes(repository) : !before.repositories.length)
-  const beforeTask = sameGroup
-    ? before.task : undefined
-  const disabled = !connected || busy || !title.trim() || imagesLoading || descriptionTooLong
+  const written = [
+    title,
+    description,
+    prompt,
+  ].some(text => text.trim())
+  const sameGroup = before && (cardProject
+    ? before.repositories.includes(cardProject) : !before.repositories.length)
+  const beforeTask = sameGroup ? before.task : undefined
+  const unavailable = !connected || imagesLoading || descriptionTooLong
 
-  const save = async ({
+  const forgetForm = () => {
+    for (const field of [
+      'title',
+      'description',
+      'prompting',
+      'attempt',
+    ]) {
+      forgetSessionView({ key: viewKey({ field }) })
+    }
+  }
+
+  const submit = async ({
     start = false,
-    text = drafts.read().text,
+    text = '',
   }: {
     start?: boolean
     text?: string
   } = {}) => {
-    const invalidDescription = hasPendingImage({ text }) || descriptionExceedsLimit({ text })
+    const savedDescription = taskDescription({ text: description })
+    const name = cardTitle({
+      title,
+      text: savedDescription || text || prompt,
+    })
 
-    if (disabled || invalidDescription) {
+    if (unavailable || !name) {
       return
     }
 
-    setBusy(true)
     const args = [
       'create',
       '--title',
-      title.trim(),
-    ]
-
-    const savedDescription = taskDescription({ text })
-
-    if (savedDescription) {
-      args.push(`--brief=${savedDescription}`)
-    }
-
-    if (repository) {
-      args.push(
+      name,
+      ...savedDescription ? [`--brief=${savedDescription}`] : [],
+      ...cardProject ? [
         '--project',
-        repository,
-      )
-    }
-
-    if (beforeTask) {
-      args.push(
+        cardProject,
+      ] : [],
+      ...beforeTask ? [
         '--before',
         beforeTask,
-      )
-    }
-
-    if (parent) {
-      args.push(
+      ] : [],
+      ...parent ? [
         '--parent',
         parent,
-      )
-    }
-
-    if (start) {
-      args.push(
-        '--start',
-        '--harness',
-        agent.harness,
-      )
-
-      for (const field of [
-        'account',
-        'model',
-        'effort',
-      ] as const) {
-        if (agent[field]) {
-          args.push(
-            `--${field}`,
-            agent[field],
-          )
-        }
-      }
-    } else {
-      args.push('--no-start')
-    }
-
-    args.push(
+      ] : [],
+      ...start ? startArgs({ agent }) : [
+        '--no-start',
+        '--reason',
+        OWNER_SAVED,
+      ],
+      ...text ? [`--prompt=${text}`] : [],
       '--event-id',
-      attempt.current,
-    )
+      attempt,
+    ]
+
+    if (grouped && repository) {
+      chooseProject(repository)
+    }
+
     const saving = command({
       name: 'task',
       args,
     })
+    forgetForm()
     submitted()
-
-    const submittedDraft = drafts.read()
 
     try {
       await saving
 
-      if (drafts.read().id === submittedDraft.id) {
+      if (text) {
         drafts.setDraft({ text: '' })
-        drafts.setComments({ items: [] })
         drafts.flush()
       }
     } catch (error) {
@@ -222,30 +257,53 @@ export function TaskCreate({
         recover({
           draft: {
             title,
-            prompt: text,
-            attempt: attempt.current,
-            project: repository,
-            agent,
+            description,
+            prompt: text || prompt,
+            attempt,
+            project: cardProject,
           },
         })
       }
 
       notify({ text: error instanceof Error ? error.message : String(error) })
-      throw error
     }
   }
 
+  const leave = () => {
+    if (written) {
+      void submit()
+    } else {
+      forgetForm()
+      close()
+    }
+  }
+
+  useClickAway({
+    area,
+    away: leave,
+  })
+
   return (
     <section
+      ref={area}
       className="task-create flex shrink-0 flex-col gap-2 rounded-card border border-line bg-surface p-3"
       aria-label={parent ? 'New subtask' : 'New task'}
       onKeyDown={event => {
-        if (event.key === 'Escape' && !busy) {
+        if (event.key === 'Escape') {
           event.stopPropagation()
-          cancel()
+          close()
         }
       }}
     >
+      <div className="flex items-center justify-between">
+        <span className="text-meta text-muted">{parent ? 'New subtask' : 'New task'}</span>
+        <IconButton
+          icon="close"
+          label="Close"
+          size="small"
+          onClick={close}
+        />
+      </div>
       <Input
         ref={titleField}
         aria-label="Task title"
@@ -253,60 +311,58 @@ export function TaskCreate({
         value={title}
         onChange={event => setTitle(event.target.value)}
       />
-      <RepositoryPicker
-        value={repository}
-        repositories={repositories}
-        change={({ value }) => setRepository(value)}
-        disabled={!connected || busy}
-      />
+      {grouped && repository && (
+        <RepositoryPicker
+          value={repository}
+          repositories={repositories}
+          change={({ value }) => chooseProject(value)}
+          disabled={!connected}
+        />
+      )}
       <span className="eyebrow">Description</span>
-      <Composer
-        limitHeight={false}
-        titanId={titanId}
-        storageIdentity={storageIdentity}
-        card={`new:${attempt.current}`}
-        title={title}
-        drafts={drafts}
-        thread={null}
-        loadComment={async () => {}}
-        settings={settings}
-        fieldLabel="Description"
+      <ComposerField
+        label="Description"
         placeholder="What should happen?"
-        sendLabel="Start worker"
-        unavailable={disabled}
-        command={async ({
-          name,
-          args,
-          onChecking,
-        }) => {
-          if (name !== 'reply') {
-            return command({
-              name,
-              args,
-              onChecking,
-            })
-          }
-
-          await save({
-            start: true,
-            text: args[1],
-          })
-
-          return {}
-        }}
-        notify={notify}
+        value={description}
+        change={({ text }) => setDescription(text)}
       />
       {descriptionTooLong && <p className="muted small">{DESCRIPTION_LIMIT_MESSAGE}</p>}
-      <div className="flex min-w-0 items-center gap-2">
-        <Button
-          disabled={disabled}
-          onClick={() => {
-            void save().catch(() => {})
-          }}
-        >{busy ? 'Saving…' : 'Save task'}
-        </Button>
-        <Button disabled={busy} onClick={cancel}>Cancel</Button>
-      </div>
+      {prompting ? (
+        <StartComposer
+          titanId={titanId}
+          storageIdentity={storageIdentity}
+          card={`task:${attempt}`}
+          title={title}
+          description={description}
+          project={cardProject}
+          drafts={drafts}
+          settings={settings}
+          unavailable={unavailable}
+          start={({ text }) => submit({
+            start: true,
+            text,
+          })}
+          back={() => setPrompting(false)}
+          command={command}
+          notify={notify}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-end gap-2 max-phone:justify-start">
+          <Button
+            variant="surface"
+            aria-label="Save task"
+            disabled={unavailable || !written}
+            onClick={() => void submit()}
+          ><Icon name="save" />Save
+          </Button>
+          <StartControl
+            agent={agent}
+            disabled={unavailable || !written}
+            start={() => void submit({ start: true })}
+            prompt={() => setPrompting(true)}
+          />
+        </div>
+      )}
     </section>
   )
 }
