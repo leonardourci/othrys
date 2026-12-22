@@ -48,10 +48,13 @@ export function CopyButton({
     },
     [result],
   )
+
   const title = (result && RESULTS[result]) || label
   const icon = result === 'copied' ? 'check' : 'copy'
+
   // eslint-disable-next-line othrys/object-params -- React owns the button event signature.
   const copy = async (event: MouseEvent<HTMLButtonElement>) => {
+    // Inside a summary, a click would also fold the row.
     event.preventDefault()
 
     try {
@@ -61,6 +64,7 @@ export function CopyButton({
       setResult('failed')
     }
   }
+
   const state = {
     'className': `copy-button data-copied:text-green ${className}`,
     'data-copied': result === 'copied' || undefined,
