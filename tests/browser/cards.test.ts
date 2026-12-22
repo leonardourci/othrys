@@ -1657,7 +1657,11 @@ test(
     await page.click('.task-create [aria-label="Repository"]');
     await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
     await page.eval(() => [...document.querySelectorAll('.task-create button')].find(button => button.getAttribute('aria-label') === 'Save task').click());
-    await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
+    try {
+      await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
+    } catch {
+      throw new Error('DIAG ' + await page.eval(() => JSON.stringify({ form: !!document.querySelector('.task-create'), buttons: [...document.querySelectorAll('.task-create button')].map(b => b.getAttribute('aria-label') + ':' + b.disabled), title: document.querySelector('.task-create [aria-label="Task title"]')?.value, offline: document.body.innerText.includes('Offline'), notices: [...document.querySelectorAll('[role=status], [role=alert]')].map(n => n.textContent).join(' / '), cols: [...document.querySelectorAll('[data-titan-workspace="${titan.id}"] [data-column]')].map(c => c.dataset.column + ':' + [...c.querySelectorAll('[data-task]')].map(t => t.dataset.task + '/' + (t.querySelector('.card-open') ? 'open' : 'none') + '/' + t.textContent.slice(0, 30)).join('|')) })));
+    }
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     const remembered = await page.eval(() => document.querySelector('.task-create [aria-label="Repository"]').textContent);
     if (!remembered.includes(${JSON.stringify(columnOf({ path: repositories[1]! }))})) throw new Error('The grouped column forgot its last project: ' + remembered);
