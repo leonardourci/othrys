@@ -46,7 +46,6 @@ function CardStartLabel({
   )
 }
 
-// Mounted by a press on Start: it sends once with the agent the card's pickers hold, then reports back.
 function PlainStart({
   card,
   command,
@@ -75,7 +74,6 @@ function PlainStart({
         command,
         card: card.id,
         text: card.brief?.trim() || card.title,
-        // One ID per card, so a repeated Start never queues a second start.
         id: `${card.id}:start`,
         agent,
       }).catch((error: unknown) => notify({ text: errorText({ error }) }))
@@ -149,7 +147,6 @@ function PromptStart({
           })
           close()
         } catch (error) {
-          // The composer emptied its field to send; a refused start gets its prompt back.
           const refused = !(error instanceof CommandFailure) || error.outcome === 'refused'
 
           if (refused && !drafts.read().text.trim()) {

@@ -12,7 +12,6 @@ import { useAgentLabel } from '#web-workers/agent-label.ts'
 
 const PREVIEW_LENGTH = 60
 
-// Rendered only in the tooltip and the menu, so a card reads no model catalog until one opens.
 export function AgentStartLabel({
   agent,
   command,
@@ -35,7 +34,6 @@ export function StartControl({
   start,
   prompt,
 }: {
-  // What Start runs, named in its tooltip and as the menu's first item, since a phone has no tooltip.
   label: ReactNode
   disabled: boolean
   start(): void
