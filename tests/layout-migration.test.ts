@@ -968,13 +968,22 @@ test(
       ),
       'note: written after the move\n',
     )
-    const existingFile = join(folder, 'worker.log.relinking')
-    writeFileSync(existingFile, 'keep this file\n')
+    const existingFile = join(
+      folder,
+      'worker.log.relinking',
+    )
+    writeFileSync(
+      existingFile,
+      'keep this file\n',
+    )
 
     expect(removeOldLayout({ home })).toBe(4)
 
     expect(existsSync(old)).toBe(false)
-    expect(readFileSync(existingFile, 'utf8')).toBe('keep this file\n')
+    expect(readFileSync(
+      existingFile,
+      'utf8',
+    )).toBe('keep this file\n')
     expect(readFileSync(
       join(
         folder,
@@ -1040,11 +1049,20 @@ test(
   'cleanup preserves a derived file that exists only in the old place',
   () => {
     const home = migrated()
-    const original = join(home, 'titans/a/tasks/in-project/state.json')
-    writeFileSync(original, 'old state\n')
+    const original = join(
+      home,
+      'titans/a/tasks/in-project/state.json',
+    )
+    writeFileSync(
+      original,
+      'old state\n',
+    )
 
     expect(() => removeOldLayout({ home })).toThrow(/state\.json exists only in the old place/)
-    expect(readFileSync(original, 'utf8')).toBe('old state\n')
+    expect(readFileSync(
+      original,
+      'utf8',
+    )).toBe('old state\n')
   },
 )
 
@@ -1052,16 +1070,43 @@ test(
   'cleanup refuses a shorter runtime worker log and preserves both histories',
   () => {
     const home = migrated()
-    const old = join(home, 'titans/a/tasks/in-project/worker.log')
-    const copy = join(home, 'projects/off-finance/tasks/in-project/worker.log')
-    const runtime = join(home, 'runtime/tasks/in-project')
-    mkdirSync(runtime, { recursive: true })
-    linkSync(old, join(runtime, 'worker.log'))
-    appendFileSync(copy, 'new history\n')
+    const old = join(
+      home,
+      'titans/a/tasks/in-project/worker.log',
+    )
+    const copy = join(
+      home,
+      'projects/off-finance/tasks/in-project/worker.log',
+    )
+    const runtime = join(
+      home,
+      'runtime/tasks/in-project',
+    )
+    mkdirSync(
+      runtime,
+      { recursive: true },
+    )
+    linkSync(
+      old,
+      join(
+        runtime,
+        'worker.log',
+      ),
+    )
+    appendFileSync(
+      copy,
+      'new history\n',
+    )
 
     expect(() => removeOldLayout({ home })).toThrow(/runtime worker\.log and the new worker\.log cannot be joined/)
-    expect(readFileSync(old, 'utf8')).toBe('note: hi\n')
-    expect(readFileSync(copy, 'utf8')).toBe('note: hi\nnew history\n')
+    expect(readFileSync(
+      old,
+      'utf8',
+    )).toBe('note: hi\n')
+    expect(readFileSync(
+      copy,
+      'utf8',
+    )).toBe('note: hi\nnew history\n')
   },
 )
 

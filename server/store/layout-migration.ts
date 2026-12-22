@@ -880,14 +880,32 @@ function relink({
   keep,
   replace,
 }: Relink): void {
-  const stagingDir = mkdtempSync(join(dirname(replace), '.relinking-'))
+  const stagingDir = mkdtempSync(join(
+    dirname(replace),
+    '.relinking-',
+  ))
 
   try {
-    const staged = join(stagingDir, 'log')
-    linkSync(keep, staged)
-    renameSync(staged, replace)
+    const staged = join(
+      stagingDir,
+      'log',
+    )
+    linkSync(
+      keep,
+      staged,
+    )
+    renameSync(
+      staged,
+      replace,
+    )
   } finally {
-    rmSync(stagingDir, { recursive: true, force: true })
+    rmSync(
+      stagingDir,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
   }
 }
 
