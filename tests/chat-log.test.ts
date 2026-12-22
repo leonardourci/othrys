@@ -276,6 +276,52 @@ test(
 )
 
 test(
+  'a notice saved after a later owner message still reaches the chat log',
+  async () => {
+    const titan = await othrys.titan()
+    await converse({
+      titan,
+      turns: [
+        {
+          text: 'Is the copy gone?',
+          reply: 'Checking.',
+        },
+      ],
+    })
+    const state = () => loadTitan({ titanId: titan.id }).state
+    await captureCurrentChat({
+      titanId: titan.id,
+      state,
+    })
+    const owner = state().titanMessages?.find(message => message.text === 'Is the copy gone?')
+    expect.assert(owner)
+    const notice = {
+      ...owner,
+      id: 'late-notice',
+      actor: 'othrys',
+      text: 'The copy was kept.',
+      at: new Date(Date.parse(owner.at) - 600).toISOString(),
+    }
+    await captureCurrentChat({
+      titanId: titan.id,
+      state: () => {
+        const current = state()
+
+        return {
+          ...current,
+          titanMessages: [
+            ...current.titanMessages ?? [],
+            notice,
+          ],
+        }
+      },
+    })
+
+    expect(words({ output: await chat({ titan }) })).toContain('The copy was kept.')
+  },
+)
+
+test(
   'an import cut off after reading the owner\'s messages reads them again, so each question stays beside its reply',
   async () => {
     const titan = await othrys.titan()
