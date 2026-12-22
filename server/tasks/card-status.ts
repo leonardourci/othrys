@@ -106,7 +106,7 @@ export function cardStatus({
 const missedUpdates = ({card}: {card:Card}) =>
   card.attention.filter(item => item.kind === 'unhandled-update')
 
-const neverStarted = ({ card }: { card: Card }) => !card.agent && !card.launch
+export const neverStarted = ({ card }: { card: Card }) => !card.agent && !card.launch
 
 function noWorkerText({ card }: { card: Card }): string {
   if (!neverStarted({ card })) {

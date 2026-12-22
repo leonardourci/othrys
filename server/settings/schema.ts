@@ -685,7 +685,7 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
     }),
     projects: {
       type: 'object',
-      description: 'The board columns by name, the same name as each one’s memory file, memory/projects/<name>.md.',
+      description: 'The board columns by name, the same name as each one’s memory file, projects/<name>/memory.md.',
       propertyNames: {
         type: 'string',
         pattern: NON_BLANK.source,

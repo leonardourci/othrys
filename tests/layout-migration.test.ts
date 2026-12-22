@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -866,10 +866,337 @@ test(
       original,
       'late edit\n',
     )
-    expect(() => removeOldLayout({ home })).toThrow(/originals changed/)
+    expect(() => removeOldLayout({ home })).toThrow(/memory file differs from the original/)
     expect(readFileSync(
       original,
       'utf8',
     )).toBe('late edit\n')
+  },
+)
+
+function migrated() {
+  const home = oldHome()
+  copyIntoNewLayout({ home })
+  switchHomeFormat({ home })
+
+  return home
+}
+
+const newFolder = ({
+  home,
+  task,
+}: {
+  home: string
+  task: string
+}) => join(
+  home,
+  'projects',
+  task === 'an-idea' || task === 'cleared-project' ? '' : 'off-finance',
+  task === 'an-idea' || task === 'cleared-project' ? '' : 'tasks',
+  task,
+)
+
+test(
+  'cleanup accepts a task log that grew, ignores derived files, joins stale runtime links and removes the old folders',
+  () => {
+    const home = migrated()
+    const folder = newFolder({
+      home,
+      task: 'in-project',
+    })
+    const old = join(
+      home,
+      'titans/a/tasks/in-project',
+    )
+    appendFileSync(
+      join(
+        folder,
+        'task.log',
+      ),
+      line({
+        n: 2,
+        id: 'later',
+        event: {},
+      }),
+    )
+    writeFileSync(
+      join(
+        old,
+        'state.md',
+      ),
+      'stale derived state\n',
+    )
+    writeFileSync(
+      join(
+        folder,
+        'state.md',
+      ),
+      'newer derived state\n',
+    )
+    const runtime = join(
+      home,
+      'runtime/tasks/in-project',
+    )
+    mkdirSync(
+      runtime,
+      { recursive: true },
+    )
+    linkSync(
+      join(
+        old,
+        'worker.log',
+      ),
+      join(
+        runtime,
+        'worker.log',
+      ),
+    )
+    linkSync(
+      join(
+        old,
+        'task.log',
+      ),
+      join(
+        runtime,
+        'task.log',
+      ),
+    )
+    appendFileSync(
+      join(
+        runtime,
+        'worker.log',
+      ),
+      'note: written after the move\n',
+    )
+    const existingFile = join(
+      folder,
+      'worker.log.relinking',
+    )
+    writeFileSync(
+      existingFile,
+      'keep this file\n',
+    )
+
+    expect(removeOldLayout({ home })).toBe(4)
+
+    expect(existsSync(old)).toBe(false)
+    expect(readFileSync(
+      existingFile,
+      'utf8',
+    )).toBe('keep this file\n')
+    expect(readFileSync(
+      join(
+        folder,
+        'worker.log',
+      ),
+      'utf8',
+    )).toBe('note: hi\nnote: written after the move\n')
+    expect(statSync(join(
+      folder,
+      'worker.log',
+    )).ino).toBe(statSync(join(
+      runtime,
+      'worker.log',
+    )).ino)
+    expect(readFileSync(
+      join(
+        runtime,
+        'task.log',
+      ),
+      'utf8',
+    )).toBe(readFileSync(
+      join(
+        folder,
+        'task.log',
+      ),
+      'utf8',
+    ))
+    expect(statSync(join(
+      folder,
+      'task.log',
+    )).ino).toBe(statSync(join(
+      runtime,
+      'task.log',
+    )).ino)
+  },
+)
+
+test(
+  'cleanup stops on a file that exists only in the old place and removes nothing',
+  () => {
+    const home = migrated()
+    writeFileSync(
+      join(
+        home,
+        'titans/a/tasks/in-project/scratch-notes.md',
+      ),
+      'written after the move\n',
+    )
+
+    expect(() => removeOldLayout({ home })).toThrow(/scratch-notes\.md exists only in the old place/)
+    expect(existsSync(join(
+      home,
+      'titans/a/tasks/in-project/task.log',
+    ))).toBe(true)
+    expect(existsSync(join(
+      home,
+      'memory/projects/off-finance.md',
+    ))).toBe(true)
+  },
+)
+
+test(
+  'cleanup preserves files when a copied directory links to the old directory',
+  () => {
+    const home = oldHome()
+    const old = join(
+      home,
+      'titans/a/tasks/in-project/notes',
+    )
+    mkdirSync(old)
+    writeFileSync(
+      join(
+        old,
+        'note.md',
+      ),
+      'only old\n',
+    )
+    copyIntoNewLayout({ home })
+    switchHomeFormat({ home })
+    const copy = join(
+      home,
+      'projects/off-finance/tasks/in-project/notes',
+    )
+    rmSync(
+      copy,
+      { recursive: true },
+    )
+    symlinkSync(
+      old,
+      copy,
+      'dir',
+    )
+
+    expect(() => removeOldLayout({ home })).toThrow(/note\.md exists only in the old place/)
+    expect(readFileSync(
+      join(
+        old,
+        'note.md',
+      ),
+      'utf8',
+    )).toBe('only old\n')
+  },
+)
+
+test(
+  'cleanup preserves a derived file that exists only in the old place',
+  () => {
+    const home = migrated()
+    const original = join(
+      home,
+      'titans/a/tasks/in-project/state.json',
+    )
+    writeFileSync(
+      original,
+      'old state\n',
+    )
+
+    expect(() => removeOldLayout({ home })).toThrow(/state\.json exists only in the old place/)
+    expect(readFileSync(
+      original,
+      'utf8',
+    )).toBe('old state\n')
+  },
+)
+
+test(
+  'cleanup preserves old memory when its destination has different content',
+  () => {
+    const home = migrated()
+    const original = join(
+      home,
+      'memory/projects/off-finance.md',
+    )
+    writeFileSync(
+      join(
+        home,
+        'projects/off-finance/memory.md',
+      ),
+      'replacement notes\n',
+    )
+
+    expect(() => removeOldLayout({ home })).toThrow(/memory file differs from the original/)
+    expect(readFileSync(
+      original,
+      'utf8',
+    )).toBe('finance notes\n')
+  },
+)
+
+test(
+  'cleanup refuses a shorter runtime worker log and preserves both histories',
+  () => {
+    const home = migrated()
+    const old = join(
+      home,
+      'titans/a/tasks/in-project/worker.log',
+    )
+    const copy = join(
+      home,
+      'projects/off-finance/tasks/in-project/worker.log',
+    )
+    const runtime = join(
+      home,
+      'runtime/tasks/in-project',
+    )
+    mkdirSync(
+      runtime,
+      { recursive: true },
+    )
+    linkSync(
+      old,
+      join(
+        runtime,
+        'worker.log',
+      ),
+    )
+    appendFileSync(
+      copy,
+      'new history\n',
+    )
+
+    expect(() => removeOldLayout({ home })).toThrow(/runtime worker\.log and the new worker\.log cannot be joined/)
+    expect(readFileSync(
+      old,
+      'utf8',
+    )).toBe('note: hi\n')
+    expect(readFileSync(
+      copy,
+      'utf8',
+    )).toBe('note: hi\nnew history\n')
+  },
+)
+
+test(
+  'cleanup refuses a changed copy and a runtime worker.log that is not an exact beginning of the new one',
+  () => {
+    const home = migrated()
+    const old = join(
+      home,
+      'titans/a/tasks/in-project',
+    )
+    writeFileSync(
+      join(
+        newFolder({
+          home,
+          task: 'in-project',
+        }),
+        'worker.log',
+      ),
+      'a different history\n',
+    )
+
+    expect(() => removeOldLayout({ home })).toThrow(/worker\.log differs from its copy/)
+    expect(existsSync(old)).toBe(true)
   },
 )

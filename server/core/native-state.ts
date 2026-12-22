@@ -104,6 +104,73 @@ function ownValue({
   ) ? value[key] : undefined
 }
 
+function removalSplices({
+  before,
+  after,
+  path,
+  start,
+}: {
+  before: unknown[]
+  after: unknown[]
+  path: string[]
+  start: number
+}): {
+  changes: NativeChange[]
+  appended: number
+} {
+  const runs: {
+    at: number
+    remove: number
+  }[] = []
+  let kept = start
+
+  for (let index = start; index < before.length; index++) {
+    if (kept < after.length && isDeepStrictEqual(
+      before[index],
+      after[kept],
+    )) {
+      kept++
+    } else {
+      const last = runs.at(-1)
+
+      if (last && last.at + last.remove === index) {
+        last.remove++
+      } else {
+        runs.push({
+          at: index,
+          remove: 1,
+        })
+      }
+    }
+  }
+
+  const appended = after.slice(kept)
+
+  return {
+    changes: [
+      ...appended.length ? [
+        {
+          path,
+          splice: {
+            at: before.length,
+            remove: 0,
+            values: plainJson({ value: appended }),
+          },
+        },
+      ] : [],
+      ...runs.reverse().map(run => ({
+        path,
+        splice: {
+          at: run.at,
+          remove: run.remove,
+          values: [],
+        },
+      })),
+    ],
+    appended: appended.length,
+  }
+}
+
 export function nativeChanges({
   before,
   after,
@@ -140,6 +207,19 @@ export function nativeChanges({
         after[after.length - end - 1],
       )) {
       end++
+    }
+
+    if (before.length - start - end > 0 && after.length - start - end > 0) {
+      const removals = removalSplices({
+        before,
+        after,
+        path,
+        start,
+      })
+
+      if (removals.appended < after.length - start - end) {
+        return removals.changes
+      }
     }
 
     return [
@@ -392,7 +472,17 @@ export function reduceNative({
   id: string
 }): NativeState {
   const fact = entry as NativeFact & { n: number }
-  let next = state as Record<string, unknown>
+
+  const copied = new WeakSet<object>()
+
+  const copy = <Value extends object>({ value }: { value: Value }): Value => {
+    const branch = (Array.isArray(value) ? value.slice() : { ...value }) as Value
+    copied.add(branch)
+
+    return branch
+  }
+
+  let next = copy({ value: state as Record<string, unknown> })
 
   if (fact.change !== undefined && !Array.isArray(fact.change)) {
     throw new TitanError({
@@ -435,13 +525,19 @@ export function reduceNative({
         key,
       ) ? parent[key] : undefined
 
-      if (!record({ value: current })) {
-        define({
-          target: parent,
-          key,
-          value: {},
-        })
+      let child = record({ value: current })
+
+      if (!child) {
+        child = copy({ value: {} })
+      } else if (!copied.has(child)) {
+        child = copy({ value: child })
       }
+
+      define({
+        target: parent,
+        key,
+        value: child,
+      })
 
       parent = parent[key] as Record<string, unknown>
     }
@@ -461,11 +557,17 @@ export function reduceNative({
         })
       }
 
-      array.splice(
+      const spliced = copy({ value: array })
+      spliced.splice(
         splice.at,
         splice.remove,
         ...structuredClone(splice.values),
       )
+      define({
+        target: parent,
+        key,
+        value: spliced,
+      })
       continue
     }
 
@@ -507,7 +609,7 @@ export function reduceNative({
   }
 
   if (fact.event?.undoes) {
-    value.undone ??= {}
+    value.undone = copy({ value: value.undone ?? {} })
     define({
       target: value.undone,
       key: fact.event.undoes,
@@ -524,7 +626,7 @@ export function reduceNative({
       })
     }
 
-    value.receipts ??= {}
+    value.receipts = copy({ value: value.receipts ?? {} })
     define({
       target: value.receipts,
       key: fact.receipt.id,

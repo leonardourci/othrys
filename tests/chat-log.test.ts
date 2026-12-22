@@ -275,6 +275,50 @@ test(
   },
 )
 
+test(
+  'an import cut off after reading the owner\'s messages reads them again, so each question stays beside its reply',
+  async () => {
+    const titan = await othrys.titan()
+    const migration = await prepareChatMigration({ titanId: titan.id })
+    const interrupted = JSON.parse(readFileSync(
+      migration.progressPath,
+      'utf8',
+    )) as Record<string, unknown>
+    delete interrupted.committed
+    await converse({
+      titan,
+      turns: [
+        {
+          text: 'Which color?',
+          reply: 'Green.',
+        },
+        {
+          text: 'Which size?',
+          reply: 'Large.',
+        },
+      ],
+    })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => writeFileSync(
+        migration.progressPath,
+        JSON.stringify(interrupted),
+      ),
+    })
+    await backfillChat({
+      titanId: titan.id,
+      state: () => loadTitan({ titanId: titan.id }).state,
+    })
+
+    expect(words({ output: await chat({ titan }) })).toEqual([
+      expect.stringContaining('Which color?'),
+      expect.stringContaining('Green.'),
+      expect.stringContaining('Which size?'),
+      expect.stringContaining('Large.'),
+    ])
+  },
+)
+
 test.each([
   { priorRecovery: false },
   { priorRecovery: true },

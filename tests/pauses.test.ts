@@ -976,6 +976,79 @@ test(
 )
 
 test(
+  'a Titan-wide stop and resume put a divider only where work stopped or resumed, and in Titan\'s chat',
+  async () => {
+    const titan = await app.titan()
+    const folder = titan.folder({ name: 'divider-running' })
+    const heldTurn = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep this divider turn open'),
+      hold: true,
+    })
+    onTestFinished(() => heldTurn.release())
+    const running = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'running-card',
+        '--title',
+        'Running card',
+        '--brief',
+        'Keep this divider turn open',
+        '--folder',
+        folder,
+      ],
+    })).card.id as string
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the held turn to start',
+      check: () => worker.received.length > 0,
+    })
+    const ids: Record<string, string> = {}
+
+    for (const key of [
+      'idle-card',
+      'hidden-card',
+    ]) {
+      const created = await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          key,
+          '--title',
+          key,
+        ],
+      })
+      ids[key] = created.card.id as string
+    }
+
+    await titan.owner({
+      args: [
+        'task',
+        'hide',
+        ids['hidden-card'],
+      ],
+    })
+    await titan.owner({ args: ['pause'] })
+    await titan.owner({ args: ['resume'] })
+    const dividers = readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    })
+      .flatMap(event => event.type === 'titan.message' && event.data.kind === 'divider'
+        ? [`${event.data.task ?? 'titan'}:${event.data.text}`] : [])
+    expect(dividers).toContain(`${running}:Stopped by you`)
+    expect(dividers).toContain(`${running}:Resumed`)
+    expect(dividers).toContain('titan:Stopped by you')
+    expect(dividers.filter(divider => divider.startsWith(ids['idle-card']))).toEqual([])
+    expect(dividers.filter(divider => divider.startsWith(ids['hidden-card']))).toEqual([])
+  },
+)
+
+test(
   'an owner message resumes stopped work once, queues behind a parent pause and leaves idle workers idle',
   async () => {
     const titan = await app.titan()

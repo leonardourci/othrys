@@ -1,29 +1,40 @@
 import { useState, type ReactNode } from 'react'
 import type { AgentConfig } from '#workers/model.ts'
-import { PROVIDERS } from '#workers/providers.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ContextMenu, menuPoint } from '#web-shared/ui/menu.tsx'
 import { Icon } from '#web-shared/icons.tsx'
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Composer } from '#web-titan/composer.tsx'
 import type { ChatDrafts } from '#web-titan/chat-drafts.ts'
 import type { Command } from '#web-app/connection.ts'
+import { useAgentLabel } from '#web-workers/agent-label.ts'
 
 const PREVIEW_LENGTH = 60
 
-const agentLabel = ({ agent }: { agent: AgentConfig }) => [
-  PROVIDERS[agent.harness].name,
-  agent.model,
-  agent.account,
-].filter(Boolean).join(' · ')
+export function AgentStartLabel({
+  agent,
+  command,
+  connected,
+}: {
+  agent: AgentConfig
+  command: Command
+  connected: boolean
+}) {
+  return `Start · ${useAgentLabel({
+    agent,
+    command,
+    connected,
+  })}`
+}
 
 export function StartControl({
-  agent,
+  label,
   disabled,
   start,
   prompt,
 }: {
-  agent: AgentConfig
+  label: ReactNode
   disabled: boolean
   start(): void
   prompt(): void
@@ -38,15 +49,19 @@ export function StartControl({
 
   return (
     <div className="inline-flex">
-      <Button
-        variant="primary"
-        className="rounded-r-none"
-        aria-label="Start worker"
-        title={`Start with ${agentLabel({ agent })}`}
-        disabled={disabled}
-        onClick={start}
-      ><Icon name="play" />Start
-      </Button>
+      <Tooltip
+        asChild
+        content={label}
+      >
+        <Button
+          variant="primary"
+          className="rounded-r-none"
+          aria-label="Start worker"
+          disabled={disabled}
+          onClick={start}
+        ><Icon name="play" />Start
+        </Button>
+      </Tooltip>
       <Button
         variant="primary"
         className="rounded-l-none border-l-gold-ink/20 px-1.5"
@@ -60,6 +75,7 @@ export function StartControl({
       </Button>
       {menu && (
         <ContextMenu label="Start options" at={menu} close={() => setMenu(null)}>
+          <Button onClick={start}>{label}</Button>
           <Button onClick={prompt}>Start with a prompt</Button>
         </ContextMenu>
       )}
@@ -91,7 +107,13 @@ export function StartComposer({
   drafts: ChatDrafts
   settings: ReactNode
   unavailable: boolean
-  start({ text }: { text: string }): Promise<void>
+  start({
+    text,
+    id,
+  }: {
+    text: string
+    id: string
+  }): Promise<void>
   back(): void
   command: Command
   notify({ text }: { text: string }): void
@@ -145,7 +167,10 @@ export function StartComposer({
             })
           }
 
-          await start({ text: args[1] ?? '' })
+          await start({
+            text: args[1] ?? '',
+            id: args[2] ?? crypto.randomUUID(),
+          })
 
           return {}
         }}

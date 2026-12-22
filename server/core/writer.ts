@@ -198,7 +198,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
           stage.projections.set(
             scope,
             reduceNative({
-              state: structuredClone(basis({ scope })),
+              state: basis({ scope }),
               entry: {
                 ...fact,
                 n: 0,
@@ -676,7 +676,14 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             || stagesWithSavedTurns.has(stage.id)
 
           if (logSaved) {
-            home.writeTaskStatesNow({ titan: stage.id })
+            home.writeTaskStatesNow({
+              titan: stage.id,
+              changed: [
+                ...stage.facts.keys(),
+                ...stage.turns.keys(),
+                ...stage.incoming.keys(),
+              ],
+            })
           } else {
             home.scheduleTaskStates({ titan: stage.id })
           }

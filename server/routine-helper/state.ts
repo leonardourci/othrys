@@ -69,7 +69,10 @@ export type HelperChange = {
 
 export interface HelperState {
   runs: Record<string, HelperBatch>
-  outcomes: (HelperOutcome & { seq: number })[]
+  outcomes: (HelperOutcome & {
+    seq: number
+    record?: string
+  })[]
   delivered?: number
   carried?: boolean
   usage?: HelperUsageTotal
@@ -176,6 +179,7 @@ export function applyHelper({
     helper.outcomes.push(...event.data.outcomes.map(outcome => ({
       ...outcome,
       seq: event.seq,
+      record: `${event.id}:${outcome.task}`,
     })))
 
     if (!event.data.error) {
@@ -211,7 +215,59 @@ export function applyHelper({
     }
   }
 
+  pruneHelper({
+    state,
+    helper,
+  })
+
   return true
+}
+
+function pruneHelper({
+  state,
+  helper,
+}: {
+  state: TitanState
+  helper: HelperState
+}): void {
+  const delivered = helper.delivered ?? 0
+  const processed = state.processedUpdates ?? {}
+  let finishedIdsBySeq: Map<number, string> | undefined
+
+  const recordOf = ({ outcome }: { outcome: HelperState['outcomes'][number] }) => {
+    if (outcome.record) {
+      return outcome.record
+    }
+
+    if (!finishedIdsBySeq) {
+      finishedIdsBySeq = new Map(Object.entries(state.eventIds)
+        .filter(([id]) => id.startsWith('helper-finished:'))
+        .map(([
+          id,
+          seq,
+        ]) => [
+          seq,
+          id,
+        ]))
+    }
+
+    const finishedId = finishedIdsBySeq.get(outcome.seq)
+
+    return finishedId ? `${finishedId}:${outcome.task}` : undefined
+  }
+
+  helper.outcomes = helper.outcomes.filter(outcome => {
+    const card = state.cards[outcome.task]
+
+    if (!card?.hidden || !taskDone({ card })) {
+      return true
+    }
+
+    const record = recordOf({ outcome })
+    const stillOwed = needsMain({ outcome }) && outcome.seq > delivered
+
+    return stillOwed && !(record && processed[`record:${record}`])
+  })
 }
 
 // Batches the helper handed back with an error; their tasks are main's until it has seen them.

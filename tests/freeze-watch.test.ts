@@ -27,6 +27,10 @@ function spinWithoutYielding() {
   }
 }
 
+function spinAgainWithoutYielding() {
+  spinWithoutYielding()
+}
+
 test(
   'a frozen event loop logs the JavaScript stack that held it',
   async () => {
@@ -62,8 +66,14 @@ test(
       expect(spinning.ms).toBeGreaterThanOrEqual(200)
       expect(spinning.stacks[0].afterMs).toBeGreaterThanOrEqual(200)
       expect(spinning.stacks[0].afterMs).toBeLessThan(1000)
-      const peak = loopPeakSince({ at })
-      expect(peak).toBeGreaterThanOrEqual(200)
+      const peak = await until({
+        what: 'the loop delay to record the freeze',
+        check: () => {
+          const recorded = loopPeakSince({ at })
+
+          return recorded >= 200 ? recorded : undefined
+        },
+      })
       vi.advanceTimersByTime(1000)
       expect(loopPeakSince({ at })).toBe(peak)
       const afterFirstTick = Date.now() + 1
@@ -75,6 +85,47 @@ test(
     } finally {
       ticks.stop()
       vi.useRealTimers()
+      watch.stop()
+    }
+  },
+)
+
+test(
+  'the recorder logs the stack of a second freeze after the first one ended',
+  async () => {
+    setLogMode({ mode: 'on' })
+    openLogs()
+    const watch = startFreezeWatch()
+
+    try {
+      await until({
+        what: 'the freeze watch to start',
+        check: async () => watch.ready ? true : undefined,
+      })
+      const firstStart = Date.now()
+      spinWithoutYielding()
+      await until({
+        what: 'the first freeze line',
+        check: async () => {
+          await flushLogs()
+
+          return freezeLines().find(freeze => Date.parse(freeze.at) > firstStart)
+        },
+      })
+      const secondStart = Date.now()
+      spinAgainWithoutYielding()
+      await until({
+        what: 'the second freeze line with the blocking stack',
+        check: async () => {
+          await flushLogs()
+
+          return freezeLines().find(freeze => Date.parse(freeze.at) > secondStart
+            && freeze.stacks.some(
+              ({ stack }: { stack: string[] }) => stack.some(frame => /spinAgainWithoutYielding .*freeze-watch\.test\.ts:\d+/.test(frame)),
+            ))
+        },
+      })
+    } finally {
       watch.stop()
     }
   },

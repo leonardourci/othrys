@@ -1,0 +1,287 @@
+import { expect, test } from 'vitest'
+import { nativeChanges, reduceNative, type NativeState } from '#core/native-state.ts'
+import type { LogEntry } from '#store/log.ts'
+
+function deepFreeze({ value }: { value: unknown }): void {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+
+    for (const item of Object.values(value)) {
+      deepFreeze({ value: item })
+    }
+  }
+}
+
+const fact = ({
+  n,
+  ...fields
+}: {
+  n: number
+  [key: string]: unknown
+}) => ({
+  n,
+  at: '2026-12-22T00:00:00.000Z',
+  by: 'owner',
+  t: 'say',
+  id: `fact-${n}`,
+  ...fields,
+}) as unknown as LogEntry
+
+test(
+  'a fact never changes the state it is applied to and leaves the branches it does not touch shared',
+  () => {
+    const facts = [
+      fact({
+        n: 1,
+        change: [
+          {
+            path: [
+              'card',
+              'title',
+            ],
+            value: 'One',
+          },
+          {
+            path: [
+              'card',
+              'tags',
+            ],
+            value: [
+              'a',
+              'b',
+            ],
+          },
+          {
+            path: [
+              'sessions',
+              's1',
+              'turn',
+            ],
+            value: 1,
+          },
+          {
+            path: [
+              'sessions',
+              's2',
+              'turn',
+            ],
+            value: 1,
+          },
+        ],
+      }),
+      fact({
+        n: 2,
+        change: [
+          {
+            path: [
+              'card',
+              'tags',
+            ],
+            splice: {
+              at: 1,
+              remove: 0,
+              values: ['x'],
+            },
+          },
+        ],
+      }),
+      fact({
+        n: 3,
+        change: [
+          {
+            path: [
+              'card',
+              'title',
+            ],
+            remove: true,
+          },
+        ],
+      }),
+      fact({
+        n: 4,
+        change: [
+          {
+            path: [
+              'sessions',
+              's1',
+              'turn',
+            ],
+            value: 2,
+          },
+        ],
+      }),
+      fact({
+        n: 5,
+        receipt: {
+          id: 'r1',
+          digest: 'd',
+          value: { ok: true },
+        },
+      }),
+      fact({
+        n: 6,
+        event: { undoes: 'fact-1' },
+      }),
+      fact({
+        n: 7,
+        inscribe: {
+          key: 'k',
+          phase: 'started',
+          acknowledged: 1,
+        },
+      }),
+      fact({
+        n: 8,
+        t: 'moved',
+        from: 'a',
+        to: 'b',
+      }),
+    ]
+    let state: NativeState = {}
+
+    for (const entry of facts) {
+      deepFreeze({ value: state })
+      const before = JSON.stringify(state)
+      const next = reduceNative({
+        state,
+        entry,
+        id: 'scope',
+      })
+      expect(
+        JSON.stringify(state),
+        `fact ${entry.n}`,
+      ).toBe(before)
+
+      if (entry.n === 4) {
+        expect(next.card).toBe(state.card)
+        expect(next.sessions?.s2).toBe(state.sessions?.s2)
+      }
+
+      state = next
+    }
+
+    expect(state.card).toEqual({
+      tags: [
+        'a',
+        'x',
+        'b',
+      ],
+    })
+    expect(state.sessions).toEqual({
+      s1: { turn: 2 },
+      s2: { turn: 1 },
+    })
+    expect(state.receipts?.r1).toEqual({
+      digest: 'd',
+      value: { ok: true },
+    })
+    expect(state.undone).toEqual({ 'fact-1': 'fact-6' })
+    expect(state.inscriptions).toHaveLength(1)
+    expect(state.moves).toHaveLength(1)
+  },
+)
+
+interface LoggedItem {
+  task: string
+  summary: string
+}
+
+test(
+  'an array that lost items from its middle and gained items at its end is written as small splices that rebuild it',
+  () => {
+    const before: LoggedItem[] = []
+
+    for (let index = 0; index < 500; index += 1) {
+      before.push({
+        task: `task-${index}`,
+        summary: `A summary that takes room in the log for item ${index}`,
+      })
+    }
+
+    const removed = new Set(['task-300'])
+
+    for (let index = 100; index < 130; index += 1) {
+      removed.add(`task-${index}`)
+    }
+
+    const after = [
+      ...before.filter(item => !removed.has(item.task)),
+      {
+        task: 'task-new',
+        summary: 'A new one',
+      },
+    ]
+
+    const changes = nativeChanges({
+      before: { list: before },
+      after: { list: after },
+    })
+    expect(changes.length).toBe(3)
+    expect(JSON.stringify(changes).length).toBeLessThan(500)
+    const rebuilt = reduceNative({
+      state: { fields: { list: before } } as unknown as NativeState,
+      entry: {
+        n: 1,
+        at: '2026-12-22T00:00:00.000Z',
+        by: 'owner',
+        t: 'say',
+        id: 'fact-1',
+        change: changes.map(change => ({
+          ...change,
+          path: [
+            'fields',
+            ...change.path,
+          ],
+        })),
+      } as unknown as LogEntry,
+      id: 'scope',
+    })
+    expect((rebuilt.fields as { list: unknown[] }).list).toEqual(after)
+  },
+)
+
+test(
+  'a plain append and a changed item in the middle are still written as the one splice they were',
+  () => {
+    const before = [
+      'a',
+      'b',
+      'c',
+      'd',
+    ]
+    expect(nativeChanges({
+      before,
+      after: [
+        ...before,
+        'e',
+      ],
+    })).toEqual([
+      {
+        path: [],
+        splice: {
+          at: 4,
+          remove: 0,
+          values: ['e'],
+        },
+      },
+    ])
+    expect(nativeChanges({
+      before,
+      after: [
+        'a',
+        'x',
+        'c',
+        'd',
+      ],
+    })).toEqual([
+      {
+        path: [],
+        splice: {
+          at: 1,
+          remove: 1,
+          values: ['x'],
+        },
+      },
+    ])
+  },
+)
