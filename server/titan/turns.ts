@@ -8,6 +8,7 @@ import { refreshLine } from './refresh-line.ts'
 import { titanNotice } from './settings-notice.ts'
 import { carryConversation } from '#workers/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
+import { holdMessageQueue, type MessageQueue } from '#message-queue/message-queue.service.ts'
 import { titanDeliveryId } from './received.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
 import { agentSettings, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
@@ -84,6 +85,7 @@ export function createTitanTurns({
   titanId,
   live,
   queuedTitan,
+  messageQueue,
   closing,
   changed,
   queued,
@@ -117,6 +119,7 @@ export function createTitanTurns({
   titanId: string
   live: Map<string, Live>
   queuedTitan: Set<string>
+  messageQueue: MessageQueue
   closing(): boolean
   changed(): void
   queued(): void
@@ -626,6 +629,17 @@ export function createTitanTurns({
 
       if (deliveryId in state.eventIds) {
         return { state: 'queued' }
+      }
+
+      // The owner's queued messages go ahead of an Othrys wake, in the same turn.
+      const ownerFirst = actor === 'othrys' ? messageQueue.forWake({ state }) : undefined
+
+      if (ownerFirst) {
+        text = `${ownerFirst.text}\n\n${text}`
+        carried = [
+          ...carried,
+          ...ownerFirst.carried,
+        ]
       }
 
       const previous = state.cards[TITAN_CARD]
@@ -1264,6 +1278,15 @@ export function createTitanTurns({
 
       if (outcome && outcome.status !== 'completed') {
         contextPresented.clear()
+      }
+
+      // Nothing more goes to Titan behind an error until the owner retries or writes again.
+      if (outcome?.status === 'failed') {
+        holdMessageQueue({
+          writer,
+          reason: 'failed',
+          at: at(),
+        })
       }
 
       for (const note of writer.state.contextNotes ?? []) {

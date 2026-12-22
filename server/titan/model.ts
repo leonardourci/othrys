@@ -53,6 +53,8 @@ export interface TitanMessage {
   stopped?: boolean
   failure?: string
   attempt?: number
+  // Waits until Titan has finished everything it is doing, then goes with the other queued messages in one turn.
+  queued?: boolean
 }
 
 export const isRoutineMessage = ({ message }: { message: TitanMessage }) => message.kind === 'routine'

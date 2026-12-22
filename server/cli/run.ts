@@ -36,7 +36,7 @@ othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
 othrys task merge <task> [--url <pull-request>]
 othrys task project <task> --project <name|path>
-othrys send --text <message> [--task <id> [--to-owner]] [--idempotency-key <key>]
+othrys send --text <message> [--task <id> [--to-owner]] [--queue] [--idempotency-key <key>]
 othrys outcome <task> done|cancelled [--note <why>]
 othrys outcome <task> --clear
 othrys titan
@@ -51,6 +51,8 @@ othrys titan chat [--before <n>|--after <n>] [--limit <n>] [--kinds owner,agent,
   Use a line number to page in either direction.
 othrys titan chat --expand <file@offset+length>
 othrys titan processed <record-id>...
+othrys titan queue <message> --text <message>|--before <message>|--last|--now
+  Edits, moves or sends now a message queued with send --queue; titan cancel <message> removes it.
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
   upgradeChannel selects stable or canary; stable can return an ahead checkout
@@ -76,6 +78,8 @@ With neither --project nor --folder, the worker starts in scratch. Attach a
 repository or plain folder later with task project <task> --project <name|path>.
 Send addresses Titan unless --task names a worker. Add --to-owner to send a task
 message that needs the owner's reply; titan cancel <message id> withdraws one.
+--queue holds a message for Titan until it has finished everything it is doing,
+then sends every queued message together in one turn; a /command goes alone.
 --file <path|-> reads message text.
 Read titan.log and snapshot.json in the Titan folder. Read task.log and worker.log
 under projects/<project>/tasks/<task>/, projects/ideas/tasks/<task>/ for a task
@@ -277,6 +281,7 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         file: { type: 'string' },
         'idempotency-key': { type: 'string' },
         'to-owner': { type: 'boolean' },
+        queue: { type: 'boolean' },
       },
       positionals: 0,
     })

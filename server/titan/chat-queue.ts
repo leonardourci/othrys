@@ -21,8 +21,9 @@ export function undeliveredMessagesSince({
   const sentSince = ({ message }: { message: TitanMessage }) =>
     (state.eventIds[message.id] ?? 0) > after
 
+  // Queued messages wait for the message queue, which sends them in the owner's order.
   return (state.titanMessages ?? []).filter(message => !message.toOwner && message.titan === titan
-    && !isRoutineMessage({ message }) && !message.stopped && !message.failure
+    && !isRoutineMessage({ message }) && !message.stopped && !message.failure && !message.queued
     && sentSince({ message }) && !titanInputDispatched({
     state,
     message,
