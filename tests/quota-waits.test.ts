@@ -449,6 +449,12 @@ test(
       check: () => (loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
         .filter(message => message.text.startsWith('ordered-titan-') && message.received).length === 3,
     })
+    await until({
+      what: 'all recovered turns to finish before restarting completed work',
+      check: () => app.claude.sessions
+        .filter(session => session.env.OTHRYS_TITAN === titan.id && !session.closed)
+        .every(session => session.answered === session.received.length),
+    })
     await app.restart({ restored: { id: titan.id } })
     expect(titanInputs()).toEqual([
       'ordered-titan-first',
