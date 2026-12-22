@@ -104,7 +104,11 @@ function factDigest({ entry }: { entry: LogFact }): string {
 
 // Test-only guard: a value that is shared with committed state throws, naming the writer, if changed in place.
 export function freezeInTests({ value }: { value: unknown }): void {
-  if (!process.env.OTHRYS_FREEZE_STATE || !value || typeof value !== 'object' || Object.isFrozen(value)) {
+  if (!process.env.OTHRYS_FREEZE_STATE || !value || typeof value !== 'object') {
+    return
+  }
+
+  if (Object.isFrozen(value)) {
     return
   }
 
