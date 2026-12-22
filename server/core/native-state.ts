@@ -104,6 +104,76 @@ function ownValue({
   ) ? value[key] : undefined
 }
 
+// The array as items taken out of the old one plus items added at its end, as one small splice per run of
+// removed items, so that dropping items from the middle does not write every item after them again.
+function removalSplices({
+  before,
+  after,
+  path,
+}: {
+  before: unknown[]
+  after: unknown[]
+  path: string[]
+}): {
+  changes: NativeChange[]
+  appended: number
+} | undefined {
+  const runs: {
+    at: number
+    remove: number
+  }[] = []
+  let kept = 0
+
+  for (const [
+    index,
+    item,
+  ] of before.entries()) {
+    if (kept < after.length && isDeepStrictEqual(
+      item,
+      after[kept],
+    )) {
+      kept++
+    } else {
+      const last = runs.at(-1)
+
+      if (last && last.at + last.remove === index) {
+        last.remove++
+      } else {
+        runs.push({
+          at: index,
+          remove: 1,
+        })
+      }
+    }
+  }
+
+  const appended = after.slice(kept)
+
+  return {
+    changes: [
+      ...appended.length ? [
+        {
+          path,
+          splice: {
+            at: before.length,
+            remove: 0,
+            values: plainJson({ value: appended }),
+          },
+        },
+      ] : [],
+      ...runs.reverse().map(run => ({
+        path,
+        splice: {
+          at: run.at,
+          remove: run.remove,
+          values: [],
+        },
+      })),
+    ],
+    appended: appended.length,
+  }
+}
+
 export function nativeChanges({
   before,
   after,
@@ -140,6 +210,16 @@ export function nativeChanges({
         after[after.length - end - 1],
       )) {
       end++
+    }
+
+    const removals = removalSplices({
+      before,
+      after,
+      path,
+    })
+
+    if (removals && removals.appended < after.length - start - end) {
+      return removals.changes
     }
 
     return [
