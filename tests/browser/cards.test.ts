@@ -1653,15 +1653,15 @@ test(
     await chrome({
       script: `
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
-    await page.fill('.task-create [aria-label="Task title"]', 'First grouped export');
-    await page.click('.task-create [aria-label="Repository"]');
-    await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
-    await page.eval(() => [...document.querySelectorAll('.task-create button')].find(button => button.getAttribute('aria-label') === 'Save task').click());
+    await page.fill('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Task title"]', 'First grouped export');
+    await page.click('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Repository"]');
+    await page.click('[data-titan-workspace="${titan.id}"] .task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
+    await page.eval(() => [...document.querySelectorAll('[data-titan-workspace="${titan.id}"] .task-create button')].find(button => button.getAttribute('aria-label') === 'Save task').click());
     await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
-    const remembered = await page.eval(() => document.querySelector('.task-create [aria-label="Repository"]').textContent);
+    const remembered = await page.eval(() => document.querySelector('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Repository"]').textContent);
     if (!remembered.includes(${JSON.stringify(columnOf({ path: repositories[1]! }))})) throw new Error('The grouped column forgot its last project: ' + remembered);
-    await page.click('.task-create [aria-label="Close"]');
+    await page.click('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Close"]');
     console.log(await page.eval(() => JSON.stringify([...document.querySelectorAll('[data-column="${group}"] [data-task]')].map(card => card.dataset.task))));
   `,
     }).then(ordered => {
@@ -3056,6 +3056,57 @@ test(
         type: () => description.fill('A description without a title'),
       })
       await expect.poll(async () => (await description.innerText()).trim()).toBe('')
+    } finally {
+      await page.context().close()
+    }
+  },
+)
+
+test(
+  'a new card keeps its text in its own Titan when another Titan opens the same column',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+
+    try {
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const form = workspace.locator('.task-create')
+      const title = form.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      )
+
+      const openIdeas = async () => {
+        const button = workspace.getByRole(
+          'button',
+          {
+            name: 'New task in Ideas',
+            exact: true,
+          },
+        )
+        await button.waitFor()
+
+        if (!await form.count()) {
+          await button.click()
+        }
+      }
+
+      await openIdeas()
+      await title.fill('Only in the first Titan')
+      await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${other.id}/`)
+      await openIdeas()
+      expect(await title.inputValue()).toBe('')
+
+      await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)
+      await openIdeas()
+      await expect.poll(() => title.inputValue()).toBe('Only in the first Titan')
     } finally {
       await page.context().close()
     }
