@@ -19,7 +19,7 @@ const freezeLines = () => logFiles().flatMap(file => readFileSync(
   .map(line => JSON.parse(line)))
   .filter(line => line.operation === 'loop.freeze')
 
-function spinAgainWithoutYielding() {
+function spinWithoutYielding() {
   const until = performance.now() + FREEZE_MS
 
   while (performance.now() < until) {
@@ -27,12 +27,8 @@ function spinAgainWithoutYielding() {
   }
 }
 
-function spinWithoutYielding() {
-  const until = performance.now() + FREEZE_MS
-
-  while (performance.now() < until) {
-    Math.sqrt(until)
-  }
+function spinAgainWithoutYielding() {
+  spinWithoutYielding()
 }
 
 test(

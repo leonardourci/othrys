@@ -33,8 +33,6 @@ let session: Session | undefined
 let debuggerEnabled: Promise<unknown> | undefined
 let awaitingPause: (({ frames }: { frames: Debugger.CallFrame[] }) => void) | undefined
 
-// Enabling the debugger makes V8 walk the whole heap and slows the server while it is on, so a freeze
-// turns it on for its samples and the end of the freeze turns it off.
 function openSession(): Session {
   if (session) {
     return session
@@ -66,7 +64,6 @@ function openSession(): Session {
     },
   )
   debuggerEnabled = opened.post('Debugger.enable')
-  debuggerEnabled.catch(() => {})
 
   return opened
 }
@@ -81,11 +78,11 @@ function closeSession() {
 
 async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
   const active = openSession()
-  await debuggerEnabled
   const startedAt = performance.now()
   let timer: NodeJS.Timeout | undefined
 
   const capture = async () => {
+    await debuggerEnabled
     const currentBeat = Atomics.load(
       beat,
       0,
