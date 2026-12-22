@@ -8,6 +8,9 @@ import { projectPause } from '#pauses/gate.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 
+// A stopped Titan's Resume stands out in the phone's top bar, where it has no text.
+const STOPPED = 'border border-gold-line bg-gold-wash text-gold'
+
 export function PauseControl({
   scope,
   paused,
@@ -15,6 +18,7 @@ export function PauseControl({
   connected,
   notify,
   tooltip,
+  compact = false,
 }: {
   scope: PauseScope | PauseScope[]
   paused: boolean
@@ -22,6 +26,8 @@ export function PauseControl({
   connected: boolean
   notify({ text }: { text: string }): void
   tooltip?: string
+  // An icon button even for Titan, for the phone's top bar.
+  compact?: boolean
 }) {
   const scopes = Array.isArray(scope) ? scope : [scope]
   const titan = scopes.some(scope => 'titan' in scope)
@@ -74,12 +80,13 @@ export function PauseControl({
 
   return (
     <Tooltip content={tooltip ?? hint} asChild>
-      {!titan && !paused ? (
+      {compact || (!titan && !paused) ? (
         <IconButton
           icon={icon}
           label={label}
           disabled={!connected}
           onClick={change}
+          className={titan && paused ? STOPPED : ''}
         />
       ) : (
         <Button

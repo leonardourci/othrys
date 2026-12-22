@@ -78,6 +78,7 @@ export function Panel({
   page,
   navigate,
   oracle,
+  stop,
   phone,
   hidden,
   reveal,
@@ -94,6 +95,8 @@ export function Panel({
   page: string
   navigate({ page }: { page: string }): void
   oracle: ReactNode
+  // Stop everything, which sits in the Titan's chat header except on a phone.
+  stop: ReactNode
   phone: boolean
   hidden: boolean
   reveal(): void
@@ -152,6 +155,7 @@ export function Panel({
   )
   const mainPages = (
     <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
+      {phone && stop}
       {oracle}
       {!(compact && phone) && (
         <IconButton
