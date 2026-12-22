@@ -141,15 +141,12 @@ export function writeTools({
 // Only a task's worker asks Titan for another tool; Titan reads its own grants.
 export function toolInstructions({
   tools,
-  worker,
 }: {
   tools: string[]
-  worker: boolean
 }): string {
   return [
     'Use the harness’s native tools, MCP servers, plugins and apps as configured by the owner.',
     tools.includes(BROWSER_TOOL) ? 'Use chrome-devtools-axi with your own isolated headless browser. Run chrome-devtools-axi stop when finished. Do not control the owner’s browser.' : undefined,
-    worker && !tools.includes(BROWSER_TOOL) ? 'For an isolated browser, append needs-you: <request> to worker.log; Titan manages tool grants through the UI.' : undefined,
   ].filter(Boolean).join(' ')
 }
 

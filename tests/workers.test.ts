@@ -928,7 +928,7 @@ test(
     expect(codex.config).not.toHaveProperty('plugins')
     expect(codex.config).not.toHaveProperty('skills.config')
     expect(codex.env.CHROME_DEVTOOLS_AXI_SESSION).toBeUndefined()
-    expect(codex.instructions).toContain('append needs-you: <request> to worker.log')
+    expect(codex.instructions).not.toContain('append needs-you: <request> to worker.log')
 
     const { worker: claude } = await titan.startTask({ key: 'native-claude' })
     expect(claude.config).toMatchObject({
