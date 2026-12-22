@@ -82,7 +82,7 @@ export function TaskCreate({
   close(): void
   notify({ text }: { text: string }): void
 }) {
-  const formId = `${group}:${parent ?? ''}`
+  const formId = `${storageIdentity}:${group}:${parent ?? ''}`
   const viewKey = ({ field }: { field: string }) => sessionViewKey({
     scope: 'create',
     id: formId,
@@ -117,7 +117,7 @@ export function TaskCreate({
   ] = useSessionView({
     key: sessionViewKey({
       scope: 'create-project',
-      id: group,
+      id: `${storageIdentity}:${group}`,
       field: 'project',
     }),
     initial: '',
