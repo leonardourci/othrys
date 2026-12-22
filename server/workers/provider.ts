@@ -28,6 +28,12 @@ export type HostedUsage = {
   limits?: PlanWindow[]
 }
 export type UsageReading = Omit<HostedUsage, 'type'>
+export type HostedQuota = {
+  type: 'quota'
+  blocked: boolean
+  limit: string
+  until?: string
+}
 export type AgentUsage = {
   who: {
     provider: string
@@ -172,7 +178,7 @@ export type HostedFact = {
 export type HostedEvent = 'working' | 'finished' | 'carried' | HostedText | {
   type: 'structured'
   value: unknown
-} | HostedUsage | HostedTool | HostedThinking | HostedCompaction | HostedFact | {
+} | HostedUsage | HostedQuota | HostedTool | HostedThinking | HostedCompaction | HostedFact | {
   type: 'work'
   work: NativeWork
 }
