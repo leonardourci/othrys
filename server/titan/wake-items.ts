@@ -47,13 +47,11 @@ export function upsertWakeItem({
     topic,
     source: note.source ?? note.id,
     deliveries: note.deliveries ?? 0,
-    episode: note.episode,
     checkOnce: note.checkOnce ?? false,
     helper: note.helper ?? false,
     mainOnly: note.mainOnly ?? false,
     routine: note.routine ?? false,
     handled: note.handled ?? false,
-    wake: note.wake,
   }
 
   if (!previous) {
@@ -74,7 +72,6 @@ export function upsertWakeItem({
     deliveries: newInformation ? 0 : previous.deliveries ?? 0,
     shown: newInformation ? false : previous.shown,
     presented: newInformation ? false : previous.presented,
-    presentedSeq: !changed && previous.presented ? note.seq : previous.presentedSeq,
     helperAttempted: newInformation ? false : previous.helperAttempted,
   }
   state.contextNotes = notes

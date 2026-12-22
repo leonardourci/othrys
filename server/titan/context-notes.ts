@@ -21,7 +21,6 @@ export interface ContextNote {
   wake?: WakeReason
   checkOnce?: boolean
   deliveries?: number
-  presentedSeq?: number
   helperAttempted?: boolean
   quotaAccount?: string
   id: string
@@ -77,7 +76,6 @@ export function applyContextNotes({
       if (event.data.ids.includes(note.id)) {
         note.presented = true
         note.helperAttempted = false
-        note.presentedSeq = note.seq
       }
     }
 
@@ -114,7 +112,7 @@ export function applyContextNotes({
         return false
       }
 
-      if (note.presented && (note.presentedSeq === undefined || note.presentedSeq === note.seq)) {
+      if (note.presented) {
         note.shown = true
         note.deliveries = Math.min(
           2,

@@ -1243,7 +1243,7 @@ export function createTitanTurns({
     })
   }
 
-  const activityEventId = ({
+  const recordTurnEnd = ({
     writer,
     card,
     activity,
@@ -1252,15 +1252,9 @@ export function createTitanTurns({
     card: Card
     activity: string
   }) => {
-    const eventId: string | undefined = undefined
-
     if (card.id === TITAN_CARD && activity === 'finished') {
       const session = card.agent && live.get(sessionId({ agent: card.agent }))?.session
       const outcome = session?.snapshot().outcome
-
-      if (outcome && outcome.status !== 'completed') {
-        contextPresented.clear()
-      }
 
       for (const note of writer.state.contextNotes ?? []) {
         if (note.report && contextReportStatus({
@@ -1271,9 +1265,8 @@ export function createTitanTurns({
         }
       }
 
-      const delivered = contextPresented.size > 0 && outcome?.status === 'completed'
-
-      if (delivered) {
+      // A failed turn counts too, so a failure that repeats ends at the reminder instead of waking Titan again and again.
+      if (contextPresented.size > 0) {
         applyDecision({
           writer,
           decision: titanEvent({
@@ -1287,14 +1280,11 @@ export function createTitanTurns({
               type: 'titan.context-delivered',
               data: {
                 through: 0,
-                ids: delivered ? [...contextPresented] : [],
+                ids: [...contextPresented],
               },
             },
           }),
         })
-      }
-
-      if (delivered) {
         contextPresented.clear()
       }
 
@@ -1317,13 +1307,9 @@ export function createTitanTurns({
           }),
         })
       }
-    }
 
-    if (card.id === TITAN_CARD && activity === 'finished') {
       helperBatchesPresented.clear()
     }
-
-    return eventId
   }
 
   const sessionEnded = () => {
@@ -1342,7 +1328,7 @@ export function createTitanTurns({
     startedByOwner,
     turnFinished,
     activityChanged: turnEnded,
-    activityEventId,
+    recordTurnEnd,
     turnRecorded: armWake,
     sessionEnded,
   }

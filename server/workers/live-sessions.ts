@@ -1295,7 +1295,7 @@ export function createLiveSessions({
 
           await note({
             fn: ({ writer }) => {
-              const eventId = turns().activityEventId({
+              turns().recordTurnEnd({
                 writer,
                 card,
                 activity: recordedActivity,
@@ -1306,7 +1306,6 @@ export function createLiveSessions({
                 agent: card.agent,
                 input: { activity: recordedActivity },
                 actor: 'othrys',
-                eventId,
               })
             },
           })

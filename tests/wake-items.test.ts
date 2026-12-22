@@ -276,6 +276,43 @@ test(
 )
 
 test(
+  'an item whose wakes keep failing gets one reminder then stays on its card',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('A result behind a failing provider'),
+        claudeTurnError: 'synthetic provider failure',
+      })
+    }
+
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'reply: A result behind a failing provider',
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: `waiting: Provider review until ${new Date(clock + 24 * HOUR).toISOString()}`,
+    })
+    await until({
+      what: 'the result to appear on the card after the failed wake and its reminder',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.attention
+        .some(item => item.kind === 'unhandled-update' && item.text?.includes('A result behind a failing provider')),
+    })
+    await observePolls()
+    expect(heard({ titan }).filter(input => input.includes('<othrys-wake>')
+      && input.includes('A result behind a failing provider'))).toHaveLength(2)
+  },
+)
+
+test(
   'a legacy free-text wait gets one check after its time and restart does not repeat it',
   async () => {
     const {
