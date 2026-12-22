@@ -195,6 +195,42 @@ test(
 )
 
 test(
+  'an outcome saved before records were stored is matched to Titan\'s processed list by its event id',
+  () => {
+    const state = freshState()
+    state.processedUpdates = { 'record:helper-finished:batch-1:closed': true }
+    state.helper = {
+      runs: {},
+      handled: [],
+      wakes: [],
+      outcomes: [
+        {
+          task: 'closed',
+          status: 'handled',
+          summary: 'old processed',
+          seq: 200,
+        },
+        {
+          task: 'closed',
+          status: 'handled',
+          summary: 'old owed',
+          seq: 300,
+        },
+      ],
+    }
+    applyHelper({
+      state,
+      event: started({
+        seq: 400,
+        batch: 'batch-3',
+        seqs: [],
+      }),
+    })
+    expect(summaries({ state })).toEqual(['old owed'])
+  },
+)
+
+test(
   'replaying the same events gives the same helper state and offers no old outcome to Titan again',
   () => {
     const run = () => {

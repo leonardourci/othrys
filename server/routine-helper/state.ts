@@ -200,25 +200,32 @@ export function applyHelper({
     }
   }
 
-  pruneHelper({ state })
+  pruneHelper({
+    state,
+    helper,
+  })
 
   return true
 }
 
-// Only what the Titan still has to learn stays in the state; the log keeps every record. A closed, hidden
-// card keeps an outcome only while Titan still has to be offered it: it needs Titan, is newer than the
-// old `delivered` cursor and Titan has not marked its record processed. Of the outcomes that only report
-// a task as still waiting, the latest per task stays. A handled update stays until Titan's wake cursor
-// passes it, since no wake looks at an update at or below that cursor.
-function pruneHelper({ state }: { state: TitanState }): void {
-  const helper = state.helper!
-  const read = handledWakesThrough({ state })
+function pruneHelper({
+  state,
+  helper,
+}: {
+  state: TitanState
+  helper: HelperState
+}): void {
+  const handledThrough = handledWakesThrough({ state })
   const delivered = helper.delivered ?? 0
   const processed = state.processedUpdates ?? {}
-  let recordsBySeq: Map<number, string> | undefined
+  let finishedIdsBySeq: Map<number, string> | undefined
 
   const recordOf = ({ outcome }: { outcome: HelperState['outcomes'][number] }) => {
-    recordsBySeq ??= new Map(Object.entries(state.eventIds)
+    if (outcome.record) {
+      return outcome.record
+    }
+
+    finishedIdsBySeq ??= new Map(Object.entries(state.eventIds)
       .filter(([id]) => id.startsWith('helper-finished:'))
       .map(([
         id,
@@ -227,8 +234,11 @@ function pruneHelper({ state }: { state: TitanState }): void {
         seq,
         id,
       ]))
-    const id = recordsBySeq.get(outcome.seq)
-    outcome.record ??= id && `${id}:${outcome.task}`
+    const finishedId = finishedIdsBySeq.get(outcome.seq)
+
+    if (finishedId) {
+      outcome.record = `${finishedId}:${outcome.task}`
+    }
 
     return outcome.record
   }
@@ -244,7 +254,7 @@ function pruneHelper({ state }: { state: TitanState }): void {
     }
   }
 
-  helper.handled = helper.handled.filter(seq => seq > read)
+  helper.handled = helper.handled.filter(seq => seq > handledThrough)
   helper.outcomes = helper.outcomes.filter(outcome => {
     if (outcome.status === 'still_waiting' && latestWaiting.get(outcome.task) !== outcome) {
       return false

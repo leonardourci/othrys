@@ -40,7 +40,6 @@ export const WAKE_TURN = /^wake:(\d+)(?:\.(\d+))?:hosted$/
 
 export const WAKE_HANDLED = /^wake:(\d+):handled$/
 
-// The highest change a wake id matching pattern covers, or 0.
 export function wakesThrough({
   state,
   pattern,
