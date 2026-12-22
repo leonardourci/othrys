@@ -2976,6 +2976,7 @@ test(
           exact: true,
         },
       ).click()
+
       const save = async ({
         saved,
         hold,
@@ -3014,23 +3015,23 @@ test(
             .waitFor()
         }
 
-        await expect(form).toHaveCount(0)
-        await expect(page.getByRole(
+        await expect.poll(() => form.count()).toBe(0)
+        await expect.poll(() => page.getByRole(
           'button',
           {
             name: 'Dismiss notification',
             exact: true,
           },
-        )).toHaveCount(0)
+        ).count()).toBe(0)
         await page.reload()
-        await expect(workspace.getByRole(
+        await workspace.getByRole(
           'button',
           {
             name: `New task in ${column}`,
             exact: true,
           },
-        )).toBeVisible()
-        await expect(form).toHaveCount(0)
+        ).waitFor()
+        expect(await form.count()).toBe(0)
         await openForm()
       }
 
