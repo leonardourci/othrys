@@ -4247,7 +4247,7 @@ test(
     )
     await until({
       what: 'partial offline line to complete',
-      check: async () => (await titan.task({ key: 'facts' })).latest === 'partial suffix',
+      check: async () => (await full()).workerLog?.latest.text === 'partial suffix',
     })
     const history = await titan.owner({
       args: [
@@ -4261,6 +4261,21 @@ test(
     const lines = history.events.filter((event: { type: string }) => event.type === 'task.worker-line')
     expect(lines).toHaveLength(7)
     expect(new Set(lines.map((event: { id: string }) => event.id)).size).toBe(7)
+    await titan.chat({text:'Acknowledge the completed worker-log results.'})
+    const pendingReports=(loadTitan({titanId:titan.id}).state.contextNotes??[])
+      .filter(note=>note.task===done.task.id && note.report)
+    await until({
+      what:'the worker-log results to be presented',
+      check:()=>pendingReports.every(note=>(loadTitan({titanId:titan.id}).state.contextNotes??[])
+        .some(current=>current.id===note.id&&current.presented)),
+    })
+    await titan.owner({
+      args:[
+        'titan',
+        'processed',
+        ...pendingReports.map(note=>note.id),
+      ],
+    })
     await workerLine({
       titan,
       key: 'facts',

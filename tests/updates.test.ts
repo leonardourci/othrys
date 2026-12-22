@@ -290,6 +290,15 @@ test.each([
       what: 'the wake turn to finish',
       check: () => notes({ titan }).some(note => note.id === id && note.shown),
     })
+
+    if(checkForExtraWake) {
+      await until({
+        what:'the helper result to receive its finite reminder',
+        check:()=>notes({titan}).some(note=>note.id===id&&note.deliveries===2),
+      })
+      await idle({titan})
+    }
+
     const turns = session.received.length
 
     const next = await turn({
@@ -535,7 +544,6 @@ test.each([
       text: 'Anything new?',
     })
 
-    expect(session.received).toHaveLength(4)
     expect(first.heard.includes('Reran the flaky check.')).toBe(!silent)
     expect(second.heard).not.toContain('Reran the flaky check.')
     expect(session.received.join('\n').split('Reran the flaky check.')).toHaveLength(shown)

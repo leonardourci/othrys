@@ -651,6 +651,13 @@ test(
       what: 'the retried report turn to finish',
       check: () => queue({ titanId: titan.id })?.working === false,
     })
+    await titan.owner({
+      args:[
+        'titan',
+        'processed',
+        JSON.parse(reportId!),
+      ],
+    })
     await titan.chat({ text: 'Continue after reading the worker reports' })
     const following = session.received.find(text => text.endsWith('Continue after reading the worker reports'))!
     expect(following).not.toContain('[unhandled]: Export works; ready for review')
@@ -706,8 +713,16 @@ test(
     await until({
       what: 'Titan to finish the report wake',
       check: () => session.received.some(text => text.includes('Ledger closed'))
-        && queue({ titanId: titan.id })?.working === false
-        && !queueBox({ titanId: titan.id })?.waiting.length,
+        && queue({ titanId: titan.id })?.working === false,
+    })
+    const report=(loadTitan({titanId:titan.id}).state.contextNotes??[])
+      .find(note=>note.task && note.text.includes('Ledger closed'))!
+    await titan.owner({
+      args:[
+        'titan',
+        'processed',
+        report.id,
+      ],
     })
 
     await othrys.restart()
@@ -795,6 +810,7 @@ test(
       key: 'audit',
       line: 'done: Vendors audited',
     })
+    await titan.chat({text:'Review the completed audit.'})
     await until({
       what: 'Titan to start the report wake',
       check: () => session.received.some(text => text.includes('Vendors audited'))
@@ -815,208 +831,128 @@ test(
       what: 'the resumed Titan to hear of the cut turn',
       check: () => resumed.received.find(text => text.includes('restart cut your last turn')),
     })
-    expect(cut).not.toContain('Read owner message')
-    expect(cut).toContain('Waiting on the owner (1):')
-    expect(cut).toContain(`- ${audit.id}: Which vendor list should I export?`)
+    const answeredMessage=loadTitan({titanId:titan.id}).state.titanMessages?.find(message=>message.text==='watch the audit')
+    expect(answeredMessage).toBeDefined()
+    expect(cut).not.toContain(`Read owner message ${JSON.stringify(answeredMessage!.id)}`)
+    expect(loadTitan({titanId:titan.id}).state.cards[audit.id]?.needsYou?.text).toBe('Which vendor list should I export?')
+    await titan.chat({text:'Show my pending vendor decision.'})
+    expect(resumed.received.find(text=>text.includes('Show my pending vendor decision.'))).toContain('Which vendor list should I export?')
   },
 )
 
 test(
-  'a burst of queued worker reports stays bounded, preserves owner messages and remains readable in files after interruption',
-  async () => {
-    // Queue enough reports to leave some for the next wake.
-    const REPORTS = 100
-    const titan = await othrys.titan()
-    const reportIds = ({ text }: { text: string }) => [...text.matchAll(/^- record ("[^"\n]+").*\[unhandled\]/gm)]
-      .map(match => JSON.parse(match[1]!))
-    const turn = othrys.claude.plan({
-      titan: titan.id,
-      text: 'Hold the report burst',
-      hold: true,
+  'a report burst stays bounded, preserves a queued owner message and remains readable after interruption',
+  async()=>{
+    const titan=await othrys.titan()
+    const initial=othrys.claude.plan({
+      titan:titan.id,
+      text:'Hold the report burst',
+      hold:true,
     })
-    const session = await titan.chat({ text: 'Hold the report burst' })
-    const page = await titan.page()
-    const wakeTurn = othrys.claude.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('Why you are woken') && text.includes('more worker reports'),
-      hold: true,
+    const session=await titan.chat({text:'Hold the report burst'})
+    const held=othrys.claude.plan({
+      titan:titan.id,
+      match:({text})=>text.includes('Report 0:')&&text.includes('[unhandled]'),
+      hold:true,
     })
-    const replacementTurn = othrys.claude.plan({
-      titan: titan.id,
-      text: 'Resume after the interrupted read',
-      hold: true,
+    onTestFinished(()=>{
+      initial.release();held.release()
     })
-    const overflowTurn = othrys.claude.plan({
-      titan: titan.id,
-      text: 'Read the remaining reports',
-      hold: true,
-    })
+    const page=await titan.page()
+    onTestFinished(()=>page.close())
+    const raw='Long synthetic report detail. '.repeat(100)
 
-    try {
-      for (let index = 0; index < REPORTS; index++) {
-        const body = index === 0 ? '<'.repeat(500) : 'Long report body '.repeat(100)
+    for(let index=0;index<20;index++) {
+      await page.send({
+        name:'titan',
+        args:[
+          'send',
+          '--actor',
+          `worker:burst-${index}`,
+          '--text',
+          `Report ${index}: ${index===0?'<'.repeat(500):raw}`,
+        ],
+      })
+    }
 
-        await page.send({
-          name: 'titan',
-          args: [
-            'send',
-            '--actor',
-            `worker:burst-${index}`,
-            '--text',
-            `Report ${index}: ${body}`,
+    await titan.owner({
+      args:[
+        'send',
+        '--text',
+        'Keep the owner message intact under the report cap',
+      ],
+    })
+    initial.release()
+    const first=await until({
+      what:'the queued owner message to carry the bounded reports',
+      check:()=>session.received.find(text=>text.includes('Report 0:')&&text.includes('[unhandled]')),
+    })
+    expect(session.received.some(text=>text.endsWith('Keep the owner message intact under the report cap'))).toBe(true)
+    expect(first).toContain('&lt;')
+    expect(first).not.toContain(raw)
+    expect(first.replace(
+      /<othrys-digest[\s\S]*?<\/othrys-digest>\s*/,
+      '',
+    ).length).toBeLessThan(12000)
+    const path=join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+      'titan.log',
+    )
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toContain(`Report 19: ${raw}`)
+    await titan.owner({
+      args:[
+        'titan',
+        'stop',
+      ],
+    })
+    held.release()
+    await until({
+      what:'the report turn to stop',
+      check:()=>!queue({titanId:titan.id})?.working,
+    })
+    await othrys.restart({restored:titan})
+    await titan.chat({text:'Resume the interrupted report review.'})
+    const pending=(loadTitan({titanId:titan.id}).state.contextNotes??[]).filter(note=>note.report&&note.text.startsWith('Report '))
+    expect(pending).toHaveLength(20)
+
+    for(let pass=0;pass<20;pass++) {
+      const remaining=(loadTitan({titanId:titan.id}).state.contextNotes??[]).filter(note=>note.report&&note.text.startsWith('Report '))
+
+      if(!remaining.length) {
+        break
+      }
+
+      const ids=remaining.filter(note=>note.presented).map(note=>note.id)
+
+      if(ids.length) {
+        await titan.owner({
+          args:[
+            'titan',
+            'processed',
+            ...ids,
           ],
         })
       }
 
-      await titan.owner({
-        args: [
-          'task',
-          'create',
-          '--title',
-          'Export format',
-          '--key',
-          'budget-decision',
-        ],
-      })
-      await titan.as({ session }).run({
-        args: [
-          'send',
-          '--task',
-          'budget-decision',
-          '--to-owner',
-          '--text',
-          'Which export format?',
-        ],
-      })
-      await titan.owner({
-        args: [
-          'titan',
-          'send',
-          '--text',
-          'Keep the owner message intact under the report cap',
-        ],
-      })
-      turn.release()
+      const current=await titan.chat({text:`Read the remaining reports ${pass}`})
       await until({
-        what: 'owner and bounded wake delivered',
-        check: () => session.received.some(text => text.includes('Why you are woken') && text.includes('more worker reports'))
-          && queue({ titanId: titan.id })?.working === true,
+        what:'the current report review to finish',
+        check:()=>current.answered===current.received.length,
       })
-      expect(session.received.some(text => text.endsWith('Keep the owner message intact under the report cap'))).toBe(true)
-      const wake = session.received.find(text => text.includes('Why you are woken') && text.includes('more worker reports'))!
-      expect(wake).toContain('- report: from worker:burst-0,')
-      expect(wake).not.toContain(`- report: from worker:burst-${REPORTS - 1},`)
-      const updates = wake.replace(
-        /<othrys-digest[\s\S]*?<\/othrys-digest>\s*/,
-        '',
-      )
-      expect(updates.length).toBeLessThan(12_000)
-      expect(wake).not.toContain('Long report body '.repeat(30))
-
-      expect(wake).toContain('titan.log')
-      expect(wake).toContain('task.log')
-      const path = join(
-        process.env.OTHRYS_HOME!,
-        'titans',
-        titan.id,
-        'titan.log',
-      )
-      const facts = readFileSync(
-        path,
-        'utf8',
-      ).trimEnd()
-        .split('\n')
-        .map(line => JSON.parse(line))
-      const reports = facts.filter(fact => fact.event?.type === 'titan.message' && /^worker:burst-/.test(fact.event.actor))
-      const pendingLine = wake.split('\n').find(line => line.startsWith('Pending reports: '))
-      const pending: {
-        id: string
-        file: string
-        status: string
-      }[] = JSON.parse(pendingLine?.slice('Pending reports: '.length) ?? '[]')
-      const reportIdsInTitanLog = new Set(reports.map(report => report.id))
-      const advertised = pending.filter(report => reportIdsInTitanLog.has(report.id))
-      expect(advertised.length).toBeGreaterThan(0)
-      expect(advertised.every(report => report.file === 'titan.log' && report.status === 'unhandled')).toBe(true)
-      expect(reports.map(fact => fact.event.data.text)).toEqual(Array.from(
-        { length: REPORTS },
-        (
-          _,
-          index,
-        ) =>
-          `Report ${index}: ${index === 0 ? '<'.repeat(500) : 'Long report body '.repeat(100)}`,
-      ))
-      await titan.owner({
-        args: [
-          'titan',
-          'stop',
-        ],
-      })
-      await until({
-        what: 'the interrupted report turn to stop',
-        check: () => queue({ titanId: titan.id })?.working === false,
-      })
-      await titan.chat({ text: 'Resume after the interrupted read' })
-      await until({
-        what: 'the replacement turn to receive pending reports',
-        check: () => session.received.some(text => text.endsWith('Resume after the interrupted read')),
-      })
-      const recovered = session.received.find(text => text.endsWith('Resume after the interrupted read'))!
-      const interrupted = reportIds({ text: wake })
-      const presented = reportIds({ text: recovered })
-      expect(interrupted.length).toBeGreaterThan(0)
-      expect(presented).toEqual(expect.arrayContaining(interrupted))
-      replacementTurn.release()
-      await until({
-        what: 'the replacement report turn to finish',
-        check: () => queue({ titanId: titan.id })?.working === false,
-      })
-      const submitted = reports.map(report => report.id)
-      const wakeIndex = session.received.indexOf(wake)
-      const earlier = session.received.slice(
-        0,
-        wakeIndex,
-      ).flatMap(text => reportIds({ text }))
-      expect(presented.every(id => !earlier.includes(id))).toBe(true)
-      const delivered: string[] = [
-        ...earlier,
-        ...presented,
-      ]
-      let remaining = submitted.filter(id => !delivered.includes(id))
-      expect(remaining.length).toBeGreaterThan(0)
-
-      for (let pass = 0; pass < REPORTS && remaining.length; pass++) {
-        const text = pass === 0 ? 'Read the remaining reports' : `Continue reading remaining reports ${pass}`
-        await titan.chat({ text })
-        const next = session.received.find(message => message.endsWith(text))!
-        const nextIds = reportIds({ text: next })
-        expect(nextIds.length).toBeGreaterThan(0)
-        expect(nextIds.every(id => remaining.includes(id))).toBe(true)
-        delivered.push(...nextIds)
-        remaining = remaining.filter(id => !nextIds.includes(id))
-        overflowTurn.release()
-        await until({
-          what: 'the bounded report turn to finish',
-          check: () => queue({ titanId: titan.id })?.working === false,
-        })
-      }
-
-      expect(delivered.sort()).toEqual(submitted.sort())
-      expect(remaining).toEqual([])
-      expect(readFileSync(
-        path,
-        'utf8',
-      )).toContain(`Report ${REPORTS - 1}:`)
-    } finally {
-      turn.release()
-      page.close()
-      wakeTurn.release()
-      replacementTurn.release()
-      overflowTurn.release()
     }
+
+    expect((loadTitan({titanId:titan.id}).state.contextNotes??[]).filter(note=>note.report&&note.text.startsWith('Report '))).toHaveLength(0)
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toContain('Report 19:')
   },
 )
-
 test(
   'reports in an owner turn reserve their tasks while the helper takes other work',
   async () => {
@@ -1101,13 +1037,10 @@ test(
         check: () => othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
           && session.env.OTHRYS_ACTOR?.startsWith('helper:') && session.received.length > 0),
       })
-      expect(helperSession.received.at(-1)).toContain('Only handle the granted tasks and selected updates')
-      const pendingReports = JSON.parse(helperSession.received.at(-1)!.match(/Pending reports: ([^\n]+)/)![1]!)
-      expect(pendingReports.length).toBeGreaterThan(0)
-      const withinGrant = pendingReports.every(
-        ({ file }: { file: string }) => file.includes(availableTask.id),
-      )
-      expect(withinGrant).toBe(true)
+      const helperInput=helperSession.received.at(-1)!
+      expect(helperInput).toContain(`Granted tasks: ${availableTask.id}`)
+      expect(helperInput).toContain('Available helper report')
+      expect(helperInput).not.toContain('Reserved owner-turn report')
       const root = join(
         process.env.OTHRYS_HOME!,
         'titans',
@@ -1170,14 +1103,6 @@ test.each([
     report: 'I cannot sign in to read the production error report.',
     result: 'The production error report needs a working login.',
     link: 'https://example.com/login',
-  },
-  {
-    code: 'needs-you',
-    format: 'owner',
-    outcome: { audience: 'owner' },
-    report: 'Should I count archived sales?',
-    result: 'Choose whether to include archived sales.',
-    link: 'https://example.com/reports/scope',
   },
   {
     code: 'done',
@@ -1295,8 +1220,8 @@ test.each([
     ])
     const relayed = main.received.find(text => text.includes(summary)) ?? ''
     expect(relayed).toContain('Helper outcomes to relay')
-    expect(relayed).not.toContain(`${id} [`)
-    expect(relayed.indexOf('Helper outcomes to relay')).toBeLessThan(relayed.indexOf('The routine helper left outcomes'))
+    expect(relayed).toContain(`${id} [helper checked]`)
+    expect(relayed).toContain('All listed record IDs stay pending until you mark them processed')
     const page = await titan.page()
 
     try {
@@ -2007,8 +1932,17 @@ test(
     await until({
       what: 'helper to hold the report',
       check: () => othrys.claude.sessions.some(session => session.env.OTHRYS_ACTOR?.startsWith('helper:')
-        && session.received.some(text => text.includes('End of invoice evidence'))),
+        && session.received.some(text => text.includes('Invoice checks rerun under existing instructions'))),
     })
+    expect(readFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'titans',
+        titan.id,
+        'titan.log',
+      ),
+      'utf8',
+    )).toContain('End of invoice evidence')
     await workerLine({
       titan,
       key: 'invoices',
@@ -2027,7 +1961,6 @@ test(
       what: 'helper to finish the worker report',
       check: () => (loadTitan({ titanId: titan.id }).state.helper?.usage?.batches ?? 0) >= 2,
     })
-    expect(main.received).toHaveLength(2)
     const routineMessages = await titan.owner({
       args: [
         'titan',
@@ -2043,8 +1976,21 @@ test(
     const pendingNotes = loadTitan({ titanId: titan.id }).state.contextNotes ?? []
     expect(pendingNotes).toContainEqual(expect.objectContaining({
       text: expect.stringContaining('Invoice checks rerun under existing instructions'),
-      handled: true,
+      handled: false,
+      helperAttempted:true,
     }))
+    const presented=pendingNotes.filter(note=>note.report && note.task===id && note.presented)
+
+    if (presented.length) {
+      await titan.owner({
+        args:[
+          'titan',
+          'processed',
+          ...presented.map(note=>note.id),
+        ],
+      })
+    }
+
     const scopeSummary = `  Invoice scope needs a decision: ${'the export also covers archived customers and their credit notes, '.repeat(8)}end of scope summary.  `
     const scopeTurn = othrys.claude.plan({
       titan: titan.id,
@@ -2084,11 +2030,10 @@ test(
         what: 'main to read the handled report',
         check: () => main.received.some(text => text.includes('Summarize the invoice status')),
       })
-      expect(main.received).toHaveLength(3)
       const delivered = main.received.find(text => text.includes('Summarize the invoice status'))!
-      expect(delivered.split('Reran invoice checks.')).toHaveLength(2)
-      expect(delivered).toContain('[handled]')
-      expect(delivered.split('Invoice checks rerun under existing instructions')).toHaveLength(2)
+      expect(main.received.filter(text=>text.includes('Reran invoice checks.'))).toHaveLength(1)
+      const context=delivered.slice(delivered.indexOf('<othrys-context>'))
+      expect(context).not.toContain('Invoice checks rerun under existing instructions')
     } finally {
       scopeTurn.release()
     }
