@@ -295,15 +295,15 @@ function release({ version }: { version?: string }) {
     fail({ message: invalid.join('\n') })
   }
 
-  const last = git({
+  const last = version === undefined ? git({
     args: [
       'describe',
       '--tags',
       '--abbrev=0',
       '--match=v*',
     ],
-  })
-  const newFormat = !!git({
+  }) : undefined
+  const newFormat = last !== undefined && !!git({
     args: [
       'diff',
       '--name-only',
@@ -320,10 +320,13 @@ function release({ version }: { version?: string }) {
     text,
     section,
   })))
-  const target = version ?? nextVersion({
+  const target = last === undefined ? version : nextVersion({
     last,
     minor,
   })
+  if (target === undefined) {
+    return fail({ message: 'A version or release tag is required.' })
+  }
   const file = join(
     root,
     'changelog',

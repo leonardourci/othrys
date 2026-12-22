@@ -474,6 +474,23 @@ test(
 )
 
 test(
+  'an explicit release version works without a previous tag',
+  () => {
+    const root = repository()
+    git({ cwd: root, args: ['tag', '-d', 'v0.5.0'] })
+    write({
+      root,
+      file: '2026-12-21-905-freeze.md',
+      text: note({ fixed: '- **No more freezes.** The server keeps answering.' }),
+    })
+    const result = changelog({ root, args: ['release', '0.6.0'] })
+
+    expect(result.status, result.stderr).toBe(0)
+    expect(existsSync(join(root, 'changelog', '0.6.0.md'))).toBe(true)
+  },
+)
+
+test(
   'release refuses invalid notes without removing them',
   () => {
     const root = repository()
