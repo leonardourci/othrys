@@ -5,6 +5,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+const CANARY_REF = 'refs/othrys/canary'
+
 export const git = ({
   cwd,
   args,
@@ -299,7 +301,20 @@ esac
   )
 
   // Puts origin and the install folder back on the first commit, its branch and its build, so every test starts from the same folder.
+  const canary = ({ commit }: { commit?: string }) => git({
+    cwd: origin,
+    args: commit ? [
+      'update-ref',
+      CANARY_REF,
+      commit,
+    ] : [
+      'update-ref',
+      '-d',
+      CANARY_REF,
+    ],
+  })
   const reset = () => {
+    canary({})
     for (const tag of tags({ cwd: author })) {
       git({
         cwd: author,
@@ -453,6 +468,8 @@ esac
     },
     release,
     reset,
+    // Moves origin's canary ref as CI does once main's tests pass; without a commit, removes it.
+    canary,
     activate: ({ commit }: { commit: string }) => {
       writeFileSync(
         join(
