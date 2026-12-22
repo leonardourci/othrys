@@ -3,9 +3,8 @@ import { join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
 import type { TitanState } from '#core/model.ts'
-import type { HostedQuota } from './provider.ts'
+import type { HostedQuota, PlanWindow } from './provider.ts'
 import { effectiveDispatch, loginFolder, type Account } from './dispatch-config.ts'
-import type { PlanWindow } from './provider.ts'
 import { accountWait, type AccountWait, type AccountProbe } from './quota-state.ts'
 
 interface AccountState {
