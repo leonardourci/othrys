@@ -162,7 +162,8 @@ export function createWakeQueue({
       return
     }
 
-    const helperCanTake = helperOpen({state})
+    // Routine items wait only for a batch the helper is running; one it declined to take is Titan's.
+    const helperRunning = helperOpen({state}) && helper.busy()
     const pending = dueItems({state})
     const mainOnly = new Set(pending.filter(note => !routable({
       state,
@@ -172,7 +173,7 @@ export function createWakeQueue({
       state,
       note,
     })
-      && (!helperCanTake || !routable({
+      && (!helperRunning || !routable({
         state,
         note,
       }) || mainOnly.has(note.task ?? '')))
