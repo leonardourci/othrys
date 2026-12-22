@@ -1,8 +1,13 @@
 import { readFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { readEvents } from '#core/event-log.ts'
+import { taskChildren } from '#core/task-runtime.ts'
+import { fireReminders } from '#tasks/fire-reminders.ts'
+import { requestPause } from '#pauses/request.ts'
+import { workerLine } from './setup/worker-log.ts'
 import { legacyTaskPause } from './setup/legacy.ts'
 import { taskFolder } from './setup/task-folder.ts'
 import { othrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -29,12 +34,19 @@ test(
         titan.folder({ name: 'paused' }),
       ],
     })
-    await titan.owner({
-      args: [
-        'pause',
-        '--task',
-        'paused',
-      ],
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: async () => {
+        await requestPause({
+          titanId: titan.id,
+          scope: { task: 'paused' },
+          resume: false,
+          meta: {
+            actor: 'cli',
+            at: '2026-12-21T10:00:00Z',
+          },
+        })
+      },
     })
     expect((await titan.task({ key: 'paused' })).pause).toMatchObject({ actor: 'cli' })
     await app.restart({ restored: { id: titan.id } })
@@ -45,6 +57,35 @@ test(
         'paused',
       ],
     })).code).toBe('PAUSED')
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'paused',
+        '--via',
+        'command',
+      ],
+    })).code).toBe('PAUSED')
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'continue',
+        'paused',
+      ],
+    })).code).toBe('PAUSED')
+    await titan.owner({
+      args: [
+        'task',
+        'remind',
+        'paused',
+        '2099-01-01T00:00:00Z',
+      ],
+    })
+    expect(await fireReminders({
+      titanId: titan.id,
+      at: '2099-01-02T00:00:00Z',
+    })).toBe(0)
+    expect((await titan.task({ key: 'paused' })).reminder?.dueAt).toBeUndefined()
     await titan.owner({ args: ['pause'] })
     await titan.owner({
       args: [
@@ -61,6 +102,10 @@ test(
       ],
     })).code).toBe('PAUSED')
     await titan.owner({ args: ['resume'] })
+    expect(await fireReminders({
+      titanId: titan.id,
+      at: '2099-01-02T00:00:00Z',
+    })).toBe(1)
     expect((await titan.owner({
       args: [
         'task',
@@ -68,6 +113,127 @@ test(
         'paused',
       ],
     })).agent.host).toBe('othrys')
+  },
+)
+
+test(
+  'Stop everything closes the simultaneous Titan, worker, helper and tracked tool and preserves their pause',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    const initial = await titan.chat({ text: 'Watch the simultaneous stop example' })
+    await until({
+      what: 'the initial Titan turn to end',
+      check: () => initial.answered === 1,
+    })
+    const helperTurn = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Granted tasks:'),
+      hold: true,
+    })
+    const workerTurn = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep the worker turn running'),
+      hold: true,
+    })
+    const titanTurn = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep the Titan turn running'),
+      hold: true,
+    })
+    onTestFinished(() => {
+      helperTurn.release()
+      workerTurn.release()
+      titanTurn.release()
+    })
+    const { worker } = await titan.startTask({ key: 'simultaneous' })
+    await workerLine({
+      titan,
+      key: 'simultaneous',
+      line: 'blocked: Retry the synthetic check',
+    })
+    const helper = await until({
+      what: 'the hosted helper to take the worker update',
+      check: () => app.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+        && session.env.OTHRYS_ACTOR?.startsWith('helper:') && session.received.length > 0),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'simultaneous',
+        '--harness',
+        'claude',
+        '--text',
+        'Keep the worker turn running',
+      ],
+    })
+    await until({
+      what: 'the worker to take its held turn',
+      check: () => worker.received.some(text => text.includes('Keep the worker turn running')),
+    })
+    const main = await titan.chat({ text: 'Keep the Titan turn running' })
+    const task = await titan.task({ key: 'simultaneous' })
+    const child = spawn(
+      process.execPath,
+      [
+        '-e',
+        'setInterval(() => {}, 1000)',
+      ],
+      {
+        detached: true,
+        stdio: 'ignore',
+      },
+    )
+    onTestFinished(async () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGKILL')
+        await until({
+          what: 'the test tool to exit',
+          check: () => child.exitCode !== null || child.signalCode !== null,
+        })
+      }
+    })
+    const children = taskChildren({
+      titanId: titan.id,
+      task: task.id,
+    })
+    await children.spawned({ child })
+    children.associate({
+      pid: child.pid!,
+      task: task.id,
+    })
+    await titan.owner({ args: ['pause'] })
+    await until({
+      what: 'all managed work to stop',
+      check: () => main.closed && worker.closed && helper.closed
+        && (child.exitCode !== null || child.signalCode !== null),
+    })
+    const sessions = app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
+    await app.restart({ restored: { id: titan.id } })
+    expect(app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id))
+      .toHaveLength(sessions.length)
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        task.id,
+      ],
+    })).code).toBe('PAUSED')
+    await titan.owner({ args: ['resume'] })
+    await until({
+      what: 'only one worker resumption to arrive',
+      check: () => app.claude.sessions.filter(session => session.cwd === worker.cwd)
+        .flatMap(session => session.received)
+        .filter(text => text.includes('Resumed after a pause')).length === 1,
+    })
   },
 )
 
@@ -760,6 +926,93 @@ test.each([
       what: 'the held input to arrive after explicit resume',
       check: () => received().filter(text => text.includes('This message predates the pause')).length === 1,
     })
+  },
+)
+
+test(
+  'a refused Codex resumption retains stopped-job context until a confirmed retry',
+  async () => {
+    const titan = await app.titan()
+    const held = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep the pause-refusal job running'),
+      hold: true,
+      background: ['pause-refusal-job'],
+    })
+    onTestFinished(() => held.release())
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'resume-retry',
+        '--title',
+        'Retry interrupted work',
+        '--brief',
+        'Keep the pause-refusal job running',
+        '--folder',
+        titan.folder({ name: 'resume-retry' }),
+      ],
+    })
+    const task = await titan.task({ key: 'resume-retry' })
+    await until({
+      what: 'the worker to take its running input',
+      check: () => app.claude.sessions.some(session => session.env.OTHRYS_TASK === task.id
+        && session.received.length > 0),
+    })
+    await titan.owner({
+      args: [
+        'pause',
+        '--task',
+        task.id,
+      ],
+    })
+    const args = [
+      'task',
+      'send',
+      task.id,
+      '--harness',
+      'codex',
+      '--text',
+      'Resume the saved job result',
+      '--event-id',
+      'resume-refused-once',
+    ]
+    app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Resume the saved job result'),
+      refuse: true,
+    })
+    await titan.owner({ args })
+    await until({
+      what: 'the first resume input to be refused',
+      check: async () => (await titan.task({ key: task.id })).replies
+        ?.some((reply: {
+          id: string
+          state: string
+        }) => reply.id === 'resume-refused-once' && reply.state === 'failed'),
+    })
+    expect((await titan.task({ key: task.id })).interruptedWork.jobs.join(', ')).toContain('pause-refusal-job')
+    await titan.owner({ args })
+    await until({
+      what: 'the retry to confirm and clear interrupted work',
+      check: async () => {
+        const current = await titan.task({ key: task.id })
+
+        return !current.interruptedWork && current.replies
+          ?.some((reply: {
+            id: string
+            state: string
+          }) => reply.id === 'resume-refused-once' && reply.state === 'delivered')
+      },
+    })
+    const received = app.codex.sessions.flatMap(session => session.received)
+      .filter(text => text.includes('Resume the saved job result'))
+    expect(received.at(-1)).toContain('pause-refusal-job')
+    expect(received.at(-1)?.match(/Resumed after a pause/g)).toHaveLength(1)
+    await titan.owner({ args })
+    expect(app.codex.sessions.flatMap(session => session.received)
+      .filter(text => text.includes('Resume the saved job result'))).toHaveLength(received.length)
   },
 )
 
