@@ -31,7 +31,7 @@ const {
 const scriptUrls = new Map<string, string>()
 let session: Session | undefined
 let debuggerEnabled: Promise<unknown> | undefined
-let awaitingPause: ((frames: Debugger.CallFrame[]) => void) | undefined
+let awaitingPause: (({ frames }: { frames: Debugger.CallFrame[] }) => void) | undefined
 
 // Enabling the debugger makes V8 walk the whole heap and slows the server while it is on, so a freeze
 // turns it on for its samples and the end of the freeze turns it off.
@@ -57,7 +57,7 @@ function openSession(): Session {
       awaitingPause = undefined
 
       if (waiting) {
-        waiting(params.callFrames)
+        waiting({ frames: params.callFrames })
 
         return
       }
@@ -96,7 +96,7 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
     }
 
     const paused = new Promise<Debugger.CallFrame[]>(resolve => {
-      awaitingPause = resolve
+      awaitingPause = ({ frames }) => resolve(frames)
     })
     await active.post('Debugger.pause')
     const callFrames = await paused
