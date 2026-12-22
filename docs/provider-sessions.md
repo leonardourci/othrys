@@ -70,6 +70,8 @@ Each durable draft write emits one `draft.save` server log line with the Titan I
 
 Add a Pi account in Settings → Accounts, choose Pi, and enter its agent config folder (`~/.pi/agent` by default). Pi lists only the models that folder is signed in to, so a folder with no login gets an error in the model picker that names the folder, instead of an empty list. A Titan switching to or from Pi carries its conversation like the other harnesses; Pi's tool calls arrive in Claude Code or Codex as text, and a Claude Code or Codex conversation arrives in Pi as text messages. Pi has no hooks and quota-axi does not read its plans, so its cards show no plan windows, and a Pi started outside Othrys is not seen.
 
+Pi's effort menu follows each model's `reasoning` and `thinkingLevelMap` catalog metadata. `off` appears as “No thinking”. Othrys sends an explicit choice with `set_thinking_level` and reapplies it after a native model change; turns and restarts keep the saved choice.
+
 An expired OpenAI OAuth login appears in chat with `pi auth login openai` as the recovery command. Run it with the account's Pi config folder selected, or choose another working model to continue the same conversation.
 
 ## Command agents
