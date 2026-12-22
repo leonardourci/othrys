@@ -20,7 +20,6 @@ const idle = ({ titan }: { titan: Titan }) => until({
   },
 })
 
-// Every input Titan's sessions took, in order.
 const titanInputs = ({ titan }: { titan: Titan }) => othrys.claude.sessions
   .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
   .flatMap(session => session.received)

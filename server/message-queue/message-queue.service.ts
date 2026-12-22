@@ -54,7 +54,6 @@ const COMMAND = /^\/[\w:.-]+(\s|$)/
 
 const isCommand = ({ message }: { message: TitanMessage }) => COMMAND.test(message.text.trim())
 
-// The owner's queued messages for this Titan, in the order they will be sent.
 export function queuedTitanMessages({ state }: { state: TitanState }): TitanMessage[] {
   const titan = titanConfig({ state }).titan.id
   const order = state.messageQueue?.order ?? []
@@ -126,7 +125,6 @@ function nextBatch({
   )
 }
 
-// No inscribe, compaction, restart or upgrade is under way, and nothing pauses Titan.
 function nothingPending({ state }: { state: TitanState }) {
   const card = state.cards[TITAN_CARD]
   const upgrading = (state.upgrades ?? []).some(operation =>
@@ -343,7 +341,6 @@ export function createMessageQueue({
 
 export type MessageQueue = ReturnType<typeof createMessageQueue>
 
-// othrys titan queue <message> --text <new text> | --before <message> | --last | --now
 export async function titanQueueCommand({
   values,
   message: ref,
