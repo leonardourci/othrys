@@ -1413,7 +1413,6 @@ export function TitanView({
                                         savedCard={({ attempt }) => {
                                           const card = state.cards[state.keys[`task:${attempt}`] ?? '']
 
-                                          // Only a confirmed card counts; a provisional one has no server time.
                                           return card?.updatedAt ? card : undefined
                                         }}
                                         reopen={({ attempt }) => {

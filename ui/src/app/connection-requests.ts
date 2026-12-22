@@ -70,8 +70,6 @@ export function createConnectionRequests({
     request.sent = false
   }
 
-  // An edit goes out with its target's newest revision, so it waits only while an earlier edit of that same
-  // target is on its way or not yet in the confirmed state.
   const behindSameTarget = ({ request }: { request: Request }) => {
     const { intents } = request.scope.resource.snapshot()
     const targets = intents.find(intent => intent.id === request.id)?.targets ?? []

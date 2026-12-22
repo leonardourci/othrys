@@ -78,7 +78,6 @@ export function TaskCreate({
   connected: boolean
   submitted(): void
   reopen({ attempt }: { attempt: string }): void
-  // The card this attempt already made, when a reload mid-save left its text in the form.
   savedCard({ attempt }: { attempt: string }): Card | undefined
   close(): void
   notify({ text }: { text: string }): void
@@ -136,7 +135,7 @@ export function TaskCreate({
     initial: crypto.randomUUID(),
   })
   const saved = savedCard({ attempt })
-  const holdsSaved = !!saved && saved.title === title.trim()
+  const holdsSaved = !!saved && saved.title === cardTitle({ title, text: taskDescription({ text: description }) })
     && (saved.brief ?? '') === taskDescription({ text: description })
   useEffect(
     () => {

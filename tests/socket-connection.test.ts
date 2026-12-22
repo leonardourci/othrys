@@ -404,7 +404,6 @@ test(
   },
 )
 
-// The page's command queue on its own, with a socket that records what it would send.
 function commandQueue() {
   vi.stubGlobal(
     'document',

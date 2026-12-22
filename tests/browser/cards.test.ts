@@ -2986,6 +2986,18 @@ test(
       await page.reload()
       await openForm()
       await expect.poll(() => title.inputValue()).toBe('')
+
+      const description = form.getByRole('textbox', { name: 'Description' })
+      await description.fill('A description without a title')
+      await form.getByRole('button', { name: 'Save task', exact: true }).click()
+      await until({
+        what: 'the server to take the description-only save',
+        check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+          .some(card => card.title === 'A description without a title'),
+      })
+      await page.reload()
+      await openForm()
+      await expect.poll(() => description.inputValue()).toBe('')
     } finally {
       await page.context().close()
     }
