@@ -30,7 +30,7 @@ function titanConfirmation({
     return {
       title: 'Resume everything?',
       confirm: 'Resume',
-      text: workers ? `Titan and the ${workers} ${plural} that ${workers === 1 ? 'was' : 'were'} stopped start again.` : 'Titan starts again.',
+      text: workers ? `Titan and ${workers} stopped ${plural} start again.` : 'Titan starts again.',
     }
   }
 
@@ -157,6 +157,7 @@ export function PauseControl({
         <ConfirmDialog
           title={confirmation.title}
           confirm={confirmation.confirm}
+          cancel="Cancel"
           focusConfirm
           onConfirm={() => void change()}
           close={() => setConfirming(undefined)}

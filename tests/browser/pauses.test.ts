@@ -51,6 +51,13 @@ for (const width of [
         'Titan stops now. Queued messages stay.',
         { exact: true },
       ).waitFor()
+      await stopping.getByRole(
+        'button',
+        {
+          name: 'Cancel',
+          exact: true,
+        },
+      ).waitFor()
 
       if (width === 1440) {
         await page.keyboard.press('Escape')
@@ -200,7 +207,7 @@ test(
       { name: 'Resume everything?' },
     )
     await resuming.getByText(
-      'Titan and the 1 worker that was stopped start again.',
+      'Titan and 1 stopped worker start again.',
       { exact: true },
     ).waitFor()
     await resuming.getByRole(
