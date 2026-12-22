@@ -112,6 +112,55 @@ test(
   },
 )
 
+test.each([
+  {
+    claude: 'exec sleep 30',
+    reported: false,
+  },
+  {
+    claude: 'exit 1',
+    reported: true,
+  },
+])(
+  'setup check names an account signed out only when its CLI says so, not when the check runs out of time ($claude)',
+  async ({
+    claude,
+    reported,
+  }) => {
+    const titan = await othrys.titan()
+    const bin = join(
+      process.env.TMPDIR!,
+      `claude-${reported ? 'signed-out' : 'slow'}`,
+    )
+    mkdirSync(
+      bin,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        bin,
+        'claude',
+      ),
+      `#!/bin/sh\n${claude}\n`,
+      { mode: 0o755 },
+    )
+    const names = (parsed(await operation({
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+      },
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })).missing as { name: string }[]).map(item => item.name)
+
+    expect(names.includes('auth:claude:test')).toBe(reported)
+  },
+)
+
 test(
   'each Titan keeps its own helper, turn limit and recheck interval in settings.json',
   async () => {

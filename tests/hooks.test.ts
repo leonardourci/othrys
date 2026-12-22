@@ -1102,6 +1102,213 @@ test(
 )
 
 test(
+  'the session-start hook of an installation runs the summary of its active build',
+  async () => {
+    const install = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'install-',
+    ))
+    const active = 'dist.build.0c0c0c0c-0000-4000-8000-000000000003'
+
+    for (const [
+      build,
+      name,
+    ] of [
+        [
+          'dist',
+          'launcher',
+        ],
+        [
+          active,
+          'active',
+        ],
+      ]) {
+      mkdirSync(
+        join(
+          install,
+          build!,
+          'setup',
+        ),
+        { recursive: true },
+      )
+      writeFileSync(
+        join(
+          install,
+          build!,
+          'setup',
+          'hook-context.js',
+        ),
+        `console.log('${name} summary for ' + process.argv[2])`,
+      )
+    }
+
+    const pointer = join(
+      install,
+      'dist',
+      'active-build.json',
+    )
+    writeFileSync(
+      pointer,
+      JSON.stringify({
+        commit: 'c'.repeat(40),
+        directory: active,
+      }),
+    )
+    const start = () => hook({
+      command: `'${HOOK}' claude SessionStart '${install}'`,
+      event: 'SessionStart',
+      payload: {
+        session_id: 'installation-1',
+        cwd: install,
+        source: 'startup',
+      },
+    })
+
+    expect(await start()).toMatchObject({
+      status: 0,
+      stdout: 'active summary for default\n',
+    })
+    rmSync(pointer)
+    expect(await start()).toMatchObject({
+      status: 0,
+      stdout: 'launcher summary for default\n',
+    })
+  },
+)
+
+test(
+  'server startup brings this home\'s installed hooks up to date and leaves another home\'s hooks alone',
+  async () => {
+    const titan = await othrys.titan()
+    const installation = await runOthrys({
+      env: process.env,
+      args: [
+        'setup',
+        'hooks',
+        '--harness',
+        'claude',
+        '--allow-custom-home',
+        '--json',
+      ],
+    })
+    expect(installation.status).toBe(0)
+    const installed = JSON.parse(installation.stdout) as { hooks: { config: string }[] }
+    const claudeConfig = installed.hooks[0]!.config
+    const original = readFileSync(
+      claudeConfig,
+      'utf8',
+    )
+    const mixed = JSON.parse(original) as {
+      hooks: {
+        SessionStart: {
+          hooks: {
+            type: string
+            command: string
+          }[]
+        }[]
+      }
+    }
+    const otherCommand = "'/other-home/hooks/othrys-hook.sh' claude SessionStart '/other'"
+    mixed.hooks.SessionStart[0]!.hooks.unshift({
+      type: 'command',
+      command: otherCommand,
+    })
+    const current = `${JSON.stringify(
+      mixed,
+      null,
+      2,
+    )}\n`
+    const installedCommand = (JSON.parse(current) as {
+      hooks: { SessionStart: { hooks: { command: string }[] }[] }
+    }).hooks.SessionStart[0]!.hooks[1]!.command
+    expect(installedCommand).not.toContain('dist.build.')
+    const stale = `'${join(
+      process.env.OTHRYS_HOME!,
+      'hooks',
+      'othrys-hook.sh',
+    )}' claude SessionStart '/gone/dist.build.0d0d0d0d-0000-4000-8000-000000000004/setup/hook-context.js'`
+    writeFileSync(
+      claudeConfig,
+      current.replace(
+        JSON.stringify(installedCommand),
+        JSON.stringify(stale),
+      ),
+    )
+    const script = join(
+      process.env.OTHRYS_HOME!,
+      'hooks',
+      'othrys-hook.sh',
+    )
+    writeFileSync(
+      script,
+      '#!/bin/sh\nexit 0\n',
+    )
+    const codexConfig = join(
+      process.env.CODEX_HOME!,
+      'hooks.json',
+    )
+    const otherHome = `${JSON.stringify({
+      hooks: {
+        SessionStart: [
+          {
+            hooks: [
+              {
+                type: 'command',
+                command: '\'/other-home/hooks/othrys-hook.sh\' codex SessionStart \'/other/dist.build.0e0e/setup/hook-context.js\'',
+              },
+            ],
+          },
+        ],
+      },
+    })}\n`
+    mkdirSync(
+      process.env.CODEX_HOME!,
+      { recursive: true },
+    )
+    writeFileSync(
+      codexConfig,
+      otherHome,
+    )
+    onTestFinished(() => rmSync(codexConfig))
+
+    await othrys.restart()
+
+    expect(readFileSync(
+      claudeConfig,
+      'utf8',
+    )).toBe(current)
+    expect(readFileSync(
+      script,
+      'utf8',
+    )).toBe(readFileSync(
+      HOOK,
+      'utf8',
+    ))
+    expect(readFileSync(
+      codexConfig,
+      'utf8',
+    )).toBe(otherHome)
+    const check = parsed(await operation({
+      env: process.env,
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })) as {
+      missing?: {
+        name: string
+        missing: string
+      }[]
+    }
+    const claudeHooks = check.missing?.filter(item => item.name === 'hooks'
+      && item.missing.includes(claudeConfig))
+    expect(claudeHooks).toEqual([])
+  },
+)
+
+test(
   'a hook that runs while the server is down exits 0 at once and its report lands when the server is back',
   async () => {
     const cwd = join(
