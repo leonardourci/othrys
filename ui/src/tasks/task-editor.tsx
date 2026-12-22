@@ -123,7 +123,6 @@ export function TaskEditor({
     }))
   }
 
-  // Leaving the card saves it, as on a new card.
   useClickAway({
     area: form,
     away: save,

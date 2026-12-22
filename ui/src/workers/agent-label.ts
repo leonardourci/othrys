@@ -4,7 +4,6 @@ import { useModels } from './agent-picker.tsx'
 import { modelOptions } from './model-options.ts'
 import { resolvedAccount, useTitanDispatch } from './heads-dispatch.ts'
 
-// The agent as its pickers name it, such as "Opus 5.5, high", for places that show no pickers.
 export function useAgentLabel({
   agent,
   command,

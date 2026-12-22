@@ -22,7 +22,6 @@ export function useClickAway({
         }
 
         const floating = target.closest(FLOATING)
-        // A dialog that holds the form, like the task modal, is the page around it rather than one of its menus.
         const ownMenu = floating && !floating.contains(area.current)
         const belongs = area.current?.contains(target) || ownMenu
 

@@ -11,7 +11,6 @@ import type { Command } from '#web-app/connection.ts'
 import { StartComposer, StartControl } from './start-control.tsx'
 import { taskChatKey } from './task-chat.tsx'
 
-// A saved card the owner has not started yet, and that is not starting now.
 export const awaitsStart = ({ card }: { card: Card }) =>
   neverStarted({ card }) && !card.replies?.some(reply => waitingCardInput({ reply }))
 
@@ -52,7 +51,6 @@ export function SavedCardStart({
     command,
     connected,
   })
-  // The card's own chat draft, so the prompt is the one its chat composer shows.
   const drafts = useChatDrafts({
     titanId,
     chat: card.id,

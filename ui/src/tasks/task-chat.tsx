@@ -39,7 +39,6 @@ type ReplyResource = ReturnType<typeof createPendingResource<WorkerMessage[], Wo
 const replies = new Map<string, ReplyResource>()
 const NO_WAKE_QUEUE: [] = []
 
-// Where a task chat keeps its unsent messages and legacy comments in this browser.
 export function taskChatKey({
   titanId,
   card,

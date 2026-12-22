@@ -26,7 +26,6 @@ export function StartControl({
   command: Command
   connected: boolean
 }) {
-  // A phone has no tooltips, so the menu names the agent too.
   const startLabel = `Start · ${useAgentLabel({
     agent,
     command,
