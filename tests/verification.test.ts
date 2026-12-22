@@ -755,10 +755,13 @@ test.each([
     }
 
     if (rename) {
-      mkdirSync(join(
-        root,
-        'docs',
-      ))
+      mkdirSync(
+        join(
+          root,
+          'docs',
+        ),
+        { recursive: true },
+      )
       git({
         cwd: root,
         args: [
@@ -882,10 +885,13 @@ test(
     ))
     temporaryFolders.push(root)
     writeTestMap({ root })
-    mkdirSync(join(
-      root,
-      'ui/src',
-    ))
+    mkdirSync(
+      join(
+        root,
+        'ui/src',
+      ),
+      { recursive: true },
+    )
     const check = () => spawnSync(
       process.execPath,
       [
