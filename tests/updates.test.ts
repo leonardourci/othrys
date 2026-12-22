@@ -542,7 +542,12 @@ test.each([
       text: 'Anything new?',
     })
 
-    expect(session.received).toHaveLength(4)
+    expect(session.received.filter(text => ![
+      'Keep the checks green.',
+      '/compact',
+      'Status?',
+      'Anything new?',
+    ].some(sent => text.includes(sent)))).toEqual([])
     expect(first.heard.includes('Reran the flaky check.')).toBe(!silent)
     expect(second.heard).not.toContain('Reran the flaky check.')
     expect(session.received.join('\n').split('Reran the flaky check.')).toHaveLength(shown)
