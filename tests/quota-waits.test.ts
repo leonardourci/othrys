@@ -384,18 +384,17 @@ test(
     }).flatMap(text => text.match(/ordered-titan-(first|second|third)/g) ?? [])
     expect(cardInputs()).toEqual([])
     expect(titanInputs()).toEqual([])
-    app.claude.plan({
+    const resumeSummary = app.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Work resumed. Restarted workers: none.'),
       hold: true,
     })
     await titan.owner({ args: ['resume'] })
     await until({
-      what: 'a resumed Titan turn to clear its interruption before taking the owner inputs',
+      what: 'the resume summary before taking the waiting owner inputs',
       check: () => app.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
         && session.env.OTHRYS_ACTOR === 'titan'
-        && session.received.some(text => text.includes('Work resumed. Restarted workers: none.')))
-        && !loadTitan({ titanId: titan.id }).state.cards.$titan?.interruptedWork,
+        && session.received.some(text => text.includes('Work resumed. Restarted workers: none.'))),
     })
     expect(titanInputs()).toEqual([])
     expect((loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
@@ -405,10 +404,11 @@ test(
       match: ({ text }) => text.includes('ordered-titan-first'),
       hold: true,
     })
-    await app.restart({ restored: { id: titan.id } })
+    resumeSummary.release()
     await until({
-      what: 'all waiting Titan inputs in one batch before its answer completes',
-      check: () => titanInputs().length === 3,
+      what: 'the confirmed resume summary to clear the interruption and deliver every waiting input in one batch',
+      check: () => !loadTitan({ titanId: titan.id }).state.cards.$titan?.interruptedWork
+        && titanInputs().length === 3,
     })
     expect(titanInputs()).toEqual([
       'ordered-titan-first',
