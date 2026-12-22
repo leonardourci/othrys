@@ -190,8 +190,12 @@ export function WhatsNew({
 }) {
   const changelog = useChangelog()
   const [
-    openedSeen,
-    setOpenedSeen,
+    opened,
+    setOpened,
+  ] = useState(false)
+  const [
+    boundary,
+    setBoundary,
   ] = useState<string>()
   const [
     tab,
@@ -208,8 +212,14 @@ export function WhatsNew({
   const newest = items[0]?.key ?? ''
   const fresh = seen !== undefined && newest > seen
   const dot = (!!status?.available && answeredCheck !== status.checkedAt) || fresh
+
+  // The seen mark when the window opened, taken once the install's settings have arrived.
+  if (opened && boundary === undefined && seen !== undefined) {
+    setBoundary(seen)
+  }
+
   const unseen = groups({
-    items: items.filter(item => item.key > (openedSeen ?? seen ?? newest)),
+    items: boundary === undefined ? [] : items.filter(item => item.key > boundary),
     releases,
   })
   const history = groups({
@@ -219,13 +229,13 @@ export function WhatsNew({
 
   useEffect(
     () => {
-      if (openedSeen !== undefined && fresh && marked.current !== newest) {
+      if (boundary !== undefined && fresh && marked.current !== newest) {
         marked.current = newest
         markSeen({ key: newest })
       }
     },
     [
-      openedSeen,
+      boundary,
       fresh,
       newest,
       markSeen,
@@ -233,16 +243,22 @@ export function WhatsNew({
   )
 
   const open = () => {
-    setOpenedSeen(seen ?? newest)
+    setOpened(true)
+    setBoundary(seen)
     setAnsweredCheck(status?.checkedAt)
     setTab('new')
+  }
+
+  const close = () => {
+    setOpened(false)
+    setBoundary(undefined)
   }
 
   const panel = tab === 'new' ? (
     <NewForYou
       status={status}
       upgrade={() => {
-        setOpenedSeen(undefined); upgrade()
+        close(); upgrade()
       }}
       unseen={unseen}
       sections={sections}
@@ -255,11 +271,11 @@ export function WhatsNew({
         <IconButton icon="whats-new" label={dot ? "What's new: something new" : "What's new"} onClick={open} />
         {dot && <span className="whats-new-dot pointer-events-none absolute top-1 right-1 size-2 rounded-full bg-gold-fill" aria-hidden="true" />}
       </div>
-      {openedSeen !== undefined && createPortal(
+      {opened && createPortal(
         <Dialog
           title="What's new"
           className="whats-new-window max-phone:m-0 max-phone:h-dvh! max-phone:max-h-none! max-phone:w-screen! max-phone:max-w-none! max-phone:rounded-none max-phone:border-0"
-          close={() => setOpenedSeen(undefined)}
+          close={close}
         >
           <div className="px-4 pt-2">
             <Tabs
