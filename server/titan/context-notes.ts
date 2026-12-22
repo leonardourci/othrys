@@ -75,7 +75,6 @@ export function applyContextNotes({
     for (const note of state.contextNotes ?? []) {
       if (event.data.ids.includes(note.id)) {
         note.presented = true
-        note.helperAttempted = false
       }
     }
 
