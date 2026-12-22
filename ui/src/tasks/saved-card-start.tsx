@@ -192,8 +192,7 @@ export function SavedCardStart({
     starting,
     setStarting,
   ] = useState(false)
-  // A passing disconnect never blocks Start: the page queues the send; only an unconfirmed card waits.
-  const unavailable = !card.updatedAt
+  const unconfirmedCard = !card.updatedAt
 
   if (prompting) {
     return (
@@ -203,7 +202,7 @@ export function SavedCardStart({
         card={card}
         command={command}
         connected={connected}
-        unavailable={unavailable}
+        unavailable={unconfirmedCard}
         close={() => setPrompting(false)}
         notify={notify}
       />
@@ -227,7 +226,7 @@ export function SavedCardStart({
             connected={connected}
           />
         )}
-        disabled={unavailable || starting}
+        disabled={unconfirmedCard || starting}
         start={() => setStarting(true)}
         prompt={() => setPrompting(true)}
       />
