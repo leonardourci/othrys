@@ -385,7 +385,7 @@ for (const engine of [
         },
       )
       expect(await done.getAttribute('data-ui-action')).toBe('check')
-      await expect.poll(() => bar.count()).toBe(0)
+      await bar.waitFor({ state: 'detached' })
 
       await select()
       await bar.getByRole(
@@ -592,6 +592,6 @@ test(
         exact: true,
       },
     ).waitFor()
-    await expect.poll(() => bar.count()).toBe(0)
+    await bar.waitFor({ state: 'detached' })
   },
 )
