@@ -416,10 +416,12 @@ export async function captureCurrentChat({
       }).map(candidate => candidate.item),
     })
     const { positions } = messageIndex({ state: current })
-    const from = positions.size ? newestChatLine({
+    const newest = positions.size ? newestChatLine({
       titanId,
       matches: ({ line }) => !line.src && positions.has(line.id),
     })?.at : undefined
+    // A message can be saved after a later one, stamped with the time its command began.
+    const from = newest && new Date(Date.parse(newest) - CATCH_UP_OVERLAP_MS).toISOString()
     const messages = messagesSince({
       state: current,
       from,
