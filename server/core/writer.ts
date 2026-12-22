@@ -198,7 +198,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
           stage.projections.set(
             scope,
             reduceNative({
-              state: structuredClone(basis({ scope })),
+              state: basis({ scope }),
               entry: {
                 ...fact,
                 n: 0,
