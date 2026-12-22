@@ -61,7 +61,6 @@ const notePath = ({ file }: { file: string }) => join(
   file,
 )
 
-// Notes this branch adds or edits, committed since the base or not committed yet.
 function changedNotes({ base }: { base: string }) {
   const changed = ({ filter }: { filter: string }) => lines({
     text: git({
@@ -70,7 +69,6 @@ function changedNotes({ base }: { base: string }) {
         '--name-only',
         `--diff-filter=${filter}`,
         base,
-        'HEAD',
         '--',
         NOTES_FOLDER,
       ],
@@ -137,13 +135,13 @@ function newNote({
   date: string
 }) {
   if (!slug || !SLUG.test(slug)) {
-    fail({ message: 'Name the note in lowercase words joined by dashes: pnpm changelog new <name>' })
+    return fail({ message: 'Name the note in lowercase words joined by dashes: pnpm changelog new <name>' })
   }
 
   const file = noteFile({
     date,
     pr: pullRequestNumber({ pr }),
-    slug: slug!,
+    slug,
   })
   mkdirSync(
     join(
@@ -205,11 +203,15 @@ function check({
       const name = noteName({ file })
 
       if (ours && name) {
-        file = noteFile({
+        const target = noteFile({
           ...name,
           date,
           pr: number,
         })
+        if (target !== original && existsSync(notePath({ file: target }))) {
+          fail({ message: `${NOTES_FOLDER}/${target} already exists; refusing to overwrite it` })
+        }
+        file = target
         renameSync(
           notePath({ file: original }),
           notePath({ file }),
@@ -260,6 +262,9 @@ function check({
 }
 
 function release({ version }: { version?: string }) {
+  if (version !== undefined && !/^\d+\.\d+\.\d+$/.test(version)) {
+    fail({ message: 'Version must be in the form <major>.<minor>.<patch>.' })
+  }
   const sections = readSections({ root })
   const notes = noteFiles().map(file => ({
     note: noteName({ file }) ?? fail({ message: `${NOTES_FOLDER}/${file}: run pnpm changelog check first` }),
@@ -272,6 +277,12 @@ function release({ version }: { version?: string }) {
 
   if (!notes.length) {
     fail({ message: `No notes in ${NOTES_FOLDER}/ to release.` })
+  }
+
+  const invalid = notes.flatMap(({ file, text }) => problems({ file, text, sections })
+    .map(problem => `${NOTES_FOLDER}/${file}: ${problem}`))
+  if (invalid.length) {
+    fail({ message: invalid.join('\n') })
   }
 
   const last = git({

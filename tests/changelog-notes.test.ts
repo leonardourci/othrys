@@ -225,6 +225,12 @@ test.each([
     problem: 'each item in New starts with a bold title',
   },
   {
+    name: 'a title without its final period',
+    file: '2026-12-20-901-x.md',
+    text: note({ newItem: '- **Faster boards** Boards open faster.' }),
+    problem: 'each item in New starts with a bold title',
+  },
+  {
     name: 'prose instead of items',
     file: '2026-12-20-901-x.md',
     text: note({ agents: 'Agents should know this.' }),
@@ -377,6 +383,7 @@ test(
       file: '2026-12-20-901-boards.md',
       text: note({
         newItem: '- **Faster boards.** Boards open faster.',
+        fixed: '- **Earlier fix.** Boards stay open.',
         agents: '- Boards load lazily now.',
       }),
     })
@@ -418,6 +425,7 @@ test(
 - **No more freezes.** The server keeps answering. (2026-12-21, #905)
 
   ![The server under load](https://example.test/load.mp4)
+- **Earlier fix.** Boards stay open. (2026-12-20, #901)
 
 <details><summary>For agents</summary>
 
@@ -461,5 +469,56 @@ test(
       'changelog',
       '0.5.1.md',
     ))).toBe(true)
+  },
+)
+
+test(
+  'release refuses invalid notes without removing them',
+  () => {
+    const root = repository()
+    const file = '2026-12-21-905-freeze.md'
+    write({ root, file, text: note({ fixed: 'The server keeps answering.' }) })
+    const result = changelog({ root, args: ['release'] })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('Fixed must be Nothing. or a list of items')
+    expect(notes({ root })).toContain(file)
+
+    const invalidVersion = changelog({ root, args: ['release', '../unexpected'] })
+    expect(invalidVersion.status).toBe(1)
+    expect(invalidVersion.stderr).toContain('Version must be')
+    expect(notes({ root })).toContain(file)
+  },
+)
+
+test(
+  'check --fix refuses to overwrite a note when renaming',
+  () => {
+    const root = repository()
+    const existing = '2026-12-20-901-boards.md'
+    const original = '2026-12-01-1-boards.md'
+    write({ root, file: existing, text: note({ fixed: '- **Existing.** Keep this note.' }) })
+    write({ root, file: original, text: note({ newItem: '- **New.** Keep this too.' }) })
+    const result = changelog({
+      root,
+      args: ['check', '--fix', '--pr', '901', '--base', 'main', '--date', '2026-12-20'],
+    })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('already exists')
+    expect(readFileSync(join(root, NOTES, existing), 'utf8')).toBe(note({ fixed: '- **Existing.** Keep this note.' }))
+    expect(notes({ root })).toContain(original)
+  },
+)
+
+test(
+  'a staged note counts as the pull request note',
+  () => {
+    const root = repository()
+    write({ root, file: '2026-12-20-901-boards.md', text: note({}) })
+    git({ cwd: root, args: ['add', 'changelog/next'] })
+    const result = changelog({ root, args: ['check', '--pr', '901', '--base', 'main'] })
+
+    expect(result.status, result.stderr).toBe(0)
   },
 )

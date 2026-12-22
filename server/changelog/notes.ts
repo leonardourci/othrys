@@ -29,7 +29,7 @@ export const PLACEHOLDERS = [
 ]
 const NOTE_NAME = /^(\d{4}-\d{2}-\d{2})-(\d+)-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/
 const HEADING = /^## (.+?)\s*(?:<!--(.*)-->)?\s*$/
-const TITLED_ITEM = /^- \*\*\S[^*]*\*\* \S/
+const TITLED_ITEM = /^- \*\*\S[^*]*\.\*\* \S/
 const BULLET = /^[-*] /
 const SHORT_DATE = 10
 
@@ -115,7 +115,6 @@ function parse({ text }: { text: string }): Parsed {
   return parsed
 }
 
-// One string per bullet with its continuation lines, or undefined when a line belongs to no bullet.
 function items({ lines }: { lines: string[] }): string[] | undefined {
   const found: string[][] = []
   let blankRun: string[] = []
@@ -206,7 +205,6 @@ export function problems({
   return found
 }
 
-// Puts every template section in order, writes Nothing. into empty ones and evens out spacing; content stays.
 export function format({
   text,
   sections,
@@ -264,7 +262,6 @@ const dated = ({
   return lines.join('\n')
 }
 
-// Joins the notes into one version file: every section's items newest first, folded sections in <details>.
 export function releaseText({
   version,
   heading,
@@ -317,7 +314,6 @@ export function releaseText({
   ].join('\n\n')}\n`
 }
 
-// A release with anything under New or Improved, or a new home format, is a minor one; otherwise a patch.
 export function nextVersion({
   last,
   minor,
