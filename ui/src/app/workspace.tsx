@@ -1410,6 +1410,11 @@ export function TitanView({
                                         connected={connected}
                                         notify={notify}
                                         close={() => setCreatingTask(null)}
+                                        savedCard={({ attempt }) => {
+                                          const card = state.cards[state.keys[`task:${attempt}`] ?? '']
+
+                                          return card?.updatedAt ? card : undefined
+                                        }}
                                         reopen={({ attempt }) => {
                                           const current = taskFormVersion.current
                                                 === creatingTask.version
