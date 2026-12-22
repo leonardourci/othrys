@@ -102,11 +102,16 @@ test(
         what: 'the freeze watch to start',
         check: async () => watch.ready ? true : undefined,
       })
+      const firstStart = Date.now()
       spinWithoutYielding()
-      await new Promise(resolve => setTimeout(
-        resolve,
-        1000,
-      ))
+      await until({
+        what: 'the first freeze line',
+        check: async () => {
+          await flushLogs()
+
+          return freezeLines().find(freeze => Date.parse(freeze.at) > firstStart)
+        },
+      })
       const secondStart = Date.now()
       spinAgainWithoutYielding()
       await until({
