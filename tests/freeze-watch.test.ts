@@ -66,8 +66,14 @@ test(
       expect(spinning.ms).toBeGreaterThanOrEqual(200)
       expect(spinning.stacks[0].afterMs).toBeGreaterThanOrEqual(200)
       expect(spinning.stacks[0].afterMs).toBeLessThan(1000)
-      const peak = loopPeakSince({ at })
-      expect(peak).toBeGreaterThanOrEqual(200)
+      const peak = await until({
+        what: 'the loop delay to record the freeze',
+        check: () => {
+          const recorded = loopPeakSince({ at })
+
+          return recorded >= 200 ? recorded : undefined
+        },
+      })
       vi.advanceTimersByTime(1000)
       expect(loopPeakSince({ at })).toBe(peak)
       const afterFirstTick = Date.now() + 1
