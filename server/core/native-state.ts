@@ -110,26 +110,25 @@ function removalSplices({
   before,
   after,
   path,
+  start,
 }: {
   before: unknown[]
   after: unknown[]
   path: string[]
+  start: number
 }): {
   changes: NativeChange[]
   appended: number
-} | undefined {
+} {
   const runs: {
     at: number
     remove: number
   }[] = []
-  let kept = 0
+  let kept = start
 
-  for (const [
-    index,
-    item,
-  ] of before.entries()) {
+  for (let index = start; index < before.length; index++) {
     if (kept < after.length && isDeepStrictEqual(
-      item,
+      before[index],
       after[kept],
     )) {
       kept++
@@ -212,14 +211,17 @@ export function nativeChanges({
       end++
     }
 
-    const removals = removalSplices({
-      before,
-      after,
-      path,
-    })
+    if (before.length - start - end > 0 && after.length - start - end > 0) {
+      const removals = removalSplices({
+        before,
+        after,
+        path,
+        start,
+      })
 
-    if (removals && removals.appended < after.length - start - end) {
-      return removals.changes
+      if (removals.appended < after.length - start - end) {
+        return removals.changes
+      }
     }
 
     return [
