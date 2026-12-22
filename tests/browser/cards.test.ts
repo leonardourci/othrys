@@ -1663,20 +1663,31 @@ test(
     const group = loadTitan({ titanId: titan.id }).state.projects![0]!.group!.id
     await chrome({
       script: `
-    // The page learns of the new group and its card over the socket; a form opened before then saves against stale columns.
     await page.wait('[data-column="${group}"] [data-task="${existing.card.id}"]');
+    await page.eval(() => {
+      const log = window.__formLog = [];
+      let forms = 0;
+      const start = performance.now();
+      const note = what => {
+        const form = document.querySelector('.task-create');
+        if (form && !form.dataset.traced) form.dataset.traced = String(++forms);
+        const save = form?.querySelector('[aria-label="Save task"]');
+        const entry = [what, form ? 'form' + form.dataset.traced : 'noform', form?.closest('[data-column]')?.dataset.column?.slice(0, 8), form?.querySelector('[aria-label="Task title"]')?.value, save ? (save.disabled ? 'off' : 'on') : '-', document.querySelector('[data-titan-workspace="${titan.id}"]')?.dataset.connected, document.activeElement?.getAttribute('aria-label')].join('|');
+        if (log.at(-1)?.slice(log.at(-1).indexOf(' ') + 1) !== entry) log.push(Math.round(performance.now() - start) + ' ' + entry);
+      };
+      new MutationObserver(() => note('m')).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+      document.addEventListener('click', event => note('click:' + (event.target.closest('button')?.getAttribute('aria-label') ?? event.target.tagName)), true);
+      note('start');
+    });
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
-    await page.wait('.task-create [aria-label="Task title"]:focus');
     await page.fill('.task-create [aria-label="Task title"]', 'First grouped export');
     await page.click('.task-create [aria-label="Repository"]');
     await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
-    await page.wait('.task-create [aria-label="Save task"]:enabled');
-    const clicked = await page.eval(() => { const save = document.querySelector('.task-create [aria-label="Save task"]'); const before = { disabled: save.disabled, title: document.querySelector('.task-create [aria-label="Task title"]').value, offline: /offline/i.test(document.body.innerText) }; let reached = false; save.addEventListener('click', () => { reached = true }, { once: true }); save.click(); return JSON.stringify({ ...before, reached, formAfter: !!document.querySelector('.task-create') }); });
-    await page.eval(() => { const log = window.__saveLog = []; const start = performance.now(); const tick = () => { const save = document.querySelector('.task-create [aria-label="Save task"]'); log.push(Math.round(performance.now() - start) + ':' + (document.querySelector('.task-create') ? 'form' : 'noform') + ':' + (save ? (save.disabled ? 'disabled' : 'enabled') : 'nosave') + ':' + (/offline/i.test(document.body.innerText) ? 'offline' : 'online')); if (log.length < 300) setTimeout(tick, 30); }; tick(); });
+    await page.eval(() => [...document.querySelectorAll('.task-create button')].find(button => button.getAttribute('aria-label') === 'Save task').click());
     try {
       await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
     } catch {
-      throw new Error('DIAG ' + clicked + ' LOG ' + await page.eval(() => JSON.stringify((window.createLog ?? []).filter((entry, index, all) => entry.stage !== 'render' || JSON.stringify(entry) !== JSON.stringify(all[index - 1])).slice(-40))) + ' ' + await page.eval(() => [...new Set(window.__saveLog.map(entry => entry.split(':').slice(1).join(':')))].join(' ') + ' | ' + document.body.innerText.slice(-400)));
+      throw new Error('DIAG ' + await page.eval(() => window.__formLog.slice(0, 80).join(' ; ')));
     }
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     const remembered = await page.eval(() => document.querySelector('.task-create [aria-label="Repository"]').textContent);
