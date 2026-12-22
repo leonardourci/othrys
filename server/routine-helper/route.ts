@@ -81,7 +81,7 @@ export function helperScope({
 }): HelperScope | undefined {
   const card = state.cards[task]
 
-  if (!card || isManagedTask({ card }) || card.hold) {
+  if (!card || isManagedTask({ card }) || card.pause) {
     return undefined
   }
 

@@ -10,7 +10,7 @@ export interface CardStatus {
   at?: string
 }
 
-export const isParked = ({ card }: { card: Card }) => Boolean(card.queue || card.hold || card.wait)
+export const isParked = ({ card }: { card: Card }) => Boolean(card.queue || card.pause || card.wait)
 
 export function cardStatus({
   card,
@@ -45,6 +45,14 @@ export function cardStatus({
       state: 'done',
       text: outcome.state,
       at: card.doneAt,
+    }
+  }
+
+  if (card.pause) {
+    return {
+      kind: 'paused',
+      text: 'paused',
+      at: card.pause.at,
     }
   }
 

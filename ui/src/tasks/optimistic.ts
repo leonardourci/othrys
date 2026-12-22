@@ -6,6 +6,7 @@ import { reminderRepeat } from '#tasks/reminders.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { titanConfig } from '#titan/config.ts'
 import { patchView } from '#preferences/view.ts'
+import { projectFolderName } from '#projects/folder-name.ts'
 
 export interface Edit {
   name: string
@@ -58,6 +59,62 @@ export function optimisticState({
       },
     } : state
 
+  if (name === 'pause' || name === 'resume') {
+    const task = option({ flag: '--task' })
+    const project = option({ flag: '--project' })
+    const id = option({ flag: '--event-id' })
+
+    if (!id) {
+      return state
+    }
+
+    const pause = name === 'resume' ? undefined : {
+      id,
+      reason: 'Stopped by Leo',
+      actor: 'web',
+      at: new Date().toISOString(),
+    }
+
+    if (task) {
+      const card = state.cards[state.keys[task] ?? task]
+
+      return card ? {
+        ...state,
+        cards: {
+          ...state.cards,
+          [card.id]: {
+            ...card,
+            pause,
+          },
+        },
+      } : state
+    }
+
+    if (project) {
+      let projects = { ...state.projectPauses }
+      const folder = projectFolderName({ name: project })
+
+      if (pause) {
+        projects = {
+          ...projects,
+          [folder]: pause,
+        }
+      } else {
+        delete projects[folder]
+      }
+
+      return {
+        ...state,
+        projectPauses: projects,
+      }
+    }
+
+    return {
+      ...state,
+      pause,
+    }
+  }
+
   if (name === 'task' && action === 'hold' && card) {
     const id = option({ flag: '--event-id' })
     const reason = option({ flag: '--reason' })
@@ -68,7 +125,7 @@ export function optimisticState({
 
     return update({
       patch: {
-        hold: {
+        pause: {
           id,
           reason,
           actor: 'web',

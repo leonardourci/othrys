@@ -81,8 +81,8 @@ export function writeTools({
 
   if (steeringHeld({ card })) {
     inform({
-      reason: 'Tools changed while the discussion hold remains',
-      clear: 'Release the task hold in the UI',
+      reason: 'Tools changed while the task is paused',
+      clear: 'Resume the task in the UI',
       task: card.id,
     })
   }

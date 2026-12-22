@@ -1,9 +1,12 @@
+import { mayRun } from '#pauses/gate.ts'
+import { changePause } from '#pauses/change.ts'
 import { inform } from '#core/command-notices.ts'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { background } from '#core/background.ts'
 import { applyDecision } from '#core/decision.ts'
 import { ownerActor } from '#core/actors.ts'
+import { agentRequest } from '#core/request-context.ts'
 import type { Meta } from '#core/command-meta.ts'
 import type { Host, Live } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
@@ -102,6 +105,19 @@ export async function queueCardInput({
       }
 
       requireCardInputTarget({ card })
+
+      if (card.pause && !agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
+        changePause({
+          writer,
+          scope: { task: card.id },
+          resume: true,
+          meta: {
+            ...meta,
+            id: `${id}:resume`,
+          },
+        })
+      }
+
       applyDecision({
         writer,
         decision: decideReply({
@@ -257,6 +273,13 @@ export function createCardInputs({
     reply: Reply
   }) => {
     try {
+      if (!mayRun({
+        state: loadTitan({ titanId }).state,
+        card,
+      })) {
+        return
+      }
+
       const { agent } = reply.worker!
       const current = card.agent
       const change = agentChange({
@@ -361,19 +384,33 @@ export function createCardInputs({
           return
         }
 
-        await host().send({
+        const sent = await host().send({
           card: card.id,
           text: reply.text!,
           actor: 'web',
           direct: true,
           inputId: reply.id,
         })
+
+        if (sent?.deferred) {
+          await record({
+            card,
+            reply,
+            state: 'queued',
+            detail: 'Paused before handoff',
+          })
+        }
       }
     } catch (error) {
+      const state = loadTitan({ titanId }).state
+      const paused = !mayRun({
+        state,
+        card: state.cards[card.id],
+      })
       await record({
         card,
         reply,
-        state: 'failed',
+        state: paused ? 'queued' : 'failed',
         detail: error instanceof Error ? error.message : String(error),
       })
     } finally {
@@ -385,7 +422,10 @@ export function createCardInputs({
     for (const card of Object.values(state.cards)) {
       const reply = card.replies?.find(saved => waitingCardInput({ reply: saved }))
 
-      if (!reply || sending.has(card.id)) {
+      if (!reply || sending.has(card.id) || !mayRun({
+        state,
+        card,
+      })) {
         continue
       }
 

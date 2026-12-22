@@ -1,3 +1,4 @@
+import { requireMayRun } from '#pauses/gate.ts'
 import { nativeIdle } from './native-session.ts'
 import { taskChildren, taskController } from '#core/task-runtime.ts'
 import { inform } from '#core/command-notices.ts'
@@ -20,7 +21,6 @@ import { sessionId, withoutInterrupted } from './session-attachments.ts'
 import { decideSession } from './sessions.ts'
 import { freeTask } from './start.ts'
 import { titanEvent } from '#titan/titan.ts'
-import { requireUnheld } from '#tasks/holds.ts'
 import type { Card } from '#tasks/model.ts'
 import { decidePush } from '#tasks/push.ts'
 import { findCard } from '#tasks/push-rules.ts'
@@ -286,6 +286,11 @@ export function createWorkerStarts({
       },
     })
 
+    requireMayRun({
+      state: loadTitan({ titanId }).state,
+      card: target,
+    })
+
     if (duplicate) {
       return {
         task: target.id,
@@ -389,6 +394,10 @@ export function createWorkerStarts({
       } : undefined
 
       const claim = ({ writer }: { writer: Writer }) => {
+        requireMayRun({
+          state: writer.state,
+          card: writer.state.cards[target.id],
+        })
         const card = findCard({
           state: writer.state,
           ref: task,
@@ -719,7 +728,10 @@ export function createWorkerStarts({
           ref: task,
         })
 
-        requireUnheld({ card })
+        requireMayRun({
+          state: writer.state,
+          card,
+        })
 
         if (!check && `${id}:continue` in writer.state.eventIds) {
           return {

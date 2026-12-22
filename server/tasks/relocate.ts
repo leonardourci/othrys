@@ -60,6 +60,13 @@ export async function followProjectChange({
       return
     }
 
+    for (const titan of new Set([
+      titanId,
+      ...moved.carried.map(carried => carried.titan),
+    ])) {
+      nativeHome().writeTaskStatesNow({ titan })
+    }
+
     const projectName = project ?? 'none'
     const notices: FolderNotice[] = [
       {

@@ -1,10 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { finishLoading } from '#store/loading.ts'
-import { lstatSync, readFileSync } from 'node:fs'
+import { lstatSync, readFileSync, readlinkSync, symlinkSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { log } from '#core/diagnostics.ts'
 import type { TitanState } from '#core/model.ts'
 import { taskFiles } from '#store/file-home.ts'
-import { replaceFile } from '#store/storage.ts'
+import { privateDir, replaceFile } from '#store/storage.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { TASK_JSON, taskJsonText } from './task-json.ts'
 import { applyTaskJsonEdit, findTaskJsonEdit, reportTaskJsonProblem } from './task-json-edit.ts'
@@ -66,6 +67,7 @@ export function forgetWrittenTaskFiles({
   task: string
 }): void {
   written.delete(task)
+  written.delete(`${task}/check-link`)
   written.delete(writtenTaskJsonKey({ task }))
 }
 
@@ -108,6 +110,69 @@ function replaceFileWhenChanged({
   written.set(
     key,
     text,
+  )
+}
+
+function bindPauseCheck({
+  home,
+  task,
+  folder,
+  written,
+}: {
+  home: string
+  task: string
+  folder: string
+  written: Map<string, string>
+}): void {
+  const key = `${task}/check-link`
+
+  if (written.get(key) === folder) {
+    return
+  }
+
+  const runtime = join(
+    home,
+    'runtime',
+    'tasks',
+    task,
+  )
+  privateDir({ dir: runtime })
+  const path = join(
+    runtime,
+    TASK_JSON,
+  )
+  const target = join(
+    folder,
+    TASK_JSON,
+  )
+  const current = lstatSync(
+    path,
+    { throwIfNoEntry: false },
+  )
+
+  if (!current?.isSymbolicLink() || readlinkSync(path) !== target) {
+    const staging = `${path}.${randomUUID()}.next`
+
+    try {
+      symlinkSync(
+        target,
+        staging,
+      )
+      renameSync(
+        staging,
+        path,
+      )
+    } finally {
+      rmSync(
+        staging,
+        { force: true },
+      )
+    }
+  }
+
+  written.set(
+    key,
+    folder,
   )
 }
 
@@ -160,6 +225,13 @@ export function* writeTaskStateSteps({
         home,
         titan,
         task: card.id,
+      })
+
+      bindPauseCheck({
+        home,
+        task: card.id,
+        folder,
+        written,
       })
 
       replaceFileWhenChanged({

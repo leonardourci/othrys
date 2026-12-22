@@ -69,6 +69,8 @@ function cardDetail({
     detail.settings = card.settings
   }
 
+  detail.pause = card.pause ?? null
+
   detail.needsYou = card.needsYou ?? 'none'
   detail.attention = card.attention.length ? card.attention : 'none'
   detail.links = card.links.length

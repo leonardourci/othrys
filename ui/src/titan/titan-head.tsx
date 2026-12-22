@@ -52,7 +52,7 @@ export function TitanHead({
 
   return (
     <header
-      className="titan-head flex shrink-0 items-center justify-start gap-2 border-b border-line px-3.5 py-2.5 font-brand text-pane font-bold max-phone:hidden max-phone:has-[.titan-status]:flex [&_.titan-name-editor]:max-w-90 [&_.titan-name-editor]:flex-1 [&_.titan-name-field_.input]:text-ui [&_strong]:min-w-0 [&_strong]:truncate [&_strong]:font-weight-inherit"
+      className="titan-head flex shrink-0 items-center justify-start gap-2 border-b border-line px-3.5 py-2.5 font-brand text-pane font-bold [&_.titan-name-editor]:max-w-90 [&_.titan-name-editor]:flex-1 [&_.titan-name-field_.input]:text-ui [&_strong]:min-w-0 [&_strong]:truncate [&_strong]:font-weight-inherit"
       onContextMenu={event => canEdit && openMenu({ event })}
       onKeyDown={event => canEdit && opensMenu({ event }) && openMenu({
         event: {

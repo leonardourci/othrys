@@ -28,6 +28,14 @@ const flag = ({
 }: Args & { name: string }) => args.some(arg => arg === name || arg.startsWith(`${name}=`))
 
 const COMMAND_REGISTRY = {
+  pause: {
+    page: true,
+    repeatable: true,
+  },
+  resume: {
+    page: true,
+    repeatable: true,
+  },
   page: {
     page: true,
     repeatable: true,

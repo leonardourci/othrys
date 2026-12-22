@@ -1,3 +1,4 @@
+import { mayRun } from '#pauses/gate.ts'
 import { background } from '#core/background.ts'
 import { titanHidden } from '#settings/store.ts'
 import { readChanges } from '#core/event-log.ts'
@@ -241,7 +242,9 @@ export function createWakeQueue({
     wakeTimer = undefined
     const current = loadTitan({ titanId }).state
 
-    if (closing() || !othrysRunsTitan({ state: current }) || titanHidden({ titanId })) {
+    const available = mayRun({ state: current }) && othrysRunsTitan({ state: current })
+
+    if (!available || closing() || titanHidden({ titanId })) {
       return
     }
 

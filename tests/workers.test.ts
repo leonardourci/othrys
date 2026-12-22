@@ -2985,6 +2985,7 @@ test(
         'Keep the next owner instruction unread until Stop',
       ],
     })
+    await titan.owner({ args: ['pause'] })
     await titan.owner({
       args: [
         'reply',

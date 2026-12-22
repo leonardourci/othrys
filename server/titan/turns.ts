@@ -1,3 +1,4 @@
+import { mayRun } from '#pauses/gate.ts'
 import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
@@ -419,7 +420,12 @@ export function createTitanTurns({
     release = false,
     selected,
     carried = [],
+    resumeSummary,
   }) => {
+    if (!mayRun({ state: loadTitan({ titanId }).state })) {
+      return { state: 'paused' }
+    }
+
     if (reportActor({ actor })) {
       changed()
 
@@ -569,6 +575,10 @@ export function createTitanTurns({
       }
 
       let state = loadTitan({ titanId }).state
+
+      if (!mayRun({ state })) {
+        return { state: 'paused' }
+      }
 
       if (generation !== stopGeneration) {
         return stoppedBefore({
@@ -1107,6 +1117,7 @@ export function createTitanTurns({
               text: compacting ? text : [
                 context,
                 replyRules,
+                resumeSummary ? `<othrys-wake>${resumeSummary}</othrys-wake>` : undefined,
                 inputText + helperText,
               ].filter(Boolean).join('\n'),
               original: original ?? text,

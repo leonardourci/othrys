@@ -1,3 +1,4 @@
+import { applyPause } from '#pauses/reduce.ts'
 import { applySessionFacts } from '#workers/session-facts.ts'
 import { recordEventId } from './command-meta.ts'
 import { draft } from './draft.ts'
@@ -60,6 +61,11 @@ function apply({
     return true
   }
 
+  applyPause({
+    state,
+    event,
+  })
+
   applyLabelColors({
     state,
     colors: event.labelColors,
@@ -75,7 +81,7 @@ function apply({
     event,
   })
 
-  if (event.type === 'titan.context-delivered' || event.type === 'titan.presented'
+  if (event.type === 'scope.pause' || event.type === 'task.pause-interrupted' || event.type === 'task.pause-resumed' || event.type === 'titan.context-delivered' || event.type === 'titan.presented'
     || event.type === 'titan.processed' || applyRecovery({
     state,
     event,

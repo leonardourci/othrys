@@ -101,17 +101,6 @@ const OPERATION_SCHEMAS: Record<Operation['op'], OperationSchema> = {
       'on',
     ],
   },
-  'task.hold': {
-    fields: { task: 'text' },
-    required: ['task'],
-  },
-  'task.release': {
-    fields: {
-      task: 'text',
-      message: 'text',
-    },
-    required: ['task'],
-  },
   link: {
     fields: {
       task: 'text',

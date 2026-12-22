@@ -7,7 +7,7 @@ import type { TitanEvent, TitanState } from '#core/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from '#titan/history.ts'
 import { availableChatRows, nativeSources, nativeWindow, unavailableTranscript, type NativeSource } from '#titan/native-window.ts'
-import { injectedInstructions, messageCopies, messageText, ownMessage } from '#titan/chat-messages.ts'
+import { injectedInstructions, messageCopies, messageText, ownMessage, messageInConversation } from '#titan/chat-messages.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import { messageReference } from '#titan/message-reference.ts'
 import { transcriptRowsFrom, type ThreadEntry } from '#titan/transcripts-read.ts'
@@ -100,15 +100,24 @@ function messagesSince({
     .flatMap(message => messageChat({ message }))
 }
 
-export function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
-  return events.flatMap(event => event.type === 'titan.message' ? messageChat({
-    message: {
-      ...event.data,
-      id: event.id,
-      at: event.at,
-      actor: event.actor,
-    },
-  }) : [])
+export function eventEntries({
+  events,
+  task,
+}: {
+  events: TitanEvent[]
+  task?: string
+}): ChatInput[] {
+  return events.flatMap(event => event.type === 'titan.message' && messageInConversation({
+    message: event.data,
+    task,
+  }) ? messageChat({
+      message: {
+        ...event.data,
+        id: event.id,
+        at: event.at,
+        actor: event.actor,
+      },
+    }) : [])
 }
 
 export function transcriptChat({

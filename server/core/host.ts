@@ -1,3 +1,5 @@
+import { requireMayRun, mayRun } from '#pauses/gate.ts'
+import { createPauseControl } from '#pauses/runtime.ts'
 import { workerTaskDir } from '#workers/worker-log.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
 import { markMessagesStopped, stopTitanInputs } from '#titan/stop-inputs.ts'
@@ -258,7 +260,10 @@ export function createHost({
   const observedAssignments = new Map(Object.values(loadTitan({ titanId }).state.cards)
     .map(card => [
       card.id,
-      steeringAssignment({ card }),
+      steeringAssignment({
+        card,
+        state: loadTitan({ titanId }).state,
+      }),
     ]))
   const usageTracker = createUsageTracker({
     titanId,
@@ -632,6 +637,11 @@ export function createHost({
       ...chosen,
       // eslint-disable-next-line othrys/object-params -- the provider owns open's options, which pass through whole.
       open: async options => {
+        const current = loadTitan({ titanId }).state
+        requireMayRun({
+          state: current,
+          card: taskId ? current.cards[taskId] : undefined,
+        })
         const opening = performance.now()
         const ids: Parameters<typeof watchAgent>[0]['ids'] = {
           titanId,
@@ -696,6 +706,19 @@ export function createHost({
           ].filter(Boolean).join('\n\n'),
           spawned: tracked,
         })
+        const latest = loadTitan({ titanId }).state
+
+        if (!mayRun({
+          state: latest,
+          card: taskId ? latest.cards[taskId] : undefined,
+        })) {
+          session.close()
+          requireMayRun({
+            state: latest,
+            card: taskId ? latest.cards[taskId] : undefined,
+          })
+        }
+
         session.toolsRevision = toolsRevision
         ids.sessionId = `${known}:${session.id}`
         log({
@@ -1262,6 +1285,15 @@ export function createHost({
     return { stopped: card.id }
   }
 
+  const pauseControl = createPauseControl({
+    titanId,
+    live,
+    write,
+    host: () => host,
+    stopHelper: () => helper.pause(),
+    trackedTools: () => trackedTaskTools({ titanId }),
+  })
+
   const cardInputs = createCardInputs({
     titanId,
     live,
@@ -1271,6 +1303,7 @@ export function createHost({
   let wasHidden = titanHidden({ titanId })
 
   const host: Host = {
+    pause: pauseControl.pause,
     settingsChanged: () => {
       const hidden = titanHidden({ titanId })
 
@@ -1345,7 +1378,10 @@ export function createHost({
       const state = loadTitan({ titanId }).state
       const card = state.cards[task]
 
-      if (!card?.agent || !card.toolsRevision || !toolApplicationReady({
+      if (!mayRun({
+        state,
+        card,
+      }) || !card?.agent || !card.toolsRevision || !toolApplicationReady({
         state,
         card,
       })) {
@@ -1601,10 +1637,16 @@ export function createHost({
 
     reconcile: async ({ state }) => {
       if (!closing() && fenced()) {
+        await pauseControl.enforce()
+      }
+
+      if (!closing() && fenced()) {
         cardInputs.reconcile({ state })
       }
 
-      await syncCompactions({ state })
+      if (mayRun({ state })) {
+        await syncCompactions({ state })
+      }
 
       if (closing()) {
         return
@@ -1621,7 +1663,10 @@ export function createHost({
         const attempted = application !== undefined && application.revision === card.toolsRevision
           && (application.attempted || !canRetryTools(application))
 
-        if (fenced() && !attempted && toolApplicationReady({
+        if (fenced() && mayRun({
+          state,
+          card,
+        }) && !attempted && toolApplicationReady({
           state,
           card,
         })) {
@@ -1687,7 +1732,10 @@ export function createHost({
       }
 
       for (const card of Object.values(state.cards)) {
-        const assignment = steeringAssignment({ card })
+        const assignment = steeringAssignment({
+          card,
+          state,
+        })
         const previous = observedAssignments.get(card.id)
         observedAssignments.set(
           card.id,
@@ -1695,7 +1743,10 @@ export function createHost({
         )
 
         if (!previous || previous === assignment || !liveTask({ card })
-          || card.id === TITAN_CARD || card.agent?.host !== 'othrys' || steeringHeld({ card })) {
+          || card.id === TITAN_CARD || card.agent?.host !== 'othrys' || steeringHeld({ card }) || !mayRun({
+          state,
+          card,
+        })) {
           continue
         }
 

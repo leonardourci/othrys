@@ -331,14 +331,35 @@ function nativeDecisionChanges({
   after: NativeState
   basis: NativeState
 }): NativeChange[] {
+  const migrated = basis.card ? {
+    ...basis,
+    card: currentPauseCard({ card: basis.card }),
+  } : basis
+
   return nativeChanges({
     before: basis,
     after: reconcileNative({
       before,
       after,
-      basis,
+      basis: migrated,
     }),
   })
+}
+
+function currentPauseCard({ card }: { card: Card }): Card {
+  const legacy = card as Card & { hold?: import('#pauses/model.ts').Pause }
+
+  if (!legacy.hold) {
+    return card
+  }
+
+  const migrated = {
+    ...legacy,
+    pause: card.pause ?? legacy.hold,
+  }
+  delete migrated.hold
+
+  return migrated
 }
 
 function define({
@@ -1051,6 +1072,10 @@ export function assembleNative({
       state.seq,
       seq,
     )
+  }
+
+  for (const card of Object.values(state.cards)) {
+    state.cards[card.id] = currentPauseCard({ card })
   }
 
   return state

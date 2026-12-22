@@ -14,6 +14,7 @@ import { validateChoice, chosenSettings, readQuota } from '#workers/dispatch.ts'
 import { knownHarness, providerIdOf } from '#workers/providers.ts'
 import { titanFastReaches, modelIds } from '#workers/provider.ts'
 import { SETTINGS } from '#workers/host.ts'
+import type { PauseScope } from '#pauses/model.ts'
 
 // The host names the helper's reply action 'send'.
 const HELPER_ACTIONS: Record<string, HelperAction> = {
@@ -38,6 +39,63 @@ async function hostRequestUnlocked({
   }) ?? 'cli'
 
   switch (body.action) {
+    case 'pause': {
+      const rawScope = body.scope as Record<string, unknown> | undefined
+      const rawMeta = body.meta as Record<string, unknown> | undefined
+      let scope: PauseScope
+
+      if (!rawScope || typeof rawScope !== 'object' || Array.isArray(rawScope) || Object.keys(rawScope).length !== 1) {
+        throw new TitanError({
+          code: 'VALIDATION_ERROR',
+          message: 'Choose one pause scope: task, project or Titan',
+        })
+      }
+
+      if (typeof rawScope.task === 'string' && rawScope.task.trim()) {
+        scope = { task: rawScope.task }
+      } else if (typeof rawScope.project === 'string' && rawScope.project.trim()) {
+        scope = { project: rawScope.project }
+      } else if (rawScope.titan === true) {
+        scope = { titan: true }
+      } else {
+        throw new TitanError({
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid pause scope',
+        })
+      }
+
+      const meta = rawMeta && typeof rawMeta === 'object' && !Array.isArray(rawMeta) ? rawMeta : {}
+
+      return host.pause({
+        scope,
+        resume: body.resume === true,
+        meta: {
+          actor: field({
+            body: meta,
+            name: 'actor',
+          })!,
+          at: field({
+            body: meta,
+            name: 'at',
+          })!,
+          id: field({
+            body: meta,
+            name: 'id',
+            optional: true,
+          }),
+          reason: field({
+            body: meta,
+            name: 'reason',
+            optional: true,
+          }),
+        },
+        ask: typeof body.ask === 'string' ? body.ask : undefined,
+        message: typeof body.message === 'string' ? body.message : undefined,
+        sourceTitan: typeof body.sourceTitan === 'string' ? body.sourceTitan : host.titanId,
+        input: typeof body.input === 'string' ? body.input : undefined,
+        ifPaused: typeof body.ifPaused === 'string' ? body.ifPaused : undefined,
+      })
+    }
     case 'compact':
       return host.compact({
         card: field({
@@ -56,6 +114,7 @@ async function hostRequestUnlocked({
           name: 'id',
         })!,
         actor,
+        resumeSummary: typeof body.resumeSummary === 'string' ? body.resumeSummary : undefined,
       })
 
     case 'cancel':

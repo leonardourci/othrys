@@ -204,14 +204,14 @@ export function applyTask({
           delete card.workerAlarm
         }
 
-        card.hold = {
+        card.pause = {
           id: event.id,
           at: event.at,
           actor: event.actor,
           reason: event.data.reason,
         }
-      } else if (card.hold?.id === event.data.hold) {
-        delete card.hold
+      } else if (card.pause?.id === event.data.hold) {
+        delete card.pause
       }
 
       touch({
@@ -295,7 +295,7 @@ export function applyTask({
         initialPrompt: brief,
       } : {}),
       ...(event.data.hold ? {
-        hold: {
+        pause: {
           id: event.id,
           at: event.at,
           actor: event.actor,

@@ -1967,15 +1967,15 @@ test(
         'Check the import log',
       ],
     })
-    const helperEdit = await titan.as({ session: helper }).run({
+    const helperEdit = await titan.as({ session: helper }).refused({
       args: [
         'task',
         'hold',
         ungranted.card.id,
       ],
     })
-    expect(helperEdit.notices).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('default') }))
-    expect((await titan.task({ key: ungranted.card.id })).hold).toBeDefined()
+    expect(helperEdit.code).toBe('VALIDATION_ERROR')
+    expect((await titan.task({ key: ungranted.card.id })).pause).toBeUndefined()
 
     const reportHelperTurn = othrys.claude.plan({
       titan: titan.id,

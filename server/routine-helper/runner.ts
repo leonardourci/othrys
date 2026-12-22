@@ -1,3 +1,4 @@
+import { mayRun } from '#pauses/gate.ts'
 import type { Harness } from '#workers/providers.ts'
 import { readSettings } from '#settings/store.ts'
 import { MILLISECONDS_PER_MINUTE } from '#settings/settings.ts'
@@ -533,8 +534,22 @@ export function createRoutineHelper({
     let agentFailed = false
     const usage: HelperUsage = {}
 
+    const canRun = () => {
+      const state = loadTitan({ titanId }).state
+
+      return batch.tasks.every(task => mayRun({
+        state,
+        card: state.cards[task],
+      }))
+    }
+
     try {
       const state = loadTitan({ titanId }).state
+
+      if (!canRun()) {
+        return
+      }
+
       const current = await configuredAgent({ state })
       const candidate: HelperAgent | undefined = batch.agent ?? current
 
@@ -650,11 +665,13 @@ export function createRoutineHelper({
       })
 
       const input = async function* () {
-        yield message
+        if (canRun()) {
+          yield message
+        }
       }
 
       const turn = async () => {
-        if (closed || signal.aborted) {
+        if (closed || signal.aborted || !canRun()) {
           throw new Error('Helper turn was stopped')
         }
 
@@ -680,7 +697,7 @@ export function createRoutineHelper({
           spawned,
         })
 
-        if (signal.aborted) {
+        if (signal.aborted || !canRun()) {
           session.close()
           throw new Error('Helper turn was stopped')
         }
@@ -946,7 +963,12 @@ export function createRoutineHelper({
       seqs: number[]
       once?: string[]
     }): Promise<boolean> {
-      if (closed || busy || !tasks.length) {
+      const state = loadTitan({ titanId }).state
+
+      if (closed || busy || !tasks.length || !tasks.every(task => mayRun({
+        state,
+        card: state.cards[task],
+      }))) {
         return false
       }
 
@@ -1128,6 +1150,20 @@ export function createRoutineHelper({
       }
 
       outcomesReady()
+    },
+    pause() {
+      const state = loadTitan({ titanId }).state
+      const batch = batchId && state.helper?.runs[batchId]
+
+      if (!batch || batch.tasks.every(task => mayRun({
+        state,
+        card: state.cards[task],
+      }))) {
+        return
+      }
+
+      abort?.abort()
+      active?.close()
     },
     close() {
       closed = true

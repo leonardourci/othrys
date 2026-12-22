@@ -1,3 +1,4 @@
+import { runBlocker, projectPause } from '#pauses/gate.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
@@ -11,6 +12,7 @@ export interface ObservedStatus extends CardStatus {
 }
 
 const CHAT_STATUS_KINDS = new Set<CardStatus['kind']>([
+  'paused',
   'working',
   'needs-you',
   'error',
@@ -38,6 +40,42 @@ export function observedStatus({
     }
   }
 
+  const status = card && cardStatus({
+    card,
+    cards: state && knownCards({ state }),
+  })
+
+  if (status?.kind === 'done') {
+    return {
+      ...status,
+      details: status.text,
+    }
+  }
+
+  const pause = state && runBlocker({
+    state,
+    card,
+  })
+
+  if (pause) {
+    let text = 'Paused · conversation kept'
+
+    if (state?.pause) {
+      text = 'Waiting · Titan is stopped'
+    } else if (card?.project && projectPause({
+      pauses: state?.projectPauses,
+      project: card?.project,
+    })) {
+      text = `Waiting · ${card.project} is paused`
+    }
+
+    return {
+      kind: 'paused',
+      text,
+      details: pause.reason,
+    }
+  }
+
   const activity = card?.sessionActivity ?? card?.activity
   const active = activity === 'working'
 
@@ -54,18 +92,13 @@ export function observedStatus({
     }
   }
 
-  if (!card) {
+  if (!card || !status) {
     return {
       kind: 'not-started',
       text: 'not started',
       details: 'not started',
     }
   }
-
-  const status = cardStatus({
-    card,
-    cards: state && knownCards({ state }),
-  })
 
   const startingSession = active && status.kind === 'not-started'
 

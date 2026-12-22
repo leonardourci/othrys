@@ -1,0 +1,324 @@
+import { beforeAll, expect, test } from 'vitest'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { openTitan } from './page.ts'
+
+let app: Othrys
+beforeAll(async () => {
+  app = await startOthrys()
+})
+
+for (const width of [
+  1440,
+  390,
+]) {
+  test(
+    `Titan Stop everything remains available while idle and paused at width ${width}`,
+    async () => {
+      const titan = await app.titan()
+      const page = await openTitan({
+        port: app.port(),
+        titanId: titan.id,
+        viewport: {
+          width,
+          height: 900,
+        },
+        touch: width === 390,
+        reducedMotion: true,
+      })
+      const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+      const stop = chat.getByRole(
+        'button',
+        {
+          name: 'Stop everything',
+          exact: true,
+        },
+      )
+      await stop.waitFor({ state: 'visible' })
+      await stop.click()
+      await until({
+        what: 'Titan pause to be saved',
+        check: () => Boolean(app.home().scopes[titan.id].state.pause),
+      })
+      const resume = chat.getByRole(
+        'button',
+        {
+          name: 'Resume',
+          exact: true,
+        },
+      )
+      await resume.waitFor({ state: 'visible' })
+      await chat.locator('[data-placeholder="Message Titan to resume work"]').waitFor({ state: 'visible' })
+      await resume.click()
+      await until({
+        what: 'Titan pause to clear',
+        check: () => !app.home().scopes[titan.id].state.pause,
+      })
+      await stop.first().waitFor({ state: 'visible' })
+      expect(await chat.getByRole(
+        'button',
+        {
+          name: 'Resume',
+          exact: true,
+        },
+      ).count()).toBe(0)
+    },
+  )
+}
+
+test(
+  'a paused project explains why its card waits and Resume clears the shared scope',
+  async () => {
+    const titan = await app.titan()
+    const folder = titan.folder({ name: 'Controls' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'waiting',
+        '--title',
+        'Waiting card',
+        '--project',
+        folder,
+      ],
+    })
+    let holdCard = true
+    let pending: {
+      confirm(): void
+      refuse(): void
+    } | undefined
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+              const cardPause = (sent.name === 'pause' || sent.name === 'resume')
+              && sent.args?.includes('--task')
+
+              if (holdCard && cardPause) {
+                pending = {
+                  confirm: () => server.send(message),
+                  refuse: () => socket.send(JSON.stringify({
+                    type: 'error',
+                    scope: sent.scope,
+                    id: sent.id,
+                    code: 'CONFLICT',
+                    error: 'Synthetic pause command refused',
+                  })),
+                }
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const column = page.locator('[data-column="Controls"]')
+    const pause = column.locator('.project-column-heading').getByRole(
+      'button',
+      {
+        name: 'Pause',
+        exact: true,
+      },
+    )
+    await pause.click()
+    await until({
+      what: 'project pause to be saved',
+      check: () => Boolean(app.home().scopes[titan.id].state.projectPauses?.controls),
+    })
+    const card = page.locator(`[data-task="${created.card.id}"]`)
+    await card.getByText(
+      'Waiting · Controls is paused',
+      { exact: true },
+    ).waitFor()
+    await column.locator('.project-column-heading').getByRole(
+      'button',
+      {
+        name: 'Resume',
+        exact: true,
+      },
+    )
+      .click()
+    await until({
+      what: 'project pause to clear',
+      check: () => !app.home().scopes[titan.id].state.projectPauses?.controls,
+    })
+    expect(await card.getByText(
+      'Waiting · Controls is paused',
+      { exact: true },
+    ).count()).toBe(0)
+    const sameCard = await card.elementHandle()
+    await card.hover()
+    await card.getByRole(
+      'button',
+      {
+        name: 'Pause task',
+        exact: true,
+      },
+    ).click()
+    await card.getByText(
+      'Paused · conversation kept',
+      { exact: true },
+    ).waitFor()
+    const first = await until({
+      what: 'the card pause to wait at the socket',
+      check: () => pending,
+    })
+    expect(app.home().scopes[titan.id].state.cards[created.card.id].pause).toBeUndefined()
+    expect(await sameCard!.evaluate(node => node.isConnected)).toBe(true)
+    holdCard = false
+    first.confirm()
+    await until({
+      what: 'the card pause to be confirmed',
+      check: () => app.home().scopes[titan.id].state.cards[created.card.id].pause,
+    })
+    pending = undefined
+    holdCard = true
+    await card.getByRole(
+      'button',
+      {
+        name: 'Resume task',
+        exact: true,
+      },
+    ).click()
+    await card.getByRole(
+      'button',
+      {
+        name: 'Pause task',
+        exact: true,
+      },
+    ).waitFor()
+    const second = await until({
+      what: 'the card resume to wait at the socket',
+      check: () => pending,
+    })
+    second.refuse()
+    await page.getByText(
+      'Synthetic pause command refused',
+      { exact: true },
+    ).waitFor()
+    await card.getByText(
+      'Paused · conversation kept',
+      { exact: true },
+    ).waitFor()
+    expect(app.home().scopes[titan.id].state.cards[created.card.id].pause).toBeDefined()
+    expect(await sameCard!.evaluate(node => node.isConnected)).toBe(true)
+    holdCard = false
+    await card.hover()
+    await card.getByRole(
+      'button',
+      {
+        name: 'Resume task',
+        exact: true,
+      },
+    ).click()
+    await card.getByRole(
+      'button',
+      {
+        name: 'Pause task',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await sameCard!.evaluate(node => node.isConnected)).toBe(true)
+  },
+)
+
+test(
+  'a grouped column pauses the remaining projects and resumes all of them',
+  async () => {
+    const titan = await app.titan()
+    const first = titan.folder({ name: 'MixedOne' })
+    const second = titan.folder({ name: 'MixedTwo' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        first,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        second,
+      ],
+    })
+    const grouped = await titan.owner({
+      args: [
+        'project',
+        'group',
+        'Mixed',
+        first,
+        second,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'pause',
+        '--project',
+        'MixedOne',
+      ],
+    })
+    const saved = await until({
+      what: 'the first project pause to reach the home socket',
+      check: () => app.home().scopes[titan.id].state.projectPauses?.mixedone,
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const header = page.locator(`[data-column="${grouped.project.id}"] .project-column-heading`)
+    const pause = header.getByRole(
+      'button',
+      {
+        name: 'Pause',
+        exact: true,
+      },
+    )
+    await pause.hover()
+    await page.getByText(
+      'Already paused: MixedOne',
+      { exact: true },
+    ).waitFor({ state: 'visible' })
+    await pause.click()
+    await until({
+      what: 'both projects to pause',
+      check: () => Boolean(app.home().scopes[titan.id].state.projectPauses?.mixedtwo),
+    })
+    expect(app.home().scopes[titan.id].state.projectPauses?.mixedone).toEqual(saved)
+    await header.getByRole(
+      'button',
+      {
+        name: 'Resume',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'both project pauses to clear',
+      check: () => {
+        const state = app.home().scopes[titan.id].state
+
+        return !state.projectPauses?.mixedone && !state.projectPauses?.mixedtwo
+      },
+    })
+    await pause.waitFor({ state: 'visible' })
+  },
+)

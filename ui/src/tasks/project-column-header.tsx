@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import type { KeyboardEventHandler } from 'react'
+import type { ReactNode, KeyboardEventHandler } from 'react'
 import type { useSortItem } from '#web-shared/ui/sortable.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -16,7 +16,9 @@ export function ProjectColumnHeader({
   drag,
   fold,
   create,
+  pause,
 }: {
+  pause?: ReactNode
   column: ProjectColumnData
   folded: boolean
   hint: boolean
@@ -59,6 +61,7 @@ export function ProjectColumnHeader({
           >{title}
           </div>
         )}
+        {!folded && pause}
         {!folded && <IconButton icon="plus" label={`New task in ${column.title}`} onClick={create} />}
       </div>
       {hint && (

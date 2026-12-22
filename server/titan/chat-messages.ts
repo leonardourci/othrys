@@ -39,6 +39,20 @@ export const ownMessage = ({ entry }: { entry: ThreadEntry }) =>
     'You',
   ].includes(entry.role)
 
+export function messageInConversation({
+  message,
+  task,
+}: {
+  message: Pick<TitanMessage, 'kind' | 'task'>
+  task?: string
+}): boolean {
+  if (task !== undefined) {
+    return message.task === task
+  }
+
+  return message.kind !== 'divider' || !message.task
+}
+
 export interface TurnTiming {
   start: string
   end: string
