@@ -284,6 +284,7 @@ export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
 
 export const restartOthrys = () => restartInstall({ root: OTHRYS_ROOT })
 
+/** @public Called by name from RESTART when this build is the one being activated. */
 export async function restartInstall({ root }: { root: string }) {
   const activeBefore = activeBuildDirectory({ root })
   const found = await running()
