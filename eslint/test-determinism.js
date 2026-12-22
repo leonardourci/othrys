@@ -16,7 +16,6 @@ const changedFor = ({ cwd }) => {
   return changedByCwd.get(cwd)
 }
 
-// Older tests change only where a branch edits them, so each restriction reports only on added or changed lines.
 export default {
   meta: {
     type: 'problem',
@@ -29,10 +28,8 @@ export default {
       return {}
     }
 
-    const touched = ({ loc }) => lines === 'all' || [
-      loc.start.line,
-      loc.end.line,
-    ].some(line => lines.has(line))
+    const touched = ({ loc }) => lines === 'all' || [...lines].some(line =>
+      line >= loc.start.line && line <= loc.end.line)
 
     return Object.fromEntries(context.options[0].map(({
       selector,

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ESLint } from 'eslint'
@@ -239,7 +239,7 @@ test(
       )
       writeFileSync(
         old,
-        'vi.useFakeTimers()\nconst started = Date.now()\n',
+        'vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useRealTimers\n  ()\n',
       )
 
       for (const args of [
@@ -265,9 +265,9 @@ test(
         git({ args })
       }
 
-      appendFileSync(
+      writeFileSync(
         old,
-        'const today = new Date()\n',
+        'vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useFakeTimers\n  ()\nconst today = new Date()\n',
       )
       writeFileSync(
         added,
@@ -298,7 +298,7 @@ test(
         0,
         0,
       ])
-      expect(linesFor({ filePath: old })).toEqual([3])
+      expect(linesFor({ filePath: old })).toEqual([3, 6])
       expect(linesFor({ filePath: added })).toEqual(rejectedLines)
     } finally {
       rmSync(

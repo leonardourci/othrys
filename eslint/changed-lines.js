@@ -15,7 +15,6 @@ const git = ({
   },
 )
 
-// Untracked files count as changed on every line, so the map holds 'all' for them.
 export default function changedLines({
   cwd,
   folder,
