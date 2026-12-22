@@ -3056,6 +3056,30 @@ test(
         type: () => description.fill('A description without a title'),
       })
       await expect.poll(async () => (await description.innerText()).trim()).toBe('')
+      await description.fill('One card per save')
+      await form.getByRole(
+        'button',
+        {
+          name: 'Save task',
+          exact: true,
+        },
+      ).click()
+      await until({
+        what: 'the last save to reach the server',
+        check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+          .some(card => card.title === 'One card per save'),
+      })
+
+      const titles = Object.values(loadTitan({ titanId: titan.id }).state.cards)
+        .map(card => card.title)
+        .filter(title => title !== 'Titan')
+
+      expect(titles.sort()).toEqual([
+        'A description without a title',
+        'One card per save',
+        'Receipt before its state',
+        'State before its receipt',
+      ])
     } finally {
       await page.context().close()
     }
