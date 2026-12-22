@@ -1114,15 +1114,15 @@ test(
       build,
       name,
     ] of [
-      [
-        'dist',
-        'launcher',
-      ],
-      [
-        active,
-        'active',
-      ],
-    ]) {
+        [
+          'dist',
+          'launcher',
+        ],
+        [
+          active,
+          'active',
+        ],
+      ]) {
       mkdirSync(
         join(
           install,
@@ -1192,17 +1192,32 @@ test(
       ],
     })
     expect(installation.status).toBe(0)
-    const claudeConfig = (JSON.parse(installation.stdout) as { hooks: { config: string }[] }).hooks[0]!.config
+    const installed = JSON.parse(installation.stdout) as { hooks: { config: string }[] }
+    const claudeConfig = installed.hooks[0]!.config
     const original = readFileSync(
       claudeConfig,
       'utf8',
     )
     const mixed = JSON.parse(original) as {
-      hooks: { SessionStart: { hooks: { type: string, command: string }[] }[] }
+      hooks: {
+        SessionStart: {
+          hooks: {
+            type: string
+            command: string
+          }[]
+        }[]
+      }
     }
     const otherCommand = "'/other-home/hooks/othrys-hook.sh' claude SessionStart '/other'"
-    mixed.hooks.SessionStart[0]!.hooks.unshift({ type: 'command', command: otherCommand })
-    const current = `${JSON.stringify(mixed, null, 2)}\n`
+    mixed.hooks.SessionStart[0]!.hooks.unshift({
+      type: 'command',
+      command: otherCommand,
+    })
+    const current = `${JSON.stringify(
+      mixed,
+      null,
+      2,
+    )}\n`
     const installedCommand = (JSON.parse(current) as {
       hooks: { SessionStart: { hooks: { command: string }[] }[] }
     }).hooks.SessionStart[0]!.hooks[1]!.command

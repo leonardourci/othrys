@@ -347,14 +347,10 @@ export function refreshInstalledHooks() {
     const command = Object.values(readConfig({ path: configPath({ harness }) }).hooks ?? {})
       .flatMap(groups => Array.isArray(groups) ? groups : [])
       .flatMap(group => Array.isArray(group?.hooks) ? group.hooks : [])
-      .find(handler => isOthrys({ handler }) && (handler.command as string).includes(script))?.command as string | undefined
+      .map(handler => handler.command)
+      .find(text => typeof text === 'string' && text.includes(script)) as string | undefined
+
     if (command) {
-      const start = command.indexOf(script)
-
-      if (start < 0) {
-        continue
-      }
-
       setupHooks({
         harness,
         opts: {
@@ -364,7 +360,7 @@ export function refreshInstalledHooks() {
         installedScript: script,
         runtime: command.slice(
           0,
-          start,
+          command.indexOf(script),
         ),
       })
     }
