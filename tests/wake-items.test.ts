@@ -141,15 +141,17 @@ test(
       key:task.id,
       line:'blocked: Synthetic build needs a compiler update 12',
     })
-    await titan.ownerRefused({ args: ['titan', 'processed', older.id] })
-    expect(reports({ titan, task: task.id }).find(note => note.topic === 'report:blocked')?.text)
-      .toContain('compiler update 12')
     held.release()
     await resuming
     await until({
       what:'the newer revision to survive the older turn',
-      check:()=>heard({titan}).some(input=>input.includes('compiler update 12')),
+      check: () => heard({ titan }).some(input => input.includes('compiler update 12'))
+        && reports({
+          titan,
+          task: task.id,
+        }).some(note => note.topic === 'report:blocked' && note.presented),
     })
+    await titan.ownerRefused({ args: ['titan', 'processed', older.id] })
     expect(reports({
       titan,
       task:task.id,
