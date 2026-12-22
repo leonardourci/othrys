@@ -28,23 +28,43 @@ const {
   pollMs,
 } = workerData as FreezeWorkerData
 
+const session = new Session()
+const scriptUrls = new Map<string, string>()
+let awaitingPause: ((frames: Debugger.CallFrame[]) => void) | undefined
+
+session.connectToMainThread()
+session.on(
+  'Debugger.scriptParsed',
+  ({ params }) => scriptUrls.set(
+    params.scriptId,
+    params.url,
+  ),
+)
+session.on(
+  'Debugger.paused',
+  ({ params }) => {
+    const waiting = awaitingPause
+    awaitingPause = undefined
+
+    if (waiting) {
+      waiting(params.callFrames)
+
+      return
+    }
+
+    session.post('Debugger.resume').catch(() => {})
+  },
+)
+// Enabling the debugger makes V8 walk the whole heap, so it is done once, while the heap is small.
+const debuggerEnabled = session.post('Debugger.enable')
+debuggerEnabled.catch(() => {})
+
 async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
-  const session = new Session()
-  const scriptUrls = new Map<string, string>()
+  await debuggerEnabled
   const startedAt = performance.now()
   let timer: NodeJS.Timeout | undefined
 
-  session.connectToMainThread()
-  session.on(
-    'Debugger.scriptParsed',
-    ({ params }) => scriptUrls.set(
-      params.scriptId,
-      params.url,
-    ),
-  )
-
   const capture = async () => {
-    await session.post('Debugger.enable')
     const currentBeat = Atomics.load(
       beat,
       0,
@@ -54,22 +74,14 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
       return
     }
 
-    const paused = new Promise<{
-      frames: Debugger.CallFrame[]
-      waitedMs: number
-    }>(resolve => {
-      session.once(
-        'Debugger.paused',
-        ({ params }) => resolve({
-          frames: params.callFrames,
-          waitedMs: Math.round(performance.now() - startedAt),
-        }),
-      )
+    const paused = new Promise<Debugger.CallFrame[]>(resolve => {
+      awaitingPause = resolve
     })
     await session.post('Debugger.pause')
-    const stopped = await paused
+    const callFrames = await paused
+    const waitedMs = Math.round(performance.now() - startedAt)
     await session.post('Debugger.resume')
-    const frames = stopped.frames.slice(
+    const frames = callFrames.slice(
       0,
       MAX_FRAMES,
     )
@@ -87,7 +99,7 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
 
     return {
       stack,
-      waitedMs: stopped.waitedMs,
+      waitedMs,
     }
   }
 
@@ -105,7 +117,7 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
     ])
   } finally {
     clearTimeout(timer)
-    session.disconnect()
+    awaitingPause = undefined
   }
 }
 

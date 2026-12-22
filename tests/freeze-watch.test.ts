@@ -79,3 +79,39 @@ test(
     }
   },
 )
+
+test(
+  'the recorder logs the stack of a second freeze after the first one ended',
+  async () => {
+    setLogMode({ mode: 'on' })
+    openLogs()
+    const watch = startFreezeWatch()
+
+    try {
+      await until({
+        what: 'the freeze watch to start',
+        check: async () => watch.ready ? true : undefined,
+      })
+      spinWithoutYielding()
+      await new Promise(resolve => setTimeout(
+        resolve,
+        1000,
+      ))
+      const secondStart = Date.now()
+      spinWithoutYielding()
+      await until({
+        what: 'the second freeze line with the blocking stack',
+        check: async () => {
+          await flushLogs()
+
+          return freezeLines().find(freeze => Date.parse(freeze.at) > secondStart
+            && freeze.stacks.some(
+              ({ stack }: { stack: string[] }) => stack.some(frame => /spinWithoutYielding .*freeze-watch\.test\.ts:\d+/.test(frame)),
+            ))
+        },
+      })
+    } finally {
+      watch.stop()
+    }
+  },
+)
