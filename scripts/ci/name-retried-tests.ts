@@ -130,7 +130,10 @@ const [
 ] = process.argv.slice(2)
 const first = readReport({ path: firstPath })
 const second = readReport({ path: secondPath })
-const retried = retriedTests({ first, second })
+const retried = retriedTests({
+  first,
+  second,
+})
 
 for (const test of retried) {
   console.log(warning({ test }))
