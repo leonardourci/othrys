@@ -1666,6 +1666,7 @@ test(
     // The page learns of the new group and its card over the socket; a form opened before then saves against stale columns.
     await page.wait('[data-column="${group}"] [data-task="${existing.card.id}"]');
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
+    await page.wait('.task-create [aria-label="Task title"]:focus');
     await page.fill('.task-create [aria-label="Task title"]', 'First grouped export');
     await page.click('.task-create [aria-label="Repository"]');
     await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
