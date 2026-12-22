@@ -391,6 +391,27 @@ for (const engine of [
       await bar.getByRole(
         'button',
         {
+          name: 'Copy',
+          exact: true,
+        },
+      ).tap()
+      await done.waitFor()
+      await doubleTap({
+        page,
+        reply,
+        word: 'delta',
+      })
+      await expect.poll(() => painted({ page })).toBe('delta')
+      expect(await done.count()).toBe(0)
+      await expect.poll(() => copied).toEqual([
+        'charlie delta echo',
+        'bravo',
+      ])
+
+      await select()
+      await bar.getByRole(
+        'button',
+        {
           name: 'Comment',
           exact: true,
         },

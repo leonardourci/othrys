@@ -835,6 +835,7 @@ export function TouchSelectionLayer({
           aria-label="Actions by selected text"
         >
           <CopyButton
+            key={mine.toString()}
             className="min-h-9 gap-1.25 px-3 text-meta font-bold text-gold"
             label="Copy"
             caption=""

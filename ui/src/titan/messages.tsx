@@ -858,8 +858,9 @@ export function Messages({
     }
   }
 
-  const copySelected = ownSelection ? {
-    text: () => toolbarPassage?.quote ?? '',
+  // Each passage gets its own Copy button, so a copy finishing late never clears a newer selection.
+  const copySelected = ownSelection && toolbarPassage ? {
+    passage: toolbarPassage.quote,
     afterCopied: clearSelections,
   } : undefined
 

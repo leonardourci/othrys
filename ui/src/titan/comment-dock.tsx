@@ -6,7 +6,7 @@ import { VoiceControl } from '#web-voice/voice-control.tsx'
 import type { Voice } from '#web-voice/voice-input.ts'
 
 export type SelectionCopy = {
-  text(): string
+  passage: string
   afterCopied(): void
 }
 
@@ -35,7 +35,15 @@ export function CommentDock({
       aria-label="Selected text"
     >
       <span className="comment-dock-quote min-w-0 flex-1 truncate pl-1.5 text-meta text-muted max-phone:hidden">“{passage}”</span>
-      {copy && <CopyButton label="Copy" caption={label} {...copy} />}
+      {copy && (
+        <CopyButton
+          key={copy.passage}
+          label="Copy"
+          caption={label}
+          text={() => copy.passage}
+          afterCopied={copy.afterCopied}
+        />
+      )}
       <SelectionActionButton act={comment}>
         <Icon name="comment" size={ICON_SIZE.inline} />
         <span className={label}>Comment</span>

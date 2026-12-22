@@ -32,7 +32,13 @@ export function CommentPill({
     >
       {copy && (
         <>
-          <CopyButton label="Copy selection" caption={actionLabelClass} {...copy} />
+          <CopyButton
+            key={copy.passage}
+            label="Copy selection"
+            caption={actionLabelClass}
+            text={() => copy.passage}
+            afterCopied={copy.afterCopied}
+          />
           <span className="comment-pill-divider mx-px my-1 w-px self-stretch bg-line" />
         </>
       )}
