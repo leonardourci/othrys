@@ -147,7 +147,10 @@ test(
         entry,
         id: 'scope',
       })
-      expect(JSON.stringify(state), `fact ${entry.n}`).toBe(before)
+      expect(
+        JSON.stringify(state),
+        `fact ${entry.n}`,
+      ).toBe(before)
 
       if (entry.n === 4) {
         expect(next.card).toBe(state.card)
@@ -157,11 +160,13 @@ test(
       state = next
     }
 
-    expect(state.card).toEqual({ tags: [
-      'a',
-      'x',
-      'b',
-    ] })
+    expect(state.card).toEqual({
+      tags: [
+        'a',
+        'x',
+        'b',
+      ],
+    })
     expect(state.sessions).toEqual({
       s1: { turn: 2 },
       s2: { turn: 1 },
