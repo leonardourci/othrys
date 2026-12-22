@@ -55,7 +55,17 @@ export async function recordQuotaWarnings({
       at:reset.toISOString(),
       weekday:true,
     })})` : ''
-    const text = `${name} has ${remaining}% left in ${limit.label}${resets}`
+    let windowText = `in ${limit.label}`
+
+    if (limit.label === 'week') {
+      windowText = 'this week'
+    }
+
+    if (limit.label === 'session') {
+      windowText = 'in this session'
+    }
+
+    const text = `${name} has ${remaining}% left ${windowText}${resets}`
     await withWriter({
       titanId,
       fn: ({ writer }) => {

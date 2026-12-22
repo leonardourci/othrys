@@ -1202,7 +1202,7 @@ test(
       what: 'the second usage turn to finish',
       check: () => next.answered === 1,
     })
-    expect(warnings()).toEqual(['Claude has 10% left in week (resets Thursday 21:00)'])
+    expect(warnings()).toEqual(['Claude has 10% left this week (resets Thursday 21:00)'])
     app.claude.plan({
       titan: titan.id,
       text: 'Read the next enabled window',
@@ -1252,10 +1252,26 @@ test(
       check: () => warningCount() === 3,
     })
     expect(warnings()).toEqual([
-      'Claude has 10% left in week (resets Thursday 21:00)',
-      'Claude has 5% left in week (resets Sunday 21:00)',
-      'Claude has 5% left in week (resets Sunday 21:00)',
+      'Claude has 10% left this week (resets Thursday 21:00)',
+      'Claude has 5% left this week (resets Sunday 21:00)',
+      'Claude has 5% left this week (resets Sunday 21:00)',
     ])
+    app.claude.plan({
+      titan: titan.id,
+      text: 'Read the session window',
+      quota: {
+        status: 'allowed_warning',
+        utilization: 0.9,
+        rateLimitType: 'five_hour',
+        resetsAt: Date.parse('2099-02-01T21:00:00Z') / 1000,
+      },
+    })
+    await titan.chat({text:'Read the session window'})
+    await until({
+      what:'the session window warning',
+      check:()=> warningCount() === 4,
+    })
+    expect(warnings().at(-1)).toBe('Claude has 10% left in this session (resets Sunday 21:00)')
     await page.send({
       name: 'settings',
       args: [
@@ -1290,7 +1306,7 @@ test(
         return messages?.find(message => message.id === disabled.message)?.received
       },
     })
-    expect(warningCount()).toBe(3)
+    expect(warningCount()).toBe(4)
     const worker = await startWorker({
       titan,
       key: 'warning-keeps-dispatch',
