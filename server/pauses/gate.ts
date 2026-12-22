@@ -2,7 +2,42 @@ import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import type { Pause } from './model.ts'
+import type { Pause, PauseScope } from './model.ts'
+import { projectFolderName } from '#projects/folder-name.ts'
+
+export function projectPause({
+  pauses,
+  project,
+}: {
+  pauses: TitanState['projectPauses']
+  project?: string
+}): Pause | undefined {
+  const key = project && projectFolderName({ name: project })
+
+  return key && pauses && Object.hasOwn(
+    pauses,
+    key,
+  ) ? pauses[key] : undefined
+}
+
+export function scopeIncludes({
+  scope,
+  card,
+}: {
+  scope: PauseScope
+  card: Pick<Card, 'id' | 'project'>
+}): boolean {
+  if ('titan' in scope) {
+    return true
+  }
+
+  if ('task' in scope) {
+    return card.id === scope.task
+  }
+
+  return !!card.project
+    && projectFolderName({ name: card.project }) === projectFolderName({ name: scope.project })
+}
 
 export function runBlocker({
   state,
@@ -11,9 +46,10 @@ export function runBlocker({
   state: Pick<TitanState, 'pause' | 'projectPauses'>
   card?: Pick<Card, 'id' | 'project' | 'pause'>
 }): Pause | undefined {
-  const projectPause = card?.project ? state.projectPauses?.[card.project] : undefined
-
-  return state.pause ?? projectPause ?? card?.pause
+  return state.pause ?? projectPause({
+    pauses: state.projectPauses,
+    project: card?.project,
+  }) ?? card?.pause
 }
 
 export function mayRun({ ...input }: Parameters<typeof runBlocker>[0]): boolean {

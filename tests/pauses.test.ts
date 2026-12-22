@@ -570,3 +570,139 @@ test(
     })
   },
 )
+
+test(
+  'project aliases share one pause and stop every matching active worker',
+  async () => {
+    const first = await app.titan()
+    const second = await app.titan()
+    const firstProject = first.folder({ name: 'My_App' })
+    const secondProject = second.folder({ name: 'my-app' })
+    await first.owner({
+      args: [
+        'project',
+        'add',
+        firstProject,
+      ],
+    })
+    await second.owner({
+      args: [
+        'project',
+        'add',
+        secondProject,
+      ],
+    })
+    app.claude.plan({
+      titan: first.id,
+      match: ({ text }) => text.includes('First alias turn'),
+      hold: true,
+    })
+    app.claude.plan({
+      titan: second.id,
+      match: ({ text }) => text.includes('Second alias turn'),
+      hold: true,
+    })
+    const firstStarted = await first.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'alias',
+        '--title',
+        'First alias',
+        '--brief',
+        'First alias turn',
+        '--project',
+        firstProject,
+        '--folder',
+        first.folder({ name: 'first-worker' }),
+      ],
+    })
+    const secondStarted = await second.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'alias',
+        '--title',
+        'Second alias',
+        '--brief',
+        'Second alias turn',
+        '--project',
+        secondProject,
+        '--folder',
+        second.folder({ name: 'second-worker' }),
+      ],
+    })
+    const one = await first.agent({ cwd: firstStarted.agent.folder })
+    const two = await second.agent({ cwd: secondStarted.agent.folder })
+    await until({
+      what: 'both alias turns to start',
+      check: () => one.received.length > 0 && two.received.length > 0,
+    })
+    const paused = await first.owner({
+      args: [
+        'pause',
+        '--project',
+        'My_App',
+      ],
+    })
+    expect(paused.titans).toEqual([
+      first.id,
+      second.id,
+    ])
+    await until({
+      what: 'both alias workers to stop',
+      check: () => one.closed && two.closed,
+    })
+    await app.restart({ restored: { id: second.id } })
+    expect((await second.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'alias',
+      ],
+    })).code).toBe('PAUSED')
+    await second.owner({
+      args: [
+        'resume',
+        '--project',
+        'my-app',
+      ],
+    })
+    expect((await first.task({ key: 'alias' })).pause).toBeUndefined()
+    await until({
+      what: 'both aliases to resume one worker',
+      check: () => app.claude.sessions.filter(session => session.cwd === one.cwd).length === 2
+        && app.claude.sessions.filter(session => session.cwd === two.cwd).length === 2,
+    })
+    const prototypeProject = first.folder({ name: 'constructor' })
+    await first.owner({
+      args: [
+        'project',
+        'add',
+        prototypeProject,
+      ],
+    })
+    await first.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'prototype',
+        '--title',
+        'A normal project name',
+        '--project',
+        prototypeProject,
+      ],
+    })
+    expect((await first.owner({
+      args: [
+        'task',
+        'start',
+        'prototype',
+      ],
+    })).agent.host).toBe('othrys')
+  },
+)

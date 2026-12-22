@@ -1,5 +1,6 @@
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { touch } from '#tasks/touch.ts'
+import { projectFolderName } from '#projects/folder-name.ts'
 
 export function applyPause({
   state,
@@ -47,7 +48,8 @@ export function applyPause({
     scope,
     pause,
   } = event.data
-  const key = 'project' in scope ? `project:${scope.project}` : 'titan'
+  const project = 'project' in scope ? projectFolderName({ name: scope.project }) : undefined
+  const key = project ? `project:${project}` : 'titan'
 
   if (!('task' in scope)) {
     state.pauseChanges = {
@@ -66,9 +68,12 @@ export function applyPause({
     state.projectPauses = { ...state.projectPauses }
 
     if (pause) {
-      state.projectPauses[scope.project] = structuredClone(pause)
+      state.projectPauses = {
+        ...state.projectPauses,
+        [project!]: structuredClone(pause),
+      }
     } else {
-      delete state.projectPauses[scope.project]
+      delete state.projectPauses[project!]
     }
   } else {
     const card = state.cards[scope.task]

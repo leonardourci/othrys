@@ -9,6 +9,7 @@ import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import type { PauseScope } from './model.ts'
 import { changePause, requirePauseAuthority } from './change.ts'
+import { projectFolderName } from '#projects/folder-name.ts'
 
 async function requestPauseUnlocked({
   titanId,
@@ -35,22 +36,27 @@ async function requestPauseUnlocked({
   const targets = [titanId]
 
   if ('project' in scope) {
-    const project = scope.project
+    const project = projectFolderName({ name: scope.project })
 
-    if (!Object.hasOwn(
-      readSettingsFile().document.projects,
-      project,
-    )) {
+    const known = Object.keys(readSettingsFile().document.projects)
+      .some(name => projectFolderName({ name }) === project)
+
+    if (!known) {
       throw new TitanError({
         code: 'NOT_FOUND',
         message: `No project named ${project}`,
       })
     }
 
+    scope = { project }
+
     for (const id of titanIds()) {
       const state = loadTitan({ titanId: id }).state
-      const usesProject = state.projects?.some(known => known.name === project)
-        || Object.values(state.cards).some(card => card.project === project)
+      const attached = state.projects?.some(known =>
+        projectFolderName({ name: known.name }) === project)
+      const assigned = Object.values(state.cards).some(card =>
+        card.project && projectFolderName({ name: card.project }) === project)
+      const usesProject = attached || assigned
 
       if (id !== titanId && usesProject) {
         targets.push(id)

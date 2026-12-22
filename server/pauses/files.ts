@@ -179,20 +179,24 @@ export function withPauseFiles({
       'titan.json',
     ),
   })
-  const projects = { ...state.projectPauses }
+  let projects = { ...state.projectPauses }
 
   for (const project of state.projects ?? []) {
+    const folder = projectFolderName({ name: project.name })
     const saved = readScope({ path: projectFile({ project: project.name }) })
 
     if (saved && newerScope({
       state,
-      key: `project:${project.name}`,
+      key: `project:${folder}`,
       saved,
     })) {
       if (saved.pause) {
-        projects[project.name] = saved.pause
+        projects = {
+          ...projects,
+          [folder]: saved.pause,
+        }
       } else {
-        delete projects[project.name]
+        delete projects[folder]
       }
     }
   }

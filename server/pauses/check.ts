@@ -71,7 +71,9 @@ export function checkPause({
   }) : undefined
   const state = {
     pause: own?.pause ?? undefined,
-    projectPauses: projectName && column?.pause ? { [projectName]: column.pause } : {},
+    projectPauses: projectName && column?.pause ? {
+      [projectFolderName({ name: projectName })]: column.pause,
+    } : {},
   }
   const target = {
     id: task ?? '',

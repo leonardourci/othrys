@@ -11,7 +11,7 @@ import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Card } from '#tasks/model.ts'
-import { mayRun, runBlocker } from './gate.ts'
+import { mayRun, projectPause, runBlocker, scopeIncludes } from './gate.ts'
 import { changePause } from './change.ts'
 import { pendingSteering } from '#workers/steering.ts'
 
@@ -190,8 +190,10 @@ export function createPauseControl({
       id: meta.id ?? randomUUID(),
     }
 
-    const inScope = ({ card }: { card: Card }) => 'titan' in scope
-      || ('task' in scope ? card.id === scope.task : card.project === scope.project)
+    const inScope = ({ card }: { card: Card }) => scopeIncludes({
+      scope,
+      card,
+    })
     const processes = trackedTools()
     const stopped = Object.values(state.cards).flatMap(card => {
       if (!inScope({ card }) || card.agent?.host !== 'othrys') {
@@ -240,7 +242,10 @@ export function createPauseControl({
     if ('task' in scope) {
       previousPause = state.cards[scope.task]?.pause
     } else if ('project' in scope) {
-      previousPause = state.projectPauses?.[scope.project]
+      previousPause = projectPause({
+        pauses: state.projectPauses,
+        project: scope.project,
+      })
     }
 
     const pauseId = previousPause?.id

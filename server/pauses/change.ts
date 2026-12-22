@@ -10,6 +10,8 @@ import { agentRequest } from '#core/request-context.ts'
 import type { Writer } from '#core/writer.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Pause, PauseScope } from './model.ts'
+import { projectFolderName } from '#projects/folder-name.ts'
+import { scopeIncludes } from './gate.ts'
 
 export function requirePauseAuthority({
   state,
@@ -96,6 +98,10 @@ export function changePause({
     message,
   })
 
+  if ('project' in scope) {
+    scope = { project: projectFolderName({ name: scope.project }) }
+  }
+
   const reason = meta.reason?.trim() || ask || 'Stopped by Leo'
   const pause: Pause | null = resume ? null : {
     id: meta.id ?? randomUUID(),
@@ -134,8 +140,10 @@ export function changePause({
       },
     }),
   })
-  const cards = Object.values(writer.state.cards).filter(card => 'titan' in scope
-    || ('task' in scope ? card.id === scope.task : card.project === scope.project))
+  const cards = Object.values(writer.state.cards).filter(card => scopeIncludes({
+    scope,
+    card,
+  }))
   const tasks = [
     ...new Set([
       TITAN_CARD,
