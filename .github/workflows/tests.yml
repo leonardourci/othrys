@@ -239,3 +239,30 @@ jobs:
         run: 'cargo test --locked --manifest-path voice-server/Cargo.toml cache::'
       - name: Native HTTP API
         run: cargo test --locked --manifest-path voice-server/Cargo.toml --test http
+
+  canary-token-check:
+    name: Canary ref token check
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      BASE: ${{ github.event.pull_request.base.sha }}
+      REF: othrys/canary-token-check-${{ github.run_id }}
+    steps:
+      - name: Create, fast-forward and refuse to move back a refs/othrys ref
+        run: |
+          parent=$(gh api "repos/$REPOSITORY/commits/$BASE" --jq '.parents[0].sha')
+          gh api -X POST "repos/$REPOSITORY/git/refs" -f ref="refs/$REF" -f sha="$parent" --jq .object.sha
+          gh api -X PATCH "repos/$REPOSITORY/git/refs/$REF" -f sha="$BASE" -F force=false --jq .object.sha
+          if gh api -X PATCH "repos/$REPOSITORY/git/refs/$REF" -f sha="$parent" -F force=false --jq .object.sha; then
+            echo "moved backwards without force" >&2
+            exit 1
+          fi
+          git ls-remote "https://github.com/$REPOSITORY" "refs/$REF"
+      - name: Delete the test ref
+        if: always()
+        run: gh api -X DELETE "repos/$REPOSITORY/git/refs/$REF" || true
