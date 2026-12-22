@@ -28,6 +28,12 @@ export type HostedUsage = {
   limits?: PlanWindow[]
 }
 export type UsageReading = Omit<HostedUsage, 'type'>
+export type HostedQuota = {
+  type: 'quota'
+  blocked: boolean
+  limit: string
+  until?: string
+}
 export type AgentUsage = {
   who: {
     provider: string
@@ -172,7 +178,7 @@ export type HostedFact = {
 export type HostedEvent = 'working' | 'finished' | 'carried' | HostedText | {
   type: 'structured'
   value: unknown
-} | HostedUsage | HostedTool | HostedThinking | HostedCompaction | HostedFact | {
+} | HostedUsage | HostedQuota | HostedTool | HostedThinking | HostedCompaction | HostedFact | {
   type: 'work'
   work: NativeWork
 }
@@ -297,6 +303,7 @@ export interface Provider {
   open({
     cwd,
     agent,
+    account,
     settings,
     env,
     signal,
@@ -317,6 +324,7 @@ export interface Provider {
     // Commands the session runs without asking, such as Othrys's own CLI for Titan.
     allow?: string[]
     agent?: AgentRef
+    account?: string
     settings: AgentSettings
     env: NodeJS.ProcessEnv
     signal: AbortSignal

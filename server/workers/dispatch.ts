@@ -9,6 +9,7 @@ import type { DispatchRecord, StartOverride } from './model.ts'
 import { LEVELS, offered, ONE_MILLION } from './dispatch-check.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { keepReading, keptReading } from './quota-store.ts'
+import { observeAvailableUsage } from './account-waits.ts'
 import { candidates as parseCandidates, defaultLogin, effectiveDispatch, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type LevelName, type TitanDispatch } from './dispatch-config.ts'
 
 interface EffectiveQuota {
@@ -126,6 +127,8 @@ export async function readQuota({ account }: { account: Account }): Promise<Quot
     return { auth: 'usable' }
   }
 
+  const readAt = Date.now()
+
   if (!existsSync(loginFolder({ account }))) {
     return { auth: 'signed-out' }
   }
@@ -178,6 +181,14 @@ export async function readQuota({ account }: { account: Account }): Promise<Quot
     }
   } catch { /* Harness defaults remain usable when quota-axi is unavailable. */ }
 
+  if (reading.auth === 'usable' && (reading.effective?.effectivePercentRemaining ?? 0) > 0) {
+    observeAvailableUsage({
+      account,
+      available: true,
+      readAt,
+    })
+  }
+
   return reading
 }
 
@@ -226,6 +237,14 @@ export async function readUsage({
   try {
     const usage = await result
     successful = usage !== undefined
+
+    if (usage) {
+      observeAvailableUsage({
+        account,
+        windows: usage.windows,
+        readAt: entry.at,
+      })
+    }
 
     return usage
   } finally {

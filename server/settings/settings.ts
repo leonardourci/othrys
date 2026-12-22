@@ -10,9 +10,11 @@ export const DEFAULT_LOG_DAYS = 7
 export const MAX_LOG_DAYS = 365
 export const DEFAULT_LOG_MAX_MB = 500
 export const MAX_LOG_MB = 100_000
+export const MAX_QUOTA_WARNING_PERCENT = 30
 export const HOST_HEADER = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/
 
 export const DEFAULT_SETTINGS: Settings = {
+  quotaWarningPercent: 10,
   ...pickView({ view: DEFAULT_VIEW }),
   voice: DEFAULT_VOICE,
   agents: {},

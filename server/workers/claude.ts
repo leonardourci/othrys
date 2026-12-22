@@ -801,6 +801,13 @@ export function claudeProvider({
             }
 
             if (message.type === 'rate_limit_event') {
+              const info = message.rate_limit_info
+              yield {
+                type: 'quota' as const,
+                blocked: info.status === 'rejected' && info.overageStatus !== 'allowed' && info.overageStatus !== 'allowed_warning',
+                limit: LIMIT_LABELS[info.rateLimitType ?? ''] ?? info.rateLimitType ?? 'quota',
+                ...(info.resetsAt ? { until: new Date(info.resetsAt * 1000).toISOString() } : {}),
+              }
               const limit = claudeLimit({ info: message.rate_limit_info })
 
               if (limit) {

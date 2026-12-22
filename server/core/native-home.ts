@@ -1,4 +1,5 @@
 import { withPauseFiles, clearPauseFiles } from '#pauses/files.ts'
+import { withAccountWaits } from '#workers/account-waits.ts'
 import { finishLoading, finishLoadingAsync } from '#store/loading.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { randomUUID } from 'node:crypto'
@@ -61,6 +62,7 @@ function refreshRecordSettings({
     state: record.state,
     titanId: titan,
   })
+  record.state = withAccountWaits({ state: record.state })
 
   return record
 }

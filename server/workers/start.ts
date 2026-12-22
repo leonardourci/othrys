@@ -457,6 +457,7 @@ export async function startTask({
   requireMayRun({
     state,
     card,
+    account: replacement ? null : card.agent?.account ?? null,
   })
 
   requireHandoffAvailable({
@@ -601,6 +602,11 @@ export async function startTask({
     }
 
     const agent = dispatch?.candidate
+    requireMayRun({
+      state: loadTitan({ titanId }).state,
+      card,
+      account: dispatch?.account ?? card.agent?.account,
+    })
 
     const command = how === 'command' || !agent
     const selectedCommand = commandName

@@ -862,6 +862,13 @@ test(
       text: 'Pause the quoted card for review.',
       message: source.id,
     })
+    const notices = readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    })
+      .flatMap(event => event.type === 'titan.message' && event.data.kind === 'divider'
+        ? [event.data.text] : [])
+    expect(notices.at(-1)).toBe('Stopped by titan, you asked: Pause the quoted card for review.')
   },
 )
 

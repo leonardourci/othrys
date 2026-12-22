@@ -6,6 +6,7 @@ import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import type { TitanState } from '#core/model.ts'
 import { projectPause } from '#pauses/gate.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
 
 export function PauseControl({
   scope,
@@ -69,15 +70,24 @@ export function PauseControl({
   }
 
   return (
-    <Tooltip content={tooltip} asChild>
-      <Button
-        disabled={!connected}
-        onClick={change}
-        className="shrink-0 font-sans font-normal"
-        aria-label={label}
-      >
-        <Icon name={icon} size={ICON_SIZE.control} />{label}
-      </Button>
+    <Tooltip content={tooltip ?? label} asChild>
+      {!titan && !paused ? (
+        <IconButton
+          icon={icon}
+          label={label}
+          disabled={!connected}
+          onClick={change}
+        />
+      ) : (
+        <Button
+          disabled={!connected}
+          onClick={change}
+          className="shrink-0 font-sans font-normal"
+          aria-label={label}
+        >
+          <Icon name={icon} size={ICON_SIZE.control} />{label}
+        </Button>
+      )}
     </Tooltip>
   )
 }

@@ -1,5 +1,7 @@
 import { requireMayRun, mayRun } from '#pauses/gate.ts'
 import { createPauseControl } from '#pauses/runtime.ts'
+import { watchAccountQuota } from '#workers/account-waits.ts'
+import { quotaNoticesPending, recordQuotaNotices } from '#workers/quota-observation.ts'
 import { workerTaskDir } from '#workers/worker-log.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
 import { markMessagesStopped, stopTitanInputs } from '#titan/stop-inputs.ts'
@@ -40,7 +42,7 @@ import { findCard } from '#tasks/push-rules.ts'
 import { TITAN_ACTOR } from './actors.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
-import type { AgentRef, AgentSession, Attention, SessionObservation } from '#workers/model.ts'
+import { waitingCardInput, type AgentRef, type AgentSession, type Attention, type SessionObservation } from '#workers/model.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
 import { liveTask } from '#tasks/select.ts'
 import { INTERRUPTED, sessionId, sessionTask } from '#workers/session-attachments.ts'
@@ -56,7 +58,7 @@ import { createWakeQueue } from '#titan/wake-queue.ts'
 import { createHostRecovery } from './host-recovery.ts'
 import { createLiveSessions, type LiveSessionScope } from '#workers/live-sessions.ts'
 import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskUsages, trackedTaskTools, type TaskSessionOwner, type ToolApplication } from './task-runtime.ts'
-import { createCardInputs, waitingCardInput } from '#workers/card-input.ts'
+import { createCardInputs } from '#workers/card-input.ts'
 import { createLiveSettings } from '#workers/live-settings.ts'
 import { createTitanTurns } from '#titan/turns.ts'
 import { heldInscribeCompact } from '#titan/inscribe-compact.ts'
@@ -643,6 +645,8 @@ export function createHost({
         requireMayRun({
           state: current,
           card: taskId ? current.cards[taskId] : undefined,
+          account: options.account ?? options.agent?.account ?? null,
+          inputs: taskId ? undefined : [],
         })
         const opening = performance.now()
         const ids: Parameters<typeof watchAgent>[0]['ids'] = {
@@ -713,11 +717,15 @@ export function createHost({
         if (!mayRun({
           state: latest,
           card: taskId ? latest.cards[taskId] : undefined,
+          account: options.account ?? options.agent?.account ?? null,
+          inputs: taskId ? undefined : [],
         })) {
           session.close()
           requireMayRun({
             state: latest,
             card: taskId ? latest.cards[taskId] : undefined,
+            account: options.account ?? options.agent?.account ?? null,
+            inputs: taskId ? undefined : [],
           })
         }
 
@@ -1303,6 +1311,7 @@ export function createHost({
     stopHelper: () => helper.pause(),
     trackedTools: () => trackedTaskTools({ titanId }),
   })
+  const unwatchQuota = watchAccountQuota({ changed })
 
   const cardInputs = createCardInputs({
     titanId,
@@ -1647,7 +1656,13 @@ export function createHost({
 
     reconcile: async ({ state }) => {
       if (!closing() && fenced()) {
+        if (quotaNoticesPending({ state: loadTitan({ titanId }).state })) {
+          await write({ fn: recordQuotaNotices })
+        }
+
+        helper.pause()
         await pauseControl.enforce()
+        await pauseControl.resumeQuota()
       }
 
       if (!closing() && fenced()) {
@@ -1795,6 +1810,7 @@ export function createHost({
 
     close: () => {
       closed = true
+      unwatchQuota()
       usageTracker.close()
       midTurnChecks.delete(midTurn)
       backgroundChecks.delete(tasksWithBackgroundJobs)

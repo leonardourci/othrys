@@ -2,7 +2,6 @@ import { mayRun } from '#pauses/gate.ts'
 import { changePause } from '#pauses/change.ts'
 import { inform } from '#core/command-notices.ts'
 import { randomUUID } from 'node:crypto'
-import { isDeepStrictEqual } from 'node:util'
 import { background } from '#core/background.ts'
 import { applyDecision } from '#core/decision.ts'
 import { ownerActor } from '#core/actors.ts'
@@ -18,15 +17,37 @@ import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { Card } from '#tasks/model.ts'
 import { candidateIssues } from './dispatch-check.ts'
-import type { AgentConfig, Reply } from './model.ts'
+import { waitingCardInput, type AgentConfig, type Reply } from './model.ts'
 import { harnessOf } from './providers.ts'
 import { decideReply } from './reply-rules.ts'
 import { sessionId } from './session-attachments.ts'
 import { startTask } from './start.ts'
 import { sessionCommand } from './session-seam.ts'
+import { probeAccountQuota } from './account-waits.ts'
+import { recordQuotaWaitingInput } from './quota-observation.ts'
+import { harnessAccount } from './account-choice.ts'
+import { effectiveDispatch } from './dispatch-config.ts'
 
-export const waitingCardInput = ({ reply }: { reply: Reply }) =>
-  !!reply.worker && !reply.worker.session && reply.state === 'queued'
+function inputAccount({
+  agent,
+  card,
+}: {
+  agent: AgentConfig
+  card?: Card
+}) {
+  if (agent.account !== undefined) {
+    return agent.account
+  }
+
+  if (card?.agent && harnessOf({ provider: card.agent.provider }) === agent.harness) {
+    return card.agent.account
+  }
+
+  return harnessAccount({
+    effective: effectiveDispatch(),
+    harness: agent.harness,
+  })
+}
 
 export function validateCardInput({
   text,
@@ -85,10 +106,7 @@ export async function queueCardInput({
       const known = card.replies?.find(reply => reply.id === id)
 
       if (known) {
-        if (known.text !== text || !isDeepStrictEqual(
-          known.worker?.agent,
-          agent,
-        )) {
+        if (known.text !== text) {
           throw new TitanError({
             message: 'This message ID belongs to another send',
             code: 'CONFLICT',
@@ -118,6 +136,7 @@ export async function queueCardInput({
         })
       }
 
+      const selectedAgent = startingAgent({ card }) ?? agent
       applyDecision({
         writer,
         decision: decideReply({
@@ -128,7 +147,7 @@ export async function queueCardInput({
             state: 'queued',
             route: 'othrys',
             text,
-            worker: { agent },
+            worker: { agent: selectedAgent },
           },
           meta: {
             ...meta,
@@ -136,6 +155,35 @@ export async function queueCardInput({
           },
         }),
       })
+
+      if (!agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
+        const account = inputAccount({
+          agent: selectedAgent,
+          card,
+        })
+        const current = writer.state.cards[card.id]
+        const first = current?.replies?.find(reply => waitingCardInput({ reply }))
+
+        if (mayRun({
+          state: writer.state,
+          card: writer.state.cards[card.id],
+          account: null,
+        })) {
+          probeAccountQuota({
+            account,
+            titanId,
+            task: card.id,
+            input: first?.id ?? id,
+            request: id,
+          })
+        }
+
+        recordQuotaWaitingInput({
+          writer,
+          task: card.id,
+          account,
+        })
+      }
 
       return {
         task: card.id,
@@ -145,6 +193,9 @@ export async function queueCardInput({
     },
   })
 }
+
+const startingAgent = ({ card }: { card: Card }) =>
+  card.replies?.find(reply => waitingCardInput({ reply }))?.worker?.agent
 
 function requireCardInputTarget({ card }: { card: Card }) {
   if (card.id === TITAN_CARD) {
@@ -276,6 +327,10 @@ export function createCardInputs({
       if (!mayRun({
         state: loadTitan({ titanId }).state,
         card,
+        account: inputAccount({
+          agent: reply.worker!.agent,
+          card,
+        }),
       })) {
         return
       }
@@ -327,6 +382,7 @@ export function createCardInputs({
           harness: targetHarness,
           ...override
         } = agent
+        const repeatsBrief = reply.text?.trim() === card.brief?.trim()
         const started = await startTask({
           titanId,
           task: card.id,
@@ -338,8 +394,8 @@ export function createCardInputs({
           inputId: reply.id,
           prompt: [
             history.join(' '),
-            reply.text,
-          ].filter(Boolean).join('\n\n'),
+            repeatsBrief ? undefined : reply.text,
+          ].filter(Boolean).join('\n\n') || undefined,
           meta: {
             actor: 'web',
             at: new Date().toISOString(),
@@ -406,6 +462,10 @@ export function createCardInputs({
       const paused = !mayRun({
         state,
         card: state.cards[card.id],
+        account: inputAccount({
+          agent: reply.worker!.agent,
+          card: state.cards[card.id],
+        }),
       })
       await record({
         card,
@@ -425,6 +485,10 @@ export function createCardInputs({
       if (!reply || sending.has(card.id) || !mayRun({
         state,
         card,
+        account: inputAccount({
+          agent: reply.worker!.agent,
+          card,
+        }),
       })) {
         continue
       }
@@ -433,8 +497,9 @@ export function createCardInputs({
       // Reconcile can run while a writer is open; sends begin after that transaction commits.
       setImmediate(() => {
         const current = loadTitan({ titanId }).state.cards[card.id]
+        const queued = current?.replies?.find(saved => saved.id === reply.id)
 
-        if (!current || current.replies?.find(saved => saved.id === reply.id)?.state !== 'queued') {
+        if (!current || !queued || !waitingCardInput({ reply: queued })) {
           sending.delete(card.id)
 
           return
@@ -448,7 +513,7 @@ export function createCardInputs({
           },
           run: () => deliver({
             card: current,
-            reply,
+            reply: queued,
           }),
         })
       })

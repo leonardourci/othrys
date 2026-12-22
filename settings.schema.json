@@ -134,7 +134,7 @@
       "title": "Version and upgrade",
       "x-page": {
         "section": "about",
-        "order": 23,
+        "order": 24,
         "icon": "about",
         "widget": "about",
         "keywords": [
@@ -575,6 +575,28 @@
           "description": "The Oracle opens with the filters it last had instead of only the current Titan’s.",
           "default": false
         },
+        "quotaWarningPercent": {
+          "type": "integer",
+          "description": "Warn once when an account has this percent left in a limit window; 0 turns warnings off.",
+          "minimum": 0,
+          "maximum": 30,
+          "default": 10,
+          "title": "Quota warning",
+          "x-page": {
+            "section": "accounts",
+            "order": 18,
+            "icon": "warning",
+            "keywords": [
+              "account",
+              "quota",
+              "usage",
+              "limit",
+              "threshold",
+              "percent",
+              "warning"
+            ]
+          }
+        },
         "titanOrder": {
           "type": "array",
           "description": "The Titan list’s order; Titans it does not name go after it.",
@@ -611,7 +633,7 @@
           "title": "Logging",
           "x-page": {
             "section": "debugging",
-            "order": 19,
+            "order": 20,
             "icon": "logs",
             "widget": "log-level",
             "keywords": [
@@ -634,7 +656,7 @@
           "title": "Keep logs for",
           "x-page": {
             "section": "debugging",
-            "order": 20,
+            "order": 21,
             "icon": "log-days",
             "widget": "log-days",
             "keywords": [
@@ -655,7 +677,7 @@
           "title": "Log size limit",
           "x-page": {
             "section": "debugging",
-            "order": 21,
+            "order": 22,
             "icon": "log-size",
             "widget": "log-size",
             "keywords": [
@@ -681,7 +703,7 @@
           "title": "Allowed host names",
           "x-page": {
             "section": "access",
-            "order": 22,
+            "order": 23,
             "icon": "world",
             "widget": "allowed-hosts",
             "keywords": [
@@ -714,7 +736,7 @@
           "title": "Refresh Mac app after source upgrades",
           "x-page": {
             "section": "about",
-            "order": 24,
+            "order": 25,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -730,7 +752,7 @@
           "title": "Automatic Mac app updates",
           "x-page": {
             "section": "about",
-            "order": 25,
+            "order": 26,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -750,7 +772,7 @@
           "title": "Mac app update channel",
           "x-page": {
             "section": "about",
-            "order": 26,
+            "order": 27,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -766,7 +788,7 @@
           "title": "Stop Othrys when quitting the app",
           "x-page": {
             "section": "about",
-            "order": 27,
+            "order": 28,
             "icon": "about",
             "keywords": [
               "mac",
@@ -787,7 +809,7 @@
           "title": "Upgrade channel",
           "x-page": {
             "section": "about",
-            "order": 28,
+            "order": 29,
             "icon": "upgrade",
             "keywords": [
               "update"
@@ -1069,7 +1091,7 @@
       "title": "Titan dispatch",
       "x-page": {
         "section": "titans",
-        "order": 18,
+        "order": 19,
         "icon": "dispatch",
         "widget": "dispatch",
         "keywords": [

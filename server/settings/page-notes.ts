@@ -155,6 +155,12 @@ const PAGE_TEXT: Record<string, PageText> = {
     widget: 'accounts',
     keywords: 'login provider home folder register claude codex',
   },
+  quotaWarningPercent: {
+    title: 'Quota warning',
+    section: 'accounts',
+    icon: 'warning',
+    keywords: 'account quota usage limit threshold percent warning',
+  },
   dispatch: {
     title: 'Titan dispatch',
     section: 'titans',

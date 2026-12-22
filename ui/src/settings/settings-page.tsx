@@ -6,7 +6,7 @@ import type { TitanState } from '#core/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import { DEFAULT_VIEW, VIEW_SIZE_LIMITS, patchView, resizeViewPatch } from '#preferences/view.ts'
 import type { Settings } from '#settings/model.ts'
-import { DEFAULT_LOG_DAYS, DEFAULT_LOG_MAX_MB, DEFAULT_SETTINGS, MAX_LOG_DAYS, MAX_LOG_MB } from '#settings/settings.ts'
+import { DEFAULT_LOG_DAYS, DEFAULT_LOG_MAX_MB, DEFAULT_SETTINGS, MAX_LOG_DAYS, MAX_LOG_MB, MAX_QUOTA_WARNING_PERCENT } from '#settings/settings.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { Command } from '#web-app/connection.ts'
@@ -35,6 +35,7 @@ import { AllowedHosts } from './allowed-hosts.tsx'
 import { SETTINGS_SECTIONS, searchSettings, type SettingEntry } from './entries.ts'
 
 const UNITS: Record<string, string> = {
+  quotaWarningPercent: '%',
   fontSize: 'px',
   chatFontSize: 'px',
   codeFontSize: 'px',
@@ -384,6 +385,23 @@ export function SettingControl({
           }}
           onChange={({ value }) => save({ patch: { logDays: value } })}
           onSlide={slideTo({ key: 'logDays' })}
+        />
+      )
+    case 'quotaWarningPercent':
+      return (
+        <NumberField
+          label="Percent remaining"
+          value={settings.quotaWarningPercent}
+          min={0}
+          max={MAX_QUOTA_WARNING_PERCENT}
+          step={1}
+          slider={{
+            max: MAX_QUOTA_WARNING_PERCENT,
+            initial: DEFAULT_SETTINGS.quotaWarningPercent,
+            unit: '%',
+          }}
+          onChange={({ value }) => save({ patch: { quotaWarningPercent: value } })}
+          onSlide={slideTo({ key: 'quotaWarningPercent' })}
         />
       )
     case 'logMaxMB':
