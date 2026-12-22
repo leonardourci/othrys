@@ -14,6 +14,7 @@ import type { Command } from '#web-app/connection.ts'
 import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } from './description.ts'
 import { StartComposer, StartControl } from './start-control.tsx'
 import { useClickAway } from './click-away.ts'
+import { createTrace } from '#web-app/create-trace.ts'
 
 const OWNER_SAVED = 'saved by the owner'
 const DERIVED_TITLE_LENGTH = 80
@@ -175,6 +176,14 @@ export function TaskCreate({
     ? before.repositories.includes(cardProject) : !before.repositories.length)
   const beforeTask = sameGroup ? before.task : undefined
   const unavailable = !connected || imagesLoading || descriptionTooLong
+  createTrace({
+    entry: {
+      stage: 'render',
+      title,
+      connected,
+      attempt,
+    },
+  })
 
   const forgetForm = () => {
     for (const field of [
@@ -198,6 +207,16 @@ export function TaskCreate({
     const name = cardTitle({
       title,
       text: savedDescription || text || prompt,
+    })
+
+    createTrace({
+      entry: {
+        stage: 'submit',
+        unavailable,
+        connected,
+        name,
+        attempt,
+      },
     })
 
     if (unavailable || !name) {
@@ -239,9 +258,11 @@ export function TaskCreate({
       name: 'task',
       args,
     })
+    createTrace({ entry: { stage: 'sent' } })
     const submittedDraft = drafts.read()
     forgetForm()
     submitted()
+    createTrace({ entry: { stage: 'submitted' } })
 
     try {
       await saving
@@ -251,6 +272,13 @@ export function TaskCreate({
         drafts.flush()
       }
     } catch (error) {
+      createTrace({
+        entry: {
+          stage: 'error',
+          message: String(error),
+        },
+      })
+
       if (!(error instanceof CommandFailure) || error.outcome === 'refused') {
         recover({
           draft: {

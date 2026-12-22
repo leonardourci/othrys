@@ -1676,7 +1676,7 @@ test(
     try {
       await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
     } catch {
-      throw new Error('DIAG ' + clicked + ' ' + await page.eval(() => [...new Set(window.__saveLog.map(entry => entry.split(':').slice(1).join(':')))].join(' ') + ' | ' + document.body.innerText.slice(-400)));
+      throw new Error('DIAG ' + clicked + ' LOG ' + await page.eval(() => JSON.stringify((window.createLog ?? []).filter((entry, index, all) => entry.stage !== 'render' || JSON.stringify(entry) !== JSON.stringify(all[index - 1])).slice(-40))) + ' ' + await page.eval(() => [...new Set(window.__saveLog.map(entry => entry.split(':').slice(1).join(':')))].join(' ') + ' | ' + document.body.innerText.slice(-400)));
     }
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     const remembered = await page.eval(() => document.querySelector('.task-create [aria-label="Repository"]').textContent);

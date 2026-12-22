@@ -50,6 +50,7 @@ import { taskProjectGroup } from '#tasks/order.ts'
 import { Detail } from '#web-tasks/detail.tsx'
 import { argument } from '#web-tasks/optimistic.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
+import { createTrace } from './create-trace.ts'
 import { TaskCreate,type TaskDraft } from '#web-tasks/task-create.tsx'
 import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
 import { showTaskModal, useModalTask } from '#web-tasks/presentation.ts'
@@ -401,6 +402,7 @@ export function TitanView({
     group?: string
     parent?: string
   }) => {
+    createTrace({ entry: { stage: 'createTask' } })
     setPage({ page: 'titan' }); clearSelection()
     taskFormVersion.current++
     const refused = titan.edits.findLast(intent => {
@@ -1467,6 +1469,8 @@ export function TitanView({
                                         notify={notify}
                                         close={() => setCreatingTask(null)}
                                         recover={({ draft }) => {
+                                          createTrace({ entry: { stage: 'recover' } })
+
                                           const current = taskFormVersion.current
                                                 === creatingTask.version
 
