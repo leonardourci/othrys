@@ -85,11 +85,14 @@ function configPath({ harness }: { harness: HookHarness }): string {
   )
 }
 
-const CONTEXT_ENTRY = join(
+// A built install passes its folder, whose path stays the same across upgrades, and the hook runs the active build's summary.
+const CONTEXT_ENTRY = import.meta.url.endsWith('.ts') ? join(
+  import.meta.dirname,
+  'hook-context.ts',
+) : join(
   import.meta.dirname,
   '..',
-  'setup',
-  import.meta.url.endsWith('.ts') ? 'hook-context.ts' : 'hook-context.js',
+  '..',
 )
 
 function scriptPath(): string {
@@ -151,14 +154,13 @@ function merged({
   config,
   harness,
   remove,
+  runtime,
 }: {
   config: Config
   harness: HookHarness
   remove: boolean
+  runtime: string
 }): Config {
-  const runtime = process.env.ELECTRON_RUN_AS_NODE === '1'
-    ? `ELECTRON_RUN_AS_NODE=1 OTHRYS_NODE=${quote({ value: process.execPath })} `
-    : ''
   const wanted = new Map(
     remove
       ? []
@@ -262,12 +264,17 @@ export function setupHooks(
   {
     harness,
     opts,
+    runtime = process.env.ELECTRON_RUN_AS_NODE === '1'
+      ? `ELECTRON_RUN_AS_NODE=1 OTHRYS_NODE=${quote({ value: process.execPath })} `
+      : '',
   }: {
     harness: HookHarness
     opts: {
       remove: boolean
       preview: boolean
     }
+    // What runs before the script in each command, such as the desktop app's bundled Node.
+    runtime?: string
   },
 ): SetupResult {
   const path = configPath({ harness })
@@ -276,6 +283,7 @@ export function setupHooks(
     config,
     harness,
     remove: opts.remove,
+    runtime,
   })
   const changed = JSON.stringify(next) !== JSON.stringify(config)
 
@@ -324,4 +332,32 @@ export function setupHooks(
 
 export function detectedHarnesses(): HookHarness[] {
   return HOOK_HARNESSES.filter(h => existsSync(dirname(configPath({ harness: h }))))
+}
+
+// Brings the hooks installed for this home up to this build at server start, so an upgrade never leaves
+// a stale command behind. Hooks of another home and harnesses without Othrys hooks stay as they are.
+export function refreshInstalledHooks() {
+  const script = quote({ value: scriptPath() })
+
+  for (const harness of HOOK_HARNESSES) {
+    const command = Object.values(readConfig({ path: configPath({ harness }) }).hooks ?? {})
+      .flatMap(groups => Array.isArray(groups) ? groups : [])
+      .flatMap(group => Array.isArray(group?.hooks) ? group.hooks : [])
+      .find(handler => isOthrys({ handler }))?.command as string | undefined
+    const start = command?.indexOf(script) ?? -1
+
+    if (start >= 0) {
+      setupHooks({
+        harness,
+        opts: {
+          remove: false,
+          preview: false,
+        },
+        runtime: command!.slice(
+          0,
+          start,
+        ),
+      })
+    }
+  }
 }
