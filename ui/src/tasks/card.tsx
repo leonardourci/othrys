@@ -469,9 +469,9 @@ export const TitanCard = memo(function TitanCard({
         }
       },
       pause: () => command({
-        name: 'task',
+        name: card.pause ? 'resume' : 'pause',
         args: [
-          'hold',
+          '--task',
           card.id,
           '--reason',
           'Paused by owner',
@@ -562,12 +562,12 @@ export const TitanCard = memo(function TitanCard({
             size="compact"
           />
         </Tooltip>
-        <Tooltip content="Pause task">
+        <Tooltip content={card.pause ? 'Resume task' : 'Pause task'}>
           <IconButton
-            label="Pause task"
+            label={card.pause ? 'Resume task' : 'Pause task'}
             disabled={!connected}
             onClick={menuActions.pause}
-            icon="pause"
+            icon={card.pause ? 'play' : 'pause'}
             size="compact"
           />
         </Tooltip>
@@ -623,6 +623,7 @@ export const TitanCard = memo(function TitanCard({
     [
       element,
       card.title,
+      card.pause,
       card.parentId,
       modal,
       connected,

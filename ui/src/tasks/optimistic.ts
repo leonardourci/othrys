@@ -58,6 +58,58 @@ export function optimisticState({
       },
     } : state
 
+  if (name === 'pause' || name === 'resume') {
+    const task = option({ flag: '--task' })
+    const project = option({ flag: '--project' })
+    const id = option({ flag: '--event-id' })
+
+    if (!id) {
+      return state
+    }
+
+    const pause = name === 'resume' ? undefined : {
+      id,
+      reason: 'Stopped by Leo',
+      actor: 'web',
+      at: new Date().toISOString(),
+    }
+
+    if (task) {
+      const card = state.cards[state.keys[task] ?? task]
+
+      return card ? {
+        ...state,
+        cards: {
+          ...state.cards,
+          [card.id]: {
+            ...card,
+            pause,
+          },
+        },
+      } : state
+    }
+
+    if (project) {
+      const projects = { ...state.projectPauses }
+
+      if (pause) {
+        projects[project] = pause
+      } else {
+        delete projects[project]
+      }
+
+      return {
+        ...state,
+        projectPauses: projects,
+      }
+    }
+
+    return {
+      ...state,
+      pause,
+    }
+  }
+
   if (name === 'task' && action === 'hold' && card) {
     const id = option({ flag: '--event-id' })
     const reason = option({ flag: '--reason' })

@@ -21,7 +21,9 @@ export function ProjectColumn({
   expandedWidth,
   children,
   create,
+  pause,
 }: {
+  pause?: ReactNode
   column: ProjectColumnData
   titanId: string
   view: ViewPreferences
@@ -140,6 +142,7 @@ export function ProjectColumn({
         drag={sort}
         fold={canFold ? toggle : undefined}
         create={create}
+        pause={pause}
       />
       <FoldContent
         open={!folded}

@@ -1,3 +1,4 @@
+import { ProjectPauseControl } from '#web-pauses/pause-control.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
@@ -1420,6 +1421,15 @@ export function TitanView({
                               <ProjectColumn
                                 key={c.id}
                                 column={c}
+                                pause={(
+                                  <ProjectPauseControl
+                                    projects={c.repositories}
+                                    pauses={state.projectPauses}
+                                    command={command}
+                                    connected={connected}
+                                    notify={notify}
+                                  />
+                                )}
                                 titanId={navigation.titanId}
                                 view={view}
                                 save={save}
