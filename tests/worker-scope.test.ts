@@ -803,17 +803,27 @@ test(
   async () => {
     const session = await titan.chat({ text: 'Pause the other task and make the text bigger.' })
     const asTitan = titan.as({ session })
+    const ownerMessage = (await titan.owner({
+      args: [
+        'titan',
+        'messages',
+      ],
+    })).messages.findLast((message: { text: string }) => message.text === 'Pause the other task and make the text bigger.')
     await asTitan.run({
       args: [
         'task',
         'hold',
         'other',
+        '--ask',
+        'Pause the other task and make the text bigger.',
+        '--message',
+        ownerMessage.id,
         '--reason',
         'Titan paused it',
       ],
     })
     expect(await holdOfOther()).toBe('Titan paused it')
-    expect(await statusOfOther()).toBe('idle')
+    expect(await statusOfOther()).toBe('paused')
     await asTitan.run({
       args: [
         'settings',

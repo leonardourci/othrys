@@ -19,6 +19,23 @@ export type UsageInputs = {
 }
 
 export interface Host {
+  pause({
+    scope,
+    resume,
+    meta,
+    ask,
+    message,
+    sourceTitan,
+    input,
+  }: {
+    scope: import('#pauses/model.ts').PauseScope
+    resume: boolean
+    meta: import('#core/command-meta.ts').Meta
+    ask?: string
+    message?: string
+    sourceTitan?: string
+    input?: string
+  }): Promise<Record<string, unknown>>
   settingsChanged(): void
   diagnostics(): Pick<RuntimeHealth, 'sessions' | 'helper'>
   titanId: string

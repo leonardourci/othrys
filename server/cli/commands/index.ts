@@ -1,7 +1,12 @@
 import type { Command } from '#cli/define-command.ts'
+import { pause, resume } from './pause.ts'
 import { dispatchCommand } from './dispatch.ts'
 
-export const COMMANDS: Command[] = [dispatchCommand]
+export const COMMANDS: Command[] = [
+  dispatchCommand,
+  pause,
+  resume,
+]
 
 export const definedCommand = ({ name }: { name?: string }): Command | undefined =>
   COMMANDS.find(command => command.name === name)

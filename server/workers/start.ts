@@ -1,3 +1,4 @@
+import { requireMayRun } from '#pauses/gate.ts'
 import { inform } from '#core/command-notices.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
 import { taskLease } from '#routine-helper/leases.ts'
@@ -451,6 +452,11 @@ export async function startTask({
   const card = findCard({
     state,
     ref: task,
+  })
+
+  requireMayRun({
+    state,
+    card,
   })
 
   requireHandoffAvailable({

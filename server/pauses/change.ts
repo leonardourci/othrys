@@ -1,0 +1,171 @@
+import { readEvents } from '#core/event-log.ts'
+import { randomUUID } from 'node:crypto'
+import type { Meta } from '#core/command-meta.ts'
+import { ownerActor } from '#core/actors.ts'
+import { applyDecision } from '#core/decision.ts'
+import { titanEvent } from '#titan/titan.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import type { TitanState } from '#core/model.ts'
+import { agentRequest } from '#core/request-context.ts'
+import type { Writer } from '#core/writer.ts'
+import { TitanError } from '#store/errors.ts'
+import type { Pause, PauseScope } from './model.ts'
+
+export function requirePauseAuthority({
+  state,
+  meta,
+  ask,
+  message,
+}: {
+  state: TitanState
+  meta: Meta
+  ask?: string
+  message?: string
+}): void {
+  const agent = agentRequest() || !ownerActor({ actor: meta.actor }) || meta.actor.startsWith('agent:')
+
+  if (!agent) {
+    return
+  }
+
+  let source = state.titanMessages?.find(entry => entry.id === message)
+
+  if (!source && message && state.config) {
+    const replyId = message.replace(
+      /^reply:/,
+      '',
+    )
+    const card = Object.values(state.cards).find(card =>
+      card.replies?.some(reply => reply.id === replyId))
+    const event = readEvents({
+      titanId: state.config.id,
+      cardId: card?.id,
+      types: ['card.replied'],
+    }).find(event => event.type === 'card.replied'
+      && event.data.reply === replyId && event.data.text !== undefined)
+
+    if (event?.type === 'card.replied' && event.data.text !== undefined) {
+      source = {
+        id: message,
+        text: event.data.text,
+        actor: event.actor,
+        at: event.at,
+        action: 'send',
+        titan: state.config.titan.id,
+      }
+    }
+  }
+
+  const words = source?.enteredText ?? source?.text
+  const fromOwner = source && ownerActor({ actor: source.actor }) && !source.actor.startsWith('agent:')
+
+  if (!ask || !message || !source || source.toOwner || !fromOwner || words !== ask) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: 'An agent must supply --ask with the owner’s exact words and --message with that owner message’s ID',
+    })
+  }
+}
+
+export function changePause({
+  writer,
+  scope,
+  resume,
+  meta,
+  ask,
+  message,
+  stopped = [],
+  sourceState,
+}: {
+  writer: Writer
+  sourceState?: TitanState
+  scope: PauseScope
+  resume: boolean
+  meta: Meta
+  ask?: string
+  message?: string
+  stopped?: {
+    task: string
+    jobs: string[]
+  }[]
+}): void {
+  requirePauseAuthority({
+    state: sourceState ?? writer.state,
+    meta,
+    ask,
+    message,
+  })
+
+  const reason = meta.reason?.trim() || ask || 'Stopped by Leo'
+  const pause: Pause | null = resume ? null : {
+    id: meta.id ?? randomUUID(),
+    at: meta.at,
+    actor: meta.actor,
+    reason,
+    ...(ask && message ? {
+      ask: {
+        text: ask,
+        message,
+      },
+    } : {}),
+  }
+  const id = pause?.id ?? meta.id ?? randomUUID()
+
+  if (writer.state.eventIds[id] !== undefined) {
+    return
+  }
+
+  applyDecision({
+    writer,
+    decision: titanEvent({
+      state: writer.state,
+      meta: {
+        ...meta,
+        id,
+      },
+      cardId: 'task' in scope ? scope.task : TITAN_CARD,
+      change: {
+        type: 'scope.pause',
+        data: {
+          scope,
+          pause,
+          stopped,
+        },
+      },
+    }),
+  })
+  const cards = Object.values(writer.state.cards).filter(card => 'titan' in scope
+    || ('task' in scope ? card.id === scope.task : card.project === scope.project))
+  const tasks = [
+    ...new Set([
+      TITAN_CARD,
+      ...cards.map(card => card.id),
+    ]),
+  ]
+  const text = resume ? 'Resumed' : `Stopped by Leo${pause?.reason === 'Stopped by Leo' ? '' : `: ${pause?.reason}`}`
+
+  for (const task of tasks) {
+    applyDecision({
+      writer,
+      decision: titanEvent({
+        state: writer.state,
+        cardId: task,
+        meta: {
+          actor: 'othrys',
+          at: meta.at,
+          id: `${id}:notice:${task}`,
+        },
+        change: {
+          type: 'titan.message',
+          data: {
+            action: 'worker',
+            kind: 'divider',
+            text,
+            titan: writer.state.config?.titan.id ?? 'default',
+            ...(task === TITAN_CARD ? {} : { task }),
+          },
+        },
+      }),
+    })
+  }
+}

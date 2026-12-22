@@ -1,3 +1,4 @@
+import { withPauseFiles, clearPauseFiles } from '#pauses/files.ts'
 import { finishLoading, finishLoadingAsync } from '#store/loading.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { randomUUID } from 'node:crypto'
@@ -55,6 +56,11 @@ function refreshRecordSettings({
     })
     record.appliedSettings = read.document
   }
+
+  record.state = withPauseFiles({
+    state: record.state,
+    titanId: titan,
+  })
 
   return record
 }
@@ -1065,7 +1071,10 @@ export class NativeHome {
       this.taskStateTimers.clear()
       this.closing = this.run({
         fn: () => this.files.close(),
-      }).finally(() => homes.delete(this.path))
+      }).finally(() => {
+        homes.delete(this.path)
+        clearPauseFiles()
+      })
     }
 
     return this.closing

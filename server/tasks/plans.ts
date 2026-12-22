@@ -12,7 +12,6 @@ import { findCard } from './push-rules.ts'
 import { taskBrief, taskIntent, type TaskCreated } from './cli.ts'
 import { ownerAsk } from './owner-ask.ts'
 import { decideDependencies } from './dependency-decisions.ts'
-import { decideHold } from './holds.ts'
 import { isManagedTask } from './select.ts'
 
 export type TaskOperation = { reason?: string } & (
@@ -55,16 +54,7 @@ export type TaskOperation = { reason?: string } & (
     task: string
     on: string[]
   }
-  | {
-    op: 'task.hold'
-    task: string
-    message?: string
-  }
-  | {
-    op: 'task.release'
-    task: string
-    message?: string
-  }
+
 )
 
 export function planTaskChange({
@@ -273,16 +263,6 @@ export function planTaskChange({
       ref: operation.task,
       prerequisites: operation.on,
       remove: operation.op === 'task.undepend',
-      meta,
-    })
-  }
-
-  if (operation.op === 'task.hold' || operation.op === 'task.release') {
-    return decideHold({
-      state,
-      ref: operation.task,
-      message: operation.message,
-      release: operation.op === 'task.release',
       meta,
     })
   }

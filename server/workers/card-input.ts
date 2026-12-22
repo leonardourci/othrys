@@ -1,3 +1,5 @@
+import { mayRun } from '#pauses/gate.ts'
+import { changePause } from '#pauses/change.ts'
 import { inform } from '#core/command-notices.ts'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -102,6 +104,19 @@ export async function queueCardInput({
       }
 
       requireCardInputTarget({ card })
+
+      if (card.pause && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
+        changePause({
+          writer,
+          scope: { task: card.id },
+          resume: true,
+          meta: {
+            ...meta,
+            id: `${id}:resume`,
+          },
+        })
+      }
+
       applyDecision({
         writer,
         decision: decideReply({
@@ -257,6 +272,13 @@ export function createCardInputs({
     reply: Reply
   }) => {
     try {
+      if (!mayRun({
+        state: loadTitan({ titanId }).state,
+        card,
+      })) {
+        return
+      }
+
       const { agent } = reply.worker!
       const current = card.agent
       const change = agentChange({
@@ -385,7 +407,10 @@ export function createCardInputs({
     for (const card of Object.values(state.cards)) {
       const reply = card.replies?.find(saved => waitingCardInput({ reply: saved }))
 
-      if (!reply || sending.has(card.id)) {
+      if (!reply || sending.has(card.id) || !mayRun({
+        state,
+        card,
+      })) {
         continue
       }
 

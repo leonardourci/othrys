@@ -1,3 +1,4 @@
+import { mayRun } from '#pauses/gate.ts'
 import { randomUUID } from 'node:crypto'
 import { lstatSync, opendirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -648,7 +649,7 @@ export function createStallChecks({
 
     const now = clock()
 
-    if (closing() || !hostedTitan({ state }) || titanHidden({ titanId })) {
+    if (!mayRun({ state }) || closing() || !hostedTitan({ state }) || titanHidden({ titanId })) {
       return
     }
 
@@ -658,6 +659,13 @@ export function createStallChecks({
       || (session && live.get(session)?.activity === 'working')
     const recheck = readSettings({ titanId }).settings.reviewMinutes * MINUTE_MS
     const stalls = Object.values(state.cards).flatMap(card => {
+      if (!mayRun({
+        state,
+        card,
+      })) {
+        return []
+      }
+
       const pendingOwner = !taskDone({ card }) && card.needsYou?.audience === 'owner' ? card.needsYou : undefined
 
       const ownerWait: StallItem[] = pendingOwner

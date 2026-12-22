@@ -1,3 +1,4 @@
+import { mayRun } from '#pauses/gate.ts'
 import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
@@ -111,6 +112,7 @@ export function createTitanTurns({
   armWake,
   models,
   holdInput,
+  resume,
 }: {
   titanId: string
   live: Map<string, Live>
@@ -170,6 +172,7 @@ export function createTitanTurns({
   readThrough: ReturnType<typeof createWakeQueue>['readThrough']
   handBack: ReturnType<typeof createWakeQueue>['handBack']
   armWake: ReturnType<typeof createWakeQueue>['armWake']
+  resume: Host['pause']
   models: Host['models']
   holdInput({ input }: { input: Omit<CompactInput, 'at'> }): Promise<void>
 }) {
@@ -420,6 +423,24 @@ export function createTitanTurns({
     selected,
     carried = [],
   }) => {
+    if (!mayRun({ state: loadTitan({ titanId }).state })) {
+      if (!ownerActor({ actor }) || actor.startsWith('agent:')) {
+        return { state: 'paused' }
+      }
+
+      const resumed = await resume({
+        scope: { titan: true },
+        resume: true,
+        input: TITAN_CARD,
+        meta: {
+          actor,
+          at: at(),
+        },
+      })
+      original ??= text
+      text = `${text}\n\nOthrys: ${resumed.summary}`
+    }
+
     if (reportActor({ actor })) {
       changed()
 

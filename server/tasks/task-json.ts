@@ -56,7 +56,7 @@ function statusWord({
     return 'blocked'
   }
 
-  if (code === 'waiting' || isParked({ card })) {
+  if (card.pause || code === 'waiting' || isParked({ card })) {
     return 'waiting'
   }
 
@@ -93,6 +93,8 @@ export function taskJsonText({
     v: TASK_JSON_VERSION,
     id: card.id,
     title: card.title,
+    pause: card.pause ?? null,
+    interruptedWork: card.interruptedWork ?? null,
     goal: card.brief ?? null,
     project: card.project ?? null,
     titan,

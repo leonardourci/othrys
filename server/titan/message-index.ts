@@ -1,7 +1,7 @@
 import type { TitanState } from '#core/model.ts'
 import type { TitanMessage } from './model.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
-import { deliveredWords, normalizedMessageText, ownMessage } from './chat-messages.ts'
+import { deliveredWords, messageInConversation, normalizedMessageText, ownMessage } from './chat-messages.ts'
 import { titanConfig } from './config.ts'
 
 export const MESSAGE_WINDOW = 32
@@ -33,7 +33,10 @@ export function messageIndex({
   }
 
   const oldestFirst = records.filter(message => message.titan === titan
-    && (task === undefined || message.task === task))
+    && messageInConversation({
+      message,
+      task,
+    }))
     .sort((
       a,
       b,

@@ -48,6 +48,14 @@ export function cardStatus({
     }
   }
 
+  if (card.pause) {
+    return {
+      kind: 'paused',
+      text: 'paused',
+      at: card.pause.at,
+    }
+  }
+
   const activity = agentActivity({
     card,
     cards,

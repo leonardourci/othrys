@@ -250,6 +250,10 @@ export const taskChildren = ({
   task,
 }).children
 
+export function abortTask({ task }: { task: string }): void {
+  runtime().processes.get(task)?.controller.abort()
+}
+
 export function abortTitanTasks({ titanId }: { titanId: string }): void {
   for (const owned of runtime().processes.values()) {
     if (owned.titanId === titanId) {
