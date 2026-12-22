@@ -976,6 +976,51 @@ test(
 )
 
 test(
+  'a Titan-wide stop and resume put a divider in each visible card and none in a hidden one',
+  async () => {
+    const titan = await app.titan()
+    const ids: Record<string, string> = {}
+
+    for (const key of [
+      'visible-card',
+      'hidden-card',
+    ]) {
+      const created = await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          key,
+          '--title',
+          key,
+        ],
+      })
+      ids[key] = created.card.id as string
+    }
+
+    await titan.owner({
+      args: [
+        'task',
+        'hide',
+        ids['hidden-card'],
+      ],
+    })
+    await titan.owner({ args: ['pause'] })
+    await titan.owner({ args: ['resume'] })
+    const dividers = readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    })
+      .flatMap(event => event.type === 'titan.message' && event.data.kind === 'divider' && event.data.task
+        ? [`${event.data.task}:${event.data.text}`] : [])
+    expect(dividers).toContain(`${ids['visible-card']}:Stopped by you`)
+    expect(dividers).toContain(`${ids['visible-card']}:Resumed`)
+    expect(dividers.filter(divider => divider.startsWith(ids['hidden-card']))).toEqual([])
+  },
+)
+
+test(
   'an owner message resumes stopped work once, queues behind a parent pause and leaves idle workers idle',
   async () => {
     const titan = await app.titan()
