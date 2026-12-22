@@ -95,7 +95,6 @@ export function Panel({
   page: string
   navigate({ page }: { page: string }): void
   oracle: ReactNode
-  // Stop everything, which sits in the Titan's chat header except on a phone.
   stop: ReactNode
   phone: boolean
   hidden: boolean
