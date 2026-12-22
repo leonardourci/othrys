@@ -104,8 +104,6 @@ function ownValue({
   ) ? value[key] : undefined
 }
 
-// The array as items taken out of the old one plus items added at its end, as one small splice per run of
-// removed items, so that dropping items from the middle does not write every item after them again.
 function removalSplices({
   before,
   after,

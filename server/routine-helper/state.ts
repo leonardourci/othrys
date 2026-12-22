@@ -225,18 +225,21 @@ function pruneHelper({
       return outcome.record
     }
 
-    finishedIdsBySeq ??= new Map(Object.entries(state.eventIds)
-      .filter(([id]) => id.startsWith('helper-finished:'))
-      .map(([
-        id,
-        seq,
-      ]) => [
-        seq,
-        id,
-      ]))
+    if (!finishedIdsBySeq) {
+      finishedIdsBySeq = new Map(Object.entries(state.eventIds)
+        .filter(([id]) => id.startsWith('helper-finished:'))
+        .map(([
+          id,
+          seq,
+        ]) => [
+          seq,
+          id,
+        ]))
+    }
+
     const finishedId = finishedIdsBySeq.get(outcome.seq)
 
-    return finishedId && `${finishedId}:${outcome.task}`
+    return finishedId ? `${finishedId}:${outcome.task}` : undefined
   }
 
   helper.handled = helper.handled.filter(seq => seq > handledThrough)
@@ -247,9 +250,10 @@ function pruneHelper({
       return true
     }
 
-    return needsMain({ outcome })
-      && outcome.seq > delivered
-      && !processed[`record:${recordOf({ outcome })}`]
+    const record = recordOf({ outcome })
+    const stillOwed = needsMain({ outcome }) && outcome.seq > delivered
+
+    return stillOwed && !(record && processed[`record:${record}`])
   })
 }
 
