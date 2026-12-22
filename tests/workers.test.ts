@@ -12,7 +12,7 @@ import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { WAIT_MS } from './setup/until.ts'
 import { once } from 'node:events'
-import { constants, openSync, statSync, appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { constants, openSync, statSync, appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -2835,6 +2835,24 @@ test(
       })
       await titan.owner({ args: chosen.args })
       expect((await titan.agent({ cwd: chosen.folder })).env.CLAUDE_CONFIG_DIR).toBe(spent)
+
+      const cache = join(
+        othrysHome(),
+        'runtime',
+        'quota',
+      )
+      const cacheFiles = readdirSync(cache)
+      expect(cacheFiles.some(file => JSON.parse(readFileSync(
+        join(
+          cache,
+          file,
+        ),
+        'utf8',
+      )).folder === spent)).toBe(true)
+      expect(
+        cacheFiles.filter(file => /[<>:"/\\|?*]/.test(file)),
+        'Account cache filenames must be portable',
+      ).toEqual([])
 
       // A signed-out account stops a plain start; only an explicit choice passes over it.
       await order({
