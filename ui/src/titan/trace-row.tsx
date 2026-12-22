@@ -59,6 +59,7 @@ export function ProgressTrace({
   }) : {}
   const readTraceTexts = useContext(TraceTexts)
   const fallback = tool?.call?.tool ?? 'Tool output'
+
   const toolText = ({ texts }: { texts: Record<string, string> }) => {
     const {
       input,
@@ -70,6 +71,7 @@ export function ProgressTrace({
 
     return input ?? output ?? fallback
   }
+
   const copyText = () => {
     if (!tool) {
       return row.entry.text
@@ -79,6 +81,7 @@ export function ProgressTrace({
       ? toolText({ texts: loaded.texts ?? {} })
       : readTraceTexts({ ids: tool.texts }).then(texts => texts ? toolText({ texts }) : fallback)
   }
+
   const words = label.sentence.map((
     part,
     index,
