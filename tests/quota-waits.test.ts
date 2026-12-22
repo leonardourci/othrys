@@ -349,6 +349,14 @@ test(
       harness: 'claude',
       folder,
     })).toHaveLength(1)
+    expect((await titan.task({ key: 'reset-work' })).pause).toBeDefined()
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'reset-work',
+      ],
+    })).code).toBe('PAUSED')
     await titan.owner({
       args: [
         'resume',
@@ -948,9 +956,13 @@ test(
       what: 'the ordinary reply to finish',
       check: () => session.answered === 1,
     })
+    let overageFinished = false
     app.claude.plan({
       titan: titan.id,
-      text: 'Continue with allowed overage',
+      match: ({ text }) => text.includes('Continue with allowed overage'),
+      beforeStop: () => {
+        overageFinished = true
+      },
       quota: {
         status: 'rejected',
         rateLimitType: 'seven_day',
@@ -960,8 +972,9 @@ test(
     await titan.chat({ text: 'Continue with allowed overage' })
     await until({
       what: 'allowed overage to finish normally',
-      check: () => session.answered === 2,
+      check: () => overageFinished && session.answered === session.received.length,
     })
+    expect(session.closed).toBe(false)
     expect(Object.hasOwn(
       app.home().scopes[titan.id]?.state.accountWaits ?? {},
       'constructor',
@@ -1082,9 +1095,13 @@ test(
       ],
     })
     page.close()
+    let disabledFinished = false
     app.claude.plan({
       titan: titan.id,
-      text: 'Read a new disabled window',
+      match: ({ text }) => text.includes('Read a new disabled window'),
+      beforeStop: () => {
+        disabledFinished = true
+      },
       quota: {
         status: 'allowed_warning',
         utilization: 0.99,
@@ -1095,7 +1112,7 @@ test(
     const disabled = await titan.chat({ text: 'Read a new disabled window' })
     await until({
       what: 'the disabled warning turn to finish',
-      check: () => disabled.answered === 2,
+      check: () => disabledFinished && disabled.answered === disabled.received.length,
     })
     expect(warningCount()).toBe(3)
     const worker = await startWorker({
