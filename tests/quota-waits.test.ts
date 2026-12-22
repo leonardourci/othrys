@@ -388,9 +388,14 @@ test(
     expect(titanInputs()).toEqual([])
     expect((loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
       .filter(message => message.text.startsWith('ordered-titan-') && !message.received)).toHaveLength(3)
+    const resumedBatch = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('ordered-titan-first'),
+      hold: true,
+    })
     await app.restart({ restored: { id: titan.id } })
     await until({
-      what: 'all waiting Titan inputs after its pause is resumed',
+      what: 'all waiting Titan inputs in one batch before its answer completes',
       check: () => titanInputs().length === 3,
     })
     expect(titanInputs()).toEqual([
@@ -398,6 +403,12 @@ test(
       'ordered-titan-second',
       'ordered-titan-third',
     ])
+    const receiving = app.claude.sessions.findLast(session => session.env.OTHRYS_TITAN === titan.id
+      && session.received.some(text => text.includes('ordered-titan-first')))!
+    expect(receiving.received.at(-1)).toContain('ordered-titan-second')
+    expect(receiving.received.at(-1)).toContain('ordered-titan-third')
+    expect(receiving.answered).toBeLessThan(receiving.received.length)
+    resumedBatch.release()
     expect(cardInputs()).toEqual([])
     await titan.owner({
       args: [
