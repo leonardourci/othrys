@@ -565,7 +565,6 @@ async function importChatHistory({
     'events.jsonl',
   )
 
-  // Rescanned every run: a scan kept from a cut-off run misses the questions of replies staged since.
   rmSync(
     eventsFile,
     { force: true },
