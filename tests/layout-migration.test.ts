@@ -866,7 +866,7 @@ test(
       original,
       'late edit\n',
     )
-    expect(() => removeOldLayout({ home })).toThrow(/originals changed/)
+    expect(() => removeOldLayout({ home })).toThrow(/memory file differs from the original/)
     expect(readFileSync(
       original,
       'utf8',
