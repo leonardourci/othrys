@@ -312,8 +312,10 @@ esac
       CANARY_REF,
     ],
   })
+
   const reset = () => {
     canary({})
+
     for (const tag of tags({ cwd: author })) {
       git({
         cwd: author,
