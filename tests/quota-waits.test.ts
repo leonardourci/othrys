@@ -241,8 +241,6 @@ test(
         'another-login',
         '--harness',
         'claude',
-        '--account',
-        'another-claude',
         '--text',
         'Continue on the other Claude login',
       ],
@@ -561,6 +559,11 @@ test(
       types: ['titan.message'],
     }).filter(event => event.type === 'titan.message' && event.data.text.startsWith('Your message is queued.'))
     expect(notices).toHaveLength(0)
+    expect(readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    })
+      .filter(event => event.type === 'titan.message' && event.data.text.startsWith('Codex is out') && !event.data.quotaAccount)).toHaveLength(1)
     await titan.owner({
       args: [
         'send',
@@ -579,6 +582,80 @@ test(
         return !state?.accountWaits?.['codex:test'] && first?.received && retry?.received
       },
     })
+    const heldCard = app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for mid-queue'),
+      hold: true,
+    })
+    onTestFinished(() => heldCard.release())
+    const { worker: midWorker } = await startWorker({
+      titan,
+      key: 'mid-queue',
+      harness: 'codex',
+    })
+    const midTask = await titan.task({ key: 'mid-queue' })
+    app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep the card request during a limit'),
+      refuse: true,
+      codexErrorInfo: 'usageLimitExceeded',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'mid-queue',
+        '--harness',
+        'codex',
+        '--text',
+        'Keep the card request during a limit',
+        '--event-id',
+        'quota-card-first',
+      ],
+    })
+    await until({
+      what: 'the refused card input to wait for another owner attempt',
+      check: () => {
+        const state = loadTitan({ titanId: titan.id }).state
+        const first = state.cards[midTask.id]?.replies?.find(reply => reply.id === 'quota-card-first')
+
+        return state.accountWaits?.['codex:test'] && first?.state === 'queued' && !first.worker?.session
+      },
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'mid-queue',
+        '--harness',
+        'codex',
+        '--text',
+        'Continue with this second card instruction',
+        '--event-id',
+        'quota-card-second',
+      ],
+    })
+    await until({
+      what: 'one card retry to release both queued owner instructions',
+      check: () => {
+        const replies = loadTitan({ titanId: titan.id }).state.cards[midTask.id]?.replies
+
+        return replies?.find(reply => reply.id === 'quota-card-first')?.state === 'delivered'
+          && replies.find(reply => reply.id === 'quota-card-second')?.state === 'delivered'
+      },
+    })
+    expect(received({
+      harness: 'codex',
+      folder: midWorker.cwd,
+    }).filter(text => text.includes('Keep the card request during a limit'))).toHaveLength(2)
+    expect(received({
+      harness: 'codex',
+      folder: midWorker.cwd,
+    }).filter(text => text.includes('Continue with this second card instruction'))).toHaveLength(1)
+    expect(received({
+      harness: 'codex',
+      folder: independentlyPaused.cwd,
+    })).toHaveLength(2)
   },
 )
 
