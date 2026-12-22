@@ -116,7 +116,7 @@ export function applyContextNotes({
           note.shown = true
         }
         note.deliveries = Math.min(
-          2,
+          event.data.failed ? 1 : 2,
           (note.deliveries ?? 0) + 1,
         )
       }
