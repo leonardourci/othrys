@@ -69,7 +69,10 @@ export type HelperChange = {
 
 export interface HelperState {
   runs: Record<string, HelperBatch>
-  outcomes: (HelperOutcome & { seq: number })[]
+  outcomes: (HelperOutcome & {
+    seq: number
+    record?: string
+  })[]
   handled: number[]
   wakes: string[]
   delivered?: number
@@ -182,6 +185,7 @@ export function applyHelper({
     helper.outcomes.push(...event.data.outcomes.map(outcome => ({
       ...outcome,
       seq: event.seq,
+      record: `${event.id}:${outcome.task}`,
     })))
   } else {
     if (event.data.through !== undefined) {
@@ -201,19 +205,56 @@ export function applyHelper({
   return true
 }
 
-// Only what the Titan still has to learn stays in the state; the log keeps every record. An outcome stays
-// until it is shown to Titan, or while its card is open or visible, and a handled update stays until
-// Titan's wake cursor passes it, since no wake looks at an update at or below that cursor.
+// Only what the Titan still has to learn stays in the state; the log keeps every record. A closed, hidden
+// card keeps an outcome only while Titan still has to be offered it: it needs Titan, is newer than the
+// old `delivered` cursor and Titan has not marked its record processed. Of the outcomes that only report
+// a task as still waiting, the latest per task stays. A handled update stays until Titan's wake cursor
+// passes it, since no wake looks at an update at or below that cursor.
 function pruneHelper({ state }: { state: TitanState }): void {
   const helper = state.helper!
   const read = handledWakesThrough({ state })
   const delivered = helper.delivered ?? 0
+  const processed = state.processedUpdates ?? {}
+  let recordsBySeq: Map<number, string> | undefined
+  const recordOf = (outcome: HelperState['outcomes'][number]) => {
+    recordsBySeq ??= new Map(Object.entries(state.eventIds)
+      .filter(([id]) => id.startsWith('helper-finished:'))
+      .map(([
+        id,
+        seq,
+      ]) => [
+        seq,
+        id,
+      ]))
+    const id = recordsBySeq.get(outcome.seq)
+    outcome.record ??= id && `${id}:${outcome.task}`
+
+    return outcome.record
+  }
+  const latestWaiting = new Map<string, number>()
+  helper.outcomes.forEach((outcome, index) => {
+    if (outcome.status === 'still_waiting') {
+      latestWaiting.set(
+        outcome.task,
+        index,
+      )
+    }
+  })
   helper.handled = helper.handled.filter(seq => seq > read)
-  helper.outcomes = helper.outcomes.filter(outcome => {
+  helper.outcomes = helper.outcomes.filter((outcome, index) => {
+    if (outcome.status === 'still_waiting' && latestWaiting.get(outcome.task) !== index) {
+      return false
+    }
+
     const card = state.cards[outcome.task]
 
-    return !card?.hidden || !taskDone({ card })
-      || (needsMain({ outcome }) && outcome.seq > delivered)
+    if (!card?.hidden || !taskDone({ card })) {
+      return true
+    }
+
+    return needsMain({ outcome })
+      && outcome.seq > delivered
+      && !processed[`record:${recordOf(outcome)}`]
   })
 }
 

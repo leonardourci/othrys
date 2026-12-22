@@ -4,14 +4,16 @@ import { applyHelper, needsMain } from '#routine-helper/state.ts'
 
 const event = ({
   seq,
+  id,
   type,
   data,
 }: {
   seq: number
+  id: string
   type: string
   data: unknown
 }) => ({
-  id: `event-${seq}`,
+  id,
   at: '2026-12-22T00:00:00.000Z',
   seq,
   type,
@@ -31,102 +33,149 @@ const freshState = () => ({
     },
     open: { id: 'open' },
   },
-  eventIds: { 'wake:100:handled': 100 },
+  eventIds: {
+    'wake:100:handled': 100,
+    'helper-finished:batch-1': 200,
+    'helper-finished:batch-2': 300,
+  },
   sessions: {},
 }) as unknown as TitanState
 
-const events = [
-  event({
-    seq: 150,
-    type: 'titan.helper-started',
-    data: {
-      id: 'batch-1',
+const started = ({
+  seq,
+  batch,
+  seqs,
+}: {
+  seq: number
+  batch: string
+  seqs: number[]
+}) => event({
+  seq,
+  id: `helper-started:${batch}`,
+  type: 'titan.helper-started',
+  data: {
+    id: batch,
+    tasks: [
+      'closed',
+      'shown',
+      'open',
+    ],
+    prompt: '',
+    seqs,
+  },
+})
+
+const finished = ({
+  seq,
+  batch,
+  tasks,
+  status,
+}: {
+  seq: number
+  batch: string
+  tasks: string[]
+  status: string
+}) => event({
+  seq,
+  id: `helper-finished:${batch}`,
+  type: 'titan.helper-finished',
+  data: {
+    batch,
+    outcomes: tasks.map(task => ({
+      task,
+      status,
+      summary: `${task} ${status} in ${batch}`,
+    })),
+  },
+})
+
+const summaries = ({ state }: { state: TitanState }) => state.helper!.outcomes
+  .map(outcome => outcome.summary)
+
+test(
+  'a handled update leaves the state once the wake cursor passes it',
+  () => {
+    const state = freshState()
+
+    for (const item of [
+      started({
+        seq: 150,
+        batch: 'batch-1',
+        seqs: [
+          50,
+          120,
+          130,
+        ],
+      }),
+      finished({
+        seq: 200,
+        batch: 'batch-1',
+        tasks: ['open'],
+        status: 'still_waiting',
+      }),
+    ]) {
+      applyHelper({
+        state,
+        event: item,
+      })
+    }
+
+    expect(state.helper!.handled).toEqual([
+      120,
+      130,
+    ])
+  },
+)
+
+test(
+  'a closed hidden card keeps an outcome only while Titan has to be offered it, and an open card keeps its latest still waiting',
+  () => {
+    const state = freshState()
+    const apply = (item: TitanEvent) => applyHelper({
+      state,
+      event: item,
+    })
+    apply(started({
+      seq: 150,
+      batch: 'batch-1',
+      seqs: [120],
+    }))
+    apply(finished({
+      seq: 200,
+      batch: 'batch-1',
       tasks: [
         'closed',
         'shown',
         'open',
       ],
-      prompt: '',
-      seqs: [
-        50,
-        120,
-        130,
-      ],
-    },
-  }),
-  event({
-    seq: 200,
-    type: 'titan.helper-finished',
-    data: {
-      batch: 'batch-1',
-      outcomes: [
-        {
-          task: 'closed',
-          status: 'handled',
-          summary: 'Closed one needs main',
-        },
-        {
-          task: 'closed',
-          status: 'still_waiting',
-          summary: 'Closed one waits',
-        },
-        {
-          task: 'shown',
-          status: 'still_waiting',
-          summary: 'Visible one waits',
-        },
-        {
-          task: 'open',
-          status: 'still_waiting',
-          summary: 'Open one waits',
-        },
-      ],
-    },
-  }),
-  event({
-    seq: 210,
-    type: 'titan.helper-acknowledged',
-    data: {
-      batches: ['batch-1'],
-      through: 200,
-    },
-  }),
-]
-
-const run = ({ upTo }: { upTo: number }) => {
-  const state = freshState()
-
-  for (const item of events.slice(
-    0,
-    upTo,
-  )) {
-    applyHelper({
-      state,
-      event: item,
-    })
-  }
-
-  return state.helper!
-}
-
-test(
-  'a handled update leaves the state once the wake cursor passes it, and a closed hidden card'
-  + ' loses its outcomes once they are shown or need no one, while unshown ones stay',
-  () => {
-    const finished = run({ upTo: 2 })
-    expect(finished.handled).toEqual([
-      120,
-      130,
+      status: 'handled',
+    }))
+    expect(summaries({ state })).toEqual([
+      'closed handled in batch-1',
+      'shown handled in batch-1',
+      'open handled in batch-1',
     ])
-    expect(finished.outcomes.map(outcome => outcome.summary)).toEqual([
-      'Closed one needs main',
-      'Visible one waits',
-      'Open one waits',
-    ])
-    const acknowledged = run({ upTo: 3 })
-    expect(acknowledged.outcomes.map(outcome => outcome.summary)).toEqual([
-      'Visible one waits',
-      'Open one waits',
+    state.processedUpdates = { 'record:helper-finished:batch-1:closed': true }
+    apply(started({
+      seq: 250,
+      batch: 'batch-2',
+      seqs: [240],
+    }))
+    apply(finished({
+      seq: 300,
+      batch: 'batch-2',
+      tasks: [
+        'closed',
+        'shown',
+        'open',
+      ],
+      status: 'still_waiting',
+    }))
+    expect(summaries({ state })).toEqual([
+      'shown handled in batch-1',
+      'open handled in batch-1',
+      'shown still_waiting in batch-2',
+      'open still_waiting in batch-2',
     ])
   },
 )
@@ -134,9 +183,46 @@ test(
 test(
   'replaying the same events gives the same helper state and offers no old outcome to Titan again',
   () => {
-    const live = run({ upTo: 3 })
-    const replayed = run({ upTo: 3 })
-    expect(replayed).toEqual(live)
+    const run = () => {
+      const state = freshState()
+      state.processedUpdates = { 'record:helper-finished:batch-1:closed': true }
+
+      for (const item of [
+        started({
+          seq: 150,
+          batch: 'batch-1',
+          seqs: [120],
+        }),
+        finished({
+          seq: 200,
+          batch: 'batch-1',
+          tasks: [
+            'closed',
+            'open',
+          ],
+          status: 'handled',
+        }),
+        event({
+          seq: 210,
+          id: 'helper-acknowledged:1',
+          type: 'titan.helper-acknowledged',
+          data: {
+            batches: ['batch-1'],
+            through: 200,
+          },
+        }),
+      ]) {
+        applyHelper({
+          state,
+          event: item,
+        })
+      }
+
+      return state.helper!
+    }
+    const live = run()
+    expect(run()).toEqual(live)
+    expect(live.outcomes.map(outcome => outcome.task)).toEqual(['open'])
     const offered = live.outcomes.filter(
       outcome => needsMain({ outcome }) && outcome.seq > (live.delivered ?? 0),
     )
