@@ -6,6 +6,7 @@ import type { Writer } from '#core/writer.ts'
 import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
+import { accountWait } from '#workers/quota-state.ts'
 
 export function titanDeliveryId({
   message,
@@ -54,7 +55,10 @@ export function failTitanInput({
   const message = writer.state.titanMessages?.find(message => message.id === input)
   const account = writer.state.cards[TITAN_CARD]?.agent?.account
 
-  if (account && writer.state.accountWaits?.[account]) {
+  if (accountWait({
+    waits: writer.state.accountWaits,
+    account,
+  })) {
     return
   }
 

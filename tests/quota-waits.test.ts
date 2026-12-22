@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { editSettings } from './setup/settings-file.ts'
 
 let app: Othrys
 beforeAll(async () => {
@@ -388,25 +389,53 @@ test(
 )
 
 test(
-  'quota words in an ordinary reply and allowed overage do not pause the account',
+  'quota words and allowed overage do not pause an account with an arbitrary configured name',
   async () => {
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['constructor'] = document.accounts['claude:test']
+      },
+    })
     const titan = await app.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'claude',
+          account: 'constructor',
+        }),
+      ],
+    })
+    page.close()
     app.claude.plan({
       titan: titan.id,
       text: 'Report quota wording',
       reply: "You've hit your weekly limit",
-      quota: {
-        status: 'rejected',
-        rateLimitType: 'seven_day',
-        overageStatus: 'allowed',
-      },
     })
     const session = await titan.chat({ text: 'Report quota wording' })
     await until({
       what: 'the ordinary reply to finish',
       check: () => session.answered === 1,
     })
-    expect(app.home().scopes[titan.id]?.state.accountWaits?.['claude:test']).toBeUndefined()
+    app.claude.plan({
+      titan: titan.id,
+      text: 'Continue with allowed overage',
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'seven_day',
+        overageStatus: 'allowed',
+      },
+    })
+    await titan.chat({ text: 'Continue with allowed overage' })
+    await until({
+      what: 'allowed overage to finish normally',
+      check: () => session.answered === 2,
+    })
+    expect(Object.hasOwn(
+      app.home().scopes[titan.id]?.state.accountWaits ?? {},
+      'constructor',
+    )).toBe(false)
   },
 )
 

@@ -6,7 +6,7 @@ import type { TitanState } from '#core/model.ts'
 import type { HostedQuota } from './provider.ts'
 import { effectiveDispatch, loginFolder, type Account } from './dispatch-config.ts'
 import type { PlanWindow } from './provider.ts'
-import type { AccountWait } from './quota-state.ts'
+import { accountWait, type AccountWait } from './quota-state.ts'
 
 interface AccountState {
   text?: string
@@ -83,7 +83,10 @@ export function observeAccountQuota({
   at?: string
 }): AccountWait | undefined {
   const current = accounts()
-  const saved = current.waits[account]
+  const saved = accountWait({
+    waits: current.waits,
+    account,
+  })
 
   if (!saved && !quota.blocked) {
     return
@@ -154,7 +157,10 @@ export function observeAvailableUsage({
     name,
     configured,
   ] of Object.entries(effectiveDispatch().accounts)) {
-    const wait = current.waits[name]
+    const wait = accountWait({
+      waits: current.waits,
+      account: name,
+    })
     const sameLogin = configured.provider === account.provider
       && loginFolder({ account: configured }) === loginFolder({ account })
 
@@ -208,9 +214,15 @@ export function probeAccountQuota({
     return false
   }
 
-  const wait = current.waits[account]
+  const wait = accountWait({
+    waits: current.waits,
+    account,
+  })
 
-  if (!wait || wait.until || current.probes[account]) {
+  if (!wait || wait.until || Object.hasOwn(
+    current.probes,
+    account,
+  )) {
     return false
   }
 

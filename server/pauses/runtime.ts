@@ -20,6 +20,7 @@ import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import { titanDelivery } from '#titan/titan.ts'
 import { titanInputDispatched } from '#titan/received.ts'
+import { accountWait } from '#workers/quota-state.ts'
 
 const RESUME_DETAIL_CHARS = 160
 
@@ -147,8 +148,10 @@ export function createPauseControl({
       const state = loadTitan({ titanId }).state
       const card = state.cards[task]!
       const work = card.interruptedWork
-      const quotaWaiting = quotaOnly && card.agent?.account
-        && state.accountWaits?.[card.agent.account]
+      const quotaWaiting = quotaOnly && accountWait({
+        waits: state.accountWaits,
+        account: card.agent?.account,
+      })
       const key = `${work?.id}:${card.id}`
 
       if (card.id === TITAN_CARD || !work || quotaWaiting
@@ -373,7 +376,10 @@ export function createPauseControl({
           dispatch: effectiveDispatch().dispatch,
         }),
       })
-      const quotaWaiting = candidate.account && state.accountWaits?.[candidate.account]
+      const quotaWaiting = accountWait({
+        waits: state.accountWaits,
+        account: candidate.account,
+      })
       const work = titan?.interruptedWork
       const pending = (state.titanMessages ?? []).filter(message => message.action === 'send'
         && !message.received && !message.stopped && !message.toOwner && !message.failure

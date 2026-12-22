@@ -4,7 +4,7 @@ import { TitanError } from '#store/errors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Pause, PauseScope } from './model.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
-import { quotaReason, quotaWaitId } from '#workers/quota-state.ts'
+import { accountWait, quotaReason, quotaWaitId } from '#workers/quota-state.ts'
 
 export function projectPause({
   pauses,
@@ -73,7 +73,10 @@ export function runBlocker({
     }
   }
 
-  const wait = selected ? state.accountWaits?.[selected] : undefined
+  const wait = accountWait({
+    waits: state.accountWaits,
+    account: selected ?? undefined,
+  })
   const probing = selected && state.accountProbes?.[selected] === `${state.config?.id}:${card?.id ?? TITAN_CARD}`
 
   if (!selected || !wait || probing || wait.until && Date.parse(wait.until) <= now) {

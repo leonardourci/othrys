@@ -6,6 +6,18 @@ export interface AccountWait {
   limit: string
 }
 
+export const accountWait = ({
+  waits,
+  account,
+}: {
+  waits?: Record<string, AccountWait>
+  account?: string
+}): AccountWait | undefined =>
+  account && waits && Object.hasOwn(
+    waits,
+    account,
+  ) ? waits[account] : undefined
+
 export const quotaWaitId = ({
   account,
   wait,

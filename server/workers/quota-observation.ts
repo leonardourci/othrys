@@ -7,7 +7,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { observeAccountQuota } from './account-waits.ts'
 import { effectiveDispatch } from './dispatch-config.ts'
-import { quotaReason, quotaWaitId } from './quota-state.ts'
+import { accountWait, quotaReason, quotaWaitId } from './quota-state.ts'
 import type { HostedQuota } from './provider.ts'
 
 export function recordQuotaWaitingInput({
@@ -22,7 +22,10 @@ export function recordQuotaWaitingInput({
   jobs?: string[]
 }): void {
   const state = loadTitan({ titanId: writer.state.config!.id }).state
-  const wait = account && state.accountWaits?.[account]
+  const wait = accountWait({
+    waits: state.accountWaits,
+    account,
+  })
   const card = writer.state.cards[task]
 
   if (!account || !wait || !card) {
@@ -152,7 +155,10 @@ function quotaNotices({ state }: { state: TitanState }) {
 
 const resolvedQuotaNotes = ({ state }: { state: TitanState }) =>
   (state.contextNotes ?? []).filter(note => note.quotaAccount
-    && !state.accountWaits?.[note.quotaAccount])
+    && !accountWait({
+      waits: state.accountWaits,
+      account: note.quotaAccount,
+    }))
 
 export const quotaNoticesPending = ({ state }: { state: TitanState }) =>
   quotaNotices({ state }).length > 0 || resolvedQuotaNotes({ state }).length > 0
