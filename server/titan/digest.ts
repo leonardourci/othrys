@@ -1,3 +1,4 @@
+import { clip } from '#oracle/text.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -47,24 +48,6 @@ function memoryFileNotice({
   return seen
     ? `Memory file ${path} changed; reread it before relying on memory.`
     : `Memory file ${path} holds saved memory; read it before relying on memory.`
-}
-
-export const clip = ({
-  text,
-  size = 160,
-}: {
-  text: string
-  size?: number
-}) => {
-  const clean = text.replace(
-    /\s+/g,
-    ' ',
-  ).trim()
-
-  return clean.length > size ? `${clean.slice(
-    0,
-    size - 1,
-  )}…` : clean
 }
 
 const latestOwnerMessage = ({ card }: { card: Card }) =>

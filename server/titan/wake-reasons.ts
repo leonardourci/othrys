@@ -1,6 +1,6 @@
 import { projectedAttention, sessionTask } from '#workers/session-attachments.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
-import { clip } from './digest.ts'
+import { clip } from '#oracle/text.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { agentActor, hostedTitan, othrysRunsTitan, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
@@ -19,7 +19,7 @@ import {
 } from '#tasks/delivery/model.ts'
 import { rankOf, taskDone } from '#tasks/select.ts'
 import { taskMention } from './mentions.ts'
-import { doneCheckText } from '#tasks/delivery/done-check.ts'
+import { doneCheckText } from '#tasks/delivery/done-check-text.ts'
 
 export type WakeKind = 'declared' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
   | 'changes requested' | 'merged' | 'closed'
