@@ -10,6 +10,7 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 const STOPPED = 'border border-gold-line bg-gold-wash text-gold'
 
@@ -152,7 +153,7 @@ export function PauseControl({
           </Button>
         )}
       </Tooltip>
-      {confirmation && (
+      {confirmation && createPortal(
         <ConfirmDialog
           title={confirmation.title}
           confirm={confirmation.confirm}
@@ -161,7 +162,9 @@ export function PauseControl({
           close={() => setConfirming(undefined)}
         >
           {confirmation.text}
-        </ConfirmDialog>
+        </ConfirmDialog>,
+        // Outside the header, whose brand type the dialog would otherwise inherit.
+        document.body,
       )}
     </>
   )
