@@ -34,6 +34,13 @@ for (const width of [
         },
       )
       await stop.waitFor({ state: 'visible' })
+
+      if (width === 1440) {
+        await stop.hover()
+        await page.getByRole('tooltip').filter({ hasText: 'Stop Titan, its workers and their jobs' })
+          .waitFor()
+      }
+
       await stop.click()
       await until({
         what: 'Titan pause to be saved',

@@ -13,9 +13,13 @@ vi.mock(
     return {
       ...filesystem,
       lstatSync: vi.fn(filesystem.lstatSync),
+      readFileSync: vi.fn(filesystem.readFileSync),
     }
   },
 )
+
+const taskJsonReads = () => vi.mocked(readFileSync).mock.calls
+  .filter(([path]) => String(path).endsWith('task.json')).length
 
 const stateFileLstatCalls = () => vi.mocked(lstatSync).mock.calls
   .filter(([path]) => String(path).endsWith('state.md')).length
@@ -157,5 +161,63 @@ test(
       what: 'the remaining state files to be written',
       check: () => paths.every(path => existsSync(path)),
     })
+  },
+)
+
+test(
+  'a pass checks the task.json of live cards only, and of a hidden card when the commit names it or the sweep is due',
+  async () => {
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: Date.now(),
+    })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const titan = await app.titan()
+    const tasks: string[] = []
+
+    for (const title of [
+      'Live',
+      'Hidden one',
+      'Hidden two',
+    ]) {
+      const created = await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          title,
+        ],
+      })
+      tasks.push(created.card.id as string)
+    }
+
+    for (const task of tasks.slice(1)) {
+      await titan.owner({
+        args: [
+          'task',
+          'hide',
+          task,
+        ],
+      })
+    }
+
+    const home = nativeHome()
+    home.writeTaskStatesNow({ titan: titan.id })
+    vi.mocked(readFileSync).mockClear()
+    home.writeTaskStatesNow({ titan: titan.id })
+    expect(taskJsonReads()).toBe(1)
+    vi.mocked(readFileSync).mockClear()
+    home.writeTaskStatesNow({
+      titan: titan.id,
+      changed: [tasks[1]],
+    })
+    expect(taskJsonReads()).toBe(2)
+    vi.mocked(readFileSync).mockClear()
+    vi.setSystemTime(Date.now() + 61_000)
+    home.writeTaskStatesNow({ titan: titan.id })
+    expect(taskJsonReads()).toBe(3)
   },
 )
