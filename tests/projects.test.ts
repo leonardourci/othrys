@@ -1508,7 +1508,9 @@ test(
 
     for (const scenario of scenarios) {
       const detail = `merged: https://github.com/o/shop/pull/${scenario.number}`
-      expect(session.received.filter(text => text.includes(detail))).toHaveLength(scenario.wakes)
+      const items=(loadTitan({titanId:titan.id}).state.contextNotes??[])
+        .filter(note=>note.wake?.kind==='merged' && note.text.includes(detail))
+      expect(items).toHaveLength(scenario.wakes)
     }
   },
 )

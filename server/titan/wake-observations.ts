@@ -72,8 +72,13 @@ export function observeWakeEvent({
         ...observed,
         pullRequestUrl:event.data.after?.url ?? event.data.before?.url,
       } : observed
-    const existing = state.contextNotes?.find(note => note.report
-      && (note.source === event.id || note.id === event.id))
+    const existing = state.contextNotes?.find(note=>{
+      const sameSource=note.source===event.id || note.id===event.id
+      const sameReason=!note.wake || note.wake.kind===reason.kind
+        && note.wake.pullRequestUrl===reason.pullRequestUrl
+
+      return note.report && sameSource && sameReason
+    })
 
     if (existing) {
       existing.wake = reason
