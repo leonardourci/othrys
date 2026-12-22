@@ -291,6 +291,179 @@ test(
 )
 
 test(
+  'quota messages keep their order across a reset, an owner pause and a restart before delivery',
+  async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime('2026-12-22T10:00:00Z')
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        titan.folder({ name: 'quota-recovery' }),
+      ],
+    })
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for ordered-recovery'),
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'five_hour',
+        resetsAt: Date.parse('2026-12-22T11:00:00Z') / 1000,
+      },
+    })
+    const { folder } = await startWorker({
+      titan,
+      key: 'ordered-recovery',
+      project: 'quota-recovery',
+    })
+    await until({
+      what: 'the quota wait before owner messages',
+      check: () => app.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
+    })
+
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        '/synthetic-quota-command',
+      ],
+    })
+
+    for (const suffix of [
+      'first',
+      'second',
+      'third',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'send',
+          'ordered-recovery',
+          '--harness',
+          'claude',
+          '--text',
+          `ordered-card-${suffix}`,
+        ],
+      })
+      await titan.owner({
+        args: [
+          'send',
+          '--text',
+          `ordered-titan-${suffix}`,
+        ],
+      })
+    }
+
+    await titan.owner({ args: ['pause'] })
+    await titan.owner({
+      args: [
+        'pause',
+        '--project',
+        'quota-recovery',
+      ],
+    })
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: async () => {
+        vi.setSystemTime('2026-12-22T12:00:00Z')
+      },
+    })
+    await until({
+      what: 'the offline reset to pass while owner pauses prevent delivery',
+      check: () => !waits()['claude:test'],
+    })
+    const cardInputs = () => received({
+      harness: 'claude',
+      folder,
+    }).flatMap(text => text.match(/ordered-card-(first|second|third)/g) ?? [])
+    const titanInputs = () => received({
+      harness: 'claude',
+      titan: titan.id,
+    }).flatMap(text => text.match(/ordered-titan-(first|second|third)/g) ?? [])
+    expect(cardInputs()).toEqual([])
+    expect(titanInputs()).toEqual([])
+    const resumeSummary = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Work resumed. Restarted workers: none.'),
+      hold: true,
+    })
+    await titan.owner({ args: ['resume'] })
+    await until({
+      what: 'the resume summary before taking the waiting owner inputs',
+      check: () => app.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.env.OTHRYS_ACTOR === 'titan'
+        && session.received.some(text => text.includes('Work resumed. Restarted workers: none.'))),
+    })
+    expect(titanInputs()).toEqual([])
+    expect((loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
+      .filter(message => message.text.startsWith('ordered-titan-') && !message.received)).toHaveLength(3)
+    const resumedBatch = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('ordered-titan-first'),
+      hold: true,
+    })
+    resumeSummary.release()
+    await until({
+      what: 'the confirmed resume summary to clear the interruption and deliver every waiting input in one batch',
+      check: () => !loadTitan({ titanId: titan.id }).state.cards.$titan?.interruptedWork
+        && titanInputs().length === 3,
+    })
+    expect(titanInputs()).toEqual([
+      'ordered-titan-first',
+      'ordered-titan-second',
+      'ordered-titan-third',
+    ])
+    const receiving = app.claude.sessions.findLast(session => session.env.OTHRYS_TITAN === titan.id
+      && session.received.some(text => text.includes('ordered-titan-first')))!
+    expect(receiving.received.at(-1)).toContain('ordered-titan-second')
+    expect(receiving.received.at(-1)).toContain('ordered-titan-third')
+    expect(receiving.answered).toBeLessThan(receiving.received.length)
+    const command = received({
+      harness: 'claude',
+      titan: titan.id,
+    }).find(text => text.includes('/synthetic-quota-command'))
+    expect(command).toBeDefined()
+    expect(command).not.toContain('ordered-titan-first')
+    resumedBatch.release()
+    expect(cardInputs()).toEqual([])
+    await titan.owner({
+      args: [
+        'resume',
+        '--project',
+        'quota-recovery',
+      ],
+    })
+    await until({
+      what: 'all waiting card inputs after its project is resumed',
+      check: () => cardInputs().length === 3,
+    })
+    expect(cardInputs()).toEqual([
+      'ordered-card-first',
+      'ordered-card-second',
+      'ordered-card-third',
+    ])
+    await until({
+      what: 'durable receipts for every waiting Titan input',
+      check: () => (loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
+        .filter(message => message.text.startsWith('ordered-titan-') && message.received).length === 3,
+    })
+    await app.restart({ restored: { id: titan.id } })
+    expect(titanInputs()).toEqual([
+      'ordered-titan-first',
+      'ordered-titan-second',
+      'ordered-titan-third',
+    ])
+    expect(cardInputs()).toEqual([
+      'ordered-card-first',
+      'ordered-card-second',
+      'ordered-card-third',
+    ])
+  },
+)
+
+test(
   'a reset passing while the server is off resumes quota work while an owner pause still wins',
   async () => {
     vi.useFakeTimers({ toFake: ['Date'] })

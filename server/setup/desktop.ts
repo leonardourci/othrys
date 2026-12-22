@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { DEFAULT_PORT, localToken, readHomeServer } from '#core/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
-import { launchdArguments, systemdArguments, setupService, serviceFile, startService } from './service.ts'
+import { desktopServiceMarker, launchdArguments, systemdArguments, setupService, serviceFile, startService } from './service.ts'
 
 const START_RETRY_COUNT = 240
 const START_RETRY_MS = 500
@@ -17,11 +17,6 @@ const quote = ({ text }: { text: string }) => `'${text.replaceAll(
   "'",
   "'\\''",
 )}'`
-
-const markerPath = () => join(
-  othrysHome(),
-  'desktop-service.json',
-)
 
 function ownedService({
   userHome = homedir(),
@@ -32,7 +27,7 @@ function ownedService({
 } = {}) {
   try {
     const installed = JSON.parse(readFileSync(
-      markerPath(),
+      desktopServiceMarker(),
       'utf8',
     )) as {
       plist?: string
@@ -198,7 +193,7 @@ export async function startDesktop({
         plist,
         unit,
       }) => {
-        const marker = markerPath()
+        const marker = desktopServiceMarker()
         const staged = `${marker}.${process.pid}`
 
         try {
