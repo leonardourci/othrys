@@ -70,7 +70,7 @@ export function upsertWakeItem({
   notes[at] = {
     ...previous,
     ...next,
-    id: previous.id,
+    id: newInformation ? note.id : previous.id,
     deliveries: newInformation ? 0 : previous.deliveries ?? 0,
     shown: newInformation ? false : previous.shown,
     presented: newInformation ? false : previous.presented,

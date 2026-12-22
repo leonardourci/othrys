@@ -135,11 +135,15 @@ test(
       what:'the older report to enter a held turn',
       check:()=>heard({titan}).some(input=>input.includes('compiler update 11')),
     })
+    const older = reports({ titan, task: task.id }).find(note => note.topic === 'report:blocked')!
     await workerLine({
       titan,
       key:task.id,
       line:'blocked: Synthetic build needs a compiler update 12',
     })
+    await titan.ownerRefused({ args: ['titan', 'processed', older.id] })
+    expect(reports({ titan, task: task.id }).find(note => note.topic === 'report:blocked')?.text)
+      .toContain('compiler update 12')
     held.release()
     await resuming
     await until({

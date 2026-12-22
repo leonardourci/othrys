@@ -339,7 +339,7 @@ export function finishQuotaProbe({
   }
 
   if (completed) {
-    for (const limit of probe.limits) {
+    for (const limit of probe.limits ?? ['account']) {
       observeAccountQuota({
         account,
         quota:{
