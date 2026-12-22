@@ -1,6 +1,7 @@
 import { useSessionView, sessionViewKey, forgetSessionView } from '#web-app/session-view.ts'
 import { useTaskEditorFocus } from './task-view.ts'
-import { useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
+import type { Card } from '#tasks/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { Button, Input } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -58,6 +59,7 @@ export function TaskCreate({
   connected,
   submitted,
   reopen,
+  savedCard,
   close,
   notify,
 }: {
@@ -76,6 +78,8 @@ export function TaskCreate({
   connected: boolean
   submitted(): void
   reopen({ attempt }: { attempt: string }): void
+  // The card this attempt already made, when a reload mid-save left its text in the form.
+  savedCard({ attempt }: { attempt: string }): Card | undefined
   close(): void
   notify({ text }: { text: string }): void
 }) {
@@ -124,12 +128,35 @@ export function TaskCreate({
     ? chosenProject : repositories[0]?.value
   const cardProject = grouped ? repository : project
   const [
-    attempt,,
+    attempt,
+    setAttempt,
     attemptView,
   ] = useSessionView({
     key: viewKey({ field: 'attempt' }),
     initial: crypto.randomUUID(),
   })
+  const saved = savedCard({ attempt })
+  const holdsSaved = !!saved && saved.title === title.trim()
+    && (saved.brief ?? '') === taskDescription({ text: description })
+  useEffect(
+    () => {
+      if (!saved) {
+        return
+      }
+
+      if (holdsSaved) {
+        setTitle('')
+        setDescription('')
+        setPrompting(false)
+      }
+
+      setAttempt(crypto.randomUUID())
+    },
+    [
+      saved,
+      holdsSaved,
+    ],
+  )
   const area = useRef<HTMLElement>(null)
   const titleField = useRef<HTMLTextAreaElement>(null)
   useTaskEditorFocus({
