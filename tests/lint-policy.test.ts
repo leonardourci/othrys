@@ -1,37 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { ESLint } from 'eslint'
-import { beforeAll, expect, test } from 'vitest'
-
-const ROOT = join(
-  import.meta.dirname,
-  '..',
-)
-let changedTest: string
-
-beforeAll(() => {
-  const directory = mkdtempSync(join(
-    ROOT,
-    'tests/lint-probe-',
-  ))
-  const probe = join(
-    directory,
-    'probe.test.ts',
-  )
-  writeFileSync(
-    probe,
-    '',
-  )
-  changedTest = relative(
-    ROOT,
-    probe,
-  )
-
-  return () => rmSync(
-    directory,
-    { recursive: true },
-  )
-})
+import { expect, test } from 'vitest'
 
 test(
   'only the Node watcher assignment and cloned React handlers keep positional signatures',
@@ -204,72 +176,135 @@ test(
   },
 )
 
-test(
-  'a changed test file rejects the real clock, sleeps, its own fake timers, mocks of Othrys modules and longer time limits',
-  async () => {
-    const eslint = new ESLint()
-    const rejected = [
-      'const started = Date.now()',
-      'const today = new Date()',
-      'const started = performance.now()',
-      'await new Promise(resolve => setTimeout(resolve, 500))',
-      "import { setTimeout as sleep } from 'node:timers/promises'",
-      'await page.waitForTimeout(500)',
-      'vi.useFakeTimers()',
-      'vi.setSystemTime(0)',
-      'vi.runAllTicks()',
-      'vi.runToLastTimerAsync()',
-      "vi.mock('#core/store.ts')",
-      "vi.mock('../server/core/store.ts', () => ({}))",
-      "test('saves', async () => {}, 60_000)",
-      'beforeAll(async () => {}, 60_000)',
-      "await until({ what: 'the card', check: () => card, timeoutMs: 60_000 })",
-      'await expect.poll(() => count, { timeout: 30_000 }).toBe(2)',
-      "await expect(page.getByText('Saved')).toBeVisible({ timeout: 30_000 })",
-    ]
-    const accepted = [
-      "const due = new Date('2026-01-05T10:00:00Z')",
-      "await until({ what: 'the card', check: () => card })",
-      "vi.mock('node:fs')",
-      'await expect.poll(() => count).toBe(2)',
-      'expect(value).toEqual({ timeout: 30_000 })',
-      'store.toJSON({ timeout: 1 })',
-      'await new Promise(resolve => setImmediate(resolve))',
-    ]
-    const cases = [
-      ...rejected.map(source => ({
-        source,
-        filePath: changedTest,
-        errors: 1,
-      })),
-      ...accepted.map(source => ({
-        source,
-        filePath: changedTest,
-        errors: 0,
-      })),
-      {
-        source: 'vi.useFakeTimers(); const today = new Date()',
-        filePath: 'tests/unchanged-policy.test.ts',
-        errors: 0,
-      },
-    ]
+const REJECTED_IN_TESTS = [
+  'const started = Date.now()',
+  'const today = new Date()',
+  'const startedAt = performance.now()',
+  'await new Promise(resolve => setTimeout(resolve, 500))',
+  "import { setTimeout as sleep } from 'node:timers/promises'",
+  'await page.waitForTimeout(500)',
+  'vi.useFakeTimers()',
+  'vi.setSystemTime(0)',
+  'vi.runAllTicks()',
+  'vi.runToLastTimerAsync()',
+  "vi.mock('#core/store.ts')",
+  "vi.mock('../server/core/store.ts', () => ({}))",
+  "test('saves', async () => {}, 60_000)",
+  'beforeAll(async () => {}, 60_000)',
+  "await until({ what: 'the card', check: () => card, timeoutMs: 60_000 })",
+  'await expect.poll(() => count, { timeout: 30_000 }).toBe(2)',
+  "await expect(page.getByText('Saved')).toBeVisible({ timeout: 30_000 })",
+]
+const ACCEPTED_IN_TESTS = [
+  "const due = new Date('2026-01-05T10:00:00Z')",
+  "await until({ what: 'the card', check: () => card })",
+  "vi.mock('node:fs')",
+  'await expect.poll(() => count).toBe(2)',
+  'await new Promise(resolve => setImmediate(resolve))',
+  'expect(value).toEqual({ timeout: 30_000 })',
+  'store.toJSON({ timeout: 1 })',
+]
 
-    for (const {
-      source,
-      filePath,
-      errors,
-    } of cases) {
-      const results = await eslint.lintText(
-        source,
-        { filePath },
+test(
+  'a test rejects the real clock, sleeps, its own fake timers, mocks of Othrys modules and longer time limits only on lines the branch adds or changes',
+  async () => {
+    const repo = realpathSync(mkdtempSync(join(
+      tmpdir(),
+      'othrys-lint-',
+    )))
+    const git = ({ args }: { args: string[] }) => execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=Lint',
+        '-c',
+        'user.email=lint@example.com',
+        ...args,
+      ],
+      { cwd: repo },
+    )
+
+    try {
+      mkdirSync(join(
+        repo,
+        'tests',
+      ))
+      const old = join(
+        repo,
+        'tests/old.test.ts',
       )
-      expect(results.map(result => result.fatalErrorCount)).toEqual([0])
-      const restricted = results.flatMap(result => result.messages)
-        .filter(message => message.ruleId === 'no-restricted-syntax')
-      expect(
-        restricted,
-        source,
-      ).toHaveLength(errors)
+      const added = join(
+        repo,
+        'tests/added.test.ts',
+      )
+      writeFileSync(
+        old,
+        'vi.useFakeTimers()\nconst started = Date.now()\n',
+      )
+
+      for (const args of [
+        [
+          'init',
+          '--quiet',
+        ],
+        [
+          'add',
+          '.',
+        ],
+        [
+          'commit',
+          '--quiet',
+          '--message=old tests',
+        ],
+        [
+          'update-ref',
+          'refs/remotes/origin/main',
+          'HEAD',
+        ],
+      ]) {
+        git({ args })
+      }
+
+      appendFileSync(
+        old,
+        'const today = new Date()\n',
+      )
+      writeFileSync(
+        added,
+        `${[
+          ...REJECTED_IN_TESTS,
+          ...ACCEPTED_IN_TESTS,
+        ].join('\n')}\n`,
+      )
+
+      const results = await new ESLint({
+        cwd: repo,
+        overrideConfigFile: join(
+          import.meta.dirname,
+          '../eslint.config.js',
+        ),
+      }).lintFiles([
+        old,
+        added,
+      ])
+      const linesFor = ({ filePath }: { filePath: string }) => results
+        .find(result => result.filePath === filePath)
+        ?.messages
+        .filter(message => message.ruleId === 'othrys/test-determinism')
+        .map(message => message.line)
+      const rejectedLines = REJECTED_IN_TESTS.map((_source, index) => index + 1)
+
+      expect(results.map(result => result.fatalErrorCount)).toEqual([
+        0,
+        0,
+      ])
+      expect(linesFor({ filePath: old })).toEqual([3])
+      expect(linesFor({ filePath: added })).toEqual(rejectedLines)
+    } finally {
+      rmSync(
+        repo,
+        { recursive: true },
+      )
     }
   },
 )

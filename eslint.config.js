@@ -1,8 +1,8 @@
 import js from '@eslint/js'
-import changedFiles from './eslint/changed-files.js'
 import itemNewline from './eslint/item-newline.js'
 import nativeUi from './eslint/native-ui.js'
 import objectParams from './eslint/object-params.js'
+import testDeterminism from './eslint/test-determinism.js'
 import stylistic from '@stylistic/eslint-plugin'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
@@ -149,11 +149,9 @@ const DOM_STYLE_RESTRICTION = {
 
 const RUNTIME_STYLE = 'ui/src/shared/ui/runtime-style.ts'
 
-const CHANGED_TESTS = changedFiles({ folder: 'tests/' }).filter(file => /\.test\.tsx?$/.test(file))
-
 const CLOCK_MESSAGE = "Give the code a fixed time (new Date('2026-01-05T10:00:00Z') or a now option): the real clock makes the result depend on when the test runs."
 const SLEEP_MESSAGE = 'Wait for the condition itself (until with a check, expect.poll or a promise the code settles), not for time: a fixed delay passes or fails with machine load.'
-const FAKE_TIMERS_MESSAGE = 'Fake time only through the shared clock helper in tests/setup/clock.ts (add it there if missing): a fake clock set up in one test misses the real timers the code still runs.'
+const FAKE_TIMERS_MESSAGE = 'Fake time only through useFakeClock from tests/setup/clock.ts, extended there when a test needs more: a fake clock set up in one test misses the real timers the code still runs.'
 const OWN_MOCK_MESSAGE = 'Run Othrys modules for real and fake only what Othrys does not own (agent CLIs, the network, the platform) at its boundary, so the test checks the app instead of the mock.'
 const TIMEOUT_MESSAGE = 'Keep the default time limit: a longer one hides a slow or missed condition. Wait on what the test needs, or make the code faster.'
 
@@ -273,6 +271,7 @@ export default tseslint.config(
           'object-params': objectParams,
           'item-newline': itemNewline,
           'native-ui': nativeUi,
+          'test-determinism': testDeterminism,
         },
       },
     },
@@ -567,16 +566,13 @@ export default tseslint.config(
       'othrys/native-ui': 'error',
     },
   },
-  ...CHANGED_TESTS.length === 0 ? [] : [
-    {
-      files: CHANGED_TESTS,
-      rules: {
-        'no-restricted-syntax': [
-          'error',
-          LAZY_ICON_IMPORT,
-          ...TEST_RESTRICTIONS,
-        ],
-      },
+  {
+    files: ['tests/**/*.test.{ts,tsx}'],
+    rules: {
+      'othrys/test-determinism': [
+        'error',
+        TEST_RESTRICTIONS,
+      ],
     },
-  ],
+  },
 )
