@@ -129,10 +129,16 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
       )
     })
 
-    return await Promise.race([
+    const sample = await Promise.race([
       capture(),
       timeout,
     ])
+
+    if (!sample) {
+      closeSession()
+    }
+
+    return sample
   } finally {
     clearTimeout(timer)
     awaitingPause = undefined
