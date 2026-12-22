@@ -183,7 +183,7 @@ function launch({
 }
 
 const RESTART = `const [staged, active, root] = process.argv.slice(1)
-const incoming = staged ? await import(staged).catch(error => console.error(\`The upgraded restart did not load: \${error.message}\`)) : undefined
+const incoming = staged ? await import(staged).catch(error => console.error(\`The upgraded restart did not load: \${String(error)}\`)) : undefined
 if (incoming?.restartInstall) await incoming.restartInstall({ root })
 else {
   if (incoming) console.error('The upgraded restart does not export restartInstall; using the active restart')

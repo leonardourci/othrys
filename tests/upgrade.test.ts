@@ -1522,6 +1522,11 @@ export function restartInstall({ root }) { writeFileSync(process.env.RESTART_MAR
     ran: 'active',
   },
   {
+    staged: 'throws a non-error on import',
+    restart: 'throw null',
+    ran: 'active',
+  },
+  {
     staged: 'cannot be prepared',
     restart: 'export function restartInstall() { throw new Error(\'not this one\') }',
     ran: 'active',
