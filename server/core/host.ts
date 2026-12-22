@@ -702,7 +702,6 @@ export function createHost({
             options.instructions,
             taskId && toolInstructions({
               tools: capabilities,
-              worker: taskId !== TITAN_CARD,
             }),
           ].filter(Boolean).join('\n\n'),
           spawned: tracked,
@@ -1404,7 +1403,6 @@ export function createHost({
       const entry = live.get(sessionId({ agent: card.agent }))
       const text = toolInstructions({
         tools: card.tools ?? [],
-        worker: card.id !== TITAN_CARD,
       })
 
       if (entry) {

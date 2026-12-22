@@ -62,6 +62,10 @@ export type TitanChange = EventBase & (
     data: { pause: string }
   }
   | {
+    type: 'titan.task-order-migrated'
+    data: { ranks: Record<string, number> }
+  }
+  | {
     type: 'session.observed'
     data: {
       key?: string
@@ -445,6 +449,7 @@ export type TitanEvent =
 export type EventType = TitanEvent['type']
 
 export const EVENT_TYPES: readonly EventType[] = [
+  'titan.task-order-migrated',
   'task.wait-resumed',
   'titan.context-delivered',
   'diagnostic.retry',
@@ -539,6 +544,7 @@ export interface TitanState {
   pauseChanges?: Record<string, string>
   pause?: import('#pauses/model.ts').Pause
   projectPauses?: Record<string, import('#pauses/model.ts').Pause>
+  manualTaskOrder?: boolean
   changedAt?: string
   nativeTimes?: {
     seq: number

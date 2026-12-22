@@ -12,6 +12,23 @@ export function applyTask({
   state: TitanState
   event: TitanEvent
 }): boolean {
+  if (event.type === 'titan.task-order-migrated') {
+    for (const [
+      id,
+      rank,
+    ] of Object.entries(event.data.ranks)) {
+      const card = state.cards[id]
+
+      if (card) {
+        card.rank = rank
+      }
+    }
+
+    state.manualTaskOrder = true
+
+    return true
+  }
+
   if (event.type === 'task.branch') {
     const card = state.cards[event.cardId]
 

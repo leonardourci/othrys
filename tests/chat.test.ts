@@ -3384,7 +3384,9 @@ test.each([
     expect(capped).toContain('2 more changed cards')
     expect(capped).toContain('task.log')
     expect(capped).toContain('Changed snapshot card 39')
-    expect(capped).not.toContain('Changed snapshot card 40')
+    expect(capped).toContain('New overflow card')
+    expect(capped).toContain('Changed snapshot card 40')
+    expect(capped).not.toMatch(/Changed snapshot card [01]\b/)
     await until({
       what: 'the capped turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
@@ -3398,7 +3400,9 @@ test.each([
     })
     await titan.chat({ text: 'Read the remaining change' })
     const remainder = session.received.find(text => text.endsWith('Read the remaining change'))!
-    expect(remainder).toContain('Changed snapshot card 40')
+    expect(remainder).toContain('Changed snapshot card 0')
+    expect(remainder).toMatch(/Changed snapshot card 1\b/)
+    expect(remainder).not.toContain('Changed snapshot card 40')
     expect(remainder).not.toContain('Changed snapshot card 39')
     expect(remainder).toContain(`${overflowCard.id} is no longer listed`)
     await until({

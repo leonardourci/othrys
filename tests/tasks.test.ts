@@ -890,6 +890,13 @@ test(
         'First in Ideas',
       ],
     })
+    await titan.owner({
+      args: [
+        'task',
+        'arrange',
+        first.card.id,
+      ],
+    })
     const arranged = await titan.owner({
       args: [
         'task',
@@ -1773,10 +1780,10 @@ test(
     const placed = await titan.owner({ args })
     expect((await titan.task({ key: 'child' })).parent).toBe('none')
     expect(order()).toEqual([
+      'last',
+      'parent',
       'child',
       'first',
-      'parent',
-      'last',
     ])
     const events = readEvents({ titanId: titan.id })
     expect(events).toHaveLength(before.length + 1)
@@ -1840,9 +1847,9 @@ test(
       ],
     })
     expect(order()).toEqual([
-      'first',
-      'parent',
       'last',
+      'parent',
+      'first',
       'child',
     ])
     expect(order({ parent })).toEqual(['sibling'])

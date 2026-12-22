@@ -1,9 +1,9 @@
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import type { CurrentAction } from '#titan/calls.ts'
-import { rankOf, knownCards } from '#tasks/select.ts'
+import { knownCards } from '#tasks/select.ts'
 import { projectGroup } from '#projects/groups.ts'
-import { taskProjectGroup } from '#tasks/order.ts'
+import { compareTasks, taskProjectGroup } from '#tasks/order.ts'
 import { projectTitle } from '#web-projects/view.ts'
 import { observedStatus, type ObservedStatus } from './observed-status.ts'
 
@@ -27,64 +27,6 @@ const rollups = new WeakMap<TitanState, {
   children: Map<string, Card[]>
   tasks: Map<string, Rollup>
 }>()
-
-/* eslint-disable othrys/object-params -- Array sort comparator contract. */
-export function compareTasks({
-  state,
-  actions,
-}: {
-  state: TitanState
-  actions: Record<string, CurrentAction>
-}) {
-  return (
-    a: Card,
-    b: Card,
-  ) => statusPriority({
-    status: taskRollup({
-      state,
-      card: a,
-      actions,
-    }).status,
-  })
-    - statusPriority({
-      status: taskRollup({
-        state,
-        card: b,
-        actions,
-      }).status,
-    })
-    || rankOf({ card: a }) - rankOf({ card: b })
-}
-/* eslint-enable othrys/object-params */
-
-export function nextSibling({
-  state,
-  actions,
-  card,
-  cards,
-}: {
-  state: TitanState
-  actions: Record<string, CurrentAction>
-  card: Card
-  cards: Card[]
-}) {
-  const priority = statusPriority({
-    status: taskRollup({
-      state,
-      card,
-      actions,
-    }).status,
-  })
-
-  return cards.slice(cards.findIndex(item => item.id === card.id) + 1).find(item =>
-    statusPriority({
-      status: taskRollup({
-        state,
-        card: item,
-        actions,
-      }).status,
-    }) === priority)
-}
 
 export function taskRollup({
   state,
@@ -211,22 +153,6 @@ export function taskRollup({
   })
 }
 
-export function statusPriority({ status }: { status: ObservedStatus }) {
-  if (status.kind === 'needs-you') {
-    return 0
-  }
-
-  if (status.kind === 'working') {
-    return 1
-  }
-
-  if (status.kind === 'done') {
-    return 3
-  }
-
-  return 2
-}
-
 export function projectColumns({
   state,
   cards,
@@ -299,18 +225,19 @@ export function projectColumns({
   }
 
   for (const column of columns.values()) {
-    const priorities = column.cards.map(card => statusPriority({
-      status: taskRollup({
-        state,
-        card,
-        actions,
-      }).status,
-    }))
-    column.needsYou = priorities.filter(priority => priority === 0).length
-    column.running = priorities.filter(priority => priority === 1).length
-    column.cards.sort(compareTasks({
+    const statuses = column.cards.map(card => taskRollup({
       state,
+      card,
       actions,
+    }).status.kind)
+    column.needsYou = statuses.filter(kind => kind === 'needs-you').length
+    column.running = statuses.filter(kind => kind === 'working').length
+    column.cards.sort((
+      a,
+      b,
+    ) => compareTasks({
+      a,
+      b,
     }))
   }
 

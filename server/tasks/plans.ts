@@ -1,5 +1,5 @@
 import { inform } from '#core/command-notices.ts'
-import { taskRank } from './order.ts'
+import { newTaskRank } from './order.ts'
 import { randomUUID } from 'node:crypto'
 import type { Decision, TitanState } from '#core/model.ts'
 import type { Meta } from '#core/command-meta.ts'
@@ -165,18 +165,16 @@ export function planTaskChange({
       title,
     }
 
-    if (operation.before) {
-      created.rank = taskRank({
-        state,
-        card: {
-          id: createdId,
-          project: joined,
-          parentId: parent?.id,
-          createdSeq: state.seq + 1,
-        },
-        before: operation.before,
-      })
-    }
+    created.rank = newTaskRank({
+      state,
+      card: {
+        id: createdId,
+        project: joined,
+        parentId: parent?.id,
+        createdSeq: state.seq + 1,
+      },
+      before: operation.before,
+    })
 
     const brief = inField({
       field: 'brief',
