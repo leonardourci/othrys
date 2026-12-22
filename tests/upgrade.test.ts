@@ -1,11 +1,12 @@
 import { runUpgrade, upgradeAvailable } from '#upgrade/runner.ts'
+import { activatePendingBuild } from '#upgrade/pending.ts'
 import { othrysHome } from '#store/paths.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { restartNowCommand, stepWords, type UpgradeStepName } from '#upgrade/model.ts'
 import { fixPrompt } from '#web-upgrade/fix-prompt.ts'
 import { loadTitan } from '#core/store.ts'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
@@ -1498,6 +1499,144 @@ test(
       marker,
       'utf8',
     )).toBe('restarted')
+  },
+)
+
+test.each([
+  {
+    staged: 'exports restartInstall',
+    restart: `import { writeFileSync } from 'node:fs'
+import { name } from '#upgrade/name.ts'
+import word from 'staged-word'
+export function restartInstall({ root }) { writeFileSync(process.env.RESTART_MARKER, JSON.stringify({ build: name, word, root })) }`,
+    ran: 'staged',
+  },
+  {
+    staged: 'predates restartInstall',
+    restart: 'export function restartOthrys() { throw new Error(\'not this one\') }',
+    ran: 'active',
+  },
+  {
+    staged: 'does not load',
+    restart: 'throw new Error(\'broken build\')',
+    ran: 'active',
+  },
+])(
+  'a restart with a staged build that $staged runs the $ran build\'s restart code',
+  async ({
+    restart,
+    ran,
+  }) => {
+    const install = mkdtempSync(join(
+      root,
+      'staged-restart-',
+    ))
+    const marker = join(
+      install,
+      'restarted.json',
+    )
+    const active = 'dist.build.0a0a0a0a-0000-4000-8000-000000000001'
+    const incoming = 'dist.build.0b0b0b0b-0000-4000-8000-000000000002'
+    const write = ({
+      path,
+      text,
+    }: {
+      path: string
+      text: string
+    }) => {
+      mkdirSync(
+        dirname(join(
+          install,
+          path,
+        )),
+        { recursive: true },
+      )
+      writeFileSync(
+        join(
+          install,
+          path,
+        ),
+        text,
+      )
+    }
+    write({
+      path: 'dist/active-build.json',
+      text: JSON.stringify({
+        commit: 'a'.repeat(40),
+        directory: active,
+      }),
+    })
+    write({
+      path: `${active}/package.json`,
+      text: JSON.stringify({ type: 'module' }),
+    })
+    write({
+      path: `${active}/upgrade/restart.js`,
+      text: `import { writeFileSync } from 'node:fs'
+export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON.stringify({ build: 'active' })) }`,
+    })
+    write({
+      path: '.othrys-upgrade/ready.json',
+      text: JSON.stringify({
+        commit: 'b'.repeat(40),
+        directory: incoming,
+      }),
+    })
+    write({
+      path: '.othrys-upgrade/dist/version.json',
+      text: '{}',
+    })
+    write({
+      path: '.othrys-upgrade/dist/upgrade/restart.js',
+      text: restart,
+    })
+    write({
+      path: '.othrys-upgrade/dist/upgrade/name.js',
+      text: 'export const name = \'staged\'',
+    })
+    write({
+      path: '.othrys-upgrade/source/node_modules/staged-word/package.json',
+      text: JSON.stringify({
+        name: 'staged-word',
+        type: 'module',
+        main: 'index.js',
+      }),
+    })
+    write({
+      path: '.othrys-upgrade/source/node_modules/staged-word/index.js',
+      text: 'export default \'from the staged source\'',
+    })
+    vi.stubEnv(
+      'RESTART_MARKER',
+      marker,
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+
+    await requestRestart({ root: install })
+
+    expect(JSON.parse(readFileSync(
+      marker,
+      'utf8',
+    ))).toEqual(ran === 'staged' ? {
+      build: 'staged',
+      word: 'from the staged source',
+      root: install,
+    } : { build: 'active' })
+    expect(activatePendingBuild({ root: install })).toBe(true)
+    expect(existsSync(join(
+      install,
+      '.othrys-upgrade',
+    ))).toBe(false)
+    expect(readFileSync(
+      join(
+        install,
+        incoming,
+        'node_modules/staged-word/index.js',
+      ),
+      'utf8',
+    )).toBe('export default \'from the staged source\'')
   },
 )
 

@@ -3,7 +3,7 @@ import { INHERITED } from '#workers/host.ts'
 import { AUTH_ENV } from '#workers/dispatch.ts'
 import { IDENTITY } from '#core/request-context.ts'
 import { infoPath, processStart, startupRevision, type ServerInfo } from '#core/server-state.ts'
-import { activeBuildDirectory, reclaimInactiveBuilds, selectActiveBuild } from './pending.ts'
+import { activeBuildDirectory, reclaimInactiveBuilds, selectActiveBuild, stagedRestart } from './pending.ts'
 import { OTHRYS_ROOT } from './runner.ts'
 import { spawn } from 'node:child_process'
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs'
@@ -133,7 +133,13 @@ async function waitFor({
   return false
 }
 
-function launch({ args }: { args: string[] }) {
+function launch({
+  root,
+  args,
+}: {
+  root: string
+  args: string[]
+}) {
   const log = openSync(
     join(
       othrysHome(),
@@ -148,7 +154,7 @@ function launch({ args }: { args: string[] }) {
       process.execPath,
       [
         join(
-          OTHRYS_ROOT,
+          root,
           'dist/cli/othrys.js',
         ),
         ...args,
@@ -176,11 +182,19 @@ function launch({ args }: { args: string[] }) {
   }
 }
 
+// Runs the restart code of the build the next start activates, so an upgrade applies its own restart changes,
+// such as a new service file. A staged build without restartInstall, or one that does not load, restarts through the active build.
+const RESTART = `const [staged, active, root] = process.argv.slice(1)
+const incoming = staged ? await import(staged).catch(error => console.error(\`The upgraded restart did not load: \${error.message}\`)) : undefined
+if (incoming?.restartInstall) await incoming.restartInstall({ root })
+else await (await import(active)).restartOthrys()`
+
 export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
   const build = selectActiveBuild({ root }) ?? join(
     root,
     'dist',
   )
+  const staged = stagedRestart({ root })
   const log = openSync(
     join(
       othrysHome(),
@@ -197,11 +211,13 @@ export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
       [
         '--input-type=module',
         '--eval',
-        'const { restartOthrys } = await import(process.argv[1]); await restartOthrys()',
+        RESTART,
+        staged ? pathToFileURL(staged).href : '',
         pathToFileURL(join(
           build,
           'upgrade/restart.js',
         )).href,
+        root,
       ],
       {
         detached: true,
@@ -255,8 +271,11 @@ export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
   })
 }
 
-export async function restartOthrys() {
-  const activeBefore = activeBuildDirectory({ root: OTHRYS_ROOT })
+// Older servers and the CLI restart through this; a staged build's own location is not its installation.
+export const restartOthrys = () => restartInstall({ root: OTHRYS_ROOT })
+
+export async function restartInstall({ root }: { root: string }) {
+  const activeBefore = activeBuildDirectory({ root })
   const found = await running()
   const unique = found ? [found] : []
   const target = found
@@ -387,7 +406,10 @@ export async function restartOthrys() {
       )
     }
 
-    launch({ args })
+    launch({
+      root,
+      args,
+    })
   }
 
   const started = await waitFor({
@@ -404,8 +426,8 @@ export async function restartOthrys() {
     })
   }
 
-  if (activeBuildDirectory({ root: OTHRYS_ROOT }) !== activeBefore) {
-    await reclaimInactiveBuilds({ root: OTHRYS_ROOT })
+  if (activeBuildDirectory({ root }) !== activeBefore) {
+    await reclaimInactiveBuilds({ root })
   }
 
   return {
