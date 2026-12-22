@@ -463,7 +463,12 @@ export function TitanView({
       draft,
       parent,
     })
-    requestAnimationFrame(() => requestAnimationFrame(() => focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] .task-create [aria-label="Task title"]` })))
+    // A form that already has focus keeps it: moving it here two frames late sent typing into the title.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!document.activeElement?.closest('.task-create')) {
+        focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] .task-create [aria-label="Task title"]` })
+      }
+    }))
   }
 
   const baseColumns = useMemo(
