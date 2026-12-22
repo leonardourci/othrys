@@ -393,7 +393,6 @@ export function reduceNative({
 }): NativeState {
   const fact = entry as NativeFact & { n: number }
 
-  // The caller's state is never changed: each branch this call writes to is copied once, the rest is shared.
   const copied = new WeakSet<object>()
 
   const copy = <Value extends object>({ value }: { value: Value }): Value => {
@@ -446,12 +445,18 @@ export function reduceNative({
         key,
       ) ? parent[key] : undefined
 
-      const child = record({ value: current })
+      let child = record({ value: current })
+
+      if (!child) {
+        child = copy({ value: {} })
+      } else if (!copied.has(child)) {
+        child = copy({ value: child })
+      }
 
       define({
         target: parent,
         key,
-        value: child && !copied.has(child) ? copy({ value: child }) : child ?? copy({ value: {} }),
+        value: child,
       })
 
       parent = parent[key] as Record<string, unknown>
