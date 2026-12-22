@@ -752,6 +752,12 @@ test.each([
   },
 )
 
+type PreparedRun = {
+  status: number
+  report: object
+  junit?: string
+}
+
 const testsStep = workflow.jobs.test.steps.find((step: { name?: string }) => step.name === 'Tests')
 const flakyFile = join(
   policyRoot,
@@ -822,15 +828,38 @@ const secondRun = ({ failedAgain }: { failedAgain: string[] }) => ({
   },
 })
 
-test.each([
+test.each<{
+  name: string
+  first: PreparedRun
+  second?: PreparedRun
+  status: number
+  warnings: string[]
+}>([
   {
     name: 'a green first run skips the second',
     first: {
       status: 0,
       report: { testResults: [] },
     },
-    second: undefined,
     status: 0,
+    warnings: [],
+  },
+  {
+    name: 'a first run that failed with no failed test or file keeps its exit code',
+    first: {
+      status: 1,
+      report: { testResults: [] },
+    },
+    status: 1,
+    warnings: [],
+  },
+  {
+    name: 'an unhandled error in the first run keeps its exit code',
+    first: {
+      ...firstRun,
+      junit: '<testsuites><testsuite name="vitest unhandled errors" tests="1" errors="1"></testsuite></testsuites>\n',
+    },
+    status: 1,
     warnings: [],
   },
   {
@@ -840,8 +869,8 @@ test.each([
     status: 0,
     warnings: [
       flakyWarning,
-      setupWarning,
       '::warning file=tests/area.test.ts,line=20,title=Passed only when run again::fails twice%0AError: still broken',
+      setupWarning,
     ],
   },
   {
@@ -903,6 +932,13 @@ test.each([
           ),
           String(result.status),
         )
+        writeFileSync(
+          join(
+            runnerTemp,
+            `${run}.xml`,
+          ),
+          result.junit ?? '<testsuites></testsuites>\n',
+        )
       }
     }
 
@@ -916,12 +952,14 @@ run=first
 for arg; do
   case "$arg" in
     --outputFile.json=*) out="\${arg#--outputFile.json=}" ;;
+    --outputFile.junit=*) junit="\${arg#--outputFile.junit=}" ;;
     --lastFailed) run=second ;;
   esac
 done
 echo "$run" >> "${runs}"
 mkdir -p "$(dirname "$out")"
 cp "${runnerTemp}/$run.json" "$out"
+if [ -n "$junit" ]; then cp "${runnerTemp}/$run.xml" "$junit"; fi
 exit "$(cat "${runnerTemp}/$run.status")"
 `,
       { mode: 0o755 },
