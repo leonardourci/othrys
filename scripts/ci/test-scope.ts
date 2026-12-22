@@ -7,8 +7,7 @@ type Scope = {
 
 const MAP = 'tests/scope.json'
 const EVERYTHING = '*'
-// Patterns that take every test, or every browser check, never count as a test's own entry.
-const WHOLE_FOLDERS = [
+const PATTERNS_TOO_BROAD_TO_COVER_A_TEST = [
   EVERYTHING,
   'browser/*',
 ]
@@ -205,7 +204,7 @@ const problems = () => {
     patterns: [
       ...keys.flatMap(key => testPatternsForPath({ key })),
       ...scope.always,
-    ].filter(pattern => !WHOLE_FOLDERS.includes(pattern)),
+    ].filter(pattern => !PATTERNS_TOO_BROAD_TO_COVER_A_TEST.includes(pattern)),
   }))
 
   return [
