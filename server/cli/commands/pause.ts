@@ -1,9 +1,9 @@
 import { checkPause } from '#pauses/check.ts'
-import { recordExitCode } from '#core/request-context.ts'
+import { recordExitCode, requestEnv } from '#core/request-context.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { meta } from '#core/cli-support.ts'
 import { requestPause } from '#pauses/request.ts'
-import { requestEnv } from '#core/request-context.ts'
+import type { PauseScope } from '#pauses/model.ts'
 
 function pauseCommand({ resume }: { resume: boolean }) {
   return defineCommand({
@@ -74,7 +74,7 @@ function pauseCommand({ resume }: { resume: boolean }) {
         return result
       }
 
-      let scope: import('#pauses/model.ts').PauseScope = { titan: true }
+      let scope: PauseScope = { titan: true }
 
       if (input.task) {
         scope = { task: input.task }

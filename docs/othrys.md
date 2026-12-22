@@ -84,7 +84,6 @@ Each routine helper turn has a 10-minute time limit by default. Set `titans.<id>
 
 Use a temporary `OTHRYS_HOME` for trials. When portless is installed, use `OTHRYS_HOME=<temporary-dir> portless <unique-name>.othrys othrys serve` and the URL it prints. Otherwise use `--port 0`. Setup changes hooks, skills or the login service beyond the selected home; use `--preview` to inspect those targets. On server startup after an upgrade, Othrys replaces its own old global CLI skill links with `othrys-use-cli`, preserving custom skills. Titan refreshes its shipped skills before each turn and removes the old settings skill name.
 
-
 ## Stop and resume
 
 Stop everything in Titan's header pauses Titan and its workers immediately, including the processes Othrys manages for them. Project and card controls pause only their own scopes. A project pause applies to every Titan using that project. A grouped column's header changes every project in that column: it shows Resume when all are paused, otherwise Pause stops the remaining projects and its tooltip names those already paused. The scopes remain independent: resuming a card cannot override its project or Titan, and resuming Titan leaves a separately paused project or card paused. Pauses survive server restarts and upgrades. Existing discussion holds become card pauses when the home is opened; older hold and release log entries remain readable.
