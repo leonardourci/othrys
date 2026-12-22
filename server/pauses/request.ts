@@ -93,10 +93,12 @@ async function requestPauseUnlocked({
       await withWriter({
         titanId: target,
         fn: ({ writer }) => {
-          const targetScope = 'task' in scope ? { task: findCard({
-            state: writer.state,
-            ref: scope.task,
-          }).id } : scope
+          const targetScope = 'task' in scope ? {
+            task: findCard({
+              state: writer.state,
+              ref: scope.task,
+            }).id,
+          } : scope
 
           changePause({
             writer,
