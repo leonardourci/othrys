@@ -1,5 +1,5 @@
 import { loadTitan } from '#core/store.ts'
-import { realpathSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -9,9 +9,25 @@ import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
 import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts'
 import { git } from '../setup/upgrade.ts'
+import { taskFolder } from '../setup/task-folder.ts'
 import { writeFileSync } from 'node:fs'
 
 const COLUMN_TASKS = 61
+
+const taskLog = ({ task }: { task: string }) => readFileSync(
+  join(
+    taskFolder({ task }),
+    'task.log',
+  ),
+  'utf8',
+).trim()
+  .split('\n')
+  .map(line => (JSON.parse(line) as {
+    event: {
+      type: string
+      actor: string
+    }
+  }).event)
 const PROJECTS = 8
 const HISTORY_EDITS = 65
 const REVEAL_PROJECTS = 4
@@ -1492,7 +1508,7 @@ test(
     await page.wait('[data-titan-workspace="${titan.id}"] .task-create button:disabled');
     const canSaveOversizedDescription = await page.eval(() => {
       const form = document.querySelector('[data-titan-workspace="${titan.id}"] .task-create');
-      return Array.from(form.querySelectorAll('button')).some(button => button.textContent.trim() === 'Save task' && !button.disabled);
+      return Array.from(form.querySelectorAll('button')).some(button => button.getAttribute('aria-label') === 'Save task' && !button.disabled);
     });
     if (canSaveOversizedDescription) throw new Error('Save task accepts an oversized description');
     ${fillComposer({
@@ -1520,7 +1536,7 @@ test(
       const lineHeight = parseFloat(style.lineHeight);
       const lineBottom = askBounds.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth);
       const askHit = document.elementFromPoint(askBounds.left + askBounds.width / 2, lineBottom - lineHeight / 2);
-      const save = [...form.querySelectorAll('button')].find(button => button.textContent === 'Save task');
+      const save = [...form.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === 'Save task');
       const button = save.getBoundingClientRect();
       const saveHit = document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2);
       return {
@@ -1529,7 +1545,7 @@ test(
       };
     });
     await page.eval(() => {
-      const save = [...document.querySelectorAll('[data-titan-workspace="${titan.id}"] .task-create button')].find(button => button.textContent === 'Save task');
+      const save = [...document.querySelectorAll('[data-titan-workspace="${titan.id}"] .task-create button')].find(button => button.getAttribute('aria-label') === 'Save task');
       if (!save || save.disabled) throw new Error('Save task is unavailable');
       save.click();
     });
@@ -1648,15 +1664,15 @@ test(
     await chrome({
       script: `
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
-    await page.fill('.task-create [aria-label="Task title"]', 'An idea without a repository');
-    await page.eval(() => [...document.querySelectorAll('.task-create button')].find(button => button.textContent === 'Save task').click());
-    await page.wait('[data-column="ideas"] [data-task]:not([data-task="${saved.id}"]) .card-open');
-    await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     await page.fill('.task-create [aria-label="Task title"]', 'First grouped export');
     await page.click('.task-create [aria-label="Repository"]');
     await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
-    await page.eval(() => [...document.querySelectorAll('.task-create button')].find(button => button.textContent === 'Save task').click());
+    await page.eval(() => [...document.querySelectorAll('.task-create button')].find(button => button.getAttribute('aria-label') === 'Save task').click());
     await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
+    await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
+    const remembered = await page.eval(() => document.querySelector('.task-create [aria-label="Repository"]').textContent);
+    if (!remembered.includes(${JSON.stringify(columnOf({ path: repositories[1]! }))})) throw new Error('The grouped column forgot its last project: ' + remembered);
+    await page.click('.task-create [aria-label="Close"]');
     console.log(await page.eval(() => JSON.stringify([...document.querySelectorAll('[data-column="${group}"] [data-task]')].map(card => card.dataset.task))));
   `,
     }).then(ordered => {
@@ -2541,5 +2557,213 @@ test(
     const answered = await titan.task({ key: 'export-decision' })
     expect(answered.agent).toBeUndefined()
     expect(answered.launch).toBeUndefined()
+  },
+)
+
+test(
+  'a new card saves when the owner clicks away, keeps a closed draft and starts with a prompt after its description',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'Library' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const column = columnOf({ path: folder })
+    const description = 'Let readers save books and mark them as finished.'
+    let releaseStart: (() => void) | undefined
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          '**/*',
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const request = JSON.parse(message.toString())
+
+              if (request.name === 'task' && request.args?.includes('--start')) {
+                releaseStart = () => server.send(message)
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+
+    try {
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const form = workspace.locator('.task-create')
+      const outside = workspace.locator('[data-column="ideas"]')
+      const title = form.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      )
+      const descriptionField = form.getByRole(
+        'textbox',
+        {
+          name: 'Description',
+          exact: true,
+        },
+      )
+      const openForm = () => workspace.getByRole(
+        'button',
+        {
+          name: `New task in ${column}`,
+          exact: true,
+        },
+      ).click()
+
+      const cardTitled = ({ name }: { name: string }) => {
+        const { cards } = loadTitan({ titanId: titan.id }).state
+
+        return Object.values(cards).find(card => card.title === name)
+      }
+
+      const promptFirst = async () => {
+        await form.getByRole(
+          'button',
+          {
+            name: 'More start options',
+            exact: true,
+          },
+        ).click()
+        await page.getByRole(
+          'menu',
+          { name: 'Start options' },
+        ).getByRole(
+          'button',
+          { name: 'Start with a prompt' },
+        )
+          .click()
+      }
+
+      await openForm()
+      expect(await form.getByRole(
+        'combobox',
+        { name: 'Repository' },
+      ).count()).toBe(0)
+      await outside.click({
+        position: {
+          x: 20,
+          y: 200,
+        },
+      })
+      await expect.poll(() => form.count()).toBe(0)
+      const visibleCards = Object.values(loadTitan({ titanId: titan.id }).state.cards)
+        .filter(card => !card.hidden)
+      expect(visibleCards).toEqual([])
+
+      await openForm()
+      await title.fill('Add a reading list')
+      await descriptionField.fill(description)
+      await form.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click()
+      await expect.poll(() => form.count()).toBe(0)
+      await openForm()
+      expect(await title.inputValue()).toBe('Add a reading list')
+      expect(await descriptionField.innerText()).toBe(description)
+
+      await promptFirst()
+      expect(await form.getByLabel('Start context').innerText()).toBe(`${description} · ${column} memory`)
+      await form.getByRole(
+        'textbox',
+        {
+          name: 'Initial prompt',
+          exact: true,
+        },
+      ).fill('Start with a minimal list.')
+      await outside.click({
+        position: {
+          x: 20,
+          y: 200,
+        },
+      })
+      const saved = await until({
+        what: 'the card saved on click-away',
+        check: () => cardTitled({ name: 'Add a reading list' }),
+      })
+      expect(saved).toMatchObject({
+        brief: description,
+        unstarted: 'saved by the owner',
+      })
+      expect(saved.agent).toBeUndefined()
+      expect(saved.replies ?? []).toHaveLength(0)
+      expect(taskLog({ task: saved.id })).toContainEqual(expect.objectContaining({
+        type: 'task.created',
+        actor: 'web',
+      }))
+      await workspace.locator(`[data-task="${saved.id}"] .card-open`).click()
+      await expect.poll(() => workspace.locator(`[data-task="${saved.id}"]`).getByRole(
+        'textbox',
+        {
+          name: 'Message worker',
+          exact: true,
+        },
+      )
+        .innerText()).toBe('Start with a minimal list.')
+
+      await openForm()
+      await title.fill('Add a shelf')
+      await descriptionField.fill('Group saved books by shelf.')
+      await promptFirst()
+      await form.getByRole(
+        'textbox',
+        {
+          name: 'Initial prompt',
+          exact: true,
+        },
+      ).fill('Start with one shelf.')
+      await form.getByRole(
+        'button',
+        {
+          name: 'Start agent',
+          exact: true,
+        },
+      ).click()
+      await until({
+        what: 'the start to leave the page',
+        check: () => !!releaseStart,
+      })
+      const starting = workspace.locator('[data-task]').filter({ hasText: 'Add a shelf' })
+      expect(await starting.locator('.agent-activity').getAttribute('aria-label')).toBe('Starting…')
+      releaseStart?.()
+      const started = await until({
+        what: 'the started card',
+        check: () => cardTitled({ name: 'Add a shelf' })?.agent && cardTitled({ name: 'Add a shelf' }),
+      })
+      const worker = await titan.agent({ cwd: started.agent!.cwd })
+      await until({
+        what: 'the first prompt to reach the worker',
+        check: () => worker.answered === 1,
+      })
+      const opening = worker.received[0] ?? ''
+      expect(opening.indexOf('Group saved books by shelf.')).toBeGreaterThan(-1)
+      expect(opening.indexOf('Group saved books by shelf.')).toBeLessThan(opening.indexOf('Start with one shelf.'))
+      expect(taskLog({ task: started.id }).filter(event => event.actor === 'web')
+        .map(event => event.type)).toEqual(expect.arrayContaining([
+        'task.created',
+        'card.replied',
+        'task.launched',
+      ]))
+    } finally {
+      await page.context().close()
+    }
   },
 )

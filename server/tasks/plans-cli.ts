@@ -133,6 +133,7 @@ export function validateLocalTaskFlags({
       'account',
       'model',
       'effort',
+      'prompt',
     )
   }
 

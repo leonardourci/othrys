@@ -653,3 +653,130 @@ test(
     })
   },
 )
+
+test(
+  'a message sent while the card\'s worker starts is queued for that worker and starts no second one',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'early-message' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'early',
+        '--title',
+        'Update the readme',
+        '--folder',
+        folder,
+      ],
+    })
+    const task = await titan.task({ key: 'early' })
+    const start = othrys.codex.holdStart({ task: task.id })
+    onTestFinished(() => start.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'early',
+        '--text',
+        'Update the main readme',
+        '--harness',
+        'codex',
+      ],
+    })
+    await until({
+      what: 'the worker to start opening',
+      check: start.entered,
+    })
+    const early = await titan.owner({
+      args: [
+        'task',
+        'send',
+        'early',
+        '--text',
+        'Go ahead with the readme',
+        '--harness',
+        'claude',
+        '--event-id',
+        'early-go',
+      ],
+    })
+    expect(early).toMatchObject({ state: 'queued' })
+    start.release()
+    await until({
+      what: 'the early message to reach the starting worker',
+      check: () => othrys.codex.sessions.some(session =>
+        session.cwd === folder && session.received.some(text => text.includes('Go ahead with the readme'))),
+    })
+    const shown = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'early',
+        '--full',
+      ],
+    })
+    expect(shown.task.replies.find((reply: { id: string }) => reply.id === 'early-go').state).not.toBe('failed')
+    expect(othrys.codex.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
+    expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(0)
+  },
+)
+
+test(
+  'a started card gives its worker the description once, then the prompt',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'prompted-start' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'prompted',
+        '--title',
+        'Add a reading list',
+        '--brief',
+        'Let readers save books and mark them as finished.',
+        '--folder',
+        folder,
+        '--start',
+        '--harness',
+        'claude',
+        '--prompt',
+        'Start with a minimal list.',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the prompted start to reach the worker',
+      check: () => worker.answered === 1,
+    })
+    const [opening = ''] = worker.received
+    expect(opening.split('Let readers save books and mark them as finished.')).toHaveLength(2)
+    expect(opening.indexOf('Let readers save books')).toBeLessThan(opening.indexOf('Start with a minimal list.'))
+    const plainFolder = titan.folder({ name: 'plain-start' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Add a shelf',
+        '--brief',
+        'Group saved books by shelf.',
+        '--folder',
+        plainFolder,
+        '--start',
+        '--harness',
+        'claude',
+      ],
+    })
+    const plain = await titan.agent({ cwd: plainFolder })
+    await until({
+      what: 'the plain start to reach the worker',
+      check: () => plain.answered === 1,
+    })
+    expect((plain.received[0] ?? '').split('Group saved books by shelf.')).toHaveLength(2)
+  },
+)

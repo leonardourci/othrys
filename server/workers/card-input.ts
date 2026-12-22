@@ -2,7 +2,6 @@ import { mayRun } from '#pauses/gate.ts'
 import { changePause } from '#pauses/change.ts'
 import { inform } from '#core/command-notices.ts'
 import { randomUUID } from 'node:crypto'
-import { isDeepStrictEqual } from 'node:util'
 import { background } from '#core/background.ts'
 import { applyDecision } from '#core/decision.ts'
 import { ownerActor } from '#core/actors.ts'
@@ -18,7 +17,7 @@ import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { Card } from '#tasks/model.ts'
 import { candidateIssues } from './dispatch-check.ts'
-import type { AgentConfig, Reply } from './model.ts'
+import { waitingCardInput, type AgentConfig, type Reply } from './model.ts'
 import { harnessOf } from './providers.ts'
 import { decideReply } from './reply-rules.ts'
 import { sessionId } from './session-attachments.ts'
@@ -35,9 +34,6 @@ function inputAccount({ agent }: { agent: AgentConfig }) {
     harness: agent.harness,
   })
 }
-
-export const waitingCardInput = ({ reply }: { reply: Reply }) =>
-  !!reply.worker && !reply.worker.session && reply.state === 'queued'
 
 export function validateCardInput({
   text,
@@ -96,10 +92,7 @@ export async function queueCardInput({
       const known = card.replies?.find(reply => reply.id === id)
 
       if (known) {
-        if (known.text !== text || !isDeepStrictEqual(
-          known.worker?.agent,
-          agent,
-        )) {
+        if (known.text !== text) {
           throw new TitanError({
             message: 'This message ID belongs to another send',
             code: 'CONFLICT',
@@ -139,7 +132,7 @@ export async function queueCardInput({
             state: 'queued',
             route: 'othrys',
             text,
-            worker: { agent },
+            worker: { agent: startingAgent({ card }) ?? agent },
           },
           meta: {
             ...meta,
@@ -179,6 +172,9 @@ export async function queueCardInput({
     },
   })
 }
+
+const startingAgent = ({ card }: { card: Card }) =>
+  card.replies?.find(reply => waitingCardInput({ reply }))?.worker?.agent
 
 function requireCardInputTarget({ card }: { card: Card }) {
   if (card.id === TITAN_CARD) {
@@ -362,6 +358,7 @@ export function createCardInputs({
           harness: targetHarness,
           ...override
         } = agent
+        const repeatsBrief = reply.text?.trim() === card.brief?.trim()
         const started = await startTask({
           titanId,
           task: card.id,
@@ -373,8 +370,8 @@ export function createCardInputs({
           inputId: reply.id,
           prompt: [
             history.join(' '),
-            reply.text,
-          ].filter(Boolean).join('\n\n'),
+            repeatsBrief ? undefined : reply.text,
+          ].filter(Boolean).join('\n\n') || undefined,
           meta: {
             actor: 'web',
             at: new Date().toISOString(),

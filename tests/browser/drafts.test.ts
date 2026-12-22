@@ -320,10 +320,10 @@ test(
 )
 
 test(
-  'a task-creation prompt survives reload and clears once saved, and a draft typed into the provisional task follows its confirmed chat identity',
+  'a task-creation description survives reload, and a draft typed into the provisional task follows its confirmed chat identity',
   async () => {
     const titan = await othrys.titan()
-    const creationPrompt = 'An unsent creation prompt'
+    const creationPrompt = 'An unsent task description'
     let releaseCreate: (() => void) | undefined
     const phone = await openTitan({
       port: othrys.port(),
@@ -377,10 +377,6 @@ test(
     await taskTitle.fill('Draft through confirmation')
     await description.fill(creationPrompt)
     await phone.evaluate(() => window.dispatchEvent(new Event('pagehide')))
-    await until({
-      what: 'creation prompt recovery copy',
-      check: async () => (await cachedDraftTexts({ page: phone })).includes(creationPrompt),
-    })
     await phone.reload()
     await expect.poll(() => taskTitle.inputValue()).toBe('Draft through confirmation')
     await expect.poll(() => description.innerText()).toBe(creationPrompt)
@@ -428,14 +424,6 @@ test(
       check: () => !!othrys.home().scopes[titan.id]?.state.keys[temporaryId],
     })
     const confirmedId = othrys.home().scopes[titan.id].state.keys[temporaryId]
-    await until({
-      what: 'saved creation prompt cleared',
-      check: async () => {
-        const cachedTexts = await cachedDraftTexts({ page: phone })
-
-        return cachedTexts.every(text => text !== creationPrompt)
-      },
-    })
     await until({
       what: 'draft under confirmed identity',
       check: () => othrys.home().scopes[titan.id]?.drafts[confirmedId]?.text === 'Typed before confirmation',
