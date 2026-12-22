@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
@@ -761,6 +761,230 @@ test.each([
       outputPath,
       'utf8',
     )).toBe(output)
+  },
+)
+
+const testsStep = workflow.jobs.test.steps.find((step: { name?: string }) => step.name === 'Tests')
+const flakyFile = join(
+  policyRoot,
+  'tests/area.test.ts',
+)
+const setupFile = join(
+  policyRoot,
+  'tests/setup-fails.test.ts',
+)
+const flakyWarning = '::warning file=tests/area.test.ts,line=12,title=Passed only when run again::passes when run again%0AAssertionError: expected 1 to be 2'
+const setupWarning = '::warning file=tests/setup-fails.test.ts,title=Passed only when run again::the file outside its tests%0AHook timed out in 60000ms'
+const firstRun = {
+  status: 1,
+  report: {
+    testResults: [
+      {
+        name: flakyFile,
+        status: 'failed',
+        message: '',
+        assertionResults: [
+          {
+            fullName: 'passes when run again',
+            status: 'failed',
+            failureMessages: ['AssertionError: expected 1 to be 2\n    at check (tests/area.test.ts:12:5)'],
+            location: { line: 12 },
+          },
+          {
+            fullName: 'fails twice',
+            status: 'failed',
+            failureMessages: ['Error: still broken'],
+            location: { line: 20 },
+          },
+        ],
+      },
+      {
+        name: setupFile,
+        status: 'failed',
+        message: '\u001b[31mHook timed out in 60000ms\u001b[39m',
+        assertionResults: [],
+      },
+    ],
+  },
+}
+const secondRun = ({ failedAgain }: { failedAgain: string[] }) => ({
+  status: failedAgain.length > 0 ? 1 : 0,
+  report: {
+    testResults: [
+      {
+        name: flakyFile,
+        status: failedAgain.length > 0 ? 'failed' : 'passed',
+        message: '',
+        assertionResults: [
+          'passes when run again',
+          'fails twice',
+        ].map(fullName => ({
+          fullName,
+          status: failedAgain.includes(fullName) ? 'failed' : 'passed',
+          failureMessages: [],
+        })),
+      },
+      {
+        name: setupFile,
+        status: 'passed',
+        message: '',
+        assertionResults: [],
+      },
+    ],
+  },
+})
+
+test.each([
+  {
+    name: 'a green first run skips the second',
+    first: {
+      status: 0,
+      report: { testResults: [] },
+    },
+    second: undefined,
+    status: 0,
+    warnings: [],
+  },
+  {
+    name: 'failed tests that pass when run again keep the job green and are named',
+    first: firstRun,
+    second: secondRun({ failedAgain: [] }),
+    status: 0,
+    warnings: [
+      flakyWarning,
+      setupWarning,
+      '::warning file=tests/area.test.ts,line=20,title=Passed only when run again::fails twice%0AError: still broken',
+    ],
+  },
+  {
+    name: 'a test that fails again fails the job and is not named as passing',
+    first: firstRun,
+    second: secondRun({ failedAgain: ['fails twice'] }),
+    status: 1,
+    warnings: [
+      flakyWarning,
+      setupWarning,
+    ],
+  },
+])(
+  'CI tests: $name',
+  ({
+    first,
+    second,
+    status,
+    warnings,
+  }) => {
+    const runnerTemp = realpathSync(mkdtempSync(join(
+      tmpdir(),
+      'ci-tests-',
+    )))
+    temporaryFolders.push(runnerTemp)
+    const bin = join(
+      runnerTemp,
+      'bin',
+    )
+    const runs = join(
+      runnerTemp,
+      'runs',
+    )
+    const summaryPath = join(
+      runnerTemp,
+      'summary.md',
+    )
+    mkdirSync(bin)
+
+    for (const [
+      run,
+      result,
+    ] of Object.entries({
+      first,
+      second,
+    })) {
+      if (result) {
+        writeFileSync(
+          join(
+            runnerTemp,
+            `${run}.json`,
+          ),
+          JSON.stringify(result.report),
+        )
+        writeFileSync(
+          join(
+            runnerTemp,
+            `${run}.status`,
+          ),
+          String(result.status),
+        )
+      }
+    }
+
+    // Stands in for `pnpm exec vitest run`: it writes the prepared report and exits with the prepared status.
+    writeFileSync(
+      join(
+        bin,
+        'pnpm',
+      ),
+      `#!/bin/sh
+run=first
+for arg; do
+  case "$arg" in
+    --outputFile.json=*) out="\${arg#--outputFile.json=}" ;;
+    --lastFailed) run=second ;;
+  esac
+done
+echo "$run" >> "${runs}"
+mkdir -p "$(dirname "$out")"
+cp "${runnerTemp}/$run.json" "$out"
+exit "$(cat "${runnerTemp}/$run.status")"
+`,
+      { mode: 0o755 },
+    )
+    const result = spawnSync(
+      '/bin/bash',
+      [
+        '-e',
+        '-c',
+        testsStep.run,
+      ],
+      {
+        cwd: policyRoot,
+        encoding: 'utf8',
+        timeout: CHILD_PROCESS_TIMEOUT_MS,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          REPORTS: join(
+            runnerTemp,
+            'reports',
+          ),
+          GITHUB_STEP_SUMMARY: summaryPath,
+        },
+      },
+    )
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(status)
+    expect(readFileSync(
+      runs,
+      'utf8',
+    )).toBe(second ? 'first\nsecond\n' : 'first\n')
+    const output = result.stdout.split('\n')
+    expect(output.filter(line => line.startsWith('::'))).toEqual(warnings)
+
+    if (warnings.length === 0) {
+      expect(existsSync(summaryPath)).toBe(false)
+
+      return
+    }
+
+    const summary = readFileSync(
+      summaryPath,
+      'utf8',
+    )
+    expect(summary).toContain('#### `tests/area.test.ts:12` › passes when run again\n\n```text\nAssertionError: expected 1 to be 2\n```')
+    expect(summary).toContain('#### `tests/setup-fails.test.ts` › the file outside its tests')
+    expect(summary.includes('fails twice')).toBe(status === 0)
   },
 )
 
