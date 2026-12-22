@@ -2667,7 +2667,9 @@ test(
 
       await openForm()
       await descriptionField.focus()
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))))
+      await page.evaluate(() => new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      }))
       await page.keyboard.type('Typed at once')
       expect(await title.inputValue()).toBe('')
       await descriptionField.fill('')
