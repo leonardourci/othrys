@@ -128,9 +128,6 @@ function replaceFileWhenChanged({
   )
 }
 
-// Returns whether the pass stopped at `limit` writes and left files to write; `pending` collects the
-// cards it left. A hidden card that this process has written is checked only when `changed` names it or
-// the once-a-minute sweep runs, so a pass costs what the live cards cost, not every card ever made.
 export function* writeTaskStateSteps({
   home,
   titan,
@@ -185,9 +182,9 @@ export function* writeTaskStateSteps({
       continue
     }
 
-    const quiet = !recheckWrittenFiles && !liveTask({ card }) && !changed?.has(card.id)
+    const hiddenAndUnchanged = !recheckWrittenFiles && !liveTask({ card }) && !changed?.has(card.id)
 
-    if (quiet && written.has(card.id)) {
+    if (hiddenAndUnchanged && written.has(card.id)) {
       continue
     }
 
