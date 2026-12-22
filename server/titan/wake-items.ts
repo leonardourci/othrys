@@ -69,6 +69,7 @@ export function upsertWakeItem({
     ...previous,
     ...next,
     id: newInformation ? note.id : previous.id,
+    seq: newInformation ? note.seq : previous.seq,
     deliveries: newInformation ? 0 : previous.deliveries ?? 0,
     shown: newInformation ? false : previous.shown,
     presented: newInformation ? false : previous.presented,
