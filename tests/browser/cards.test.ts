@@ -3023,6 +3023,7 @@ test(
             exact: true,
           },
         ).count()).toBe(0)
+        order.saved = ''
         await page.reload()
         await workspace.getByRole(
           'button',
