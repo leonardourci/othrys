@@ -1664,10 +1664,19 @@ test(
     await chrome({
       script: `
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
+    // The form takes focus once it is mounted and reachable; typing before then can miss it.
+    await page.eval(async () => {
+      const deadline = performance.now() + 10000;
+      while (!document.activeElement?.matches('.task-create [aria-label="Task title"]')) {
+        if (performance.now() > deadline) throw new Error('The new task title never took focus');
+        await new Promise(requestAnimationFrame);
+      }
+    });
     await page.fill('.task-create [aria-label="Task title"]', 'First grouped export');
     await page.click('.task-create [aria-label="Repository"]');
     await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
-    await page.eval(() => [...document.querySelectorAll('.task-create button')].find(button => button.getAttribute('aria-label') === 'Save task').click());
+    await page.wait('.task-create [aria-label="Save task"]:enabled');
+    await page.click('.task-create [aria-label="Save task"]');
     await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     const remembered = await page.eval(() => document.querySelector('.task-create [aria-label="Repository"]').textContent);
