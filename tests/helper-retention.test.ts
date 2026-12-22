@@ -137,6 +137,9 @@ test(
     const live = run({ upTo: 3 })
     const replayed = run({ upTo: 3 })
     expect(replayed).toEqual(live)
-    expect(live.outcomes.filter(outcome => needsMain({ outcome }) && outcome.seq > (live.delivered ?? 0))).toEqual([])
+    const offered = live.outcomes.filter(
+      outcome => needsMain({ outcome }) && outcome.seq > (live.delivered ?? 0),
+    )
+    expect(offered).toEqual([])
   },
 )
