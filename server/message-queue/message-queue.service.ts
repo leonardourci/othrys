@@ -92,7 +92,7 @@ export function queuedTitanMessages({ state }: { state: TitanState }): TitanMess
     .map(({ message }) => message)
 }
 
-export function titanQueueHeld({ state }: { state: TitanState }) {
+function titanQueueHeld({ state }: { state: TitanState }) {
   return state.messageQueue?.held
 }
 
