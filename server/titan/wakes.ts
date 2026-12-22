@@ -140,7 +140,6 @@ export function findTitanTurnToResume({
 }): {
   resumeAttemptId: string
   resumeMessage: string
-  wakeThrough: number
 } | undefined {
   const session = state.sessions?.[sessionId({ agent })]
   const lastFinishedSeq = session?.turnFinishedSeq ?? 0
@@ -251,7 +250,6 @@ export function findTitanTurnToResume({
 
   return {
     resumeAttemptId,
-    wakeThrough: Number(wakeThroughSeq ?? 0),
     resumeMessage: `<othrys-wake>An Othrys server restart cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and tell the owner in one line that the restart cut your reply.\n${[...ownerReads].join('\n')}\n${ownerWaitingText({ state })}\n${REPLY_RULES}</othrys-wake>`,
   }
 }

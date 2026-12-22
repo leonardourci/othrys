@@ -295,7 +295,6 @@ export function createHostRecovery({
     let cutTitanTurn: {
       resumeAttemptId: string
       resumeMessage: string
-      wakeThrough: number
     } | undefined
     const cutWorkerTurns: {
       task: string
