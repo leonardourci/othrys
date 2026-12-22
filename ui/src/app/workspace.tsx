@@ -24,6 +24,7 @@ import { TitanChat } from '#web-titan/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { storageKey } from '#web-titan/outbox.ts'
 import { Oracle } from '#web-oracle/oracle.tsx'
+import { PauseControl } from '#web-pauses/pause-control.tsx'
 import { workspaceSearch } from '#web-oracle/workspaces.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
 import { useSaveView } from '#web-preferences/save-view.ts'
@@ -1188,6 +1189,17 @@ export function TitanView({
           navigate={({ page }) => {
             setSettingsQuery(''); setPage({ page })
           }}
+          stop={showWorkspace && (
+            <PauseControl
+              scope={{ titan: true }}
+              paused={Boolean(state.pause)}
+              command={command}
+              connected={connected}
+              notify={notify}
+              compact
+              cards={state.cards}
+            />
+          )}
           oracle={(
             <ProfileSurface name="oracle" titanId={navigation.titanId}>
               <Oracle
