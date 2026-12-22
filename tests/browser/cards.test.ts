@@ -1672,12 +1672,11 @@ test(
     await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
     await page.wait('.task-create [aria-label="Save task"]:enabled');
     await page.click('.task-create [aria-label="Save task"]');
-    await page.wait(1500);
-    const afterSave = await page.eval(() => JSON.stringify({ text: document.body.innerText.slice(-500), form: !!document.querySelector('.task-create'), cols: [...document.querySelectorAll('[data-column]')].map(c => c.dataset.column + ':' + c.querySelectorAll('[data-task]').length) }));
+    await page.eval(() => { const log = window.__saveLog = []; const start = performance.now(); const tick = () => { log.push(Math.round(performance.now() - start) + ':' + (document.querySelector('.task-create') ? 'form' : 'noform') + ':' + [...document.querySelectorAll('[data-column]')].map(c => c.querySelectorAll('[data-task]').length).join('/')); if (log.length < 300) setTimeout(tick, 30); }; tick(); });
     try {
       await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
     } catch {
-      throw new Error('DIAG ' + afterSave);
+      throw new Error('DIAG ' + await page.eval(() => [...new Set(window.__saveLog.map(entry => entry.split(':').slice(1).join(':')))].join(' ') + ' | ' + document.body.innerText.slice(-400)));
     }
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     const remembered = await page.eval(() => document.querySelector('.task-create [aria-label="Repository"]').textContent);
