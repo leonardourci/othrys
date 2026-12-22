@@ -16,7 +16,7 @@ export function applyPause({
   if (event.type === 'task.pause-interrupted') {
     const card = state.cards[event.cardId]
 
-    if (card && !card.interruptedWork) {
+    if (card && card.interruptedWork?.id !== event.data.pause) {
       card.interruptedWork = {
         id: event.data.pause,
         jobs: [...event.data.jobs],
@@ -100,7 +100,7 @@ export function applyPause({
   for (const stopped of event.data.stopped ?? []) {
     const card = state.cards[stopped.task]
 
-    if (card && !card.interruptedWork) {
+    if (card) {
       card.interruptedWork = {
         id: event.id,
         jobs: [...stopped.jobs],

@@ -3,6 +3,9 @@ import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
+import { withWriter } from '#core/writer.ts'
+import { applyDecision } from '#core/decision.ts'
+import { titanEvent } from '#titan/titan.ts'
 import { readEvents } from '#core/event-log.ts'
 import { taskChildren } from '#core/task-runtime.ts'
 import { fireReminders } from '#tasks/fire-reminders.ts'
@@ -233,6 +236,147 @@ test(
       check: () => app.claude.sessions.filter(session => session.cwd === worker.cwd)
         .flatMap(session => session.received)
         .filter(text => text.includes('Resumed after a pause')).length === 1,
+    })
+  },
+)
+
+test.each([
+  { capture: 'scope' },
+  { capture: 'enforcement' },
+] as const)(
+  'a late resume confirmation cannot erase newer interrupted work captured by $capture',
+  async ({ capture }) => {
+    const titan = await app.titan()
+    const { worker } = await titan.startTask({ key: 'late-confirmation' })
+    await until({
+      what: 'the initial turn to end',
+      check: () => worker.answered === 1,
+    })
+    const task = await titan.task({ key: 'late-confirmation' })
+    const at = '2026-12-21T10:00:00Z'
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => {
+        const record = ({
+          id,
+          change,
+        }: {
+          id: string
+          change: Parameters<typeof titanEvent>[0]['change']
+        }) => applyDecision({
+          writer,
+          decision: titanEvent({
+            state: writer.state,
+            cardId: task.id,
+            meta: {
+              id,
+              at,
+              actor: 'othrys',
+            },
+            change,
+          }),
+        })
+        record({
+          id: 'first-stop',
+          change: {
+            type: 'scope.pause',
+            data: {
+              scope: { task: task.id },
+              pause: {
+                id: 'first-stop',
+                at,
+                actor: 'cli',
+                reason: 'First stop',
+              },
+              stopped: [
+                {
+                  task: task.id,
+                  jobs: ['first-job'],
+                },
+              ],
+            },
+          },
+        })
+        record({
+          id: 'first-resume',
+          change: {
+            type: 'scope.pause',
+            data: {
+              scope: { task: task.id },
+              pause: null,
+            },
+          },
+        })
+        record({
+          id: 'second-stop',
+          change: {
+            type: 'scope.pause',
+            data: {
+              scope: { task: task.id },
+              pause: {
+                id: 'second-stop',
+                at,
+                actor: 'cli',
+                reason: 'Second stop',
+              },
+              stopped: capture === 'scope' ? [
+                {
+                  task: task.id,
+                  jobs: ['second-job'],
+                },
+              ] : [],
+            },
+          },
+        })
+
+        if (capture === 'enforcement') {
+          record({
+            id: 'second-stop:interrupted',
+            change: {
+              type: 'task.pause-interrupted',
+              data: {
+                pause: 'second-stop',
+                jobs: ['second-job'],
+              },
+            },
+          })
+        }
+
+        record({
+          id: 'late-first-confirmation',
+          change: {
+            type: 'task.pause-resumed',
+            data: { pause: 'first-stop' },
+          },
+        })
+      },
+    })
+    await app.restart({ restored: { id: titan.id } })
+    const saved = await titan.owner({
+      args: [
+        'task',
+        'show',
+        task.id,
+        '--full',
+      ],
+    })
+    expect(saved.task.pause.id).toBe('second-stop')
+    expect(saved.task.interruptedWork).toEqual({
+      id: 'second-stop',
+      jobs: ['second-job'],
+    })
+    await titan.owner({
+      args: [
+        'resume',
+        '--task',
+        task.id,
+      ],
+    })
+    await until({
+      what: 'the newer interruption to resume with its own job context',
+      check: () => app.claude.sessions.filter(session => session.cwd === worker.cwd)
+        .flatMap(session => session.received)
+        .some(text => text.includes('Resumed after a pause') && text.includes('second-job')),
     })
   },
 )

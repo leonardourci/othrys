@@ -83,7 +83,7 @@ export function createPauseControl({
           processes,
         })
 
-        if (work && !card.interruptedWork) {
+        if (work && card.interruptedWork?.id !== pause.id) {
           await write({
             fn: ({ writer }) => applyDecision({
               writer,
