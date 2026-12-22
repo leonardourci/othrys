@@ -1,8 +1,8 @@
-import { closeSync, cpSync, existsSync, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { closeSync, cpSync, existsSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { readFormatVersion } from './home-format.ts'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { TITAN_ID } from '#titan/identity.ts'
 import { TitanError } from './errors.ts'
 import { readHomeFiles } from './file-home.ts'
@@ -11,6 +11,11 @@ import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 
 const NEW_LAYOUT_FORMAT = 2
 const SAVE_EVERY = 25
+const DERIVED_FILES = new Set([
+  'state.md',
+  'state.json',
+  'runtime.json',
+])
 
 function homeVersion({ home }: { home: string }): number | undefined {
   const marker = join(
@@ -640,6 +645,256 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
   return problems
 }
 
+const startsWith = ({
+  whole,
+  beginning,
+}: {
+  whole: Buffer
+  beginning: Buffer
+}) => whole.length >= beginning.length && whole.subarray(
+  0,
+  beginning.length,
+).equals(beginning)
+
+function oldFiles({ dir }: { dir: string }): string[] {
+  return readdirSync(
+    dir,
+    { withFileTypes: true },
+  ).flatMap(entry => {
+    const path = join(
+      dir,
+      entry.name,
+    )
+
+    return entry.isDirectory() ? oldFiles({ dir: path }) : [path]
+  })
+}
+
+function runtimeLinked({
+  home,
+  item,
+  name,
+}: {
+  home: string
+  item: Item
+  name: string
+}): boolean {
+  if (name !== 'worker.log' && name !== 'task.log') {
+    return false
+  }
+
+  const runtime = lstatSync(
+    join(
+      resolve(home),
+      'runtime',
+      'tasks',
+      item.task,
+      name,
+    ),
+    { throwIfNoEntry: false },
+  )
+  const old = lstatSync(
+    join(
+      item.from,
+      name,
+    ),
+    { throwIfNoEntry: false },
+  )
+
+  return runtime?.isFile() === true && old?.isFile() === true
+    && runtime.ino === old.ino && runtime.dev === old.dev
+}
+
+interface Relink {
+  keep: string
+  replace: string
+}
+
+/**
+ * What cleanup may rely on once the new layout has been in use: a log that grew is fine when the original is its
+ * exact beginning, derived files are not compared, and anything else must be the same file or is listed.
+ */
+export function auditCleanup({ home }: { home: string }): {
+  problems: string[]
+  relinks: Relink[]
+} {
+  const manifest = readManifest({ home })
+  const problems: string[] = []
+  const relinks: Relink[] = []
+
+  if (!manifest) {
+    return {
+      problems: ['no manifest: run the copy first'],
+      relinks,
+    }
+  }
+
+  for (const item of manifest.items) {
+    const owner = join(
+      item.to,
+      'owner',
+    )
+
+    if (!lstatSync(
+      owner,
+      { throwIfNoEntry: false },
+    )?.isFile() || readFileSync(
+      owner,
+      'utf8',
+    ).trim() !== item.titan) {
+      problems.push(`${item.task}: expected owner ${item.titan}`)
+    }
+
+    if (!existsSync(item.from)) {
+      continue
+    }
+
+    for (const original of oldFiles({ dir: item.from })) {
+      const name = relative(
+        item.from,
+        original,
+      )
+      const copy = join(
+        item.to,
+        name,
+      )
+
+      if (lstatSync(original).isSymbolicLink()) {
+        problems.push(`${item.task}: ${name} is a link`)
+      } else if (!DERIVED_FILES.has(name) && !runtimeLinked({
+        home,
+        item,
+        name,
+      })) {
+        if (!lstatSync(
+          copy,
+          { throwIfNoEntry: false },
+        )?.isFile()) {
+          problems.push(`${item.task}: ${name} exists only in the old place`)
+        } else if (!startsWith({
+          whole: readFileSync(copy),
+          beginning: readFileSync(original),
+        })) {
+          problems.push(`${item.task}: ${name} differs from its copy`)
+        }
+      }
+    }
+
+    for (const name of [
+      'worker.log',
+      'task.log',
+    ]) {
+      const original = join(
+        item.from,
+        name,
+      )
+      const runtime = join(
+        resolve(home),
+        'runtime',
+        'tasks',
+        item.task,
+        name,
+      )
+      const copy = join(
+        item.to,
+        name,
+      )
+      const linked = lstatSync(
+        runtime,
+        { throwIfNoEntry: false },
+      )
+      const old = lstatSync(
+        original,
+        { throwIfNoEntry: false },
+      )
+
+      if (!linked?.isFile() || !old?.isFile() || linked.ino !== old.ino || linked.dev !== old.dev) {
+        continue
+      }
+
+      const live = readFileSync(runtime)
+      const current = lstatSync(
+        copy,
+        { throwIfNoEntry: false },
+      )?.isFile() ? readFileSync(copy) : undefined
+
+      if (current && startsWith({
+        whole: live,
+        beginning: current,
+      })) {
+        relinks.push({
+          keep: runtime,
+          replace: copy,
+        })
+      } else if (current && name === 'task.log' && startsWith({
+        whole: current,
+        beginning: live,
+      })) {
+        relinks.push({
+          keep: copy,
+          replace: runtime,
+        })
+      } else {
+        problems.push(`${item.task}: runtime ${name} and the new ${name} cannot be joined`)
+      }
+    }
+  }
+
+  for (const { to } of manifest.memory) {
+    if (!lstatSync(
+      to,
+      { throwIfNoEntry: false },
+    )?.isFile()) {
+      problems.push(`${to}: memory file is missing`)
+    }
+  }
+
+  if (problems.length) {
+    return {
+      problems,
+      relinks,
+    }
+  }
+
+  const loaded = readHomeFiles({
+    home,
+    checkSnapshot: () => false,
+  })
+
+  for (const item of manifest.items) {
+    const titan = loaded.get(item.titan)
+    const task = titan?.tasks[item.task]
+
+    if (titan?.titan.issue || !task || task.issue) {
+      problems.push(`${item.task}: not loaded under Titan ${item.titan}`)
+    }
+  }
+
+  return {
+    problems,
+    relinks,
+  }
+}
+
+function relink({
+  keep,
+  replace,
+}: Relink): void {
+  const staged = `${replace}.relinking`
+  rmSync(
+    staged,
+    { force: true },
+  )
+  linkSync(
+    keep,
+    staged,
+  )
+  renameSync(
+    staged,
+    replace,
+  )
+}
+
 export function removeOldLayout({ home }: { home: string }): number {
   if (homeVersion({ home }) !== NEW_LAYOUT_FORMAT) {
     throw new TitanError({
@@ -649,12 +904,19 @@ export function removeOldLayout({ home }: { home: string }): number {
   }
 
   const manifest = readManifest({ home })
-  const problems = verifyNewLayout({ home })
+  const {
+    problems,
+    relinks,
+  } = auditCleanup({ home })
 
   if (!manifest || problems.length) {
     throw new TitanError({
       message: `the new layout is not verified: ${problems[0] ?? 'no manifest'}`,
       code: 'VALIDATION_ERROR',
+      help: problems.slice(
+        0,
+        20,
+      ),
     })
   }
 
@@ -686,6 +948,10 @@ export function removeOldLayout({ home }: { home: string }): number {
         message: `Cleanup refused because the manifest names the wrong destination for ${item.from}`,
       })
     }
+  }
+
+  for (const link of relinks) {
+    relink(link)
   }
 
   for (const { from } of remaining.items) {
