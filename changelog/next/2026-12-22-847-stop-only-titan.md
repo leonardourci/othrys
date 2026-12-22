@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Stop in the message box stops only Titan.** It ends Titan's own reply, its compaction or a running upgrade, and your workers keep going. Stop everything at the top of Titan still stops them all.
+- **Stop in the message box stops only Titan.** It ends Titan's own reply, its compaction or a running upgrade, and your workers keep going. Stop everything at the top of Titan still stops them all. Titan can finally be shushed without the whole crew downing tools.
 
 ## Upgrade notes
 
