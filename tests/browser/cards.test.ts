@@ -1,5 +1,6 @@
 import { loadTitan } from '#core/store.ts'
-import { readFileSync, realpathSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -11,6 +12,72 @@ import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts
 import { git } from '../setup/upgrade.ts'
 import { taskFolder } from '../setup/task-folder.ts'
 import { writeFileSync } from 'node:fs'
+
+
+// Throwaway diagnostics for the grouped-save repeats.
+const GROUPED_TRACE = `await page.eval(() => {
+      if (window.__frames) return;
+      window.__frames = [];
+      window.__logs = [];
+      const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (data) { window.__frames.push(String(data).slice(0, 300)); return send.call(this, data); };
+      for (const level of ['log', 'warn', 'error']) { const original = console[level]; console[level] = (...args) => { window.__logs.push(level + ': ' + args.map(String).join(' ').slice(0, 300)); original(...args); }; }
+    });`
+
+async function dumpGroupedSave({ error }: { error: Error }) {
+  const folder = join(
+    process.env.OTHRYS_KEEP_TEST_FILES ?? tmpdir(),
+    `grouped-save-${Date.now()}`,
+  )
+  mkdirSync(
+    folder,
+    { recursive: true },
+  )
+  const server = Object.fromEntries(Object.entries(othrys.home().scopes).map(([
+    id,
+    scope,
+  ]) => [
+    id,
+    {
+      seq: scope.state.seq,
+      projects: scope.state.projects?.map(project => [
+        project.name,
+        project.group?.id,
+      ]),
+      cards: Object.values(scope.state.cards).map(card => [
+        card.id,
+        card.title,
+        card.project,
+      ]),
+    },
+  ]))
+  const html = await chrome({ script: 'console.log(await page.eval(() => document.documentElement.outerHTML))' }).catch(String)
+  const consoleLog = await chrome({ args: ['console'] }).catch(String)
+  await chrome({
+    args: [
+      'screenshot',
+      join(
+        folder,
+        'page.png',
+      ),
+    ],
+  }).catch(String)
+  writeFileSync(
+    join(
+      folder,
+      'report.txt',
+    ),
+    `${error.message}\n\nSERVER ${JSON.stringify(server, null, 1)}\n\nCONSOLE\n${consoleLog}\n`,
+  )
+  writeFileSync(
+    join(
+      folder,
+      'page.html',
+    ),
+    html,
+  )
+  console.log(`GROUPED-SAVE dump in ${folder}\n${error.message.slice(0, 6000)}\nSERVER ${JSON.stringify(server)}`)
+}
 
 const COLUMN_TASKS = 61
 
@@ -1469,6 +1536,10 @@ test(
 
 test(
   'saving a task leaves its card closed and its writing fields readable',
+  {
+    repeats: 30,
+    timeout: 120_000,
+  },
   async () => {
     const titan = await othrys.titan()
     await chrome({ script: `await page.open(${JSON.stringify(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)});` })
@@ -1663,18 +1734,35 @@ test(
     const group = loadTitan({ titanId: titan.id }).state.projects![0]!.group!.id
     await chrome({
       script: `
+    ${GROUPED_TRACE}
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     await page.fill('.task-create [aria-label="Task title"]', 'First grouped export');
     await page.click('.task-create [aria-label="Repository"]');
     await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
-    await page.eval(() => [...document.querySelectorAll('.task-create button')].find(button => button.getAttribute('aria-label') === 'Save task').click());
-    await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
+    const atClick = await page.eval(() => {
+      const forms = [...document.querySelectorAll('.task-create')];
+      const button = [...document.querySelectorAll('.task-create button')].find(button => button.getAttribute('aria-label') === 'Save task');
+      const form = button?.closest('.task-create');
+      const state = { forms: forms.map(form => form.closest('[data-titan-workspace]')?.dataset.titanWorkspace + ':' + form.closest('[data-column]')?.dataset.column?.slice(0, 14)), clickedIn: form?.closest('[data-titan-workspace]')?.dataset.titanWorkspace, disabled: button?.disabled, title: form?.querySelector('[aria-label="Task title"]')?.value, connected: form?.closest('[data-titan-workspace]')?.dataset.connected };
+      window.__atClick = state;
+      button.click();
+      return JSON.stringify(state);
+    });
+    try {
+      await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
+    } catch (error) {
+      const after = await page.eval(() => JSON.stringify({ forms: [...document.querySelectorAll('.task-create')].map(form => ({ workspace: form.closest('[data-titan-workspace]')?.dataset.titanWorkspace, title: form.querySelector('[aria-label="Task title"]')?.value, save: form.querySelector('[aria-label="Save task"]')?.disabled })), queue: globalThis.othrysQueue?.(), frames: window.__frames, logs: window.__logs }));
+      throw new Error('GROUPED-SAVE-TIMEOUT ' + atClick + ' AFTER ' + after);
+    }
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     const remembered = await page.eval(() => document.querySelector('.task-create [aria-label="Repository"]').textContent);
     if (!remembered.includes(${JSON.stringify(columnOf({ path: repositories[1]! }))})) throw new Error('The grouped column forgot its last project: ' + remembered);
     await page.click('.task-create [aria-label="Close"]');
     console.log(await page.eval(() => JSON.stringify([...document.querySelectorAll('[data-column="${group}"] [data-task]')].map(card => card.dataset.task))));
   `,
+    }).catch(async (error: Error) => {
+      await dumpGroupedSave({ error })
+      throw error
     }).then(ordered => {
       expect(JSON.parse(ordered).at(-1)).toBe(existing.card.id)
     })
@@ -3013,5 +3101,62 @@ test(
     } finally {
       await page.context().close()
     }
+  },
+)
+
+test(
+  'grouped save alone from a fresh page',
+  { repeats: 30 },
+  async () => {
+    const titan = await othrys.titan()
+    const repositories = await addRevealProjects({ titan })
+    await titan.owner({
+      args: [
+        'project',
+        'group',
+        'Export',
+        ...repositories,
+      ],
+    })
+    const existing = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Existing export',
+        '--project',
+        repositories[0]!,
+      ],
+    })
+    const group = loadTitan({ titanId: titan.id }).state.projects![0]!.group!.id
+    await chrome({
+      script: `
+    await page.open(${JSON.stringify(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)});
+    ${GROUPED_TRACE}
+    await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
+    await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
+    await page.fill('.task-create [aria-label="Task title"]', 'First grouped export');
+    await page.click('.task-create [aria-label="Repository"]');
+    await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
+    const atClick = await page.eval(() => {
+      const forms = [...document.querySelectorAll('.task-create')];
+      const button = [...document.querySelectorAll('.task-create button')].find(button => button.getAttribute('aria-label') === 'Save task');
+      const form = button?.closest('.task-create');
+      const state = { forms: forms.map(form => form.closest('[data-titan-workspace]')?.dataset.titanWorkspace), clickedIn: form?.closest('[data-titan-workspace]')?.dataset.titanWorkspace, disabled: button?.disabled, title: form?.querySelector('[aria-label="Task title"]')?.value, connected: form?.closest('[data-titan-workspace]')?.dataset.connected };
+      button.click();
+      return JSON.stringify(state);
+    });
+    try {
+      await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
+    } catch (error) {
+      const after = await page.eval(() => JSON.stringify({ forms: [...document.querySelectorAll('.task-create')].map(form => ({ workspace: form.closest('[data-titan-workspace]')?.dataset.titanWorkspace, title: form.querySelector('[aria-label="Task title"]')?.value, save: form.querySelector('[aria-label="Save task"]')?.disabled })), queue: globalThis.othrysQueue?.(), frames: window.__frames, logs: window.__logs }));
+      throw new Error('GROUPED-SAVE-TIMEOUT ' + atClick + ' AFTER ' + after);
+    }
+  `,
+    }).catch(async (error: Error) => {
+      await dumpGroupedSave({ error })
+      throw error
+    })
   },
 )

@@ -66,6 +66,29 @@ export function createTitanConnection() {
   const initialId = location.pathname.split('/')[2] ?? 'default'
   const scopes = new Map<string, Scope>()
   const requests = new Map<string, Request>()
+  // Throwaway diagnostics for the grouped-save repeats: the page's queue as plain data.
+  Object.assign(
+    globalThis,
+    {
+      othrysQueue: () => [...scopes.values()].map(scope => ({
+        scope: scope.id,
+        ready: scope.ready,
+        seq: scope.resource.snapshot().confirmed.seq,
+        intents: scope.resource.snapshot().intents.map(intent => ({
+          id: intent.id,
+          targets: intent.targets,
+          stage: intent.stage,
+          edit: `${intent.patch.name} ${intent.patch.args.slice(0, 2).join(' ')}`,
+        })),
+        requests: [...requests.values()].filter(request => request.scope === scope).map(request => ({
+          id: request.id,
+          edit: `${request.name} ${request.args.slice(0, 2).join(' ')}`,
+          sent: request.sent,
+          optimistic: request.optimistic,
+        })),
+      })),
+    },
+  )
   const listeners = new Set<() => void>()
   const creationKey = `othrys:${namespace}:titan-creations`
   const selectedKey = `othrys:${namespace}:selected-creation`
