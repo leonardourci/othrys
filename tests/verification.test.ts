@@ -890,6 +890,14 @@ test(
         '--initial-branch=main',
       ],
     })
+    run({
+      args: [
+        'commit',
+        '--allow-empty',
+        '-m',
+        'start',
+      ],
+    })
     commit({
       branch: 'main',
       files: { 'src/base.ts': 'export const base = 1\n' },
