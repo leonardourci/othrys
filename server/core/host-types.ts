@@ -192,7 +192,6 @@ export interface Host {
     task: string
     permanent?: boolean
   }): Promise<Record<string, unknown>>
-  // Arms a check turn for a hosted Titan once a change it tracks lands.
   wake(): void
   // The changes waiting for Titan's next check turn and the ones its running turn is reading.
   queue(): TitanQueue

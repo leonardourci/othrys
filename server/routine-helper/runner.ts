@@ -927,7 +927,6 @@ export function createRoutineHelper({
         batchId = undefined
         deadlineAt = undefined
 
-        // Updates offered while the batch ran were skipped, so the wake is armed again once the helper is free.
         if (!closed) {
           outcomesReady()
         }

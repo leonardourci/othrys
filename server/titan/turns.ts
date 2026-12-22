@@ -1265,7 +1265,6 @@ export function createTitanTurns({
         }
       }
 
-      // A failed turn counts too, so a failure that repeats ends at the reminder instead of waking Titan again and again.
       if (contextPresented.size > 0) {
         applyDecision({
           writer,

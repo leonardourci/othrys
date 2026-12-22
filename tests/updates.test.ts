@@ -107,7 +107,6 @@ test(
       titan,
       text: 'Anything left?',
     })
-    // The owner's message may join the reminder turn that lists the record in its own input.
     expect(after.session.received.some(text => text.includes(`- record ${JSON.stringify(id)}`))).toBe(true)
 
     await workerLine({
