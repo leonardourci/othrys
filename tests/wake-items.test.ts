@@ -308,10 +308,10 @@ test(
         session.answered,
       ))
       .filter(input => input.includes('<othrys-wake>') && input.includes('A result behind a failing provider'))
-    await until({
-      what: 'three failed wakes and one answered once the provider is back',
-      check: () => wakes().length === 4,
-    })
+    await expect.poll(
+      () => wakes().length,
+      { timeout: 20_000 },
+    ).toBe(4)
     await observePolls()
     expect(wakes()).toHaveLength(4)
     const [item] = reports({
