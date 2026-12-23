@@ -364,7 +364,7 @@ function SettingsMenu({
   )
 }
 
-// The composer's settings folded into one button showing the model and effort, with a popover listing every setting and its value.
+// The composer's settings folded into one button showing the model and effort (a task card's narrow composer shows only the effort's icon), with a popover listing every setting and its value.
 export function AgentSettingsMenu({
   label,
   selection,
@@ -401,14 +401,14 @@ export function AgentSettingsMenu({
       trigger={(
         <>
           <Icon name={provider.icon} size={iconSize} />
-          <span className="agent-settings-model min-w-0 overflow-hidden text-ellipsis">{modelLabel}</span>
+          <span className="agent-settings-model shrink-0">{modelLabel}</span>
           {effort && (
             <Icon
               name={choiceIcon({ choice: effort })}
               size={iconSize}
             />
           )}
-          {effort && <span className="agent-settings-effort text-muted">{valueLabel({ choice: effort })}</span>}
+          {effort && <span className="agent-settings-effort text-muted in-[.card]:hidden">{valueLabel({ choice: effort })}</span>}
         </>
       )}
     >
