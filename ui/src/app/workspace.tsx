@@ -23,6 +23,7 @@ import { TitanChat } from '#web-titan/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { storageKey } from '#web-titan/outbox.ts'
 import { Oracle } from '#web-oracle/oracle.tsx'
+import { helperForEveryTitan } from '#web-models/save-helper.ts'
 import { PauseControl } from '#web-pauses/pause-control.tsx'
 import { workspaceSearch } from '#web-oracle/workspaces.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
@@ -1202,6 +1203,11 @@ export function TitanView({
                 notify={notify}
                 upgrade={upgrade}
                 startUpgrade={startUpgrade}
+                saveHelper={helperForEveryTitan({
+                  titanIds: navigation.titans.map(item => item.id),
+                  commandFor: titan.commandFor,
+                  notify,
+                })}
                 openTask={oracleTarget}
                 discussTask={({
                   id,
