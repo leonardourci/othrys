@@ -69,7 +69,7 @@ import { COMPACTION_DEADLINE_MS, createCompactionControl } from '#workers/compac
 import { createSteeringDelivery } from '#workers/steering-delivery.ts'
 import { applyDecision } from './decision.ts'
 import { sessionCommand } from '#workers/session-seam.ts'
-import { createMessageQueue, handedTitanMessage, holdMessageQueue, queuedTitanMessages } from '#message-queue/message-queue.service.ts'
+import { createMessageQueue, handedTitanMessage, holdCardQueue, holdMessageQueue, queuedTitanMessages } from '#message-queue/message-queue.service.ts'
 
 export type { QueryFn } from '#workers/claude.ts'
 
@@ -1233,7 +1233,8 @@ export function createHost({
       .filter(id => !handed.has(id))
     const running = turnRunning({ entry })
 
-    const queued = card.replies?.filter(reply => waitingCardInput({ reply })) ?? []
+    const queued = card.replies
+      ?.filter(reply => waitingCardInput({ reply }) && !reply.worker?.afterTurn) ?? []
 
     if (!running && !unread.length && !entry?.input.pending() && !queued.length) {
       return { stopped: 'none: this task’s agent is not working on a turn' }
@@ -1260,6 +1261,12 @@ export function createHost({
             ...unread,
             ...clearedSteering,
           ],
+          at: at(),
+        })
+        holdCardQueue({
+          writer,
+          card: card.id,
+          reason: 'stopped',
           at: at(),
         })
 

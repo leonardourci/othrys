@@ -10,7 +10,7 @@ import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
 import { agentInput } from '#core/agent-input.ts'
 import { applyDecision } from '#core/decision.ts'
 import { stopTitanInputs } from '#titan/stop-inputs.ts'
-import { holdMessageQueue } from '#message-queue/message-queue.service.ts'
+import { holdCardQueue, holdMessageQueue } from '#message-queue/message-queue.service.ts'
 import { stopWorkerInputs } from './stop-inputs.ts'
 import { background } from '#core/background.ts'
 import { log } from '#core/diagnostics.ts'
@@ -1035,6 +1035,13 @@ export function createLiveSessions({
               if (card.id === TITAN_CARD && outcome.status === 'failed') {
                 holdMessageQueue({
                   writer,
+                  reason: 'failed',
+                  at: at(),
+                })
+              } else if (outcome.status === 'failed') {
+                holdCardQueue({
+                  writer,
+                  card: card.id,
                   reason: 'failed',
                   at: at(),
                 })
