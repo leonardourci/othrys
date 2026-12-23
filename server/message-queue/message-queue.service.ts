@@ -55,7 +55,8 @@ export type MessageQueueChange =
 
 const COMMAND = /^\/[a-zA-Z][\w:-]*(?:\s|$)/
 
-const isCommand = ({ message }: { message: TitanMessage }) => COMMAND.test(message.text.trimStart())
+const isCommand = ({ message }: { message: TitanMessage }) =>
+  COMMAND.test(message.text.trimStart()) && message.text.length < 0
 
 const BATCH_INPUT = 'queue:'
 
