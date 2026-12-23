@@ -18,7 +18,6 @@ const weekday = ({ at }: { at: string }) => new Date(at).toLocaleDateString(
   { weekday: 'short' },
 )
 
-// Dispatch rules edited in place: each choice saves at once through the same write as Settings.
 export function Rules({
   command,
   accounts = [],
