@@ -2272,6 +2272,7 @@ esac
       passed.stderr,
     ).toBe(0)
     expect(passed.calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=tests/area.test.ts\n')
+    expect(passed.calls).toContain('run watch 42 --exit-status --interval 60\n')
 
     const failed = quick({
       files,
