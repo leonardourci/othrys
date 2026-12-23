@@ -190,7 +190,6 @@ const NO_COMMENTS: RowComment[] = []
 
 type CommentReplySummary = NonNullable<ReturnType<typeof commentReplySummary>>
 
-// A sent comment reply reads as its comments; its blocks take no comments, and Copy still copies the full text.
 function SentCommentReply({ reply }: { reply: CommentReplySummary }) {
   return (
     <>

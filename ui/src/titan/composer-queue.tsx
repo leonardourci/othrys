@@ -115,7 +115,6 @@ interface QueuedMessage {
 
 type QueueChange = { text: string } | { before: string } | 'last' | 'now' | 'remove'
 
-// One line of a queued message: a comment reply names its comments instead of its headings and references.
 const queuedLine = ({ text }: { text: string }) => commentReplySummary({ text })?.line
   ?? markdownText({ text }).replace(
     /\s+/g,
@@ -272,20 +271,18 @@ export function SendControl({
 }
 
 function QueueEdit({
-  text,
+  draft,
+  setDraft,
   save,
   cancel,
 }: {
-  text: string
+  draft: string
+  setDraft({ text }: { text: string }): void
   save({ text }: { text: string }): void
   cancel(): void
 }) {
   const touch = useTouch()
   const field = useRef<ComposerFieldHandle>(null)
-  const [
-    draft,
-    setDraft,
-  ] = useState(text)
   const empty = !draft.trim()
 
   useEffect(
@@ -326,7 +323,7 @@ function QueueEdit({
         ref={field}
         label="Edit queued message"
         value={draft}
-        change={({ text }) => setDraft(text)}
+        change={setDraft}
         onKeyDown={keys}
       />
       <div className="flex justify-end gap-1">
@@ -381,7 +378,6 @@ function QueueActions({
   )
 }
 
-// On touch the text takes the whole line and a tap shows the actions; with a mouse they always show.
 function QueuedMessageLine({
   message,
   held = false,
@@ -421,6 +417,8 @@ function QueuedMessageLine({
 function QueueRow({
   message,
   editing,
+  draft,
+  setDraft,
   edit,
   save,
   cancel,
@@ -428,6 +426,8 @@ function QueueRow({
 }: {
   message: QueuedMessage
   editing: boolean
+  draft: string
+  setDraft({ text }: { text: string }): void
   edit(): void
   save({ text }: { text: string }): void
   cancel(): void
@@ -467,7 +467,7 @@ function QueueRow({
         className="cursor-grab touch-none"
       />
       {editing ? (
-        <QueueEdit text={message.text} save={save} cancel={cancel} />
+        <QueueEdit draft={draft} setDraft={setDraft} save={save} cancel={cancel} />
       ) : (
         <QueuedMessageLine message={message} edit={edit} run={run} />
       )}
@@ -550,6 +550,10 @@ export function ComposerQueue({
     setEditing,
   ] = useState<string | null>(null)
   const [
+    draft,
+    setDraft,
+  ] = useState('')
+  const [
     dragging,
     setDragging,
   ] = useState(false)
@@ -559,14 +563,13 @@ export function ComposerQueue({
   ] = useState<HTMLOListElement | null>(null)
   const several = messages.length > 1
 
-  // A list that fell to one message closes, so a later second message never opens it by itself.
   if (open && !several) {
     setOpen(false)
   }
 
   const edited = messages.find(message => message.id === editing)
   const listShown = several && open
-  const overlay = listShown || (!several && !!edited)
+  const overlay = listShown || !!edited
   const below = useRowsBelow({
     list,
     messages,
@@ -601,7 +604,6 @@ export function ComposerQueue({
     ],
   )
 
-  // An open editor stays open on a click outside, so its text is never lost.
   useEffect(
     () => {
       if (!listShown || edited) {
@@ -684,7 +686,6 @@ export function ComposerQueue({
   }
 
   const keys = ({ event }: { event: KeyEvent<HTMLElement> }) => {
-    // The editor and a keyboard drag use Escape and the arrows themselves.
     if (event.defaultPrevented || dragging) {
       return
     }
@@ -760,7 +761,14 @@ export function ComposerQueue({
               key={message.id}
               message={message}
               editing={editing === message.id}
-              edit={() => setEditing(message.id)}
+              draft={draft}
+              setDraft={({ text }) => setDraft(text)}
+              edit={() => {
+                if (!editing) {
+                  setDraft(message.text)
+                  setEditing(message.id)
+                }
+              }}
               save={({ text }) => void save({
                 id: message.id,
                 text,
@@ -793,7 +801,8 @@ export function ComposerQueue({
         >
           {listShown ? rows : edited && (
             <QueueEdit
-              text={edited.text}
+              draft={draft}
+              setDraft={({ text }) => setDraft(text)}
               save={({ text }) => void save({
                 id: edited.id,
                 text,
@@ -810,11 +819,14 @@ export function ComposerQueue({
           aria-expanded={open}
           aria-controls={listShown ? listId : undefined}
           className="min-h-6 w-full min-w-0 justify-start gap-1.5 px-1 py-0 text-left text-muted"
-          onClick={() => setOpen(shown => !shown)}
+          onClick={() => {
+            if (!edited) {
+              setOpen(shown => !shown)
+            }
+          }}
         >
           <Icon name="queued" size={ICON_SIZE.inline} />
           <span className="min-w-0 truncate">{summaryText}</span>
-          {/* The list opens above, so the chevron points up and turns down while it is open. */}
           <span
             className="ml-auto inline-flex transition-transform duration-base ease-ui data-open:rotate-180 motion-reduce:transition-none"
             data-open={open || undefined}
@@ -829,7 +841,12 @@ export function ComposerQueue({
             <QueuedMessageLine
               message={first}
               held={!!held}
-              edit={() => setEditing(first.id)}
+              edit={() => {
+                if (!editing) {
+                  setDraft(first.text)
+                  setEditing(first.id)
+                }
+              }}
               run={({ change }) => run({
                 id: first.id,
                 change,

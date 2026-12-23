@@ -263,7 +263,6 @@ export function commentReply({
   return sections.join('\n\n')
 }
 
-// A long comment ends at its last whole word within the preview.
 const cutComment = ({ text }: { text: string }) => {
   if (text.length <= COMMENT_PREVIEW) {
     return text
@@ -280,7 +279,6 @@ const cutComment = ({ text }: { text: string }) => {
   return `${words}…`
 }
 
-// The heading, message reference and lookup command each reply's comments open with, which only the agent needs.
 const withoutReplyHeaders = ({ lines }: { lines: string[] }) => {
   const kept: string[] = []
   let header = false
@@ -300,8 +298,6 @@ const withoutReplyHeaders = ({ lines }: { lines: string[] }) => {
   return kept
 }
 
-// Reads back what commentReply wrote: one line naming its comments and the first one's words, and the comments
-// and message without the parts only the agent needs.
 export function commentReplySummary({ text }: { text: string }) {
   if (!text.startsWith(COMMENTS_HEADING)) {
     return undefined
@@ -327,7 +323,6 @@ export function commentReplySummary({ text }: { text: string }) {
       break
     }
 
-    // Quote lines start with `>`; a comment's own line that did was escaped by commentLines.
     if (!line.startsWith('>')) {
       words.push(line.replace(
         ESCAPED_LINE,
@@ -348,7 +343,6 @@ export function commentReplySummary({ text }: { text: string }) {
     line: `${count} ${noun}: "${cutComment({ text: first })}"`,
     body: [
       withoutReplyHeaders({ lines })
-        // Under the summary each comment needs only a label, not a heading of its own.
         .map(line => COMMENT_LINE.test(line) ? `**${line.replace(
           /^#+\s*/,
           '',

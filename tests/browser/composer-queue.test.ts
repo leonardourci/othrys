@@ -19,7 +19,6 @@ const NARROW_PHONE = {
   width: 360,
   height: 740,
 }
-// More one-line rows than half of a 740 px screen holds.
 const MANY_QUEUED = 16
 
 const workspaceOf = ({ page }: { page: Page }) => page.locator('[data-titan-workspace][data-active=true]')
@@ -299,6 +298,8 @@ test(
       name: 'Edit queued message',
     })
     await editor.fill('Use the card component, with a border')
+    await queueLineOf({ scope: chat }).click()
+    expect(await editor.innerText()).toBe('Use the card component, with a border')
     await editor.press('Enter')
 
     const grip = button({
@@ -977,10 +978,20 @@ test(
         },
       })
     expect(await editor.innerText()).toBe('A shorter note')
+    await queueText({
+      titan,
+      text: 'Another note',
+    })
+    await queuedCount({
+      scope: chat,
+      count: 2,
+    }).waitFor()
+    expect(await editor.innerText()).toBe('A shorter note')
     await button({
       scope: chat,
       name: 'Save',
     }).click()
+    await openQueue({ scope: chat })
     await rowOf({
       scope: chat,
       text: 'A shorter note',
@@ -1053,7 +1064,6 @@ test(
       .first()
     await sent.waitFor()
     expect(await sent.innerText()).toContain('Keep the old colors')
-    // Each comment is labelled, not given a heading of its own under the summary.
     expect(await sent.getByRole('heading').count()).toBe(0)
     expect(await conversation.getByText(/Comments on your reply|Message reference/).count()).toBe(0)
   },
