@@ -1,8 +1,9 @@
 import type { ChangelogItem, ChangelogRelease } from '#changelog/notes.ts'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { beforeAll, expect, test } from 'vitest'
+import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 const SECTIONS = [
@@ -141,7 +142,20 @@ beforeAll(async () => {
 test(
   'the first start with a changelog saves its changes and tells agents nothing',
   async () => {
-    expect(await upgradeMessages({ titanId: 'default' })).toEqual([])
+    const before = await upgradeMessages({ titanId: 'default' })
+    rmSync(
+      join(
+        othrysHome(),
+        'changelog-last-start.json',
+      ),
+      { force: true },
+    )
+    install({
+      label: 'v0.5.0',
+      items: [item({ text: 'Workers read their brief before anything else.' })],
+    })
+    await othrys.restart()
+    expect(await upgradeMessages({ titanId: 'default' })).toEqual(before)
     expect(await changelog({
       args: [
         '--agents',
