@@ -104,7 +104,6 @@ export async function startServer({
   commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
-  // Measures only the 5 minutes between asked-for upgrade checks, so tests can hold it still; checkedAt stays the wall clock.
   upgradeCheckNow?(): number
   mergeChecks?: {
     delay: number
