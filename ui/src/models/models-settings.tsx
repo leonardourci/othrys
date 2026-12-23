@@ -75,25 +75,11 @@ const moveModel = ({
     return
   }
 
-  void levels.editModels({
-    level: target.level,
-    edit: ({ models }) => {
-      const next = [...models]
-      next.splice(
-        target.index ?? next.length,
-        0,
-        moved,
-      )
-
-      return next
-    },
-  })
-  void levels.editModels({
-    level: from,
-    edit: ({ models }) => models.filter((
-      _,
-      at,
-    ) => at !== index),
+  void levels.moveModel({
+    from,
+    index,
+    to: target.level,
+    before: target.index,
   })
 }
 
