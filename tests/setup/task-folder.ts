@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { taskIdOfFolder } from '#store/task-index.ts'
 
@@ -71,3 +71,11 @@ export function taskFolder({
 
   return found
 }
+
+export const taskStateText = ({ task }: { task: string }) => readFileSync(
+  join(
+    taskFolder({ task }),
+    'state.md',
+  ),
+  'utf8',
+)

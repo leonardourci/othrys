@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
@@ -13,7 +13,7 @@ export const hookProgramPath = () => join(
   PROGRAM,
 )
 
-function builtProgram(): string | undefined {
+function builtFile({ path }: { path: string[] }): string | undefined {
   return [
     join(
       import.meta.dirname,
@@ -28,10 +28,16 @@ function builtProgram(): string | undefined {
   ].map(build => join(
     build,
     'hook-program',
+    ...path,
+  )).find(file => existsSync(file))
+}
+
+const builtProgram = () => builtFile({
+  path: [
     `${process.platform}-${process.arch}`,
     PROGRAM,
-  )).find(path => existsSync(path))
-}
+  ],
+})
 
 function matches({ built }: { built: string }): boolean {
   const installed = hookProgramPath()
@@ -52,30 +58,18 @@ const noProgram = () => new TitanError({
 })
 
 export function hookRules({ harness }: { harness: string }): HookRule[] {
-  const program = builtProgram() ?? hookProgramPath()
+  const file = builtFile({ path: ['rules.json'] })
 
-  if (!existsSync(program)) {
+  if (!file) {
     throw noProgram()
   }
 
-  const listed = execFileSync(
-    program,
-    [
-      'rules',
-      harness,
-    ],
-    {
-      encoding: 'utf8',
-      timeout: CHECK_TIMEOUT_MS,
-    },
-  )
+  const rules = JSON.parse(readFileSync(
+    file,
+    'utf8',
+  )) as Record<string, HookRule[]>
 
-  // An installed program from before the rule list answers nothing, and this build has none to replace it.
-  if (!listed) {
-    throw noProgram()
-  }
-
-  return JSON.parse(listed) as HookRule[]
+  return rules[harness]!
 }
 
 export function hookStatus(): 'current' | 'outdated' | 'missing' {
