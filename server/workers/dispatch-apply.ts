@@ -16,7 +16,7 @@ import { storedOffers } from './model-catalog.ts'
 import type { DispatchProposal } from './model.ts'
 import { canonical, checkDispatch, mergePatch, outOfDate, patchChanges, type DispatchChange, type DispatchDocument, type DispatchIssue } from './dispatch-check.ts'
 import { loginFolder, lockedDocument, saveDispatch, type Account } from './dispatch-config.ts'
-import { readSettingsFile } from '#settings/file.ts'
+import { agentAccounts, readSettingsFile } from '#settings/file.ts'
 import { titanActor } from '#core/request-context.ts'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -123,8 +123,25 @@ function newErrors({
 }): DispatchIssue[] {
   const known = new Set(checkDispatch({ document: before }).map(found => `${found.path} ${found.problem}`))
 
-  return dispatchIssues({ document: after }).filter(found => found.level === 'error'
-    && !known.has(`${found.path} ${found.problem}`))
+  const configured = agentAccounts({ document: readSettingsFile().document })
+  const derivedChanges: DispatchIssue[] = Object.entries(configured).filter(([
+    name,
+    account,
+  ]) => !isDeepStrictEqual(
+    account,
+    after.accounts[name],
+  ))
+    .map(([name]) => ({
+      path: `/accounts/${name}`,
+      level: 'error',
+      problem: `Change global.agents.${name.slice('agent:'.length)} in settings.json; its account is derived`,
+    }))
+
+  return [
+    ...derivedChanges,
+    ...dispatchIssues({ document: after }).filter(found => found.level === 'error'
+    && !known.has(`${found.path} ${found.problem}`)),
+  ]
 }
 
 // Model and login-folder warnings need the catalog and the disk, so only the CLI and server add them.

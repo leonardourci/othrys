@@ -11,6 +11,7 @@ type NativeResult = {
   final?: string
   queued?: number
   error?: string
+  errorShown?: true
 }
 export type NativeEvent = HostedEvent | NativeResult | {
   type: 'turn-started'
@@ -131,6 +132,7 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
       structured,
       usage,
       error: result.error,
+      errorShown: result.errorShown,
       result: result.final,
     }
     broadcast({
