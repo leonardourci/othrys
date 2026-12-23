@@ -10,6 +10,7 @@ import { nativeHome } from '#core/native-home.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { localToken } from '#core/server-state.ts'
 import { startOthrys } from './setup/othrys.ts'
+import { createProject } from './setup/projects.ts'
 
 const gate = vi.hoisted(() => ({
   armed: false,
@@ -50,6 +51,12 @@ test.each([
   'HTTP serves the saved board from $source read-only while native recovery is still starting',
   async ({ source }) => {
     const titan = await app.titan()
+    const project = source === 'snapshot' ? 'saved-snapshot' : 'saved-state-files'
+    await createProject({
+      titan,
+      landing: 'branch',
+      name: project,
+    })
     const created = await titan.owner({
       args: [
         'task',
@@ -57,6 +64,8 @@ test.each([
         '--no-start',
         '--title',
         'Visible during startup',
+        '--project',
+        project,
       ],
     })
     const id = created.card.id as string
@@ -113,13 +122,41 @@ test.each([
       const headers = { authorization: `Bearer ${localToken()}` }
       const saved = await fetch(
         url,
-        { headers },
+        {
+          headers: {
+            ...headers,
+            'accept-encoding': 'br',
+          },
+        },
       )
       expect(saved.status).toBe(200)
+      expect(saved.headers.get('content-encoding')).toBe('br')
       const page = await saved.json()
       expect(page.starting).toBe(true)
       expect(JSON.stringify(page.threads[titan.id].find((thread: { card: string }) => thread.card === TITAN_CARD))).toContain('Saved startup conversation')
       expect(page.home.scopes[titan.id].state.cards[id].title).toBe('Visible during startup')
+      const columns = page.home.scopes[titan.id].state.projects as { name: string }[]
+      expect(columns.map(column => column.name)).toContain(project)
+
+      for (const encoding of [
+        'identity',
+        'br;q=0',
+      ]) {
+        const plain = await fetch(
+          url,
+          {
+            headers: {
+              ...headers,
+              'accept-encoding': encoding,
+            },
+          },
+        )
+        expect(plain.status).toBe(200)
+        expect(plain.headers.get('content-encoding')).toBeNull()
+        expect(plain.headers.get('vary')).toBe('accept-encoding')
+        expect(await plain.json()).toEqual(page)
+      }
+
       const write = await fetch(
         `${origin}/api/cli`,
         {

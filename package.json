@@ -25,7 +25,7 @@
   "scripts": {
     "build": "node --conditions=source scripts/build/build.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p ui && tsc --noEmit -p shells",
-    "lint": "pnpm run typecheck && eslint . && pnpm run lint:css && pnpm run changelog check",
+    "lint": "pnpm run typecheck && eslint . && pnpm run lint:css && pnpm run changelog check && node scripts/ci/test-scope.ts --check",
     "test": "pnpm run build && vitest run",
     "web:dev": "NODE_OPTIONS=--conditions=source vite --configLoader native --config ui/vite.config.ts",
     "dev": "OTHRYS_HOME=${OTHRYS_DEV_HOME:-$HOME/.othrys-dev} pnpm run \"/^(dev:server|web:dev)$/\"",
