@@ -5,6 +5,8 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { claudeProvider, transcriptPath } from '#workers/claude.ts'
 import { createRoutineHelper } from '#routine-helper/runner.ts'
 import { periodStart } from '#usage/spent.ts'
+import { queueSpend } from '#usage/usage.service.ts'
+import { loadTitan } from '#core/store.ts'
 import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { useFakeClock } from './setup/clock.ts'
 
@@ -803,6 +805,85 @@ test(
         input: 6,
         output: 2,
       },
+    })
+  },
+)
+
+test(
+  'a usage line written just after a turn ends reaches the ledger without another turn or a restart',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'late-write' })
+    const task = (await titan.task({ key: 'late-write' })).id as string
+    const transcript = transcriptPath({
+      cwd: worker.cwd,
+      session: worker.id,
+      folder: worker.env.CLAUDE_CONFIG_DIR,
+    })
+    await until({
+      what: 'the first turn to end',
+      check: () => {
+        const session = Object.values(loadTitan({ titanId: titan.id }).state.sessions ?? {})
+          .find(candidate => candidate.taskId === task)
+
+        return session && (session.sessionActivity ?? session.activity) !== 'working'
+      },
+    })
+    // The ledger takes jobs in order, so a line from a job queued now shows the turn-end read is done.
+    const marker = join(
+      mkdtempSync(join(
+        tmpdir(),
+        'ledger-marker-',
+      )),
+      'marker.jsonl',
+    )
+    writeFileSync(
+      marker,
+      `${assistant({
+        id: 'msg_marker',
+        usage: {
+          input_tokens: 1,
+          output_tokens: 1,
+        },
+      })}\n`,
+    )
+    queueSpend({
+      jobs: [
+        {
+          titan: 'ledger-marker',
+          session: marker,
+          provider: 'claude-code',
+          transcriptPath: marker,
+        },
+      ],
+    })
+    await until({
+      what: 'the ledger to finish what was queued before',
+      check: () => ledger().some(line => line.titan === 'ledger-marker'),
+    })
+    const late = assistant({
+      id: 'msg_late',
+      usage: {
+        input_tokens: 1,
+        output_tokens: 4,
+      },
+    })
+
+    appendFileSync(
+      transcript,
+      late.slice(
+        0,
+        20,
+      ),
+    )
+    appendFileSync(
+      transcript,
+      `${late.slice(20)}\n`,
+    )
+
+    await until({
+      what: 'the late usage line in the ledger',
+      check: () => spent({ task }).output === 4,
     })
   },
 )

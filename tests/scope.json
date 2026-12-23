@@ -17,7 +17,7 @@
     "scripts/shells": ["android-updates", "browser/shells", "desktop*", "release-assets", "shells"],
     "scripts/trial": ["guarded-copy"],
     "scripts/voice": ["browser/voice*", "voice*"],
-    "server/changelog": ["browser/whats-new", "projects"],
+    "server/changelog": ["browser/whats-new", "changelog", "projects"],
     "server/chat": ["conversation", "paging"],
     "server/cli": ["*"],
     "server/cli/version.ts": ["android-updates", "desktop-updates", "server-startup", "upgrade*", "version", "voice-build", "voice-canary", "voice-reuse"],

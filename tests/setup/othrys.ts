@@ -324,6 +324,7 @@ export interface OthrysOptions {
   idleDelay?: number
   stallNow?(): number
   taskFilesRecheckMs?: number
+  build?: string
 }
 
 export type Othrys = Awaited<ReturnType<typeof startOthrys>>
@@ -340,6 +341,7 @@ export async function startOthrys({
   idleDelay,
   stallNow,
   taskFilesRecheckMs,
+  build,
 }: OthrysOptions = {}) {
   const root = join(
     process.env.TMPDIR!,
@@ -388,6 +390,7 @@ export async function startOthrys({
       idleDelay,
       stallNow,
       taskFilesRecheckMs,
+      build,
     })
     port = server.port
     homePage = await openHomePage({
