@@ -313,7 +313,6 @@ export function createCompactionControl({
     }
   }
 
-  // A compaction that ends while a release runs asks for one more run; any other request is covered by the running one.
   const releaseCompact = ({
     card: id,
     again = false,

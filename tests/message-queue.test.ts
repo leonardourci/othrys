@@ -1041,7 +1041,6 @@ test(
       })
     }
 
-    // Each saved change may try once more; a run that asked for itself again would try hundreds of times by now.
     expect(await tries() - first).toBeLessThan(5)
   },
 )
