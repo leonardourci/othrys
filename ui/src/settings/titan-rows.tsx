@@ -72,7 +72,7 @@ function OwnSettings({
         icon="chat-width"
         label="Chat width"
         description="How wide this Titan’s chat is. Dragging its edge changes the same width."
-        changed={view.titanWidth !== view.defaultTitanWidth}
+        changed={state.view?.titanWidth !== undefined}
         reset={() => save({ patch: { titanWidth: null } })}
         resetTo={`${view.defaultTitanWidth} px`}
       >

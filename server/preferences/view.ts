@@ -423,7 +423,6 @@ export function patchView({
   return next
 }
 
-// The view a Titan keeps: its chat width only while it has its own, so every other Titan follows the default.
 export function savedView({
   state,
   input,
