@@ -1,5 +1,5 @@
 import { TitanError } from '#store/errors.ts'
-import type { Candidate, TitanDispatch } from './dispatch-config.ts'
+import type { Candidate, Level, TitanDispatch } from './dispatch-config.ts'
 
 export const LEVELS = [
   'simple',
@@ -38,19 +38,18 @@ export function requireLevel({ name }: { name: string }): LevelName {
 
 export const emptyLevelHelp = ({ level }: { level: LevelName }) => `Add a model to dispatch.levels.${level}.models in settings.json, or name --harness, --account or --model`
 
-export function levelModels({
+// The models a level or the routine helper tries, in order, each with the one effort they share; a model's own effort in an older file is ignored, and a rule may later reorder them here.
+export function orderedModels({ list }: { list?: Pick<Level, 'effort' | 'models'> }): Candidate[] {
+  return list?.models.map(model => ({
+    ...model,
+    effort: list.effort,
+  })) ?? []
+}
+
+export const levelModels = ({
   dispatch,
   level,
 }: {
   dispatch: Pick<TitanDispatch, 'levels'>
   level: LevelName
-}): Candidate[] {
-  const found = dispatch.levels?.[level]
-
-  // One effort for every model of a level; a model's own effort in an older file is ignored.
-
-  return found?.models.map(model => ({
-    ...model,
-    effort: found.effort,
-  })) ?? []
-}
+}): Candidate[] => orderedModels({ list: dispatch.levels?.[level] })

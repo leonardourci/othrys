@@ -21,6 +21,7 @@ export function createHostedHelper({
   providers,
   children,
   helperBound,
+  keepHelperOff,
   changed,
   environment,
   digest,
@@ -31,6 +32,7 @@ export function createHostedHelper({
   providers: Record<ProviderId, Provider>
   children: ReturnType<typeof trackChildren>
   helperBound?: number
+  keepHelperOff?: boolean
   changed(): void
   environment({ titan }: { titan?: boolean }): NodeJS.ProcessEnv
   digest({
@@ -75,7 +77,7 @@ export function createHostedHelper({
     return known.accounts[candidate.account]?.provider === candidate.harness
   }
 
-  // No helper agent when it is off or its account is no longer registered, so main takes the updates and no other login is used.
+  // No helper agent when none of its models can start or its account is no longer registered, so main takes the updates and no other login is used.
   const usableHelper = ({
     state,
     effective,
@@ -85,7 +87,8 @@ export function createHostedHelper({
   }) => {
     const candidate = helperAgent({
       state,
-      dispatch: effective.dispatch,
+      effective,
+      keepOff: keepHelperOff,
     })
 
     return candidate && accountKept({

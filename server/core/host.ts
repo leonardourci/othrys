@@ -136,6 +136,7 @@ export function createHost({
   compactionDelay = COMPACTION_DEADLINE_MS,
   retryDelays = RETRY_MS,
   helperBound,
+  keepHelperOff,
   upgradeRoot,
   restart = requestRestart,
   presence = ({ session }) => terminalPresence({
@@ -168,6 +169,8 @@ export function createHost({
   compactionDelay?: number
   retryDelays?: number[]
   helperBound?: number
+  // Tests only: a Titan whose helper setting is off keeps every wake, so only a test that sets a helper sees one.
+  keepHelperOff?: boolean
   // The Othrys folder /upgrade pulls into, and how the server restarts after it; tests pass their own.
   upgradeRoot?: string
   restart?(): void | Promise<void>
@@ -914,6 +917,7 @@ export function createHost({
     providers: helperProviders,
     children,
     helperBound,
+    keepHelperOff,
     changed,
     environment,
     // Defined below; each is read only when the helper runs.
