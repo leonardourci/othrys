@@ -17,7 +17,7 @@ export interface SpendJob {
   transcriptPath: string
 }
 
-export interface SpendLine {
+interface SpendLine {
   at: string
   titan: string
   task?: string
@@ -53,7 +53,7 @@ const fileOf = ({ at }: { at: string }) => join(
   )}.jsonl`,
 )
 
-export function readLedger(): SpendLine[] {
+function readLedger(): SpendLine[] {
   if (!existsSync(folder())) {
     return []
   }
@@ -190,7 +190,7 @@ function linesOf({
   return lines
 }
 
-export function countSpend({ jobs }: { jobs: SpendJob[] }): void {
+function countSpend({ jobs }: { jobs: SpendJob[] }): void {
   const saved = savedCursors()
 
   for (const job of jobs) {

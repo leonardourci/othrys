@@ -189,7 +189,7 @@ export function spendJob({
   }
 }
 
-export { queueSpend, readLedger, type SpendLine } from './spend-ledger.ts'
+export { queueSpend } from './spend-ledger.ts'
 
 export function catchUpSpend({
   titan,
