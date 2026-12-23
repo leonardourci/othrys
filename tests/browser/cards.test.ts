@@ -608,17 +608,16 @@ test(
       what: 'the referenced task to receive focus',
       check: () => requested.evaluate(element => element.contains(document.activeElement)),
     })
+    // A revealed task floats open beside the rows, whichever part of the list is scrolled into view.
     const hiddenFrames = await requested.evaluate(async element => {
-      const list = element.closest<HTMLElement>('.project-rows')!
       const hidden: number[] = []
 
       for (let frame = 0; frame < 10; frame++) {
         await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
         const bounds = element.getBoundingClientRect()
-        const visible = list.getBoundingClientRect()
 
         const across = bounds.left >= 0 && bounds.right <= innerWidth
-        const down = bounds.top >= visible.top - 1 && bounds.top < visible.bottom
+        const down = bounds.top >= 0 && bounds.bottom <= innerHeight
 
         if (!across || !down) {
           hidden.push(bounds.top)
@@ -2939,6 +2938,12 @@ test(
         type: 'task.edited',
         actor: 'web',
       }))
+      // Editing opened the card, and a floating card stays open on a click inside it.
+      await button({
+        within: promptedCard,
+        name: 'Close',
+      }).click()
+      await page.locator(`[data-floating-card="${prompted.id}"]`).waitFor({ state: 'detached' })
 
       const opening = async ({ id }: { id: string }) => {
         const started = await until({
