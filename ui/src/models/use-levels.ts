@@ -116,12 +116,15 @@ export function useLevels({
         level,
       })
 
+      const models = edit({ models: current.models })
+
+      // Settings list at least one model per level; a level with none is left out and runs on Othrys's defaults.
       return {
         levels: {
-          [level]: {
+          [level]: models.length ? {
             effort: current.effort,
-            models: edit({ models: current.models }),
-          },
+            models,
+          } : null,
         },
       }
     },

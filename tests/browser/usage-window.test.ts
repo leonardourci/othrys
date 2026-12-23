@@ -166,7 +166,7 @@ test(
           ],
         },
         simple: { models: [{ harness: 'codex' }] },
-        medium: { models: [] },
+        medium: null,
       },
     })
     const { accounts } = await titan.owner({
