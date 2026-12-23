@@ -1,10 +1,10 @@
 import type { TitanState } from '#core/model.ts'
-import { outsidePolis, polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
+import { inPolis, outsidePolis, polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { harnessAccount } from './account-choice.ts'
 import { effectiveDispatch, loginFolder, type Account, type EffectiveDispatch, type Harness } from './dispatch-config.ts'
 import { spendPriority } from './quota-order.ts'
-import { HARNESSES } from './providers.ts'
+import { fallbackAccount, HARNESSES } from './providers.ts'
 import { keptReading } from './quota-store.ts'
 
 function byQuota({
@@ -47,7 +47,11 @@ export function polisDispatch({
     accounts,
     dispatch,
   } = effective
-  const listed = limit.accounts ?? Object.keys(accounts)
+  const listed = limit.accounts ?? [
+    ...Object.keys(accounts),
+    ...HARNESSES.map(provider => fallbackAccount({ provider })),
+  ]
+  const unregistered = listed.filter(name => !accounts[name])
 
   const ordered = HARNESSES.flatMap(harness => {
     const names = listed.filter(name => accounts[name]?.provider === harness)
@@ -73,7 +77,10 @@ export function polisDispatch({
     ...effective,
     polis: {
       ...limit,
-      accounts: ordered,
+      accounts: [
+        ...ordered,
+        ...unregistered,
+      ],
     },
   }
 }
@@ -87,6 +94,19 @@ export const titanDispatch = ({
   limit: polisFor({ titanId: state.config?.id }),
   running: state.cards[TITAN_CARD]?.agent?.account,
 })
+
+// A harness with no registered account runs its own login, where the polis allows that.
+export const runsOwnLogin = ({
+  effective,
+  harness,
+}: {
+  effective: EffectiveDispatch
+  harness: Harness
+}): boolean => !Object.values(effective.accounts).some(account => account.provider === harness)
+  && inPolis({
+    limit: effective.polis,
+    account: fallbackAccount({ provider: harness }),
+  })
 
 export function requireAccount({
   effective,
@@ -106,9 +126,12 @@ export function requireAccount({
     prefer,
   })
   const { polis } = effective
-  const registered = Object.values(effective.accounts).some(account => account.provider === harness)
+  const ownLogin = runsOwnLogin({
+    effective,
+    harness,
+  })
 
-  if (name === undefined && polis && registered) {
+  if (name === undefined && polis && !ownLogin) {
     throw outsidePolis({
       limit: polis,
       what: `every ${harness} account`,

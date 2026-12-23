@@ -1325,6 +1325,10 @@ test(
             cwd,
             prompt: 'Written while Othrys was down',
           },
+          env: {
+            ...process.env,
+            FORCE_COLOR: '1',
+          },
         })
         const envelopes = readdirSync(join(
           process.env.OTHRYS_HOME!,
@@ -2266,5 +2270,270 @@ test(
       directory,
       { recursive: true },
     )
+  },
+)
+
+test(
+  'a session Othrys runs reports only the pull request it opens, which links to its task',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'hosted-hooks' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'hosted-hooks',
+        '--title',
+        'Open the pull request',
+        '--folder',
+        folder,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'hosted-hooks',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    const home = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'hosted-home-',
+    ))
+    mkdirSync(
+      join(
+        home,
+        'titans',
+        titan.id,
+      ),
+      { recursive: true },
+    )
+    const payload = {
+      session_id: worker.id,
+      cwd: folder,
+    }
+    const pullRequest = {
+      ...payload,
+      tool_name: 'Bash',
+      tool_input: { command: 'git push && gh pr create --fill' },
+      tool_response: {
+        bashEditDiff: 'https://github.com/example/checkout/pull/40',
+        stdout: 'https://github.com/example/checkout/pull/41\n',
+      },
+    }
+
+    for (const [
+      event,
+      report,
+    ] of [
+        [
+          'SessionStart',
+          payload,
+        ],
+        [
+          'UserPromptSubmit',
+          payload,
+        ],
+        [
+          'Stop',
+          payload,
+        ],
+        [
+          'PostToolUse',
+          {
+            ...payload,
+            tool_name: 'Bash',
+            tool_input: { command: 'pnpm test' },
+          },
+        ],
+        [
+          'PostToolUse',
+          pullRequest,
+        ],
+      ] as const) {
+      expect(await hook({
+        event,
+        payload: report,
+        env: {
+          ...worker.env,
+          OTHRYS_HOME: home,
+        },
+      })).toMatchObject({
+        status: 0,
+        stdout: '',
+        ended: true,
+      })
+    }
+
+    const spool = join(
+      home,
+      'titans',
+      titan.id,
+      'spool',
+    )
+    expect(readdirSync(spool).map(name => JSON.parse(readFileSync(
+      join(
+        spool,
+        name,
+      ),
+      'utf8',
+    )).payload)).toEqual([expect.objectContaining(pullRequest)])
+
+    await hook({
+      event: 'PostToolUse',
+      payload: {
+        ...pullRequest,
+        tool_response: { bashEditDiff: 'https://github.com/example/checkout/pull/40' },
+      },
+      env: worker.env,
+    })
+    await hook({
+      event: 'PostToolUse',
+      payload: {
+        ...pullRequest,
+        tool_input: { command: 'git push && gh pr\tcreate --fill' },
+      },
+      env: worker.env,
+    })
+    const links = await until({
+      what: 'the pull request to be linked to the task',
+      check: async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            'hosted-hooks',
+            '--full',
+          ],
+        })
+
+        return task.links.length > 0 && task.links
+      },
+    })
+    expect(links.map((link: { url: string }) => link.url)).toEqual(['https://github.com/example/checkout/pull/41'])
+  },
+)
+
+test(
+  'an outside session stays working while a background agent runs after its turn, and finishes with it',
+  async () => {
+    const payload = {
+      session_id: 'background-agent',
+      cwd: join(
+        process.env.TMPDIR!,
+        'background-agent',
+      ),
+    }
+    const stop = ({ tasks }: { tasks: { type: string }[] }) => hook({
+      event: 'Stop',
+      payload: {
+        ...payload,
+        background_tasks: tasks,
+      },
+    })
+    const activity = async () => (await sessionFacts({ session: payload.session_id }))?.activity
+    await stop({
+      tasks: [
+        { type: 'shell' },
+        { type: 'subagent' },
+      ],
+    })
+    await until({
+      what: 'the session to be seen working',
+      check: async () => await activity() === 'working',
+    })
+    await stop({ tasks: [{ type: 'shell' }] })
+    await until({
+      what: 'the session to finish',
+      check: async () => await activity() === 'finished',
+    })
+  },
+)
+
+test(
+  'setup replaces an older install that hooked every tool call with only the events Othrys uses, and keeps other hooks',
+  async () => {
+    const login = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'older-hooks-',
+    ))
+    const config = join(
+      login,
+      'settings.json',
+    )
+    const env = {
+      ...process.env,
+      CLAUDE_CONFIG_DIR: login,
+    }
+    const install = () => operation({
+      args: [
+        'setup',
+        'hooks',
+        '--harness',
+        'claude',
+        '--allow-custom-home',
+      ],
+      env,
+    })
+    const older = ({ event }: { event: string }) => ({
+      hooks: [
+        {
+          type: 'command',
+          command: `'${join(
+            process.env.OTHRYS_HOME!,
+            'hooks',
+            'othrys-hook.sh',
+          )}' claude ${event}`,
+          timeout: 3,
+        },
+      ],
+    })
+    const own = {
+      matcher: 'Bash',
+      hooks: [
+        {
+          type: 'command',
+          command: 'my-guard',
+        },
+      ],
+    }
+    writeFileSync(
+      config,
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [
+            own,
+            older({ event: 'PreToolUse' }),
+          ],
+          PostToolUse: [older({ event: 'PostToolUse' })],
+          SubagentStart: [older({ event: 'SubagentStart' })],
+          Stop: [older({ event: 'Stop' })],
+        },
+      }),
+    )
+    expect((await install()).status).toBe(0)
+    const { hooks } = JSON.parse(readFileSync(
+      config,
+      'utf8',
+    )) as {
+      hooks: Record<string, {
+        matcher?: string
+        hooks: { if?: string }[]
+      }[]>
+    }
+
+    expect(hooks.PreToolUse).toEqual([own])
+    expect(hooks).not.toHaveProperty('SubagentStart')
+    expect(hooks.Stop).toHaveLength(1)
+    expect(hooks.PostToolUse).toHaveLength(1)
+    expect(hooks.PostToolUse![0]!.matcher).toBe('Bash')
+    expect(hooks.PostToolUse![0]!.hooks.map(handler => handler.if)).toEqual([
+      'Bash(gh pr create *)',
+      'Bash(gh-axi pr create *)',
+    ])
+    expect(parsed(await install()).hooks).toContainEqual(expect.objectContaining({ change: 'unchanged' }))
   },
 )

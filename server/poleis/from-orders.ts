@@ -1,10 +1,11 @@
+import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { sameProjectPath } from '#projects/identity.ts'
 import type { SettingsDocument } from '#settings/file.ts'
 import { within } from '#store/paths.ts'
-import { defaultLogin, loginFolder, type Harness } from '#workers/dispatch-config.ts'
-import { HARNESSES } from '#workers/providers.ts'
+import { defaultLogin, loginFolder, type Account, type Harness } from '#workers/dispatch-config.ts'
+import { fallbackAccount, HARNESSES } from '#workers/providers.ts'
 import { realFolder } from './folders.ts'
 import { DEFAULT_POLIS, type Polis } from './schema.ts'
 
@@ -41,7 +42,6 @@ const allowedBy = ({
   provider: string
 }) => !use || use.includes(name) || use.includes(provider)
 
-// The accounts a start could get without naming one, under each of the use lists.
 function pickedAccounts({
   document,
   order = {},
@@ -57,6 +57,19 @@ function pickedAccounts({
         name,
         { provider },
       ]) => provider === harness ? [name] : [])
+
+    if (!registered.length) {
+      // Without a registered account, naming the harness runs its own login; a command agent has none.
+      const ownLogin = fallbackAccount({ provider: harness })
+      const allowed = uses.every(use => allowedBy({
+        use,
+        name: ownLogin,
+        provider: harness,
+      }))
+
+      return allowed && harness !== 'agent' ? [ownLogin] : []
+    }
+
     const listed = order[harness]?.length ? order[harness] : document.dispatch?.workers?.[harness]
     const usable = registered.filter(name => uses.every(use => allowedBy({
       use,
@@ -123,7 +136,6 @@ const slug = ({ name }: { name: string }) => name.toLowerCase()
     60,
   ) || 'project'
 
-// Overlapping folders are a settings error, so the wider one is left to its Titan's polis.
 function withoutOverlaps({ poleis }: { poleis: Record<string, Polis> }): Record<string, Polis> {
   const listed = Object.entries(poleis).flatMap(([
     name,
@@ -148,7 +160,7 @@ function withoutOverlaps({ poleis }: { poleis: Record<string, Polis> }): Record<
   ]))
 }
 
-// The poleis that keep what dispatch.workers, dispatch.projects and the use lists allowed. One left without accounts is not written.
+// The poleis that keep what dispatch.workers, dispatch.projects and the use lists allowed.
 function poleisFromOrders({
   document,
 }: { document: OldSettings }): TitanPoleis | undefined {
@@ -253,13 +265,40 @@ function poleisFromOrders({
     }
   }
 
-  const staffed = Object.fromEntries(Object.entries(poleis).filter(([
-    , { accounts },
-  ]) => accounts.length))
+  return {
+    poleis: withoutOverlaps({ poleis }),
+    titans,
+  }
+}
+
+// A default login the old settings let run without registering it stays usable as a registered account.
+function registerOwnLogins({
+  accounts,
+  poleis,
+}: {
+  accounts: Record<string, Account>
+  poleis: Record<string, Polis>
+}): Record<string, Account> {
+  const listed = new Set(Object.values(poleis).flatMap(polis => polis.accounts))
+  const added = HARNESSES.flatMap(provider => {
+    const name = fallbackAccount({ provider })
+    const folder = defaultLogin({ provider })
+    const missing = listed.has(name) && !accounts[name]
+
+    return missing && existsSync(folder) ? [
+      [
+        name,
+        {
+          provider,
+          folder,
+        },
+      ] as const,
+    ] : []
+  })
 
   return {
-    poleis: withoutOverlaps({ poleis: staffed }),
-    titans,
+    ...accounts,
+    ...Object.fromEntries(added),
   }
 }
 
@@ -286,7 +325,24 @@ export function withPoleis<Document extends OldSettings>({
   }
 
   if (found) {
-    next.poleis = found.poleis
+    const accounts = registerOwnLogins({
+      accounts: next.accounts ?? {},
+      poleis: found.poleis,
+    })
+    next.accounts = accounts
+    const registered = Object.entries(found.poleis).map(([
+      name,
+      polis,
+    ]) => [
+      name,
+      {
+        ...polis,
+        accounts: polis.accounts.filter(account => accounts[account]),
+      },
+    ] as const)
+    next.poleis = Object.fromEntries(registered.filter(([
+      , polis,
+    ]) => polis.accounts.length))
   }
 
   return next

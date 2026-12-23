@@ -10,13 +10,10 @@ import { DEFAULT_POLIS } from './schema.ts'
 
 export interface PolisLimit {
   polis: string
-  // The folder that decided the polis; without one, the Titan's polis applies.
   folder?: string
-  // Left out when no polis limits accounts.
   accounts?: string[]
 }
 
-// The first folder a polis covers decides it; a folder no polis lists leaves it to the Titan.
 export function polisFor({
   titanId,
   polis: named,
@@ -82,11 +79,10 @@ export function taskPolis({
   return polisFor({
     titanId,
     folders: [
-      inCopy ? undefined : folder,
-      projectRepo({
+      inCopy || !folder ? projectRepo({
         state,
         name: card.project,
-      }),
+      }) : folder,
     ],
   })
 }

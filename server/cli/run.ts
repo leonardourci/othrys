@@ -123,6 +123,7 @@ const CREATE_OPTIONS: Options = {
   behind: { type: 'string' },
   folder: { type: 'string' },
   'in-place': { type: 'boolean' },
+  once: { type: 'boolean' },
   'no-start': { type: 'boolean' },
 }
 
