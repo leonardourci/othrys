@@ -283,9 +283,51 @@ test(
 )
 
 test(
+  'automatic global helper overrides a Titan\'s chosen helper',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({
+          helper: {
+            effort: 'low',
+            models: [{ harness: 'codex', account: 'codex:test' }],
+          },
+        }),
+      ],
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.helper
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.helper = 'auto'
+      },
+    })
+
+    await routineUpdate({ titan, harness: 'claude' })
+    expect(helperSessions({ titan, harness: 'claude' })).not.toEqual([])
+    expect(helperSessions({ titan, harness: 'codex' })).toEqual([])
+  },
+)
+
+test(
   'one helper for every Titan in dispatch.helper runs before a Titan\'s own helper setting, and a bad one is refused',
   async () => {
     const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ helper: 'auto' }),
+      ],
+    })
     onTestFinished(() => editSettings({
       change: ({ document }) => {
         delete document.dispatch.helper
