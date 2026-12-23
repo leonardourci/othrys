@@ -1,6 +1,7 @@
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { loadTitan } from '#core/store.ts'
+import { commentReply } from '#web-titan/chat.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
@@ -18,6 +19,7 @@ const NARROW_PHONE = {
   width: 360,
   height: 740,
 }
+const MANY_QUEUED = 16
 
 const workspaceOf = ({ page }: { page: Page }) => page.locator('[data-titan-workspace][data-active=true]')
 
@@ -72,6 +74,39 @@ const button = ({
   },
 )
 
+const queueLineOf = ({ scope }: { scope: Locator }) => scope.getByRole(
+  'button',
+  { name: /^\d+ (queued|held) · / },
+)
+
+const openQueue = async ({ scope }: { scope: Locator }) => {
+  await queueLineOf({ scope }).click()
+  await queueOf({ scope }).waitFor()
+}
+
+const regionOf = ({ scope }: { scope: Locator }) => scope.getByRole(
+  'region',
+  { name: 'Message queue' },
+)
+
+const focused = ({ locator }: { locator: Locator }) =>
+  locator.evaluate(element => element === document.activeElement)
+
+const queueText = ({
+  titan,
+  text,
+}: {
+  titan: Titan
+  text: string
+}) => titan.owner({
+  args: [
+    'send',
+    '--queue',
+    '--text',
+    text,
+  ],
+})
+
 const titanInputs = ({ titan }: { titan: Titan }) => othrys.claude.sessions
   .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
   .flatMap(session => session.received)
@@ -104,23 +139,39 @@ const busyTitan = async () => {
   }
 }
 
+const queuedCount = ({
+  scope,
+  count,
+}: {
+  scope: Locator
+  count: number
+}) => scope.getByRole(
+  'button',
+  { name: new RegExp(`^${count} queued · `) },
+)
+
 const queueByKey = async ({
   page,
   scope,
   field,
   text,
+  count = 1,
 }: {
   page: Page
   scope: Locator
   field: Locator
   text: string
+  count?: number
 }) => {
   await field.fill(text)
   await page.keyboard.press('ControlOrMeta+Enter')
-  await rowOf({
+  await (count === 1 ? rowOf({
     scope,
     text,
-  }).waitFor()
+  }) : queuedCount({
+    scope,
+    count,
+  })).waitFor()
 }
 
 const enterWhileWorking = ({
@@ -196,36 +247,43 @@ test(
       ),
       name: /^Queue/,
     }).click()
-    await rowOf({
+    await queuedCount({
       scope: chat,
-      text: 'Add an empty state',
+      count: 2,
     }).waitFor()
     await chevron.waitFor({ state: 'detached' })
 
-    for (const text of [
-      'Drop the old styles',
-      'Keep the toggle on the right',
-    ]) {
+    for (const [
+      index,
+      text,
+    ] of [
+        'Drop the old styles',
+        'Keep the toggle on the right',
+      ].entries()) {
       await queueByKey({
         page,
         scope: chat,
         field,
         text,
+        count: index + 3,
       })
     }
 
-    await expect.poll(() => queuedTexts({ scope: chat })).toEqual([
-      'Use the card component',
-      'Add an empty state',
-      'Drop the old styles',
-      'Keep the toggle on the right',
-    ])
-    await chat.getByText('4 queued · after this turn').waitFor()
+    await queueLineOf({ scope: chat }).filter({ hasText: '4 queued · next: Use the card component' })
+      .waitFor()
     expect(await conversation.getByText('Add an empty state').count()).toBe(0)
     expect(inputsWith({
       titan,
       text: 'Use the card component',
     })).toEqual([])
+
+    await openQueue({ scope: chat })
+    expect(await queuedTexts({ scope: chat })).toEqual([
+      'Use the card component',
+      'Add an empty state',
+      'Drop the old styles',
+      'Keep the toggle on the right',
+    ])
 
     const first = rowOf({
       scope: chat,
@@ -240,6 +298,8 @@ test(
       name: 'Edit queued message',
     })
     await editor.fill('Use the card component, with a border')
+    await queueLineOf({ scope: chat }).click()
+    expect(await editor.innerText()).toBe('Use the card component, with a border')
     await editor.press('Enter')
 
     const grip = button({
@@ -334,7 +394,7 @@ test(
       text: 'Drop the old styles',
     })).toEqual([])
 
-    await page.getByRole(
+    await chat.getByRole(
       'region',
       { name: 'Message queue' },
     ).waitFor({ state: 'hidden' })
@@ -491,6 +551,7 @@ test(
       )
       .click()
     const openedTask = workspaceOf({ page: opened }).locator(`[data-task="${card.id}"]`)
+    await openQueue({ scope: openedTask })
     await button({
       scope: rowOf({
         scope: openedTask,
@@ -541,7 +602,7 @@ test(
 )
 
 test(
-  'on a phone, Enter starts a new line and the send menu queues without showing keys, and the queue fits the screen',
+  'on a phone, Enter starts a new line, the send menu queues without showing keys, and a tap on the queued line shows its actions within the screen',
   async () => {
     const {
       titan,
@@ -587,14 +648,18 @@ test(
       titan,
       text: 'Line one',
     })).toEqual([])
-    await button({
+    const remove = button({
       scope: row,
       name: 'Remove queued message',
-    }).waitFor()
-    expect(await chat.getByRole(
-      'region',
-      { name: 'Message queue' },
-    ).evaluate(section => section.scrollWidth <= section.clientWidth)).toBe(true)
+    })
+    expect(await remove.count()).toBe(0)
+    await row.getByRole(
+      'button',
+      { name: /^Line one/ },
+    ).tap()
+    await remove.waitFor()
+    const region = regionOf({ scope: chat })
+    expect(await region.evaluate(section => section.scrollWidth <= section.clientWidth)).toBe(true)
     busy.release()
   },
 )
@@ -664,9 +729,9 @@ test(
       scope: chat,
       name: 'Send reply',
     }).click()
-    await rowOf({
+    await queuedCount({
       scope: chat,
-      text: 'Check the logs',
+      count: 2,
     }).waitFor()
 
     await field.fill('Ship it now')
@@ -675,6 +740,7 @@ test(
       .filter({ hasText: 'Ship it now' })
       .first()
       .waitFor()
+    await openQueue({ scope: chat })
     expect(await queuedTexts({ scope: chat })).toEqual([
       'Wait for the review',
       'Check the logs',
@@ -771,26 +837,23 @@ test(
 )
 
 test(
-  'on a 360 px phone, a queue taller than its space fades at the bottom until it is scrolled to the end or a row is edited',
+  'on a 360 px phone, the open queue scrolls inside its list, fades at the bottom until scrolled to the end or a row is edited, and a tap on a row shows its actions',
   async () => {
     const {
       titan,
       busy,
     } = await busyTitan()
 
-    for (const text of [
-      'Rename the export button so it matches the other report actions on the page',
-      'Move the date filter above the table and keep the last choice between visits',
-      'Show an empty state with a short hint when a report has no rows to export',
-      'Check the export on a slow connection and show progress while it builds',
-    ]) {
-      await titan.owner({
-        args: [
-          'send',
-          '--queue',
-          '--text',
-          text,
-        ],
+    for (const step of Array.from(
+      { length: MANY_QUEUED },
+      (
+        _,
+        index,
+      ) => index + 1,
+    )) {
+      await queueText({
+        titan,
+        text: `Export step ${step}: check the report columns and the file name`,
       })
     }
 
@@ -800,7 +863,11 @@ test(
       viewport: NARROW_PHONE,
       touch: true,
     })
-    const list = queueOf({ scope: titanChatOf({ page }) })
+    const chat = titanChatOf({ page })
+    await queueLineOf({ scope: chat }).tap()
+    const list = queueOf({ scope: chat })
+    await list.waitFor()
+    expect(await list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
     const fades = () => list.getAttribute('data-more')
     await expect.poll(fades).toBe('true')
     expect(await list.evaluate(element => getComputedStyle(element).maskImage)).not.toBe('none')
@@ -810,11 +877,403 @@ test(
     await list.evaluate(element => element.scrollTo({ top: 0 }))
     await expect.poll(fades).toBe('true')
 
-    await button({
-      scope: list.getByRole('listitem').first(),
+    const row = list.getByRole('listitem').first()
+    const edit = button({
+      scope: row,
       name: 'Edit queued message',
-    }).tap()
+    })
+    expect(await edit.count()).toBe(0)
+    await row.getByRole(
+      'button',
+      { name: /^Export step 1:/ },
+    ).tap()
+    await edit.tap()
     await expect.poll(fades).toBeNull()
+    busy.release()
+  },
+)
+
+test(
+  'one queued message is one line with its text and its actions and no header, a long one keeps that height, and a click on its text opens it in full to edit, keeping the edit through a click outside',
+  async () => {
+    const {
+      titan,
+      busy,
+    } = await busyTitan()
+    await queueText({
+      titan,
+      text: 'Short note',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const chat = titanChatOf({ page })
+    const short = rowOf({
+      scope: chat,
+      text: 'Short note',
+    })
+    await short.waitFor()
+
+    for (const name of [
+      'Edit queued message',
+      'Send queued message now',
+      'Remove queued message',
+    ]) {
+      await button({
+        scope: short,
+        name,
+      }).waitFor()
+    }
+
+    expect(await queueLineOf({ scope: chat }).count()).toBe(0)
+    expect(await chat.getByText(/after this turn/).count()).toBe(0)
+    const oneLine = (await regionOf({ scope: chat }).boundingBox())!.height
+
+    await button({
+      scope: short,
+      name: 'Remove queued message',
+    }).click()
+    await regionOf({ scope: chat }).waitFor({ state: 'detached' })
+    await queueText({
+      titan,
+      text: 'A long note that runs well past the width of the composer, so it would wrap on to several lines if the queue let it wrap at all.\n\nIt even has a second paragraph.',
+    })
+    const row = rowOf({
+      scope: chat,
+      text: 'A long note',
+    })
+    await row.waitFor()
+    const longLine = (await regionOf({ scope: chat }).boundingBox())!.height
+    expect(Math.abs(longLine - oneLine)).toBeLessThanOrEqual(1)
+
+    const text = row.getByRole(
+      'button',
+      { name: /^A long note/ },
+    )
+    await text.click()
+    const editor = fieldOf({
+      scope: chat,
+      name: 'Edit queued message',
+    })
+    await editor.waitFor()
+    expect(await editor.innerText()).toContain('It even has a second paragraph.')
+    await editor.fill('Changed my mind')
+    await page.keyboard.press('Escape')
+    await editor.waitFor({ state: 'detached' })
+    expect(await row.innerText()).toContain('A long note')
+    expect(await row.innerText()).not.toContain('Changed my mind')
+
+    await text.click()
+    await editor.fill('A shorter note')
+    await workspaceOf({ page }).getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+      .click({
+        position: {
+          x: 8,
+          y: 8,
+        },
+      })
+    expect(await editor.innerText()).toBe('A shorter note')
+    await queueText({
+      titan,
+      text: 'Another note',
+    })
+    await queuedCount({
+      scope: chat,
+      count: 2,
+    }).waitFor()
+    expect(await editor.innerText()).toBe('A shorter note')
+    await button({
+      scope: chat,
+      name: 'Save',
+    }).click()
+    await openQueue({ scope: chat })
+    await rowOf({
+      scope: chat,
+      text: 'A shorter note',
+    }).waitFor()
+    busy.release()
+  },
+)
+
+test(
+  'a queued comment reply shows how many comments it carries and the first words of the first one, in the queue and in the chat once sent, never its headings or references',
+  async () => {
+    const {
+      titan,
+      busy,
+    } = await busyTitan()
+    const comment = ({
+      id,
+      text,
+    }: {
+      id: string
+      text: string
+    }) => ({
+      id,
+      messageId: '12',
+      reference: 'claude-code:session:12',
+      block: 0,
+      offset: 0,
+      quote: 'the header',
+      text,
+      at: '2026-12-23T18:51:01.930Z',
+    })
+    await queueText({
+      titan,
+      text: commentReply({
+        draft: '',
+        titanId: titan.id,
+        comments: [
+          comment({
+            id: 'first',
+            text: 'I was thinking on a more modern look for the header and the cards',
+          }),
+          comment({
+            id: 'second',
+            text: 'Keep the old colors',
+          }),
+        ],
+      }),
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const chat = titanChatOf({ page })
+    const row = rowOf({
+      scope: chat,
+      text: '2 comments: ',
+    })
+    await row.waitFor()
+    expect((await row.innerText()).trim()).toMatch(/^2 comments: "I was thinking on a more modern .*…"$/)
+    expect(await chat.getByText(/Comments on your reply|Message reference/).count()).toBe(0)
+
+    busy.release()
+    const conversation = workspaceOf({ page }).getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+    const sent = conversation.locator('.message-row')
+      .filter({ hasText: '2 comments: "I was thinking on a more modern' })
+      .first()
+    await sent.waitFor()
+    expect(await sent.innerText()).toContain('Keep the old colors')
+    expect(await sent.getByRole('heading').count()).toBe(0)
+    expect(await conversation.getByText(/Comments on your reply|Message reference/).count()).toBe(0)
+  },
+)
+
+test(
+  'several queued messages fold into one line that opens their list above the composer without growing it, moves between rows with the arrow keys and closes with Escape or a click outside',
+  async () => {
+    const {
+      titan,
+      busy,
+    } = await busyTitan()
+    const texts = [
+      'Rename the export button',
+      'Move the date filter',
+      'Show an empty state',
+    ]
+
+    for (const text of texts) {
+      await queueText({
+        titan,
+        text,
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const chat = titanChatOf({ page })
+    const line = queueLineOf({ scope: chat })
+    await line.filter({ hasText: '3 queued · next: Rename the export button' }).waitFor()
+    const list = queueOf({ scope: chat })
+    expect(await list.count()).toBe(0)
+    const box = fieldOf({
+      scope: chat,
+      name: 'Reply to Titan',
+    })
+    const before = await box.boundingBox()
+
+    await line.focus()
+    await page.keyboard.press('Enter')
+    await list.waitFor()
+    expect(await line.getAttribute('aria-expanded')).toBe('true')
+    expect(await queuedTexts({ scope: chat })).toEqual(texts)
+    expect(await box.boundingBox()).toEqual(before)
+    const opened = (await list.boundingBox())!
+    expect(opened.y + opened.height).toBeLessThanOrEqual((await line.boundingBox())!.y)
+
+    const textOf = ({ text }: { text: string }) => rowOf({
+      scope: chat,
+      text,
+    }).getByRole(
+      'button',
+      {
+        name: text,
+        exact: true,
+      },
+    )
+
+    await expect.poll(() => focused({ locator: textOf({ text: 'Rename the export button' }) })).toBe(true)
+
+    for (const [
+      key,
+      text,
+    ] of [
+        [
+          'ArrowDown',
+          'Move the date filter',
+        ],
+        [
+          'ArrowDown',
+          'Show an empty state',
+        ],
+        [
+          'ArrowUp',
+          'Move the date filter',
+        ],
+      ]) {
+      await page.keyboard.press(key)
+      await expect.poll(() => focused({ locator: textOf({ text }) })).toBe(true)
+    }
+
+    await page.keyboard.press('Escape')
+    await list.waitFor({ state: 'detached' })
+    expect(await focused({ locator: line })).toBe(true)
+    expect(await line.getAttribute('aria-expanded')).toBe('false')
+
+    await line.click()
+    await list.waitFor()
+    await workspaceOf({ page }).getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+      .click({
+        position: {
+          x: 8,
+          y: 8,
+        },
+      })
+    await list.waitFor({ state: 'detached' })
+    busy.release()
+  },
+)
+
+test(
+  'a held queue says so on its line, with several messages and with one',
+  async () => {
+    const { titan } = await busyTitan()
+
+    for (const text of [
+      'Add an empty state',
+      'Keep the toggle on the right',
+    ]) {
+      await queueText({
+        titan,
+        text,
+      })
+    }
+
+    await titan.owner({
+      args: [
+        'titan',
+        'stop',
+      ],
+    })
+    await until({
+      what: 'Titan to stop',
+      check: () => othrys.home().scopes[titan.id]?.queue.chat?.working === false,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const chat = titanChatOf({ page })
+    await queueLineOf({ scope: chat }).filter({ hasText: '2 held · send or resume' })
+      .waitFor()
+    await openQueue({ scope: chat })
+    await button({
+      scope: rowOf({
+        scope: chat,
+        text: 'Keep the toggle on the right',
+      }),
+      name: 'Remove queued message',
+    }).click()
+    const held = rowOf({
+      scope: chat,
+      text: 'Add an empty state',
+    })
+    await held.waitFor()
+    await expect.poll(() => regionOf({ scope: chat }).innerText()).toMatch(/Held ·\s*Add an empty state/)
+  },
+)
+
+test(
+  'removing a message in another tab while it is being edited leaves the remaining message editable',
+  async () => {
+    const {
+      titan,
+      busy,
+    } = await busyTitan()
+    await queueText({
+      titan,
+      text: 'First note',
+    })
+    await queueText({
+      titan,
+      text: 'Second note',
+    })
+    const firstPage = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const secondPage = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const firstChat = titanChatOf({ page: firstPage })
+    const secondChat = titanChatOf({ page: secondPage })
+    await openQueue({ scope: firstChat })
+    await button({
+      scope: rowOf({
+        scope: firstChat,
+        text: 'First note',
+      }),
+      name: 'Edit queued message',
+    }).click()
+    await openQueue({ scope: secondChat })
+    await button({
+      scope: rowOf({
+        scope: secondChat,
+        text: 'First note',
+      }),
+      name: 'Remove queued message',
+    }).click()
+    const remaining = rowOf({
+      scope: firstChat,
+      text: 'Second note',
+    })
+    await remaining.waitFor()
+    await button({
+      scope: remaining,
+      name: 'Edit queued message',
+    }).click()
+    await fieldOf({
+      scope: firstChat,
+      name: 'Edit queued message',
+    }).waitFor()
     busy.release()
   },
 )

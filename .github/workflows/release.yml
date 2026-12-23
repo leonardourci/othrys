@@ -80,7 +80,7 @@ jobs:
 
   mac:
     name: Mac ${{ matrix.architecture }} distribution
-    needs: check
+    needs: [check, server]
     permissions:
       contents: read
     strategy:
@@ -113,8 +113,13 @@ jobs:
           name: voice-${{ runner.os }}-${{ matrix.architecture }}
           path: voice-assets/*
           if-no-files-found: error
+      - uses: actions/download-artifact@v4
+        with:
+          name: hook-program
+          path: hook-program/built
       - name: Build release app
         env:
+          OTHRYS_REQUIRE_HOOKS: '1'
           OTHRYS_REQUIRE_VOICE: '1'
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
@@ -131,7 +136,7 @@ jobs:
 
   linux:
     name: Linux ${{ matrix.architecture }} distribution
-    needs: check
+    needs: [check, server]
     permissions:
       contents: read
     strategy:
@@ -167,8 +172,13 @@ jobs:
           name: voice-${{ runner.os }}-${{ matrix.architecture }}
           path: voice-assets/*
           if-no-files-found: error
+      - uses: actions/download-artifact@v4
+        with:
+          name: hook-program
+          path: hook-program/built
       - name: Build release app
         env:
+          OTHRYS_REQUIRE_HOOKS: '1'
           OTHRYS_REQUIRE_VOICE: '1'
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
@@ -229,6 +239,7 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
+      - run: find release-assets -mindepth 1 -maxdepth 1 -type d -exec rm -r {} +
 
       - name: Publish
         shell: bash

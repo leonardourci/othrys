@@ -63,11 +63,12 @@ export type Polis = FromSchema<typeof POLIS_SCHEMA>
 
 export const POLEIS_SCHEMA: SettingSchema = {
   type: 'object',
-  description: 'Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. Othrys checks these entries; starts do not use them yet.',
+  description: 'Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. A task’s folder decides its polis, and a folder no polis lists uses the polis of its Titan. With no poleis at all, Othrys works them out from dispatch.workers, dispatch.projects and titans.<id>.dispatch.use.',
   propertyNames: {
     type: 'string',
     pattern: POLIS_NAME.source,
   },
   additionalProperties: POLIS_SCHEMA,
+  affects: ['which accounts new workers may start on'],
   requires: ['accounts.<account> registered, for each account a polis names'],
 }

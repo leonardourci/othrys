@@ -1,4 +1,5 @@
 import { inform, withCommandNotices } from '#core/command-notices.ts'
+import { taskPolis } from '#poleis/poleis.service.ts'
 import { requireCopyAvailable } from '#projects/copy-lease.ts'
 import { toolNames } from '#workers/tools.ts'
 import type { Host, UsageInputs } from './host-types.ts'
@@ -214,15 +215,18 @@ async function hostRequestUnlocked({
         name: 'task',
       })!
       const current = loadTitan({ titanId: host.titanId }).state
-      const project = findCard({
-        state: current,
-        ref: task,
-      }).project
       let dispatch = validateChoice({
         value: body.dispatch,
         config: effectiveDispatch(),
-        project,
-        titanId: host.titanId,
+        limit: taskPolis({
+          titanId: host.titanId,
+          state: current,
+          card: findCard({
+            state: current,
+            ref: task,
+          }),
+          folder,
+        }),
       })
 
       if (dispatch.ownerOverride || dispatch.candidate.account) {
