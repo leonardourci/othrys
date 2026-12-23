@@ -4,6 +4,14 @@ import { accountEnvironment } from '#workers/dispatch.ts'
 
 const STATUS_RUN_MS = 15_000
 
+function parsed({ stdout }: { stdout: string }): unknown {
+  try {
+    return JSON.parse(stdout)
+  } catch {
+    return undefined
+  }
+}
+
 export type LoginStatus = 'signed-in' | 'signed-out'
 
 const run = ({
@@ -43,11 +51,22 @@ export async function loginStatus({
     ],
   })
 
-  if (result.status === null || result.error) {
-    return undefined
+  if (account.provider === 'claude') {
+    const answer = parsed({ stdout: result.stdout }) as { loggedIn?: unknown } | undefined
+    const loggedIn = answer?.loggedIn
+
+    if (typeof loggedIn !== 'boolean') {
+      return undefined
+    }
+
+    return loggedIn ? 'signed-in' : 'signed-out'
   }
 
-  return result.status === 0 ? 'signed-in' : 'signed-out'
+  if (result.status === 0) {
+    return 'signed-in'
+  }
+
+  return /not logged in/i.test(`${result.stdout}${result.stderr}`) ? 'signed-out' : undefined
 }
 
 export async function piReady({
@@ -70,7 +89,7 @@ export async function piReady({
     ],
   })))
 
-  if (checks.some(result => result.status === null || result.error)) {
+  if (checks.some(result => result.error || result.status !== 0 && result.status !== 1)) {
     return undefined
   }
 
