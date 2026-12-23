@@ -132,12 +132,38 @@ test(
 test(
   'a build rejects rules printed by a failing hook program',
   () => {
-    vi.stubEnv('PATH', '/bin')
-    const root = mkdtempSync(join(process.env.TMPDIR!, 'hook-build-'))
-    const target = join(root, 'hook-program', 'built', HOST)
-    mkdirSync(target, { recursive: true })
-    writeFileSync(join(target, PROGRAM), '#!/bin/sh\necho "[]"\nexit 1\n')
+    vi.stubEnv(
+      'PATH',
+      '/bin',
+    )
+    const root = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'hook-build-',
+    ))
+    const target = join(
+      root,
+      'hook-program',
+      'built',
+      HOST,
+    )
+    mkdirSync(
+      target,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        target,
+        PROGRAM,
+      ),
+      '#!/bin/sh\necho "[]"\nexit 1\n',
+    )
 
-    expect(bundleHookProgram({ root, out: join(root, 'out') })).toBe(false)
+    expect(bundleHookProgram({
+      root,
+      out: join(
+        root,
+        'out',
+      ),
+    })).toBe(false)
   },
 )

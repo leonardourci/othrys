@@ -67,7 +67,10 @@ function writeRules({ folder }: { folder: string }): boolean {
   const rules: Record<string, unknown> = {}
 
   for (const harness of HARNESSES) {
-    const { stdout, status } = spawnSync(
+    const {
+      stdout,
+      status,
+    } = spawnSync(
       join(
         folder,
         TARGET,
