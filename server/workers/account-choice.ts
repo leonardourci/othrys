@@ -85,22 +85,11 @@ export function harnessAccount({
     return main
   }
 
-  const {
-    order,
-    choose,
-  } = harnessOrder({
+  // Several accounts with no order give none here: pickers and readings fall back to the harness's own login, and a start asks for one by name.
+  return harnessOrder({
     effective,
     harness,
-  })
-
-  if (choose) {
-    throw unnamedAccountError({
-      harness,
-      choose,
-    })
-  }
-
-  return order.find(name => ours({ name }))
+  }).order.find(name => ours({ name }))
 }
 
 export function harnessOrder({
