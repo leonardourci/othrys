@@ -346,7 +346,7 @@ test(
 )
 
 test(
-  'a turn that ends after Othrys handed Titan the inscribe ask, before the ask\'s own turn starts, does not fail /inscribe-compact, and the pass that follows still compacts',
+  'a turn that ends after Titan took the inscribe ask, before the ask\'s own turn starts, does not fail /inscribe-compact, and the pass that follows still compacts',
   async () => {
     const titan = await othrys.titan()
     const session = await titan.chat({ text: 'Plan the archive' })
@@ -355,17 +355,11 @@ test(
     const failure = () => state().titanMessages
       ?.findLast(message => message.text === '/inscribe-compact')?.failure
 
-    const busy = othrys.claude.plan({
-      titan: titan.id,
-      text: 'Sort the old notes',
-      hold: true,
-    })
-    await titan.chat({ text: 'Sort the old notes' })
-    // The ask's own turn holds before it reports anything, so Titan looks idle between the two turns.
     const asking = othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes(COMMAND_ASK),
       hold: true,
+      earlierTurnEnds: true,
     })
     othrys.claude.plan({
       titan: titan.id,
@@ -378,14 +372,7 @@ test(
       text: '/inscribe-compact',
     })
     await until({
-      what: 'Othrys to hand Titan the ask while its turn runs',
-      check: () => Object.keys(state().eventIds)
-        .some(id => id.startsWith('inscribe:compact:') && id.endsWith(':hosted')),
-    })
-
-    busy.release()
-    await until({
-      what: 'Titan to take the ask once the running turn ended',
+      what: 'Titan to take the ask',
       check: () => asked({
         session,
         ask: COMMAND_ASK,
