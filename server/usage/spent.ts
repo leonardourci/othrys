@@ -112,13 +112,16 @@ export function spentUsage({
         cut,
         line,
       })
-      groups.set(
-        name,
-        [
-          ...groups.get(name) ?? [],
-          line,
-        ],
-      )
+      const group = groups.get(name)
+
+      if (group) {
+        group.push(line)
+      } else {
+        groups.set(
+          name,
+          [line],
+        )
+      }
     }
 
     return sorted({
@@ -196,13 +199,16 @@ function helperSpent({ lines }: { lines: SpendLine[] }) {
 
   for (const line of lines) {
     const name = line.account ?? ''
-    accounts.set(
-      name,
-      [
-        ...accounts.get(name) ?? [],
-        line,
-      ],
-    )
+    const group = accounts.get(name)
+
+    if (group) {
+      group.push(line)
+    } else {
+      accounts.set(
+        name,
+        [line],
+      )
+    }
   }
 
   return {
