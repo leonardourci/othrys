@@ -10,12 +10,9 @@ use report::Report;
 use rules::{Outcome, Rule, RULES};
 use std::io::Read;
 
-const BLOCKED: i32 = 2;
-
 fn main() {
     if let Some(message) = run() {
-        eprintln!("{message}");
-        std::process::exit(BLOCKED);
+        println!("{}", rules::denial(message));
     }
 }
 

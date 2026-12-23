@@ -71,6 +71,18 @@ pub enum Outcome {
     Block(&'static str),
 }
 
+/// The answer that stops a tool call in Claude Code and Codex. An exit code cannot do it, because
+/// the installed command ignores those so that a broken program never stops the agent.
+pub fn denial(message: &str) -> serde_json::Value {
+    serde_json::json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": message,
+        }
+    })
+}
+
 impl Rule {
     pub fn covers(&self, harness: &str, event: &str) -> bool {
         self.event == event && self.harnesses.contains(&harness)
@@ -129,6 +141,13 @@ mod tests {
     }
 
     #[test]
+    fn only_a_rule_before_a_tool_call_can_block() {
+        for rule in RULES.iter().filter(|rule| rule.message.is_some()) {
+            assert_eq!(rule.event, "PreToolUse");
+        }
+    }
+
+    #[test]
     fn session_events_are_reported_only_outside_othrys() {
         for (harness, event) in [
             ("claude", "SessionStart"),
@@ -183,5 +202,9 @@ mod tests {
             Outcome::Block("Use the other folder.")
         );
         assert_eq!(rule.outcome(b"good"), Outcome::Nothing);
+        assert_eq!(
+            denial("Use the \"other\" folder.").to_string(),
+            r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Use the \"other\" folder."}}"#
+        );
     }
 }
