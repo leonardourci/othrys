@@ -252,7 +252,8 @@ function check({
     }).map(problem => `${NOTES_FOLDER}/${file}: ${problem}`))
   }
 
-  const hasOwn = [...current].some(file => noteName({ file })?.pr === number && existsSync(notePath({ file })))
+  const hasOwn = [...current].some(file => noteName({ file })?.pr === number
+    && existsSync(notePath({ file })))
 
   if (number !== undefined && changed && !hasOwn) {
     found.push(`This pull request has no note in ${NOTES_FOLDER}/: run pnpm changelog new <name>`)
