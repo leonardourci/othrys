@@ -41,10 +41,6 @@ export type MessageQueueChange =
     message: string
   }
   | {
-    change: 'handed'
-    messages: string[]
-  }
-  | {
     change: 'returned'
   }
 
@@ -162,6 +158,7 @@ export function handedTitanMessage({
   return state.messageQueue?.handed?.includes(message) ?? false
 }
 
+// messages names the batch handed to Titan, each claimed as sent; none gives a batch Titan never took back.
 export function handOver({
   writer,
   messages,
@@ -171,24 +168,45 @@ export function handOver({
   messages?: string[]
   at: string
 }) {
-  applyDecision({
-    writer,
-    decision: titanEvent({
-      state: writer.state,
-      cardId: TITAN_CARD,
-      meta: {
-        at,
-        actor: 'othrys',
-      },
-      change: {
-        type: 'message.queue',
-        data: messages ? {
-          change: 'handed',
-          messages,
-        } : { change: 'returned' },
-      },
-    }),
-  })
+  const meta = {
+    at,
+    actor: 'othrys',
+  }
+
+  if (!messages) {
+    applyDecision({
+      writer,
+      decision: titanEvent({
+        state: writer.state,
+        cardId: TITAN_CARD,
+        meta,
+        change: {
+          type: 'message.queue',
+          data: { change: 'returned' },
+        },
+      }),
+    })
+
+    return
+  }
+
+  for (const message of messages) {
+    applyDecision({
+      writer,
+      decision: titanEvent({
+        state: writer.state,
+        cardId: TITAN_CARD,
+        meta,
+        change: {
+          type: 'titan.input',
+          data: {
+            message,
+            state: 'sent',
+          },
+        },
+      }),
+    })
+  }
 }
 
 export function settleMessageQueue({ state }: { state: TitanState }) {
@@ -232,6 +250,16 @@ export function applyMessageQueue({
   if (event.type === 'titan.input') {
     if (event.data.state === 'retrying') {
       release({ state })
+    } else if (event.data.state === 'sent') {
+      const message = event.data.message
+
+      if (queuedTitanMessages({ state }).some(item => item.id === message)) {
+        state.messageQueue ??= {}
+        state.messageQueue.handed = [
+          ...(state.messageQueue.handed ?? []).filter(id => id !== message),
+          message,
+        ]
+      }
     } else if (event.data.state === 'failed') {
       // The batch comes back once Titan is idle again; sending it now again would only fail again.
       delete state.messageQueue?.now
@@ -270,12 +298,6 @@ export function applyMessageQueue({
     }
     delete state.messageQueue.handed
     delete state.messageQueue.now
-
-    return
-  }
-
-  if (change.change === 'handed') {
-    state.messageQueue.handed = [...change.messages]
 
     return
   }
