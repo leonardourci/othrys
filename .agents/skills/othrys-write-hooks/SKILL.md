@@ -24,7 +24,7 @@ The agent waits for every hook, in every session on the computer. Each one has t
 - [ ] Choose the narrowest event and matcher, so the harness does not start the hook at all for other calls. For Claude Code, use `only` to filter by command. Codex cannot filter by command, so the check must turn the others down at once.
 - [ ] Keep one rule for each event of a harness, and let its check cover the cases. A test enforces this.
 - [ ] Set `hosted` only when Othrys's own stream cannot give the fact.
-- [ ] Give the rule a `message` only when it blocks. The message tells the agent what to do instead, in one or two sentences. A rule that does not block says nothing.
+- [ ] Give the rule a `message` only when it blocks. Only a `PreToolUse` rule can, and the program answers with the harness's own JSON, never with an exit code: the installed command ignores exit codes, so a missing or damaged program cannot stop the agent. The message tells the agent what to do instead, in one or two sentences. A rule that does not block says nothing.
 
 ## Keep it safe
 
