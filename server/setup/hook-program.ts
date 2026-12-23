@@ -65,7 +65,11 @@ export function installHookProgram(): void {
   }
 
   if (matches({ built })) {
-    chmodSync(hookProgramPath(), 0o755)
+    chmodSync(
+      hookProgramPath(),
+      0o755,
+    )
+
     return
   }
 
