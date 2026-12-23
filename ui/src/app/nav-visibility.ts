@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { matchesShortcut } from '#web-shared/shortcuts.ts'
+import { useShortcut } from '#web-shared/shortcuts.ts'
 
 const NAV_KEY = 'othrys:nav-hidden'
 const NAV_CHANGED = 'othrys:nav-hidden-changed'
@@ -113,36 +113,11 @@ export function useNavHidden({
     dispatchEvent(new Event(NAV_CHANGED))
   }
 
-  useEffect(
-    () => {
-      if (!active) {
-        return
-      }
-
-      const key = (event: KeyboardEvent) => {
-        if (matchesShortcut({
-          id: 'hide-nav',
-          event,
-        })) {
-          event.preventDefault()
-
-          if (!event.repeat) {
-            toggle()
-          }
-        }
-      }
-
-      window.addEventListener(
-        'keydown',
-        key,
-      )
-
-      return () => window.removeEventListener(
-        'keydown',
-        key,
-      )
-    },
-  )
+  useShortcut({
+    id: 'hide-nav',
+    enabled: active,
+    run: toggle,
+  })
 
   return {
     hidden,
