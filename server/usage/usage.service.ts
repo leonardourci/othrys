@@ -118,7 +118,10 @@ function piProviders({ account }: { account: Account }): string[] {
   const { dispatch } = effective
   const name = nameOf({ account })
   const candidates = namedCandidates({ dispatch })
-  const { order } = harnessOrder({ effective, harness: 'pi' })
+  const { order } = harnessOrder({
+    effective,
+    harness: 'pi',
+  })
 
   return [
     ...new Set(candidates.flatMap(candidate => candidate.harness === 'pi'
