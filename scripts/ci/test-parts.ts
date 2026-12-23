@@ -80,7 +80,10 @@ const plan = ({ selected }: { selected: string }) => {
     right,
   ) => secondsOf({ file: right }) - secondsOf({ file: left }))
 
-  for (const [index, file] of longestFirst.entries()) {
+  for (const [
+    index,
+    file,
+  ] of longestFirst.entries()) {
     const lightest = parts[index] ?? parts.reduce((
       least,
       part,
