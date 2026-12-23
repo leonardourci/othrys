@@ -424,7 +424,7 @@ describe(
     )
 
     it(
-      'lists every level with its models, their efforts and the one that starts now, and says how to fill an empty level',
+      'lists every level with its one effort, its models with the efforts each takes and the one that starts now, ignores a model effort left in an older file, and says how to fill an empty level',
       async () => {
         const original = savedSettings()
         onTestFinished(() => editSettings({
@@ -461,11 +461,12 @@ describe(
         const { levels } = parsed(listed)
         expect(levels.medium).toMatchObject({
           description: expect.stringContaining('well-defined implementation'),
+          effort: 'medium',
           models: [
-            expect.stringMatching(/^1\. codex\/harness default model on the codex worker order, effort medium \(level default\); takes \w/),
-            '2. claude/claude-opus-5-5 on the claude worker order, effort high; takes low, medium, high, xhigh, max',
+            expect.stringMatching(/^1\. codex\/harness default model on the codex worker order; takes \w/),
+            '2. claude/claude-opus-5-5 on the claude worker order; takes low, medium, high, xhigh, max',
           ],
-          starts: '2. claude-opus-5-5 on claude:test, effort high',
+          starts: '2. claude-opus-5-5 on claude:test, effort medium',
           skipped: [`codex:test: not in titans.${titan.id}.dispatch.use`],
         })
         expect(levels.premium).toEqual({
@@ -476,7 +477,7 @@ describe(
 
         const plain = await run({ args: ['dispatch'] })
         expect(plain.status).toBe(0)
-        expect(plain.stdout).toContain('starts: 2. claude-opus-5-5 on claude:test, effort high')
+        expect(plain.stdout).toContain('starts: 2. claude-opus-5-5 on claude:test, effort medium')
         expect(plain.stdout).toContain('Run `othrys dispatch --level <level>` for one level\'s pick and why')
 
         const unknownProject = await run({

@@ -461,7 +461,7 @@ test(
             ],
           },
         },
-        reason: 'needs a default effort',
+        reason: 'has no effort turbo; it takes low, medium, high, xhigh, max; choose a level effort every model takes, or move this model to another level',
       },
     ]
 
@@ -778,7 +778,6 @@ test(
           {
             harness: 'claude',
             model: 'claude-haiku-5-5',
-            effort: 'medium',
           },
         ],
       },
@@ -788,10 +787,7 @@ test(
         effort: 'xhigh',
         models: [
           { harness: 'codex' },
-          {
-            harness: 'claude',
-            effort: 'high',
-          },
+          { harness: 'claude' },
         ],
       },
     })
