@@ -59,7 +59,6 @@ export function createMessageQueue({
     }),
   })
 
-  // Choosing what goes and claiming it share one write, so an edit or cancel lands before it or is refused.
   const claim = async ({ pick }: { pick({ state }: { state: TitanState }): TitanMessage[] | undefined }) =>
     await write({
       fn: ({ writer }) => {
