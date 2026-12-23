@@ -46,6 +46,14 @@ const IMPORT_RESTRICTIONS = [
   },
 ]
 
+const GITHUB_API = 'server/integrations/github/api.ts'
+const RAW_GH_RESTRICTIONS = [
+  {
+    selector: ':matches(Property[key.name="command"] > Literal.value, CallExpression[callee.name=/^(?:exec|spawn)/] > Literal.arguments:first-child)[value=/^gh(?:-axi)?$/]',
+    message: `Call GitHub through githubApi in ${GITHUB_API}, which reads for free when nothing changed and stops while GitHub refuses.`,
+  },
+]
+
 const HOT_PATH_MESSAGE = 'Keep whole-state work off the message, live-chat and connection paths: read what this one message needs.'
 const HOT_PATH_RESTRICTIONS = [
   {
@@ -530,12 +538,24 @@ export default tseslint.config(
     },
   },
   {
+    files: ['server/**'],
+    ignores: [GITHUB_API],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
+      ],
+    },
+  },
+  {
     files: HOT_PATH,
     rules: {
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
         ...HOT_PATH_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
       ],
     },
   },
