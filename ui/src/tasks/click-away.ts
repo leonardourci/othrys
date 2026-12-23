@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { useCovered } from '#web-shared/covered.tsx'
 
 const FLOATING = '[popover], dialog, [role=dialog], [role=menu], [role=listbox]'
 
@@ -11,9 +12,14 @@ export function useClickAway({
 }) {
   const latest = useRef(away)
   latest.current = away
+  const covered = useCovered()
 
   useEffect(
     () => {
+      if (covered) {
+        return
+      }
+
       const pressed = (event: PointerEvent) => {
         const target = event.target
 
@@ -42,6 +48,9 @@ export function useClickAway({
         pressed,
       )
     },
-    [area],
+    [
+      area,
+      covered,
+    ],
   )
 }

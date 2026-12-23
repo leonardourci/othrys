@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { TitanError } from '#store/errors.ts'
+import { expandHome } from '#store/paths.ts'
 import type { AgentConfig } from './model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
@@ -299,8 +300,5 @@ export function defaultLogin({
 }
 
 export function loginFolder({ account }: { account: Account }): string {
-  return resolve(account.folder.startsWith('~/') ? join(
-    homedir(),
-    account.folder.slice(2),
-  ) : account.folder)
+  return resolve(expandHome({ path: account.folder }))
 }

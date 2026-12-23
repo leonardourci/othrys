@@ -1,4 +1,5 @@
 import { listenWhileStarting } from '#core/startup/http.ts'
+import { forgetReadings } from '#usage/usage.service.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
@@ -122,6 +123,7 @@ export async function startServer({
 
   ensureHomeFormat()
   const releaseClaim = await claimServer()
+  forgetReadings()
   const startup = startStartup()
   const settingsLoaded = startup.phase({ name: 'settings.load' })
   let early: Awaited<ReturnType<typeof listenWhileStarting>> | undefined
