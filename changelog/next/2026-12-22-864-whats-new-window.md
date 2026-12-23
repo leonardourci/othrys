@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Changelog data.** The build writes the notes and release files into `changelog.json` beside the page, `settings.json` keeps `whatsNewSeen`, the newest change shown on the install (a new home starts at its own build's newest), and the upgrade check reads the notes of the commit it would install.
+- **Changelog data.** The build writes the notes and release files into `changelog.json` beside the page, `settings.json` keeps `whatsNewSeen`, what the window has shown on the install (a new home starts with its own build shown), and the upgrade check reads the notes of the commit it would install with one git process for all of them.
