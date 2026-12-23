@@ -10,36 +10,37 @@ import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
 
-const notes = ({
-  version,
-  agents,
-}: {
-  version: string
-  agents: string
-}) => `**Othrys ${version}: faster boards**
+const notes = ({ agents }: { agents: string }) => `Boards open at once.
 
-- **Faster boards.** Opening a board is quicker. (#1)
+## New
 
-### For agents
+- **Faster boards.** Opening a board is quicker. (2026-12-20, #1)
+
+## Upgrade notes
+
+- Stop the server before upgrading. (2026-12-20, #1)
+
+<details><summary>For agents</summary>
 
 ${agents}
+
+</details>
 
 ### Downloads
 
 - [Mac DMG](https://example.test/dmg)
 
-### Upgrade notes
-
-Stop the server before upgrading.
+On Mac, drag Othrys into Applications and open it once.
 `
 
 const releases = [
   {
     tag_name: 'v0.4.0',
-    body: notes({
-      version: '0.4.0',
-      agents: '- Update or restart running workers: their instructions changed.\n- `task show` now prints the cost.',
-    }),
+    body: notes({ agents: '- Update or restart running workers: their instructions changed.\n- `task show` now prints the cost.' }),
+  },
+  {
+    tag_name: 'v0.3.1',
+    body: '**Othrys 0.3.1: notes by hand**\n\n- **Hand notes.** (#0)\n\n### For agents\n\n- Older releases keep a For agents heading.\n\n### Downloads\n\n- [Mac DMG](https://example.test/dmg)\n',
   },
   {
     tag_name: 'v0.3.0',
@@ -94,6 +95,7 @@ test(
     expect(String(latest.notes)).toContain('v0.4.0')
     expect(String(latest.notes)).toContain('Faster boards')
     expect(String(latest.notes)).not.toContain('Downloads')
+    expect(String(latest.notes)).not.toContain('drag Othrys')
     expect(String(latest.notes)).toContain('Stop the server before upgrading.')
 
     const agents = await run({
@@ -105,10 +107,14 @@ test(
     })
     expect(agents.releases).toEqual([
       'v0.4.0',
+      'v0.3.1',
       'v0.3.0',
     ])
     expect(String(agents.notes)).toContain('Update or restart running workers')
+    expect(String(agents.notes)).not.toContain('</details>')
+    expect(String(agents.notes)).toContain('v0.3.1\n- Older releases keep a For agents heading.')
     expect(String(agents.notes)).not.toContain('Faster boards.')
+    expect(String(agents.notes)).not.toContain('Hand notes.')
     expect(String(agents.notes)).not.toContain('v0.3.0')
 
     const unknown = await titan.ownerRefused({
