@@ -375,6 +375,13 @@ const writeTestMap = ({ root }: { root: string }) => {
       ),
       'utf8',
     ),
+    'scripts/ci/test-files.ts': readFileSync(
+      join(
+        policyRoot,
+        'scripts/ci/test-files.ts',
+      ),
+      'utf8',
+    ),
     'tests/scope.json': JSON.stringify({
       always: ['basics'],
       paths: {
@@ -1221,6 +1228,521 @@ test(
       files: { 'src/blocks.ts': `${block}\n${stopped}` },
     })
     expect(fingerprint()).not.toBe(firstBlock)
+  },
+)
+
+const partsRepository = ({
+  files,
+  durations,
+}: {
+  files: string[]
+  durations: Record<string, number>
+}) => {
+  const root = mkdtempSync(join(
+    tmpdir(),
+    'test-parts-',
+  ))
+  temporaryFolders.push(root)
+  const contents = {
+    'package.json': JSON.stringify({ type: 'module' }),
+    'tests/durations.json': JSON.stringify(durations),
+    ...Object.fromEntries(files.map(file => [
+      file,
+      '',
+    ])),
+    ...Object.fromEntries([
+      'scripts/ci/test-files.ts',
+      'scripts/ci/test-parts.ts',
+    ].map(path => [
+      path,
+      readFileSync(
+        join(
+          policyRoot,
+          path,
+        ),
+        'utf8',
+      ),
+    ])),
+  }
+
+  for (const [
+    path,
+    text,
+  ] of Object.entries(contents)) {
+    const target = join(
+      root,
+      path,
+    )
+    mkdirSync(
+      dirname(target),
+      { recursive: true },
+    )
+    writeFileSync(
+      target,
+      text,
+    )
+  }
+
+  return realpathSync(root)
+}
+
+const testParts = ({
+  root,
+  args,
+}: {
+  root: string
+  args: string[]
+}) => spawnSync(
+  process.execPath,
+  [
+    'scripts/ci/test-parts.ts',
+    ...args,
+  ],
+  {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: CHILD_PROCESS_TIMEOUT_MS,
+    env: {
+      ...process.env,
+      GITHUB_STEP_SUMMARY: join(
+        root,
+        'summary.md',
+      ),
+    },
+  },
+)
+
+test(
+  'the test files are shared over parts by how long they take, and a small choice stays on one machine',
+  () => {
+    const root = partsRepository({
+      files: [
+        'tests/browser/slow.test.ts',
+        'tests/new.test.ts',
+        'tests/quick.test.ts',
+        'tests/slow.test.ts',
+        'tests/small.test.ts',
+      ],
+      durations: {
+        'tests/browser/slow.test.ts': 350,
+        'tests/quick.test.ts': 20,
+        'tests/slow.test.ts': 700,
+        'tests/small.test.ts': 10,
+      },
+    })
+
+    const planned = ({ selected }: { selected: string }) => {
+      const result = testParts({
+        root,
+        args: [
+          'plan',
+          selected,
+        ],
+      })
+      expect(
+        result.status,
+        result.stderr,
+      ).toBe(0)
+      const [
+        parts,
+        others,
+      ] = result.stdout.trim().split('\n')
+
+      return {
+        parts: JSON.parse(parts.replace(
+          'parts=',
+          '',
+        )),
+        others: JSON.parse(others.replace(
+          'others=',
+          '',
+        )),
+      }
+    }
+
+    const everything = planned({ selected: 'all' })
+    const files = Object.values<string>(everything.parts).map(part => part.split(' '))
+    expect(everything.others).toEqual([
+      '2',
+      '3',
+    ])
+    expect(files.flat().sort()).toEqual([
+      'tests/browser/slow.test.ts',
+      'tests/new.test.ts',
+      'tests/quick.test.ts',
+      'tests/slow.test.ts',
+      'tests/small.test.ts',
+    ])
+    expect(files.find(part => part.includes('tests/slow.test.ts'))).not.toContain('tests/browser/slow.test.ts')
+    expect(planned({ selected: 'tests/quick.test.ts tests/small.test.ts' })).toEqual({
+      parts: { 1: 'tests/quick.test.ts tests/small.test.ts' },
+      others: [],
+    })
+  },
+)
+
+test(
+  'a slow file does not create empty parts that run the whole suite',
+  () => {
+    const root = partsRepository({
+      files: ['tests/browser/slow.test.ts'],
+      durations: { 'tests/browser/slow.test.ts': 900 },
+    })
+    const result = testParts({
+      root,
+      args: [
+        'plan',
+        'all',
+      ],
+    })
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(result.stdout.trim()).toBe('parts={"1":"tests/browser/slow.test.ts"}\nothers=[]')
+  },
+)
+
+test(
+  'zero-duration files still fill every planned part',
+  () => {
+    const root = partsRepository({
+      files: [
+        'tests/browser/slow.test.ts',
+        'tests/a.test.ts',
+        'tests/b.test.ts',
+      ],
+      durations: {
+        'tests/browser/slow.test.ts': 900,
+        'tests/a.test.ts': 0,
+        'tests/b.test.ts': 0,
+      },
+    })
+    const result = testParts({
+      root,
+      args: [
+        'plan',
+        'all',
+      ],
+    })
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    const parts = JSON.parse(result.stdout.split('\n')[0].replace(
+      'parts=',
+      '',
+    ))
+    expect(Object.values(parts).every(part => typeof part === 'string' && part.length > 0)).toBe(true)
+  },
+)
+
+test(
+  'refreshing durations saves repository-relative test paths',
+  () => {
+    const root = partsRepository({
+      files: ['tests/a.test.ts'],
+      durations: {},
+    })
+    const folder = join(
+      root,
+      'reports/test-report-1',
+    )
+    mkdirSync(
+      folder,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        folder,
+        'first.json',
+      ),
+      JSON.stringify({
+        startTime: 0,
+        testResults: [
+          {
+            name: '/home/runner/work/othrys/othrys/tests/a.test.ts',
+            startTime: 1000,
+            endTime: 3500,
+            assertionResults: [],
+          },
+        ],
+      }),
+    )
+
+    const result = testParts({
+      root,
+      args: [
+        'durations',
+        'reports',
+      ],
+    })
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(JSON.parse(readFileSync(
+      join(
+        root,
+        'tests/durations.json',
+      ),
+      'utf8',
+    ))).toEqual({
+      'tests/a.test.ts': 3,
+    })
+  },
+)
+
+test.each([
+  {
+    name: 'each file in one part',
+    reports: [
+      ['tests/a.test.ts'],
+      ['tests/browser/b.test.ts'],
+    ],
+    selected: 'all',
+    problem: undefined,
+  },
+  {
+    name: 'a file no part ran',
+    reports: [['tests/a.test.ts']],
+    selected: 'all',
+    problem: 'tests/browser/b.test.ts ran in no part',
+  },
+  {
+    name: 'a file two parts ran',
+    reports: [
+      ['tests/a.test.ts'],
+      [
+        'tests/a.test.ts',
+        'tests/browser/b.test.ts',
+      ],
+    ],
+    selected: 'all',
+    problem: 'tests/a.test.ts ran more than once',
+  },
+  {
+    name: 'a file the run did not choose',
+    reports: [
+      ['tests/a.test.ts'],
+      ['tests/browser/b.test.ts'],
+    ],
+    selected: 'tests/a.test.ts',
+    problem: 'tests/browser/b.test.ts was not chosen for this run',
+  },
+])(
+  'the parts check judges $name',
+  ({
+    reports,
+    selected,
+    problem,
+  }) => {
+    const root = partsRepository({
+      files: [
+        'tests/a.test.ts',
+        'tests/browser/b.test.ts',
+      ],
+      durations: {},
+    })
+
+    for (const [
+      index,
+      files,
+    ] of reports.entries()) {
+      const folder = join(
+        root,
+        `reports/test-report-${index + 1}`,
+      )
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
+      writeFileSync(
+        join(
+          folder,
+          'first.json',
+        ),
+        JSON.stringify({
+          startTime: 0,
+          testResults: files.map(file => ({
+            name: `/home/runner/work/othrys/othrys/${file}`,
+            startTime: 0,
+            endTime: 60_000,
+            assertionResults: [
+              {},
+              {},
+            ],
+          })),
+        }),
+      )
+    }
+
+    const result = testParts({
+      root,
+      args: [
+        'check',
+        'reports',
+        selected,
+      ],
+    })
+
+    if (problem) {
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain(problem)
+
+      return
+    }
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(readFileSync(
+      join(
+        root,
+        'summary.md',
+      ),
+      'utf8',
+    )).toContain('2 test files with 4 tests')
+  },
+)
+
+const waitStep = workflow.jobs.test.steps.find((step: { name?: string }) => step.name === 'Wait for the other parts')
+const ended = ({
+  part,
+  conclusion = 'success',
+}: {
+  part: number
+  conclusion?: string
+}) => ({
+  name: `Tests part (${part})`,
+  status: 'completed',
+  conclusion,
+})
+
+test.each([
+  {
+    name: 'passes once the last part ends green',
+    answers: [
+      [
+        ended({ part: 2 }),
+        {
+          name: 'Tests part (3)',
+          status: 'in_progress',
+          conclusion: null,
+        },
+      ],
+      [
+        ended({ part: 2 }),
+        ended({ part: 3 }),
+      ],
+    ],
+    status: 0,
+  },
+  {
+    name: 'fails when a part failed',
+    answers: [
+      [
+        ended({
+          part: 2,
+          conclusion: 'failure',
+        }),
+        ended({ part: 3 }),
+      ],
+    ],
+    status: 1,
+  },
+  {
+    name: 'fails when a part was cancelled',
+    answers: [
+      [
+        ended({ part: 2 }),
+        ended({
+          part: 3,
+          conclusion: 'cancelled',
+        }),
+      ],
+    ],
+    status: 1,
+  },
+  {
+    name: 'fails when a part never started',
+    answers: [[ended({ part: 2 })]],
+    status: 1,
+  },
+])(
+  'the wait for the other parts $name',
+  ({
+    answers,
+    status,
+  }) => {
+    const bin = mkdtempSync(join(
+      tmpdir(),
+      'test-wait-',
+    ))
+    temporaryFolders.push(bin)
+
+    for (const [
+      index,
+      jobs,
+    ] of answers.entries()) {
+      writeFileSync(
+        join(
+          bin,
+          `${index + 1}.json`,
+        ),
+        JSON.stringify({ jobs }),
+      )
+    }
+
+    const fakes = {
+      gh: `#!/bin/sh
+echo call >> "${bin}/calls"
+call=$(wc -l < "${bin}/calls" | tr -d ' ')
+if [ "$call" -gt ${answers.length} ]; then call=${answers.length}; fi
+for filter; do :; done
+jq "$filter" "${bin}/$call.json"
+`,
+      sleep: '#!/bin/sh\n',
+    }
+
+    for (const [
+      command,
+      text,
+    ] of Object.entries(fakes)) {
+      writeFileSync(
+        join(
+          bin,
+          command,
+        ),
+        text,
+        { mode: 0o755 },
+      )
+    }
+
+    const result = spawnSync(
+      '/bin/bash',
+      [
+        '-e',
+        '-c',
+        waitStep.run,
+      ],
+      {
+        encoding: 'utf8',
+        timeout: CHILD_PROCESS_TIMEOUT_MS,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          OTHERS: '["2","3"]',
+        },
+      },
+    )
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(status)
   },
 )
 

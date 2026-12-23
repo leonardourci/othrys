@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { fileOf, tests } from './test-files.ts'
 
 type Scope = {
   always: string[]
@@ -11,7 +12,6 @@ const PATTERNS_TOO_BROAD_TO_COVER_A_TEST = [
   EVERYTHING,
   'browser/*',
 ]
-const TEST_SUFFIX = '.test.ts'
 const FEATURE_FOLDER = /^(?:server|ui\/src)\/([^/]+)$/
 const TEST_FILE = /^tests\/((?:browser\/)?[^/]+)\.test\.ts$/
 const SHOWN_REASONS = 3
@@ -20,26 +20,6 @@ const scope: Scope = JSON.parse(readFileSync(
   MAP,
   'utf8',
 ))
-
-const testsIn = ({ folder }: { folder: string }) => {
-  if (!existsSync(`tests/${folder}`)) {
-    return []
-  }
-
-  return readdirSync(`tests/${folder}`)
-    .filter(name => name.endsWith(TEST_SUFFIX))
-    .map(name => folder + name.slice(
-      0,
-      -TEST_SUFFIX.length,
-    ))
-}
-
-const tests = [
-  ...testsIn({ folder: '' }),
-  ...testsIn({ folder: 'browser/' }),
-]
-
-const fileOf = ({ test }: { test: string }) => `tests/${test}${TEST_SUFFIX}`
 
 const testPatternsForPath = ({ key }: { key: string }) => {
   const name = FEATURE_FOLDER.exec(key)?.[1]
