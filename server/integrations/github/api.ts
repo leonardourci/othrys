@@ -6,7 +6,8 @@ const CALL_TIMEOUT_MS = 30_000
 const API_PAGE_SIZE = 100
 const KEPT_ANSWERS = 500
 const MS_PER_SECOND = 1000
-const UNNAMED_WAIT_MS = 60_000
+const MS_PER_MINUTE = 60 * MS_PER_SECOND
+const UNNAMED_WAIT_MS = MS_PER_MINUTE
 const GH_NOT_LOGGED_IN = 4
 const REFUSED = 'RATE_LIMITED'
 const ERROR_CODES: Record<number, string | undefined> = {
@@ -92,7 +93,7 @@ export function githubErrorCode({ error }: { error: unknown }): string | undefin
 }
 
 function refusal({ until }: { until: number }): GithubError {
-  const time = new Date(Math.ceil(until / 60_000) * 60_000).toISOString()
+  const time = new Date(Math.ceil(until / MS_PER_MINUTE) * MS_PER_MINUTE).toISOString()
     .slice(
       11,
       16,
@@ -130,11 +131,17 @@ function refuse({
 }
 
 function assertAnswering({ allowance }: { allowance: Allowance }): void {
-  const until = refusedUntil.get(allowance) ?? 0
+  const until = refusedUntil.get(allowance)
+
+  if (until === undefined) {
+    return
+  }
 
   if (Date.now() < until) {
     throw refusal({ until })
   }
+
+  refusedUntil.delete(allowance)
 }
 
 function parseAnswer({ output }: { output: string }): Answer | undefined {
