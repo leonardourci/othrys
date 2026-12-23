@@ -337,11 +337,7 @@ export function findTitanTurnToResume({
     return undefined
   }
 
-  // A delivery keeps its message's seq, so a message handed over after a later finished turn still resumes.
-  const resumeAttemptId = `resume:${Math.max(
-    cutTitanTurn.seq,
-    (recordedTurn?.finishedThrough ?? 0) + 1,
-  )}`
+  const resumeAttemptId = `resume:${cutTitanTurn.seq}`
 
   if (resumeAttemptId in state.eventIds) {
     return undefined
