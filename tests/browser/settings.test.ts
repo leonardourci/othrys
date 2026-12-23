@@ -1031,9 +1031,11 @@ test(
 )
 
 test(
-  'Settings Models shows a routine helper list as its models and removes one without losing the list or its effort',
+  'Settings Models shows a routine helper list as its models, and removing one keeps the list and its effort for every Titan',
   async () => {
     const titan = await othrys.titan()
+    // Another Titan starts on a different helper; the row shows this Titan's and the next change makes them equal.
+    const other = await othrys.titan()
     await titan.owner({
       args: [
         'settings',
@@ -1057,14 +1059,19 @@ test(
       ],
     })
     onTestFinished(async () => {
-      await titan.owner({
-        args: [
-          'settings',
-          'set',
-          '--json',
-          JSON.stringify({ helper: 'auto' }),
-        ],
-      })
+      for (const each of [
+        titan,
+        other,
+      ]) {
+        await each.owner({
+          args: [
+            'settings',
+            'set',
+            '--json',
+            JSON.stringify({ helper: 'auto' }),
+          ],
+        })
+      }
     })
     const page = await openTitan({
       port: othrys.port(),
@@ -1087,13 +1094,16 @@ test(
       { name: 'Remove haiku-5-5 from the routine helper' },
     ).click()
     await until({
-      what: 'the helper list saved without the removed model',
-      check: () => {
-        const saved = savedSettings().titans[titan.id]?.helper
+      what: 'the helper list saved without the removed model in both Titans',
+      check: () => [
+        titan,
+        other,
+      ].every(each => {
+        const saved = savedSettings().titans[each.id]?.helper
 
         return typeof saved === 'object' && 'models' in saved && saved.effort === 'low'
           && saved.models.length === 1 && saved.models[0]!.model === 'gpt-6-luna'
-      },
+      }),
     })
   },
 )

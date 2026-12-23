@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanState } from '#core/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import { DEFAULT_VIEW, VIEW_SIZE_LIMITS, patchView } from '#preferences/view.ts'
-import { SEND_WAYS, type Settings } from '#settings/model.ts'
+import { SEND_WAYS, type HelperSetting, type Settings } from '#settings/model.ts'
 import { DEFAULT_LOG_DAYS, DEFAULT_LOG_MAX_MB, DEFAULT_SETTINGS, MAX_LOG_DAYS, MAX_LOG_MB, MAX_QUOTA_WARNING_PERCENT } from '#settings/settings.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
@@ -22,7 +22,7 @@ import { SearchBar } from '#web-shared/ui/search-bar.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SettingRow, SettingStack, SettingsRows } from '#web-shared/ui/setting-row.tsx'
-import { useSharedSettings } from './shared-settings.ts'
+import { saveSharedSettings, useSharedSettings } from './shared-settings.ts'
 import { ModelsSettings } from '#web-models/models-settings.tsx'
 import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, SendMenuPreview, ThemePreview } from './previews.tsx'
 import { Help, HideDone } from './titan-settings.tsx'
@@ -279,7 +279,10 @@ export function SettingControl({
   settings,
   connected,
   accountSetup,
+  saveHelper,
 }: Saving & Titan & {
+  // Settings saves the helper to every Titan; the Oracle's preview has only its own Titan's save.
+  saveHelper?({ helper }: { helper: HelperSetting }): void
   entry: SettingEntry
   state: TitanState
   slide: Slide
@@ -449,7 +452,7 @@ export function SettingControl({
           command={command}
           connected={connected}
           settings={settings}
-          save={save}
+          saveHelper={saveHelper ?? (({ helper }) => void save({ patch: { helper } }))}
           notify={notify}
           addProvider={accountSetup}
         />
@@ -546,6 +549,16 @@ export function SettingsPage({
     setLive,
   ] = useState<Record<string, unknown>>({})
   const settings = useSharedSettings({ titanId: state.config?.id }) ?? DEFAULT_SETTINGS
+
+  // The routine helper is one for the app but still saved per Titan, so a change goes to every Titan.
+  const saveHelper = ({ helper }: { helper: HelperSetting }) => {
+    Promise.all(titans.map(titan => saveSharedSettings({
+      command: commandFor({ id: titan.id }),
+      patch: { helper },
+      titanId: titan.id,
+    }))).catch(error => notify({ text: error instanceof Error ? error.message : String(error) }))
+  }
+
   // Previews draw what a slider shows while it moves, before the value saves.
   const shownView = patchView({
     state,
@@ -707,6 +720,7 @@ export function SettingsPage({
 
               const control = (
                 <SettingControl
+                  saveHelper={saveHelper}
                   entry={match.entry}
                   state={state}
                   view={view}

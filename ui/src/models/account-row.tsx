@@ -21,14 +21,15 @@ export const fieldsProblem = ({ fields }: { fields: AccountFields }) => {
 const failureText = ({ error }: { error: unknown }) =>
   error instanceof Error ? error.message : String(error)
 
-export const editKeys = ({
+export const handleEditKey = ({
+  event,
   save,
   cancel,
 }: {
+  event: KeyboardEvent
   save(): void
   cancel(): void
-// eslint-disable-next-line othrys/object-params -- React owns the keyboard handler signature.
-}) => (event: KeyboardEvent) => {
+}) => {
   if (event.key === 'Enter') {
     event.preventDefault(); save()
   }
@@ -111,20 +112,23 @@ function Editor({
       return
     }
 
-    close()
-    void save({ fields: next }).catch((error: unknown) => {
-      if (!(error instanceof CommandFailure)) {
-        throw error
-      }
+    void save({ fields: next }).then(
+      close,
+      (error: unknown) => {
+        if (!(error instanceof CommandFailure)) {
+          throw error
+        }
 
-      setProblem(error.message)
-    })
+        setProblem(error.message)
+      },
+    )
   }
 
   return (
     <span
       className="account-editor flex min-w-0 flex-1 flex-col gap-1"
-      onKeyDown={editKeys({
+      onKeyDown={event => handleEditKey({
+        event,
         save: commit,
         cancel: close,
       })}

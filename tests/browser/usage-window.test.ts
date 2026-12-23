@@ -1,7 +1,8 @@
-import { mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { useFakeClock } from '../setup/clock.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
@@ -77,6 +78,17 @@ test(
       { name: 'Edit Backup' },
     ).waitFor()
     expect(await labels()).toContain('Backup')
+
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Backup' },
+    ).click()
+    const editedFolder = usage.getByLabel('Home folder')
+    await editedFolder.fill(`${folder}-missing`)
+    await editedFolder.press('Enter')
+    await usage.getByText(`login folder ${folder}-missing does not exist`).waitFor()
+    expect(await editedFolder.inputValue()).toBe(`${folder}-missing`)
+    await editedFolder.press('Escape')
 
     await usage.getByRole(
       'button',
@@ -258,5 +270,65 @@ test(
         return models.length === 1 && models[0]!.harness === 'codex'
       },
     })
+  },
+)
+
+test(
+  'a rate-limited account says when Othrys checks it again, with the day only when it is not today',
+  async () => {
+    const now = '2026-12-23T15:00:00Z'
+    useFakeClock({
+      now,
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { folder: string }> }
+    const limited = join(
+      accounts['claude:test']!.folder,
+      'rate-limited',
+    )
+    const limitUntil = ({ minutes }: { minutes: number }) => writeFileSync(
+      limited,
+      new Date(new Date(now).getTime() + minutes * 60_000).toISOString(),
+    )
+    onTestFinished(() => rmSync(
+      limited,
+      { force: true },
+    ))
+    limitUntil({ minutes: 1 })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+    await page.clock.setFixedTime(new Date(now))
+
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    const claude = usage.locator('[data-account="claude:test"]')
+    await usage.getByRole(
+      'button',
+      { name: 'Read accounts again' },
+    ).click()
+    await claude.getByText(/^Checks again at \d/).waitFor()
+
+    limitUntil({ minutes: 2 * 24 * 60 })
+    await usage.getByRole(
+      'button',
+      { name: 'Read accounts again' },
+    ).click()
+    await claude.getByText(/^Checks again \S+ at \d/).waitFor()
   },
 )

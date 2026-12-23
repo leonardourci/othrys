@@ -12,7 +12,7 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { AccountAddRow } from '#web-models/account-add-row.tsx'
 import { AccountRow } from '#web-models/account-row.tsx'
-import { AccountStatus, quotaTone, TONE_BAR, useQuotaWarning, type AccountView } from '#web-models/account-status.tsx'
+import { AccountStatus, checksAgain, quotaTone, TONE_BAR, useQuotaWarning, type AccountView } from '#web-models/account-status.tsx'
 import { useAccountWrites } from '#web-models/account-writes.ts'
 import { LevelRow } from '#web-models/level-row.tsx'
 import { useLevels } from '#web-models/use-levels.ts'
@@ -126,6 +126,7 @@ function AccountsSection({
               notify={notify}
             >
               <PlanBar account={account} />
+              {account.nextReadAt && <span className="usage-next-read text-meta text-muted">{checksAgain({ at: account.nextReadAt })}</span>}
               {account.state === 'signed-out' && <SignInCommand command={account.signIn} />}
             </AccountRow>
           ))}

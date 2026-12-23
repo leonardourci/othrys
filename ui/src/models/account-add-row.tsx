@@ -8,7 +8,7 @@ import { Select } from '#web-shared/ui/controls.tsx'
 import { PROVIDERS } from '#web-workers/account-model-picker.tsx'
 import { SignInCommand } from '#web-usage/sign-in.tsx'
 import type { AccountFields } from './account-writes.ts'
-import { AccountFieldsInputs, editKeys, fieldsProblem } from './account-row.tsx'
+import { AccountFieldsInputs, fieldsProblem, handleEditKey } from './account-row.tsx'
 import { TouchKeys } from './touch-keys.tsx'
 
 const PROVIDER_OPTIONS = PROVIDERS.filter(item => item.harness !== 'agent').map(item => ({
@@ -92,14 +92,16 @@ export function AccountAddRow({
       return
     }
 
-    close()
-    void save({ account: next }).catch((error: unknown) => {
-      if (!(error instanceof CommandFailure)) {
-        throw error
-      }
+    void save({ account: next }).then(
+      close,
+      (error: unknown) => {
+        if (!(error instanceof CommandFailure)) {
+          throw error
+        }
 
-      setProblem(error.message)
-    })
+        setProblem(error.message)
+      },
+    )
   }
 
   return (
@@ -107,7 +109,8 @@ export function AccountAddRow({
       className="account-add-row flex flex-col gap-1 border-t border-subtle py-2.5"
       aria-label="New account"
       role="group"
-      onKeyDown={editKeys({
+      onKeyDown={event => handleEditKey({
+        event,
         save: commit,
         cancel: close,
       })}

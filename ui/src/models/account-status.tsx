@@ -12,6 +12,7 @@ export interface AccountView {
   state: 'usable' | 'signed-out' | 'unknown' | 'unreadable' | 'not read'
   left?: number
   windows: PlanWindow[]
+  nextReadAt?: string
 }
 
 export type QuotaTone = 'out' | 'low' | 'normal'
@@ -50,6 +51,25 @@ const nextReset = ({ account }: { account: AccountView }) => {
   const resetsAt = bindingWindow({ windows: account.windows })?.resetsAt
 
   return resetsAt ? when({ at: resetsAt }) : undefined
+}
+
+export const checksAgain = ({ at }: { at: string }) => {
+  const date = new Date(at)
+  const time = date.toLocaleTimeString(
+    undefined,
+    {
+      hour: 'numeric',
+      minute: '2-digit',
+    },
+  )
+  const today = date.toDateString() === new Date().toDateString()
+
+  return today
+    ? `Checks again at ${time}`
+    : `Checks again ${date.toLocaleDateString(
+      undefined,
+      { weekday: 'short' },
+    )} at ${time}`
 }
 
 const STATE_TEXT: Record<Exclude<AccountView['state'], 'usable'>, string> = {
