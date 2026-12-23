@@ -223,6 +223,7 @@ test(
     const cases = [
       {
         path: 'server/core/server.ts',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -233,6 +234,7 @@ test(
       },
       {
         path: 'docs/testing.md',
+        commands: [],
         instructions: [
           'kill-ai-slop',
           'project',
@@ -241,6 +243,7 @@ test(
       },
       {
         path: 'skills/othrys-use-cli/SKILL.md',
+        commands: [],
         instructions: [
           'kill-ai-slop',
           'project',
@@ -249,6 +252,7 @@ test(
       },
       {
         path: 'tests/access.test.ts',
+        commands: ['format'],
         instructions: [
           'audit-tests',
           'project',
@@ -257,6 +261,7 @@ test(
       },
       {
         path: 'ui/src/titan/titan-chat.tsx',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -268,6 +273,7 @@ test(
       },
       {
         path: 'src/example/fixtures/input.md',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -278,6 +284,7 @@ test(
       },
       {
         path: '.github/workflows/tests.yml',
+        commands: [],
         instructions: [
           'review-code',
           'audit-tests',
@@ -291,6 +298,7 @@ test(
 
     for (const {
       path,
+      commands,
       instructions,
     } of cases) {
       const selected = select({
@@ -300,7 +308,7 @@ test(
       expect(
         selected.commands,
         path,
-      ).toEqual([])
+      ).toEqual(commands)
       expect(
         selected.instructions,
         path,
@@ -320,7 +328,7 @@ test(
         '.github/workflows/tests.yml',
       ],
     })
-    expect(selected.commands).toEqual([])
+    expect(selected.commands).toEqual(['format'])
     expect(selected.checks).toEqual(expect.arrayContaining([
       'Test scope',
       'Lint, build and tests',

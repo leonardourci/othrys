@@ -142,17 +142,17 @@ HTTP starts before native-home recovery. During recovery the page reads the last
 
 Run `pnpm deslop` on clean, committed work. Pushed runs need an open pull request: on a branch, `Tests` runs only for pull requests, and deslop waits for its checks. The review reads the PR description as the intent, including its folded Intentional slop section, and lists the code comments the diff adds (every comment in JavaScript and TypeScript; elsewhere only comments that start a line, not trailing ones); see [deslop's README](https://github.com/leonardourci/deslop#readme) for tool usage and proof details.
 
-`deslop.config.json` selects the first matching kind for each path and combines their requirements. The local code commands below are `pnpm lint:fix`, `pnpm typecheck`, `pnpm lint:css` and `pnpm build`. The full test suite runs in CI. `checkFixAttempts` is 1: deslop gets one attempt to repair a failing check, such as its own edit that broke the build, before the failure returns to the caller. `agentTimeoutMinutes` is 45 here: a reviewer call that runs longer fails the run, unless `--agent-timeout` or the machine's `~/.deslop/settings.json` overrides it. `reviewers.pi` adds [Pi](https://github.com/earendil-works/pi) as a reviewer: `pnpm deslop --reviewer pi` (or `pi` in the machine's `reviewer` list) runs `pi -p` with Pi's own login, Sonnet at medium thinking, and no session, extensions, MCP, skills or context files, since deslop's prompt carries the instructions. Use it when the Codex and Claude logins are out of quota.
+`deslop.config.json` selects the first matching kind for each path and combines their requirements. The one local command is `pnpm lint:changed`, which runs `eslint --fix` on the files the branch changed, about a second of work: deslop commits what it formats before it pushes, so its own fixes reach CI formatted. `pnpm deslop` runs it at once instead of queueing it in `heavy-run`. Everything else runs in CI. `checkFixAttempts` is 1: deslop gets one attempt to repair a failing check, such as its own edit that broke the build, before the failure returns to the caller. `agentTimeoutMinutes` is 45 here: a reviewer call that runs longer fails the run, unless `--agent-timeout` or the machine's `~/.deslop/settings.json` overrides it. `reviewers.pi` adds [Pi](https://github.com/earendil-works/pi) as a reviewer: `pnpm deslop --reviewer pi` (or `pi` in the machine's `reviewer` list) runs `pi -p` with Pi's own login, Sonnet at medium thinking, and no session, extensions, MCP, skills or context files, since deslop's prompt carries the instructions. Use it when the Codex and Claude logins are out of quota.
 
 | Kind | Local commands | CI check | Review instructions |
 |---|---|---|---|
-| Workflow | Code commands | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop, write-ci-workflow |
-| Fixture | Code commands | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop |
+| Workflow | None | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop, write-ci-workflow |
+| Fixture | `pnpm lint:changed` | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop |
 | Shipped skill text | None | Lint, build and tests | Project, conventions, kill-ai-slop |
 | Docs | None | Test scope | Project, conventions, kill-ai-slop |
-| Tests | Code commands | Lint, build and tests | Project, conventions, audit-tests |
-| UI | Code commands | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop, write-front-end |
-| Back-end | Code commands | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop |
+| Tests | `pnpm lint:changed` | Lint, build and tests | Project, conventions, audit-tests |
+| UI | `pnpm lint:changed` | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop, write-front-end |
+| Back-end | `pnpm lint:changed` | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop |
 
 Project means `AGENTS.md`; conventions means `follow-conventions`. `review-code`, `audit-tests` and `kill-ai-slop` are deslop's shipped skills; the instruction map adds Othrys's `follow-conventions`, `write-front-end` and `write-ci-workflow`.
 
