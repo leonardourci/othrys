@@ -210,7 +210,6 @@ test(
         'hidden-report',
       ],
     })
-    // A hidden Titan is not woken, so the report keeps waiting for it.
     await titan.owner({
       args: [
         'settings',

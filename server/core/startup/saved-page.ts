@@ -136,7 +136,6 @@ export async function readSavedHome(): Promise<{
       }))
       home.scopes[id] = {
         drafts: readDrafts({ titanId: id }),
-        // Titan reads nothing while the server starts.
         queue: wakeQueue({
           state,
           reading: new Set(),

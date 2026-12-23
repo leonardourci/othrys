@@ -31,7 +31,6 @@ const leased = ({
   note:ContextNote
 }) => activeHelperBatches({state}).some(batch => note.task && batch.tasks.includes(note.task))
 
-// What the page lists as waiting for Titan and as being read; `reading` holds the wake items Titan is reading now.
 export function wakeQueue({
   state,
   reading: readingNotes,
