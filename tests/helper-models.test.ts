@@ -107,7 +107,13 @@ test(
           delete document.accounts['claude:gone']
         },
       })
-      rmSync(root, { recursive: true, force: true })
+      rmSync(
+        root,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
     })
     await titan.owner({
       args: [
