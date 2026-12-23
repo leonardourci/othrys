@@ -22,6 +22,7 @@ import { reconnectDelay,retainedReadings,withChanges } from './connection-protoc
 import { createConnectionRequests } from './connection-requests.ts'
 import { createSendTimings } from './send-timings.ts'
 import { createChatOpenTimings } from './chat-open-timings.ts'
+import { timeUIFlow } from './ui-metrics.ts'
 import { dropSnapshots, save } from './connection-storage.ts'
 import { createTitanCreation } from './titan-creation.ts'
 import { applyPageChanges, pageChanges, type HomePage, type StartingPage } from '#core/socket-state.ts'
@@ -1410,6 +1411,7 @@ export function createTitanConnection() {
     replace?: boolean
   }) => {
     const started = performance.now()
+    const leaving = snapshot.navigation.page
     const next = new URL(
       url,
       location.href,
@@ -1451,11 +1453,21 @@ export function createTitanConnection() {
       )
     }
 
+    const page = routePage()
+    const pagePainted = page === leaving ? undefined : timeUIFlow({
+      surface: 'workspace',
+      titanId: selected,
+      action: page === 'titan' ? `${leaving}.close` : `${page}.open`,
+    })
     publish(); subscribe({ scope })
     openedChat({
       kind: 'switch',
       started,
     })
+
+    if (pagePainted) {
+      requestAnimationFrame(() => requestAnimationFrame(pagePainted))
+    }
   }
 
   const openedChat = ({
