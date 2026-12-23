@@ -76,7 +76,8 @@ othrys help [command]
 
 To start a worker, pass --level simple, medium, hard or premium (premium when
 the owner asks for it), or choose --harness, --account or --model.
-Adjust the choice with --effort or --fast.
+Adjust the choice with --effort or --fast. An account outside the task's polis
+needs --account <name> --once, which applies to that one task.
 With neither --project nor --folder, the worker starts in scratch. Attach a
 repository or plain folder later with task project <task> --project <name|path>.
 Send addresses Titan unless --task names a worker. Add --to-owner to send a task
@@ -122,6 +123,7 @@ const CREATE_OPTIONS: Options = {
   behind: { type: 'string' },
   folder: { type: 'string' },
   'in-place': { type: 'boolean' },
+  once: { type: 'boolean' },
   'no-start': { type: 'boolean' },
 }
 

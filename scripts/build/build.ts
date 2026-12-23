@@ -1,4 +1,5 @@
 import { bundleVoice } from '#voice-scripts/bundle.ts'
+import { bundleHookProgram } from '#hook-program-scripts/bundle.ts'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
@@ -130,6 +131,19 @@ try {
 
       if (process.env.OTHRYS_REQUIRE_VOICE === '1' && !voiceBundled) {
         throw new Error('Build the voice server with pnpm voice:build before packaging a release')
+      }
+
+      const hooksBundled = bundleHookProgram({
+        root,
+        out,
+      })
+
+      if (process.env.OTHRYS_REQUIRE_HOOKS === '1' && !hooksBundled) {
+        throw new Error('This build has no hook program: hook-program/built is empty and cargo did not build one')
+      }
+
+      if (!hooksBundled) {
+        console.warn('Built without the hook program. Install Rust to report outside sessions through hooks.')
       }
 
       const web = join(

@@ -11,6 +11,7 @@ import * as transcriptReader from '#workers/transcript-read.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { createServer, type Socket } from 'node:net'
 import { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,19 +19,16 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { git } from './setup/upgrade.ts'
 
-const HOOK = join(
+const INSTALLATION = join(
   import.meta.dirname,
   '..',
-  'setup',
-  'hooks',
-  'othrys-hook.sh',
 )
-const CONTEXT = join(
-  import.meta.dirname,
-  '..',
+const HOOK = join(
+  INSTALLATION,
   'dist',
-  'setup',
-  'hook-context.js',
+  'hook-program',
+  `${process.platform}-${process.arch}`,
+  'othrys-hook',
 )
 // A hook that has not ended by itself after this long is stuck; the test then stops it and fails. It is no speed target.
 const HOOK_STUCK_MS = 30_000
@@ -69,15 +67,14 @@ const hook = ({
   )
   let ended = true
   const child = spawn(
-    'sh',
+    command ? 'sh' : HOOK,
     command ? [
       '-c',
       command,
     ] : [
-      HOOK,
       'claude',
       event,
-      CONTEXT,
+      INSTALLATION,
     ],
     {
       cwd: payload.cwd,
@@ -1176,118 +1173,222 @@ test(
   },
 )
 
+const shellHook = ({
+  home = process.env.OTHRYS_HOME!,
+  harness = 'claude',
+  event = 'Stop',
+}: {
+  home?: string
+  harness?: string
+  event?: string
+} = {}) => ({
+  hooks: [
+    {
+      type: 'command',
+      command: `'${home}/hooks/othrys-hook.sh' ${harness} ${event}`,
+      timeout: 3,
+    },
+  ],
+})
+
 test(
-  'server startup brings this home\'s installed hooks up to date and leaves another home\'s hooks alone',
+  'server startup moves the shell hooks of every registered login folder to the program and leaves another home alone',
   async () => {
     const titan = await othrys.titan()
-    const installation = await runOthrys({
-      env: process.env,
-      args: [
-        'setup',
-        'hooks',
-        '--harness',
-        'claude',
-        '--allow-custom-home',
-        '--json',
-      ],
-    })
-    expect(installation.status).toBe(0)
-    const installed = JSON.parse(installation.stdout) as { hooks: { config: string }[] }
-    const claudeConfig = installed.hooks[0]!.config
-    const original = readFileSync(
-      claudeConfig,
+    const home = process.env.OTHRYS_HOME!
+    const program = join(
+      home,
+      'hooks',
+      'othrys-hook',
+    )
+    const second = {
+      claude: mkdtempSync(join(
+        process.env.TMPDIR!,
+        'second-claude-',
+      )),
+      codex: mkdtempSync(join(
+        process.env.TMPDIR!,
+        'second-codex-',
+      )),
+    }
+    const settings = join(
+      home,
+      'settings.json',
+    )
+    const savedSettings = readFileSync(
+      settings,
       'utf8',
     )
-    const mixed = JSON.parse(original) as {
-      hooks: {
-        SessionStart: {
-          hooks: {
-            type: string
-            command: string
-          }[]
-        }[]
-      }
-    }
-    const otherCommand = "'/other-home/hooks/othrys-hook.sh' claude SessionStart '/other'"
-    mixed.hooks.SessionStart[0]!.hooks.unshift({
-      type: 'command',
-      command: otherCommand,
-    })
-    const current = `${JSON.stringify(
-      mixed,
-      null,
-      2,
-    )}\n`
-    const installedCommand = (JSON.parse(current) as {
-      hooks: { SessionStart: { hooks: { command: string }[] }[] }
-    }).hooks.SessionStart[0]!.hooks[1]!.command
-    expect(installedCommand).not.toContain('dist.build.')
-    const stale = `'${join(
-      process.env.OTHRYS_HOME!,
-      'hooks',
-      'othrys-hook.sh',
-    )}' claude SessionStart '/gone/dist.build.0d0d0d0d-0000-4000-8000-000000000004/setup/hook-context.js'`
-    writeFileSync(
-      claudeConfig,
-      current.replace(
-        JSON.stringify(installedCommand),
-        JSON.stringify(stale),
+    const configs = {
+      claude: join(
+        process.env.CLAUDE_CONFIG_DIR!,
+        'settings.json',
       ),
-    )
-    const script = join(
-      process.env.OTHRYS_HOME!,
-      'hooks',
-      'othrys-hook.sh',
-    )
-    writeFileSync(
-      script,
-      '#!/bin/sh\nexit 0\n',
-    )
-    const codexConfig = join(
-      process.env.CODEX_HOME!,
-      'hooks.json',
-    )
-    const otherHome = `${JSON.stringify({
+      secondClaude: join(
+        second.claude,
+        'settings.json',
+      ),
+      secondCodex: join(
+        second.codex,
+        'hooks.json',
+      ),
+      otherHome: join(
+        process.env.CODEX_HOME!,
+        'hooks.json',
+      ),
+    }
+    const otherHome = JSON.stringify({
       hooks: {
-        SessionStart: [
-          {
-            hooks: [
-              {
-                type: 'command',
-                command: '\'/other-home/hooks/othrys-hook.sh\' codex SessionStart \'/other/dist.build.0e0e/setup/hook-context.js\'',
-              },
-            ],
-          },
+        Stop: [
+          shellHook({
+            home: '/other-home',
+            harness: 'codex',
+          }),
         ],
       },
-    })}\n`
-    mkdirSync(
-      process.env.CODEX_HOME!,
-      { recursive: true },
-    )
-    writeFileSync(
-      codexConfig,
-      otherHome,
-    )
-    onTestFinished(() => rmSync(codexConfig))
+    })
 
-    await othrys.restart()
+    const commands = ({ config }: { config: string }) => {
+      const { hooks } = JSON.parse(readFileSync(
+        config,
+        'utf8',
+      )) as { hooks: Record<string, { hooks: { command: string }[] }[]> }
+
+      return Object.values(hooks).flatMap(groups => groups.flatMap(group =>
+        group.hooks.map(handler => handler.command)))
+    }
+
+    onTestFinished(async () => {
+      await othrys.restart({
+        whileStopped: () => {
+          writeFileSync(
+            settings,
+            savedSettings,
+          )
+
+          for (const config of Object.values(configs)) {
+            rmSync(
+              config,
+              { force: true },
+            )
+          }
+        },
+      })
+    })
+
+    await othrys.restart({
+      whileStopped: () => {
+        const document = JSON.parse(readFileSync(
+          settings,
+          'utf8',
+        ))
+        document.accounts = {
+          ...document.accounts,
+          'claude:second': {
+            provider: 'claude',
+            folder: second.claude,
+          },
+          'codex:second': {
+            provider: 'codex',
+            folder: second.codex,
+          },
+        }
+        writeFileSync(
+          settings,
+          JSON.stringify(document),
+        )
+        mkdirSync(
+          process.env.CODEX_HOME!,
+          { recursive: true },
+        )
+        writeFileSync(
+          configs.otherHome,
+          otherHome,
+        )
+
+        for (const [
+          config,
+          harness,
+        ] of [
+            [
+              configs.claude,
+              'claude',
+            ],
+            [
+              configs.secondClaude,
+              'claude',
+            ],
+            [
+              configs.secondCodex,
+              'codex',
+            ],
+          ] as const) {
+          writeFileSync(
+            config,
+            JSON.stringify({ hooks: { Stop: [shellHook({ harness })] } }),
+          )
+        }
+      },
+    })
+
+    for (const [
+      config,
+      harness,
+    ] of [
+        [
+          configs.claude,
+          'claude',
+        ],
+        [
+          configs.secondClaude,
+          'claude',
+        ],
+        [
+          configs.secondCodex,
+          'codex',
+        ],
+      ] as const) {
+      const installed = commands({ config })
+      expect(installed.some(command => command.startsWith(`'${program}' ${harness} Stop`))).toBe(true)
+      expect(installed.filter(command => !command.startsWith(`'${program}' `))).toEqual([])
+    }
 
     expect(readFileSync(
-      claudeConfig,
-      'utf8',
-    )).toBe(current)
-    expect(readFileSync(
-      script,
-      'utf8',
-    )).toBe(readFileSync(
-      HOOK,
-      'utf8',
-    ))
-    expect(readFileSync(
-      codexConfig,
+      configs.otherHome,
       'utf8',
     )).toBe(otherHome)
+    const stop = commands({ config: configs.claude }).find(command => command.includes(' claude Stop '))
+    expect(await hook({
+      command: stop,
+      event: 'Stop',
+      payload: {
+        session_id: 'installed-program',
+        cwd: second.claude,
+      },
+    })).toMatchObject({
+      status: 0,
+      stdout: '',
+    })
+    await until({
+      what: 'the installed program to report',
+      check: () => sessionFacts({ session: 'installed-program' }),
+    })
+    writeFileSync(
+      program,
+      'if ( then',
+    )
+    expect(await hook({
+      command: stop,
+      event: 'Stop',
+      payload: {
+        session_id: 'damaged-program',
+        cwd: second.claude,
+      },
+    })).toMatchObject({
+      status: 0,
+      stdout: '',
+    })
+    await othrys.restart()
     const check = parsed(await operation({
       env: process.env,
       args: [
@@ -1296,15 +1397,57 @@ test(
         '--titan',
         titan.id,
       ],
-    })) as {
-      missing?: {
-        name: string
-        missing: string
-      }[]
-    }
-    const claudeHooks = check.missing?.filter(item => item.name === 'hooks'
-      && item.missing.includes(claudeConfig))
-    expect(claudeHooks).toEqual([])
+    })) as { missing?: { missing: string }[] }
+    const hooksMissing = check.missing?.filter(item => [
+      configs.claude,
+      second.claude,
+    ].some(path => item.missing.includes(path)))
+    expect(hooksMissing).toEqual([])
+  },
+)
+
+test(
+  'a program that cannot be installed leaves the hooks of the last version in place',
+  async () => {
+    const config = join(
+      process.env.CLAUDE_CONFIG_DIR!,
+      'settings.json',
+    )
+    const folder = join(
+      process.env.OTHRYS_HOME!,
+      'hooks',
+    )
+    const before = JSON.stringify({ hooks: { Stop: [shellHook()] } })
+    onTestFinished(() => {
+      rmSync(
+        folder,
+        { force: true },
+      )
+      rmSync(config)
+    })
+    await othrys.restart({
+      whileStopped: () => {
+        writeFileSync(
+          config,
+          before,
+        )
+        rmSync(
+          folder,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+        writeFileSync(
+          folder,
+          'Not a folder',
+        )
+      },
+    })
+    expect(readFileSync(
+      config,
+      'utf8',
+    )).toBe(before)
   },
 )
 
@@ -1630,6 +1773,55 @@ test(
   },
 )
 
+function writeLegacyHookReport({
+  titan,
+  task,
+  at,
+  event,
+  payload,
+}: {
+  titan: string
+  task: string
+  at: string
+  event: string
+  payload: Record<string, unknown>
+}) {
+  const id = `older-${randomUUID()}`
+  const spool = join(
+    process.env.OTHRYS_HOME!,
+    'titans',
+    titan,
+    'spool',
+  )
+  const hidden = join(
+    spool,
+    `.tmp-${id}.json`,
+  )
+  mkdirSync(
+    spool,
+    { recursive: true },
+  )
+  writeFileSync(
+    hidden,
+    JSON.stringify({
+      v: 1,
+      id,
+      at,
+      harness: 'claude',
+      event,
+      task,
+      payload,
+    }),
+  )
+  renameSync(
+    hidden,
+    join(
+      spool,
+      `${id}.json`,
+    ),
+  )
+}
+
 test(
   'subagent hooks keep session facts on the attached task',
   async () => {
@@ -1670,22 +1862,26 @@ test(
       },
       env,
     })
-    await until({
+    const root = await until({
       what: 'outside root session',
       check: () => sessionFacts({
         session: 'root-agent',
         titan: titan.id,
       }),
     })
+    const later = ({ milliseconds }: { milliseconds: number }) =>
+      new Date(Date.parse(root.lastSeen) + milliseconds).toISOString()
     const child = {
       ...base,
       agent_id: 'child-agent',
       agent_type: 'Explore',
     }
-    await hook({
+    writeLegacyHookReport({
+      titan: titan.id,
+      task: assigned.id,
+      at: later({ milliseconds: 1 }),
       event: 'SubagentStart',
       payload: child,
-      env,
     })
     await until({
       what: 'subagent session without a task card',
@@ -1726,14 +1922,16 @@ test(
         settings: { model: 'test-model' },
       }),
     })
-    await hook({
+    writeLegacyHookReport({
+      titan: titan.id,
+      task: assigned.id,
+      at: later({ milliseconds: 2 }),
       event: 'PreToolUse',
       payload: {
         ...child,
         tool_name: 'Bash',
         tool_input: { command: 'inspect-package' },
       },
-      env,
     })
     await until({
       what: 'the child tool call to be observed',
@@ -1769,10 +1967,12 @@ test(
       }),
     }))
     first.release()
-    await hook({
+    writeLegacyHookReport({
+      titan: titan.id,
+      task: assigned.id,
+      at: later({ milliseconds: 3 }),
       event: 'SubagentStop',
       payload: child,
-      env,
     })
     await until({
       what: 'subagent to finish',
@@ -2478,19 +2678,6 @@ test(
       ],
       env,
     })
-    const older = ({ event }: { event: string }) => ({
-      hooks: [
-        {
-          type: 'command',
-          command: `'${join(
-            process.env.OTHRYS_HOME!,
-            'hooks',
-            'othrys-hook.sh',
-          )}' claude ${event}`,
-          timeout: 3,
-        },
-      ],
-    })
     const own = {
       matcher: 'Bash',
       hooks: [
@@ -2506,11 +2693,11 @@ test(
         hooks: {
           PreToolUse: [
             own,
-            older({ event: 'PreToolUse' }),
+            shellHook({ event: 'PreToolUse' }),
           ],
-          PostToolUse: [older({ event: 'PostToolUse' })],
-          SubagentStart: [older({ event: 'SubagentStart' })],
-          Stop: [older({ event: 'Stop' })],
+          PostToolUse: [shellHook({ event: 'PostToolUse' })],
+          SubagentStart: [shellHook({ event: 'SubagentStart' })],
+          Stop: [shellHook({ event: 'Stop' })],
         },
       }),
     )

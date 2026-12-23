@@ -1,3 +1,4 @@
+import { polisFor } from '#poleis/poleis.service.ts'
 import { readInput } from '#core/request-context.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import { WRITE, guard, parse, required, meta, type Output } from '#core/cli-support.ts'
@@ -350,16 +351,20 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
       document: parsedDocument({ json: values.json as string | undefined }),
     })
 
+    const limit = polisFor({ titanId })
+
     return {
       now: await startsNow({
         config,
+        limit,
         offers: storedOffers(),
       }),
       levels: await levelsNow({
         config,
+        limit,
         offers: storedOffers(),
       }),
-      help: ['Each candidate takes the first account in its harness order with quota left; the highest known spendPriority starts, and a tie or unknown quota starts the first listed'],
+      help: ['Each candidate takes the account of this Titan’s polis with the most quota to spare; the highest known spendPriority starts, and a tie or unknown quota starts the first listed'],
     }
   }
 
