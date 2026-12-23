@@ -1196,6 +1196,94 @@ test.each([
   },
 )
 
+test(
+  'a conversation open while its source changes between transcript and chat log shows each answer once',
+  () => {
+    const session = 'pi:open-session'
+    const row = {
+      offset: 966,
+      kind: 'message' as const,
+      role: 'assistant',
+      session,
+      at: '2026-12-01T10:00:00.000Z',
+    }
+    const answer = `${session}:pi-message:answer`
+    const pageOf = ({
+      entries,
+      logged,
+    }: {
+      entries: ThreadPage['entries']
+      logged: boolean
+    }): ThreadPage => ({
+      card: TITAN_CARD,
+      session,
+      entries,
+      logged: logged || undefined,
+      older: 'n0;r',
+      route: false,
+      watching: 'unknown',
+    })
+    const transcript = pageOf({
+      logged: false,
+      entries: [
+        {
+          ...row,
+          id: `${session}:entry.0`,
+          messageId: answer,
+          part: 0,
+          text: 'The first part. ',
+        },
+        {
+          ...row,
+          id: `${session}:entry.1000`,
+          messageId: answer,
+          part: 1000,
+          text: 'The second part.',
+        },
+      ],
+    })
+    const log = pageOf({
+      logged: true,
+      entries: [
+        {
+          ...row,
+          id: answer,
+          text: 'The first part. The second part.',
+        },
+      ],
+    })
+
+    const read = () => {
+      throw new Error('Both pages hold the same answer, so no older page is needed')
+    }
+
+    const shown = ({
+      history,
+      latest,
+    }: {
+      history: ThreadPage
+      latest: ThreadPage
+    }) => joinLatest({
+      history,
+      latest,
+      read,
+    }).entries.map(entry => entry.text).join('')
+
+    expect(shown({
+      history: transcript,
+      latest: log,
+    })).toBe('The first part. The second part.')
+    expect(shown({
+      history: log,
+      latest: transcript,
+    })).toBe('The first part. The second part.')
+    expect(shown({
+      history: transcript,
+      latest: transcript,
+    })).toBe('The first part. The second part.')
+  },
+)
+
 test.each([
   { retainedNative: true },
   { retainedNative: false },
