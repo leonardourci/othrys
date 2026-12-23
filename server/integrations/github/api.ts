@@ -30,7 +30,7 @@ const keptAnswers = new Map<string, {
 }>()
 const refusedUntil = new Map<Allowance, number>()
 
-export class GithubError extends Error {
+class GithubError extends Error {
   code: string
 
   constructor({
