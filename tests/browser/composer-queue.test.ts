@@ -592,10 +592,12 @@ test(
       titan,
       way: 'queue',
     })
-    onTestFinished(() => enterWhileWorking({
-      titan,
-      way: 'now',
-    }))
+    onTestFinished(async () => {
+      await enterWhileWorking({
+        titan,
+        way: 'now',
+      })
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
