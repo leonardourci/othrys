@@ -35,6 +35,7 @@ import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
 import { listTitans, nameUnnamedTitans } from './server-titans.ts'
+import { BACKGROUND_STOP_MS, waitForWork } from './stop-wait.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from './server-http.ts'
 import { titanIds, titansDir } from './home-migration.ts'
 import { titanRemoval, upgradeCheck, localToken, titanIdentity, claimServer, infoPath, type ServerInfo } from './server-state.ts'
@@ -1489,8 +1490,14 @@ export async function startServer({
       status: 'started',
     })
     startup.finish({ status: 'cancelled' })
-    await voice.close()
-    await runnerHub?.close()
+    const deadline = Date.now() + BACKGROUND_STOP_MS
+    await waitForWork({
+      work: {
+        'voice server': voice.close(),
+        'runner connections': runnerHub?.close(),
+      },
+      deadline,
+    })
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
     upgradeCheck.ask = undefined
@@ -1520,7 +1527,7 @@ export async function startServer({
         mounted,
       }) => {
         try {
-          await mounted.close()
+          await mounted.close({ deadline })
         } catch (error) {
           log({
             level: 'error',

@@ -1,14 +1,19 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { log } from './diagnostics.ts'
 
+export const BACKGROUND_STOP_MS = 2000
+
 export type BackgroundWork = Record<string, Promise<unknown> | undefined>
+
+let leftRunning = false
+export const workLeftRunning = (): boolean => leftRunning
 
 export async function waitForWork({
   titanId,
   work,
   deadline,
 }: {
-  titanId: string
+  titanId?: string
   work: BackgroundWork
   deadline?: number
 }): Promise<{ gaveUp: boolean }> {
@@ -22,7 +27,7 @@ export async function waitForWork({
     } catch (error) {
       log({
         level: 'error',
-        operation: 'titan.close',
+        operation: titanId ? 'titan.close' : 'server.stop',
         titanId,
         name,
         error,
@@ -52,9 +57,10 @@ export async function waitForWork({
     return { gaveUp: false }
   }
 
+  leftRunning = true
   log({
     level: 'warn',
-    operation: 'titan.close',
+    operation: titanId ? 'titan.close' : 'server.stop',
     titanId,
     status: 'gave-up',
     name: [...left].join(', '),

@@ -4,7 +4,7 @@ import { parse } from './cli-support.ts'
 import { DEFAULT_PORT } from './server-state.ts'
 import { type RunningServer } from './server-transport.ts'
 import { startServer } from './server-daemon.ts'
-import { nativeHomeKeptClosed } from './native-home.ts'
+import { workLeftRunning } from './stop-wait.ts'
 import { OTHRYS_ROOT } from '#upgrade/runner.ts'
 import { TitanError } from '#store/errors.ts'
 import { RESTART_SIGNAL } from '#upgrade/restart.ts'
@@ -88,7 +88,7 @@ export async function serve({
 
   await server.close()
 
-  if (nativeHomeKeptClosed()) {
+  if (workLeftRunning()) {
     setTimeout(
       () => process.exit(),
       EXIT_GRACE_MS,

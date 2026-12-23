@@ -147,7 +147,14 @@ export interface MountedTitan {
     page?: string[]
   }): TitanSubscription
   settings(): void
-  close({ permanent }?: { permanent?: boolean }): Promise<void>
+  close({
+    permanent,
+    deadline,
+  }
+  ?: {
+    permanent?: boolean
+    deadline?: number
+  }): Promise<void>
 }
 
 export type TitanRequest = {

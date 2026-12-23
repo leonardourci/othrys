@@ -120,6 +120,7 @@ export function createServerTick({
   let replyCheckedAt = 0
   const waitResumeRetryAfter = new Map<string, number>()
   let scheduled = false
+  let pass: Promise<void> | undefined
   let spoolDirty = true
   let spoolDrainDueAt = 0
   let spoolDrainRunning = false
@@ -134,7 +135,8 @@ export function createServerTick({
     }
 
     scheduled = true
-    setImmediate(async () => {
+
+    const runDue = async () => {
       scheduled = false
 
       if (closed()) {
@@ -480,6 +482,10 @@ export function createServerTick({
           )
         }
       }
+    }
+
+    setImmediate(() => {
+      pass = runDue()
     })
   }
 
@@ -534,6 +540,7 @@ export function createServerTick({
     }),
     kick,
     running: (): BackgroundWork => ({
+      scheduler: pass,
       'work queue': queueRun,
       'reply checks': replyRun,
       'pull request checks': followRun,

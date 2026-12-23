@@ -1129,8 +1129,6 @@ export function keepNativeHomeClosed(): void {
   }
 }
 
-export const nativeHomeKeptClosed = (): boolean => keptClosed.size > 0
-
 export function openedNativeHome(): NativeHome | undefined {
   const requested = resolve(othrysHome())
 
