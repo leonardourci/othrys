@@ -614,7 +614,7 @@ export const TitanCard = memo(function TitanCard({
             size="compact"
           />
         </Tooltip>
-        {savedForStart ? (
+        {savedForStart && !card.pause ? (
           <StartTip
             card={card}
             command={command}
