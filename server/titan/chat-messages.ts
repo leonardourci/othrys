@@ -6,7 +6,6 @@ import type { ThreadEntry } from './transcripts-read.ts'
 import { withoutInjected } from '#oracle/text.ts'
 import { TITAN_CARD } from './identity.ts'
 import { serverCommandText } from '#upgrade/model.ts'
-import { queueBatchInput } from './received.ts'
 
 // One of the owner's messages shown in the thread.
 interface Owned {
@@ -463,16 +462,9 @@ export function titanMessages({
     })
   }
 
-  // The owner's queued messages reach Titan joined in one input under the batch's own id.
-  const shown = ({ entry }: { entry: ThreadEntry }) => queueBatchInput({ id: entry.inputUuid }) ? {
-    ...entry,
-    queued: true,
-  } : entry
-
   return [
     ...recorded,
-    ...transcript.filter(entry => !replaced.has(entry))
-      .map(entry => shown({ entry: rewritten.get(entry) ?? entry })),
+    ...transcript.filter(entry => !replaced.has(entry)).map(entry => rewritten.get(entry) ?? entry),
   ]
 }
 

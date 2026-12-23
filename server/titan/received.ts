@@ -23,8 +23,6 @@ export function titanDeliveryId({
 
 const QUEUE_BATCH = 'queue:'
 
-export const queueBatchInput = ({ id }: { id?: string }) => id?.startsWith(QUEUE_BATCH) === true
-
 export const queueBatchId = ({
   first,
   seq,
