@@ -7,7 +7,6 @@ import { privateDir, writeDurably } from '#store/storage.ts'
 import { harnessOf } from '#workers/providers.ts'
 import { readSpend, type SpendCursor, type SpendRow, type Tokens } from './spend-read.ts'
 
-// A session whose turn ended, with what its spend is counted under.
 export interface SpendJob {
   titan: string
   task?: string
@@ -18,7 +17,6 @@ export interface SpendJob {
   transcriptPath: string
 }
 
-// One line of the ledger: what one model spent for one session on one day, and where its transcript was read to.
 export interface SpendLine {
   at: string
   titan: string
@@ -55,7 +53,6 @@ const fileOf = ({ at }: { at: string }) => join(
   )}.jsonl`,
 )
 
-// Every line of every month, oldest first.
 export function readLedger(): SpendLine[] {
   if (!existsSync(folder())) {
     return []
@@ -83,7 +80,6 @@ export function readLedger(): SpendLine[] {
 let cursors: Map<string, SpendCursor> | undefined
 
 const savedCursors = () => {
-  // A deleted ledger starts over from every transcript's first line.
   if (!existsSync(folder())) {
     cursors = undefined
   }
@@ -108,7 +104,6 @@ function append({
   privateDir({ dir: folder() })
   let torn = false
 
-  // A line cut short by a crash keeps its own line, so the next one is never glued onto it.
   if (existsSync(path) && statSync(path).size > 0) {
     const fd = openSync(
       path,
@@ -137,7 +132,6 @@ function append({
   })
 }
 
-// Groups a read's rows by day and model, in time order; the last line carries the cursor.
 function linesOf({
   job,
   rows,
@@ -196,7 +190,6 @@ function linesOf({
   return lines
 }
 
-// Reads what each job's transcript spent since its saved cursor and appends it.
 export function countSpend({ jobs }: { jobs: SpendJob[] }): void {
   const saved = savedCursors()
 
@@ -266,7 +259,6 @@ if (!isMainThread && process.env.OTHRYS_SPEND_LEDGER_WORKER === '1') {
   )
 }
 
-// Ledger reads happen in one worker thread, one batch at a time, so a first backfill never holds the server.
 let worker: Worker | undefined
 let busy = false
 const queued: SpendJob[] = []

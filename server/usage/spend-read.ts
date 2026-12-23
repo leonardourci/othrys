@@ -10,16 +10,13 @@ export interface Tokens {
   cacheWrite: number
 }
 
-// Where a transcript was read up to, with what a resumed read needs to count nothing twice.
 export interface SpendCursor {
   identity: string
   pos: number
-  // Claude repeats a message's usage on each of its content blocks.
   message?: {
     id: string
     tokens: Tokens
   }
-  // Codex reports cumulative totals and names the model once per turn.
   total?: Tokens
   model?: string
 }
@@ -132,7 +129,6 @@ function codexRow({
     cacheWrite: 0,
   }
   const before = cursor.total ?? NONE
-  // A smaller total starts a new count, as after Codex restarted its session.
   const restarted = sum({ tokens: total }) < sum({ tokens: before })
   cursor.total = total
 
@@ -173,7 +169,6 @@ const ROWS = {
   pi: piRow,
 }
 
-// The tokens a transcript spent since the cursor; undefined when the file cannot be read.
 const CHUNK_BYTES = 8 * 1024 * 1024
 
 export function readSpend({
@@ -192,7 +187,6 @@ export function readSpend({
   const rows: SpendRow[] = []
   let next: SpendCursor | undefined
 
-  // A first read of a long transcript goes in chunks, so it never holds the whole file in memory.
   for (;;) {
     const tail = readTranscript({
       cursor: {

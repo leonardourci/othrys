@@ -160,7 +160,6 @@ const TURN_ENDS = new Set([
   'interrupted',
 ])
 
-// The ledger job for a turn record that ends a turn; the Titan's own turns have no card.
 export function spendJob({
   event,
   session,
@@ -191,8 +190,6 @@ export function spendJob({
 
 export { queueSpend, readLedger, type SpendLine } from './spend-ledger.ts'
 
-// At startup, counts what every saved session spent since its last ledger line: turns that
-// ended while the server was off, and on a home without a ledger every transcript once.
 export function catchUpSpend({
   titan,
   state,
