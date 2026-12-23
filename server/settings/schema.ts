@@ -674,11 +674,11 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
       schema: {
         dispatch: {
           type: 'object',
-          description: 'Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates. Worker starts still use rules and ignore levels.',
+          description: 'Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Workers start by level; run `othrys dispatch` to list each level and which agent it starts now. rules and default are optional.',
           properties: {
             levels: {
               type: 'object',
-              description: 'Optional dispatch levels. There is no default level.',
+              description: 'What each level runs. Names and descriptions are fixed in Othrys; there is no default level.',
               propertyNames: {
                 type: 'string',
                 enum: LEVELS,
@@ -686,23 +686,23 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
               additionalProperties: {
                 type: 'object',
                 required: [
-                  'when',
                   'effort',
                   'models',
                 ],
                 properties: {
                   when: {
                     type: 'string',
-                    pattern: NON_BLANK.source,
+                    description: 'Ignored; kept so older files stay valid. Each level’s description lives in Othrys.',
                   },
                   effort: {
                     type: 'string',
                     minLength: 1,
+                    description: 'The effort all of the level’s models run with',
                   },
                   models: {
                     type: 'array',
                     minItems: 1,
-                    description: 'Models in order. Each inherits the level effort unless it sets its own.',
+                    description: 'Models in order, each with its harness and an optional account; an effort set on one of them is ignored.',
                     items: {
                       type: 'object',
                       required: ['harness'],

@@ -278,13 +278,9 @@ describe(
         })
         expect(forProject.status).toBe(0)
         expect(forProject.stdout).toContain('--project dispatch-project --level medium` to start on this pick')
-        expect(forProject.stdout).toContain('--level hard --project dispatch-project` to compare another level')
+        expect(forProject.stdout).toContain('Run `othrys dispatch` to compare every level')
 
         const refusals = [
-          {
-            args: [],
-            error: 'missing --level',
-          },
           {
             args: [
               '--level',
@@ -358,13 +354,15 @@ describe(
         const refusedAsJson = await run({
           args: [
             'dispatch',
+            '--level',
+            'extreme',
             '--json',
           ],
         })
         expect(refusedAsJson.status).toBe(2)
         expect(JSON.parse(refusedAsJson.stderr)).toMatchObject({
           code: 'VALIDATION_ERROR',
-          error: 'missing --level',
+          error: '--level extreme is not one of simple, medium, hard, premium',
         })
 
         const premium = await run({
@@ -401,6 +399,178 @@ describe(
     it(
       'prints a command error\'s guidance for a dry run like a real start',
       async () => {
+        const refused = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'hard',
+            '--prefer',
+            '{"harness":"claude","account":"claude:nobody"}',
+          ],
+        })
+        expect(refused.status).toBe(1)
+        expect(refused.stderr).toContain('account claude:nobody is not registered')
+        expect(refused.stderr).toContain('Run `othrys account list` for the registered accounts and their folders')
+      },
+    )
+
+    it(
+      'runs a level with no models in settings on the Othrys defaults, skipping a default whose agent has no login here',
+      async () => {
+        const original = savedSettings()
+        onTestFinished(() => editSettings({
+          change: ({ document }) => {
+            document.dispatch = original.dispatch
+            document.accounts = original.accounts
+          },
+        }))
+        editSettings({
+          change: ({ document }) => {
+            delete document.dispatch.levels!.simple
+            delete document.dispatch.workers.codex
+            delete document.accounts['codex:test']
+          },
+        })
+
+        const simple = parsed(await run({
+          args: [
+            'dispatch',
+            '--level',
+            'simple',
+            '--json',
+          ],
+        }))
+        expect(simple).toMatchObject({
+          pick: 'claude:test haiku effort low',
+          skipped: ['codex: no worker accounts listed'],
+        })
+      },
+    )
+
+    it(
+      'lists every level with its one effort, its models with the efforts each takes and the one that starts now, ignores a model effort left in an older file, and shows the Othrys defaults for a level with no models',
+      async () => {
+        const original = savedSettings()
+        onTestFinished(() => editSettings({
+          change: ({ document }) => {
+            document.dispatch.levels = original.dispatch.levels
+            delete document.titans[titan.id]!.dispatch
+          },
+        }))
+        editSettings({
+          change: ({ document }) => {
+            document.dispatch.levels!.medium = {
+              effort: 'max',
+              models: [
+                { harness: 'codex' },
+                {
+                  harness: 'claude',
+                  model: 'claude-opus-5-5',
+                  effort: 'high',
+                },
+              ],
+            }
+            delete document.dispatch.levels!.premium
+            document.titans[titan.id]!.dispatch = { use: ['claude'] }
+          },
+        })
+
+        const listed = await run({
+          args: [
+            'dispatch',
+            '--json',
+          ],
+        })
+        expect(listed.status).toBe(0)
+        const { levels } = parsed(listed)
+        expect(levels.medium).toMatchObject({
+          description: expect.stringContaining('well-defined implementation'),
+          effort: 'max',
+          models: [
+            expect.stringMatching(/^1\. codex\/harness default model on the codex worker order; takes \w.*; codex: max not offered, uses xhigh$/),
+            '2. claude/claude-opus-5-5 on the claude worker order; takes low, medium, high, xhigh, max',
+          ],
+          efforts: [
+            'xhigh',
+            'max',
+          ],
+          starts: '2. claude-opus-5-5 on claude:test, effort max',
+          skipped: [`codex:test: not in titans.${titan.id}.dispatch.use`],
+        })
+        expect(levels.premium).toMatchObject({
+          description: 'Only when you ask for it. The strongest models, for work where a mistake costs the most.',
+          effort: 'xhigh',
+          'models from': 'Othrys defaults',
+          models: [
+            expect.stringMatching(/^1\. claude\/fable on the claude worker order; takes /),
+            expect.stringMatching(/^2\. codex\/gpt-6.3-astra on the codex worker order; takes /),
+          ],
+          efforts: [
+            'xhigh',
+            'xhigh',
+          ],
+          starts: '1. fable on claude:test, effort xhigh',
+        })
+        expect(levels.medium).not.toHaveProperty('models from')
+
+        const plain = await run({ args: ['dispatch'] })
+        expect(plain.status).toBe(0)
+        expect(plain.stdout).toContain('starts: 2. claude-opus-5-5 on claude:test, effort max')
+        expect(plain.stdout).toContain('Run `othrys dispatch --level <level>` for one level\'s pick and why')
+
+        const now = await titan.owner({
+          args: [
+            'rule',
+            'now',
+          ],
+        }) as {
+          levels: {
+            level: string
+            efforts: (string | null)[]
+            notes: string[]
+          }[]
+        }
+        expect(now.levels.find(row => row.level === 'medium')).toMatchObject({
+          efforts: [
+            'xhigh',
+            'max',
+          ],
+          notes: ['codex: max not offered, uses xhigh'],
+        })
+
+        editSettings({
+          change: ({ document }) => {
+            document.titans[titan.id]!.dispatch = { use: ['codex'] }
+          },
+        })
+        const lower = parsed(await run({
+          args: [
+            'dispatch',
+            '--level',
+            'medium',
+            '--json',
+          ],
+        }))
+        expect(lower).toMatchObject({
+          pick: 'codex:test harness default model effort xhigh',
+          warnings: ['codex: max not offered, uses xhigh'],
+        })
+
+        const unknownProject = await run({
+          args: [
+            'dispatch',
+            '--project',
+            'missing-project',
+          ],
+        })
+        expect(unknownProject.status).toBe(2)
+        expect(unknownProject.stderr).toContain('no project named missing-project')
+      },
+    )
+
+    it(
+      'refuses an effort the model lacks with the efforts it takes, for a dry run and a start alike',
+      async () => {
         const levels = savedSettings().dispatch.levels
         onTestFinished(() => editSettings({
           change: ({ document }) => {
@@ -409,19 +579,105 @@ describe(
         }))
         editSettings({
           change: ({ document }) => {
-            delete document.dispatch.levels!.hard
+            document.dispatch.levels!.hard = {
+              effort: 'medium',
+              models: [
+                {
+                  harness: 'claude',
+                  model: 'claude-opus-5-5',
+                },
+              ],
+            }
           },
         })
-        const refused = await run({
+        const problem = 'claude/claude-opus-5-5 has no effort turbo; it takes low, medium, high, xhigh, max'
+
+        const dryRun = await run({
           args: [
             'dispatch',
             '--level',
             'hard',
+            '--prefer',
+            '{"harness":"claude","model":"claude-opus-5-5","effort":"turbo"}',
+            '--json',
           ],
         })
-        expect(refused.status).toBe(1)
-        expect(refused.stderr).toContain('no dispatch level hard')
-        expect(refused.stderr).toContain('Configured levels:')
+        expect(dryRun.status).toBe(2)
+        expect(JSON.parse(dryRun.stderr)).toMatchObject({
+          code: 'VALIDATION_ERROR',
+          error: problem,
+          help: expect.arrayContaining(['Run `othrys dispatch` to see each level and its models']),
+        })
+
+        const started = await run({
+          args: [
+            'task',
+            'create',
+            '--level',
+            'hard',
+            '--effort',
+            'turbo',
+            '--key',
+            'turbo-effort',
+            '--title',
+            'Turbo effort',
+            '--folder',
+            titan.folder({ name: 'turbo-effort' }),
+            '--json',
+          ],
+        })
+        expect(started.status).toBe(0)
+        expect(parsed(started)).toMatchObject({
+          launch: 'not started',
+          code: 'VALIDATION_ERROR',
+          blocker: problem,
+        })
+      },
+    )
+
+    it(
+      'starts a worker by level and gives a new Titan an agent when settings have no rules or default list',
+      async () => {
+        const original = savedSettings().dispatch
+        onTestFinished(() => editSettings({
+          change: ({ document }) => {
+            document.dispatch = original
+          },
+        }))
+        editSettings({
+          change: ({ document }) => {
+            delete document.dispatch.rules
+            delete document.dispatch.default
+          },
+        })
+
+        const created = await run({
+          args: [
+            'task',
+            'create',
+            '--level',
+            'medium',
+            '--key',
+            'no-rules',
+            '--title',
+            'No rules',
+            '--folder',
+            titan.folder({ name: 'no-rules' }),
+            '--json',
+          ],
+        })
+        expect(created.status).toBe(0)
+        expect(parsed(created)).toMatchObject({ launch: 'started' })
+        await titan.agent({ cwd: titan.folder({ name: 'no-rules' }) })
+
+        const fresh = await app.titan()
+        const shown = await fresh.owner({
+          args: [
+            'titan',
+            'show',
+          ],
+        })
+        expect(shown.titan.titan.agent).toMatchObject({ harness: 'claude' })
       },
     )
 
@@ -429,7 +685,7 @@ describe(
       'builds its help from the command definitions',
       async () => {
         const all = await run({ args: ['--help'] })
-        expect(all.stdout).toContain('othrys dispatch --level <simple|medium|hard|premium>')
+        expect(all.stdout).toContain('othrys dispatch [--level <simple|medium|hard|premium>]')
         expect(all.stdout).toContain('othrys help [command]')
 
         for (const args of [
@@ -449,7 +705,7 @@ describe(
           ).toBe(0)
           expect(one.stdout).toContain('flags:')
           expect(one.stdout).toContain('--level <simple|medium|hard|premium>')
-          expect(one.stdout).toContain('Required.')
+          expect(one.stdout).toContain('Without it, every level is listed')
           expect(one.stdout).toContain('example: othrys dispatch --level medium')
         }
 

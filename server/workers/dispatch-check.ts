@@ -4,6 +4,7 @@ import { asRecord } from '#core/command-validation.ts'
 import { harnessControls } from './controls.ts'
 import { AGENT_FLAG } from './model.ts'
 import { ACCOUNT_LABEL_MAX, homeFolderValid, LINE_BREAK } from './account-choice.ts'
+import { isLevel, unknownLevelProblem } from './levels.ts'
 
 // The one document Settings, the CLI and Titan read and change: heads dispatch and its accounts.
 export interface DispatchDocument extends TitanDispatch {
@@ -59,12 +60,7 @@ const CANDIDATE_FIELDS = [
   'mode',
   'fast',
 ]
-export const LEVELS = [
-  'simple',
-  'medium',
-  'hard',
-  'premium',
-] as const
+export { LEVELS } from './levels.ts'
 const LEVEL_FIELDS = [
   'when',
   'effort',
@@ -126,6 +122,82 @@ export function harnessValues({
     .map(option => option.value) ?? []
 }
 
+export function effortProblem({
+  harness,
+  model,
+  effort,
+}: {
+  harness: Harness
+  model?: string
+  effort: string
+}): string | undefined {
+  const efforts = harnessValues({
+    harness,
+    setting: 'effort',
+  })
+
+  if (!efforts.length || efforts.includes(effort)) {
+    return undefined
+  }
+
+  return `${model ? `${harness}/${model}` : harness} has no effort ${effort}; it takes ${efforts.join(', ')}`
+}
+
+const EFFORT_ORDER = [
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+]
+
+const knownEfforts = (): string[] => {
+  const offered = HARNESSES.flatMap(harness => harnessValues({
+    harness,
+    setting: 'effort',
+  }))
+
+  return EFFORT_ORDER.filter(effort => offered.includes(effort))
+}
+
+export function fitEffort({
+  efforts,
+  effort,
+  name,
+}: {
+  efforts: string[]
+  effort: string
+  name: string
+}): {
+  effort?: string
+  note?: string
+} {
+  if (!efforts.length) {
+    return {}
+  }
+
+  if (efforts.includes(effort)) {
+    return { effort }
+  }
+
+  const below = EFFORT_ORDER.slice(
+    0,
+    Math.max(
+      EFFORT_ORDER.indexOf(effort),
+      0,
+    ),
+  )
+  const used = below.filter(value => efforts.includes(value)).at(-1)
+    ?? EFFORT_ORDER.find(value => efforts.includes(value)) ?? efforts[0]!
+
+  return {
+    effort: used,
+    note: `${name}: ${effort} not offered, uses ${used}`,
+  }
+}
+
 function fieldsOf({
   value,
   allowed,
@@ -171,7 +243,6 @@ function checkCandidates({
   accounts,
   values = true,
   noun = 'candidate',
-  defaultEffort,
   error,
   warn,
 }: {
@@ -181,10 +252,6 @@ function checkCandidates({
   accounts?: Fields
   values?: boolean
   noun?: 'candidate' | 'model'
-  defaultEffort?: {
-    value: string
-    segments: string[]
-  }
   error: Report
   warn: Report
 }): void {
@@ -283,8 +350,7 @@ function checkCandidates({
       'model',
       'effort',
     ] as const) {
-      const inherited = key === 'effort' && candidate.effort === undefined ? defaultEffort : undefined
-      const field = inherited ? inherited.value : candidate[key]
+      const field = key === 'effort' && noun === 'model' ? undefined : candidate[key]
 
       if (field === undefined) {
         continue
@@ -301,18 +367,20 @@ function checkCandidates({
         continue
       }
 
-      const allowed = key === 'model' || !values ? [] : harnessValues({
+      const model = typeof candidate.model === 'string' ? candidate.model : undefined
+      const problem = key === 'effort' && values ? effortProblem({
         harness,
-        setting: key,
-      })
+        model,
+        effort: field,
+      }) : undefined
 
-      if (allowed.length && !allowed.includes(field)) {
+      if (problem) {
         error({
-          segments: inherited?.segments ?? [
+          segments: [
             ...at,
             key,
           ],
-          problem: `${harness} takes ${key} ${allowed.join(', ')}${inherited ? '; give its model an effort of its own' : ''}`,
+          problem,
           readable: true,
         })
       }
@@ -574,25 +642,15 @@ export function checkLevels({
       error,
     })
 
-    if (!LEVELS.some(levelName => levelName === name)) {
+    if (!isLevel({ name })) {
       error({
         segments: at,
-        problem: `levels are ${LEVELS.join(', ')}`,
+        problem: unknownLevelProblem({ name }),
       })
     }
 
     if (!level) {
       continue
-    }
-
-    if (typeof level.when !== 'string' || !level.when.trim()) {
-      error({
-        segments: [
-          ...at,
-          'when',
-        ],
-        problem: 'needs a plain-language when',
-      })
     }
 
     const effortAt = [
@@ -601,22 +659,12 @@ export function checkLevels({
     ]
     const effort = level.effort
 
-    const validEffort = typeof effort === 'string' && AGENT_FLAG.test(effort)
+    const known = knownEfforts()
 
-    const allOverride = Array.isArray(level.models) && level.models.every(model => {
-      const fields = asRecord({ value: model })
-
-      return fields?.effort !== undefined
-    })
-    const supported = !allOverride || HARNESSES.some(harness => harnessValues({
-      harness,
-      setting: 'effort',
-    }).some(option => option === effort))
-
-    if (!validEffort || !supported) {
+    if (typeof effort !== 'string' || !known.includes(effort)) {
       error({
         segments: effortAt,
-        problem: 'needs a default effort',
+        problem: `needs an effort for all its models, one of ${known.join(', ')}`,
       })
     }
 
@@ -629,10 +677,6 @@ export function checkLevels({
       catalog,
       accounts,
       noun: 'model',
-      defaultEffort: validEffort ? {
-        value: effort,
-        segments: effortAt,
-      } : undefined,
       error,
       warn: warn ?? (() => {}),
     })
@@ -786,14 +830,13 @@ export function checkDispatch({
     return issues
   }
 
-  // rules, default, workers, projects and accounts are required; a null patch would otherwise remove a section readers need.
   const accounts = checkAccounts({
     value: fields.accounts,
     exists,
     error,
     warn,
   })
-  const rules = fieldsOf({
+  const rules = fields.rules === undefined ? {} : fieldsOf({
     value: fields.rules,
     allowed: Object.keys(asRecord({ value: fields.rules }) ?? {}),
     segments: ['rules'],
@@ -878,12 +921,7 @@ export function checkDispatch({
     warn,
   })
 
-  if (fields.default === undefined) {
-    error({
-      segments: ['default'],
-      problem: 'needs a default candidate list',
-    })
-  } else {
+  if (fields.default !== undefined) {
     checkCandidates({
       value: fields.default,
       segments: ['default'],

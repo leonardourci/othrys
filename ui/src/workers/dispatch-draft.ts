@@ -17,7 +17,10 @@ export type CandidateField = (typeof CANDIDATE_FIELDS)[number]
 export type DraftRule = Rule & { name: string }
 
 // The table edits rules as a list, so a rule keeps its row while it is renamed and two rules may share a name until fixed.
-export type Draft = Omit<DispatchDocument, 'rules'> & { rules: DraftRule[] }
+export type Draft = Omit<DispatchDocument, 'rules' | 'default'> & {
+  rules: DraftRule[]
+  default: Candidate[]
+}
 
 export type RuleAt = number | 'default'
 
@@ -31,9 +34,10 @@ const candidateList = ({ value }: { value: unknown }) => Array.isArray(value)
 // An unsupported harness stays in JSON because model pickers require a known harness.
 export function toDraft({ document }: { document: unknown }): Draft | undefined {
   const fields = asRecord({ value: document })
-  const rules = asRecord({ value: fields?.rules })
+  const rules = fields?.rules === undefined ? {} : asRecord({ value: fields.rules })
+  const listed = fields?.default ?? []
 
-  if (!fields || !rules || !candidateList({ value: fields.default })) {
+  if (!fields || !rules || !candidateList({ value: listed })) {
     return undefined
   }
 
@@ -52,12 +56,17 @@ export function toDraft({ document }: { document: unknown }): Draft | undefined 
   return {
     ...fields,
     rules: list,
+    default: listed,
   } as unknown as Draft
 }
 
 export function documentOf({ draft }: { draft: Draft }): DispatchDocument {
-  return {
-    ...draft,
+  const {
+    default: listed,
+    ...rest
+  } = draft
+  const document: DispatchDocument = {
+    ...rest,
     rules: Object.fromEntries(draft.rules.map(({
       name,
       ...rule
@@ -66,6 +75,12 @@ export function documentOf({ draft }: { draft: Draft }): DispatchDocument {
       rule,
     ])),
   }
+
+  if (listed.length) {
+    document.default = listed
+  }
+
+  return document
 }
 
 export function draftIssues({ draft }: { draft: Draft }): DispatchIssue[] {

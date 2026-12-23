@@ -1,16 +1,26 @@
-import { globSync, mkdirSync, readFileSync } from 'node:fs'
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { askHost } from '#core/server-state.ts'
 import { loadTitan } from '#core/store.ts'
 import { transcriptPath } from '#workers/claude.ts'
-import { editSettings } from './setup/settings-file.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
 
 beforeAll(async () => {
   othrys = await startOthrys()
+})
+
+type Saved = ReturnType<typeof savedSettings>
+
+const restoreAccountsAndLevels = ({ saved }: { saved: Saved }) => editSettings({
+  change: ({ document }) => {
+    document.accounts = saved.accounts
+    document.dispatch.levels = saved.dispatch.levels
+  },
 })
 
 test(
@@ -294,6 +304,8 @@ test(
   'Titan runs on Pi and carries the conversation when it switches to Claude Code and back',
   async () => {
     const titan = await othrys.titan()
+    const saved = savedSettings()
+    onTestFinished(() => restoreAccountsAndLevels({ saved }))
     await titan.owner({
       args: [
         'account',
@@ -680,6 +692,7 @@ test(
   'a dispatch level selects a registered Pi account and its native model',
   async () => {
     const titan = await othrys.titan()
+    const saved = savedSettings()
     await titan.owner({
       args: [
         'account',
@@ -691,6 +704,7 @@ test(
         process.env.PI_CODING_AGENT_DIR!,
       ],
     })
+    onTestFinished(() => restoreAccountsAndLevels({ saved }))
     editSettings({
       change: ({ document }) => {
         document.dispatch.levels = {
@@ -999,5 +1013,110 @@ test(
     } finally {
       page.close()
     }
+  },
+)
+
+test(
+  'a Pi worker started by harness runs on the only Pi account, and several Pi accounts with no worker order must be named',
+  async () => {
+    const titan = await othrys.titan()
+    const saved = savedSettings()
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = Object.fromEntries(Object.entries(document.accounts)
+          .filter(([
+            ,
+            account,
+          ]) => account.provider !== 'pi'))
+      },
+    })
+
+    const other = mkdtempSync(join(
+      tmpdir(),
+      'pi-other-',
+    ))
+    const set = ({
+      name,
+      folder,
+    }: {
+      name: string
+      folder: string
+    }) => titan.owner({
+      args: [
+        'account',
+        'set',
+        name,
+        '--provider',
+        'pi',
+        '--folder',
+        folder,
+      ],
+    })
+    onTestFinished(() => {
+      restoreAccountsAndLevels({ saved })
+      rmSync(
+        other,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+    await set({
+      name: 'pi:solo',
+      folder: process.env.PI_CODING_AGENT_DIR!,
+    })
+
+    const { worker } = await titan.startTask({
+      key: 'pi-solo',
+      harness: 'pi',
+    })
+    expect(worker.env.PI_CODING_AGENT_DIR).toBe(process.env.PI_CODING_AGENT_DIR)
+
+    await set({
+      name: 'pi:other',
+      folder: other,
+    })
+    const folder = titan.folder({ name: 'pi-pick' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'pi-pick',
+        '--title',
+        'Pick a Pi account',
+        '--folder',
+        folder,
+        '--brief',
+        'Say hello',
+      ],
+    })
+    const refused = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'pi-pick',
+        '--harness',
+        'pi',
+      ],
+    })
+    expect(refused.error).toContain('pi has no worker order and several accounts (pi:solo, pi:other); name one')
+    expect(othrys.pi.sessions.some(session => session.cwd === folder)).toBe(false)
+
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'pi-pick',
+        '--account',
+        'pi:solo',
+      ],
+    })
+    await until({
+      what: 'the named Pi account to start the worker',
+      check: () => othrys.pi.sessions.some(session => session.cwd === folder),
+    })
   },
 )

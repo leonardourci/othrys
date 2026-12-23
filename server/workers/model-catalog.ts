@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs'
 import { defaultLogin, effectiveDispatch, loginFolder, type Harness } from './dispatch-config.ts'
 import { othrysHome } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
-import { modelIds, type HostedSession, type ModelOption, type Provider } from './provider.ts'
+import { modelIds, modelOption, type HostedSession, type ModelOption, type Provider } from './provider.ts'
+import { harnessValues } from './dispatch-check.ts'
 import { HARNESSES, harnessOf, PROVIDERS, providerIdOf, type ProviderId } from './providers.ts'
 import type { Host } from '#core/host-types.ts'
 import { loadTitan } from '#core/store.ts'
@@ -31,13 +32,16 @@ function readModels(): Record<string, unknown> {
   }
 }
 
+const storedOptions = ({ harness }: { harness: Harness }) => Object.keys(readModels())
+  .filter(key => key.startsWith(`${harness}:`))
+  .flatMap(key => storedModels({ key }) ?? [])
+
 // Every model each harness listed on any login, for warnings about a model no login offers.
 export function storedOffers(): Partial<Record<Harness, string[]>> {
   const offers: Partial<Record<Harness, string[]>> = {}
 
   for (const harness of HARNESSES) {
-    const models = Object.keys(readModels()).filter(key => key.startsWith(`${harness}:`))
-      .flatMap(key => storedModels({ key }) ?? [])
+    const models = storedOptions({ harness })
 
     if (models.length) {
       offers[harness] = modelIds({ models })
@@ -46,6 +50,32 @@ export function storedOffers(): Partial<Record<Harness, string[]>> {
 
   return offers
 }
+
+export function modelEfforts({
+  harness,
+  model,
+}: {
+  harness: Harness
+  model?: string
+}): string[] {
+  const option = modelOption({
+    models: storedOptions({ harness }),
+    model,
+  })
+
+  return option?.efforts ?? harnessValues({
+    harness,
+    setting: 'effort',
+  })
+}
+
+export const storedLoginModels = ({
+  harness,
+  folder,
+}: {
+  harness: Harness
+  folder: string
+}): string[] => modelIds({ models: storedModels({ key: `${harness}:${folder}` }) ?? [] })
 
 function storedModels({ key }: { key: string }): ModelOption[] | undefined {
   const value = readModels()[key]

@@ -572,7 +572,7 @@ export function SettingsPage({
     saveTitan,
     error: dispatchError,
   } = useTitanDispatch({ command })
-  const rule = effective?.dispatch.rules.titan?.candidates[0] ?? effective?.dispatch.default[0]
+  const rule = effective?.dispatch.rules?.titan?.candidates[0] ?? effective?.dispatch.default?.[0]
   // Previews draw what a slider shows while it moves, before the value saves.
   const shownView = patchView({
     state,

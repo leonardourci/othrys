@@ -43,5 +43,5 @@ export const usageCommand = defineCommand({
     }),
     ...(input.period ? { spent: spentUsage({ period: input.period }) } : {}),
   }),
-  hints: () => ['Run `othrys dispatch --level medium` to see which account a task would start on'],
+  hints: () => ['Run `othrys dispatch` to see which model and account each level would start on'],
 })
