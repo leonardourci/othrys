@@ -48,6 +48,8 @@ const STATE_SOURCE = {
 
 // A floating card fills its place, and on a phone the whole screen.
 const FLOATING_SHELL = 'h-full max-phone:rounded-none max-phone:border-0 max-phone:pt-window-top max-phone:pb-safe-bottom'
+// The row's copy of an open card is marked as the one floating.
+const FLOATING_SOURCE = 'border-gold-line!'
 const CHAT_ONLY_LAYOUT = 'grid-cols-1 grid-rows-1 [&>.task-chat]:border-l-0'
 const DETAILS_AND_CHAT_LAYOUT = 'grid-cols-1 grid-rows-2 @task-details/task:grid-cols-2 @task-details/task:grid-rows-1'
 const DETAILS_ONLY_LAYOUT = 'grid-cols-1 grid-rows-1 [&>.task-chat]:hidden'
@@ -416,7 +418,7 @@ export const TitanCard = memo(function TitanCard({
         expanded={selected}
         open={summaryActions.open}
         agentDetails={card.agent ? <AgentDetails card={card} command={command} /> : undefined}
-        editing={!!editing}
+        editing={!!editing && !selected}
         tabIndex={tabIndex}
       />
     ),
@@ -655,7 +657,8 @@ export const TitanCard = memo(function TitanCard({
     ],
   )
 
-  const shell = (
+  // The row always keeps the card closed and sortable; an open card also floats, built from the same parts.
+  const cardShell = ({ floating }: { floating: boolean }) => (
     <TaskCardDrag
       item={{
         id: card.id,
@@ -677,20 +680,20 @@ export const TitanCard = memo(function TitanCard({
         draggable: !connected || !!reminding || !!editing,
         droppable: !connected,
       }}
-      floating={selected}
+      floating={floating}
       layout={false}
-      className={`@container/task ${selected ? FLOATING_SHELL : ''}`}
-      elementRef={selected ? attachFloat : attachInline}
-      selected={selected}
-      data-task={card.id}
+      className={`@container/task ${floating ? FLOATING_SHELL : ''} ${selected && !floating ? FLOATING_SOURCE : ''}`}
+      elementRef={floating ? attachFloat : attachInline}
+      selected={floating}
+      data-task={floating || !selected ? card.id : undefined}
       data-task-titan={titanId}
-      data-tab={selected ? tab : undefined}
+      data-tab={floating ? tab : undefined}
       tint={tint}
-      onClick={selected ? undefined : click}
-      data-sort-id={card.id}
-      data-sort-kind="task"
-      data-sort-scope={sortScope}
-      data-sort-disabled={selected || !connected || !!reminding || !!editing}
+      onClick={floating ? undefined : click}
+      data-sort-id={floating ? undefined : card.id}
+      data-sort-kind={floating ? undefined : 'task'}
+      data-sort-scope={floating ? undefined : sortScope}
+      data-sort-disabled={!connected || !!reminding || !!editing}
       data-parent={card.parentId}
       data-has-children={hasChildren}
 
@@ -698,18 +701,18 @@ export const TitanCard = memo(function TitanCard({
       <CardContent>
         <header
           data-card-header
-          className={selected ? 'flex shrink-0 flex-col gap-1.5' : 'contents'}
+          className={floating ? 'flex shrink-0 flex-col gap-1.5' : 'contents'}
         >
-          {!selected && closedSummary}
-          {!selected && !editing && savedForStart && card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
-          {selected && (
+          {!floating && closedSummary}
+          {!floating && !editing && savedForStart && card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
+          {floating && (
             <>
               <CardState
                 card={card}
                 status={status}
                 now={now}
                 tooltips
-                compact={!selected}
+                compact={!floating}
                 progress={progress}
               >
                 {card.agent && (
@@ -743,7 +746,7 @@ export const TitanCard = memo(function TitanCard({
               </CardHeading>
             </>
           )}
-          {selected && (
+          {floating && (
             <div className="flex min-w-0 items-center justify-between gap-2">
               {(phoneTabs || !chatOnly) && !editing && (
                 <Tabs
@@ -784,7 +787,7 @@ export const TitanCard = memo(function TitanCard({
             </div>
           )}
         </header>
-        {selected && (
+        {floating && (
           <div className={`card-open-content grid min-h-0 flex-1 gap-3.5 pt-1.5 ${openLayout}`}>
             <div hidden={chatOnly} className="card-details flex min-h-0 min-w-0 flex-col gap-2 overflow-auto [&[hidden]]:hidden">
               <CardPanel ref={contextScroll.ref} {...panel({ id: 'context' })}>
@@ -892,7 +895,7 @@ export const TitanCard = memo(function TitanCard({
             {chat}
           </div>
         )}
-        {reminding && (
+        {reminding && floating === selected && (
           <ReminderEditor
             titanId={titanId}
             card={card}
@@ -921,28 +924,30 @@ export const TitanCard = memo(function TitanCard({
           />
         )}
       </CardContent>
-      <span className="card-actions-trigger absolute top-1.5 right-1.5 z-2 hidden bg-card-fill touch:flex">
-        <IconButton
-          label="Card actions"
-          icon="more"
-          size="compact"
-          {...{ [ACTIONS_TRIGGER]: '' }}
-        />
-      </span>
-      {hoverActions}
+      {floating === selected && (
+        <>
+          <span className="card-actions-trigger absolute top-1.5 right-1.5 z-2 hidden bg-card-fill touch:flex">
+            <IconButton
+              label="Card actions"
+              icon="more"
+              size="compact"
+              {...{ [ACTIONS_TRIGGER]: '' }}
+            />
+          </span>
+          {hoverActions}
+        </>
+      )}
     </TaskCardDrag>
   )
 
   return (
     <ProfileSurface name="task" titanId={titanId}>
-      {selected ? (
-        <>
-          <CardShell tint={tint} className="border-gold-line!">
-            <CardContent>{closedSummary}</CardContent>
-          </CardShell>
-          <FloatingCard id={card.id} title={card.title}>{shell}</FloatingCard>
-        </>
-      ) : shell}
+      {cardShell({ floating: false })}
+      {selected && (
+        <FloatingCard id={card.id} title={card.title}>
+          {cardShell({ floating: true })}
+        </FloatingCard>
+      )}
     </ProfileSurface>
   )
 })
