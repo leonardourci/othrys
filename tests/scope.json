@@ -29,6 +29,7 @@
     "server/diagnostics": ["browser/chat-open", "freeze-watch", "log-budget", "observability", "recovery-queue", "send-timings", "startup", "ui-metrics"],
     "server/documents": [],
     "server/integrations": ["command-env", "hooks", "repo-state", "spool-chunks", "stalls"],
+    "server/integrations/github": ["columns", "projects", "repo-state", "stalls", "subprocesses", "upgrade-activation", "upgrade-artifacts", "voice-canary", "voice-reuse"],
     "server/memory": ["inscribe", "layout-migration", "task-state-pass"],
     "server/message-queue": ["browser/composer", "browser/composer-queue", "chat"],
     "server/oracle": [],
