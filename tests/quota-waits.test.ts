@@ -7,6 +7,7 @@ import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { workerLine } from './setup/worker-log.ts'
+import { useFakeClock } from './setup/clock.ts'
 
 let app: Othrys
 beforeAll(async () => {
@@ -1690,5 +1691,97 @@ test(
         JSON.stringify({ helper: 'off' }),
       ],
     })
+  },
+)
+
+test(
+  'the composer keeps a signed-out answer and reads a failing login again only after a growing wait',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-22T10:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const { worker } = await startWorker({
+      titan,
+      key: 'quiet-reads',
+    })
+    const login = worker.env.CLAUDE_CONFIG_DIR!
+    const reads = join(
+      login,
+      'quota-reads',
+    )
+    const mark = ({
+      name,
+      on = false,
+    }: {
+      name: string
+      on?: boolean
+    }) => on ? writeFileSync(
+      join(
+        login,
+        name,
+      ),
+      '',
+    ) : rmSync(
+      join(
+        login,
+        name,
+      ),
+      { force: true },
+    )
+    onTestFinished(() => {
+      for (const name of [
+        'signed-out',
+        'unreadable',
+        'quota-reads',
+      ]) {
+        mark({ name })
+      }
+    })
+    const refresh = ({ force = false }: { force?: boolean } = {}) => titan.owner({
+      args: [
+        'titan',
+        'usage',
+        'refresh',
+        '--task',
+        'quiet-reads',
+        ...force ? ['--force'] : [],
+      ],
+    })
+
+    const readsAt = async ({ at }: { at: string }) => {
+      clock.set({ at })
+      await refresh()
+
+      return existsSync(reads) ? readFileSync(
+        reads,
+        'utf8',
+      ).trim()
+        .split('\n').length : 0
+    }
+
+    mark({
+      name: 'signed-out',
+      on: true,
+    })
+    mark({ name: 'quota-reads' })
+    await refresh({ force: true })
+    expect(await readsAt({ at: '2026-12-22T10:01:00Z' })).toBe(1)
+    expect(await readsAt({ at: '2026-12-22T10:04:59Z' })).toBe(1)
+
+    mark({ name: 'signed-out' })
+    mark({
+      name: 'unreadable',
+      on: true,
+    })
+    expect(await readsAt({ at: '2026-12-22T10:06:00Z' })).toBe(2)
+    expect(await readsAt({ at: '2026-12-22T10:10:59Z' })).toBe(2)
+    expect(await readsAt({ at: '2026-12-22T10:11:00Z' })).toBe(3)
+    expect(await readsAt({ at: '2026-12-22T10:20:59Z' })).toBe(3)
+
+    mark({ name: 'unreadable' })
+    expect(await readsAt({ at: '2026-12-22T10:21:00Z' })).toBe(4)
+    expect(await readsAt({ at: '2026-12-22T10:25:59Z' })).toBe(4)
   },
 )
