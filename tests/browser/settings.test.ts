@@ -958,3 +958,68 @@ test(
     ).waitFor()
   },
 )
+
+test(
+  'Mod+, opens Settings from the focused composer and closes it back to the chat with the draft kept, and the gear names the shortcut',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const composer = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    const sections = page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    )
+    await page.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).hover()
+    await page.getByRole('tooltip').filter({ hasText: /^Settings (⌘|Ctrl\+),$/ })
+      .waitFor()
+    await composer.click()
+    await page.keyboard.type('Half a thought')
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await sections.waitFor()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await sections.waitFor({ state: 'detached' })
+    await until({
+      what: 'the typed draft back in the chat composer',
+      check: async () => await composer.textContent() === 'Half a thought',
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Memory',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).click()
+    await sections.waitFor()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await sections.waitFor({ state: 'detached' })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Close Memory',
+        exact: true,
+      },
+    ).waitFor()
+  },
+)
