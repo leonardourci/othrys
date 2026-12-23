@@ -79,7 +79,6 @@ test(
     ).waitFor()
     expect(await labels()).toContain('Backup')
 
-    // A folder the server refuses keeps the editor open with its reason and the typed folder.
     await usage.getByRole(
       'button',
       { name: 'Edit Backup' },
@@ -282,7 +281,7 @@ test(
       now,
       dateOnly: true,
     })
-    const titan = await othrys.titan()
+    const titan = await app.titan()
     const { accounts } = await titan.owner({
       args: [
         'account',
@@ -303,7 +302,7 @@ test(
     ))
     limitUntil({ minutes: 1 })
     const page = await openTitan({
-      port: othrys.port(),
+      port: app.port(),
       titanId: titan.id,
       reducedMotion: true,
     })

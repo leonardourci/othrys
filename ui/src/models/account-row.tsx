@@ -112,7 +112,6 @@ function Editor({
       return
     }
 
-    // The editor stays open until the save lands, so a refusal shows here with the typed edit.
     void save({ fields: next }).then(
       close,
       (error: unknown) => {
