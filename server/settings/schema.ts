@@ -723,6 +723,16 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
           type: 'object',
           description: 'Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Workers start by level; run `othrys dispatch` to list each level and which agent it starts now. rules and default are optional.',
           properties: {
+            helper: {
+              description: 'The routine helper of every Titan: auto, or an effort with models in order like a level, the first that can start running. While unset, each Titan’s own helper setting applies.',
+              oneOf: [
+                {
+                  type: 'string',
+                  enum: ['auto'],
+                },
+                HELPER_MODELS_LIST,
+              ],
+            },
             levels: {
               type: 'object',
               description: 'What each level runs. Names and descriptions are fixed in Othrys; there is no default level.',

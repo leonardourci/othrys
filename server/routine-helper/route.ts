@@ -52,6 +52,12 @@ function helperChoice({
   state: Pick<TitanState, 'config'>
   keepOff?: boolean
 }): Exclude<HelperSetting, 'off'> | undefined {
+  const global = effectiveDispatch().dispatch.helper
+
+  if (global !== undefined) {
+    return global
+  }
+
   const helper = readSettings({ titanId: state.config?.id }).settings.helper
 
   if (helper !== 'off') {

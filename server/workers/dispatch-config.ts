@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { expandHome } from '#store/paths.ts'
 import type { AgentConfig } from './model.ts'
+import type { HelperModels } from '#settings/model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
@@ -27,6 +28,8 @@ export type AccountOrder = Partial<Record<Harness, string[]>>
 export interface TitanDispatch {
   rules?: Record<string, Rule>
   levels?: Partial<Record<LevelName, Level>>
+  // The routine helper of every Titan; a Titan's own helper setting is read only while this is unset.
+  helper?: 'auto' | HelperModels
   default?: Candidate[]
   main?: string
   workers: AccountOrder
