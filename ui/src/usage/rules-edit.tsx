@@ -96,7 +96,8 @@ export function Rules({
           name,
           candidates,
         ]) => {
-          const picked = starts?.now?.find(item => item.rule === name)?.candidate
+          const now = starts?.now?.find(item => item.rule === name)
+          const picked = now?.candidate
 
           return (
             <li key={name} className="usage-rule flex flex-col gap-1.5 border-t border-subtle py-2 first:border-t-0" data-rule={name}>
@@ -180,6 +181,7 @@ export function Rules({
                   />
                 </span>
               </span>
+              {now && now.candidate === undefined && <span className="usage-rule-blocked text-meta text-red">Cannot start now: {now.reason}</span>}
             </li>
           )
         })}
