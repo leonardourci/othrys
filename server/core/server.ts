@@ -733,6 +733,7 @@ export async function mountOwnedTitan({
         tick.followRun,
         tick.discoveryRun,
         tick.settling,
+        tick.closeCleanup(),
         joinWorkers(),
       ])
       await sources.close()
