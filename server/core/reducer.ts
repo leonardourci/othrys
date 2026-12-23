@@ -15,6 +15,7 @@ import { applyQueue } from '#workers/queue.ts'
 import { applyReminder, stopReminders } from '#tasks/reminders.ts'
 import { applyHelper } from '#routine-helper/state.ts'
 import { applyTitan } from '#titan/reduce.ts'
+import { applyMessageQueue } from '#message-queue/state.ts'
 import { applyProject } from '#projects/reduce.ts'
 import { applyView } from '#preferences/reduce.ts'
 import { applyTask } from '#tasks/reduce.ts'
@@ -81,7 +82,12 @@ function apply({
     event,
   })
 
-  if (event.type === 'scope.pause' || event.type === 'task.pause-interrupted' || event.type === 'task.pause-resumed' || event.type === 'titan.context-delivered' || event.type === 'titan.presented'
+  applyMessageQueue({
+    state,
+    event,
+  })
+
+  if (event.type === 'scope.pause' || event.type === 'message.queue' || event.type === 'task.pause-interrupted' || event.type === 'task.pause-resumed' || event.type === 'titan.context-delivered' || event.type === 'titan.presented'
     || event.type === 'titan.processed' || applyRecovery({
     state,
     event,

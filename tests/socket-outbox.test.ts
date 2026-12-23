@@ -1,8 +1,7 @@
-import { afterEach, expect, test, vi } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { createSocketOutbox } from '#core/socket-outbox.ts'
 import type { ServerMessage } from '#core/server-transport.ts'
-
-afterEach(() => vi.useRealTimers())
+import { useFakeClock } from './setup/clock.ts'
 
 function slowSocket({ bufferWrites = false }: { bufferWrites?: boolean } = {}) {
   let bufferedAmount = 10_000
@@ -41,7 +40,7 @@ function slowSocket({ bufferWrites = false }: { bufferWrites?: boolean } = {}) {
 test(
   'a slow socket retains receipts and errors in order',
   () => {
-    vi.useFakeTimers()
+    useFakeClock()
     const socket = slowSocket()
     const messages: ServerMessage[] = [
       {
@@ -72,7 +71,7 @@ test(
 test(
   'activity retains every card within a subscription and keeps replacement subscriptions separate',
   () => {
-    vi.useFakeTimers()
+    useFakeClock()
     const socket = slowSocket()
     const usage = {
       who: {
@@ -247,7 +246,7 @@ test(
 test(
   'activity stays on its side of a home state change',
   () => {
-    vi.useFakeTimers()
+    useFakeClock()
     const socket = slowSocket()
     const before: ServerMessage = {
       type: 'latest',
@@ -297,7 +296,7 @@ test(
 test(
   'large snapshot activity is paced after home ready without disconnecting',
   () => {
-    vi.useFakeTimers()
+    useFakeClock()
     const socket = slowSocket({ bufferWrites: true })
     const ready: ServerMessage = {
       type: 'home.ready',
@@ -359,7 +358,7 @@ test(
 test(
   'a smaller activity refresh replaces an undrained snapshot for the same Titan',
   () => {
-    vi.useFakeTimers()
+    useFakeClock()
     const socket = slowSocket()
     const current: ServerMessage = {
       type: 'latest',
@@ -402,7 +401,7 @@ test(
 test(
   'a queued activity refresh reaches the page before later sparse activity',
   () => {
-    vi.useFakeTimers()
+    useFakeClock()
     const socket = slowSocket()
     const refresh: ServerMessage = {
       type: 'latest',
@@ -438,7 +437,7 @@ test(
 test(
   'overflow disconnects the slow client so it can resume instead of losing a receipt',
   () => {
-    vi.useFakeTimers()
+    useFakeClock()
     const socket = slowSocket()
     expect(socket.send({
       message: {
@@ -479,7 +478,7 @@ test(
 test(
   'a second oversized frame overflows while the first is waiting for the socket',
   () => {
-    vi.useFakeTimers()
+    useFakeClock()
     const socket = slowSocket()
     const text = 'x'.repeat(1_500)
     expect(socket.send({
@@ -505,7 +504,7 @@ test(
 test(
   'oversized frames can wait for a busy socket one at a time',
   () => {
-    vi.useFakeTimers()
+    useFakeClock()
     const socket = slowSocket({ bufferWrites: true })
     const page: ServerMessage = {
       type: 'receipt',

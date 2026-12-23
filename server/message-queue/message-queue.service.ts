@@ -1,0 +1,261 @@
+import { background } from '#core/background.ts'
+import { commit, meta as commandMeta, required, type Output } from '#core/cli-support.ts'
+import type { Host } from '#core/host-types.ts'
+import type { TitanState } from '#core/model.ts'
+import { askHost, readServer } from '#core/server-state.ts'
+import { loadTitan } from '#core/store.ts'
+import { requireStopAuthority } from '#core/stop-authority.ts'
+import { mayRun } from '#pauses/gate.ts'
+import { TitanError } from '#store/errors.ts'
+import { titanCandidate } from '#titan/agent-choice.ts'
+import { titanWorking } from '#titan/chat-queue.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { heldInscribeCompact } from '#titan/inscribe-compact.ts'
+import { mentionContext } from '#titan/mentions.ts'
+import type { TitanMessage } from '#titan/model.ts'
+import { queueBatchId } from '#titan/received.ts'
+import { resolveSkillReferences } from '#titan/skill-invocation.ts'
+import { othrysRunsTitan, titanDelivery, titanEvent } from '#titan/titan.ts'
+import { activeCompaction } from '#workers/compaction/state.ts'
+import { effectiveDispatch } from '#workers/dispatch-config.ts'
+import { isCommand, nextBatch, queuedTitanMessages, type MessageQueueChange } from './state.ts'
+
+export { holdMessageQueue, queuedTitanMessages } from './state.ts'
+
+function nothingPending({ state }: { state: TitanState }) {
+  const card = state.cards[TITAN_CARD]
+  const upgrading = (state.upgrades ?? []).some(operation =>
+    operation.state === 'queued' || operation.state === 'running' || operation.state === 'restarting')
+
+  const settled = !activeCompaction({ card }) && !card?.compaction?.inputs.length
+    && !heldInscribeCompact({ state }) && !state.titanOperation && !upgrading
+
+  return othrysRunsTitan({ state }) && settled && mayRun({
+    state,
+    account: null,
+  })
+}
+
+const batchText = ({ batch }: { batch: TitanMessage[] }) =>
+  batch.map(message => titanDelivery({ message })).join('\n\n')
+
+export function createMessageQueue({
+  titanId,
+  host,
+  busy,
+}: {
+  titanId: string
+  host(): Host
+  busy(): boolean
+}) {
+  let inFlight = false
+  let releasing = false
+
+  const reconcile = ({ state }: { state: TitanState }) => {
+    if (releasing || busy() || titanWorking({ state }) || !nothingPending({ state })) {
+      return
+    }
+
+    inFlight = false
+    const batch = nextBatch({ state })
+    const first = batch?.[0]
+
+    if (!batch || !first) {
+      return
+    }
+
+    inFlight = true
+    releasing = true
+    const command = isCommand({ message: first })
+    background({
+      name: 'message queue release',
+      run: () => host().titan(command ? {
+        id: first.id,
+        actor: first.actor,
+        text: titanDelivery({ message: first }),
+      } : {
+        id: queueBatchId({
+          first: first.id,
+          seq: state.seq,
+        }),
+        actor: first.actor,
+        text: batchText({ batch }),
+        carried: batch.map(message => message.id),
+      })
+        .finally(() => {
+          releasing = false
+        }),
+    })
+  }
+
+  return {
+    reconcile,
+    forWake: ({ state }: { state: TitanState }): 'yield' | {
+      text: string
+      carried: string[]
+    } | undefined => {
+      const batch = inFlight || releasing || titanWorking({ state }) || !nothingPending({ state })
+        ? undefined
+        : nextBatch({ state })
+
+      if (!batch?.[0]) {
+        return undefined
+      }
+
+      if (isCommand({ message: batch[0] })) {
+        return 'yield'
+      }
+
+      inFlight = true
+
+      return {
+        text: batchText({ batch }),
+        carried: batch.map(message => message.id),
+      }
+    },
+    releaseSoon: () => {
+      setImmediate(() => reconcile({ state: loadTitan({ titanId }).state }))
+    },
+  }
+}
+
+export type MessageQueue = ReturnType<typeof createMessageQueue>
+
+export async function titanQueueCommand({
+  values,
+  message: ref,
+  titanId,
+}: {
+  values: Record<string, string | boolean | undefined>
+  message: string | undefined
+  titanId: string
+}): Promise<Output> {
+  const id = required({
+    value: ref,
+    what: 'message id',
+  })
+  const chosen = [
+    values.text !== undefined,
+    values.before !== undefined,
+    values.last === true,
+    values.now === true,
+  ].filter(Boolean).length
+
+  if (chosen !== 1) {
+    throw new TitanError({
+      message: 'give one of --text, --before, --last or --now',
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
+  const m = commandMeta({ values })
+  requireStopAuthority({ meta: m })
+  const effective = effectiveDispatch()
+  let change: MessageQueueChange
+
+  if (values.text !== undefined) {
+    change = {
+      change: 'edit',
+      message: id,
+      text: required({
+        value: values.text as string,
+        what: '--text',
+      }),
+    }
+  } else if (values.now) {
+    change = {
+      change: 'now',
+      message: id,
+    }
+  } else {
+    change = {
+      change: 'move',
+      message: id,
+      ...(values.before === undefined ? {} : { before: String(values.before) }),
+    }
+  }
+
+  const result = await commit({
+    titanId,
+    meta: m,
+    intent: {
+      type: 'message.queue',
+      card: TITAN_CARD,
+    },
+    decide: ({ state }) => {
+      const queue = queuedTitanMessages({ state })
+
+      if (!queue.some(message => message.id === id)) {
+        throw new TitanError({
+          message: 'This message is no longer queued for Titan',
+          code: 'NO_ROUTE',
+        })
+      }
+
+      if (change.change === 'move' && change.before !== undefined
+        && !queue.some(message => message.id === change.before)) {
+        throw new TitanError({
+          message: '--before must name another queued message',
+          code: 'VALIDATION_ERROR',
+        })
+      }
+
+      let data = change
+
+      if (change.change === 'edit') {
+        const entered = change.text
+        const text = resolveSkillReferences({
+          text: entered,
+          provider: titanCandidate({
+            state,
+            dispatch: effective.dispatch,
+          }).harness,
+        })
+        const context = mentionContext({
+          state,
+          text,
+        })
+        data = {
+          change: 'edit',
+          message: id,
+          text,
+          ...(text === entered ? {} : { enteredText: entered }),
+          ...(context ? { context } : {}),
+        }
+      }
+
+      return titanEvent({
+        state,
+        meta: m,
+        cardId: TITAN_CARD,
+        change: {
+          type: 'message.queue',
+          data,
+        },
+      })
+    },
+  })
+
+  if (change.change !== 'now' || !await readServer({ titanId })) {
+    return result
+  }
+
+  const sent = loadTitan({ titanId }).state.titanMessages?.find(message => message.id === id)
+
+  if (!sent) {
+    return result
+  }
+
+  return {
+    ...result,
+    ...await askHost({
+      titanId,
+      body: {
+        action: 'titan',
+        id,
+        text: titanDelivery({ message: sent }),
+        actor: m.actor,
+      },
+    }),
+  }
+}

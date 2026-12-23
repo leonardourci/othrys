@@ -4,7 +4,6 @@ import type { Writer } from '#core/writer.ts'
 import { titanEvent } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 
-// Marks the owner's messages among ids as stopped, unless Titan already received them.
 export function stopTitanInputs({
   writer,
   ids,
@@ -16,7 +15,7 @@ export function stopTitanInputs({
 }) {
   const messages = (writer.state.titanMessages ?? [])
     .filter(message => !message.toOwner && ids.includes(message.id)
-      && !message.received && !message.stopped
+      && !message.received && !message.stopped && !message.queued
       && message.action === 'send' && ownerActor({ actor: message.actor }))
     .map(message => message.id)
 
