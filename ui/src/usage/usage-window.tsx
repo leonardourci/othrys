@@ -25,6 +25,7 @@ interface AccountView {
   label: string
   provider: Harness
   folder: string
+  signIn?: string
   state: 'usable' | 'signed-out' | 'unknown' | 'unreadable' | 'not read'
   left?: number
   windows: PlanWindow[]
@@ -124,7 +125,7 @@ function AccountRow({
           </Tooltip>
         ))}
         {meta && <span className={`usage-reset text-meta ${runsOut ? 'font-bold text-red' : 'text-muted'}`}>{meta}</span>}
-        {account.state === 'signed-out' && <SignInCommand provider={account.provider} folder={account.folder} />}
+        {account.state === 'signed-out' && <SignInCommand command={account.signIn} />}
       </span>
       {editable && (
         <span className="usage-account-remove self-start opacity-0 group-hover/account:opacity-100 focus-within:opacity-100 has-[[data-open]]:opacity-100 [@media(hover:none)]:opacity-100">
@@ -190,6 +191,7 @@ function AccountsSection({
       )}
       {adding && (
         <AddAccount
+          command={command}
           save={({ account }) => writes.save({
             key: `${account.provider}:${crypto.randomUUID()}`,
             account,

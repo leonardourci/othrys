@@ -8,7 +8,6 @@ import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
 import { hasNativeAccounts } from './account-choice.ts'
 import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument, type LEVELS } from './dispatch-check.ts'
-import { LOGIN_VARIABLES } from './login-command.ts'
 
 export type Harness = AgentConfig['harness']
 export type Candidate = Omit<AgentConfig, 'quota'>
@@ -253,6 +252,14 @@ export function effectiveDispatch({
   }
 }
 
+// The variable each harness reads its login folder from.
+const LOGIN_VARIABLES: Record<Harness, string> = {
+  claude: 'CLAUDE_CONFIG_DIR',
+  codex: 'CODEX_HOME',
+  agent: 'OTHRYS_AGENT_HOME',
+  pi: 'PI_CODING_AGENT_DIR',
+}
+
 const DEFAULT_FOLDERS: Record<Harness, string> = {
   claude: '.claude',
   codex: '.codex',
@@ -282,4 +289,19 @@ export function loginFolder({ account }: { account: Account }): string {
     homedir(),
     account.folder.slice(2),
   ) : account.folder)
+}
+
+// Naming the default folder explicitly is not the default login: Claude Code then looks for other credentials.
+export function isDefaultLogin({
+  account,
+  env = process.env,
+}: {
+  account: Account
+  env?: NodeJS.ProcessEnv
+}): boolean {
+  return account.provider !== 'agent' && !env[loginVariable({ provider: account.provider })]
+    && loginFolder({ account }) === defaultLogin({
+      provider: account.provider,
+      env,
+    })
 }

@@ -1,19 +1,7 @@
-import type { Harness } from '#workers/dispatch-config.ts'
-import { signInCommand } from '#workers/login-command.ts'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 
-export function SignInCommand({
-  provider,
-  folder,
-}: {
-  provider: Harness
-  folder: string
-}) {
-  const command = folder && signInCommand({
-    provider,
-    folder,
-  })
-
+// Othrys runs no sign-in itself: it shows the command the server builds for the account's login folder.
+export function SignInCommand({ command }: { command?: string }) {
   if (!command) {
     return null
   }
