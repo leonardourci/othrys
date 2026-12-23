@@ -175,7 +175,6 @@ test(
         'list',
       ],
     }) as { accounts: Record<string, { folder: string }> }
-    // A signed-out account still starts with a warning; only a missing login folder stops a level.
     const codexFolder = accounts['codex:test']!.folder
     const away = `${codexFolder}-away`
     renameSync(
@@ -213,12 +212,10 @@ test(
     await usage.locator('[data-level="simple"]').getByText(/^Can't start now: .*codex:test/)
       .waitFor()
 
-    // Another window raises premium's effort after this page read the settings.
     await applyLevels({
       titan,
       levels: { premium: { effort: 'high' } },
     })
-    // A chip with no fixed account names the first account in the worker order, so both chips read the same.
     await hard.getByRole(
       'button',
       { name: 'Remove default model on claude:test' },

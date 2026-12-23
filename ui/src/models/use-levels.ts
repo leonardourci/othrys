@@ -6,7 +6,6 @@ import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { useStartsNow } from '#web-workers/dispatch-settings.tsx'
 import { DISPATCH_CHANGED, showingAfter, useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 
-// The level as it runs: its own models, or Othrys's defaults until a change writes them into settings.
 export const levelIn = ({
   document,
   level,
@@ -22,8 +21,6 @@ const REVISION_CONFLICT = 'REVISION_CONFLICT'
 
 type BuildPatch = ({ document }: { document: DispatchDocument }) => Record<string, unknown>
 
-// Every edit saves at once from the document as shown. When another window saved first, the edit is
-// rebuilt on that newer document and sent again, so neither window undoes the other.
 export function useLevels({
   command,
   notify,
@@ -118,7 +115,6 @@ export function useLevels({
 
       const models = edit({ models: current.models })
 
-      // Settings list at least one model per level; a level with none is left out and runs on Othrys's defaults.
       return {
         levels: {
           [level]: models.length ? {

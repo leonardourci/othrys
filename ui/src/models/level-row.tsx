@@ -30,7 +30,6 @@ const sameEntry = ({
   b,
 }) && (a.account ?? '') === (b.account ?? '')
 
-// A level's model line holds only what dispatch reads: harness, model and an optional account.
 const modelLine = ({ candidate }: { candidate: Candidate }): Candidate => ({
   harness: candidate.harness,
   ...candidate.model ? { model: candidate.model } : {},
@@ -128,7 +127,6 @@ function chipActions({
   }
 }
 
-// The effort a model really runs with, when its level's effort is one it lacks.
 const fittedEffort = ({
   now,
   index,
@@ -213,7 +211,6 @@ export function LevelRow({
   levels: Levels
   command: Command
   connected: boolean
-  // Settings adds drag and drop to each chip; the usage window moves models from their menus.
   chipDrag?({ index }: { index: number }): Pick<Parameters<typeof ModelChip>[0], 'draggable' | 'onDragStart' | 'onDragEnd'>
   children?: ReactNode
 }) {

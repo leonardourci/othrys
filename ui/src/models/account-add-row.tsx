@@ -17,7 +17,6 @@ const PROVIDER_OPTIONS = PROVIDERS.filter(item => item.harness !== 'agent').map(
   icon: item.icon,
 }))
 
-// Provider, name and folder on one line: Enter adds the account, Esc closes the row.
 export function AccountAddRow({
   command,
   save,
@@ -46,7 +45,6 @@ export function AccountAddRow({
   const signInRequest = useRef(0)
   const touch = useTouch()
 
-  // The sign-in command for the folder, so a new login can be made before the account is used.
   const askSignIn = ({ next }: { next: AccountFields }) => {
     const request = ++signInRequest.current
     setSignIn(undefined)

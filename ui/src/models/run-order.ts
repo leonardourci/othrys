@@ -1,8 +1,5 @@
 import type { Candidate, EffectiveDispatch } from '#workers/dispatch-config.ts'
 
-// The one answer to "which accounts can this model run on, in what order" for work in a folder:
-// its fixed account, or the folder's project order, or the worker order. Folder-based account
-// groups will change only this function.
 export const runOrder = ({
   effective,
   candidate,

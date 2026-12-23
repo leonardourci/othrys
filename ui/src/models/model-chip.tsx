@@ -19,13 +19,11 @@ const PROVIDER_SHORT: Record<Harness, string> = {
 
 const CHIP = 'model-chip inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-line bg-raised py-0.5 pr-0.5 pl-2 text-meta data-now:border-green'
 
-// Model ids lose the provider name the icon already shows: claude-opus-5-5 reads opus-5-5.
 const shortModel = ({ model }: { model?: string }) => model?.replace(
   /^claude-/,
   '',
 ) ?? 'default model'
 
-// The labels of the accounts a chip can run on, in the order given; the first is the one it shows.
 const accountLabels = ({
   order,
   effective,
@@ -133,11 +131,9 @@ export function ModelChip({
   ...drag
 }: {
   candidate: Candidate
-  // The accounts it can run on, in order, as runOrder answers for where the work runs.
   order: string[]
   effective?: EffectiveDispatch
   startsNow: boolean
-  // The effort this model really runs with, shown only when it differs from its level's.
   effort?: {
     runs: string
     note: string
