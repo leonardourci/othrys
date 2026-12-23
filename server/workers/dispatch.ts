@@ -1,4 +1,7 @@
-import { runFile } from '#core/run-process.ts'
+import { runProcess } from '#core/run-process.ts'
+import { readAccount } from '#usage/service.ts'
+import { QUOTA_RUN_MS, quotaArgs, unusable, type QuotaState } from '#usage/quota-axi.ts'
+import type { EffectiveQuota } from '#usage/reading.ts'
 import { HARNESSES, knownHarness, providerIdOf } from './providers.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { existsSync } from 'node:fs'
@@ -12,32 +15,12 @@ import { keepReading, keptReading } from './quota-store.ts'
 import { observeAvailableUsage } from './account-waits.ts'
 import { candidates as parseCandidates, defaultLogin, effectiveDispatch, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type LevelName, type TitanDispatch } from './dispatch-config.ts'
 
-interface EffectiveQuota {
-  status?: string
-  effectivePercentRemaining?: number
-  runway?: { status?: string }
-  selection?: {
-    status?: string
-    spendPriority?: number
-  }
-}
-interface QuotaState {
-  status?: string
-  authStatus?: string
-  stale?: boolean
-}
 interface ModelQuota {
   provider: string
   id: string
   label?: string
   effective?: EffectiveQuota
   state?: QuotaState
-}
-interface ProviderQuota {
-  provider: string
-  notSetUp?: boolean
-  state?: QuotaState
-  quotaSemantics?: { effectiveAvailability?: (EffectiveQuota & { scope?: string })[] }
 }
 export interface QuotaReading {
   auth: 'usable' | 'signed-out' | 'unknown'
@@ -110,75 +93,58 @@ export function accountEnvironment({
 
 const MINUTE_MS = 60_000
 const MINUTES_PER_HOUR = 60
-const QUOTA_RUN = {
-  timeout: 15000,
-  maxBuffer: 4 * 1024 * 1024,
-}
+// The composer reads plan windows at most this often per login; every Titan and tab shares the reading.
+const USAGE_MS = 5 * MINUTE_MS
 
+// Dispatch always reads an account afresh, then asks quota-axi for its per-model rows.
 export async function readQuota({ account }: { account: Account }): Promise<QuotaReading> {
-  const readAt = Date.now()
-
   if (!existsSync(loginFolder({ account }))) {
     return { auth: 'signed-out' }
   }
 
-  const env = accountEnvironment({ account })
-  // quota-axi reads one named login folder only through quota; a default login is read as its harness reads it.
-  const profileOnly = Boolean(env[loginVariable({ provider: account.provider })])
-  const run = async ({ command }: { command?: string }): Promise<unknown> =>
-    JSON.parse((await runFile({
-      command: 'quota-axi',
-      args: [
-        ...(command ? [command] : []),
-        '--provider',
-        account.provider,
-        ...(!command && profileOnly ? ['--profile-only'] : []),
-        '--no-credential-refresh',
-        '--max-age',
-        '0',
-        '--full',
-        '--json',
-      ],
-      options: {
-        ...QUOTA_RUN,
-        env,
-      },
-    })).stdout)
-  let reading: QuotaReading = { auth: 'unknown' }
-
-  try {
-    const report = await run({}) as { providers?: ProviderQuota[] }
-    const row = report.providers?.find(p => p.provider === account.provider)
-    const state = row?.state
-    reading = {
-      auth: row?.notSetUp || state?.authStatus === 'unusable' || (!state?.authStatus && state?.status === 'auth_required') ? 'signed-out'
-        : state?.authStatus === 'usable' || state?.authStatus === 'expired_refreshable' ? 'usable' : 'unknown',
-      effective: !state?.stale ? row?.quotaSemantics?.effectiveAvailability?.find(scope => scope.scope === 'all_models') : undefined,
-    }
-  } catch { /* Missing quota evidence is usable, with uncertainty recorded. */ }
-
-  if (reading.auth === 'signed-out') {
-    return reading
+  const reading = await readAccount({
+    account,
+    maxAgeMs: 0,
+  })
+  const quota: QuotaReading = {
+    auth: reading.auth,
+    effective: reading.effective,
   }
 
-  try {
-    const report = await run({ command: 'models' }) as { models?: ModelQuota[] }
-    reading.models = report.models?.filter(row => row.provider === account.provider)
+  if (quota.auth === 'signed-out') {
+    return quota
+  }
 
-    if (reading.models?.some(row => row.state?.authStatus === 'unusable' || (!row.state?.authStatus && row.state?.status === 'auth_required'))) {
-      reading.auth = 'signed-out'
+  const env = accountEnvironment({ account })
+  const models = await runProcess({
+    command: 'quota-axi',
+    args: quotaArgs({
+      account,
+      env,
+      command: 'models',
+    }),
+    env,
+    timeout: QUOTA_RUN_MS,
+  })
+
+  try {
+    const report = JSON.parse(models.stdout) as { models?: ModelQuota[] }
+    quota.models = report.models?.filter(row => row.provider === account.provider)
+
+    if (quota.models?.some(row => unusable({ state: row.state }))) {
+      quota.auth = 'signed-out'
     }
   } catch { /* Harness defaults remain usable when quota-axi is unavailable. */ }
 
-  if (reading.auth === 'usable' && (reading.effective?.effectivePercentRemaining ?? 0) > 0) {
+  if (quota.auth === 'usable' && (quota.effective?.effectivePercentRemaining ?? 0) > 0) {
     observeAvailableUsage({
       account,
       available: true,
-      readAt,
+      readAt: reading.readAt,
     })
   }
 
-  return reading
+  return quota
 }
 
 interface PlanUsage {
@@ -186,14 +152,7 @@ interface PlanUsage {
   windows: PlanWindow[]
 }
 
-const USAGE_CACHE_MS = 5 * 60_000
-// The composer's plan windows: one quota-axi read per login every USAGE_CACHE_MS, shared by every
-// tab and Titan, so a hover never waits on the vendor. A failed read is not kept.
-const usageCache = new Map<string, {
-  at: number
-  result: Promise<PlanUsage | undefined>
-}>()
-
+// The composer's plan windows, from the reading dispatch and the usage window share; refresh always reads.
 export async function readUsage({
   account,
   refresh = false,
@@ -205,98 +164,24 @@ export async function readUsage({
     return undefined
   }
 
-  const key = `${account.provider}\n${loginFolder({ account })}\n${process.env.QUOTA_AXI_SNAPSHOT ?? ''}`
-  const cached = usageCache.get(key)
+  const reading = await readAccount({
+    account,
+    maxAgeMs: refresh ? 0 : USAGE_MS,
+  })
 
-  if (!refresh && cached && Date.now() - cached.at < USAGE_CACHE_MS) {
-    return cached.result
-  }
-
-  const result = usageReading({ account })
-  const entry = {
-    at: Date.now(),
-    result,
-  }
-  usageCache.set(
-    key,
-    entry,
-  )
-  let successful = false
-
-  try {
-    const usage = await result
-    successful = usage !== undefined
-
-    if (usage) {
-      observeAvailableUsage({
-        account,
-        windows: usage.windows,
-        readAt: entry.at,
-      })
-    }
-
-    return usage
-  } finally {
-    if (!successful && usageCache.get(key) === entry) {
-      usageCache.delete(key)
-    }
-  }
-}
-
-async function usageReading({ account }: { account: Account }): Promise<PlanUsage | undefined> {
-  const env = accountEnvironment({ account })
-
-  try {
-    const { stdout } = await runFile({
-      command: 'quota-axi',
-      args: [
-        '--provider',
-        account.provider,
-        // A snapshot answers for every login, and quota-axi refuses a profile read against one.
-        ...(env[loginVariable({ provider: account.provider })] && !env.QUOTA_AXI_SNAPSHOT
-          ? ['--profile-only'] : []),
-        '--no-credential-refresh',
-        // The server cache above is the only one, so a reading is never older than it.
-        '--max-age',
-        '0',
-        '--json',
-      ],
-      options: {
-        ...QUOTA_RUN,
-        env,
-      },
-    })
-    const row = (JSON.parse(stdout) as {
-      providers?: {
-        provider: string
-        plan?: string
-        notSetUp?: boolean
-        windows?: {
-          label?: string
-          percentRemaining?: number
-          percentUsed?: number
-          resetsAt?: string
-        }[]
-      }[]
-    }).providers?.find(p => p.provider === account.provider)
-
-    return row && !row.notSetUp ? {
-      ...(row.plan ? { plan: row.plan } : {}),
-      windows: (row.windows ?? []).flatMap(window => {
-        const used = window.percentUsed
-          ?? (window.percentRemaining === undefined ? undefined : 100 - window.percentRemaining)
-
-        return window.label && used !== undefined ? [
-          {
-            label: window.label,
-            used,
-            ...(window.resetsAt ? { resetsAt: window.resetsAt } : {}),
-          },
-        ] : []
-      }),
-    } : undefined
-  } catch {
+  if (reading.failed || reading.auth === 'signed-out') {
     return undefined
+  }
+
+  observeAvailableUsage({
+    account,
+    windows: reading.windows,
+    readAt: reading.readAt,
+  })
+
+  return {
+    ...(reading.plan ? { plan: reading.plan } : {}),
+    windows: reading.windows,
   }
 }
 
