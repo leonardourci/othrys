@@ -1,6 +1,7 @@
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { OverlaySurface } from './overlay-surface.tsx'
-import { useLayoutEffect, useId, useRef, useState, type ReactNode, type CSSProperties, type MouseEvent } from 'react'
+import { useCovered } from '#web-shared/covered.tsx'
+import { useLayoutEffect, useId, useRef, useState, type ComponentProps, type ReactNode, type CSSProperties, type MouseEvent } from 'react'
 import { motion } from 'motion/react'
 
 import { IconButton } from './icon-button.tsx'
@@ -12,7 +13,12 @@ function dialogControls({ element }: { element: HTMLDialogElement }) {
     .filter(control => control.tabIndex >= 0 && control.getClientRects().length > 0 && !control.closest('[hidden], [inert]'))
 }
 
-export function Dialog({
+// An open modal would block the page that covers it.
+export function Dialog({ ...props }: ComponentProps<typeof OpenDialog>) {
+  return useCovered() ? null : <OpenDialog {...props} />
+}
+
+function OpenDialog({
   title,
   className = '',
   presentation = 'modal',

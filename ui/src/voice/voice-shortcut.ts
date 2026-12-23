@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import type { Voice } from './voice-input.ts'
 import { isVoiceBusy, isVoiceError } from './voice-input.ts'
+import { useCovered } from '#web-shared/covered.tsx'
 import { matchesShortcut, shortcutLabel } from '#web-shared/shortcuts.ts'
 
 type Control = {
@@ -84,7 +85,7 @@ export const VOICE_SHORTCUT_LABEL = shortcutLabel({ id: 'voice' })
 export function useVoiceShortcut({
   voice,
   scope,
-  enabled = true,
+  enabled: allowed = true,
   fallback = false,
   hasPassage,
 }: {
@@ -94,6 +95,7 @@ export function useVoiceShortcut({
   hasPassage?(): boolean
   scope: RefObject<HTMLElement | null>
 }) {
+  const enabled = allowed && !useCovered()
   const control = useRef<Control>({
     scope,
     enabled,
