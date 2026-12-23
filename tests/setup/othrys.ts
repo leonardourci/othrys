@@ -326,6 +326,7 @@ export interface OthrysOptions {
   upgradeCheckNow?(): number
   taskFilesRecheckMs?: number
   build?: string
+  keepHelperOff?: boolean
 }
 
 export type Othrys = Awaited<ReturnType<typeof startOthrys>>
@@ -344,6 +345,7 @@ export async function startOthrys({
   upgradeCheckNow,
   taskFilesRecheckMs,
   build,
+  keepHelperOff = true,
 }: OthrysOptions = {}) {
   const root = join(
     process.env.TMPDIR!,
@@ -394,6 +396,7 @@ export async function startOthrys({
       upgradeCheckNow,
       taskFilesRecheckMs,
       build,
+      keepHelperOff,
     })
     port = server.port
     homePage = await openHomePage({

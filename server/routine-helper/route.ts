@@ -1,11 +1,15 @@
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { titanCandidate } from '#titan/agent-choice.ts'
-import { effectiveDispatch, type TitanDispatch } from '#workers/dispatch-config.ts'
+import { existsSync } from 'node:fs'
+import { effectiveDispatch, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
+import { fittedModels } from '#workers/dispatch.ts'
+import { harnessOrder } from '#workers/account-choice.ts'
+import { accountWait } from '#workers/quota-state.ts'
 import type { TitanState } from '#core/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { type WakeKind } from '#titan/wake-reasons.ts'
 import { readSettings } from '#settings/store.ts'
-import { HELPER_MODELS, type HelperSetting } from '#settings/model.ts'
+import { HELPER_MODELS, type HelperModels, type HelperSetting } from '#settings/model.ts'
 import { isManagedTask } from '#tasks/select.ts'
 
 const NUDGES: WakeKind[] = [
@@ -41,30 +45,94 @@ const HELPER_INPUT_CHARS = 24_000
 type HelperScope = 'routine'
 export type HelperAction = 'reply' | 'continue'
 
-// The helper the settings ask for, before an automatic one gets its harness.
-function helperChoice({ state }: { state: Pick<TitanState, 'config'> }): Exclude<HelperSetting, 'off'> | undefined {
+function helperChoice({
+  state,
+  keepOff,
+}: {
+  state: Pick<TitanState, 'config'>
+  keepOff?: boolean
+}): Exclude<HelperSetting, 'off'> | undefined {
   const helper = readSettings({ titanId: state.config?.id }).settings.helper
 
-  return helper === 'off' ? undefined : helper
+  if (helper !== 'off') {
+    return helper
+  }
+
+  return keepOff ? undefined : 'auto'
+}
+
+function firstModel({
+  helper,
+  state,
+  effective,
+}: {
+  helper: HelperModels
+  state: TitanState
+  effective: EffectiveDispatch
+}): AgentConfig | undefined {
+  const ready = fittedModels({ list: helper }).flatMap(model => {
+    const listedWorkerAccounts = model.account === undefined ? harnessOrder({
+      effective,
+      harness: model.harness,
+    }).order : [model.account]
+
+    return listedWorkerAccounts.flatMap(name => {
+      const account = effective.accounts[name]
+      const present = account?.provider === model.harness
+        && (model.harness === 'agent' || existsSync(loginFolder({ account })))
+
+      return present ? [
+        {
+          model: {
+            ...model,
+            account: name,
+          },
+          name,
+        },
+      ] : []
+    })
+  })
+  const free = ready.find(({
+    model,
+    name,
+  }) => !accountWait({
+    waits: state.accountWaits,
+    account: name,
+    model: model.model,
+  }))
+
+  return (free ?? ready[0])?.model
 }
 
 export function helperAgent({
   state,
-  dispatch,
+  effective = effectiveDispatch(),
+  keepOff,
 }: {
   state: TitanState
-  // The dispatch the caller already read; the saved one otherwise.
-  dispatch?: TitanDispatch
+  effective?: EffectiveDispatch
+  keepOff?: boolean
 }): AgentConfig | undefined {
-  const helper = helperChoice({ state })
+  const helper = helperChoice({
+    state,
+    keepOff,
+  })
+
+  if (helper === undefined || helper !== 'auto' && !('models' in helper)) {
+    return helper
+  }
 
   if (helper !== 'auto') {
-    return helper
+    return firstModel({
+      helper,
+      state,
+      effective,
+    })
   }
 
   const { harness } = titanCandidate({
     state,
-    dispatch: dispatch ?? effectiveDispatch().dispatch,
+    dispatch: effective.dispatch,
   })
 
   return {

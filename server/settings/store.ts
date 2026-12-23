@@ -11,6 +11,7 @@ import { pickView } from './settings.ts'
 import { patchSettings } from './patch.ts'
 import { effectiveDispatch, lockedDocument } from '#workers/dispatch-config.ts'
 import { harnessAccount } from '#workers/account-choice.ts'
+import { knownEfforts } from '#workers/dispatch-check.ts'
 import { settingsNotice } from '#titan/settings-notice.ts'
 import { defaultTitanSettings, readSettingsFile, updateSettingsFile, type SettingsDocument } from './file.ts'
 
@@ -57,8 +58,7 @@ export function readSettings({ titanId }: { titanId?: string } = {}): SettingsRe
   }
 }
 
-// A helper account the patch changes must be registered for the helper's harness.
-function checkHelperAccount({
+function checkHelper({
   current,
   after,
   document,
@@ -73,16 +73,37 @@ function checkHelperAccount({
     helper,
   )
 
-  if (!changed || typeof helper !== 'object' || !helper.account) {
+  if (!changed || typeof helper !== 'object') {
     return
   }
 
-  // Refuses an account not registered for this harness.
-  harnessAccount({
-    effective: effectiveDispatch({ document: document() }),
-    harness: helper.harness,
-    prefer: helper.account,
-  })
+  const known = knownEfforts()
+
+  if ('models' in helper && !known.includes(helper.effort)) {
+    throw new TitanError({
+      message: `helper needs an effort for all its models, one of ${known.join(', ')}`,
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
+  if ('models' in helper && !helper.models.length) {
+    throw new TitanError({
+      message: 'helper.models: takes at least 1 item',
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
+  const effective = effectiveDispatch({ document: document() })
+
+  for (const model of 'models' in helper ? helper.models : [helper]) {
+    if (model.account) {
+      harnessAccount({
+        effective,
+        harness: model.harness,
+        prefer: model.account,
+      })
+    }
+  }
 }
 
 export type SettingsSave = {
@@ -149,7 +170,7 @@ export async function saveSettings({
           : patch,
       })
 
-      checkHelperAccount({
+      checkHelper({
         current: current.settings,
         after,
         document: lockedDocument,
@@ -261,7 +282,7 @@ export function checkSettings({
     input: patch,
   })
 
-  checkHelperAccount({
+  checkHelper({
     current,
     after,
     document: lockedDocument,

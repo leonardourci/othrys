@@ -112,20 +112,9 @@ export function levelSetting({
   }
 }
 
-export function levelModels({
-  dispatch,
-  level,
-}: {
-  dispatch: Pick<TitanDispatch, 'levels'>
-  level: LevelName
-}): Candidate[] {
-  const found = levelSetting({
-    dispatch,
-    level,
-  })
-
-  return found.models.map(model => ({
+export function orderedModels({ list }: { list?: Pick<Level, 'effort' | 'models'> }): Candidate[] {
+  return list?.models.map(model => ({
     ...model,
-    effort: found.effort,
-  }))
+    effort: list.effort,
+  })) ?? []
 }
