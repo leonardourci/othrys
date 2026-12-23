@@ -45,6 +45,16 @@ When in doubt the run takes everything. A change to shared code (`server/core`, 
 
 `scripts/ci/test-scope.ts` makes the choice, and the Test scope job's summary lists each chosen file with the change that chose it. `pnpm run lint` and CI's lint step run `node scripts/ci/test-scope.ts --check`, which fails when a `server/` or `ui/src/` folder has no entry, a test file is in no entry, or an entry names a path or test that is gone, so a new feature folder or test file gets its entry in the same pull request.
 
+## Quick run on GitHub
+
+To see a mistake before the full run ends, push your branch and name the test files to run:
+
+```sh
+pnpm test:quick tests/chat.test.ts tests/browser/cards.test.ts
+```
+
+It starts the `Quick tests` workflow for the pushed commit, waits for it and prints the log of a failure. It skips lint and the approval, never retries a failed test, and a new quick run replaces the branch's older one. It never counts as the green check: only `Lint, build and tests` does. Starting it needs write access to the repository and a branch that has `.github/workflows/quick-tests.yml`, so take in `main` once on an older branch.
+
 ## Tests that pass only when run again
 
 In CI, the Tests step runs each failed test once more with Vitest's `--lastFailed`, in a fresh process with its own scratch home and server. A test that fails again fails the job; unhandled errors and failures without a reported failed test or file also fail it. `scripts/ci/name-retried-tests.ts` names each test that failed and then passed, with its file and first error, as a warning on the check and under "Passed only when run again" in the job summary. Local runs never retry.
