@@ -170,6 +170,55 @@ test(
 )
 
 test(
+  'two different replies from one worker reach Titan in one wake and one processed call closes both',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    await titan.owner({
+      args: ['pause'],
+    })
+
+    for (const line of [
+      'reply: Synthetic export fact one',
+      'reply: Synthetic import fact two',
+      'reply: Synthetic export fact one',
+    ]) {
+      await workerLine({
+        titan,
+        key: task.id,
+        line,
+      })
+    }
+
+    const replies = () => reports({
+      titan,
+      task: task.id,
+    }).filter(note => note.topic === 'report:reply')
+    expect(replies()).toHaveLength(1)
+    await titan.owner({
+      args: ['resume'],
+    })
+    const wake = await until({
+      what: 'one wake carrying both replies',
+      check: () => heard({ titan }).find(input => input.includes('Synthetic export fact one')
+        && input.includes('Synthetic import fact two')),
+    })
+    expect(wake.split('Synthetic export fact one')).toHaveLength(2)
+    expect(wake.indexOf('Synthetic export fact one')).toBeLessThan(wake.indexOf('Synthetic import fact two'))
+    await titan.owner({
+      args: [
+        'titan',
+        'processed',
+        replies()[0]!.id,
+      ],
+    })
+    expect(replies()).toHaveLength(0)
+  },
+)
+
+test(
   'an item shown to a failed turn survives restart until it is explicitly processed',
   async () => {
     const {
