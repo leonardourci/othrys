@@ -61,10 +61,6 @@ export function FloatingCards({
         }
 
         used({ id })
-
-        if ((event.target as Element).closest(MESSAGE_BOX)) {
-          typed({ id })
-        }
       }
 
       const input = (event: Event) => {

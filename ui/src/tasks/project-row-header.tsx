@@ -54,7 +54,6 @@ export function ProjectRowHeader({
         ><Icon name={chevron} size={ICON_SIZE.control} /><strong>{column.title}</strong>
         </Button>
         <ProjectCounts needsYou={column.needsYou} running={column.running} />
-        {/* Beside the counts rather than at the far right, where an open card floats over the row. */}
         <div className="flex shrink-0 items-center gap-1">
           {pause}
           <IconButton icon="plus" label={`New task in ${column.title}`} onClick={create} />

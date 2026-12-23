@@ -608,7 +608,6 @@ test(
       what: 'the referenced task to receive focus',
       check: () => requested.evaluate(element => element.contains(document.activeElement)),
     })
-    // A revealed task floats open beside the rows, whichever part of the list is scrolled into view.
     const hiddenFrames = await requested.evaluate(async element => {
       const hidden: number[] = []
 
@@ -2938,7 +2937,6 @@ test(
         type: 'task.edited',
         actor: 'web',
       }))
-      // Editing opened the card, and a floating card stays open on a click inside it.
       await button({
         within: promptedCard,
         name: 'Close',

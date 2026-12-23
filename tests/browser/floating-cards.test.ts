@@ -224,6 +224,10 @@ test(
       page,
       id: first!,
     }).fill('Still writing this')
+    await messageBox({
+      page,
+      id: second!,
+    }).focus()
     await openFromRow({
       page,
       id: third!,
