@@ -11,7 +11,11 @@ event=$2
 context=${3:-}
 case $harness in claude | codex) ;; *) exit 0 ;; esac
 case $event in '' | *[!A-Za-z]*) exit 0 ;; esac
-[ -z "${OTHRYS_HOSTED:-}" ] || [ "$event" = PostToolUse ] || exit 0
+if [ -n "${OTHRYS_HOSTED:-}" ] && [ "$event" != PostToolUse ]; then
+  # Leaving the event unread can fail the harness's write to this hook.
+  cat
+  exit 0
+fi
 
 flatten() { tr '\n\r' '  '; }
 payload() { flatten; }
