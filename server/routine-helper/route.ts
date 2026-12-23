@@ -2,7 +2,7 @@ import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { titanCandidate } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
 import { accountFor } from '#workers/account-choice.ts'
-import { effectiveDispatch, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
+import { defaultLogin, effectiveDispatch, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { fittedModels } from '#workers/dispatch.ts'
 import { accountWait } from '#workers/quota-state.ts'
 import type { TitanState } from '#core/model.ts'
@@ -62,7 +62,6 @@ function helperChoice({
   return keepOff ? undefined : 'auto'
 }
 
-// The first of the helper's models that can start: its account registered for its harness and its login folder present. A model whose account waits on its quota goes after the others.
 function firstModel({
   helper,
   state,
@@ -88,7 +87,7 @@ function firstModel({
       harness: model.harness,
       prefer: model.account,
     })
-    const present = !account || account.provider === 'agent' || existsSync(loginFolder({ account }))
+    const present = model.harness === 'agent' || existsSync(account ? loginFolder({ account }) : defaultLogin({ provider: model.harness }))
 
     return present ? [
       {

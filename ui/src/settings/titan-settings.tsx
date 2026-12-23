@@ -129,12 +129,11 @@ export function RoutineHelper({
   if (typeof helper === 'object' && 'models' in helper) {
     return (
       <SettingStack >
-        <Help text={`The helper runs the first of its ${helper.models.length} models that can start, at effort ${helper.effort}. Change them in settings.json.`} />
+        <Help text={`The helper runs the first model that can start, at effort ${helper.effort}: ${helper.models.map(model => [model.harness, model.model, model.account].filter(Boolean).join(' · ')).join(', ')}. Change them in settings.json.`} />
       </SettingStack>
     )
   }
 
-  // Off, kept from older files, reads as auto.
   const agent = typeof helper === 'object' ? helper : {
     harness: titan.harness,
     model: HELPER_MODELS[titan.harness],

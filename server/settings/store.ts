@@ -58,7 +58,6 @@ export function readSettings({ titanId }: { titanId?: string } = {}): SettingsRe
   }
 }
 
-// A helper the patch changes must name accounts registered for each model's harness and, as a level, an effort some agent knows; each model runs the nearest effort it takes.
 function checkHelper({
   current,
   after,
@@ -91,7 +90,6 @@ function checkHelper({
 
   for (const model of 'models' in helper ? helper.models : [helper]) {
     if (model.account) {
-      // Refuses an account not registered for this harness.
       harnessAccount({
         effective,
         harness: model.harness,

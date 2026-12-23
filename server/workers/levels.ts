@@ -38,7 +38,6 @@ export function requireLevel({ name }: { name: string }): LevelName {
 
 export const emptyLevelHelp = ({ level }: { level: LevelName }) => `Add a model to dispatch.levels.${level}.models in settings.json, or name --harness, --account or --model`
 
-// The models a level or the routine helper tries, in order, each with the one effort they share; a model's own effort in an older file is ignored, and a rule may later reorder them here.
 export function orderedModels({ list }: { list?: Pick<Level, 'effort' | 'models'> }): Candidate[] {
   return list?.models.map(model => ({
     ...model,

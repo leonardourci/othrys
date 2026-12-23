@@ -326,7 +326,6 @@ export interface OthrysOptions {
   upgradeCheckNow?(): number
   taskFilesRecheckMs?: number
   build?: string
-  // Every test Titan starts with its helper off; false lets off read as auto, as it does outside tests.
   keepHelperOff?: boolean
 }
 

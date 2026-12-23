@@ -27,13 +27,11 @@ export type SharedView = Pick<ViewPreferences, SharedViewKey>
 
 // off keeps Done cards on the Titan; a number of hours hides them after that long in Done, 0 right away.
 export type DoneAfterHours = number | 'off'
-// A helper shaped as a level: one effort for its models in order, of which the first that can start runs.
 export interface HelperModels {
   effort: string
   models: Omit<AgentConfig, 'quota'>[]
 }
 
-// auto picks a lighter model on Titan's harness; off, kept from older files, reads as auto.
 export type HelperSetting = 'auto' | 'off' | AgentConfig | HelperModels
 
 export type AgentDefaults = Pick<AgentConfig, 'model' | 'effort' | 'mode'>

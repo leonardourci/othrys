@@ -77,7 +77,6 @@ export function createHostedHelper({
     return known.accounts[candidate.account]?.provider === candidate.harness
   }
 
-  // No helper agent when none of its models can start or its account is no longer registered, so main takes the updates and no other login is used.
   const usableHelper = ({
     state,
     effective,

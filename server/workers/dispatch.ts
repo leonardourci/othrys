@@ -169,7 +169,6 @@ export async function readUsage({
   }
 }
 
-// A level's or the routine helper's effort on one model: the nearest it takes, with a note when that differs.
 function fittedEffort({
   effort,
   candidate,
@@ -187,7 +186,6 @@ function fittedEffort({
   })
 }
 
-// The models of a level or of the routine helper, in order, each at the effort it runs with.
 export function fittedModels({ list }: { list?: Pick<Level, 'effort' | 'models'> }): Candidate[] {
   return orderedModels({ list }).map(model => {
     const { effort } = fittedEffort({
