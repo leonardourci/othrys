@@ -96,7 +96,7 @@ export const offered = ({
   '',
 ) : model)
 
-export const pointer = ({ segments }: { segments: string[] }) => segments
+const pointer = ({ segments }: { segments: string[] }) => segments
   .map(segment => `/${segment.replaceAll(
     '~',
     '~0',
