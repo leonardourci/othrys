@@ -113,9 +113,15 @@ test.each([
       const headers = { authorization: `Bearer ${localToken()}` }
       const saved = await fetch(
         url,
-        { headers },
+        {
+          headers: {
+            ...headers,
+            'accept-encoding': 'br',
+          },
+        },
       )
       expect(saved.status).toBe(200)
+      expect(saved.headers.get('content-encoding')).toBe('br')
       const page = await saved.json()
       expect(page.starting).toBe(true)
       expect(JSON.stringify(page.threads[titan.id].find((thread: { card: string }) => thread.card === TITAN_CARD))).toContain('Saved startup conversation')
