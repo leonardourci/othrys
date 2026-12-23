@@ -249,6 +249,24 @@ test(
         folder,
       ],
     })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'waiting',
+        '--harness',
+        'claude',
+      ],
+    })
+    const started = await until({
+      what: 'the card to start',
+      check: () => app.home().scopes[titan.id].state.cards[created.card.id]?.agent,
+    })
+    const worker = await titan.agent({ cwd: started.cwd })
+    await until({
+      what: 'the launch turn to finish',
+      check: () => worker.answered === 1,
+    })
     let holdCard = true
     let pending: {
       confirm(): void
