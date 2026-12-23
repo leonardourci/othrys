@@ -37,7 +37,10 @@ const keyMember = ({ node }) => {
 
 const shortcutKey = ({ node }) => node.type === 'BinaryExpression'
   && (node.operator === '===' || node.operator === '==')
-  && [node.left, node.right].some(side => keyMember({ node: side }))
+  && [
+    node.left,
+    node.right,
+  ].some(side => keyMember({ node: side }))
   && [
     node.left,
     node.right,
