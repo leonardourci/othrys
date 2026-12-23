@@ -8,6 +8,14 @@ export type { DraftComment as ChatComment } from '#titan/drafts/model.ts'
 import type { DraftComment as ChatComment } from '#titan/drafts/model.ts'
 
 const SHORT_QUOTE_WORDS = 3
+const COMMENTS_HEADING = '## Comments on your reply from '
+const COMMENT_HEADING = '### Comment '
+const MESSAGE_SECTION = '## Message\n'
+const MESSAGE_REFERENCE = 'Message reference: '
+const SURROUNDING_MESSAGES = 'Read surrounding messages: '
+const COMMENT_PREVIEW = 48
+const COMMENT_LINE = new RegExp(`^${COMMENT_HEADING}\\d+$`)
+const ESCAPED_LINE = /^(\s*)\\([>#])/
 
 // Edits read the newest list and write through, so a removed comment stays removed and back-to-back edits all land.
 export function commentUpdates({
@@ -141,7 +149,7 @@ const quotedComment = ({
 
   const quoted = paragraph ? `${quote}\n>\n${markdownQuote({ text: markdownQuote({ text: paragraph }) })}` : quote
 
-  return `### Comment ${number}\n${quoted}\n\n${words}`
+  return `${COMMENT_HEADING}${number}\n${quoted}\n\n${words}`
 }
 
 export function orderedComments({ comments }: { comments: ChatComment[] }) {
@@ -236,10 +244,10 @@ export function commentReply({
       titanId,
       card,
     })
-    const reference = first.reference ? `Message reference: ${first.reference}\n` : ''
-    const lookup = command ? `\n\n${reference}Read surrounding messages: \`${command}\`` : ''
+    const reference = first.reference ? `${MESSAGE_REFERENCE}${first.reference}\n` : ''
+    const lookup = command ? `\n\n${reference}${SURROUNDING_MESSAGES}\`${command}\`` : ''
 
-    return `## Comments on your reply from ${first.at ?? first.messageId}${lookup}\n\n${items.map((
+    return `${COMMENTS_HEADING}${first.at ?? first.messageId}${lookup}\n\n${items.map((
       comment,
       index,
     ) => quotedComment({
@@ -249,10 +257,101 @@ export function commentReply({
   })
 
   if (draft.trim()) {
-    sections.push(`## Message\n${draft}`)
+    sections.push(`${MESSAGE_SECTION}${draft}`)
   }
 
   return sections.join('\n\n')
+}
+
+// A long comment ends at its last whole word within the preview.
+const cutComment = ({ text }: { text: string }) => {
+  if (text.length <= COMMENT_PREVIEW) {
+    return text
+  }
+
+  const words = text.slice(
+    0,
+    COMMENT_PREVIEW + 1,
+  ).replace(
+    /\s+\S*$/,
+    '',
+  )
+
+  return `${words}…`
+}
+
+// The heading, message reference and lookup command each reply's comments open with, which only the agent needs.
+const withoutReplyHeaders = ({ lines }: { lines: string[] }) => {
+  const kept: string[] = []
+  let header = false
+
+  for (const line of lines) {
+    if (line.startsWith(COMMENTS_HEADING)) {
+      header = true
+    } else if (COMMENT_LINE.test(line)) {
+      header = false
+    }
+
+    if (!header) {
+      kept.push(line)
+    }
+  }
+
+  return kept
+}
+
+// Reads back what commentReply wrote: one line naming its comments and the first one's words, and the comments
+// and message without the parts only the agent needs.
+export function commentReplySummary({ text }: { text: string }) {
+  if (!text.startsWith(COMMENTS_HEADING)) {
+    return undefined
+  }
+
+  const messageAt = text.indexOf(`\n\n${MESSAGE_SECTION}`)
+  const comments = messageAt < 0 ? text : text.slice(
+    0,
+    messageAt,
+  )
+  const message = messageAt < 0 ? '' : text.slice(messageAt + 2)
+  const lines = comments.split('\n')
+  const start = lines.findIndex(line => COMMENT_LINE.test(line))
+
+  if (start < 0) {
+    return undefined
+  }
+
+  const words: string[] = []
+
+  for (const line of lines.slice(start + 1)) {
+    if (COMMENT_LINE.test(line) || line.startsWith(COMMENTS_HEADING)) {
+      break
+    }
+
+    // Quote lines start with `>`; a comment's own line that did was escaped by commentLines.
+    if (!line.startsWith('>')) {
+      words.push(line.replace(
+        ESCAPED_LINE,
+        '$1$2',
+      ))
+    }
+  }
+
+  const count = lines.filter(line => COMMENT_LINE.test(line)).length
+  const noun = count === 1 ? 'comment' : 'comments'
+  const first = words.join(' ').replace(
+    /\s+/g,
+    ' ',
+  )
+    .trim()
+
+  return {
+    line: `${count} ${noun}: "${cutComment({ text: first })}"`,
+    body: [
+      withoutReplyHeaders({ lines }).join('\n')
+        .trim(),
+      message,
+    ].filter(Boolean).join('\n\n'),
+  }
 }
 
 export function quoteInto({
