@@ -227,7 +227,6 @@ export function SendControl({
         className="h-(--spacing-composer-control) min-h-(--spacing-composer-control) rounded-l-none rounded-r-full border-l-gold-ink/20 px-1.5"
         onClick={() => setMenu(true)}
       >
-        {/* The menu opens above, so the chevron points up and turns down while it is open. */}
         <span
           className="inline-flex transition-transform duration-base ease-ui data-open:rotate-180 motion-reduce:transition-none"
           data-open={menu || undefined}

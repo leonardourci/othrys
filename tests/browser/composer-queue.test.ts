@@ -161,7 +161,6 @@ test(
     })
     const hint = chat.getByText(/^⏎ send now · (⌘|Ctrl\+)⏎ queue$/)
     await hint.waitFor()
-    // The hint sits at the line's right end, over the send button, and the status stays at the left.
     const hintBox = (await hint.boundingBox())!
     const sendBox = (await button({
       scope: chat,
