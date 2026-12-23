@@ -1,4 +1,5 @@
-import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { transcriptPath } from '#workers/claude.ts'
@@ -243,6 +244,7 @@ const ledger = () => {
         titan: string
         task?: string
         harness: string
+        account?: string
         model: string
         tokens: Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number>
       })) : []
@@ -340,6 +342,24 @@ test(
   },
 )
 
+const assistant = ({
+  id,
+  usage,
+}: {
+  id: string
+  usage: Record<string, number>
+}) => JSON.stringify({
+  type: 'assistant',
+  timestamp: '2026-12-23T10:00:00.000Z',
+  message: {
+    id,
+    model: 'claude-test',
+    role: 'assistant',
+    content: [],
+    usage,
+  },
+})
+
 test(
   'a Claude message whose usage repeats across a restart is counted once at its largest',
   async () => {
@@ -351,24 +371,6 @@ test(
       session: worker.id,
       folder: worker.env.CLAUDE_CONFIG_DIR,
     })
-    const assistant = ({
-      id,
-      usage,
-    }: {
-      id: string
-      usage: Record<string, number>
-    }) => JSON.stringify({
-      type: 'assistant',
-      timestamp: '2026-12-23T10:00:00.000Z',
-      message: {
-        id,
-        model: 'claude-test',
-        role: 'assistant',
-        content: [],
-        usage,
-      },
-    })
-
     appendFileSync(
       transcript,
       `${assistant({
@@ -420,6 +422,105 @@ test(
       output: 11,
       cacheRead: 150,
       cacheWrite: 20,
+    })
+  },
+)
+
+test(
+  'a Titan moved to another account counts its earlier usage once, under the account that ran it',
+  async () => {
+    const titan = await othrys.titan()
+    const other = mkdtempSync(join(
+      tmpdir(),
+      'ledger-other-',
+    ))
+    onTestFinished(() => rmSync(
+      other,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:other',
+        '--provider',
+        'claude',
+        '--folder',
+        other,
+      ],
+    })
+    const first = await titan.chat({ text: 'before the move' })
+    appendFileSync(
+      transcriptPath({
+        cwd: first.cwd,
+        session: first.id,
+        folder: first.env.CLAUDE_CONFIG_DIR,
+      }),
+      `${assistant({
+        id: 'msg_before',
+        usage: {
+          input_tokens: 1,
+          output_tokens: 1,
+        },
+      })}\n`,
+    )
+    await othrys.restart()
+
+    const byAccount = () => ledger().filter(line => line.titan === titan.id && !line.task)
+      .reduce<Record<string, number>>(
+        (
+          sums,
+          line,
+        ) => ({
+          ...sums,
+          [String(line.account)]: (sums[String(line.account)] ?? 0) + line.tokens.output,
+        }),
+        {},
+      )
+    const before = await until({
+      what: 'the usage before the move in the ledger',
+      check: () => Object.keys(byAccount())[0],
+    })
+
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    expect((await page.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'claude',
+          account: 'claude:other',
+        }),
+      ],
+    })).type).toBe('receipt')
+    const moved = await titan.chat({ text: 'after the move' })
+    expect(moved.env.CLAUDE_CONFIG_DIR).toBe(other)
+    appendFileSync(
+      transcriptPath({
+        cwd: moved.cwd,
+        session: moved.id,
+        folder: other,
+      }),
+      `${assistant({
+        id: 'msg_after',
+        usage: {
+          input_tokens: 1,
+          output_tokens: 4,
+        },
+      })}\n`,
+    )
+    await othrys.restart()
+
+    await until({
+      what: 'the usage after the move in the ledger',
+      check: () => byAccount()['claude:other'],
+    })
+    expect(byAccount()).toEqual({
+      [before]: 1,
+      'claude:other': 4,
     })
   },
 )

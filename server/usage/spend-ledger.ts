@@ -77,7 +77,10 @@ export function readLedger({ from = '' }: { from?: string } = {}): SpendLine[] {
 }
 
 // ponytail: rebuilt from every ledger line once per server; keep a cursor file beside the ledger if startup slows.
-let cursors: Map<string, SpendCursor> | undefined
+let cursors: Map<string, {
+  transcript: string
+  cursor: SpendCursor
+}> | undefined
 
 const savedCursors = () => {
   if (!existsSync(folder())) {
@@ -86,8 +89,11 @@ const savedCursors = () => {
 
   cursors ??= new Map(readLedger().flatMap(line => line.cursor ? [
     [
-      line.transcript,
-      line.cursor,
+      line.session,
+      {
+        transcript: line.transcript,
+        cursor: line.cursor,
+      },
     ] as const,
   ] : []))
 
@@ -194,10 +200,16 @@ function countSpend({ jobs }: { jobs: SpendJob[] }): void {
   const saved = savedCursors()
 
   for (const job of jobs) {
+    const last = saved.get(job.session)
+    // A session moved to another account goes on in a copy of its transcript, so it reads on from the same byte.
+    const cursor = last && last.transcript !== job.transcriptPath ? {
+      ...last.cursor,
+      identity: '',
+    } : last?.cursor
     const read = readSpend({
       provider: job.provider,
       path: job.transcriptPath,
-      cursor: saved.get(job.transcriptPath),
+      cursor,
     })
 
     if (!read?.rows.length) {
@@ -234,8 +246,11 @@ function countSpend({ jobs }: { jobs: SpendJob[] }): void {
     }
 
     saved.set(
-      job.transcriptPath,
-      read.cursor,
+      job.session,
+      {
+        transcript: job.transcriptPath,
+        cursor: read.cursor,
+      },
     )
   }
 }
