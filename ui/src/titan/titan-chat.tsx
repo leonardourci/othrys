@@ -323,7 +323,11 @@ export const TitanChat = memo(function TitanChat({
   )
   const olderCursor = page?.older
   const conversation = page?.conversation
-  const shownEntries = (conversation?.entries ?? []).filter(entry => !waitsInQueue({ entry }))
+  const queuedIds = new Set(chatQueue.queued.map(message => message.id))
+  const shownEntries = (conversation?.entries ?? []).filter(entry => !waitsInQueue({
+    entry,
+    queued: queuedIds,
+  }))
   const chat = {
     entries: shownEntries.map<ChatEntry>(entry => ({
       ...entry,

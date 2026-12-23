@@ -293,8 +293,12 @@ export function TaskChat({
       sending: false,
       unsent: intent.error?.message,
     }))
+  const queuedIds = new Set(queuedCardReplies({ card }).map(reply => reply.id))
   const entries = [
-    ...snapshot.view.filter(entry => !waitsInQueue({ entry })).map(entry => {
+    ...snapshot.view.filter(entry => !waitsInQueue({
+      entry,
+      queued: queuedIds,
+    })).map(entry => {
       const intent = snapshot.intents.find(intent => intent.id === entry.id)
 
       return {

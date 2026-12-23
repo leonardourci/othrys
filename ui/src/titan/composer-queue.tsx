@@ -52,9 +52,14 @@ export const keySendWay = ({ event }: { event: KeyboardEvent }): SendWay =>
     event,
   }) ? 'queue' : 'now'
 
-// A queued message joins the chat once its agent took it; until then it shows in the queue, and a removed one never shows.
-export const waitsInQueue = ({ entry }: { entry: ThreadEntry }) =>
-  entry.queued === true && !entry.received
+// A message shows in the queue list while it waits there, and in the chat once it left it for any reason.
+export const waitsInQueue = ({
+  entry,
+  queued,
+}: {
+  entry: ThreadEntry
+  queued: Set<string>
+}) => queued.has(entry.replyId ?? entry.id)
 
 interface QueuedMessage {
   id: string
