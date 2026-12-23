@@ -306,9 +306,11 @@ async function read({
     entry.readAt = now
     entry.failures = 0
     entry.retryAt = undefined
+
     if (reading.windows.length || reading.effective?.effectivePercentRemaining !== undefined) {
       entry.good = reading
     }
+
     store({
       account,
       entry,
