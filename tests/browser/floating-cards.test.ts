@@ -364,3 +364,36 @@ test(
     })
   },
 )
+
+test(
+  'a row\'s New task stays in reach while a card floats over the row',
+  async () => {
+    const {
+      titan,
+      ids: [card],
+    } = await titanWithCards({ titles: ['Floating over Ideas'] })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: LAPTOP,
+    })
+    await openFromRow({
+      page,
+      id: card!,
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    ).waitFor()
+  },
+)
