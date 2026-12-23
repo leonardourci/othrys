@@ -487,7 +487,6 @@ export function createCardInputs({
     }
   }
 
-  // The card's queued messages go together: claimed in one write, then handed to the worker in order.
   const deliverBatch = async ({ card: id }: { card: string }) => {
     try {
       const card = loadTitan({ titanId }).state.cards[id]

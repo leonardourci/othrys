@@ -48,7 +48,6 @@ function nothingPending({ state }: { state: TitanState }) {
   })
 }
 
-// A card's queue goes once its worker has finished everything: no turn, no compaction, nothing pausing it.
 export function readyCardBatch({
   state,
   card,

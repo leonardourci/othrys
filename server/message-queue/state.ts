@@ -77,7 +77,6 @@ const ranked = <T extends { id: string }>({
   })
   .map(({ item }) => item)
 
-// A card's queued replies wait for its worker to finish; one handed to the worker has its session set.
 export function queuedCardReplies({ card }: { card: Card }): Reply[] {
   return ranked({
     items: (card.replies ?? [])
@@ -446,7 +445,6 @@ export function applyMessageQueue({
     return
   }
 
-  // The owner writing to a card again lets its queue go.
   if (event.type === 'card.replied') {
     const { data } = event
 

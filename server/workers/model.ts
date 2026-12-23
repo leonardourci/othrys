@@ -47,7 +47,6 @@ export interface Attention {
 
 export interface CardWorkerInput {
   agent: AgentConfig
-  // Waits until the worker has finished what it is doing, then goes with the card's other queued messages.
   afterTurn?: boolean
   // Set atomically when the message is handed to this session.
   session?: string
