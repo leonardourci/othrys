@@ -77,7 +77,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `scripts/hook-program/` | puts the hook program's copies in a build |
 | `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `server/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
-| `scripts/ci/` | `name-retried-tests.ts`, which names in CI the tests that passed only when run again |
+| `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, and `name-retried-tests.ts`, which names in CI the tests that passed only when run again |
 | `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes |
 | `scripts/migrations/` | one-time home migrations, run by hand with the server stopped, such as `pnpm migrate-session-turns` |
 | `tests/` | the test suite: one `<area>.test.ts` per area driving a real server through `othrys` and the page's data calls, a few checks of the real page in `browser/`, and the shared setup, fakes and fixtures in `setup/` |
