@@ -42,7 +42,6 @@ const SHORT_DATE = 10
 const KEY_NUMBER_WIDTH = 8
 const VERSION_FILE = /^(\d+\.\d+\.\d+)\.md$/
 const FOLDED_HEADING = /^<details><summary>(.+)<\/summary>$/
-// A released item ends with its day and pull request, linked since 0.6.0 and plain before.
 const ITEM_DATE = /\s\((\d{4}-\d{2}-\d{2}), (?:#(\d+)|\[#(\d+)\]\([^)\s]+\))(?:, #\d+)*\)(?=\n|$)/
 const RELEASE_TITLE = /^# Othrys [^:]+:\s*(.*)$/
 
@@ -223,7 +222,6 @@ export function problems({
   return found
 }
 
-// The words an item spends on its change: all its text but image and video lines, less the bold title.
 function itemLength({
   item,
   titled,
@@ -261,7 +259,7 @@ function tooLong({
       return []
     }
 
-    const name = TITLE.exec(item)?.[1] ?? `${item.slice(
+    const name = (rule.titled ? TITLE.exec(item)?.[1] : undefined) ?? `${item.slice(
       2,
       42,
     )}…`

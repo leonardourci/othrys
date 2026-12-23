@@ -4,7 +4,7 @@ Notes are read by the person running Othrys, in the app, on GitHub and in the re
 
 ## The form
 
-- Each item is a bold title and one short sentence: what changed for the reader, in plain words.
+- Each item is one short sentence about what changed for the reader, in plain words. New, Improved, Fixed and Internal items also start with a bold title.
 - Keep what the reader needs: what they will see, what they must do, a number they will feel. How it works, why, edge cases and tests stay in the pull request.
 - The check counts characters after the bold title: at most 160 in New, Improved, Fixed and Internal. For agents has no title and up to 240, since agents act on it. Upgrade notes take up to 400, for the command to run and whether to stop the server first.
 - Never type the pull request number: it comes from the note's file name and links to the pull request.
