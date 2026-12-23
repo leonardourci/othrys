@@ -17,6 +17,7 @@ export function Running({
   waiting,
   state,
   children,
+  aside,
 }: {
   since: string | null
   running: boolean
@@ -26,6 +27,7 @@ export function Running({
   waiting: QueuedUpdate[]
   state: TitanState
   children?: ReactNode
+  aside?: ReactNode
 }) {
   const [
     now,
@@ -137,7 +139,7 @@ export function Running({
             </Tooltip>
           )}
         </span>
-
+        {aside && <span className="chat-running-aside ml-auto min-w-0 grow basis-0 truncate text-right">{aside}</span>}
       </div>
     </Tooltip>
   )

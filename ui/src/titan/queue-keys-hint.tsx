@@ -11,5 +11,5 @@ export function QueueKeysHint() {
   })} ${SEND_WAY[way].name.toLowerCase()}`)
     .join(' · ')
 
-  return <span className="min-w-0 flex-1 truncate">{hint}</span>
+  return hint
 }

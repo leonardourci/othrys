@@ -614,9 +614,9 @@ export const TitanChat = memo(function TitanChat({
         reading={queue.reading}
         waiting={queue.waiting}
         state={state}
+        aside={running && othrysRuns && !touch && <QueueKeysHint />}
       >
         {running && showsTools && <ActionBubble action={action} since={since} lookup={lookup} />}
-        {running && othrysRuns && !touch && <QueueKeysHint />}
       </Running>
     </TaskReferencesProvider>
   ) : null
