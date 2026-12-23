@@ -25,6 +25,7 @@ import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
 import { randomUUID } from 'node:crypto'
 import { claudeProvider, type QueryFn } from '#workers/claude.ts'
 import { codexProvider, type SpawnCodex } from '#workers/codex.ts'
+import { commandProvider } from '#workers/agent/command.ts'
 import { piProvider, type SpawnPi } from '#workers/pi.ts'
 import type { Provider } from '#workers/provider.ts'
 import { createUsageTracker } from '#workers/usage-tracker.ts'
@@ -174,6 +175,7 @@ export function createHost({
   const providers = {
     [PROVIDERS.claude.provider]: claudeProvider({ query }),
     [PROVIDERS.codex.provider]: codexProvider({ spawnCodex }),
+    [PROVIDERS.agent.provider]: commandProvider(),
     [PROVIDERS.pi.provider]: piProvider({ spawnPi }),
   }
   const children = trackChildren({ titanId })
@@ -753,6 +755,7 @@ export function createHost({
   const helperProviders = {
     [PROVIDERS.claude.provider]: providerOf({ provider: PROVIDERS.claude.provider }),
     [PROVIDERS.codex.provider]: providerOf({ provider: PROVIDERS.codex.provider }),
+    [PROVIDERS.agent.provider]: commandProvider(),
     [PROVIDERS.pi.provider]: providerOf({ provider: PROVIDERS.pi.provider }),
   }
 
@@ -852,6 +855,13 @@ export function createHost({
   })
 
   const { set } = createLiveSettings({
+    models: ({
+      harness,
+      account,
+    }) => catalogs.models({
+      harness,
+      account,
+    }),
     live,
     write,
     hosted,

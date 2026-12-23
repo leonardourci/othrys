@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Account, Harness } from '#workers/dispatch-config.ts'
-import { ACCOUNT_LABEL_MAX, accountLabel, accountRegistration, homeFolderValid, LINE_BREAK } from '#workers/account-choice.ts'
+import { ACCOUNT_LABEL_MAX, accountLabel, accountRegistration, hasNativeAccounts, homeFolderValid, LINE_BREAK } from '#workers/account-choice.ts'
 import type { Command } from '#web-app/connection.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { Button, Input, Select } from '#web-shared/ui/controls.tsx'
@@ -14,6 +14,7 @@ const FOLDER_EXAMPLES: Record<Harness, string> = {
   claude: '~/.claude-work',
   codex: '~/.codex-work',
   pi: '~/.pi/agent',
+  agent: '~/.othrys/agents',
 }
 
 interface Draft {
@@ -41,7 +42,7 @@ export function AccountSettings({
   const [
     draft,
     setDraft,
-  ] = useState<Draft | undefined>(() => initialProvider ? {
+  ] = useState<Draft | undefined>(() => initialProvider && initialProvider !== 'agent' ? {
     id: crypto.randomUUID(),
     provider: initialProvider,
     label: '',
@@ -70,7 +71,7 @@ export function AccountSettings({
   )
   const base = snapshot.view
   const registeredAccounts = base?.document.accounts
-  const hasRegistered = registeredAccounts && Object.keys(registeredAccounts).length > 0
+  const hasRegistered = registeredAccounts && hasNativeAccounts({ accounts: registeredAccounts })
   const accounts = hasRegistered ? registeredAccounts : effective?.accounts ?? {}
 
   const reject = ({
@@ -208,7 +209,7 @@ export function AccountSettings({
         <Select
           label="Account provider"
           value={draft.provider}
-          options={PROVIDERS.map(item => ({
+          options={PROVIDERS.filter(item => item.harness !== 'agent').map(item => ({
             value: item.harness,
             label: item.label,
             icon: item.icon,
@@ -298,8 +299,8 @@ export function AccountSettings({
               key={key}
               icon={provider.icon}
               label={label}
-              description={`${provider.label} · ${account.folder}`}
-              action={(
+              description={account.provider === 'agent' ? 'Configured in settings.json' : `${provider.label} · ${account.folder}`}
+              action={account.provider === 'agent' ? undefined : (
                 <Button
                   aria-label={`Edit ${label}`}
                   disabled={!base}
