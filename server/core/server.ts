@@ -54,7 +54,6 @@ import { pageState } from './page-state.ts'
 
 export const RETRY_MS = 60_000
 export const UPGRADE_CHECK_MS = 24 * 60 * 60_000
-// Pages ask for a check each time the app comes back into view; one install checks at most this often for them.
 export const UPGRADE_RECHECK_MS = 5 * 60_000
 export const CREATION_POLL_MS = 1000
 

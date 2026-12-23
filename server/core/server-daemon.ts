@@ -104,7 +104,6 @@ export async function startServer({
   commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
-  // The clock an asked-for upgrade check is measured by; tests move it.
   upgradeCheckNow?(): number
   mergeChecks?: {
     delay: number
@@ -1290,7 +1289,7 @@ export async function startServer({
   } | undefined
   const upgradeCheckNow = options.upgradeCheckNow ?? Date.now
   let upgradeCheckStartedAt = -Infinity
-  let upgradeChecking = false
+  let upgradeChecksRunning = 0
 
   const runUpgradeCheck = async ({
     root,
@@ -1344,7 +1343,7 @@ export async function startServer({
     const root = options.upgradeRoot
     const checkId = ++upgradeCheckId
     upgradeCheckStartedAt = upgradeCheckNow()
-    upgradeChecking = true
+    upgradeChecksRunning++
     background({
       name: 'upgrade check',
       run: async () => {
@@ -1354,9 +1353,7 @@ export async function startServer({
             checkId,
           })
         } finally {
-          if (checkId === upgradeCheckId) {
-            upgradeChecking = false
-          }
+          upgradeChecksRunning--
         }
       },
     })
@@ -1367,7 +1364,7 @@ export async function startServer({
       return { check: 'none: this Othrys has no upgrade folder' }
     }
 
-    if (upgradeChecking) {
+    if (upgradeChecksRunning > 0) {
       return { check: 'none: a check is running' }
     }
 

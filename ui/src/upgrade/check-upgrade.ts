@@ -1,19 +1,16 @@
 import { useEffect } from 'react'
 import type { Command } from '#web-app/connection.ts'
 
-// Losing this ask is safe: the server still checks every day and on the owner's next return.
 export function askForUpgradeCheck({ command }: { command: Command }) {
   command({
     name: 'check-upgrade',
     args: [],
-  }).catch(() => {})
+  }).catch(error => console.error('Upgrade check request failed', error))
 }
 
-// One ask each time the owner comes back to the app; the server decides whether a check runs.
 export function useUpgradeCheckOnReturn({ command }: { command: Command }) {
   useEffect(
     () => {
-      // Coming back usually shows the page and focuses the window together; the second of the pair finds nothing away.
       let away = false
 
       const left = () => {

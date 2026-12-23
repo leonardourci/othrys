@@ -187,7 +187,6 @@ export function WhatsNew({
 }: {
   status?: UpgradeStatus
   upgrade(): void
-  // Opening the window asks the server for a fresh check, so it does not show a day-old one.
   checkUpgrade(): void
   seen?: SeenChanges
   markSeen({ seen }: { seen: SeenChanges }): void
