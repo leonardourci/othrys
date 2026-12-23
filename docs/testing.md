@@ -56,6 +56,8 @@ gh run download <run-id> --pattern 'test-report-*' --dir <empty folder>
 node scripts/ci/test-parts.ts durations <that folder>
 ```
 
+A part that passed counts for later runs of the same pull request, even when its run was cancelled, as long as the code and the plan are the same. `scripts/ci/code-fingerprint.ts` compares the TypeScript files a pull request changes through the TypeScript parser, so comments and spacing do not matter. Comments that hold `@` or `#`, which tools may act on, count as code, and so does every other file type and any file that does not parse. Lint, types, unused code and the build still run.
+
 ## Tests that pass only when run again
 
 In CI, each part's Tests step runs its failed tests once more with Vitest's `--lastFailed`, in a fresh process with its own scratch home and server. A test that fails again fails the job; unhandled errors and failures without a reported failed test or file also fail it. `scripts/ci/name-retried-tests.ts` names each test that failed and then passed, with its file and first error, as a warning on the check and under "Passed only when run again" in the job summary. Local runs never retry.
@@ -169,7 +171,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `upgrade-install.test.ts`: installs the latest release and a canary with `.claude` linked to `.agents`, then runs their installed upgraders to check that they restart on the tested commit and preserve local files. It also installs the tested commit and checks that an update turning `.claude` into a link over local files changes nothing and names them. These tests need full git history with tags.
 - `changelog.test.ts`: the startup's comparison with the build the home last started, the For agents message it posts once in each Titan's chat, inline or as a pointer, and `othrys changelog` over the build's own changelog with `--since`, `--agents` and `--last-upgrade`.
 - `changelog-notes.test.ts`: `pnpm changelog` on a scratch repository: a new note's sections, every problem the check names, the note a pull request must add, `check --fix` formatting and renaming, and a release's order, folding and version.
-- `verification.test.ts`: which local commands, CI checks and review instructions a change's paths select, how the test files are shared over CI parts, the check that each ran once and the wait for every part, the CI Tests step that runs failed tests once more and names the ones that then pass, and the staged build.
+- `verification.test.ts`: which local commands, CI checks and review instructions a change's paths select, how the test files are shared over CI parts, the check that each ran once and the wait for every part, which edits keep the code fingerprint, the CI Tests step that runs failed tests once more and names the ones that then pass, and the staged build.
 - `worker-scope.test.ts`: workers can change other tasks and settings with scope notices, whichever way they were started, and retain their own reporting and read access.
 - `workers.test.ts`: starting workers and choosing their account, hiding and unhiding a task from the CLI, replies and refused messages, full-access launches without built-in user-input tools, resumed turns and context readings through compactions and restarts, on Claude and Codex.
 - `card-input.test.ts`: sending from a card straight to its worker, interrupting sends and harness or model changes, Stop, retries and restart recovery.
