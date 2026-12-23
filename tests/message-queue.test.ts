@@ -922,6 +922,7 @@ test(
     })
 
     await titan.owner({ args: ['pause'] })
+    compact.release()
     await until({
       what: 'the compaction to end while Titan is paused',
       check: () => state().cards[TITAN_CARD]?.compaction?.operations
