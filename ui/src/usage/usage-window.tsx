@@ -87,10 +87,11 @@ function AccountRow({
     && Date.parse(binding.resetsAt) <= Date.parse(account.runsOutAt)
   const runsOut = resetsFirst ? undefined : account.runsOutAt
   const tone = runsOut ? 'usage-critical' : toneOf({ used: binding?.used ?? 0 })
+  const pi = account.provider === 'pi'
   const states: Record<AccountView['state'], string> = {
-    'usable': account.left === undefined ? 'Read' : `${account.left}% left`,
+    'usable': pi ? 'Ready' : account.left === undefined ? 'Read' : `${account.left}% left`,
     'unknown': 'Unknown',
-    'signed-out': 'Signed out',
+    'signed-out': pi ? 'Sign in needed' : 'Signed out',
     'unreadable': "Can't read",
     'not read': 'No plan to read',
   }

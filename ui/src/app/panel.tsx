@@ -11,8 +11,10 @@ import { useTouch } from '#web-shared/screen.ts'
 import { NavChip } from './nav-chip.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
 import { openUsage } from '#web-usage/usage-open.ts'
+import { shortcutLabel } from '#web-shared/shortcuts.ts'
 
 const NAV_REVEAL_EDGE = 4
+const SETTINGS_SHORTCUT_LABEL = shortcutLabel({ id: 'settings' })
 const BAR = 'topbar visible fixed inset-x-0 top-0 z-70 flex h-bar-height items-center gap-3 border-b border-line bg-background window-controls-gutter pt-safe-top max-phone:gap-1.5'
 
 function useTopEdgePeek({ enabled }: { enabled: boolean }) {
@@ -143,6 +145,7 @@ export function Panel({
   }
 
   const settings = page === 'settings'
+  const settingsLabel = settings ? 'Close Settings' : 'Settings'
   const memory = page === 'memory'
   const titanLabel = titan && (
     <TitanLabel name={titan.name} icon={titan.icon} size={ICON_SIZE.control} />
@@ -161,7 +164,8 @@ export function Panel({
         />
       )}
       <IconButton
-        label={settings ? 'Close Settings' : 'Settings'}
+        label={settingsLabel}
+        title={`${settingsLabel} ${SETTINGS_SHORTCUT_LABEL}`}
         aria-pressed={settings}
         onClick={() => navigate({ page: settings ? 'titan' : 'settings' })}
         icon={settings ? 'close' : 'settings'}

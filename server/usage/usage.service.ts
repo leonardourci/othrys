@@ -1,8 +1,10 @@
 import { log } from '#core/diagnostics.ts'
-import { existsSync } from 'node:fs'
+import { existsSync, watch, type FSWatcher } from 'node:fs'
+import { join } from 'node:path'
 import { accountLabel } from '#workers/account-choice.ts'
 import { effectiveDispatch, loginFolder, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
+import { loginStatus, piReady } from './login-status.ts'
 import type { AccountReading } from './reading.ts'
 import { queueSpend, type SpendJob } from './spend-ledger.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
@@ -18,6 +20,7 @@ export const USAGE_MS = 5 * MINUTE_MS
 const READABLE: Harness[] = [
   'claude',
   'codex',
+  'pi',
 ]
 const RETRY_MS = [
   5,
@@ -32,9 +35,134 @@ interface Kept {
   failures: number
   retryAt?: number
   pending?: Promise<AccountReading>
+  loginVersion?: number
 }
 
 const kept = new Map<string, Kept>()
+
+const LOGIN_FILES: Partial<Record<Harness, string>> = {
+  claude: '.credentials.json',
+  codex: 'auth.json',
+  pi: 'auth.json',
+}
+const followed = new Map<string, FSWatcher>()
+
+const nameOf = ({ account }: { account: Account }) => Object.entries(effectiveDispatch().accounts)
+  .find(([
+    ,
+    item,
+  ]) => item.provider === account.provider
+    && loginFolder({ account: item }) === loginFolder({ account }))?.[0]
+
+function followLogin({
+  key,
+  account,
+}: {
+  key: string
+  account: Account
+}) {
+  const file = LOGIN_FILES[account.provider]
+  const folder = loginFolder({ account })
+
+  if (!file || followed.has(key) || !existsSync(folder)) {
+    return
+  }
+
+  try {
+    const watcher = watch(
+      folder,
+      (
+        _,
+        name,
+      ) => {
+        const entry = kept.get(key)
+
+        if (name === file && entry) {
+          entry.loginVersion = (entry.loginVersion ?? 0) + 1
+          entry.readAt = undefined
+          entry.retryAt = undefined
+          entry.failures = 0
+        }
+      },
+    )
+    watcher.on(
+      'error',
+      error => {
+        log({
+          level: 'warn',
+          operation: 'usage.watch',
+          name: nameOf({ account }),
+          error,
+        })
+        watcher.close()
+        followed.delete(key)
+      },
+    )
+    watcher.unref()
+    followed.set(
+      key,
+      watcher,
+    )
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'usage.watch',
+      name: nameOf({ account }),
+      error,
+    })
+  }
+}
+
+function piProviders({ account }: { account: Account }): string[] {
+  const { dispatch } = effectiveDispatch()
+  const name = nameOf({ account })
+  const candidates = [
+    ...dispatch.default,
+    ...Object.values(dispatch.rules).flatMap(rule => rule.candidates),
+    ...Object.values(dispatch.levels ?? {}).flatMap(level => level?.models ?? []),
+  ]
+
+  return [
+    ...new Set(candidates.flatMap(candidate => candidate.harness === 'pi'
+      && (candidate.account ? candidate.account === name : [
+        ...(dispatch.workers.pi ?? []),
+        ...Object.values(dispatch.projects).flatMap(project => project.pi ?? []),
+      ].includes(name ?? '')) && candidate.model?.includes('/')
+      ? [candidate.model.split('/')[0]!] : [])),
+  ]
+}
+
+async function readPi({ account }: { account: Account }): Promise<AccountReading> {
+  const readAt = Date.now()
+  const providers = piProviders({ account })
+
+  if (!existsSync(join(
+    loginFolder({ account }),
+    'auth.json',
+  ))) {
+    return {
+      auth: 'signed-out',
+      windows: [],
+      readAt,
+    }
+  }
+
+  const ready = providers.length ? await piReady({
+    account,
+    providers,
+  }) : undefined
+
+  return ready === undefined ? {
+    auth: 'unknown',
+    windows: [],
+    readAt,
+    failed: true,
+  } : {
+    auth: ready ? 'usable' : 'signed-out',
+    windows: [],
+    readAt,
+  }
+}
 
 const keyOf = ({ account }: { account: Account }) =>
   `${account.provider}\n${loginFolder({ account })}\n${process.env.QUOTA_AXI_SNAPSHOT ?? ''}`
@@ -46,7 +174,17 @@ async function read({
   account: Account
   entry: Kept
 }): Promise<AccountReading> {
-  const reading = await readQuotaAxi({ account })
+  const loginVersion = entry.loginVersion
+  const reading = account.provider === 'pi' ? await readPi({ account }) : await readQuotaAxi({ account })
+
+  if (reading.failed && account.provider !== 'pi' && await loginStatus({ account }) === 'signed-out') {
+    reading.auth = 'signed-out'
+  }
+
+  if (entry.loginVersion !== loginVersion) {
+    return reading
+  }
+
   const now = Date.now()
   entry.reading = reading
 
@@ -68,6 +206,7 @@ async function read({
   log({
     level: 'warn',
     operation: 'usage.read',
+    name: nameOf({ account }),
     error: new Error(`${account.provider} login ${loginFolder({ account })} ${outcome}; next read after ${next}`),
   })
 
@@ -82,6 +221,10 @@ export async function readAccount({
   maxAgeMs: number
 }): Promise<AccountReading> {
   const key = keyOf({ account })
+  followLogin({
+    key,
+    account,
+  })
   const entry = kept.get(key) ?? { failures: 0 }
   kept.set(
     key,

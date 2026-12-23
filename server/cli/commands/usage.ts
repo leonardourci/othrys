@@ -32,7 +32,8 @@ export const usageCommand = defineCommand({
         label,
         provider,
         folder,
-        state: reading === undefined ? 'not read' : reading.failed ? 'unreadable' : reading.auth,
+        state: reading === undefined ? 'not read'
+          : reading.auth === 'signed-out' ? 'signed-out' : reading.failed ? 'unreadable' : reading.auth,
         ...(reading?.plan ? { plan: reading.plan } : {}),
         ...(left === undefined ? {} : { left }),
         windows: reading?.windows ?? [],
