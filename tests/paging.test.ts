@@ -1282,6 +1282,17 @@ test(
       latest: transcript,
     })).toBe('The first part. The second part.')
 
+    const secondPart = {
+      ...transcript,
+      entries: transcript.entries.slice(1),
+    }
+    const beforeSecondPart = mergeThreadPages({
+      before: secondPart,
+      latest: log,
+      olderPage: true,
+    })
+    expect(beforeSecondPart.entries.map(entry => entry.text)).toEqual(['The first part. The second part.'])
+
     const earlier = pageOf({
       logged: false,
       entries: [
