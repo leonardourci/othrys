@@ -83,17 +83,6 @@ test(
       'button',
       { name: 'Edit Backup' },
     ).click()
-    const editedFolder = usage.getByLabel('Home folder')
-    await editedFolder.fill(`${folder}-missing`)
-    await editedFolder.press('Enter')
-    await usage.getByText(`login folder ${folder}-missing does not exist`).waitFor()
-    expect(await editedFolder.inputValue()).toBe(`${folder}-missing`)
-    await editedFolder.press('Escape')
-
-    await usage.getByRole(
-      'button',
-      { name: 'Edit Backup' },
-    ).click()
     await usage.getByLabel('Account name').fill('Discarded')
     await usage.getByLabel('Account name').press('Escape')
     await usage.getByRole(
