@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // gh-axi for tests: reads each pull request from $OTHRYS_FAKE_GITHUB/<owner>/<repo>/<n>.json and logs every call.
-import { appendFileSync, existsSync, readFileSync, readdirSync, watch, unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, watch, unlinkSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { writeRecord } from './write-record.ts'
 
 const args = process.argv.slice(2)
@@ -71,6 +72,83 @@ const releaseRead = ({
   })
 }
 
+const readablePullRequest = ({
+  repo,
+  number,
+  args,
+}) => {
+  const file = join(
+    root,
+    repo ?? '',
+    `${number}.json`,
+  )
+
+  if (!repo || !existsSync(file)) {
+    notFound({ number })
+  }
+
+  const pr = read({ file })
+
+  if (pr.state === 'missing') {
+    notFound({ number })
+  }
+
+  if (pr.unreadable) {
+    appendFileSync(
+      join(
+        root,
+        'failed-reads.jsonl',
+      ),
+      JSON.stringify(args) + '\n',
+    )
+    console.log('error: "gh is not authenticated"\ncode: AUTH_REQUIRED')
+    process.exit(1)
+  }
+
+  return {
+    file,
+    pr,
+  }
+}
+
+const checkStateCounts = ({ checks }) => {
+  const count = ({ word }) => Number(new RegExp(`(\\d+) ${word}`).exec(checks)?.[1] ?? 0)
+  const passed = count({ word: 'passed' })
+  const failed = count({ word: 'failed' })
+  const skipped = count({ word: 'skipped' })
+  const running = Math.max(
+    0,
+    count({ word: 'total' }) - passed - failed - skipped,
+  )
+
+  return [
+    {
+      state: 'SUCCESS',
+      count: passed,
+    },
+    {
+      state: 'FAILURE',
+      count: failed,
+    },
+    {
+      state: 'SKIPPED',
+      count: skipped,
+    },
+    {
+      state: 'IN_PROGRESS',
+      count: running,
+    },
+  ]
+}
+
+const mergeableState = ({ pr }) => {
+  if (pr.state !== 'open' || pr.conflicts === null) {
+    return 'UNKNOWN'
+  }
+
+  return pr.conflicts ? 'CONFLICTING' : 'MERGEABLE'
+}
+
 const HEAD = 'a'.repeat(40)
 const MERGE = 'b'.repeat(40)
 const READ_GATE_BOUND_MS = 20_000
@@ -106,6 +184,184 @@ const waitForGate = async ({
     content: value,
   })
 })
+
+const NOTES = 'changelog/next/'
+const sha = ({ value }) => createHash('sha1').update(JSON.stringify(value))
+  .digest('hex')
+
+function gitData({
+  repo,
+  ref,
+  kind,
+  sha: object,
+  branch,
+}) {
+  const objects = join(
+    root,
+    repo,
+    'git',
+  )
+  const folders = ({ path }) => readdirSync(
+    path,
+    { withFileTypes: true },
+  ).filter(entry => entry.isDirectory())
+    .map(entry => entry.name)
+  const requests = folders({ path: root })
+    .flatMap(owner => folders({
+      path: join(
+        root,
+        owner,
+      ),
+    }).map(name => `${owner}/${name}`))
+    .flatMap(base => readdirSync(join(
+      root,
+      base,
+    )).filter(file => /^\d+\.json$/.test(file))
+      .map(file => {
+        const path = join(
+          root,
+          base,
+          file,
+        )
+        const pr = read({ file: path })
+
+        return {
+          file: path,
+          route: `/repos/${base}/pulls/${file.slice(
+            0,
+            -5,
+          )}`,
+          headRepo: pr.headRepo ?? base,
+          pr,
+        }
+      }))
+  const body = args.includes('--input') ? JSON.parse(readFileSync(
+    0,
+    'utf8',
+  )) : undefined
+
+  if (ref) {
+    const notes = requests.find(({
+      headRepo,
+      pr,
+    }) => headRepo === repo && (pr.head ?? HEAD) === ref)?.pr.notes
+
+    if (!notes) {
+      console.log('error: HTTP 404: Not Found\ncode: NOT_FOUND')
+      process.exit(1)
+    }
+
+    payload({
+      value: notes.map(name => ({
+        name,
+        path: `${NOTES}${name}`,
+        sha: sha({ value: name }),
+        type: 'file',
+      })),
+    })
+
+    return
+  }
+
+  if (kind === 'commits' && object) {
+    payload({
+      value: {
+        sha: object,
+        tree: { sha: sha({ value: `tree ${object}` }) },
+      },
+    })
+
+    return
+  }
+
+  if (kind) {
+    const created = sha({ value: body })
+    mkdirSync(
+      objects,
+      { recursive: true },
+    )
+    writeRecord({
+      file: join(
+        objects,
+        `${created}.json`,
+      ),
+      content: JSON.stringify(body),
+    })
+    payload({ value: { sha: created } })
+
+    return
+  }
+
+  const request = requests.find(({
+    headRepo,
+    pr,
+  }) => headRepo === repo && (pr.branch ?? 'feature') === branch)
+
+  if (!request) {
+    console.log('error: HTTP 404: Not Found\ncode: NOT_FOUND')
+    process.exit(1)
+  }
+
+  const {
+    file,
+    route,
+    pr,
+  } = request
+
+  if (pr.refUpdateError) {
+    console.log(pr.refUpdateError)
+    process.exit(1)
+  }
+
+  const commit = read({
+    file: join(
+      objects,
+      `${body.sha}.json`,
+    ),
+  })
+
+  if (body.force !== false || commit.parents[0] !== (pr.head ?? HEAD)) {
+    console.log('error: HTTP 422: Update is not a fast forward\ncode: VALIDATION_ERROR')
+    process.exit(1)
+  }
+
+  const { tree } = read({
+    file: join(
+      objects,
+      `${commit.tree}.json`,
+    ),
+  })
+  const removed = tree.filter(entry => entry.sha === null).map(entry => entry.path)
+  const added = tree.filter(entry => entry.sha !== null).map(entry => basename(entry.path))
+  writeRecord({
+    file,
+    content: JSON.stringify({
+      ...pr,
+      head: body.sha,
+      notes: [
+        ...pr.notes.filter(name => !removed.includes(`${NOTES}${name}`)),
+        ...added,
+      ],
+      timingChecks: (pr.checksAfterPush ?? []).map(run => ({
+        ...run,
+        head_sha: body.sha,
+      })),
+      holdAfterPush: undefined,
+    }),
+  })
+
+  if (pr.holdAfterPush) {
+    writeRecord({
+      file: join(
+        root,
+        'pull-read-gate.json',
+      ),
+      content: JSON.stringify({ route }),
+    })
+  }
+
+  payload({ value: { object: { sha: body.sha } } })
+}
 
 if (args[0] === 'api') {
   const query = args.find(arg => arg.startsWith('query=')) ?? ''
@@ -146,6 +402,19 @@ if (args[0] === 'api') {
     }
 
     payload({ value: release })
+    process.exit(0)
+  }
+
+  const git = /^\/repos\/[^/]+\/[^/]+\/(?:contents\/changelog\/next\?ref=(\w+)|git\/(commits|trees)(?:\/(\w+))?|git\/refs\/heads\/(.+))$/.exec(route ?? '')
+
+  if (git) {
+    gitData({
+      repo,
+      ref: git[1],
+      kind: git[2],
+      sha: git[3],
+      branch: git[4],
+    })
     process.exit(0)
   }
 
@@ -227,7 +496,7 @@ if (args[0] === 'api') {
           head: {
             sha: head,
             ref: pr.branch ?? 'feature',
-            repo: { full_name: pulls[1] },
+            repo: { full_name: pr.headRepo ?? pulls[1] },
           },
           base: { ref: 'main' },
           user: { login: 'author' },
@@ -251,6 +520,84 @@ if (args[0] === 'api') {
               'repo-state.json',
             ),
           }),
+        },
+      },
+    })
+  } else if (args.includes('graphql') && query.includes('statusCheckRollup')) {
+    const number = args.find(arg => arg.startsWith('number='))?.slice(7)
+    const {
+      file,
+      pr,
+    } = readablePullRequest({
+      repo,
+      number,
+      args,
+    })
+    const route = `/repos/${repo}/pulls/${number}`
+    const gate = join(
+      root,
+      'pull-read-gate.json',
+    )
+
+    if (existsSync(gate) && read({ file: gate }).route === route && !existsSync(`${gate}.ready`)) {
+      await waitForGate({
+        gate,
+        value: route,
+      })
+    }
+
+    const head = pr.head ?? HEAD
+
+    if (pr.pushAfterView) {
+      writeRecord({
+        file,
+        content: JSON.stringify({
+          ...pr,
+          ...pr.pushAfterView,
+          pushAfterView: pr.pushAfterView.repeat
+            ? {
+              head: pr.head,
+              repeat: true,
+            }
+            : undefined,
+        }),
+      })
+    }
+
+    payload({
+      value: {
+        data: {
+          repository: {
+            pullRequest: {
+              url: pr.url ?? `https://github.com/${repo}/pull/${number}`,
+              title: pr.title ?? `Pull request ${number}`,
+              state: String(pr.state).toUpperCase(),
+              isDraft: Boolean(pr.draft),
+              mergeable: mergeableState({ pr }),
+              baseRefName: 'main',
+              headRefName: pr.branch ?? 'feature',
+              headRefOid: pr.pushAfterView?.head ?? head,
+              headRepository: { nameWithOwner: repo },
+              author: { login: 'author' },
+              comments: { totalCount: pr.comments ?? 0 },
+              reviews: { totalCount: pr.reviews?.length ?? 0 },
+              commits: {
+                nodes: [
+                  {
+                    commit: {
+                      oid: head,
+                      statusCheckRollup: {
+                        contexts: {
+                          checkRunCountsByState: checkStateCounts({ checks: pr.checks ?? '' }),
+                          statusContextCountsByState: [],
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
         },
       },
     })
@@ -289,6 +636,26 @@ if (args[0] === 'api') {
     }
 
     const runs = requests.flatMap(pr => (pr.runs ?? []).filter(run => run.head_sha === sha))
+
+    for (const name of readdirSync(folder).filter(entry => /^\d+\.json$/.test(entry))) {
+      const file = join(
+        folder,
+        name,
+      )
+      const pr = read({ file })
+
+      if (pr.head === sha && pr.afterRuns) {
+        writeRecord({
+          file,
+          content: JSON.stringify({
+            ...pr,
+            ...pr.afterRuns,
+            afterRuns: undefined,
+          }),
+        })
+      }
+    }
+
     payload({
       value: {
         workflow_runs: apiPage({
@@ -329,23 +696,25 @@ if (args[0] === 'api') {
     const graphql = args.includes('graphql')
     const head = args.find(arg => arg.startsWith('head='))?.slice(5)
     const owner = head?.split(':')[0]
-    const branch = graphql ? args.find(arg => arg.startsWith('branch='))?.slice(7) : head?.split(':').slice(1)
-      .join(':')
-    const discoveryPayload = ({ value }) => payload({
-      value: graphql ? { data: { repository: { pullRequests: { nodes: value } } } } : value,
-    })
+    const asked = graphql
+      ? args.filter(arg => /^b\d+=/.test(arg)).map(arg => ({
+        alias: arg.slice(
+          0,
+          arg.indexOf('='),
+        ),
+        branch: arg.slice(arg.indexOf('=') + 1),
+      }))
+      : [
+        {
+          alias: '',
+          branch: head?.split(':').slice(1)
+            .join(':'),
+        },
+      ]
     const gate = join(
       root,
       'discovery-gate.json',
     )
-
-    if (existsSync(gate) && read({ file: gate }).branch === branch) {
-      await waitForGate({
-        gate,
-        value: branch,
-      })
-    }
-
     const folder = join(
       root,
       repo,
@@ -354,49 +723,70 @@ if (args[0] === 'api') {
       root,
       'malformed-discovery',
     )
-
-    if (existsSync(malformed) && read({ file: malformed }).branch === branch) {
-      writeRecord({
-        file: `${malformed}.read`,
-        content: branch,
-      })
-      discoveryPayload({ value: [null] })
-      process.exit(0)
-    }
-
     const [
       repositoryOwner,
       repositoryName,
     ] = repo.split('/')
-    const requests = existsSync(folder) ? readdirSync(folder).filter(name => /^\d+\.json$/.test(name))
-      .flatMap(name => {
-        const request = read({
-          file: join(
-            folder,
-            name,
-          ),
+
+    const branchRequests = async ({ branch }) => {
+      if (existsSync(gate) && read({ file: gate }).branch === branch) {
+        await waitForGate({
+          gate,
+          value: branch,
         })
-        const sourceOwner = request.sourceOwner ?? repositoryOwner
+      }
 
-        if (request.branch !== branch || (owner && sourceOwner !== owner)) {
-          return []
-        }
+      if (existsSync(malformed) && read({ file: malformed }).branch === branch) {
+        writeRecord({
+          file: `${malformed}.read`,
+          content: branch,
+        })
 
-        const number = name.slice(
-          0,
-          -5,
-        )
-        const url = `https://github.com/${repo}/pull/${number}`
-        const headRepository = { nameWithOwner: `${sourceOwner}/${repositoryName}` }
+        return [null]
+      }
 
-        return [
-          graphql ? {
-            url,
-            headRepository,
-          } : { html_url: url },
-        ]
-      }) : []
-    discoveryPayload({ value: requests })
+      return existsSync(folder) ? readdirSync(folder).filter(name => /^\d+\.json$/.test(name))
+        .flatMap(name => {
+          const request = read({
+            file: join(
+              folder,
+              name,
+            ),
+          })
+          const sourceOwner = request.sourceOwner ?? repositoryOwner
+
+          if (request.branch !== branch || (owner && sourceOwner !== owner)) {
+            return []
+          }
+
+          const number = name.slice(
+            0,
+            -5,
+          )
+          const url = `https://github.com/${repo}/pull/${number}`
+          const headRepository = { nameWithOwner: `${sourceOwner}/${repositoryName}` }
+
+          return [
+            graphql ? {
+              url,
+              headRepository,
+            } : { html_url: url },
+          ]
+        }) : []
+    }
+
+    const answers = {}
+
+    for (const {
+      alias,
+      branch,
+    } of asked) {
+      answers[alias] = { nodes: await branchRequests({ branch }) }
+    }
+
+    payload({
+      value: graphql ? { data: { repository: answers } } : answers[''].nodes,
+    })
   } else {
     console.log('error: unsupported fake GitHub request\ncode: NOT_FOUND')
     process.exit(1)
@@ -404,49 +794,16 @@ if (args[0] === 'api') {
 } else {
   const repo = args[args.indexOf('--repo') + 1]
   const number = args[2]
-  const file = join(
-    root,
-    repo ?? '',
-    `${number}.json`,
-  )
 
-  if (!repo || !existsSync(file) || !(args[0] === 'pr' && args[1] === 'view')) {
+  if (!(args[0] === 'pr' && args[1] === 'view')) {
     notFound({ number })
   }
 
-  const pr = read({ file })
-
-  if (pr.state === 'missing') {
-    notFound({ number })
-  }
-
-  if (pr.unreadable) {
-    appendFileSync(
-      join(
-        root,
-        'failed-reads.jsonl',
-      ),
-      JSON.stringify(args) + '\n',
-    )
-    console.log('error: "gh is not authenticated"\ncode: AUTH_REQUIRED')
-    process.exit(1)
-  }
-
-  if (pr.pushAfterView) {
-    writeRecord({
-      file,
-      content: JSON.stringify({
-        ...pr,
-        ...pr.pushAfterView,
-        pushAfterView: pr.pushAfterView.repeat
-          ? {
-            head: pr.head,
-            repeat: true,
-          }
-          : undefined,
-      }),
-    })
-  }
+  const { pr } = readablePullRequest({
+    repo,
+    number,
+    args,
+  })
 
   console.log(`pull_request:
   number: ${number}

@@ -52,7 +52,7 @@ export interface NativeState {
 }
 
 export interface NativeChange {
-  path: string[]
+  path: (string | number)[]
   value?: unknown
   remove?: true
   splice?: {
@@ -112,7 +112,7 @@ function removalSplices({
 }: {
   before: unknown[]
   after: unknown[]
-  path: string[]
+  path: NativeChange['path']
   start: number
 }): {
   changes: NativeChange[]
@@ -178,7 +178,7 @@ export function nativeChanges({
 }: {
   before: unknown
   after: unknown
-  path?: string[]
+  path?: NativeChange['path']
 }): NativeChange[] {
   if (Object.is(
     before,
@@ -220,6 +220,29 @@ export function nativeChanges({
       if (removals.appended < after.length - start - end) {
         return removals.changes
       }
+    }
+
+    const changed = before.slice(
+      start,
+      before.length - end,
+    )
+
+    if (changed.length && changed.length === after.length - start - end
+      && changed.every((
+        item,
+        offset,
+      ) => record({ value: item }) && record({ value: after[start + offset] }))) {
+      return changed.flatMap((
+        item,
+        offset,
+      ) => nativeChanges({
+        before: item,
+        after: after[start + offset],
+        path: [
+          ...path,
+          start + offset,
+        ],
+      }))
     }
 
     return [
@@ -463,6 +486,18 @@ function define({
   )
 }
 
+function arrayStep({
+  key,
+  index,
+  length,
+}: {
+  key: unknown
+  index: number
+  length: number
+}): boolean {
+  return Number.isSafeInteger(key) && (key as number) >= 0 && index > 0 && index < length - 1
+}
+
 export function reduceNative({
   state = {},
   entry,
@@ -493,7 +528,14 @@ export function reduceNative({
 
   for (const change of fact.change ?? []) {
     if (!change || !Array.isArray(change.path) || change.path.length > MAX_PATH_DEPTH
-      || change.path.some(key => typeof key !== 'string')) {
+      || !change.path.every((
+        key,
+        index,
+      ) => typeof key === 'string' || arrayStep({
+        key,
+        index,
+        length: change.path.length,
+      }))) {
       throw new TitanError({
         code: 'INVALID_EVENT',
         message: 'invalid native change path',
@@ -516,18 +558,32 @@ export function reduceNative({
 
     let parent = next
 
-    for (const key of change.path.slice(
-      0,
-      -1,
-    )) {
+    for (const [
+      index,
+      key,
+    ] of change.path.slice(
+        0,
+        -1,
+      ).entries()) {
       const current = Object.hasOwn(
         parent,
         key,
       ) ? parent[key] : undefined
+      const intoItem = typeof change.path[index + 1] === 'number'
+      let child: object | undefined = record({ value: current })
 
-      let child = record({ value: current })
+      if (intoItem) {
+        child = Array.isArray(current) ? current : undefined
+      }
 
       if (!child) {
+        if (intoItem || typeof key === 'number') {
+          throw new TitanError({
+            code: 'INVALID_EVENT',
+            message: 'native change into a missing array item',
+          })
+        }
+
         child = copy({ value: {} })
       } else if (!copied.has(child)) {
         child = copy({ value: child })
@@ -535,14 +591,14 @@ export function reduceNative({
 
       define({
         target: parent,
-        key,
+        key: String(key),
         value: child,
       })
 
-      parent = parent[key] as Record<string, unknown>
+      parent = child as Record<string, unknown>
     }
 
-    const key = change.path.at(-1)!
+    const key = change.path.at(-1) as string
 
     if (change.splice) {
       const array = parent[key]

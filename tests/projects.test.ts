@@ -23,12 +23,14 @@ import { loadTitan } from '#core/store.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import type { TaskCopy } from '#projects/model.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
+import { discoverPullRequests } from '#tasks/delivery/discover.ts'
 import { githubApi } from '#integrations/github/pull-request.ts'
 import { pullRequestMergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { closeNativeHomes } from '#core/native-home.ts'
+import { useFakeClock } from './setup/clock.ts'
 
 let othrys: Othrys
 let stopServer: Othrys['stop'] | undefined
@@ -1127,6 +1129,279 @@ test(
 )
 
 test(
+  'merging a pull request first dates its stale changelog note to the merge day in one commit on its branch, then merges that head once its checks are green',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-23T10:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+      remote: 'https://github.com/o/shop.git',
+    })
+    const file = ({ number }: { number: number }) => join(
+      github,
+      'o',
+      'shop',
+      `${number}.json`,
+    )
+    const fake = ({ number }: { number: number }) => JSON.parse(readFileSync(
+      file({ number }),
+      'utf8',
+    ))
+    const lint = ({
+      status,
+      conclusion = status === 'completed' ? 'success' : null,
+    }: {
+      status: string
+      conclusion?: string | null
+    }) => [
+      {
+        name: 'Lint',
+        status,
+        conclusion,
+        app: { id: 1 },
+      },
+    ]
+    const calls = ({ route }: { route: string }) => readFileSync(
+      join(
+        github,
+        'calls.jsonl',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes(route)).length
+    const url = ({ number }: { number: number }) => `https://github.com/o/shop/pull/${number}`
+    const merge = ({ number }: { number: number }) => [
+      'task',
+      'merge',
+      `pr-${number}`,
+      '--url',
+      url({ number }),
+    ]
+
+    const mergeAttempt = async ({ number }: { number: number }) => {
+      const { task } = await titan.owner({
+        args: [
+          'task',
+          'show',
+          `pr-${number}`,
+          '--full',
+        ],
+      })
+
+      const link = task.links.find((entry: { url: string }) => entry.url === url({ number }))
+
+      return link.mergeAttempt ?? null
+    }
+
+    for (const [
+      number,
+      fields,
+    ] of [
+        [
+          31,
+          {},
+        ],
+        [
+          32,
+          {
+            notes: [
+              '2026-12-01-12-older.md',
+              '2026-12-20-32-cart.md',
+            ],
+            checksAfterPush: lint({ status: 'completed' }),
+          },
+        ],
+        [
+          33,
+          {
+            notes: ['2026-12-21-33-cart.md'],
+            checksAfterPush: lint({ status: 'in_progress' }),
+          },
+        ],
+        [
+          34,
+          {
+            notes: ['2026-12-21-34-cart.md'],
+            refUpdateError: 'error: HTTP 403: Resource not accessible by integration\ncode: FORBIDDEN',
+          },
+        ],
+        [
+          35,
+          {
+            notes: [
+              '2026-12-21-35-cart.md',
+              '2026-12-23-35-cart.md',
+            ],
+          },
+        ],
+        [
+          36,
+          {
+            notes: ['2026-12-21-36-cart.md'],
+            checksAfterPush: lint({ status: 'completed' }),
+            holdAfterPush: true,
+          },
+        ],
+        [
+          37,
+          {
+            headRepo: 'fork/shop',
+            branch: 'main',
+            notes: ['2026-12-21-37-cart.md'],
+            checksAfterPush: lint({ status: 'completed' }),
+          },
+        ],
+        [
+          38,
+          {
+            notes: ['2026-12-21-38-cart.md'],
+            checksAfterPush: lint({
+              status: 'completed',
+              conclusion: 'failure',
+            }),
+          },
+        ],
+      ] as const) {
+      writeRecord({
+        file: file({ number }),
+        content: JSON.stringify({
+          state: 'open',
+          title: 'Add the cart',
+          head: String(number).repeat(20),
+          branch: `pr-${number}`,
+          ...fields,
+        }),
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Add cart ${number}`,
+          '--key',
+          `pr-${number}`,
+          '--project',
+          'shop',
+        ],
+      })
+      await titan.owner({
+        args: [
+          'link',
+          `pr-${number}`,
+          '--url',
+          url({ number }),
+        ],
+      })
+    }
+
+    expect(await titan.owner({ args: merge({ number: 31 }) })).toMatchObject({
+      merge: 'merged',
+      head: '31'.repeat(20),
+    })
+    expect(calls({ route: '/git/' })).toBe(0)
+
+    const dated = await titan.owner({ args: merge({ number: 32 }) })
+    expect(fake({ number: 32 }).notes).toEqual([
+      '2026-12-01-12-older.md',
+      '2026-12-23-32-cart.md',
+    ])
+    expect(fake({ number: 32 }).head).not.toBe('32'.repeat(20))
+    expect(dated).toMatchObject({
+      merge: 'merged',
+      head: fake({ number: 32 }).head,
+    })
+    expect(calls({ route: '/git/refs/heads/pr-32' })).toBe(1)
+    expect(merges({ number: 32 })).toBe(1)
+
+    expect(await titan.ownerRefused({ args: merge({ number: 33 }) })).toMatchObject({
+      code: 'MERGE_FAILED',
+      error: expect.stringContaining('still running'),
+    })
+    expect(fake({ number: 33 })).toMatchObject({
+      state: 'open',
+      notes: ['2026-12-23-33-cart.md'],
+    })
+    expect(merges({ number: 33 })).toBe(0)
+    expect(await mergeAttempt({ number: 33 })).toBeNull()
+    expect(await titan.owner({ args: merge({ number: 33 }) })).toMatchObject({
+      merge: 'merged',
+      head: fake({ number: 33 }).head,
+    })
+    expect(calls({ route: '/git/refs/heads/pr-33' })).toBe(1)
+
+    expect(await titan.ownerRefused({ args: merge({ number: 34 }) })).toMatchObject({
+      code: 'MERGE_FAILED',
+      error: expect.stringContaining('could not date the note'),
+    })
+    expect(fake({ number: 34 })).toMatchObject({
+      state: 'open',
+      notes: ['2026-12-21-34-cart.md'],
+    })
+    expect(merges({ number: 34 })).toBe(0)
+    expect(await mergeAttempt({ number: 34 })).toBeNull()
+
+    expect(await titan.ownerRefused({ args: merge({ number: 35 }) })).toMatchObject({
+      code: 'MERGE_FAILED',
+      error: expect.stringContaining('refusing to overwrite'),
+    })
+    expect(fake({ number: 35 })).toMatchObject({
+      state: 'open',
+      notes: [
+        '2026-12-21-35-cart.md',
+        '2026-12-23-35-cart.md',
+      ],
+    })
+    expect(merges({ number: 35 })).toBe(0)
+    expect(await mergeAttempt({ number: 35 })).toBeNull()
+
+    expect(await titan.owner({ args: merge({ number: 37 }) })).toMatchObject({
+      merge: 'merged',
+      head: fake({ number: 37 }).head,
+    })
+    expect(fake({ number: 37 }).notes).toEqual(['2026-12-23-37-cart.md'])
+    expect(calls({ route: '/repos/fork/shop/git/trees' })).toBe(1)
+    expect(calls({ route: '/repos/fork/shop/git/refs/heads/main' })).toBe(1)
+    expect(calls({ route: '/repos/o/shop/git/refs/heads/main' })).toBe(0)
+
+    expect(await titan.ownerRefused({ args: merge({ number: 38 }) })).toMatchObject({
+      code: 'MERGE_FAILED',
+      error: expect.stringContaining('its checks did not pass'),
+    })
+    expect(fake({ number: 38 })).toMatchObject({
+      state: 'open',
+      notes: ['2026-12-23-38-cart.md'],
+    })
+    expect(merges({ number: 38 })).toBe(0)
+    expect(await mergeAttempt({ number: 38 })).toBeNull()
+
+    const gate = join(
+      github,
+      'pull-read-gate.json',
+    )
+    const crossing = titan.owner({ args: merge({ number: 36 }) })
+    await until({
+      what: 'the merge to look at the checks of the commit that dated the note',
+      check: () => existsSync(`${gate}.ready`),
+    })
+    expect(fake({ number: 36 }).notes).toEqual(['2026-12-23-36-cart.md'])
+    clock.set({ at: '2026-12-24T00:00:05Z' })
+    rmSync(gate)
+    expect(await crossing).toMatchObject({
+      merge: 'merged',
+      head: fake({ number: 36 }).head,
+    })
+    expect(fake({ number: 36 }).notes).toEqual(['2026-12-24-36-cart.md'])
+    expect(calls({ route: '/git/refs/heads/pr-36' })).toBe(2)
+    expect(merges({ number: 36 })).toBe(1)
+  },
+)
+
+test(
   'a pull request closed without merging wakes Titan, and a streak of failed reads leaves one card notice that a good read lifts',
   async () => {
     const titan = await othrys.titan()
@@ -1226,13 +1501,7 @@ test(
       ),
       'utf8',
     ).split('\n')
-      .filter(line => line === JSON.stringify([
-        'pr',
-        'view',
-        '72',
-        '--repo',
-        'o/shop',
-      ])).length
+      .filter(line => line.includes('statusCheckRollup') && line.includes('"number=72"')).length
     const notices = async () => (await show({ key: 'flaky' })).links.flatMap((link: {
       url: string
       unread?: object
@@ -1890,6 +2159,79 @@ test(
 )
 
 test(
+  'each read of a followed pull request is one GitHub call that also brings its conflicts',
+  async () => {
+    const titan = await othrys.titan()
+    const url = 'https://github.com/o/shop/pull/191'
+    writeRecord({
+      file: join(
+        github,
+        'o',
+        'shop',
+        '191.json',
+      ),
+      content: JSON.stringify({
+        state: 'open',
+        title: 'Count the reads',
+        checks: '1 passed, 0 failed, 1 total',
+        conflicts: true,
+        comments: 2,
+      }),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Count the reads',
+        '--key',
+        'reads',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'link',
+        'reads',
+        '--url',
+        url,
+      ],
+    })
+    const read = await until({
+      what: 'the pull request to be read',
+      check: async () => {
+        const link = (await titan.owner({
+          args: [
+            'task',
+            'show',
+            'reads',
+            '--full',
+          ],
+        })).task.links[0]
+
+        return link?.checks === '1 passed, 0 failed, 1 total' && link
+      },
+    })
+    expect(read).toMatchObject({
+      state: 'open',
+      title: 'Count the reads',
+      conflicts: true,
+      comments: 2,
+    })
+    const calls = readFileSync(
+      join(
+        github,
+        'calls.jsonl',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('"number=191"') || line.includes('/pulls/191') || line.includes('"191"'))
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.filter(line => !line.includes('statusCheckRollup') && !line.includes('/pulls/191/reviews'))).toEqual([])
+  },
+)
+
+test(
   'merge confirmation reads after a write independently of an older pending PR read',
   async () => {
     const file = join(
@@ -1933,6 +2275,151 @@ test(
       )
       await earlier
     }
+  },
+)
+
+test(
+  'a finished card hears nothing about its pull request and wakes Titan for nothing until it is reopened',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Watch the finished cart' })
+    const url = 'https://github.com/o/shop/pull/63'
+    const publish = ({
+      checks,
+      state = 'open',
+    }: {
+      checks: string
+      state?: string
+    }) => writeRecord({
+      file: join(
+        github,
+        'o',
+        'shop',
+        '63.json',
+      ),
+      content: JSON.stringify({
+        state,
+        title: 'Finish the cart',
+        checks,
+        conflicts: false,
+        reviews: [],
+        reviewsError: false,
+        comments: 0,
+      }),
+    })
+    const link = async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        'finished',
+        '--full',
+      ],
+    })).task.links[0]
+
+    const refreshed = async ({
+      checks,
+      state = 'open',
+    }: {
+      checks: string
+      state?: string
+    }) => {
+      publish({
+        checks,
+        state,
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'refresh-links',
+          'finished',
+        ],
+      })
+      await until({
+        what: 'the pull request change to be read',
+        check: async () => {
+          const current = await link()
+
+          return current?.checks === checks && current.state === state
+        },
+      })
+    }
+
+    const outcome = ({ args }: { args: string[] }) => titan.owner({
+      args: [
+        'outcome',
+        'finished',
+        ...args,
+      ],
+    })
+
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Finish the cart',
+        '--key',
+        'finished',
+        '--brief',
+        'Finish the cart',
+        '--harness',
+        'claude',
+      ],
+    })
+    const id = (await titan.task({ key: 'finished' })).id as string
+    const items = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .filter(note => note.report && note.task === id && note.wake && [
+        'checks',
+        'closed',
+      ].includes(note.wake.kind))
+    const notices = () => (loadTitan({ titanId: titan.id }).state.cards[id]?.replies ?? [])
+      .filter(receipt => receipt.id.startsWith('follow:'))
+    publish({ checks: '1 passed, 0 failed, 1 total' })
+    await titan.owner({
+      args: [
+        'link',
+        'finished',
+        '--url',
+        url,
+      ],
+    })
+    await until({
+      what: 'the first read of the pull request',
+      check: async () => (await link())?.checks === '1 passed, 0 failed, 1 total',
+    })
+
+    await outcome({
+      args: [
+        'done',
+        '--actor',
+        'titan',
+      ],
+    })
+    await refreshed({ checks: '0 passed, 1 failed, 1 total' })
+    expect(items()).toEqual([])
+    expect(notices()).toEqual([])
+
+    await outcome({ args: ['--clear'] })
+    await refreshed({ checks: '0 passed, 2 failed, 2 total' })
+    await until({
+      what: 'the reopened card\'s worker to be told about its failing checks',
+      check: () => notices().length > 0,
+    })
+    expect(notices()).toHaveLength(1)
+    expect(items().map(note => note.wake?.kind)).toEqual(['checks'])
+
+    await outcome({
+      args: [
+        'cancelled',
+        '--actor',
+        'titan',
+      ],
+    })
+    await refreshed({
+      checks: '0 passed, 2 failed, 2 total',
+      state: 'closed',
+    })
+    expect(items()).toEqual([])
   },
 )
 
@@ -4514,5 +5001,180 @@ test(
     })
     expect(existsSync(inner)).toBe(false)
     expect(existsSync(copy)).toBe(false)
+  },
+)
+
+test(
+  'branch discovery asks GitHub once for every due copy of a repository and still sees a copy change branch',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+    })
+    const copies: {
+      id: string
+      cwd: string
+      branch: string
+      url: string
+    }[] = []
+
+    for (const [
+      key,
+      number,
+    ] of [
+        [
+          'discover-first',
+          301,
+        ],
+        [
+          'discover-second',
+          302,
+        ],
+      ] as const) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Find the pull request of ${key}`,
+          '--key',
+          key,
+          '--project',
+          'shop',
+          '--ask',
+          'Work',
+        ],
+      })
+      const started = await titan.owner({
+        args: [
+          'task',
+          'start',
+          key,
+        ],
+      })
+      const cwd = started.agent.folder as string
+      const branch = git({
+        cwd,
+        args: [
+          'symbolic-ref',
+          '--quiet',
+          '--short',
+          'HEAD',
+        ],
+      })
+      writeRecord({
+        file: join(
+          github,
+          'o',
+          'shop',
+          `${number}.json`,
+        ),
+        content: JSON.stringify({
+          state: 'open',
+          branch,
+        }),
+      })
+      copies.push({
+        id: (await titan.task({ key })).id as string,
+        cwd,
+        branch,
+        url: `https://github.com/o/shop/pull/${number}`,
+      })
+    }
+
+    git({
+      cwd: copies[0]!.cwd,
+      args: [
+        'config',
+        'remote.origin.url',
+        'https://github.com/o/shop.git',
+      ],
+    })
+
+    const discover = () => discoverPullRequests({
+      titanId: titan.id,
+      interval: 60_000,
+      checked: new Map(),
+      active: () => true,
+    })
+    const callLog = join(
+      github,
+      'calls.jsonl',
+    )
+    const calls = () => existsSync(callLog) ? readFileSync(
+      callLog,
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line) as string[]) : []
+    const before = calls().length
+    await discover()
+    const card = ({ id }: { id: string }) => loadTitan({ titanId: titan.id }).state.cards[id]!
+
+    for (const copy of copies) {
+      expect(card(copy).links.map(link => link.url)).toContain(copy.url)
+    }
+
+    const asksFor = ({
+      args,
+      branch,
+    }: {
+      args: string[]
+      branch: string
+    }) => args.some(arg => /^b\d+=/.test(arg) && arg.endsWith(`=${branch}`))
+    const requests = calls().slice(before)
+    expect(requests.some(args => copies.every(({ branch }) => asksFor({
+      args,
+      branch,
+    })))).toBe(true)
+
+    const [first] = copies
+    git({
+      cwd: first!.cwd,
+      args: [
+        'checkout',
+        '-q',
+        '-b',
+        'discover-renamed',
+      ],
+    })
+    await discover()
+    expect(card(first!).branches).toContainEqual({
+      repository: 'o/shop',
+      branch: 'discover-renamed',
+    })
+
+    git({
+      cwd: first!.cwd,
+      args: [
+        'config',
+        'remote.origin.url',
+        'https://github.com/o/other.git',
+      ],
+    })
+    mkdirSync(
+      join(
+        github,
+        'o',
+        'other',
+      ),
+      { recursive: true },
+    )
+    writeRecord({
+      file: join(
+        github,
+        'o',
+        'other',
+        '303.json',
+      ),
+      content: JSON.stringify({
+        state: 'open',
+        branch: 'discover-renamed',
+      }),
+    })
+    await discover()
+    expect(card(first!).links.map(link => link.url)).toContain('https://github.com/o/other/pull/303')
   },
 )

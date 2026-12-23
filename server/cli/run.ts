@@ -19,7 +19,7 @@ import { debug, logs } from '#diagnostics/cli.ts'
 import { changelog } from '#upgrade/changelog-cli.ts'
 import { readInput, recordExitCode, requestInvocation } from '#core/request-context.ts'
 import { home } from './home.ts'
-import { installedVersion } from './version.ts'
+import { installedVersion, shownVersion } from './version.ts'
 import { withCommandNotices } from '#core/command-notices.ts'
 import { workerScoped } from '#workers/worker-scope.ts'
 import { supervisedCommands } from '#routine-helper/commands.ts'
@@ -53,6 +53,8 @@ othrys titan chat --expand <file@offset+length>
 othrys titan processed <record-id>...
 othrys titan queue <message> --text <message>|--before <message>|--last|--now
   Edits, moves or sends now a message queued with send --queue; titan cancel <message> removes it.
+othrys task queued <task> <message> --text <message>|--before <message>|--last|--now|--remove
+  Same for a task's messages sent with task send --queue; --remove takes one out.
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
   upgradeChannel selects stable or canary; stable can return an ahead checkout
@@ -134,6 +136,7 @@ const ROUTES: Record<string, {
       'unhide',
       'merge',
       'project',
+      'queued',
       ...REPORT_VERBS,
     ],
   },
@@ -516,8 +519,7 @@ export async function runCli({
     requestInvocation().name = invocationOf({ argv: parsed.tokens.flatMap(token => token.kind === 'positional' ? [token.value] : []) }).name
 
     if (parsed.version) {
-      const version = installedVersion()
-      stdout.write(json ? `${JSON.stringify({ version })}\n` : `${version}\n`)
+      stdout.write(json ? `${JSON.stringify({ version: installedVersion() })}\n` : `${shownVersion()}\n`)
 
       return
     }

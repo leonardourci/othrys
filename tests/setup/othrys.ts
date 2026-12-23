@@ -372,6 +372,10 @@ export async function startOthrys({
       // Retries wait longer than a test file, so only the owner's messages try a failed start again.
       retryDelays: [600_000],
       followDelay: 100,
+      mergeChecks: {
+        delay: 50,
+        limit: 500,
+      },
       recoveryPause: 100,
       compactionDelay,
       queueDelay: resumedQueueDelay,

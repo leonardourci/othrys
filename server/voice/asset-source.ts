@@ -1,5 +1,6 @@
 import { VOICE_API_VERSION } from './protocol.ts'
 import { RELEASE_TAG, runningVersion, type OthrysVersion } from '#cli/version.ts'
+import { isCanary } from '#cli/version-name.ts'
 import { mkdtemp, lstat, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -324,7 +325,7 @@ export async function readVoiceAsset({
     timeout,
   ]) : timeout
 
-  if (!manifestUrl && build.label.includes('-canary.')) {
+  if (!manifestUrl && isCanary({ label: build.label })) {
     return readCanaryAsset({
       fingerprint: build.voiceProgram,
       platform,

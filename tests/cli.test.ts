@@ -60,7 +60,7 @@ describe(
           ],
           env: unused,
         })
-        expect(parsed(version).version).toMatch(/^v\d+\.\d+\.\d+(-canary\.\d+)?\+[\da-f]{7,}$/)
+        expect(parsed(version).version).toMatch(/^(?:v\d+\.\d+\.\d+|canary-\d{4}-\d{2}-\d{2}-\d{4}(?:-[\da-f]{7})?)\+[\da-f]{7,}$/)
       },
     )
 
@@ -321,7 +321,7 @@ describe(
               '--ask',
               'use gemini',
             ],
-            error: '--prefer harness gemini is not one of claude, codex',
+            error: '--prefer harness gemini is not one of agent, claude, codex, pi',
           },
           {
             args: [

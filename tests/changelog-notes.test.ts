@@ -447,6 +447,33 @@ test(
 )
 
 test(
+  'a released item that names several pull requests belongs to the first',
+  () => {
+    const root = repository()
+    writeFileSync(
+      join(
+        root,
+        'changelog',
+        '0.4.0.md',
+      ),
+      '# Othrys 0.4.0: voice input\n\n## New\n\n- **Speak your messages.** Use the microphone. (2026-12-12, #688, #708)\n',
+    )
+
+    expect(changelogData({ root }).items).toEqual([
+      {
+        key: '2026-12-12-00000688',
+        date: '2026-12-12',
+        pr: 688,
+        section: 'New',
+        fold: false,
+        text: '**Speak your messages.** Use the microphone.',
+        release: '0.4.0',
+      },
+    ])
+  },
+)
+
+test(
   'a release with only fixes is a patch',
   () => {
     const root = repository()

@@ -14,7 +14,10 @@ import { summarize } from '#core/titan-summary.ts'
 import { readDrafts } from '#titan/drafts/files.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { readThread } from '#titan/transcripts-read.ts'
+import { wakeQueue } from '#titan/wake-queue.ts'
 import { pageSettings, readSettings, effectiveView } from '#settings/store.ts'
+import { withSettings } from '#settings/overlay.ts'
+import { readSettingsFile } from '#settings/file.ts'
 import type { TitanState } from '#core/model.ts'
 import type { HomePage, StartingPage } from '#core/socket-state.ts'
 
@@ -33,6 +36,7 @@ export async function readSavedHome(): Promise<{
     scopes: {},
   }
   const states = new Map<string, TitanState>()
+  const settings = readSettingsFile()
 
   function* read() {
     for (const id of titanIds()) {
@@ -102,7 +106,7 @@ export async function readSavedHome(): Promise<{
         yield
       }
 
-      const state = assembleNative({
+      const assembled = assembleNative({
         positions,
         titan: nativeReferences({
           value: cached.content.titan.value,
@@ -112,9 +116,14 @@ export async function readSavedHome(): Promise<{
         tasks,
       })
       restoreTurns({
-        state,
+        state: assembled,
         entries: [],
         ids: positions,
+      })
+      const state = withSettings({
+        state: assembled,
+        titanId: id,
+        read: settings,
       })
       states.set(
         id,
@@ -127,10 +136,10 @@ export async function readSavedHome(): Promise<{
       }))
       home.scopes[id] = {
         drafts: readDrafts({ titanId: id }),
-        queue: {
-          waiting: [],
-          reading: [],
-        },
+        queue: wakeQueue({
+          state,
+          reading: new Set(),
+        }),
         state: pageState({
           state,
           interest: {
