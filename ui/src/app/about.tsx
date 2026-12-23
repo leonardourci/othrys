@@ -1,5 +1,6 @@
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { clock } from '#web-titan/chat.ts'
+import { versionName } from '#cli/version-name.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { IdentityCredits } from '#web-shared/ui/icons/identity-credits.tsx'
@@ -22,6 +23,21 @@ export function upgradeStatus({ upgrade }: { upgrade?: UpgradeStatus }): string 
   return upgrade.available ? `A newer Othrys is available, ${checked}.` : `Up to date, ${checked}.`
 }
 
+function versionText({ version }: { version?: string }) {
+  if (!version) {
+    return <>Version <code>unknown</code>.</>
+  }
+
+  const label = version.split('+')[0] ?? version
+  const name = versionName({ label })
+
+  if (name === label) {
+    return <>Version <code>{version}</code>.</>
+  }
+
+  return <>Version {name} (<code>{version}</code>).</>
+}
+
 function Version({
   upgrade,
   startUpgrade,
@@ -33,7 +49,7 @@ function Version({
 
   return (
     <div className="about-version flex flex-wrap items-center gap-3">
-      <p>Version <code>{version || 'unknown'}</code>. {upgradeStatus({ upgrade })}</p>
+      <p>{versionText({ version })} {upgradeStatus({ upgrade })}</p>
       {upgrade?.available && <Button variant="primary" onClick={startUpgrade}>Upgrade</Button>}
     </div>
   )

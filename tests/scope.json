@@ -21,6 +21,7 @@
     "server/chat": ["conversation", "paging"],
     "server/cli": ["*"],
     "server/cli/version.ts": ["android-updates", "desktop-updates", "server-startup", "upgrade*", "version", "voice-build", "voice-canary", "voice-reuse"],
+    "server/cli/version-name.ts": ["browser/settings", "cli", "upgrade*", "version", "voice*"],
     "server/cli/voice-inputs.ts": ["voice-build", "voice-inputs", "voice-reuse"],
     "server/core": ["*", "access", "approval-queue", "card-files", "home-format", "native-store", "recovery-queue", "reduce-native", "server-startup", "socket-history", "socket-outbox", "socket-state", "starting-board", "startup", "watch"],
     "server/diagnostics": ["browser/chat-open", "freeze-watch", "log-budget", "observability", "recovery-queue", "send-timings", "startup", "ui-metrics"],

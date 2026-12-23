@@ -104,12 +104,37 @@ test(
 test(
   'Android version codes order canaries and releases without resetting at a release',
   () => {
-    expect(androidVersionCode({ label: 'v0.2.1-canary.10' })).toBeGreaterThan(androidVersionCode({ label: 'v0.2.1-canary.9' }))
-    expect(androidVersionCode({ label: 'v0.2.1' })).toBeGreaterThan(androidVersionCode({ label: 'v0.2.1-canary.9998' }))
-    expect(androidVersionCode({ label: 'v0.2.2-canary.0' })).toBeGreaterThan(androidVersionCode({ label: 'v0.2.1' }))
-    expect(androidVersionCode({ label: 'v0.3.0' })).toBeGreaterThan(androidVersionCode({ label: 'v0.2.99' }))
-    expect(() => androidVersionCode({ label: 'v0.2.1-canary.9999' })).toThrow()
-    expect(() => androidVersionCode({ label: 'v0.100.0' })).toThrow()
-    expect(() => androidVersionCode({ label: 'v99.0.0' })).toThrow()
+    const line = ({
+      minor = 2,
+      patch = 1,
+      merges,
+    }: {
+      minor?: number
+      patch?: number
+      merges?: number
+    }) => androidVersionCode({
+      major: 0,
+      minor,
+      patch,
+      merges,
+    })
+
+    expect(line({ merges: 10 })).toBeGreaterThan(line({ merges: 9 }))
+    expect(line({})).toBeGreaterThan(line({ merges: 9998 }))
+    expect(line({
+      patch: 2,
+      merges: 0,
+    })).toBeGreaterThan(line({}))
+    expect(line({
+      minor: 3,
+      patch: 0,
+    })).toBeGreaterThan(line({ patch: 99 }))
+    expect(() => line({ merges: 9999 })).toThrow()
+    expect(() => line({ minor: 100 })).toThrow()
+    expect(() => androidVersionCode({
+      major: 99,
+      minor: 0,
+      patch: 0,
+    })).toThrow()
   },
 )

@@ -124,9 +124,11 @@ async function launch() {
       'cli/othrys.js',
     )).href)
   } else if (argumentsToRun.version) {
-    const { installedVersion } = await import('./version.ts')
-    const version = installedVersion()
-    process.stdout.write(argumentsToRun.json ? `${JSON.stringify({ version })}\n` : `${version}\n`)
+    const {
+      installedVersion,
+      shownVersion,
+    } = await import('./version.ts')
+    process.stdout.write(argumentsToRun.json ? `${JSON.stringify({ version: installedVersion() })}\n` : `${shownVersion()}\n`)
   } else if (command === 'pause' && !argumentsToRun.help && argumentsToRun.tokens.some(token => token.kind === 'option' && token.name === 'check')) {
     const { runPauseCheck } = await import('#pauses/check.ts')
     const result = runPauseCheck({ args: argumentsToRun.argv.slice(1) })
