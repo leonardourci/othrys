@@ -31,6 +31,7 @@
     "server/message-queue": ["browser/composer", "browser/composer-queue", "chat"],
     "server/oracle": [],
     "server/pauses": ["browser/phone", "quota-waits"],
+    "server/poleis": ["settings-file"],
     "server/preferences": ["browser/nav", "memory-migration"],
     "server/projects": ["browser/pickers", "columns", "copy-root", "handoffs", "pickers", "subprocesses"],
     "server/routine-helper": ["helper-models", "helper-retention", "stalls", "updates", "usage"],
