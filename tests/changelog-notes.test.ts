@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -670,6 +671,22 @@ test(
       result.status,
       result.stderr,
     ).toBe(0)
+  },
+)
+
+test(
+  'a staged note removed from the working tree does not count',
+  () => {
+    const root = repository()
+    const file = '2026-12-20-901-boards.md'
+    write({ root, file, text: note({}) })
+    git({ cwd: root, args: ['add', NOTES] })
+    rmSync(join(root, NOTES, file))
+
+    const result = changelog({ root, args: ['check', '--pr', '901', '--base', 'main'] })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('This pull request has no note')
   },
 )
 
