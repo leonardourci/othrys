@@ -102,7 +102,7 @@ export function requireWorkerInPolis({
 }): void {
   const account = card.agent?.account
   const record = card.launch?.record
-  const startedInPolis = record?.polis !== undefined && !record.once && record.account === account
+  const startedInPolis = record?.polis !== undefined && !record.once
 
   if (!account || !startedInPolis) {
     return
