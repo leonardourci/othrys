@@ -6,7 +6,7 @@ import type { PlanWindow } from './provider.ts'
 import { TitanError } from '#store/errors.ts'
 import type { DispatchRecord, StartOverride } from './model.ts'
 import { effortProblem, fitEffort, offered, ONE_MILLION } from './dispatch-check.ts'
-import { emptyLevelHelp, LEVELS, LEVELS_COMMAND, levelModels, requireLevel, type LevelName } from './levels.ts'
+import { LEVELS, LEVELS_COMMAND, levelModels, levelSetting, requireLevel, type LevelName } from './levels.ts'
 import { modelEfforts } from './model-catalog.ts'
 import { harnessOrder, unnamedAccountError, unnamedAccountProblem } from './account-choice.ts'
 import { readSettingsFile } from '#settings/file.ts'
@@ -179,14 +179,15 @@ export function levelEffort({
   level: LevelName
   candidate: Candidate
 }): ReturnType<typeof fitEffort> {
-  const effort = dispatch.levels?.[level]?.effort
-
-  return effort === undefined ? {} : fitEffort({
+  return fitEffort({
     efforts: modelEfforts({
       harness: candidate.harness,
       model: candidate.model,
     }),
-    effort,
+    effort: levelSetting({
+      dispatch,
+      level,
+    }).effort,
     name: candidate.model ?? candidate.harness,
   })
 }
@@ -560,17 +561,6 @@ async function chooseCandidate({
     override,
     offers,
   })
-
-  if (level !== undefined && !ownerOverride && !candidates?.length) {
-    throw new TitanError({
-      message: `level ${level} has no models yet`,
-      code: 'NOT_FOUND',
-      help: [
-        emptyLevelHelp({ level: requireLevel({ name: level }) }),
-        LEVELS_COMMAND,
-      ],
-    })
-  }
 
   if (!candidates) {
     throw new TitanError({
