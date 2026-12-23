@@ -123,7 +123,7 @@ export function holdCardQueue({
 }) {
   const current = writer.state.cards[card]
 
-  if (!current || current.messageQueue?.held || queuedCardReplies({ card: current }).length >= 0) {
+  if (!current || current.messageQueue?.held || !queuedCardReplies({ card: current }).length) {
     return
   }
 
