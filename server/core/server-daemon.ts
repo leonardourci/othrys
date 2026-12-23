@@ -1484,6 +1484,10 @@ export async function startServer({
   const close = async () => {
     const stopping = performance.now()
     closed = true
+    log({
+      operation: 'server.stop',
+      status: 'started',
+    })
     startup.finish({ status: 'cancelled' })
     await voice.close()
     await runnerHub?.close()
@@ -1540,6 +1544,7 @@ export async function startServer({
       )
       log({
         operation: 'server.stop',
+        status: 'finished',
         ms: performance.now() - stopping,
       })
       await flushLogs()

@@ -26,6 +26,7 @@ import { log } from './diagnostics.ts'
 import type { createHost } from './host.ts'
 import type { TitanState } from './model.ts'
 import type { createServerWorkers } from './server-workers.ts'
+import type { BackgroundWork } from './stop-wait.ts'
 
 // How often replies a route could not confirm are checked for a resend.
 const REPLY_POLL_MS = 30_000
@@ -532,21 +533,13 @@ export function createServerTick({
       lastFailureAt,
     }),
     kick,
-    get queueRun() {
-      return queueRun
-    },
-    get replyRun() {
-      return replyRun
-    },
-    get discoveryRun() {
-      return discoveryRun
-    },
-    get followRun() {
-      return followRun
-    },
-    get settling() {
-      return settling
-    },
+    running: (): BackgroundWork => ({
+      'work queue': queueRun,
+      'reply checks': replyRun,
+      'pull request checks': followRun,
+      'pull request discovery': discoveryRun,
+      'copy cleanup': settling,
+    }),
     get expiryTimer() {
       return expiryTimer
     },

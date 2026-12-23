@@ -72,6 +72,7 @@ type NativeFiles = ReturnType<typeof openFileStore<NativeState, NativeState>>
 type NativeView = NonNullable<ReturnType<NativeFiles['read']>>
 
 const homes = new Map<string, NativeHome>()
+const keptClosed = new Set<string>()
 
 function errorCard({
   id,
@@ -1120,6 +1121,16 @@ export const openNativeHomePaths = (): string[] => [...homes.keys()]
 export const closeNativeHomes = (): Promise<void[]> =>
   Promise.all([...homes.values()].map(home => home.close()))
 
+export function keepNativeHomeClosed(): void {
+  const home = openedNativeHome()
+
+  if (home) {
+    keptClosed.add(home.path)
+  }
+}
+
+export const nativeHomeKeptClosed = (): boolean => keptClosed.size > 0
+
 export function openedNativeHome(): NativeHome | undefined {
   const requested = resolve(othrysHome())
 
@@ -1135,6 +1146,13 @@ export function nativeHome(): NativeHome {
 
   if (known) {
     return known
+  }
+
+  if (keptClosed.has(path)) {
+    throw new TitanError({
+      code: 'STORE_CLOSED',
+      message: 'the server that held this home has stopped',
+    })
   }
 
   const home = new NativeHome({ path })
@@ -1216,6 +1234,7 @@ export async function openNativeHome({
       path,
       home,
     )
+    keptClosed.delete(path)
 
     return home
   } catch (error) {

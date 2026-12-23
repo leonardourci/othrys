@@ -4,12 +4,14 @@ import { parse } from './cli-support.ts'
 import { DEFAULT_PORT } from './server-state.ts'
 import { type RunningServer } from './server-transport.ts'
 import { startServer } from './server-daemon.ts'
+import { nativeHomeKeptClosed } from './native-home.ts'
 import { OTHRYS_ROOT } from '#upgrade/runner.ts'
 import { TitanError } from '#store/errors.ts'
 import { RESTART_SIGNAL } from '#upgrade/restart.ts'
 import { stopOldHost } from '#workers/children.ts'
 
 const MAX_PORT = 65535
+const EXIT_GRACE_MS = 1000
 
 export async function serve({
   args,
@@ -85,6 +87,13 @@ export async function serve({
   })
 
   await server.close()
+
+  if (nativeHomeKeptClosed()) {
+    setTimeout(
+      () => process.exit(),
+      EXIT_GRACE_MS,
+    ).unref()
+  }
 
   return { server: signal === RESTART_SIGNAL ? 'restarting' : 'stopped' }
 }

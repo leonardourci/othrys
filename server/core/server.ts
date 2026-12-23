@@ -29,6 +29,8 @@ import { watchPath, type PathWatch } from './watch.ts'
 import { reduce } from './reducer.ts'
 import { titanDir } from './home-migration.ts'
 import { heldTitan, holdTitan, loadTitan } from './store.ts'
+import { keepNativeHomeClosed } from './native-home.ts'
+import { waitForWork } from './stop-wait.ts'
 import { catchUpSpend } from '#usage/usage.service.ts'
 import { readChanges } from './event-log.ts'
 import { createDiagnosticRecovery } from '#diagnostics/recovery.ts'
@@ -56,6 +58,8 @@ export const RETRY_MS = 60_000
 export const UPGRADE_CHECK_MS = 24 * 60 * 60_000
 export const UPGRADE_RECHECK_MS = 5 * 60_000
 export const CREATION_POLL_MS = 1000
+// A restart kills a server that is still closing after 5 seconds, and the steps after this wait need the rest.
+const BACKGROUND_STOP_MS = 2000
 
 export interface TitanMountOptions {
   catalogLocations?: CatalogLocations
@@ -116,6 +120,7 @@ export async function mountOwnedTitan({
   try {
     let permanentClose: Promise<void> | undefined
     let closed = false
+    const closing = new AbortController()
     let recovered = false
     let notifyChange = (): void => {}
 
@@ -444,7 +449,6 @@ export async function mountOwnedTitan({
       pause: recoveryPause,
     })
 
-    const profileAbort = new AbortController()
     const withdrawHost = offerHost({
       titanId,
       ask: async ({ body }) => {
@@ -459,7 +463,7 @@ export async function mountOwnedTitan({
           return captureCpuProfile({
             seconds: body.seconds,
             path: body.path,
-            signal: profileAbort.signal,
+            signal: closing.signal,
           })
         }
 
@@ -718,24 +722,38 @@ export async function mountOwnedTitan({
     let ingest: Awaited<ReturnType<typeof listenIngest>> | undefined
     const watchers: PathWatch[] = []
 
-    const stop = async () => {
+    const stop = async ({ permanent = false } = {}) => {
       closed = true
+      closing.abort()
+      const deadline = permanent ? undefined : Date.now() + BACKGROUND_STOP_MS
       reminders.close()
-      profileAbort.abort()
       workerLogs.close()
       gitFollow.close()
-      await recovery.close()
+      const recovered = await waitForWork({
+        titanId,
+        work: { 'message recovery': recovery.close() },
+        deadline,
+      })
       withdrawHost()
 
-      await Promise.all([
-        tick.queueRun,
-        tick.replyRun,
-        tick.followRun,
-        tick.discoveryRun,
-        tick.settling,
-        joinWorkers(),
-      ])
-      await sources.close()
+      const ran = await waitForWork({
+        titanId,
+        work: {
+          ...tick.running(),
+          commands: joinWorkers(),
+        },
+        deadline,
+      })
+      const sourced = await waitForWork({
+        titanId,
+        work: { 'task sources': sources.close() },
+        deadline,
+      })
+
+      if (recovered.gaveUp || ran.gaveUp || sourced.gaveUp) {
+        keepNativeHomeClosed()
+      }
+
       catalogIndex.close()
       fileIndex.close()
       agents.close()
@@ -927,7 +945,7 @@ export async function mountOwnedTitan({
               await agents.stopTools()
             } finally {
               if (!closed) {
-                await stop()
+                await stop({ permanent: true })
               }
             }
           })()
