@@ -4714,14 +4714,6 @@ test(
         ],
       })
       const cwd = started.agent.folder as string
-      git({
-        cwd,
-        args: [
-          'config',
-          'remote.origin.url',
-          key === 'discover-first' ? 'https://github.com/o/shop.git' : 'https://github.com/O/Shop.git',
-        ],
-      })
       const branch = git({
         cwd,
         args: [
@@ -4750,6 +4742,16 @@ test(
         url: `https://github.com/o/shop/pull/${number}`,
       })
     }
+
+    // The copies share the project's git config, so origin points at GitHub only once both copies exist.
+    git({
+      cwd: copies[0]!.cwd,
+      args: [
+        'config',
+        'remote.origin.url',
+        'https://github.com/o/shop.git',
+      ],
+    })
 
     const discover = () => discoverPullRequests({
       titanId: titan.id,
