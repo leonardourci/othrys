@@ -17,6 +17,9 @@ fn run() -> Option<()> {
     let [program, harness, event] = args.get(..3)? else {
         return None;
     };
+    // Even an event nobody needs is read, or the harness fails writing it.
+    let mut payload = Vec::new();
+    std::io::stdin().read_to_end(&mut payload).ok()?;
     let known_harness = matches!(harness.as_str(), "claude" | "codex");
     let named_event = !event.is_empty() && event.bytes().all(|byte| byte.is_ascii_alphabetic());
     if !known_harness || !named_event {
@@ -27,8 +30,6 @@ fn run() -> Option<()> {
         return None;
     }
 
-    let mut payload = Vec::new();
-    std::io::stdin().read_to_end(&mut payload).ok()?;
     if event == "PostToolUse" && !creates_pull_request(&payload) {
         return None;
     }
