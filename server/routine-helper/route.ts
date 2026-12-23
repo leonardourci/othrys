@@ -1,8 +1,7 @@
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { titanCandidate } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
-import { accountFor } from '#workers/account-choice.ts'
-import { defaultLogin, effectiveDispatch, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
+import { effectiveDispatch, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { fittedModels } from '#workers/dispatch.ts'
 import { accountWait } from '#workers/quota-state.ts'
 import type { TitanState } from '#core/model.ts'
@@ -71,29 +70,25 @@ function firstModel({
   effective: EffectiveDispatch
 }): AgentConfig | undefined {
   const ready = fittedModels({ list: helper }).flatMap(model => {
-    const registered = model.account === undefined
-      || effective.accounts[model.account]?.provider === model.harness
+    // An unnamed account comes only from the listed worker order, never from every registered login.
+    const names = model.account === undefined
+      ? effective.dispatch.workers[model.harness] ?? [] : [model.account]
 
-    if (!registered) {
-      return []
-    }
+    return names.flatMap(name => {
+      const account = effective.accounts[name]
+      const present = account?.provider === model.harness
+        && (model.harness === 'agent' || existsSync(loginFolder({ account })))
 
-    const {
-      name,
-      account,
-    } = accountFor({
-      effective,
-      harness: model.harness,
-      prefer: model.account,
+      return present ? [
+        {
+          model: {
+            ...model,
+            account: name,
+          },
+          name,
+        },
+      ] : []
     })
-    const present = model.harness === 'agent' || existsSync(account ? loginFolder({ account }) : defaultLogin({ provider: model.harness }))
-
-    return present ? [
-      {
-        model,
-        name,
-      },
-    ] : []
   })
   const free = ready.find(({
     model,
