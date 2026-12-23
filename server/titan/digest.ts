@@ -164,7 +164,7 @@ export function taskStateLines({
 
   if (record) {
     const level = record.level ? `, level ${record.level}` : ''
-    lines.push(`agent: ${record.model ?? 'harness default model'}, effort ${record.effort ?? 'harness default'}, account ${record.account}${level}`)
+    lines.push(`agent: ${record.model ?? 'harness default model'}, effort ${record.effort ?? 'harness default'}, account ${record.account}${level}${record.once ? `, one-off outside polis ${record.polis}` : ''}`)
 
     if (record.skipped.length) {
       lines.push(`skipped: ${record.skipped.map(item => `${item.who} (${item.reason})`).join('; ')}`)
