@@ -279,14 +279,20 @@ test(
 )
 
 test(
-  'an upgrade message a Titan has not posted yet still reaches it after a later upgrade',
+  'an upgrade message a Titan has not posted yet still reaches it after a later upgrade, and its changes stay in --last-upgrade',
   async () => {
+    const earlierChange = item({ text: 'Workers read the board first.' })
+    install({
+      label: 'v0.7.0',
+      items: [earlierChange],
+    })
+    await othrys.restart()
     const late = await othrys.titan()
     const lastStartFile = join(
       othrysHome(),
       'changelog-last-start.json',
     )
-    const earlier = 'Othrys was upgraded from 0.4.0 to 0.5.0. A change for agents came with it.'
+    const earlier = 'Othrys was upgraded from 0.6.2 to 0.7.0. A change for agents came with it; read it with `othrys changelog --agents --last-upgrade`.'
     writeFileSync(
       lastStartFile,
       JSON.stringify({
@@ -294,6 +300,7 @@ test(
           lastStartFile,
           'utf8',
         )),
+        lastUpgrade: { items: [earlierChange.key] },
         notices: [
           {
             id: 'upgrade-notes:2026-12-21T00:00:00.000Z',
@@ -304,11 +311,14 @@ test(
       }),
     )
     const added = item({ text: 'Workers say when they wait.' })
-    await upgrade({
-      from: 'v0.7.0',
-      to: 'v0.7.1',
-      items: [added],
+    install({
+      label: 'v0.7.1',
+      items: [
+        earlierChange,
+        added,
+      ],
     })
+    await othrys.restart()
 
     await until({
       what: 'both upgrade messages in the late Titan\'s chat',
@@ -318,6 +328,19 @@ test(
         return messages.length === 2 && messages[0] === earlier && messages[1]!.includes(added.text)
       },
     })
+    expect(Object.values(await changelog({
+      args: [
+        '--agents',
+        '--last-upgrade',
+      ],
+    }))).toEqual([
+      {
+        'For agents': [
+          added.text,
+          earlierChange.text,
+        ],
+      },
+    ])
   },
 )
 
