@@ -59,7 +59,6 @@ function pickedAccounts({
       ]) => provider === harness ? [name] : [])
 
     if (!registered.length) {
-      // Without a registered account, naming the harness runs its own login; a command agent has none.
       const ownLogin = fallbackAccount({ provider: harness })
       const allowed = uses.every(use => allowedBy({
         use,
@@ -194,6 +193,7 @@ function poleisFromOrders({
       document,
       uses: [use],
     })
+    // KEEP: a Titan without a use list joins the polis of its name, even one a limited Titan narrowed.
     const name = use ? freeName({
       base,
       accounts,
