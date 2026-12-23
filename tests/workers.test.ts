@@ -6213,6 +6213,106 @@ test(
 )
 
 test(
+  'a model with no named account starts only on the listed worker order, never on another registered login',
+  async () => {
+    const titan = await othrys.titan()
+    const work = mkdtempSync(join(
+      tmpdir(),
+      'claude-work-',
+    ))
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:work',
+        '--provider',
+        'claude',
+        '--folder',
+        work,
+      ],
+    })
+    const own = join(
+      process.env.TMPDIR!,
+      'othrys-run',
+      'claude-login',
+    )
+    const spent = join(
+      own,
+      'exhausted',
+    )
+    writeFileSync(
+      spent,
+      '',
+    )
+    const { workers } = savedSettings().dispatch
+    onTestFinished(async () => {
+      rmSync(
+        spent,
+        { force: true },
+      )
+      editSettings({
+        change: ({ document }) => {
+          document.dispatch.workers = workers
+        },
+      })
+      await titan.owner({
+        args: [
+          'account',
+          'remove',
+          'claude:work',
+        ],
+      })
+      rmSync(
+        work,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+    const onWork = () => othrys.claude.sessions
+      .filter(session => session.env.CLAUDE_CONFIG_DIR === work)
+
+    const listed = await createdTask({
+      titan,
+      key: 'listed-spent',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'listed-spent',
+        '--level',
+        'medium',
+      ],
+    })
+    expect((await titan.agent({ cwd: listed.folder })).env.CLAUDE_CONFIG_DIR).toBe(own)
+
+    editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.workers.claude
+      },
+    })
+    const unlisted = await createdTask({
+      titan,
+      key: 'unlisted',
+    })
+    const refused = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'unlisted',
+        '--harness',
+        'claude',
+      ],
+    })
+    expect(refused.error).toContain('no worker accounts listed')
+    expect(othrys.claude.sessions.some(session => session.cwd === unlisted.folder)).toBe(false)
+    expect(onWork()).toEqual([])
+  },
+)
+
+test(
   'an account that reads as signed out still starts with a warning, and a real sign-in failure reaches the card once',
   async () => {
     const titan = await othrys.titan()
@@ -6338,24 +6438,30 @@ test(
       what: 'the level start to carry the warning',
       check: () => taskStateText({ task: only.task }).includes(warned),
     })
-    const page = await titan.page()
-    onTestFinished(() => page.close())
 
-    const failures = async () => {
-      const { thread } = await page.send({
-        name: 'thread',
-        args: [only.task],
-      }) as { thread: { conversation?: { entries: { text: string }[] } } }
-
-      // A task's conversation arrives once its transcript exists, so a read before that has none.
-      return (thread.conversation?.entries ?? []).filter(entry => entry.text.includes(error))
-    }
+    // The agent's own failed turn is what the card records; a start refusal would leave none.
+    const activity = join(
+      taskFolder({ task: only.task }),
+      'activity.log',
+    )
+    const failures = () => (existsSync(activity) ? readFileSync(
+      activity,
+      'utf8',
+    ) : '')
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map(line => JSON.parse(line) as {
+        id?: string
+        event?: { type?: string }
+      })
+      .filter(entry => entry.event?.type === 'session.observed' && entry.id?.endsWith(':failed'))
 
     await until({
       what: 'the sign-in failure to reach the card',
-      check: async () => (await failures()).length > 0,
+      check: () => failures().length > 0,
     })
-    expect(await failures()).toHaveLength(1)
+    expect(failures()).toHaveLength(1)
     expect(othrys.claude.sessions.filter(session => session.cwd === only.folder)).toHaveLength(1)
   },
 )

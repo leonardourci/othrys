@@ -325,15 +325,15 @@ function overrideAccounts({
     }
   }
 
-  const registered = Object.keys(config.accounts)
-    .filter(key => config.accounts[key]?.provider === harness)
+  const registered = Object.values(config.accounts).some(account => account.provider === harness)
   const key = `${harness}:default`
   const folder = defaultLogin({ provider: harness })
 
-  if (registered.length || !existsSync(folder)) {
+  // An unnamed account comes only from the listed order: a registered login outside it, such as a work account, is never picked on its own.
+  if (registered || !existsSync(folder)) {
     return {
       accounts: config.accounts,
-      order: registered,
+      order: [],
     }
   }
 
