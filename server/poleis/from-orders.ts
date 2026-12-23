@@ -193,7 +193,6 @@ function poleisFromOrders({
       document,
       uses: [use],
     })
-    // KEEP: a Titan without a use list joins the polis of its name, even one a limited Titan narrowed.
     const name = use ? freeName({
       base,
       accounts,
