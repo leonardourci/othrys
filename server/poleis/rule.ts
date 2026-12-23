@@ -7,13 +7,8 @@ import { TitanError } from '#store/errors.ts'
 import { within } from '#store/paths.ts'
 import type { Card } from '#tasks/model.ts'
 import { realFolder } from './folders.ts'
+import { inPolis, type PolisLimit } from './limit.ts'
 import { DEFAULT_POLIS } from './schema.ts'
-
-export interface PolisLimit {
-  polis: string
-  folder?: string
-  accounts?: string[]
-}
 
 export function polisFor({
   titanId,
@@ -64,30 +59,30 @@ export function taskPolis({
   titanId,
   state,
   card,
-  folder = card.folder,
+  folder,
 }: {
   titanId: string
   state: Pick<TitanState, 'projects'>
   card: Card
   folder?: string
 }): PolisLimit {
-  const copy = card.copy?.path
-  const inCopy = copy && folder && within({
-    root: copy,
-    path: folder,
-  })
-
   const repository = projectRepo({
     state,
     name: card.project,
+  })
+  const runsIn = folder ?? (repository ? undefined : card.folder)
+  const copy = card.copy?.path
+  const inCopy = copy && runsIn && within({
+    root: copy,
+    path: runsIn,
   })
   const source = inCopy && repository ? join(
     repository,
     relative(
       copy,
-      folder,
+      runsIn,
     ),
-  ) : folder
+  ) : runsIn
 
   return polisFor({
     titanId,
@@ -117,6 +112,7 @@ export function requireWorkerInPolis({
     titanId,
     state,
     card,
+    folder: card.agent?.cwd,
   })
 
   requireInPolis({
@@ -125,14 +121,6 @@ export function requireWorkerInPolis({
     what: `account ${account} of this worker`,
   })
 }
-
-export const inPolis = ({
-  limit,
-  account,
-}: {
-  limit?: PolisLimit
-  account: string
-}): boolean => !limit?.accounts || limit.accounts.includes(account)
 
 export function outsidePolis({
   limit,

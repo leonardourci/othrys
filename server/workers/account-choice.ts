@@ -1,3 +1,4 @@
+import { inPolis } from '#poleis/limit.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Account, EffectiveDispatch, Harness } from './dispatch-config.ts'
 import { fallbackAccount } from './providers.ts'
@@ -80,7 +81,12 @@ export function harnessAccount({
     harness,
   })
 
-  return prefer && names.includes(prefer) ? prefer : names[0]
+  const keepsPrefer = prefer !== undefined && inPolis({
+    limit: effective.polis,
+    account: prefer,
+  })
+
+  return keepsPrefer ? prefer : names[0]
 }
 
 // The accounts of the polis for a harness, or every registered one when no polis limits them.

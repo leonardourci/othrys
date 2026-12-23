@@ -597,7 +597,7 @@ export async function startTask({
           titanId,
           state: loadTitan({ titanId }).state,
           card,
-          folder: canonical({ path: given }) ?? card.folder,
+          folder: canonical({ path: given }),
         }),
         once,
         level,

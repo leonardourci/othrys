@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { sameProjectPath } from '#projects/identity.ts'
-import type { SettingsDocument } from '#settings/file.ts'
+import { agentAccounts, type SettingsDocument } from '#settings/file.ts'
 import { within } from '#store/paths.ts'
 import { defaultLogin, loginFolder, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { fallbackAccount, HARNESSES } from '#workers/providers.ts'
@@ -13,6 +13,7 @@ type AccountOrder = Partial<Record<Harness, string[]>>
 
 // The keys that chose accounts before poleis, as an older settings.json may still have them.
 export interface OldSettings {
+  global?: Pick<Partial<SettingsDocument['global']>, 'agents'>
   accounts?: SettingsDocument['accounts']
   projects?: SettingsDocument['projects']
   poleis?: Record<string, Polis>
@@ -42,6 +43,11 @@ const allowedBy = ({
   provider: string
 }) => !use || use.includes(name) || use.includes(provider)
 
+const accountsOf = ({ document }: { document: OldSettings }): Record<string, Account> => ({
+  ...document.accounts,
+  ...agentAccounts({ document: { global: document.global ?? {} } }),
+})
+
 function pickedAccounts({
   document,
   order = {},
@@ -51,8 +57,10 @@ function pickedAccounts({
   order?: AccountOrder
   uses: (string[] | undefined)[]
 }): string[] {
+  const accounts = accountsOf({ document })
+
   return HARNESSES.flatMap(harness => {
-    const registered = Object.entries(document.accounts ?? {})
+    const registered = Object.entries(accounts)
       .flatMap(([
         name,
         { provider },
@@ -77,7 +85,7 @@ function pickedAccounts({
     })))
 
     const isOwnLogin = ({ name }: { name: string }) => {
-      const folder = loginFolder({ account: document.accounts![name]! })
+      const folder = loginFolder({ account: accounts[name]! })
 
       return name === document.dispatch?.main || folder === defaultLogin({ provider: harness })
     }
@@ -167,7 +175,7 @@ function poleisFromOrders({
   const chooses = dispatch?.workers !== undefined || dispatch?.projects !== undefined
     || Object.values(document.titans ?? {}).some(titan => titan.dispatch?.use)
 
-  if (!Object.keys(document.accounts ?? {}).length || !chooses) {
+  if (!Object.keys(accountsOf({ document })).length || !chooses) {
     return undefined
   }
 
@@ -329,6 +337,7 @@ export function withPoleis<Document extends OldSettings>({
       poleis: found.poleis,
     })
     next.accounts = accounts
+    const usable = accountsOf({ document: next })
     const registered = Object.entries(found.poleis).map(([
       name,
       polis,
@@ -336,7 +345,7 @@ export function withPoleis<Document extends OldSettings>({
       name,
       {
         ...polis,
-        accounts: polis.accounts.filter(account => accounts[account]),
+        accounts: polis.accounts.filter(account => usable[account]),
       },
     ] as const)
     next.poleis = Object.fromEntries(registered.filter(([

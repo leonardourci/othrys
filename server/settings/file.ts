@@ -84,7 +84,9 @@ export const TITAN_IDENTITY_FIELDS = [
 
 export function agentAccounts({
   document,
-}: { document: SettingsDocument }): Record<string, Account> {
+}: {
+  document: { global: Pick<Partial<GlobalSettings>, 'agents'> }
+}): Record<string, Account> {
   return Object.fromEntries(Object.entries(document.global.agents ?? {}).map(([
     name,
     config,
