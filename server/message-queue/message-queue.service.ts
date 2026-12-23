@@ -3,6 +3,7 @@ import { commit, meta as commandMeta, required, type Output } from '#core/cli-su
 import type { Host } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
 import { loadTitan } from '#core/store.ts'
+import { askHost, readServer } from '#core/server-state.ts'
 import type { Writer } from '#core/writer.ts'
 import { requireStopAuthority } from '#core/stop-authority.ts'
 import { mayRun } from '#pauses/gate.ts'
@@ -347,5 +348,22 @@ export async function titanQueueCommand({
     },
   })
 
-  return result
+  if (change.change !== 'now' || !await readServer({ titanId })) {
+    return result
+  }
+
+  const sent = loadTitan({ titanId }).state.titanMessages?.find(message => message.id === id)
+
+  return sent ? {
+    ...result,
+    ...await askHost({
+      titanId,
+      body: {
+        action: 'titan',
+        id,
+        text: titanDelivery({ message: sent }),
+        actor: m.actor,
+      },
+    }),
+  } : result
 }

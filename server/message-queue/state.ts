@@ -316,10 +316,7 @@ export function applyMessageQueue({
     message.enteredText = change.enteredText
     message.context = change.context
   } else if (change.change === 'now') {
-    state.messageQueue.now = [
-      ...(state.messageQueue.now ?? []).filter(id => id !== message.id),
-      message.id,
-    ]
+    delete message.queued
     release({ state })
   } else {
     const ids = queuedTitanMessages({ state }).map(item => item.id)
