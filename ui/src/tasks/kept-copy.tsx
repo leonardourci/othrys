@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
-import { Dialog } from '#web-shared/ui/dialog.tsx'
+import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 
 export function KeptCopy({
@@ -60,24 +60,23 @@ export function KeptCopy({
       <RichText text={reason} />
       {canDiscard && <Button variant="surface" disabled={!connected || discarding} onClick={() => setConfirming(true)}>Discard work…</Button>}
       {confirming && (
-        <Dialog title="Discard this task's work?" close={closeConfirmation}>
-          <div className="dialog-body flex flex-col gap-3 px-4 pt-2 pb-3.5 text-ui">
-            <p>
-              Othrys saves the copy's commits and uncommitted changes, excluding ignored files,
-              under a ref in
-              {' '}
-              <code>refs/othrys/discarded/</code>
-              {' '}
-              in the project, then removes the copy.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button disabled={discarding} onClick={closeConfirmation}>Keep</Button>
-              <Button variant="primary" disabled={discarding || !connected} onClick={discard}>
-                {discarding ? 'Saving and discarding…' : 'Save and discard'}
-              </Button>
-            </div>
-          </div>
-        </Dialog>
+        <ConfirmDialog
+          title="Discard this task's work?"
+          confirm={discarding ? 'Saving and discarding…' : 'Save and discard'}
+          closeOnConfirm={false}
+          busy={discarding || !connected}
+          onConfirm={() => void discard()}
+          close={closeConfirmation}
+        >
+          <p>
+            Othrys saves the copy's commits and uncommitted changes, excluding ignored files,
+            under a ref in
+            {' '}
+            <code>refs/othrys/discarded/</code>
+            {' '}
+            in the project, then removes the copy.
+          </p>
+        </ConfirmDialog>
       )}
     </div>
   )
