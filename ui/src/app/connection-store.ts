@@ -129,7 +129,6 @@ export function createTitanConnection() {
         return starting
       },
     },
-    scopes,
     requests,
     titans,
     publish: () => publish(),

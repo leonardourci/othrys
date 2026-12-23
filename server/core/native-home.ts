@@ -309,6 +309,7 @@ export class NativeHome {
   readonly held = new Set<string>()
   private readonly activity = new Map<string, ActivityLog>()
   readonly writtenTaskStates = new Map<string, string>()
+  private readonly pendingTaskStates = new Map<string, Set<string>>()
   readonly writtenCardFiles = new Map<string, string>()
   private readonly timelines = new Map<string, NativePositions>()
   private readonly clocks = new Map<string, number>()
@@ -939,16 +940,32 @@ export class NativeHome {
     this.dirty = this.dirty || dirty
   }
 
-  writeTaskStatesNow({ titan }: { titan: string }): void {
+  writeTaskStatesNow({
+    titan,
+    changed = [],
+  }: {
+    titan: string
+    changed?: Iterable<string>
+  }): void {
     clearTimeout(this.taskStateTimers.get(titan))
     this.taskStateTimers.delete(titan)
+    const pending = new Set<string>()
     const more = writeTaskStates({
       home: this.path,
       titan,
       state: this.read({ titan }).state,
       written: this.writtenTaskStates,
       limit: TASK_STATE_WRITES_PER_PASS,
+      changed: new Set([
+        ...changed,
+        ...this.pendingTaskStates.get(titan) ?? [],
+      ]),
+      pending,
     })
+    this.pendingTaskStates.set(
+      titan,
+      pending,
+    )
 
     if (more) {
       this.scheduleTaskStates({

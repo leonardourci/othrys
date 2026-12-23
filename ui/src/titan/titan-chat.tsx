@@ -33,6 +33,8 @@ import { useComposerSources } from './composer-sources.tsx'
 import { Composer } from './composer.tsx'
 import { TitanAgent } from './titan-agent.tsx'
 import { TitanHead } from './titan-head.tsx'
+import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
+import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { type TitanIdentity } from './titan-title.tsx'
 import { TraceTexts, useTraceReader } from './trace-texts.ts'
 import { Messages,type ChatEntry } from './messages.tsx'
@@ -195,11 +197,8 @@ export const TitanChat = memo(function TitanChat({
   const stop = async () => {
     try {
       await command({
-        name: 'pause',
-        args: [
-          '--event-id',
-          crypto.randomUUID(),
-        ],
+        name: 'titan',
+        args: ['stop'],
       })
     } catch (error) {
       notify({ text: (error as Error).message })
@@ -565,6 +564,7 @@ export const TitanChat = memo(function TitanChat({
   })
   const canStop = ((working || compacting) && card?.agent?.host === 'othrys') || upgradeRunning
   const down = titanDown({ status: state.titanStatus })
+  const phone = phoneLayout({ width: useWorkspaceViewport().width })
   const showsTools = traces({
     view,
     card: TITAN_CARD,
@@ -596,24 +596,29 @@ export const TitanChat = memo(function TitanChat({
         flexBasis: width ?? view.titanWidth,
       })}
     >
-      <TitanHead
-        name={identity?.name ?? config.name}
-        icon={identity?.icon}
-        taken={identity?.taken ?? []}
-        editTitan={editTitan}
-        connected={connected}
-      >
-        <span className="ml-auto flex items-center gap-2">
-          <PauseControl
-            scope={{ titan: true }}
-            paused={Boolean(state.pause)}
-            command={command}
-            connected={connected}
-            notify={notify}
-          />
-        </span>
-        {down && <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>}
-      </TitanHead>
+      {(!phone || down) && (
+        <TitanHead
+          name={identity?.name ?? config.name}
+          icon={identity?.icon}
+          taken={identity?.taken ?? []}
+          editTitan={editTitan}
+          connected={connected}
+        >
+          {!phone && (
+            <span className="ml-auto flex items-center gap-2">
+              <PauseControl
+                scope={{ titan: true }}
+                paused={Boolean(state.pause)}
+                command={command}
+                connected={connected}
+                notify={notify}
+                cards={state.cards}
+              />
+            </span>
+          )}
+          {down && <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>}
+        </TitanHead>
+      )}
       <TraceTexts.Provider value={readTraces}>
         <Chat
           title="Titan"
@@ -678,8 +683,6 @@ export const TitanChat = memo(function TitanChat({
         projectRequest={projectRequest}
         projectRequested={projectRequested}
         stop={canStop ? stop : undefined}
-        stopLabel="Stop everything"
-        stopTitle="Stop Titan, its workers and their jobs"
         meter={<UsageRing card={card} command={command} connected={connected} />}
         settings={(
           <TitanAgent

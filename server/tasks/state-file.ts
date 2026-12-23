@@ -9,6 +9,7 @@ import { taskStateLines } from '#titan/digest.ts'
 import { TASK_JSON, taskJsonText } from './task-json.ts'
 import { applyTaskJsonEdit, findTaskJsonEdit, reportTaskJsonProblem } from './task-json-edit.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { liveTask } from './select.ts'
 import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 
 export const STATE_FILE = 'state.md'
@@ -72,7 +73,7 @@ export function forgetWrittenTaskFiles({
 
 interface WriteBudget {
   left: number
-  deferred: boolean
+  skipped: number
 }
 
 function replaceFileWhenChanged({
@@ -108,7 +109,7 @@ function replaceFileWhenChanged({
 
   if (!unchanged) {
     if (budget.left <= 0) {
-      budget.deferred = true
+      budget.skipped += 1
       written.delete(key)
 
       return
@@ -133,16 +134,20 @@ export function* writeTaskStateSteps({
   state,
   written,
   limit = Infinity,
+  changed,
+  pending,
 }: {
   home: string
   titan: string
   state: TitanState
   written: Map<string, string>
   limit?: number
+  changed?: ReadonlySet<string>
+  pending?: Set<string>
 }): Generator<void, boolean> {
   const budget: WriteBudget = {
     left: limit,
-    deferred: false,
+    skipped: 0,
   }
   const cards = Object.values(state.cards)
   const queued = {
@@ -176,6 +181,14 @@ export function* writeTaskStateSteps({
     if (card.id === TITAN_CARD) {
       continue
     }
+
+    const hiddenAndUnchanged = !recheckWrittenFiles && !liveTask({ card }) && !changed?.has(card.id)
+
+    if (hiddenAndUnchanged && written.has(card.id)) {
+      continue
+    }
+
+    const skippedBefore = budget.skipped
 
     try {
       const folder = taskFiles({
@@ -252,6 +265,10 @@ export function* writeTaskStateSteps({
         recheck: recheckWrittenFiles,
         budget,
       })
+
+      if (budget.skipped > skippedBefore) {
+        pending?.add(card.id)
+      }
     } catch (error) {
       forgetWrittenTaskFiles({
         written,
@@ -267,7 +284,7 @@ export function* writeTaskStateSteps({
     }
   }
 
-  return budget.deferred
+  return budget.skipped > 0
 }
 
 export function writeTaskStates({

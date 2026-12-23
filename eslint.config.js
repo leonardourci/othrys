@@ -148,6 +148,7 @@ const DOM_STYLE_RESTRICTION = {
 }
 
 const RUNTIME_STYLE = 'ui/src/shared/ui/runtime-style.ts'
+const CLIPBOARD = 'ui/src/shared/clipboard.ts'
 
 const CLOCK_MESSAGE = "Give the code a fixed time (new Date('2026-01-05T10:00:00Z') or a now option): the real clock makes the result depend on when the test runs."
 const SLEEP_MESSAGE = 'Wait for the condition itself (until with a check, expect.poll or a promise the code settles), not for time: a fixed delay passes or fails with machine load.'
@@ -556,6 +557,20 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...STYLE_RESTRICTIONS,
         HOVER_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: ['ui/**'],
+    ignores: [CLIPBOARD],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'navigator',
+          property: 'clipboard',
+          message: `Copy with CopyButton from #web-shared/ui/copy-button.tsx, which shows the check mark or the failure; anything else writes through writeClipboard in ${CLIPBOARD}.`,
+        },
       ],
     },
   },

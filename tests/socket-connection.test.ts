@@ -1,8 +1,17 @@
-import { beforeAll, expect, test, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { connectPage } from './setup/connection-page.ts'
+import { emptyTitan } from '#core/reducer.ts'
+import type { TitanSummary } from '#core/server-titans.ts'
+import { createConnectionRequests } from '#web-app/connection-requests.ts'
+import type { Request, Scope } from '#web-app/connection-model.ts'
+import { pendingTitan } from '#web-app/pending-state.ts'
+import { createSendTimings } from '#web-app/send-timings.ts'
+import { createPendingResource } from '#web-shared/pending-intents.ts'
+import { createPendingTurns } from '#web-workers/pending-turns.ts'
 
 const pageLog = vi.hoisted(() => vi.fn())
 
@@ -392,5 +401,177 @@ test(
       unsubscribe()
       close()
     }
+  },
+)
+
+function commandQueue() {
+  vi.stubGlobal(
+    'document',
+    { querySelector: () => ({ content: 'token' }) },
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const sent: {
+    id: string
+    name: string
+  }[] = []
+  const scope = {
+    id: 'queue',
+    identity: 'queue',
+    ready: true,
+    error: '',
+    resource: pendingTitan({
+      scope: `queue:${randomUUID()}`,
+      confirmed: {
+        ...emptyTitan(),
+        seq: 1,
+      },
+    }),
+    turns: createPendingTurns({ scope: `queue-turns:${randomUUID()}` }),
+  } as unknown as Scope
+  const queue = createConnectionRequests({
+    connection: { socket: { readyState: 1 } as never },
+    requests: new Map<string, Request>(),
+    titans: createPendingResource<TitanSummary[], TitanSummary>({
+      scope: `queue-titans:${randomUUID()}`,
+      confirmed: [],
+      adapter: {
+        project: ({ state }) => state,
+        represented: () => true,
+      },
+    }),
+    publish: () => {},
+    subscribe: () => {},
+    persistSaves: () => {},
+    updateTitans: () => {},
+    send: ({ message }) => {
+      sent.push(message as {
+        id: string
+        name: string
+      })
+    },
+    sendTimings: createSendTimings(),
+  })
+  const viewEdit = ({ collapsed }: { collapsed: boolean }) => queue.command({
+    scope,
+    name: 'view',
+    args: [
+      'set',
+      '--json',
+      JSON.stringify({ workspace: { collapsed } }),
+      '--event-id',
+      randomUUID(),
+    ],
+  })
+
+  const answer = ({
+    index,
+    stateSeq,
+  }: {
+    index: number
+    stateSeq?: number
+  }) => {
+    const { id } = sent[index]!
+    queue.respond({
+      scope,
+      id,
+      message: {
+        type: 'receipt',
+        id,
+        ...stateSeq === undefined ? {} : { stateSeq },
+      },
+    })
+  }
+
+  return {
+    scope,
+    sent,
+    queue,
+    viewEdit,
+    answer,
+  }
+}
+
+test(
+  'an edit the state never shows holds back only later edits of its own target',
+  async () => {
+    const {
+      scope,
+      sent,
+      queue,
+      viewEdit,
+      answer,
+    } = commandQueue()
+    const stuck = viewEdit({ collapsed: true })
+    queue.flush()
+    answer({
+      index: 0,
+      stateSeq: 5,
+    })
+    await stuck
+    expect(scope.resource.snapshot().intents.map(intent => intent.stage)).toEqual(['accepted'])
+
+    const create = queue.command({
+      scope,
+      name: 'task',
+      args: [
+        'create',
+        '--title',
+        'Saved after a stuck edit',
+        '--no-start',
+        '--event-id',
+        randomUUID(),
+      ],
+    })
+    const sameTarget = viewEdit({ collapsed: false })
+    queue.flush()
+    expect(sent.map(message => message.name)).toEqual([
+      'view',
+      'task',
+    ])
+
+    scope.resource.confirm({
+      state: {
+        ...emptyTitan(),
+        seq: 5,
+      },
+    })
+    queue.flush()
+    expect(sent.map(message => message.name)).toEqual([
+      'view',
+      'task',
+      'view',
+    ])
+    answer({ index: 1 })
+    answer({ index: 2 })
+    await Promise.all([
+      create,
+      sameTarget,
+    ])
+  },
+)
+
+test(
+  'an edit whose receipt carries no sequence settles at once and holds nothing back',
+  async () => {
+    const {
+      scope,
+      sent,
+      queue,
+      viewEdit,
+      answer,
+    } = commandQueue()
+    const first = viewEdit({ collapsed: true })
+    queue.flush()
+    answer({ index: 0 })
+    await first
+    const second = viewEdit({ collapsed: false })
+    queue.flush()
+    expect(sent).toHaveLength(2)
+    const settled = scope.resource.snapshot().intents.find(intent => intent.id === sent[0]!.id)
+    expect(settled?.stage).toBe('confirmed')
+    answer({ index: 1 })
+    await second
   },
 )

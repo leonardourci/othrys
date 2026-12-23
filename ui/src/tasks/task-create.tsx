@@ -1,6 +1,7 @@
 import { useSessionView, sessionViewKey, forgetSessionView } from '#web-app/session-view.ts'
 import { useTaskEditorFocus } from './task-view.ts'
-import { useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
+import type { Card } from '#tasks/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { Button, Input } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -12,19 +13,11 @@ import { useCardAgent, RepositoryPicker, type RepositoryOption } from '#web-work
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import type { Command } from '#web-app/connection.ts'
 import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } from './description.ts'
-import { StartComposer, StartControl } from './start-control.tsx'
+import { AgentStartLabel, StartComposer, StartControl } from './start-control.tsx'
 import { useClickAway } from './click-away.ts'
 
 const OWNER_SAVED = 'saved by the owner'
 const DERIVED_TITLE_LENGTH = 80
-
-export interface TaskDraft {
-  title: string
-  description: string
-  prompt: string
-  attempt: string
-  project?: string
-}
 
 const AGENT_FLAGS = [
   'account',
@@ -65,8 +58,8 @@ export function TaskCreate({
   command,
   connected,
   submitted,
-  recover,
-  draft,
+  reopen,
+  savedCard,
   close,
   notify,
 }: {
@@ -84,12 +77,12 @@ export function TaskCreate({
   command: Command
   connected: boolean
   submitted(): void
-  recover({ draft }: { draft: TaskDraft }): void
-  draft?: TaskDraft
+  reopen({ attempt }: { attempt: string }): void
+  savedCard({ attempt }: { attempt: string }): Card | undefined
   close(): void
   notify({ text }: { text: string }): void
 }) {
-  const formId = `${group}:${parent ?? ''}`
+  const formId = `${storageIdentity}:${titanId}:${group}:${parent ?? ''}`
   const viewKey = ({ field }: { field: string }) => sessionViewKey({
     scope: 'create',
     id: formId,
@@ -98,23 +91,25 @@ export function TaskCreate({
   const [
     title,
     setTitle,
+    titleView,
   ] = useSessionView({
     key: viewKey({ field: 'title' }),
-    initial: draft?.title ?? '',
+    initial: '',
   })
   const [
     description,
     setDescription,
+    descriptionView,
   ] = useSessionView({
     key: viewKey({ field: 'description' }),
-    initial: draft?.description ?? '',
+    initial: '',
   })
   const [
     prompting,
     setPrompting,
   ] = useSessionView({
     key: viewKey({ field: 'prompting' }),
-    initial: !!draft?.prompt,
+    initial: false,
   })
   const [
     chosenProject,
@@ -122,19 +117,48 @@ export function TaskCreate({
   ] = useSessionView({
     key: sessionViewKey({
       scope: 'create-project',
-      id: group,
+      id: `${storageIdentity}:${titanId}:${group}`,
       field: 'project',
     }),
-    initial: draft?.project ?? '',
+    initial: '',
   })
   const grouped = repositories.length > 1
   const repository = grouped && repositories.some(option => option.value === chosenProject)
     ? chosenProject : repositories[0]?.value
   const cardProject = grouped ? repository : project
-  const [attempt] = useSessionView({
+  const [
+    attempt,
+    setAttempt,
+    attemptView,
+  ] = useSessionView({
     key: viewKey({ field: 'attempt' }),
-    initial: draft?.attempt ?? crypto.randomUUID(),
+    initial: crypto.randomUUID(),
   })
+  const saved = savedCard({ attempt })
+  const typedDescription = taskDescription({ text: description })
+  const holdsSaved = !!saved && saved.title === cardTitle({
+    title,
+    text: typedDescription,
+  }) && (saved.brief ?? '') === typedDescription
+  useEffect(
+    () => {
+      if (!saved) {
+        return
+      }
+
+      if (holdsSaved) {
+        setTitle('')
+        setDescription('')
+        setPrompting(false)
+      }
+
+      setAttempt(crypto.randomUUID())
+    },
+    [
+      saved,
+      holdsSaved,
+    ],
+  )
   const area = useRef<HTMLElement>(null)
   const titleField = useRef<HTMLTextAreaElement>(null)
   useTaskEditorFocus({
@@ -155,7 +179,6 @@ export function TaskCreate({
   const drafts = useChatDrafts({
     titanId,
     chat: `task:${attempt}`,
-    text: draft?.prompt ?? '',
     commentsKey: `${storageIdentity}:task:${attempt}:comments`,
     command,
     connected,
@@ -174,7 +197,7 @@ export function TaskCreate({
   const sameGroup = before && (cardProject
     ? before.repositories.includes(cardProject) : !before.repositories.length)
   const beforeTask = sameGroup ? before.task : undefined
-  const unavailable = !connected || imagesLoading || descriptionTooLong
+  const unavailable = imagesLoading || descriptionTooLong
 
   const forgetForm = () => {
     for (const field of [
@@ -235,35 +258,41 @@ export function TaskCreate({
       chooseProject(repository)
     }
 
+    // A reload must find the card this attempt saved, so the id is stored before it is sent.
+    attemptView.flush()
     const saving = command({
       name: 'task',
       args,
     })
     const submittedDraft = drafts.read()
-    forgetForm()
     submitted()
 
     try {
       await saving
-
-      if (text && drafts.read().id === submittedDraft.id) {
-        drafts.setDraft({ text: '' })
-        drafts.flush()
-      }
     } catch (error) {
       if (!(error instanceof CommandFailure) || error.outcome === 'refused') {
-        recover({
-          draft: {
-            title,
-            description,
-            prompt: text || prompt,
-            attempt,
-            project: cardProject,
-          },
-        })
+        if (text && !drafts.read().text.trim()) {
+          drafts.setDraft({ text })
+        }
+
+        reopen({ attempt })
       }
 
       notify({ text: error instanceof Error ? error.message : String(error) })
+
+      return
+    }
+
+    const unchanged = attemptView.snapshot() === attempt && titleView.snapshot() === title
+      && descriptionView.snapshot() === description
+
+    if (unchanged) {
+      forgetForm()
+    }
+
+    if (text && drafts.read().id === submittedDraft.id) {
+      drafts.setDraft({ text: '' })
+      drafts.flush()
     }
   }
 
@@ -314,7 +343,6 @@ export function TaskCreate({
           value={repository}
           repositories={repositories}
           change={({ value }) => chooseProject(value)}
-          disabled={!connected}
         />
       )}
       <span className="eyebrow">Description</span>
@@ -354,7 +382,13 @@ export function TaskCreate({
           ><Icon name="save" />Save
           </Button>
           <StartControl
-            agent={agent}
+            label={(
+              <AgentStartLabel
+                agent={agent}
+                command={command}
+                connected={connected}
+              />
+            )}
             disabled={unavailable || !written}
             start={() => void submit({ start: true })}
             prompt={() => setPrompting(true)}

@@ -17,6 +17,7 @@ import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { CardTitle } from './card-title.tsx'
 import { CardShell, CardContent, CardHeading, CardPanel, CardSection } from './card-shell.tsx'
 import { TaskEditor, type TaskDraft } from './task-editor.tsx'
+import { SavedCardStart, awaitsStart } from './saved-card-start.tsx'
 import type { ObservedStatus } from './observed-status.ts'
 import { clickTogglesCard } from './card-click.ts'
 import type { Command } from '#web-app/connection.ts'
@@ -91,6 +92,7 @@ export const TitanCard = memo(function TitanCard({
   rootColumn,
   rootScope,
   titanId,
+  storageIdentity,
   chat,
   progress,
   hasChildren,
@@ -115,6 +117,7 @@ export const TitanCard = memo(function TitanCard({
   rootColumn?: string
   rootScope?: string
   titanId: string
+  storageIdentity: string
   chat?: ReactNode
   progress?: string
   hasChildren?: boolean
@@ -633,6 +636,19 @@ export const TitanCard = memo(function TitanCard({
     ],
   )
 
+  const savedForStart = awaitsStart({ card }) && !card.hidden && !card.outcome && !card.needsYou
+  const startRow = (
+    <SavedCardStart
+      titanId={titanId}
+      storageIdentity={storageIdentity}
+      card={card}
+      edit={menuActions.edit}
+      command={command}
+      connected={connected}
+      notify={notify}
+    />
+  )
+
   const shell = (
     <TaskCardDrag
       item={{
@@ -679,6 +695,12 @@ export const TitanCard = memo(function TitanCard({
           className={selected ? `flex shrink-0 flex-col gap-1.5 ${modal ? '' : 'cursor-grab touch-none any-pointer-coarse:touch-pan-y [&_.card-open]:cursor-grab'}` : 'contents'}
         >
           {!selected && closedSummary}
+          {!selected && !editing && savedForStart && (
+            <>
+              {card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
+              {startRow}
+            </>
+          )}
           {selected && (
             <>
               <CardState
@@ -800,6 +822,7 @@ export const TitanCard = memo(function TitanCard({
                     card={card}
                     draft={editing.draft}
                     command={command}
+                    notify={notify}
                     close={() => {
                       refocusTitle.current = true
                       setEditing(null)
@@ -819,6 +842,7 @@ export const TitanCard = memo(function TitanCard({
                 <TaskTotals card={card} now={now} />
                 <CardLinks links={card.links} expanded />
                 {!editing && card.brief?.trim() && <CardSection heading="Description"><RichText text={card.brief} /></CardSection>}
+                {!editing && savedForStart && startRow}
                 {card.needsYou && (
                   <CardSection heading="Needs you">
                     <RichText text={card.needsYou.text} />

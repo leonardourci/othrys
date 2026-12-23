@@ -213,7 +213,7 @@ export function applyFileFacts<Value>({
 
     const entry = prepared.entries[0]!
     const value = reduce({
-      state: structuredClone(next.value),
+      state: next.value,
       entry: structuredClone(entry),
       id,
     })

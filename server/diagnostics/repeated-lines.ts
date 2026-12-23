@@ -18,7 +18,9 @@ export function repeatedLine({
   line: LogLine
   write({ line }: { line: LogLine }): void
 }): boolean {
-  if (!line.level) {
+  const carriesOwnStacks = line.operation === 'loop.freeze'
+
+  if (!line.level || carriesOwnStacks) {
     return false
   }
 

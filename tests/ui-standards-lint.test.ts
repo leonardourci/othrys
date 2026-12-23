@@ -246,3 +246,19 @@ export const Probe = () => <Camera className="p-[7px] text-sm" onPointerEnter={(
     expect(messages).toMatch(/arbitrary value/)
   },
 )
+
+test(
+  'only the shared clipboard helper writes to the clipboard, and the rule names CopyButton',
+  async () => {
+    const source = "export const copy = () => navigator.clipboard.writeText('x')\n"
+
+    expect(await messagesFor({ source })).toMatch(/CopyButton.*writeClipboard/)
+    expect(await messagesFor({
+      source,
+      filePath: join(
+        ROOT,
+        'ui/src/shared/clipboard.ts',
+      ),
+    })).toBe('')
+  },
+)

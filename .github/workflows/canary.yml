@@ -1,0 +1,53 @@
+name: Canary
+
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    name: Move the canary ref
+    if: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Wait for the server build of this commit
+        run: |
+          for attempt in $(seq 1 50); do
+            conclusion=$(gh api "repos/$REPOSITORY/actions/workflows/build.yml/runs?head_sha=$COMMIT&event=push&status=completed" --jq '[.workflow_runs[].conclusion] | if any(. == "success") then "success" elif length > 0 then .[0] else "" end')
+            if [ "$conclusion" = success ]; then exit 0; fi
+            if [ -n "$conclusion" ]; then echo "The server build of $COMMIT ended $conclusion; canary stays where it is." >&2; exit 1; fi
+            sleep 30
+          done
+          echo "No finished server build of $COMMIT after 25 minutes; canary stays where it is." >&2
+          exit 1
+
+      - name: Move the canary ref forward
+        run: |
+          current=$(gh api "repos/$REPOSITORY/git/matching-refs/othrys/canary" --jq '.[] | select(.ref == "refs/othrys/canary") | .object.sha')
+          if [ -z "$current" ]; then
+            gh api -X POST "repos/$REPOSITORY/git/refs" -f ref=refs/othrys/canary -f sha="$COMMIT" > /dev/null
+            echo "Canary now at $COMMIT."
+            exit 0
+          fi
+          relation=$(gh api "repos/$REPOSITORY/compare/$current...$COMMIT" --jq .status)
+          if [ "$relation" != ahead ]; then
+            echo "Canary stays at $current: $COMMIT is $relation of it."
+            exit 0
+          fi
+          gh api -X PATCH "repos/$REPOSITORY/git/refs/othrys/canary" -f sha="$COMMIT" > /dev/null
+          echo "Canary moved from $current to $COMMIT."

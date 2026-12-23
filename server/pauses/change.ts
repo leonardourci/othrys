@@ -12,6 +12,8 @@ import { TitanError } from '#store/errors.ts'
 import type { Pause, PauseScope } from './model.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { scopeIncludes } from './gate.ts'
+import type { Card } from '#tasks/model.ts'
+import { pendingSteering } from '#workers/steering.ts'
 
 export function requirePauseAuthority({
   state,
@@ -67,6 +69,32 @@ export function requirePauseAuthority({
       message: 'An agent must supply --ask with the owner’s exact words and --message with that owner message’s ID',
     })
   }
+}
+
+const waitingForWork = ({ card }: { card: Card }) => {
+  const queuedWorkerMessage = card.replies?.some(reply => reply.worker && reply.state === 'queued') ?? false
+
+  return queuedWorkerMessage || pendingSteering({ card }).length > 0
+}
+
+const needsDivider = ({
+  card,
+  resume,
+  stoppedTasks,
+}: {
+  card: Card
+  resume: boolean
+  stoppedTasks: Set<string>
+}) => {
+  if (resume && card.interruptedWork) {
+    return true
+  }
+
+  if (!resume && stoppedTasks.has(card.id)) {
+    return true
+  }
+
+  return waitingForWork({ card })
 }
 
 export function changePause({
@@ -142,10 +170,16 @@ export function changePause({
       },
     }),
   })
+  const stoppedTasks = new Set(stopped.map(work => work.task))
+
   const cards = Object.values(writer.state.cards).filter(card => scopeIncludes({
     scope,
     card,
-  }))
+  }) && ('task' in scope || needsDivider({
+    card,
+    resume,
+    stoppedTasks,
+  })))
   const tasks = [
     ...new Set([
       TITAN_CARD,

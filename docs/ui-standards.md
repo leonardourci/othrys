@@ -2,7 +2,7 @@
 
 Reuse tokens from `@theme` in `ui/src/index.css` and controls from `ui/src/shared/ui/` across the browser, Mac app and Android shell.
 
-ESLint checks class order, arbitrary values, inline styles, DOM style access, type sizes, weights, colors, transition timing, hover handlers and icon imports throughout `ui/`, including chat.
+ESLint checks class order, arbitrary values, inline styles, DOM style access, type sizes, weights, colors, transition timing, hover handlers, icon imports and clipboard writes throughout `ui/`, including chat.
 
 | Standard | Rule | Enforced by |
 | --- | --- | --- |
@@ -16,4 +16,5 @@ ESLint checks class order, arbitrary values, inline styles, DOM style access, ty
 | Hover | Use `hover:` or `enabled:hover:` when the primary input can hover. Wrap raw `:hover` in `@media (hover: hover)`. Keep every action reachable by tap and labels readable in both themes. Primary buttons keep their gold fill and brighten on hover. | Lint rejects `onMouseEnter`, `onMouseLeave`, `onMouseOver`, `onMouseOut`, `onMouseMove`, `onPointerEnter` and `onPointerOver` in JSX. Review CSS and contrast. |
 | Components | Build from `ui/src/shared/ui/`; never native selects, pickers, dialogs, alerts or `title` tooltips. | `othrys/native-ui`, `no-alert` |
 | Setting rows | Use `SettingRow` for the icon, name and description. Place the control below the description and the optional preview on the right or below on phones. Mark changes with a gold icon and a “changed” badge. Put one reset button to the right of the changed setting’s name. Use the shared `IconButton` with its quiet hover style, label it `Reset to default (<value>)` and ask for confirmation before resetting. | Review, `tests/browser/settings.test.ts` |
+| Copy | Every copy action is a `CopyButton`, which shows a check mark after copying and says when the copy failed. Anything else writes through `writeClipboard` in `ui/src/shared/clipboard.ts`. | Lint rejects `navigator.clipboard` outside that file. Review looks for a copy control rebuilt from other parts. |
 | States | Every list, page and fetch has a designed empty, error and loading state, built from the shared components, shown only when something needs the owner. | Review |
