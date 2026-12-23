@@ -269,7 +269,7 @@ async function read({
     reuse,
   })
 
-  if (reading.failed && account.provider !== 'pi' && await loginStatus({ account }) === 'signed-out') {
+  if (reading.failed && !reading.retryAfter && account.provider !== 'pi' && await loginStatus({ account }) === 'signed-out') {
     reading.auth = 'signed-out'
   }
 
