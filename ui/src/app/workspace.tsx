@@ -6,7 +6,6 @@ import { afterTaskLayout, afterSteadyLayout } from '#web-tasks/scroll-task.ts'
 import { WORKSPACE_SIZING, phoneLayout } from '#web-shared/card-sizing.ts'
 import { ProjectTasks } from '#web-tasks/project-tasks.tsx'
 import { ProfileSurface } from './profile-surface.tsx'
-import { timeUIFlow } from './ui-metrics.ts'
 import { FoldContent } from '#web-shared/ui/fold-content.tsx'
 import { StatusNotice, StatusMessage, ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -147,15 +146,9 @@ export function TitanView({
       return
     }
 
-    const finish = timeUIFlow({
-      surface: 'workspace',
-      titanId: navigation.titanId,
-      action: page === 'titan' ? `${navigation.page}.close` : `${page}.open`,
-    })
     const suffix = page === 'titan' ? '' : `${page}/`
     navigatePage({ url: `/titan/${encodeURIComponent(navigation.titanId)}/${suffix}` })
       .catch((error: Error) => notify({ text: error.message }))
-      .finally(finish)
   }
 
   const [
