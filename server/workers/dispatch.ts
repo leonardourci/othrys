@@ -118,10 +118,6 @@ export async function readQuota({ account }: { account: Account }): Promise<Quot
 
   if (models) {
     quota.models = models.models
-
-    if (models.signedOut) {
-      quota.auth = 'signed-out'
-    }
   }
 
   if (quota.auth === 'usable' && (quota.effective?.effectivePercentRemaining ?? 0) > 0) {
