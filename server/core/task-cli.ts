@@ -105,6 +105,7 @@ export const TASK_OPTIONS: Options = {
   effort: { type: 'string' },
   fast: { type: 'string' },
   'in-place': { type: 'boolean' },
+  once: { type: 'boolean' },
   safe: { type: 'boolean' },
   discard: { type: 'boolean' },
   kind: { type: 'string' },

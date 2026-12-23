@@ -119,29 +119,6 @@ export function harnessOrder({
   } : { order: registered }
 }
 
-export const unnamedAccountProblem = ({
-  harness,
-  choose,
-}: {
-  harness: Harness
-  choose: string[]
-}) => `${harness} has no worker order and several accounts (${choose.join(', ')}); name one`
-
-export const unnamedAccountError = ({
-  harness,
-  choose,
-}: {
-  harness: Harness
-  choose: string[]
-}) => new TitanError({
-  code: 'NO_ACCOUNTS',
-  message: unnamedAccountProblem({
-    harness,
-    choose,
-  }),
-  help: [`Add --account ${choose[0]}, or list the accounts in order in dispatch.workers.${harness} in settings.json`],
-})
-
 export function accountFor({
   effective,
   harness,

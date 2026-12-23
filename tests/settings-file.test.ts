@@ -744,6 +744,7 @@ test(
       ],
     })
     const warnings = parsed(check).missing.filter(({ name }: { name: string }) => name.startsWith('polis:'))
+      .filter(({ missing: problem }: { missing: string }) => !problem.startsWith('Titan '))
     expect(warnings).toEqual([
       expect.objectContaining({
         name: 'polis:home',
@@ -754,6 +755,10 @@ test(
         missing: expect.stringContaining('color plaid is not one the page has; use slate'),
       }),
     ])
+    expect(parsed(check).missing).toContainEqual(expect.objectContaining({
+      name: 'polis:shared',
+      missing: expect.stringContaining(`Titan ${titan.id} is in polis shared, which poleis does not have`),
+    }))
   },
 )
 

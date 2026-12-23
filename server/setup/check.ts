@@ -96,12 +96,15 @@ export function setupCheck({
   for (const {
     polis,
     problem,
-  } of poleisWarnings({ poleis: document.poleis ?? {} })) {
+  } of document.poleis ? poleisWarnings({
+      poleis: document.poleis,
+      titans: document.titans,
+    }) : []) {
     items.push({
       name: `polis:${polis}`,
       missing: problem,
       by: 'titan',
-      fix: `correct or remove it in poleis.${polis} in settings.json`,
+      fix: `correct poleis.${polis}, or the Titan's polis, in settings.json`,
     })
   }
 
