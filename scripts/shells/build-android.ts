@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { execFileSync } from 'node:child_process'
-import { buildVersion } from '#cli/version.ts'
+import { buildVersion, releaseLine, RELEASE_TAG } from '#cli/version.ts'
 import { androidVersionCode } from './android-version.ts'
 import { buildShellUi } from './build-ui.ts'
 import { publishAndroidUpdate } from './refresh-android.ts'
@@ -19,8 +19,16 @@ if (!existsSync(keystore)) {
 }
 
 const version = await buildVersion({ root: process.cwd() })
-const versionCode = androidVersionCode({ label: version.label })
-const versionName = version.label.slice(1)
+const release = RELEASE_TAG.exec(version.label)
+const versionCode = androidVersionCode(release ? {
+  major: Number(release[1]),
+  minor: Number(release[2]),
+  patch: Number(release[3]),
+} : await releaseLine({
+  root: process.cwd(),
+  commit: version.commit ?? 'HEAD',
+}))
+const versionName = release ? version.label.slice(1) : version.label
 const apk = 'shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk'
 
 await buildShellUi()

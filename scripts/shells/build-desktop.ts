@@ -6,6 +6,8 @@ import { bundleServer } from './bundle-server.ts'
 import { archiveDesktop } from './archive-desktop.ts'
 import { makeDmg } from './make-dmg.ts'
 import { archiveLinux } from './archive-linux.ts'
+import { releaseLine } from '#cli/version.ts'
+import { canaryBuildNumber } from '#cli/version-name.ts'
 
 const args = process.argv.slice(2)
 const appOnly = args.includes('--app-only')
@@ -69,13 +71,22 @@ for (const name of [
 const version = JSON.parse(await readFile(
   `${output}/server/dist/version.json`,
   'utf8',
-))
+)) as {
+  label: string
+  commit?: string
+}
+// A dated canary keeps its line's next stable number as the app version, so it never looks newer than that release.
+const buildNumber = canaryBuildNumber({ label: version.label })
+const line = buildNumber ? await releaseLine({
+  root: process.cwd(),
+  commit: version.commit ?? 'HEAD',
+}) : undefined
 await writeFile(
   `${output}/package.json`,
   JSON.stringify({
     name: 'othrys-desktop',
     productName: 'Othrys',
-    version: version.label.replace(
+    version: line ? `${line.major}.${line.minor}.${line.patch}` : version.label.replace(
       /^v/,
       '',
     ),
@@ -91,6 +102,7 @@ const paths = await packager({
   arch: architecture,
   icon: process.platform === 'darwin' ? 'shells/desktop/othrys.icns' : undefined,
   appBundleId: 'app.othrys.desktop',
+  buildVersion: buildNumber,
   extendInfo: { NSMicrophoneUsageDescription: 'Othrys uses your microphone to transcribe voice input into your messages.' },
   asar: false,
   overwrite: true,
