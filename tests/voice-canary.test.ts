@@ -310,7 +310,6 @@ const brokenFile = join(
   'fixture-voice-broken',
 )
 
-// Installs this build's program, then starts the voice service of an Othrys that needs the next one.
 const upgradeProgram = async () => {
   await call({
     path: 'download',
