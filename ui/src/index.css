@@ -181,6 +181,7 @@
   --animate-reply-dot-fade: reply-dot-fade var(--transition-duration-ambient) var(--ease-ui) infinite;
   --animate-reply-appear: reply-appear var(--transition-duration-fast) var(--ease-ui);
   --spacing-dialog: min(600px, calc(100vw - 32px));
+  --spacing-dialog-wide: min(820px, calc(100vw - 32px));
   --spacing-oracle: min(980px, calc(100vw - 32px));
   --spacing-bar-height: max(calc(var(--spacing) * 12.5 + var(--spacing-safe-top)), env(titlebar-area-height, 0px));
   --spacing-topbar-height: var(--spacing-bar-height);
