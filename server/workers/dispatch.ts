@@ -1,16 +1,16 @@
 import { readAccount, readAccountModels, USAGE_MS, type EffectiveQuota, type ModelQuota } from '#usage/usage.service.ts'
-import { HARNESSES, knownHarness, providerIdOf } from './providers.ts'
+import { HARNESSES, knownHarness } from './providers.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { existsSync } from 'node:fs'
-import { harnessControls } from './controls.ts'
 import type { PlanWindow } from './provider.ts'
 import { TitanError } from '#store/errors.ts'
 import type { DispatchRecord, StartOverride } from './model.ts'
-import { LEVELS, offered, ONE_MILLION } from './dispatch-check.ts'
+import { effortProblem, offered, ONE_MILLION } from './dispatch-check.ts'
+import { emptyLevelHelp, LEVELS, LEVELS_COMMAND, levelModels, requireLevel } from './levels.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { keepReading, keptReading } from './quota-store.ts'
 import { observeAvailableUsage } from './account-waits.ts'
-import { candidates as parseCandidates, defaultLogin, effectiveDispatch, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type LevelName, type TitanDispatch } from './dispatch-config.ts'
+import { candidates as parseCandidates, defaultLogin, effectiveDispatch, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
 
 export interface QuotaReading {
   auth: 'usable' | 'signed-out' | 'unknown'
@@ -168,30 +168,6 @@ export async function readUsage({
   }
 }
 
-function levelCandidates({
-  dispatch,
-  level,
-}: {
-  dispatch: TitanDispatch
-  level: string
-}): Candidate[] | undefined {
-  const { levels } = dispatch
-
-  if (!levels || !Object.hasOwn(
-    levels,
-    level,
-  )) {
-    return undefined
-  }
-
-  const found = levels[level as LevelName]
-
-  return found?.models.map(model => ({
-    ...model,
-    effort: model.effort ?? found.effort,
-  }))
-}
-
 export function ruleCandidates({
   dispatch,
   rule = 'default',
@@ -202,9 +178,9 @@ export function ruleCandidates({
   level?: string
 }): Candidate[] | undefined {
   if (level !== undefined) {
-    return levelCandidates({
+    return levelModels({
       dispatch,
-      level,
+      level: requireLevel({ name: level }),
     })
   }
 
@@ -212,10 +188,12 @@ export function ruleCandidates({
     return dispatch.default
   }
 
+  const rules = dispatch.rules ?? {}
+
   return Object.hasOwn(
-    dispatch.rules,
+    rules,
     rule,
-  ) ? dispatch.rules[rule]?.candidates : undefined
+  ) ? rules[rule]?.candidates : undefined
 }
 
 export function startCandidates({
@@ -238,10 +216,9 @@ export function startCandidates({
     rule,
     level,
   })
-  const unknownLevel = level !== undefined && !list
   const listDecides = !harness && !override?.model
 
-  if (unknownLevel || listDecides) {
+  if (listDecides) {
     return list
   }
 
@@ -266,7 +243,7 @@ export function startCandidates({
     }))
   }).map(provider => ({
     ...(list?.find(c => c.harness === provider)
-      ?? dispatch.default.find(c => c.harness === provider)),
+      ?? dispatch.default?.find(c => c.harness === provider)),
     harness: provider,
   }))
 }
@@ -476,9 +453,16 @@ async function chooseCandidate({
   const requested = override?.account ? accounts[override.account] : undefined
 
   if (override?.account && (!requested || (harness && requested.provider !== harness))) {
+    const registered = Object.keys(accounts)
+      .filter(name => !harness || accounts[name]?.provider === harness)
+
     throw new TitanError({
       code: 'NO_ACCOUNTS',
       message: `account ${override.account} is not registered for the requested harness`,
+      help: [
+        `Registered accounts: ${registered.join(', ') || 'none'}`,
+        'Run `othrys account list` for the registered accounts and their folders',
+      ],
     })
   }
 
@@ -486,7 +470,10 @@ async function chooseCandidate({
     throw new TitanError({
       message: 'missing level for dispatch',
       code: 'VALIDATION_ERROR',
-      help: [`Add --level ${LEVELS.join(', ')}, or name --harness, --account or --model`],
+      help: [
+        `Add --level ${LEVELS.join(', ')}, or name --harness, --account or --model`,
+        LEVELS_COMMAND,
+      ],
     })
   }
 
@@ -505,7 +492,10 @@ async function chooseCandidate({
     throw new TitanError({
       code: 'ACCOUNT_NOT_ALLOWED',
       message: `account ${override.account} is not in titans.${titanId}.dispatch.use`,
-      help: ['Ask the owner to add it to this Titan’s use list in settings.json'],
+      help: [
+        `This Titan may use: ${use?.join(', ')}`,
+        'Ask the owner to add it to this Titan’s use list in settings.json',
+      ],
     })
   }
 
@@ -518,11 +508,14 @@ async function chooseCandidate({
     offers,
   })
 
-  if (!candidates && level !== undefined) {
+  if (level !== undefined && !ownerOverride && !candidates?.length) {
     throw new TitanError({
-      message: `no dispatch level ${level}`,
+      message: `level ${level} has no models yet`,
       code: 'NOT_FOUND',
-      help: [`Configured levels: ${Object.keys(dispatch.levels ?? {}).join(', ') || 'none'}; add one to dispatch.levels in settings.json`],
+      help: [
+        emptyLevelHelp({ level: requireLevel({ name: level }) }),
+        LEVELS_COMMAND,
+      ],
     })
   }
 
@@ -810,6 +803,7 @@ async function chooseCandidate({
     tied: tied.length,
     best: best?.priority,
   })
+  checkEffort({ choice: chosen })
   const changed = described({ override: chosen.override })
   const quoteConfirmsChoice = level === 'premium' || ownerOverride
 
@@ -902,8 +896,8 @@ export async function startsNow({
   quota?: ReadQuota
 }): Promise<RuleNow[]> {
   return Promise.all([
-    'default',
-    ...Object.keys(config.dispatch.rules),
+    ...config.dispatch.default ? ['default'] : [],
+    ...Object.keys(config.dispatch.rules ?? {}),
   ].map(async rule => {
     try {
       const choice = await chooseCandidate({
@@ -935,33 +929,20 @@ export async function startsNow({
   }))
 }
 
-// An Othrys-hosted agent takes only the values its own setting pickers offer.
-function hostedOverride({
-  harness,
-  override,
-}: {
-  harness: Harness
-  override?: Override
-}): void {
-  const controls = harnessControls({
-    provider: providerIdOf({ harness }),
-    hosted: true,
+// An Othrys-hosted agent takes only the efforts its own setting pickers offer.
+function checkEffort({ choice }: { choice: Pick<DispatchChoice, 'candidate' | 'override'> }): void {
+  const effort = choice.override?.effort ?? choice.candidate.effort
+  const problem = effort === undefined ? undefined : effortProblem({
+    harness: choice.candidate.harness,
+    model: choice.override?.model ?? choice.candidate.model,
+    effort,
   })
 
-  const value = override?.effort
-
-  if (value === undefined) {
-    return
-  }
-
-  const options = controls?.controls.find(control => control.setting === 'effort')?.options
-    .map(option => option.value) ?? []
-
-  if (!options.includes(value)) {
+  if (problem) {
     throw new TitanError({
-      message: `${harness} has no effort ${value}`,
+      message: problem,
       code: 'VALIDATION_ERROR',
-      help: [`Use one of: ${options.join(', ')}`],
+      help: [LEVELS_COMMAND],
     })
   }
 }
@@ -1068,9 +1049,11 @@ export function validateChoice({
 
   parseCandidates({ value: [choice.candidate] })
   const override = overrideOf({ value: choice.override })
-  hostedOverride({
-    harness: choice.candidate.harness,
-    override,
+  checkEffort({
+    choice: {
+      candidate: choice.candidate,
+      override,
+    },
   })
 
   return {

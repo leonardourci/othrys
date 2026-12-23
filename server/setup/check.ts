@@ -7,7 +7,7 @@ import { delimiter, join, sep } from 'node:path'
 import { ghAxi } from '#integrations/github/pull-request.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
-import { effectiveDispatch, loginFolder, onTemplate, type Harness } from '#workers/dispatch-config.ts'
+import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Harness } from '#workers/dispatch-config.ts'
 import { detectedHarnesses, hookStatus, setupHooks } from './hooks.ts'
 import { skillStatus } from './skills.ts'
 import { sharingTitans } from '#projects/read.ts'
@@ -106,10 +106,7 @@ export function setupCheck({
       accounts,
       fallback,
     } = effectiveDispatch()
-    const harnesses = new Set([
-      ...Object.values(dispatch.rules).flatMap(rule => rule.candidates),
-      ...dispatch.default,
-    ].map(candidate => candidate.harness))
+    const harnesses = new Set(namedCandidates({ dispatch }).map(candidate => candidate.harness))
 
     for (const [
       name,
@@ -132,7 +129,7 @@ export function setupCheck({
       if (!registered.has(harness)) {
         items.push({
           name: `login:${harness}`,
-          missing: `no ${harness} login for the rules that name it`,
+          missing: `no ${harness} login, though dispatch names ${harness} models`,
           by: 'owner',
           // Default logins count only while no account is registered; otherwise the login must be registered too.
           fix: fallback ? SIGN_IN[harness] : `${SIGN_IN[harness]}, then configure its account folder in the UI`,

@@ -674,11 +674,11 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
       schema: {
         dispatch: {
           type: 'object',
-          description: 'Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates. Worker starts still use rules and ignore levels.',
+          description: 'Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Workers start by level; run `othrys dispatch` to list each level, its models and which one starts now. rules and default are optional.',
           properties: {
             levels: {
               type: 'object',
-              description: 'Optional dispatch levels. There is no default level.',
+              description: 'The models of each level. Names and descriptions are fixed in Othrys; there is no default level.',
               propertyNames: {
                 type: 'string',
                 enum: LEVELS,
@@ -686,18 +686,18 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
               additionalProperties: {
                 type: 'object',
                 required: [
-                  'when',
                   'effort',
                   'models',
                 ],
                 properties: {
                   when: {
                     type: 'string',
-                    pattern: NON_BLANK.source,
+                    description: 'Ignored; kept so older files stay valid. Each level’s description lives in Othrys.',
                   },
                   effort: {
                     type: 'string',
                     minLength: 1,
+                    description: 'The effort of each model that sets none of its own',
                   },
                   models: {
                     type: 'array',

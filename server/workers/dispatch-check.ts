@@ -4,6 +4,7 @@ import { asRecord } from '#core/command-validation.ts'
 import { harnessControls } from './controls.ts'
 import { AGENT_FLAG } from './model.ts'
 import { ACCOUNT_LABEL_MAX, homeFolderValid, LINE_BREAK } from './account-choice.ts'
+import { isLevel, unknownLevelProblem } from './levels.ts'
 
 // The one document Settings, the CLI and Titan read and change: heads dispatch and its accounts.
 export interface DispatchDocument extends TitanDispatch {
@@ -59,12 +60,8 @@ const CANDIDATE_FIELDS = [
   'mode',
   'fast',
 ]
-export const LEVELS = [
-  'simple',
-  'medium',
-  'hard',
-  'premium',
-] as const
+export { LEVELS } from './levels.ts'
+// An old when is still accepted so older files read, but the description lives in Othrys.
 const LEVEL_FIELDS = [
   'when',
   'effort',
@@ -124,6 +121,28 @@ export function harnessValues({
 
   return controls.find(control => control.setting === setting)?.options
     .map(option => option.value) ?? []
+}
+
+// The one refusal of an effort a model lacks, for a start, a dry run and a settings edit alike.
+export function effortProblem({
+  harness,
+  model,
+  effort,
+}: {
+  harness: Harness
+  model?: string
+  effort: string
+}): string | undefined {
+  const efforts = harnessValues({
+    harness,
+    setting: 'effort',
+  })
+
+  if (!efforts.length || efforts.includes(effort)) {
+    return undefined
+  }
+
+  return `${model ? `${harness}/${model}` : harness} has no effort ${effort}; it takes ${efforts.join(', ')}`
 }
 
 function fieldsOf({
@@ -301,18 +320,20 @@ function checkCandidates({
         continue
       }
 
-      const allowed = key === 'model' || !values ? [] : harnessValues({
+      const model = typeof candidate.model === 'string' ? candidate.model : undefined
+      const problem = key === 'effort' && values ? effortProblem({
         harness,
-        setting: key,
-      })
+        model,
+        effort: field,
+      }) : undefined
 
-      if (allowed.length && !allowed.includes(field)) {
+      if (problem) {
         error({
           segments: inherited?.segments ?? [
             ...at,
             key,
           ],
-          problem: `${harness} takes ${key} ${allowed.join(', ')}${inherited ? '; give its model an effort of its own' : ''}`,
+          problem: `${problem}${inherited ? '; give its model an effort of its own' : ''}`,
           readable: true,
         })
       }
@@ -574,25 +595,15 @@ export function checkLevels({
       error,
     })
 
-    if (!LEVELS.some(levelName => levelName === name)) {
+    if (!isLevel({ name })) {
       error({
         segments: at,
-        problem: `levels are ${LEVELS.join(', ')}`,
+        problem: unknownLevelProblem({ name }),
       })
     }
 
     if (!level) {
       continue
-    }
-
-    if (typeof level.when !== 'string' || !level.when.trim()) {
-      error({
-        segments: [
-          ...at,
-          'when',
-        ],
-        problem: 'needs a plain-language when',
-      })
     }
 
     const effortAt = [
@@ -786,14 +797,14 @@ export function checkDispatch({
     return issues
   }
 
-  // rules, default, workers, projects and accounts are required; a null patch would otherwise remove a section readers need.
+  // workers, projects and accounts are required; a null patch would otherwise remove a section readers need. rules and default are optional.
   const accounts = checkAccounts({
     value: fields.accounts,
     exists,
     error,
     warn,
   })
-  const rules = fieldsOf({
+  const rules = fields.rules === undefined ? {} : fieldsOf({
     value: fields.rules,
     allowed: Object.keys(asRecord({ value: fields.rules }) ?? {}),
     segments: ['rules'],
@@ -878,12 +889,7 @@ export function checkDispatch({
     warn,
   })
 
-  if (fields.default === undefined) {
-    error({
-      segments: ['default'],
-      problem: 'needs a default candidate list',
-    })
-  } else {
+  if (fields.default !== undefined) {
     checkCandidates({
       value: fields.default,
       segments: ['default'],

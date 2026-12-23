@@ -58,7 +58,6 @@
   },
   "levels": {
     "simple": {
-      "when": "Trivial mechanical edit with an obvious path: rename, typo, formatting sweep, version bump, file gathering.",
       "effort": "low",
       "models": [
         {
@@ -72,7 +71,6 @@
       ]
     },
     "medium": {
-      "when": "Large or risky but well-defined implementation: multi-file features, refactors, migrations where the path is clear.",
       "effort": "high",
       "models": [
         {
@@ -86,7 +84,6 @@
       ]
     },
     "hard": {
-      "when": "Ambiguous or open-ended work: unclear requirements, design, investigation, root-cause analysis, with or without code.",
       "effort": "xhigh",
       "models": [
         {

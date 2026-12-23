@@ -2,7 +2,7 @@ import { log } from '#core/diagnostics.ts'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { accountLabel } from '#workers/account-choice.ts'
-import { effectiveDispatch, loginFolder, type Account, type Harness } from '#workers/dispatch-config.ts'
+import { effectiveDispatch, loginFolder, namedCandidates, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
 import { loginStatus, piReady } from './login-status.ts'
 import type { AccountReading } from './reading.ts'
@@ -116,11 +116,7 @@ function followLogin({
 function piProviders({ account }: { account: Account }): string[] {
   const { dispatch } = effectiveDispatch()
   const name = nameOf({ account })
-  const candidates = [
-    ...dispatch.default,
-    ...Object.values(dispatch.rules).flatMap(rule => rule.candidates),
-    ...Object.values(dispatch.levels ?? {}).flatMap(level => level?.models ?? []),
-  ]
+  const candidates = namedCandidates({ dispatch })
 
   return [
     ...new Set(candidates.flatMap(candidate => candidate.harness === 'pi'

@@ -423,7 +423,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
     invalid({ message: 'the default list cannot be removed; set its candidates instead' })
   }
 
-  const existing = key === 'default' ? document.default : document.rules[key]?.candidates ?? []
+  const existing = key === 'default' ? document.default ?? [] : document.rules?.[key]?.candidates ?? []
   let patch: Record<string, unknown>
 
   if (action === 'remove') {
@@ -439,7 +439,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
     patch = {
       rules: {
         [key]: {
-          when: String(values.when ?? document.rules[key]?.when ?? `Use for ${key} work`),
+          when: String(values.when ?? document.rules?.[key]?.when ?? `Use for ${key} work`),
           candidates: candidateList({
             values,
             existing,

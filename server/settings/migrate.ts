@@ -754,7 +754,7 @@ export function migrateDispatchLevels(): string | undefined {
           name,
           level,
         ] of Object.entries(RULE_LEVELS)) {
-          const rule = dispatch.rules[name]
+          const rule = dispatch.rules?.[name]
 
           if (!rule || levels[level]) {
             continue

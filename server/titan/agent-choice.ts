@@ -27,8 +27,8 @@ export function titanCandidate({
   const running = state.cards?.[TITAN_CARD]?.agent?.provider
   const harness = running ? harnessOf({ provider: running }) : DEFAULT_HARNESS
 
-  return state.config?.titan.agent ?? dispatch.rules.titan?.candidates[0]
-    ?? dispatch.default[0] ?? { harness }
+  return state.config?.titan.agent ?? dispatch.rules?.titan?.candidates[0]
+    ?? dispatch.default?.[0] ?? { harness }
 }
 
 export function newTitanAgent(): Candidate {
