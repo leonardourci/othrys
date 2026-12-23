@@ -5193,7 +5193,6 @@ const loggedLines = () => logFiles().flatMap(file => readFileSync(
 
 const UNCOMMITTED = 'it has uncommitted changes'
 
-// Finished tasks whose copies Othrys kept because each holds an uncommitted draft.
 const keptCopies = async ({
   titan,
   keys,
@@ -5465,7 +5464,6 @@ test(
       bin,
       'claim',
     )
-    // The first removal dies the way a killed Git does: its .git file and some of its files are gone.
     writeFileSync(
       join(
         bin,
