@@ -11,7 +11,7 @@ import { pickView } from './settings.ts'
 import { patchSettings } from './patch.ts'
 import { effectiveDispatch, lockedDocument } from '#workers/dispatch-config.ts'
 import { harnessAccount } from '#workers/account-choice.ts'
-import { effortProblem } from '#workers/dispatch-check.ts'
+import { knownEfforts } from '#workers/dispatch-check.ts'
 import { settingsNotice } from '#titan/settings-notice.ts'
 import { defaultTitanSettings, readSettingsFile, updateSettingsFile, type SettingsDocument } from './file.ts'
 
@@ -58,7 +58,7 @@ export function readSettings({ titanId }: { titanId?: string } = {}): SettingsRe
   }
 }
 
-// A helper the patch changes must name accounts registered for each model's harness, and an effort each of its models takes.
+// A helper the patch changes must name accounts registered for each model's harness and, as a level, an effort some agent knows; each model runs the nearest effort it takes.
 function checkHelper({
   current,
   after,
@@ -78,29 +78,24 @@ function checkHelper({
     return
   }
 
-  const models = 'models' in helper ? helper.models : [helper]
+  const known = knownEfforts()
+
+  if ('models' in helper && !known.includes(helper.effort)) {
+    throw new TitanError({
+      message: `helper needs an effort for all its models, one of ${known.join(', ')}`,
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
   const effective = effectiveDispatch({ document: document() })
 
-  for (const model of models) {
+  for (const model of 'models' in helper ? helper.models : [helper]) {
     if (model.account) {
       // Refuses an account not registered for this harness.
       harnessAccount({
         effective,
         harness: model.harness,
         prefer: model.account,
-      })
-    }
-
-    const problem = 'models' in helper ? effortProblem({
-      harness: model.harness,
-      model: model.model,
-      effort: helper.effort,
-    }) : undefined
-
-    if (problem) {
-      throw new TitanError({
-        message: `helper: ${problem}`,
-        code: 'VALIDATION_ERROR',
       })
     }
   }
