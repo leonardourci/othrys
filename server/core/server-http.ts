@@ -196,7 +196,10 @@ export async function replyCompressed({
   status: number
   body: unknown
 }): Promise<void> {
-  res.setHeader('vary', 'accept-encoding')
+  res.setHeader(
+    'vary',
+    'accept-encoding',
+  )
 
   if (!acceptsBrotli({ acceptEncoding: req.headers['accept-encoding'] })) {
     return reply({
