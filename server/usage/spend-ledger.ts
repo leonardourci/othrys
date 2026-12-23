@@ -207,11 +207,18 @@ function linesOf({
   return lines
 }
 
-// ponytail: at most WATCHED transcripts wait for a late write at once; the oldest stops waiting first.
+// ponytail: at most WATCHED transcripts wait for a late write at once, each for at most LATE_CHANGES changes; the oldest stops waiting first.
 const WATCHED = 32
+const LATE_CHANGES = 10
 const watched = new Map<string, FSWatcher>()
 
-function readOnceMore({ job }: { job: SpendJob }) {
+function followLateWrites({
+  job,
+  changes = LATE_CHANGES,
+}: {
+  job: SpendJob
+  changes?: number
+}) {
   watched.get(job.transcriptPath)?.close()
   watched.delete(job.transcriptPath)
   let watcher: FSWatcher
@@ -222,10 +229,17 @@ function readOnceMore({ job }: { job: SpendJob }) {
       () => {
         watcher.close()
         watched.delete(job.transcriptPath)
-        countLogged({
+
+        // A change without a whole usage line, such as a partial line, keeps the transcript followed.
+        if (!countLogged({
           jobs: [job],
           watch: false,
-        })
+        }) && changes > 1) {
+          followLateWrites({
+            job,
+            changes: changes - 1,
+          })
+        }
       },
     )
   } catch {
@@ -257,12 +271,13 @@ function countSpend({
 }: {
   jobs: SpendJob[]
   watch?: boolean
-}): void {
+}): boolean {
   const saved = savedCursors()
+  let counted = false
 
   for (const job of jobs) {
     if (job.turnEnd && readLateWrites) {
-      readOnceMore({ job })
+      followLateWrites({ job })
     }
 
     const copiedTranscriptCursor = saved.bySession.get(job.session)
@@ -279,6 +294,8 @@ function countSpend({
     if (!read?.rows.length) {
       continue
     }
+
+    counted = true
 
     const lines = linesOf({
       job,
@@ -318,6 +335,8 @@ function countSpend({
       read.cursor,
     )
   }
+
+  return counted
 }
 
 if (!isMainThread && process.env.OTHRYS_SPEND_LEDGER_WORKER === '1') {
@@ -336,9 +355,9 @@ function countLogged({
 }: {
   jobs: SpendJob[]
   watch?: boolean
-}) {
+}): boolean {
   try {
-    countSpend({
+    return countSpend({
       jobs,
       watch: readLateWrites,
     })
@@ -348,6 +367,8 @@ function countLogged({
       operation: 'spend.ledger',
       error,
     })
+
+    return false
   }
 }
 
