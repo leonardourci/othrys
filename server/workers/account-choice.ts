@@ -50,7 +50,7 @@ export const accountLabel = ({
   account?: Account
 }) => typeof account?.label === 'string' && account.label.trim() ? account.label : name
 
-// The account a harness runs under: the one asked for, which must be registered for it, else the main one, else the first for that harness.
+// The account a harness runs under: the one asked for, which must be registered for it, else the main one, else the first in its worker order.
 export function harnessAccount({
   effective,
   harness,
@@ -77,11 +77,14 @@ export function harnessAccount({
     })
   }
 
+  const order = effective.dispatch.workers[harness]
+
+  // Past the main account, only the listed worker order; a harness with no order keeps its first registered login.
   return [
     prefer,
     effective.dispatch.main,
   ].find(name => ours({ name }))
-    ?? Object.keys(effective.accounts).find(name => ours({ name }))
+    ?? (order?.length ? order : Object.keys(effective.accounts)).find(name => ours({ name }))
 }
 
 export function accountFor({
