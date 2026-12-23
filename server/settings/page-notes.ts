@@ -75,7 +75,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'layout',
     icon: 'reset',
     widget: 'reset-widths',
-    widgetDescription: 'Restore saved widths in every Titan.',
+    widgetDescription: 'Restore the default chat width in every Titan.',
     keywords: 'restore default size',
   },
   lastMessageOnCards: {
@@ -307,7 +307,7 @@ export const SETTINGS_SECTIONS = [
     id: 'layout',
     label: 'Layout',
     icon: 'columns',
-    note: 'Save widths and resize this Titan.',
+    note: 'Set the chat width beside the project rows.',
   },
   {
     id: 'cards',

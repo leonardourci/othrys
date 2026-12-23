@@ -161,7 +161,7 @@ export function SettingPreview({
     case 'codeFontSize':
       return <CodeTextPreview view={view} />
     case 'defaultTitanWidth':
-      return <TitanPreview state={state} view={view} mark="chat" />
+      return <TitanPreview state={state} view={view} />
     case 'resetWidths':
       return <ResetPreview state={state} view={view} />
     case 'lastMessageOnCards':
@@ -262,7 +262,7 @@ function ResetWidths({
           onConfirm={reset}
           close={() => setConfirming(false)}
         >
-          Every Titan goes back to its default widths.
+          Every Titan goes back to its default chat width.
         </ConfirmDialog>
       )}
     </>

@@ -53,7 +53,7 @@ test(
       check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text === 'Which input should I use?',
     })
 
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which input should I use?')
     await titan.owner({
       args: [
@@ -65,7 +65,7 @@ test(
       ],
     })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
   },
 )
@@ -114,7 +114,7 @@ test(
       line: 'reply: Worker answered a separate follow-up',
     })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which result do you prefer?')
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which result do you prefer?')
     await titan.owner({
       args: [
@@ -140,7 +140,7 @@ test(
       ],
     })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Keep investigating?')
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Keep investigating?')
     await titan.owner({
       args: [
@@ -227,6 +227,7 @@ test(
       'activity.log',
     )
     await app.restart({
+      restored: titan,
       whileStopped: () => {
         createTaskFiles({
           home: process.env.OTHRYS_HOME!,
@@ -468,7 +469,7 @@ test(
       pendingPath,
       'utf8',
     )).toBe(originalPending)
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect((await titan.task({ key: 'legacy-pending' })).status).toBe('needs you')
     expect((await titan.task({ key: 'legacy-activity' })).status).toBe('needs you')
     expect(loadTitan({ titanId: titan.id }).state.titanMessages?.filter(message =>
@@ -519,7 +520,7 @@ test(
         'Use the first input and keep the result',
       ],
     })
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[card.id]?.needsYou).toBeFalsy()
     expect((await titan.task({ key: 'legacy-pending' })).status).not.toBe('needs you')
     expect((await titan.task({ key: 'legacy-activity' })).status).not.toBe('needs you')
@@ -556,6 +557,7 @@ test.skip(
       'titan.log',
     )
     await app.restart({
+      restored: titan,
       whileStopped: () => {
         const last = JSON.parse(readFileSync(
           path,
@@ -605,7 +607,7 @@ test.skip(
       ],
     })
     expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
-    await app.restart({})
+    await app.restart({ restored: titan })
     await until({
       what: 'the restarted Titan to hold the owner message',
       check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.text === 'Use CSV'),
@@ -665,7 +667,7 @@ test(
     expect(await cancel({ message: sent.message })).toMatchObject({ cancelled: sent.message })
     expect(needsYou()).toBeFalsy()
     expect(sentMessage({ id: sent.message })).toMatchObject({ stopped: true })
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(needsYou()).toBeFalsy()
     expect(sentMessage({ id: sent.message })).toMatchObject({ stopped: true })
   },
