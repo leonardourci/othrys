@@ -1,0 +1,181 @@
+use serde::Serialize;
+
+/// One reason to run the hook. A rule without a message saves a report for the server and says
+/// nothing; a rule with one stops the agent and tells it why.
+#[derive(Serialize)]
+pub struct Rule {
+    #[serde(skip)]
+    pub harnesses: &'static [&'static str],
+    pub event: &'static str,
+    /// What the harness itself compares before it starts the hook: a tool or a notification type.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matcher: Option<&'static str>,
+    /// Claude Code's permission rules, which it also checks before it starts the hook.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub only: &'static [&'static str],
+    /// Whether it also runs in a session Othrys runs, which reports itself through its own stream.
+    #[serde(skip)]
+    pub hosted: bool,
+    /// Reads the event's JSON as the harness sent it.
+    #[serde(skip)]
+    pub check: fn(&[u8]) -> bool,
+    #[serde(skip)]
+    pub message: Option<&'static str>,
+}
+
+const BOTH: &[&str] = &["claude", "codex"];
+const CLAUDE: &[&str] = &["claude"];
+const CODEX: &[&str] = &["codex"];
+
+/// A report of every such event in a session started outside Othrys.
+const fn report(harnesses: &'static [&'static str], event: &'static str) -> Rule {
+    Rule {
+        harnesses,
+        event,
+        matcher: None,
+        only: &[],
+        hosted: false,
+        check: |_| true,
+        message: None,
+    }
+}
+
+const fn pull_request(harnesses: &'static [&'static str], only: &'static [&'static str]) -> Rule {
+    Rule {
+        matcher: Some("Bash"),
+        only,
+        hosted: true,
+        check: creates_pull_request,
+        ..report(harnesses, "PostToolUse")
+    }
+}
+
+/// Every rule, at most one for each event of a harness.
+pub const RULES: &[Rule] = &[
+    report(BOTH, "SessionStart"),
+    report(BOTH, "UserPromptSubmit"),
+    pull_request(
+        CLAUDE,
+        &["Bash(gh pr create *)", "Bash(gh-axi pr create *)"],
+    ),
+    pull_request(CODEX, &[]),
+    report(CLAUDE, "PostToolUseFailure"),
+    Rule {
+        matcher: Some("permission_prompt|agent_needs_input|elicitation_dialog|elicitation_url_dialog|idle_prompt"),
+        ..report(CLAUDE, "Notification")
+    },
+    report(BOTH, "PostCompact"),
+    report(BOTH, "Stop"),
+    report(CLAUDE, "StopFailure"),
+    report(CODEX, "Interrupt"),
+    report(BOTH, "SessionEnd"),
+    report(CLAUDE, "PostModelSwitch"),
+];
+
+#[derive(Debug, PartialEq)]
+pub enum Outcome {
+    Nothing,
+    Report,
+    Block(&'static str),
+}
+
+impl Rule {
+    pub fn covers(&self, harness: &str, event: &str) -> bool {
+        self.event == event && self.harnesses.contains(&harness)
+    }
+
+    pub fn outcome(&self, payload: &[u8]) -> Outcome {
+        if !(self.check)(payload) {
+            return Outcome::Nothing;
+        }
+        self.message.map_or(Outcome::Report, Outcome::Block)
+    }
+}
+
+/// A quick look for `pr create`; the server decides whether the command really opened one.
+fn creates_pull_request(payload: &[u8]) -> bool {
+    payload.windows(3).enumerate().any(|(at, window)| {
+        window == b"pr " && payload[at + 3..].trim_ascii_start().starts_with(b"create")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rule(harness: &str, event: &str) -> &'static Rule {
+        RULES
+            .iter()
+            .find(|rule| rule.covers(harness, event))
+            .unwrap()
+    }
+
+    #[test]
+    fn each_event_of_a_harness_has_one_rule() {
+        for harness in BOTH {
+            let mut events: Vec<_> = RULES
+                .iter()
+                .filter(|rule| rule.harnesses.contains(harness))
+                .map(|rule| rule.event)
+                .collect();
+            let all = events.len();
+            events.sort_unstable();
+            events.dedup();
+            assert_eq!(events.len(), all, "{harness} repeats an event");
+        }
+    }
+
+    #[test]
+    fn session_events_are_reported_only_outside_othrys() {
+        for (harness, event) in [
+            ("claude", "SessionStart"),
+            ("codex", "SessionStart"),
+            ("claude", "UserPromptSubmit"),
+            ("codex", "UserPromptSubmit"),
+            ("claude", "PostToolUseFailure"),
+            ("claude", "Notification"),
+            ("claude", "PostCompact"),
+            ("codex", "PostCompact"),
+            ("claude", "Stop"),
+            ("codex", "Stop"),
+            ("claude", "StopFailure"),
+            ("codex", "Interrupt"),
+            ("claude", "SessionEnd"),
+            ("codex", "SessionEnd"),
+            ("claude", "PostModelSwitch"),
+        ] {
+            let rule = rule(harness, event);
+            assert_eq!(rule.outcome(b"{}"), Outcome::Report, "{harness} {event}");
+            assert!(!rule.hosted, "{harness} {event}");
+        }
+    }
+
+    #[test]
+    fn a_pull_request_command_is_reported_everywhere_whatever_its_spacing() {
+        for harness in ["claude", "codex"] {
+            let rule = rule(harness, "PostToolUse");
+            let opened = br#"{"command":"git push && gh pr   create --fill"}"#;
+            assert!(rule.hosted);
+            assert_eq!(rule.outcome(opened), Outcome::Report);
+            assert_eq!(
+                rule.outcome(br#"{"command":"gh pr list"}"#),
+                Outcome::Nothing
+            );
+            assert_eq!(rule.outcome(b"pr "), Outcome::Nothing);
+        }
+    }
+
+    #[test]
+    fn a_rule_with_a_message_blocks_only_when_its_check_holds() {
+        let rule = Rule {
+            check: |payload| payload == b"bad",
+            message: Some("Use the other folder."),
+            ..report(CLAUDE, "PreToolUse")
+        };
+        assert_eq!(
+            rule.outcome(b"bad"),
+            Outcome::Block("Use the other folder.")
+        );
+        assert_eq!(rule.outcome(b"good"), Outcome::Nothing);
+    }
+}

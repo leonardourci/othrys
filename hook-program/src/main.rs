@@ -2,35 +2,45 @@
 //! Titan's spool and never contacts the server. Whatever fails, it exits 0 so the agent goes on.
 
 mod report;
+mod rules;
 mod summary;
 mod terminal;
 
 use report::Report;
+use rules::{Outcome, Rule, RULES};
 use std::io::Read;
 
+/// Claude Code and Codex stop the action and show the agent what the hook wrote to stderr.
+const BLOCKED: i32 = 2;
+
 fn main() {
-    let _ = run();
+    if let Some(message) = run() {
+        eprintln!("{message}");
+        std::process::exit(BLOCKED);
+    }
 }
 
-fn run() -> Option<()> {
+/// Returns why the agent must stop, when a rule says so.
+fn run() -> Option<&'static str> {
     let args: Vec<String> = std::env::args().collect();
     let [program, harness, event] = args.get(..3)? else {
         return None;
     };
-    let known_harness = matches!(harness.as_str(), "claude" | "codex");
-    let named_event = !event.is_empty() && event.bytes().all(|byte| byte.is_ascii_alphabetic());
-    if !known_harness || !named_event {
-        return None;
-    }
-    // Othrys follows the sessions it runs through their own stream, all but the pull requests they open.
-    if set("OTHRYS_HOSTED").is_some() && event != "PostToolUse" {
+    if harness == "rules" {
+        list(event);
         return None;
     }
 
+    let rule = RULES.iter().find(|rule| rule.covers(harness, event))?;
+    if set("OTHRYS_HOSTED").is_some() && !rule.hosted {
+        return None;
+    }
     let mut payload = Vec::new();
     std::io::stdin().read_to_end(&mut payload).ok()?;
-    if event == "PostToolUse" && !creates_pull_request(&payload) {
-        return None;
+    match rule.outcome(&payload) {
+        Outcome::Nothing => return None,
+        Outcome::Block(message) => return Some(message),
+        Outcome::Report => {}
     }
 
     let report = Report::new(program, harness, event)?;
@@ -38,31 +48,21 @@ fn run() -> Option<()> {
     if event == "SessionStart" && report.task.is_none() {
         summary::print(args.get(3)?, &report, &payload);
     }
-    Some(())
+    None
+}
+
+/// `othrys-hook rules <harness>` prints what setup registers in that harness.
+fn list(harness: &str) {
+    let rules: Vec<&Rule> = RULES
+        .iter()
+        .filter(|rule| rule.harnesses.contains(&harness))
+        .collect();
+    if let Ok(text) = serde_json::to_string(&rules) {
+        println!("{text}");
+    }
 }
 
 /// An environment variable, with an empty one counting as absent.
 fn set(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
-}
-
-/// A quick look for `pr create`; the server decides whether the command really opened one.
-fn creates_pull_request(payload: &[u8]) -> bool {
-    payload.windows(3).enumerate().any(|(at, window)| {
-        window == b"pr " && payload[at + 3..].trim_ascii_start().starts_with(b"create")
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::creates_pull_request;
-
-    #[test]
-    fn finds_a_pull_request_command_whatever_its_spacing() {
-        assert!(creates_pull_request(
-            br#"{"command":"git push && gh pr   create --fill"}"#
-        ));
-        assert!(!creates_pull_request(br#"{"command":"gh pr list"}"#));
-        assert!(!creates_pull_request(b"pr "));
-    }
 }
