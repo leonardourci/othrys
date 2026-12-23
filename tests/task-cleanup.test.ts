@@ -232,6 +232,7 @@ test(
       'app/node_modules/pkg/dist/index.js',
       'app/dist/index.js',
       'app/web/node_modules/pkg/index.js',
+      'app/linked/node_modules/pkg/index.js',
       'tree/node_modules/pkg/index.js',
     ]
     const cutOff = 'node_modules.0b1f3c1e-5f0e-4c59-9d5b-0a8f5f4c2f11.removing/pkg/index.js'
@@ -241,7 +242,7 @@ test(
       'app/.cache/run.log',
       'app/coverage/Screenshot-1.png',
       'app/web/dist/report.html',
-      'app/linked/node_modules/pkg/index.js',
+      'app/linked/dist/index.html',
       'app/build/inner/README.md',
       'tree/README.md',
       'notes/build/plan.md',
@@ -256,7 +257,7 @@ test(
         'app/.cache/run.log',
         'app/coverage/Screenshot-1.png',
         'app/web/dist/report.html',
-        'app/linked/node_modules/pkg/index.js',
+        'app/linked/dist/index.html',
         'notes/build/plan.md',
       ],
     })

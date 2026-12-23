@@ -1,6 +1,7 @@
 import { readlinkSync } from 'node:fs'
 import { runFile } from './run-process.ts'
 
+// The process ended, or it belongs to another user, whose processes lsof leaves out as well.
 const UNREADABLE = new Set([
   'ENOENT',
   'ESRCH',
