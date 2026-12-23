@@ -553,13 +553,23 @@ async function chooseCandidate({
   }
 
   if (!candidates.length && override?.model) {
+    const known = Object.entries(offers ?? {}).flatMap(([
+      provider,
+      models,
+    ]) => models?.length ? [`${provider}: ${models.join(', ')}`] : [])
+
     throw new TitanError({
-      message: `model ${override.model}: not offered by the harness catalogs`,
+      message: `model ${override.model} is in no model catalog, so Othrys cannot tell which agent runs it`,
       code: 'VALIDATION_ERROR',
+      help: [
+        'Name --harness or --account to start it anyway',
+        ...known.length ? [`Known models: ${known.join('; ')}`] : [],
+      ],
     })
   }
 
   const readings = new Map<string, QuotaReading>()
+  const warnings: string[] = []
   const evidence = new Set<string>()
   const skipped: Skipped[] = []
   const lastGood: DispatchRecord['lastGood'] = []
@@ -605,11 +615,16 @@ async function chooseCandidate({
       })
 
     if (available && (!available.length || !listed)) {
-      skip({
-        who: `${candidate.harness}/${model}`,
-        reason: 'not offered',
-      })
-      continue
+      // A named harness runs a model its catalog does not list, since the catalog can be older than the harness.
+      if (!harness) {
+        skip({
+          who: `${candidate.harness}/${model}`,
+          reason: 'not offered',
+        })
+        continue
+      }
+
+      warnings.push(`${candidate.harness}/${model} is not in the model catalog; started anyway`)
     }
 
     const projectOrder = projectOrders?.[candidate.harness]
@@ -654,7 +669,8 @@ async function chooseCandidate({
         continue
       }
 
-      if (!existsSync(loginFolder({ account }))) {
+      // A command agent's folder can appear only on its first start.
+      if (account.provider !== 'agent' && !existsSync(loginFolder({ account }))) {
         if (selectedAccount) {
           throw new TitanError({
             message: `account ${key} has no login folder ${loginFolder({ account })}`,
@@ -801,7 +817,12 @@ async function chooseCandidate({
     ...chosen,
     skipped,
     lastGood,
-    ...(fallback ? { warnings: [fallback.warning] } : {}),
+    ...(warnings.length || fallback ? {
+      warnings: [
+        ...new Set(warnings),
+        ...fallback ? [fallback.warning] : [],
+      ],
+    } : {}),
     ...(ownerQuote && quoteConfirmsChoice ? { ownerQuote } : {}),
     reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${chosen.account}; ${[...evidence].sort().join('; ')}; ${how}${changed ? `; override ${changed}` : ''}`,
   }

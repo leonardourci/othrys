@@ -253,7 +253,7 @@ async function hostRequestUnlocked({
             provider: dispatch.provider,
             folder: dispatch.folder,
           },
-        })).auth === 'signed-out' && !dispatch.warnings?.some(item => item.startsWith(`${dispatch.account} reads as signed out`))) {
+        })).auth === 'signed-out') {
           dispatch = warned({
             dispatch,
             warning: `${dispatch.account} reads as signed out; started anyway`,
@@ -525,13 +525,13 @@ const warned = ({
 }: {
   dispatch: DispatchChoice
   warning: string
-}): DispatchChoice => ({
+}): DispatchChoice => dispatch.warnings?.includes(warning) ? dispatch : {
   ...dispatch,
   warnings: [
     ...dispatch.warnings ?? [],
     warning,
   ],
-})
+}
 
 export async function hostRequest({
   host,
