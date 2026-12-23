@@ -262,6 +262,7 @@ async function copyRepository({
     return previous.found
   }
 
+  known.delete(cwd)
   const found = await readCopyRepository({ cwd })
 
   if (files && found?.head) {
@@ -379,9 +380,9 @@ function requestBatches({ branches }: { branches: DiscoveryBranch[] }): Discover
 
   for (const found of branches) {
     byRepository.set(
-      found.repository,
+      found.repository.toLowerCase(),
       [
-        ...byRepository.get(found.repository) ?? [],
+        ...byRepository.get(found.repository.toLowerCase()) ?? [],
         found,
       ],
     )

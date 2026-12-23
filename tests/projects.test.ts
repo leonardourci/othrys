@@ -4719,7 +4719,7 @@ test(
         args: [
           'config',
           'remote.origin.url',
-          'https://github.com/o/shop.git',
+          key === 'discover-first' ? 'https://github.com/o/shop.git' : 'https://github.com/O/Shop.git',
         ],
       })
       const branch = git({
