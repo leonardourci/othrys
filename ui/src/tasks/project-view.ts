@@ -17,6 +17,35 @@ export interface ProjectColumnData {
   running?: number
 }
 
+// Cards sort only among siblings that share this scope; an Ideas root card's scope also marks the rows it can move to.
+export const taskSortScope = ({
+  titanId,
+  column,
+  parent,
+}: {
+  titanId: string
+  column: string
+  parent?: string
+}) => `${titanId}:${column}:${parent ?? 'root'}`
+
+// The one attached project an Ideas card dropped on this row moves to; a row grouping several has no single answer.
+export function ideasDestination({
+  state,
+  column,
+}: {
+  state: TitanState
+  column: string
+}) {
+  if (column === IDEAS_COLUMN) {
+    return undefined
+  }
+
+  const attached = (state.projects ?? []).filter(project => !project.detached
+    && projectGroup({ project }).id === column)
+
+  return attached.length === 1 ? attached[0]!.name : undefined
+}
+
 interface Rollup {
   status: ObservedStatus
   children: Card[]

@@ -16,9 +16,6 @@ const phoneBreakpoint = parseFloat(styles?.getPropertyValue('--breakpoint-phone'
 export const WORKSPACE_SIZING = {
   subtaskIndent: Number.isFinite(subtaskIndent) ? subtaskIndent : 26,
   cardGap: unit * 2,
-  foldedColumn: unit * 12,
-  createColumn: unit * 57.5,
-  frameMargin: unit * 6,
 } as const
 
 export const phoneLayout = ({ width }: { width: number }) => width < phoneBreakpoint

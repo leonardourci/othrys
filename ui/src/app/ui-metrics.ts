@@ -228,6 +228,11 @@ export function timeUIFlow({
   }
 }
 
+// A frame callback runs before that frame paints, so a task queued from it runs once the result is on screen.
+export function finishAfterPaint({ finish }: { finish(): void }) {
+  requestAnimationFrame(() => setTimeout(finish))
+}
+
 export function trackUIDrag({
   action,
   titanId,

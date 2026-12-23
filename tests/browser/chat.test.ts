@@ -467,7 +467,7 @@ const setFocusMode = ({
 })
 
 test(
-  'Titan\'s chat and a task\'s chat open on their latest row, hold still and keep the end in view as rows arrive, in a card as tall as its column',
+  'Titan\'s chat and a task\'s chat open on their latest row, hold still and keep the end in view as rows arrive, in a card as tall as the project rows list',
   async () => {
     onTestFinished(() => {
       vi.useRealTimers()
@@ -558,10 +558,10 @@ test(
       edge: 'fromBottom',
     })).toEqual([])
     const heights = await card.evaluate(element => {
-      const column = element.closest<HTMLElement>('.column-cards')
+      const column = element.closest<HTMLElement>('.project-rows')
 
       if (!column) {
-        throw new Error('The open card sits in no column')
+        throw new Error('The open card sits in no project row')
       }
 
       const css = getComputedStyle(column)
@@ -2184,7 +2184,7 @@ test.each([
     })
 
     const scrolls = await page.evaluate(() => {
-      const selector = '[data-titan-workspace][data-active=true] .chat-messages, .column-cards, .workspace-axis'
+      const selector = '[data-titan-workspace][data-active=true] .chat-messages, [data-titan-workspace][data-active=true] .project-rows, .workspace-axis'
       const scrollers = [...document.querySelectorAll<HTMLElement>(selector)]
       const supportsScrollbarPseudoElement = CSS.supports('selector(::-webkit-scrollbar)')
       const thinScrollbarLimit = 8
@@ -2243,7 +2243,7 @@ test.each([
           element.scrollTo({ top: target })
 
           return {
-            name: element.classList.contains('column-cards') ? 'cards' : element.getAttribute('aria-label'),
+            name: element.classList.contains('project-rows') ? 'cards' : element.getAttribute('aria-label'),
             jumped: element.scrollTop === target,
           }
         }),
