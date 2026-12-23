@@ -872,10 +872,6 @@ async function chooseCandidate({
     candidate: chosen.candidate,
   })
 
-  if (note) {
-    warnings.push(note)
-  }
-
   const changed = described({ override: chosen.override })
   const quoteConfirmsChoice = level === 'premium' || ownerOverride
 
@@ -883,9 +879,10 @@ async function chooseCandidate({
     ...chosen,
     skipped,
     lastGood,
-    ...(chosen.warnings?.length || fallback ? {
+    ...(chosen.warnings?.length || note || fallback ? {
       warnings: [
         ...chosen.warnings ?? [],
+        ...note ? [note] : [],
         ...fallback ? [fallback.warning] : [],
       ],
     } : {}),

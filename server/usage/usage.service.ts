@@ -2,7 +2,7 @@ import { log } from '#core/diagnostics.ts'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { accountLabel, harnessOrder } from '#workers/account-choice.ts'
-import { effectiveDispatch, loginFolder, namedCandidates, type Account, type Harness } from '#workers/dispatch-config.ts'
+import { effectiveDispatch, loginFolder, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
 import { loginStatus, piReady } from './login-status.ts'
 import { storedLoginModels } from '#workers/model-catalog.ts'
@@ -118,7 +118,7 @@ function piProviders({ account }: { account: Account }): string[] {
   const effective = effectiveDispatch()
   const { dispatch } = effective
   const name = nameOf({ account })
-  const candidates = namedCandidates({ dispatch })
+  const candidates = Object.values(dispatch.levels ?? {}).flatMap(level => level?.models ?? [])
   const { order } = harnessOrder({
     effective,
     harness: 'pi',
@@ -134,7 +134,6 @@ function piProviders({ account }: { account: Account }): string[] {
   ]
 }
 
-// With no Pi model in use, the providers of Pi's own model list: ready when any of them is.
 async function anyListedReady({ account }: { account: Account }): Promise<boolean | undefined> {
   const providers = [
     ...new Set(storedLoginModels({
@@ -146,6 +145,10 @@ async function anyListedReady({ account }: { account: Account }): Promise<boolea
     account,
     providers: [provider],
   })))
+
+  if (!providers.length) {
+    return false
+  }
 
   if (answers.includes(true)) {
     return true
