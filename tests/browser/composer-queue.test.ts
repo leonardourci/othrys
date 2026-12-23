@@ -185,6 +185,11 @@ test(
       scope: chat,
       name: 'More ways to send',
     }).click()
+    const chevron = button({
+      scope: chat,
+      name: 'More ways to send',
+    }).locator('[data-open]')
+    await chevron.waitFor()
     await button({
       scope: page.getByRole(
         'menu',
@@ -196,6 +201,7 @@ test(
       scope: chat,
       text: 'Add an empty state',
     }).waitFor()
+    await chevron.waitFor({ state: 'detached' })
 
     for (const text of [
       'Drop the old styles',
