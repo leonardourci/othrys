@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
 
-// For this test only, the harness CLIs answer sign-in checks from marks in their login folders.
 export const loginClis = () => {
   const bin = mkdtempSync(join(
     tmpdir(),

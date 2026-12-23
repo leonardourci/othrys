@@ -21,7 +21,6 @@ const run = ({
   timeout: STATUS_RUN_MS,
 })
 
-// The harness's own CLI says whether its folder is signed in; undefined when the CLI is missing or does not answer.
 export async function loginStatus({
   account,
 }: {
@@ -51,7 +50,6 @@ export async function loginStatus({
   return result.status === 0 ? 'signed-in' : 'signed-out'
 }
 
-// Pi signs in per model provider: ready only when every provider its models use is.
 export async function piReady({
   account,
   providers,

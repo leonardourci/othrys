@@ -19,7 +19,6 @@ interface ProviderQuota {
   }[]
 }
 
-// The tool could not read the account; whether it is signed out is the CLI's own answer.
 const unreadable = ({
   notSetUp,
   state,
@@ -42,8 +41,6 @@ function quotaArgs({
   env: NodeJS.ProcessEnv
   command?: string
 }): string[] {
-  // Claude reads its login from the Keychain on a Mac, so only Codex is held to its folder: without
-  // --profile-only an empty CODEX_HOME falls back to Pi, the CLI and the cache, another login's numbers.
   const named = Boolean(env[loginVariable({ provider: account.provider })])
   const profileOnly = !command && named && account.provider === 'codex' && !env.QUOTA_AXI_SNAPSHOT
 

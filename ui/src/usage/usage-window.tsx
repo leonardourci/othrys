@@ -87,7 +87,6 @@ function AccountRow({
     && Date.parse(binding.resetsAt) <= Date.parse(account.runsOutAt)
   const runsOut = resetsFirst ? undefined : account.runsOutAt
   const tone = runsOut ? 'usage-critical' : toneOf({ used: binding?.used ?? 0 })
-  // Pi has no plan: its state is whether its model providers are signed in.
   const pi = account.provider === 'pi'
   const states: Record<AccountView['state'], string> = {
     'usable': pi ? 'Ready' : account.left === undefined ? 'Read' : `${account.left}% left`,

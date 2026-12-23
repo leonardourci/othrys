@@ -35,11 +35,11 @@ interface Kept {
   failures: number
   retryAt?: number
   pending?: Promise<AccountReading>
+  loginVersion?: number
 }
 
 const kept = new Map<string, Kept>()
 
-// The file each harness keeps its login in, when it is not in the Keychain.
 const LOGIN_FILES: Partial<Record<Harness, string>> = {
   claude: '.credentials.json',
   codex: 'auth.json',
@@ -54,7 +54,6 @@ const nameOf = ({ account }: { account: Account }) => Object.entries(effectiveDi
   ]) => item.provider === account.provider
     && loginFolder({ account: item }) === loginFolder({ account }))?.[0]
 
-// A login that changes is read again on the next ask instead of keeping an old answer through its backoff.
 function followLogin({
   key,
   account,
@@ -79,6 +78,7 @@ function followLogin({
         const entry = kept.get(key)
 
         if (name === file && entry) {
+          entry.loginVersion = (entry.loginVersion ?? 0) + 1
           entry.readAt = undefined
           entry.retryAt = undefined
           entry.failures = 0
@@ -87,7 +87,8 @@ function followLogin({
     )
     watcher.on(
       'error',
-      () => {
+      error => {
+        log({ level: 'warn', operation: 'usage.watch', name: nameOf({ account }), error })
         watcher.close()
         followed.delete(key)
       },
@@ -97,12 +98,11 @@ function followLogin({
       key,
       watcher,
     )
-  } catch {
-    // A folder that cannot be watched keeps the read-again-after-backoff answer.
+  } catch (error) {
+    log({ level: 'warn', operation: 'usage.watch', name: nameOf({ account }), error })
   }
 }
 
-// The model providers a Pi account runs, from every dispatch candidate on it.
 function piProviders({ account }: { account: Account }): string[] {
   const { dispatch } = effectiveDispatch()
   const name = nameOf({ account })
@@ -114,13 +114,14 @@ function piProviders({ account }: { account: Account }): string[] {
 
   return [
     ...new Set(candidates.flatMap(candidate => candidate.harness === 'pi'
-      && (candidate.account ?? dispatch.workers.pi?.[0]) === name && candidate.model?.includes('/')
+      && (candidate.account ? candidate.account === name : [
+        ...(dispatch.workers.pi ?? []),
+        ...Object.values(dispatch.projects).flatMap(project => project.pi ?? []),
+      ].includes(name ?? '')) && candidate.model?.includes('/')
       ? [candidate.model.split('/')[0]!] : [])),
   ]
 }
 
-// Pi has no plan to read: it is ready when every provider its models use is signed in. pi auth check would create
-// auth.json in an empty folder, so a folder without one is read as needing sign-in without running anything.
 async function readPi({ account }: { account: Account }): Promise<AccountReading> {
   const readAt = Date.now()
   const providers = piProviders({ account })
@@ -163,11 +164,15 @@ async function read({
   account: Account
   entry: Kept
 }): Promise<AccountReading> {
+  const loginVersion = entry.loginVersion
   const reading = account.provider === 'pi' ? await readPi({ account }) : await readQuotaAxi({ account })
 
-  // Signed out only when the harness's own CLI says so, asked only after a read that gave no answer.
   if (reading.failed && account.provider !== 'pi' && await loginStatus({ account }) === 'signed-out') {
     reading.auth = 'signed-out'
+  }
+
+  if (entry.loginVersion !== loginVersion) {
+    return reading
   }
 
   const now = Date.now()

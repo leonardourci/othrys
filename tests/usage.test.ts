@@ -1274,6 +1274,11 @@ test(
                     account: 'pi:test',
                     model: 'anthropic/claude-test',
                   },
+                  {
+                    harness: 'pi',
+                    account: 'pi:test',
+                    model: 'openai/codex-test',
+                  },
                 ],
               },
             },
@@ -1346,6 +1351,10 @@ test(
       runs,
       'utf8',
     )).toContain('auth check --provider anthropic')
+    expect(readFileSync(
+      runs,
+      'utf8',
+    )).toContain('auth check --provider openai')
 
     rmSync(join(
       folder,
