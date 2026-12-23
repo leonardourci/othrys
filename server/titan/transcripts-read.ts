@@ -1,3 +1,4 @@
+import { knownProvider } from '#workers/providers.ts'
 import { taskSessions } from '#workers/session-history.ts'
 import { readEvents } from '#core/event-log.ts'
 import { TITAN_ACTOR, localAgentName } from '#core/actors.ts'
@@ -428,12 +429,7 @@ function transcriptEntries({
 export function threadPath({ card }: { card: Pick<Card, 'agent'> }): string | undefined {
   const path = card.agent?.transcriptPath
 
-  return path && isAbsolute(path) && path.endsWith('.jsonl') && [
-    'claude',
-    'claude-code',
-    'codex',
-    'pi',
-  ].includes(card.agent!.provider) ? path : undefined
+  return path && isAbsolute(path) && path.endsWith('.jsonl') && (card.agent!.provider === 'claude' || knownProvider({ name: card.agent!.provider })) ? path : undefined
 }
 
 export type SessionEntry = ThreadEntry & {

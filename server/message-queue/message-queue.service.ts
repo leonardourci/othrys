@@ -2,8 +2,8 @@ import { background } from '#core/background.ts'
 import { commit, meta as commandMeta, required, type Output } from '#core/cli-support.ts'
 import type { Host } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
-import { askHost, readServer } from '#core/server-state.ts'
 import { loadTitan } from '#core/store.ts'
+import type { Writer } from '#core/writer.ts'
 import { requireStopAuthority } from '#core/stop-authority.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { TitanError } from '#store/errors.ts'
@@ -18,9 +18,21 @@ import { resolveSkillReferences } from '#titan/skill-invocation.ts'
 import { othrysRunsTitan, titanDelivery, titanEvent } from '#titan/titan.ts'
 import { activeCompaction } from '#workers/compaction/state.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
-import { isCommand, nextBatch, queuedTitanMessages, type MessageQueueChange } from './state.ts'
+import { decideReply } from '#workers/reply-rules.ts'
+import { findCard } from '#tasks/push-rules.ts'
+import type { Card } from '#tasks/model.ts'
+import {
+  handedTitanMessage,
+  handOver,
+  isCommand,
+  nextBatch,
+  nextCardBatch,
+  queuedCardReplies,
+  queuedTitanMessages,
+  type MessageQueueChange,
+} from './state.ts'
 
-export { holdMessageQueue, queuedTitanMessages } from './state.ts'
+export { handedTitanMessage, holdCardQueue, holdMessageQueue, nextCardBatch, queuedTitanMessages } from './state.ts'
 
 function nothingPending({ state }: { state: TitanState }) {
   const card = state.cards[TITAN_CARD]
@@ -36,6 +48,28 @@ function nothingPending({ state }: { state: TitanState }) {
   })
 }
 
+export function readyCardBatch({
+  state,
+  card,
+  account,
+}: {
+  state: TitanState
+  card: Card
+  account?: string
+}) {
+  const working = (card.sessionActivity ?? card.activity) === 'working'
+
+  if (working || activeCompaction({ card }) || card.compaction?.inputs.length || !mayRun({
+    state,
+    card,
+    account,
+  })) {
+    return undefined
+  }
+
+  return nextCardBatch({ card })
+}
+
 const batchText = ({ batch }: { batch: TitanMessage[] }) =>
   batch.map(message => titanDelivery({ message })).join('\n\n')
 
@@ -43,58 +77,153 @@ export function createMessageQueue({
   titanId,
   host,
   busy,
+  write,
 }: {
   titanId: string
   host(): Host
   busy(): boolean
+  write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
 }) {
-  let inFlight = false
   let releasing = false
 
-  const reconcile = ({ state }: { state: TitanState }) => {
-    if (releasing || busy() || titanWorking({ state }) || !nothingPending({ state })) {
-      return
+  const giveBack = async () => await write({
+    fn: ({ writer }) => handOver({
+      writer,
+      at: new Date().toISOString(),
+    }),
+  })
+
+  type Pick = ({ state }: { state: TitanState }) => TitanMessage[] | undefined
+
+  const claim = async ({ pick }: { pick: Pick }) =>
+    await write({
+      fn: ({ writer }) => {
+        const chosen = pick({ state: writer.state })
+
+        if (chosen?.length) {
+          handOver({
+            writer,
+            messages: chosen.map(message => message.id),
+            at: new Date().toISOString(),
+          })
+        }
+
+        return chosen
+      },
+    })
+
+  const nowMessage = ({ state }: { state: TitanState }) => {
+    const queue = queuedTitanMessages({ state })
+
+    return state.messageQueue?.now
+      ?.map(id => queue.find(item => item.id === id))
+      .find(Boolean)
+  }
+
+  const sendNow = ({ state }: { state: TitanState }) => {
+    const blocked = !othrysRunsTitan({ state }) || !mayRun({
+      state,
+      account: null,
+    })
+
+    if (!nowMessage({ state }) || state.messageQueue?.handed?.length || blocked) {
+      return false
     }
 
-    inFlight = false
-    const batch = nextBatch({ state })
-    const first = batch?.[0]
-
-    if (!batch || !first) {
-      return
-    }
-
-    inFlight = true
     releasing = true
-    const command = isCommand({ message: first })
     background({
-      name: 'message queue release',
-      run: () => host().titan(command ? {
-        id: first.id,
-        actor: first.actor,
-        text: titanDelivery({ message: first }),
-      } : {
-        id: queueBatchId({
-          first: first.id,
-          seq: state.seq,
-        }),
-        actor: first.actor,
-        text: batchText({ batch }),
-        carried: batch.map(message => message.id),
-      })
-        .finally(() => {
+      name: 'message queue send now',
+      run: async () => {
+        try {
+          const [message] = await claim({
+            pick: ({ state }) => {
+              const chosen = nowMessage({ state })
+
+              return chosen && !state.messageQueue?.handed?.length ? [chosen] : undefined
+            },
+          }) ?? []
+
+          if (!message) {
+            return
+          }
+
+          await host().titan({
+            id: message.id,
+            actor: message.actor,
+            text: titanDelivery({ message }),
+          })
+        } finally {
+          releasing = false
+        }
+      },
+    })
+
+    return true
+  }
+
+  const reconcile = ({ state }: { state: TitanState }) => {
+    if (releasing || sendNow({ state }) || busy() || titanWorking({ state })
+      || !nothingPending({ state })) {
+      return
+    }
+
+    releasing = true
+
+    if (state.messageQueue?.handed?.length) {
+      background({
+        name: 'message queue return',
+        run: () => giveBack().finally(() => {
           releasing = false
         }),
+      })
+
+      return
+    }
+
+    if (!nextBatch({ state })) {
+      releasing = false
+
+      return
+    }
+
+    background({
+      name: 'message queue release',
+      run: async () => {
+        try {
+          const batch = await claim({ pick: nextBatch })
+          const first = batch?.[0]
+
+          if (!batch || !first) {
+            return
+          }
+
+          await host().titan(isCommand({ message: first }) ? {
+            id: first.id,
+            actor: first.actor,
+            text: titanDelivery({ message: first }),
+          } : {
+            id: queueBatchId({
+              first: first.id,
+              seq: state.seq,
+            }),
+            actor: first.actor,
+            text: batchText({ batch }),
+            carried: batch.map(message => message.id),
+          })
+        } finally {
+          releasing = false
+        }
+      },
     })
   }
 
   return {
     reconcile,
-    forWake: ({ state }: { state: TitanState }): 'yield' | {
+    forWake: async ({ state }: { state: TitanState }): Promise<'yield' | {
       text: string
       carried: string[]
-    } | undefined => {
-      const batch = inFlight || releasing || titanWorking({ state }) || !nothingPending({ state })
+    } | undefined> => {
+      const batch = releasing || titanWorking({ state }) || !nothingPending({ state })
         ? undefined
         : nextBatch({ state })
 
@@ -106,12 +235,18 @@ export function createMessageQueue({
         return 'yield'
       }
 
-      inFlight = true
+      const claimed = await claim({
+        pick: ({ state }) => {
+          const chosen = nextBatch({ state })
 
-      return {
-        text: batchText({ batch }),
-        carried: batch.map(message => message.id),
-      }
+          return chosen?.[0] && !isCommand({ message: chosen[0] }) ? chosen : undefined
+        },
+      })
+
+      return claimed ? {
+        text: batchText({ batch: claimed }),
+        carried: claimed.map(message => message.id),
+      } : undefined
     },
     releaseSoon: () => {
       setImmediate(() => reconcile({ state: loadTitan({ titanId }).state }))
@@ -192,6 +327,16 @@ export async function titanQueueCommand({
         })
       }
 
+      if (handedTitanMessage({
+        state,
+        message: id,
+      })) {
+        throw new TitanError({
+          message: 'This message was already sent to Titan',
+          code: 'CONFLICT',
+        })
+      }
+
       if (change.change === 'move' && change.before !== undefined
         && !queue.some(message => message.id === change.before)) {
         throw new TitanError({
@@ -236,26 +381,129 @@ export async function titanQueueCommand({
     },
   })
 
-  if (change.change !== 'now' || !await readServer({ titanId })) {
-    return result
+  return result
+}
+
+export async function taskQueueCommand({
+  values,
+  task,
+  message: ref,
+  titanId,
+}: {
+  values: Record<string, string | boolean | undefined>
+  task: string | undefined
+  message: string | undefined
+  titanId: string
+}): Promise<Output> {
+  const cardRef = required({
+    value: task,
+    what: 'task id',
+  })
+  const id = required({
+    value: ref,
+    what: 'message id',
+  })
+  const chosen = [
+    values.text !== undefined,
+    values.before !== undefined,
+    values.last === true,
+    values.now === true,
+    values.remove === true,
+  ].filter(Boolean).length
+
+  if (chosen !== 1) {
+    throw new TitanError({
+      message: 'give one of --text, --before, --last, --now or --remove',
+      code: 'VALIDATION_ERROR',
+    })
   }
 
-  const sent = loadTitan({ titanId }).state.titanMessages?.find(message => message.id === id)
+  const m = commandMeta({ values })
+  requireStopAuthority({ meta: m })
 
-  if (!sent) {
-    return result
-  }
+  return await commit({
+    titanId,
+    meta: m,
+    intent: {
+      type: values.remove ? 'card.replied' : 'message.queue',
+      card: cardRef,
+    },
+    decide: ({ state }) => {
+      const card = findCard({
+        state,
+        ref: cardRef,
+      })
+      const queue = queuedCardReplies({ card })
+      const reply = card.replies?.find(item => item.id === id)
 
-  return {
-    ...result,
-    ...await askHost({
-      titanId,
-      body: {
-        action: 'titan',
-        id,
-        text: titanDelivery({ message: sent }),
-        actor: m.actor,
-      },
-    }),
-  }
+      if (reply?.worker?.session) {
+        throw new TitanError({
+          message: 'This message was already sent to the worker',
+          code: 'CONFLICT',
+        })
+      }
+
+      if (!queue.some(item => item.id === id)) {
+        throw new TitanError({
+          message: 'This message is no longer queued for this task',
+          code: 'NO_ROUTE',
+        })
+      }
+
+      if (values.remove) {
+        return decideReply({
+          state,
+          ref: card.id,
+          data: {
+            reply: id,
+            state: 'failed',
+            route: 'othrys',
+            detail: 'removed from the queue',
+          },
+          meta: m,
+        })
+      }
+
+      if (values.before !== undefined && !queue.some(item => item.id === values.before)) {
+        throw new TitanError({
+          message: '--before must name another queued message',
+          code: 'VALIDATION_ERROR',
+        })
+      }
+
+      let change: MessageQueueChange
+
+      if (values.text !== undefined) {
+        change = {
+          change: 'edit',
+          message: id,
+          text: required({
+            value: values.text as string,
+            what: '--text',
+          }),
+        }
+      } else if (values.now) {
+        change = {
+          change: 'now',
+          message: id,
+        }
+      } else {
+        change = {
+          change: 'move',
+          message: id,
+          ...(values.before === undefined ? {} : { before: String(values.before) }),
+        }
+      }
+
+      return titanEvent({
+        state,
+        meta: m,
+        cardId: card.id,
+        change: {
+          type: 'message.queue',
+          data: change,
+        },
+      })
+    },
+  })
 }

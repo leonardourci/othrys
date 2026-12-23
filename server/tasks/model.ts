@@ -133,6 +133,7 @@ interface WorkerLog {
 }
 
 export interface Card {
+  messageQueue?: import('#message-queue/state.ts').MessageQueueState
   notices?: import('#core/command-notices.ts').CommandNotice[]
   branches?: {
     repository: string
