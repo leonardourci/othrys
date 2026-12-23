@@ -32,7 +32,7 @@ export const quotaTone = ({
   return left !== undefined && left <= warnAt ? 'low' : 'normal'
 }
 
-export const TONE_TEXT: Record<QuotaTone, string> = {
+const TONE_TEXT: Record<QuotaTone, string> = {
   out: 'font-bold text-red',
   low: 'text-gold',
   normal: '',
@@ -49,7 +49,7 @@ export function useQuotaWarning() {
 }
 
 // The account's next reset: the soonest reset of the window that is most used.
-export const nextReset = ({ account }: { account: AccountView }) => {
+const nextReset = ({ account }: { account: AccountView }) => {
   const resetsAt = bindingWindow({ windows: account.windows })?.resetsAt
 
   return resetsAt ? when({ at: resetsAt }) : undefined

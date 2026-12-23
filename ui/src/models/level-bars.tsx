@@ -13,7 +13,7 @@ const BAR_WIDTH = 3
 const BAR_GAP = 1
 const HEIGHT = 12
 
-export const levelNumber = ({ level }: { level: LevelName }) => LEVELS.indexOf(level) + 1
+const levelNumber = ({ level }: { level: LevelName }) => LEVELS.indexOf(level) + 1
 
 export function LevelBars({ level }: { level: LevelName }) {
   const filled = levelNumber({ level })

@@ -5,12 +5,12 @@ import { useTouch } from '#web-shared/screen.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button, Input } from '#web-shared/ui/controls.tsx'
 import { providerFor } from '#web-workers/account-model-picker.tsx'
-import { accountLabelProblem } from '#web-workers/account-settings.tsx'
+import { accountLabelProblem, FOLDER_EXAMPLES } from '#web-workers/account-settings.tsx'
 import { ConfirmRemove } from '#web-workers/dispatch-settings.tsx'
 import type { AccountFields, AccountWrites } from './account-writes.ts'
 import { TouchKeys } from './touch-keys.tsx'
 
-export const FOLDER_PROBLEM = 'Use an absolute home folder or ~/path.'
+const FOLDER_PROBLEM = 'Use an absolute home folder or ~/path.'
 
 export const fieldsProblem = ({ fields }: { fields: AccountFields }) => {
   const folderProblem = homeFolderValid({ folder: fields.folder }) ? undefined : FOLDER_PROBLEM
@@ -66,7 +66,7 @@ export function AccountFieldsInputs({
       <Input
         className="account-folder-input min-w-0 flex-1 font-mono text-meta"
         aria-label="Home folder"
-        placeholder="~/.claude-work"
+        placeholder={FOLDER_EXAMPLES[fields.provider]}
         value={fields.folder}
         onChange={event => change({
           fields: {
@@ -175,7 +175,7 @@ export function AccountRow({
 
   return (
     <li className="account-row flex flex-col gap-1.5 border-t border-subtle py-2.5 first:border-t-0" data-account={name}>
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 items-center gap-2 max-phone:flex-wrap max-phone:gap-y-1">
         <Icon name={provider.icon} size={ICON_SIZE.inline} />
         {editing ? (
           <Editor
@@ -198,7 +198,7 @@ export function AccountRow({
             {tag}
           </Button>
         )}
-        {!editing && status}
+        {!editing && status && <span className="account-row-status shrink-0 max-phone:order-last max-phone:basis-full max-phone:pl-5.5">{status}</span>}
         {editable && !editing && (
           <span className="account-remove">
             <ConfirmRemove
