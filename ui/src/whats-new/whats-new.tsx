@@ -181,11 +181,14 @@ function NewForYou({
 export function WhatsNew({
   status,
   upgrade,
+  checkUpgrade,
   seen,
   markSeen,
 }: {
   status?: UpgradeStatus
   upgrade(): void
+  // Opening the window asks the server for a fresh check, so it does not show a day-old one.
+  checkUpgrade(): void
   seen?: SeenChanges
   markSeen({ seen }: { seen: SeenChanges }): void
 }) {
@@ -266,6 +269,7 @@ export function WhatsNew({
   )
 
   const open = () => {
+    checkUpgrade()
     setOpened(true)
     setBoundary(seen)
     setTab('new')
