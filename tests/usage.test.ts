@@ -1,10 +1,11 @@
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { transcriptPath } from '#workers/claude.ts'
 import { periodStart } from '#usage/spent.ts'
 import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { useFakeClock } from './setup/clock.ts'
 
 let othrys: Othrys
 
@@ -584,5 +585,61 @@ test(
       ) => sum + item.tokens,
       0,
     )).toBe(own)
+  },
+)
+
+test(
+  'spent keeps cached re-reads apart from new tokens',
+  async () => {
+    const at = '2026-12-23T12:00:00.000Z'
+    useFakeClock({
+      now: at,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const dir = join(
+      process.env.OTHRYS_HOME!,
+      'usage',
+    )
+    mkdirSync(
+      dir,
+      { recursive: true },
+    )
+    appendFileSync(
+      join(
+        dir,
+        'spend-2026-12.jsonl',
+      ),
+      `${JSON.stringify({
+        at,
+        titan: titan.id,
+        session: 'cached-fixture',
+        harness: 'claude',
+        account: 'claude:cached-fixture',
+        model: 'claude-test',
+        tokens: {
+          input: 60,
+          output: 40,
+          cacheRead: 1000,
+          cacheWrite: 10,
+        },
+        transcript: '/fixture/cached.jsonl',
+      })}\n`,
+    )
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+
+    const answer = await page.send({
+      name: 'usage',
+      args: [
+        '--period',
+        'today',
+      ],
+    }) as unknown as { spent: { accounts: { name: string }[] } }
+
+    expect(answer.spent.accounts.find(account => account.name === 'claude:cached-fixture')).toMatchObject({
+      tokens: 1110,
+      cached: 1000,
+    })
   },
 )
