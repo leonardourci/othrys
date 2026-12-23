@@ -315,7 +315,7 @@ const RAW_GLOBAL_SCHEMA = {
     affects: ['the model and effort of Titans created from now on'],
   },
   doneAfterHours: {
-    description: 'Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle. The packages and builds in their runtime folders are removed at the same time.',
+    description: 'Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle. The packages and builds they left behind are removed at the same time.',
     default: DEFAULT_SETTINGS.doneAfterHours,
     oneOf: [
       {
