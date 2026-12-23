@@ -20,7 +20,6 @@ const helperSessions = ({
 }) => othrys[harness].sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
   && session.env.OTHRYS_ACTOR?.startsWith('helper:'))
 
-// A worker's blocked line is a routine update the helper takes, answered here by the given harness.
 const routineUpdate = async ({
   titan,
   harness,

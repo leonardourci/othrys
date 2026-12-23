@@ -169,7 +169,6 @@ export function createHost({
   compactionDelay?: number
   retryDelays?: number[]
   helperBound?: number
-  // Tests only: a Titan whose helper setting is off keeps every wake, so only a test that sets a helper sees one.
   keepHelperOff?: boolean
   // The Othrys folder /upgrade pulls into, and how the server restarts after it; tests pass their own.
   upgradeRoot?: string

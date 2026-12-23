@@ -45,7 +45,6 @@ const HELPER_INPUT_CHARS = 24_000
 type HelperScope = 'routine'
 export type HelperAction = 'reply' | 'continue'
 
-// The helper the settings ask for, before an automatic one gets its harness. The helper can no longer be turned off, so off reads as auto; only the test server keeps it off.
 function helperChoice({
   state,
   keepOff,
@@ -114,7 +113,6 @@ export function helperAgent({
   keepOff,
 }: {
   state: TitanState
-  // The dispatch the caller already read; the saved one otherwise.
   effective?: EffectiveDispatch
   keepOff?: boolean
 }): AgentConfig | undefined {
