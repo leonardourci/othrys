@@ -1,6 +1,6 @@
 ## New
 
-- **Edit a saved card in place.** A saved card that never started edits right on the card: change its title and description from Edit in its hover tips, and it saves when you click away.
+- **Edit a saved card in place.** Use Edit in the hover tips of a card that never started to change its title and description; it saves when you click away.
 
 ## Improved
 

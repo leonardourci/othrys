@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Lint stops flaky-test causes in changed tests.** Test files a branch adds or edits fail lint on the real clock, sleeps, fake timers set up inside a test, `vi.mock` of Othrys's own modules and raised time limits, each with a message naming what to do instead; untouched tests lint as before.
+- **Lint stops flaky-test causes in changed tests.** Added or edited tests fail lint on the real clock, sleeps, in-test fake timers, `vi.mock` of Othrys modules and raised time limits.

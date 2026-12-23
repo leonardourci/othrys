@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Fewer false stuck-check notices.** When checks are pending but no workflow is active, Othrys reads the pull request again before reporting that its checks are stuck.
+- **Fewer false stuck-check notices.** Othrys reads a pull request again before calling its pending checks stuck when no workflow is active.
 
 ## Upgrade notes
 

@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **A saved new card stays saved after a reload.** If the server took your new card before a reload, the form opens empty instead of holding it again, and an unsaved new card stays in the Titan where you typed it. No more cloning cards by accident.
+- **A saved new card stays saved after a reload.** A new card the server already took no longer comes back in the form after a reload, so no more cloning cards by accident.
 
 ## Upgrade notes
 

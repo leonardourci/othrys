@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Canary waits for green tests.** On the canary channel, `/upgrade` and the upgrade check follow main only after that commit's full tests and server build passed, so a broken main stays on GitHub instead of reaching your computer.
+- **Canary waits for green tests.** On canary, `/upgrade` and the upgrade check take a main commit only after its full tests and server build pass.
 
 ## Fixed
 
@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Canary ref.** After every merge the full tests run on main, and `refs/othrys/canary` moves forward to that commit once they and the server build pass; until the ref exists, canary follows main.
+- **Canary ref.** After a merge, `refs/othrys/canary` moves to main once its full tests and server build pass; until the ref exists, canary follows main.
