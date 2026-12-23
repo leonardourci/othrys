@@ -494,6 +494,7 @@ test(
                 ...titanOf(titan),
                 polis: 'clients',
                 dispatch: {
+                  futureSetting: 'preserved',
                   use: [
                     'claude:test',
                     'codex',
@@ -566,6 +567,7 @@ test(
     expect(readMemory({ file: 'poleis/clients-2.md' })).toBe('Clients come first.')
     expect(readMemory({ file: 'poleis/clients-3.md' })).toBe('Clients come first.')
     expect(JSON.stringify(saved)).not.toMatch(/"(?:workers|use)":/)
+    expect(JSON.stringify(saved)).toContain('"futureSetting":"preserved"')
 
     const startOn = ({
       client,

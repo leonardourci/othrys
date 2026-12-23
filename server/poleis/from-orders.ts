@@ -321,7 +321,13 @@ export function withPoleis<Document extends OldSettings>({
     id,
     titan,
   ] of Object.entries(next.titans ?? {})) {
-    delete titan.dispatch
+    if (titan.dispatch?.use !== undefined) {
+      delete titan.dispatch.use
+
+      if (!Object.keys(titan.dispatch).length) {
+        delete titan.dispatch
+      }
+    }
     const polis = found?.titans[id]
 
     if (polis && polis !== (titan.polis ?? DEFAULT_POLIS)) {

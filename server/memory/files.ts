@@ -263,7 +263,6 @@ export function titanMemoryFiles({
 
 type TitanPoleis = Record<string, { polis?: string }>
 
-// A Titan whose polis got a new name keeps reading what its old polis file said.
 export function copyPolisMemory({
   before = {},
   after = {},
