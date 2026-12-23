@@ -2,7 +2,7 @@ import { dispatchDocument, dispatchSettings } from './dispatch-resource.ts'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { AgentConfig } from '#workers/model.ts'
 import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
-import { harnessAccount } from '#workers/account-choice.ts'
+import { harnessAccount, hasNativeAccounts } from '#workers/account-choice.ts'
 import type { Command } from '#web-app/connection.ts'
 
 export const DISPATCH_CHANGED = 'othrys-dispatch-changed'
@@ -165,7 +165,7 @@ export function useTitanDispatch({ command }: { command: Command }) {
 
   // An account saved in Settings reaches the saved document before this view refreshes; the newer accounts win.
   if (listed && saved && saved.revision >= (listed.revision ?? 0)
-    && Object.keys(saved.document.accounts).length > 0) {
+    && hasNativeAccounts({ accounts: saved.document.accounts })) {
     effective = {
       ...listed,
       accounts: saved.document.accounts,

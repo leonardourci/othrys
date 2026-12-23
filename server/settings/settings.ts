@@ -1,6 +1,7 @@
 import { DEFAULT_VOICE } from '#voice/model.ts'
 import { DEFAULT_VIEW } from '#preferences/view.ts'
 import { DEFAULT_DONE_HOURS } from '#tasks/retention-rules.ts'
+import { NOTHING_SEEN } from '#changelog/seen.ts'
 import { SHARED_VIEW_KEYS, type Settings, type SharedView } from './model.ts'
 
 export const DEFAULT_REVIEW_MINUTES = 10
@@ -17,6 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quotaWarningPercent: 10,
   ...pickView({ view: DEFAULT_VIEW }),
   voice: DEFAULT_VOICE,
+  agents: {},
   doneAfterHours: DEFAULT_DONE_HOURS,
   reviewMinutes: DEFAULT_REVIEW_MINUTES,
   helper: 'auto',
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   desktopUpdateChannel: 'stable',
   desktopStopOnQuit: false,
   upgradeChannel: 'stable',
+  whatsNewSeen: NOTHING_SEEN,
 }
 
 // Settings stored before a key existed lack it, so each missing key reads as its default.

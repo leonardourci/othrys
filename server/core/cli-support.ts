@@ -1,5 +1,5 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util'
-import { doneCheckText } from '#tasks/delivery/done-check.ts'
+import { doneCheckText } from '#tasks/delivery/done-check-text.ts'
 import { requestEnv } from '#core/request-context.ts'
 import { withCommandNotices, inform } from './command-notices.ts'
 import type { EventType, TitanState, TitanEvent, Decision } from './model.ts'
@@ -598,6 +598,7 @@ function summary({ event }: { event: TitanEvent }): string {
     case 'titan.agent-change': return `Agent change ${event.data.state}${event.data.error ? `: ${event.data.error}` : ''}`
     case 'titan.operation': return `${event.data.kind} ${event.data.state}${event.data.error ? `: ${event.data.error}` : ''}`
     case 'titan.input-stopped': return 'Messages not delivered: stopped'
+    case 'message.queue': return 'message' in event.data ? `Queued message ${event.data.message}: ${event.data.change}` : `Message queue ${event.data.change}`
     case 'titan.input': return `Titan input ${event.data.state}${event.data.error ? `: ${event.data.error}` : ''}`
     case 'titan.received': return `Titan received ${event.data.message}`
     case 'titan.status': return `Titan ${event.data.state} since ${event.data.since}${event.data.detail ? `: ${event.data.detail}` : ''}`

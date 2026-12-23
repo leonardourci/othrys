@@ -126,6 +126,23 @@ export type TitanChange = EventBase & (
     data: { ids: string[] }
   }
   | {
+    type: 'titan.wakes-observed'
+    data: {
+      items: {
+        card: string
+        episode: string
+        reason: import('#titan/wake-reasons.ts').WakeReason
+        checkOnce?: boolean
+        mainOnly?: boolean
+      }[]
+      checked: string[]
+    }
+  }
+  | {
+    type: 'titan.wakes-migrated'
+    data: Record<string, never>
+  }
+  | {
     type: 'titan.updates-carried'
     data: Record<string, never>
   }
@@ -134,6 +151,7 @@ export type TitanChange = EventBase & (
     data: {
       through: number
       ids: string[]
+      failed?: boolean
     }
   }
   | RecoveryEvent
@@ -372,10 +390,14 @@ export type TitanChange = EventBase & (
     data: { messages: string[] }
   }
   | {
+    type: 'message.queue'
+    data: import('#message-queue/state.ts').MessageQueueChange
+  }
+  | {
     type: 'titan.input'
     data: {
       message: string
-      state: 'failed' | 'retrying' | 'quota-waiting'
+      state: 'failed' | 'retrying' | 'quota-waiting' | 'sent'
       error?: string
     }
   }
@@ -450,6 +472,8 @@ export type EventType = TitanEvent['type']
 
 export const EVENT_TYPES: readonly EventType[] = [
   'titan.task-order-migrated',
+  'titan.wakes-migrated',
+  'titan.wakes-observed',
   'task.wait-resumed',
   'titan.context-delivered',
   'diagnostic.retry',
@@ -499,6 +523,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'titan.status',
   'titan.received',
   'titan.input-stopped',
+  'message.queue',
   'titan.input',
   'titan.operation',
   'titan.agent-used',
@@ -541,6 +566,7 @@ export const EVENT_TYPES: readonly EventType[] = [
 ]
 
 export interface TitanState {
+  messageQueue?: import('#message-queue/state.ts').MessageQueueState
   accountProviders?: Record<string, import('#workers/providers.ts').Harness>
   accountWaits?: Record<string, import('#workers/quota-state.ts').AccountWait>
   accountProbes?: Record<string, import('#workers/quota-state.ts').AccountProbe>
@@ -554,6 +580,7 @@ export interface TitanState {
     at: string
   }[]
   contextNotes?: import('#titan/context-notes.ts').ContextNote[]
+  wakeItemsVersion?: 1
   processedUpdates?: Record<string, true>
   titanHandledSeq?: number
   diagnosticRetries?: Record<string, RecoveryAttempt[]>

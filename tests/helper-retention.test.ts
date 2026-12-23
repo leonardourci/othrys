@@ -35,7 +35,6 @@ const freshState = () => ({
     open: { id: 'open' },
   },
   eventIds: {
-    'wake:100:handled': 100,
     'helper-finished:batch-1': 200,
     'helper-finished:batch-2': 300,
   },
@@ -92,41 +91,6 @@ const finished = ({
 
 const summaries = ({ state }: { state: TitanState }) => state.helper!.outcomes
   .map(outcome => outcome.summary)
-
-test(
-  'a handled update leaves the state once the wake cursor passes it',
-  () => {
-    const state = freshState()
-
-    for (const item of [
-      started({
-        seq: 150,
-        batch: 'batch-1',
-        seqs: [
-          50,
-          120,
-          130,
-        ],
-      }),
-      finished({
-        seq: 200,
-        batch: 'batch-1',
-        tasks: ['open'],
-        status: 'still_waiting',
-      }),
-    ]) {
-      applyHelper({
-        state,
-        event: item,
-      })
-    }
-
-    expect(state.helper!.handled).toEqual([
-      120,
-      130,
-    ])
-  },
-)
 
 test(
   'a closed hidden card keeps an outcome only while Titan has to be offered it, and an open card keeps all of its outcomes',
@@ -202,8 +166,6 @@ test(
     state.processedUpdates = { 'record:helper-finished:batch-1:closed': true }
     state.helper = {
       runs: {},
-      handled: [],
-      wakes: [],
       outcomes: [
         {
           task: 'closed',
@@ -296,8 +258,6 @@ test(
           seq: 200,
         },
       ],
-      handled: [],
-      wakes: [],
     }
     const snapshot = JSON.stringify(state)
     const next = draft({

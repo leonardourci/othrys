@@ -7,6 +7,7 @@ import { useCardAgent, RepositoryPicker } from '#web-workers/card-agent.tsx'
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
+import { neverStarted } from '#tasks/card-status.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
@@ -39,7 +40,7 @@ type ReplyResource = ReturnType<typeof createPendingResource<WorkerMessage[], Wo
 const replies = new Map<string, ReplyResource>()
 const NO_WAKE_QUEUE: [] = []
 
-export function taskChatKey({
+function taskChatKey({
   titanId,
   card,
 }: {
@@ -496,7 +497,7 @@ export function TaskChat({
         stopLabel="Stop worker"
         stopTitle="Stop worker’s turn"
         fieldLabel={answeringTitan ? 'Message Titan' : 'Message worker'}
-        placeholder={answeringTitan ? 'Message Titan…' : 'Message worker…'}
+        placeholder={answeringTitan ? 'Message Titan…' : neverStarted({ card }) ? 'What should the agent do first?' : 'Message worker…'}
         sendLabel={answeringTitan ? 'Send to Titan' : 'Send to worker'}
         unavailable={!connected || assigning || card.createdSeq === 0}
         loadComment={thread.loadComment}

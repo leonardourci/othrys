@@ -25,6 +25,7 @@ import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
 import { randomUUID } from 'node:crypto'
 import { claudeProvider, type QueryFn } from '#workers/claude.ts'
 import { codexProvider, type SpawnCodex } from '#workers/codex.ts'
+import { commandProvider } from '#workers/agent/command.ts'
 import { piProvider, type SpawnPi } from '#workers/pi.ts'
 import type { Provider } from '#workers/provider.ts'
 import { createUsageTracker } from '#workers/usage-tracker.ts'
@@ -35,7 +36,7 @@ import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
 import { captureTaskChat } from '#chat/task-chat.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanHidden } from '#settings/store.ts'
-import { clip } from '#titan/digest.ts'
+import { clip } from '#oracle/text.ts'
 import { decidePush } from '#tasks/push.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { TITAN_ACTOR } from './actors.ts'
@@ -49,7 +50,7 @@ import { loadTitan } from './store.ts'
 import { withWriter, type Writer } from './writer.ts'
 import { othrysHome } from '#store/storage.ts'
 import type { Host, Live } from './host-types.ts'
-import { WAKE_MS, STALL_MS, BUSY_MS, IDLE_MS, STALL_REPEAT_MAX_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
+import { WAKE_MS, STALL_MS, BUSY_MS, IDLE_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
 import { isFolder } from '#workers/folders.ts'
 import { createCatalogs } from '#workers/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
@@ -68,6 +69,7 @@ import { COMPACTION_DEADLINE_MS, createCompactionControl } from '#workers/compac
 import { createSteeringDelivery } from '#workers/steering-delivery.ts'
 import { applyDecision } from './decision.ts'
 import { sessionCommand } from '#workers/session-seam.ts'
+import { createMessageQueue, handedTitanMessage, holdMessageQueue, queuedTitanMessages } from '#message-queue/message-queue.service.ts'
 
 export type { QueryFn } from '#workers/claude.ts'
 
@@ -130,7 +132,6 @@ export function createHost({
   stallDelay = STALL_MS,
   busyDelay = BUSY_MS,
   idleDelay = IDLE_MS,
-  stallRepeatMax = STALL_REPEAT_MAX_MS,
   stallNow,
   compactionDelay = COMPACTION_DEADLINE_MS,
   retryDelays = RETRY_MS,
@@ -163,7 +164,6 @@ export function createHost({
   stallDelay?: number
   busyDelay?: number
   idleDelay?: number
-  stallRepeatMax?: number
   stallNow?(): number
   compactionDelay?: number
   retryDelays?: number[]
@@ -175,6 +175,7 @@ export function createHost({
   const providers = {
     [PROVIDERS.claude.provider]: claudeProvider({ query }),
     [PROVIDERS.codex.provider]: codexProvider({ spawnCodex }),
+    [PROVIDERS.agent.provider]: commandProvider(),
     [PROVIDERS.pi.provider]: piProvider({ spawnPi }),
   }
   const children = trackChildren({ titanId })
@@ -381,7 +382,6 @@ export function createHost({
     // Defined below; read when a held message is released.
     send: ({ ...input }) => send(input),
     host: () => host,
-    helperPending: () => helperPending(),
     statusChanged: async ({
       card,
       operation,
@@ -399,6 +399,10 @@ export function createHost({
     },
     // Titan is back once its compactions settle, including one that followed straight after.
     released: async ({ card }) => {
+      if (card === TITAN_CARD) {
+        messageQueue.releaseSoon()
+      }
+
       const state = loadTitan({ titanId }).state
       const running = state.titanOperation
       const last = state.cards[TITAN_CARD]?.compaction?.operations.at(-1)
@@ -422,6 +426,12 @@ export function createHost({
     releaseCompact,
     syncCompactions,
   } = compaction
+  const messageQueue = createMessageQueue({
+    titanId,
+    host: () => host,
+    busy: () => closing() || queuedTitan.size > 0 || compaction.settling.has(TITAN_CARD),
+    write,
+  })
 
   const record = ({
     writer,
@@ -745,6 +755,7 @@ export function createHost({
   const helperProviders = {
     [PROVIDERS.claude.provider]: providerOf({ provider: PROVIDERS.claude.provider }),
     [PROVIDERS.codex.provider]: providerOf({ provider: PROVIDERS.codex.provider }),
+    [PROVIDERS.agent.provider]: commandProvider(),
     [PROVIDERS.pi.provider]: providerOf({ provider: PROVIDERS.pi.provider }),
   }
 
@@ -844,6 +855,13 @@ export function createHost({
   })
 
   const { set } = createLiveSettings({
+    models: ({
+      harness,
+      account,
+    }) => catalogs.models({
+      harness,
+      account,
+    }),
     live,
     write,
     hosted,
@@ -906,21 +924,14 @@ export function createHost({
 
   const {
     mainTasks,
+    readingNotes,
     wakeTasks,
-    wakeMain,
     armWake,
-    routeUpdates,
-    finishReading,
     turnEnded,
-    readThrough,
-    handBack,
-    readWake,
-    startFrom,
-    wakeStart,
+    turnOutcome,
+    startWakes,
     wake,
-    unread,
     queue,
-    queuedSeqs,
     close: stopWake,
   } = createWakeQueue({
     titanId,
@@ -939,6 +950,7 @@ export function createHost({
     titanId,
     live,
     queuedTitan,
+    messageQueue,
     closing,
     changed,
     queued,
@@ -959,12 +971,10 @@ export function createHost({
     takeRecap,
     startFailed,
     mainTasks,
+    readingNotes,
     wakeTasks,
-    readWake,
-    finishReading,
     turnEnded,
-    readThrough,
-    handBack,
+    turnOutcome,
     armWake,
     models: ({
       harness,
@@ -996,17 +1006,10 @@ export function createHost({
     titanId,
     stallDelay,
     busyDelay,
-    stallRepeatMax,
     now: stallNow,
     live,
-    queuedTitan,
     closing,
-    helper,
-    helperOpen,
-    routeUpdates,
-    wakeMain,
-    wakeStart,
-    queuedSeqs,
+    armWake,
   })
   const catalogs = createCatalogs({
     titanId,
@@ -1064,7 +1067,7 @@ export function createHost({
     helper,
     releaseCompact,
     planRetry,
-    startFrom,
+    startWakes,
     host: () => host,
   })
 
@@ -1126,13 +1129,20 @@ export function createHost({
     stoppedByOwner()
     turns.cancel()
     await note({
-      fn: ({ writer }) => stopTitanInputs({
-        writer,
-        ids: (writer.state.titanMessages ?? [])
-          .filter(message => !othrysCommand({ text: message.text }))
-          .map(message => message.id),
-        at: at(),
-      }),
+      fn: ({ writer }) => {
+        stopTitanInputs({
+          writer,
+          ids: (writer.state.titanMessages ?? [])
+            .filter(message => !othrysCommand({ text: message.text }))
+            .map(message => message.id),
+          at: at(),
+        })
+        holdMessageQueue({
+          writer,
+          reason: 'stopped',
+          at: at(),
+        })
+      },
     })
     await markTitanInterrupted()
   }
@@ -1170,17 +1180,24 @@ export function createHost({
     const cleared = entry?.input.clear() ?? []
     turns.cancel()
     await note({
-      fn: ({ writer }) => stopTitanInputs({
-        writer,
-        ids: [
-          ...queuedTitan,
-          ...cleared.flatMap(item => [
-            item.id ?? '',
-            ...item.carried ?? [],
-          ]),
-        ],
-        at: at(),
-      }),
+      fn: ({ writer }) => {
+        stopTitanInputs({
+          writer,
+          ids: [
+            ...queuedTitan,
+            ...cleared.flatMap(item => [
+              item.id ?? '',
+              ...item.carried ?? [],
+            ]),
+          ],
+          at: at(),
+        })
+        holdMessageQueue({
+          writer,
+          reason: 'stopped',
+          at: at(),
+        })
+      },
     })
     await markTitanInterrupted()
 
@@ -1515,7 +1532,31 @@ export function createHost({
           return { cancelled: cancel }
         }
 
-        const listed = titanChatQueue({ state: loadTitan({ titanId }).state }).compactInputs
+        const current = loadTitan({ titanId }).state
+
+        if (handedTitanMessage({
+          state: current,
+          message: cancel,
+        })) {
+          throw new TitanError({
+            code: 'CONFLICT',
+            message: 'This message was already sent to Titan',
+          })
+        }
+
+        if (queuedTitanMessages({ state: current }).some(message => message.id === cancel)) {
+          await write({
+            fn: ({ writer }) => markMessagesStopped({
+              writer,
+              messages: [cancel],
+              at: at(),
+            }),
+          })
+
+          return { cancelled: cancel }
+        }
+
+        const listed = titanChatQueue({ state: current }).compactInputs
           .some(input => input.id === cancel && !upgradeCommand({ text: input.text }))
 
         if (!listed) {
@@ -1567,22 +1608,7 @@ export function createHost({
       )
     },
 
-    wake: ({
-      seq,
-      card,
-      reasons,
-      event,
-    }) => {
-      stalls.woke()
-      wake({
-        seq,
-        card,
-        reasons,
-        event,
-      })
-    },
-
-    unread,
+    wake,
 
     queue,
 
@@ -1658,6 +1684,7 @@ export function createHost({
 
       if (!closing() && fenced()) {
         cardInputs.reconcile({ state })
+        messageQueue.reconcile({ state: loadTitan({ titanId }).state })
       }
 
       if (mayRun({ state })) {

@@ -15,12 +15,14 @@ import { applyQueue } from '#workers/queue.ts'
 import { applyReminder, stopReminders } from '#tasks/reminders.ts'
 import { applyHelper } from '#routine-helper/state.ts'
 import { applyTitan } from '#titan/reduce.ts'
+import { applyMessageQueue, settleMessageQueue } from '#message-queue/state.ts'
 import { applyProject } from '#projects/reduce.ts'
 import { applyView } from '#preferences/reduce.ts'
 import { applyTask } from '#tasks/reduce.ts'
 import { applyDispatchProposal, applyLaunch, applySessionMove } from '#workers/reduce.ts'
 import { applyCardEvent } from '#tasks/card-events.ts'
 import { applyRecovery } from '#diagnostics/recovery-state.ts'
+import { observeWakeEvent } from '#titan/wake-observations.ts'
 import { applyContextNotes } from '#titan/context-notes.ts'
 import { applyTitanMove } from '#tasks/move-state.ts'
 
@@ -81,8 +83,13 @@ function apply({
     event,
   })
 
-  if (event.type === 'scope.pause' || event.type === 'task.pause-interrupted' || event.type === 'task.pause-resumed' || event.type === 'titan.context-delivered' || event.type === 'titan.presented'
-    || event.type === 'titan.processed' || applyRecovery({
+  applyMessageQueue({
+    state,
+    event,
+  })
+
+  if (event.type === 'scope.pause' || event.type === 'message.queue' || event.type === 'task.pause-interrupted' || event.type === 'task.pause-resumed' || event.type === 'titan.context-delivered' || event.type === 'titan.presented'
+    || event.type === 'titan.processed' || event.type === 'titan.wakes-migrated' || event.type === 'titan.wakes-observed' || applyRecovery({
     state,
     event,
   }) || applyCompaction({
@@ -192,10 +199,16 @@ export function replayOwned({
         card.notices = event.notices
       }
 
+      observeWakeEvent({
+        state,
+        event,
+      })
+
       stopReminders({
         state,
         event,
       })
+      settleMessageQueue({ state })
     }
   }
 

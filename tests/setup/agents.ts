@@ -64,6 +64,7 @@ interface TurnPlan {
   quota?: SDKRateLimitInfo
   rateLimits?: Record<string, unknown>
   codexErrorInfo?: string
+  codexTurnError?: string
   // The next prompt ending with this text, or the one match accepts, takes the plan.
   text?: string
   match?({ text }: { text: string }): boolean
@@ -168,7 +169,11 @@ export function fakeClaude() {
   const models: {
     list: ModelInfo[]
     failure?: string
-  } = { list: claudeRecording.models }
+    reads: number
+  } = {
+    list: claudeRecording.models,
+    reads: 0,
+  }
 
   const query = (({
     prompt,
@@ -181,6 +186,8 @@ export function fakeClaude() {
     if (options.persistSession === false) {
       return {
         supportedModels: async () => {
+          models.reads++
+
           if (models.failure) {
             throw new Error(models.failure)
           }
@@ -402,7 +409,7 @@ export function fakeClaude() {
 
     async function* run(): AsyncGenerator<SDKMessage> {
       for (;;) {
-        const message = waiting.shift()
+        const message = session.closed ? undefined : waiting.shift()
 
         if (!message) {
           if (ended || session.closed) {
@@ -564,6 +571,7 @@ export function fakeClaude() {
         }
 
         if (plan?.claudeTurnError) {
+          await held
           yield {
             ...stoppedResult({ message }),
             errors: [plan.claudeTurnError],
@@ -1079,6 +1087,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         if (message.method === 'thread/start' || message.method === 'thread/resume') {
+          session.model = typeof params.model === 'string' ? params.model : undefined
           session.security = {
             approvalPolicy: params.approvalPolicy,
             sandbox: params.sandbox,
@@ -1111,6 +1120,10 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         let plan: ReturnType<typeof turns.take>
 
         if (message.method === 'turn/start') {
+          if (typeof params.model === 'string') {
+            session.model = params.model
+          }
+
           session.turnSecurity ??= []
           session.turnSecurity.push({
             approvalPolicy: params.approvalPolicy,
@@ -1138,6 +1151,12 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         if (plan?.refuse) {
+          await plan.wait
+
+          if (exited) {
+            return
+          }
+
           send({
             message: {
               id: message.id,
@@ -1337,6 +1356,29 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
 
           if (notification.method === 'turn/completed') {
             await plan?.wait
+
+            if (plan?.codexTurnError) {
+              send({
+                message: {
+                  ...notification,
+                  params: {
+                    ...notificationParams,
+                    turn: {
+                      id: replay?.id,
+                      status: 'failed',
+                      error: {
+                        message: plan.codexTurnError,
+                        codexErrorInfo: 'contextWindowExceeded',
+                      },
+                    },
+                  },
+                },
+                turn: replay?.id,
+              })
+              session.answered = session.received.length
+
+              return
+            }
           }
 
           if (exited || replay?.cancelled) {
@@ -1408,7 +1450,13 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
   return {
     spawnCodex,
     sessions,
-    holdStart: ({ task }: { task: string }) => {
+    holdStart: ({
+      task,
+      titan,
+    }: {
+      task?: string
+      titan?: boolean
+    }) => {
       const {
         promise: wait,
         resolve: release,
@@ -1419,7 +1467,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         entered: false,
       }
       starts.set(
-        `worker:${task}`,
+        titan ? 'titan' : `worker:${task}`,
         held,
       )
 

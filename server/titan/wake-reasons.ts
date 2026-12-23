@@ -1,11 +1,10 @@
 import { projectedAttention, sessionTask } from '#workers/session-attachments.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
-import { clip } from './digest.ts'
+import { clip } from '#oracle/text.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { agentActor, hostedTitan, othrysRunsTitan, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import { OTHRYS_ACTOR, TITAN_ACTOR } from '#core/actors.ts'
-import { log } from '#core/diagnostics.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { Card, PushedEvent } from '#tasks/model.ts'
 import {
@@ -19,7 +18,7 @@ import {
 } from '#tasks/delivery/model.ts'
 import { rankOf, taskDone } from '#tasks/select.ts'
 import { taskMention } from './mentions.ts'
-import { doneCheckText } from '#tasks/delivery/done-check.ts'
+import { doneCheckText } from '#tasks/delivery/done-check-text.ts'
 
 export type WakeKind = 'declared' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
   | 'changes requested' | 'merged' | 'closed'
@@ -34,7 +33,7 @@ export interface WakeReason {
   pullRequestUrl?: string
 }
 
-type QuietReason = 'titan action' | 'titan merge'
+export type QuietReason = 'titan action' | 'titan merge'
 
 const QUOTE_CHARS = 200
 
@@ -218,7 +217,7 @@ function linkReasons({
     reasons.push({
       kind: 'comments',
       card: card.id,
-      detail: `${comments} new on ${after.url}, and no worker watches it`,
+      detail: `${comments} new on ${after.url} (${after.comments} total), and no worker watches it`,
     })
   }
 
@@ -387,7 +386,7 @@ function ordinaryReasons({
         },
       ]
     case 'card.linked':
-      return linkReasons({
+      return card.hidden || taskDone({ card }) ? [] : linkReasons({
         state,
         card,
         before: event.data.before,
@@ -587,7 +586,7 @@ function quietBecause({
   return undefined
 }
 
-function triageEvent({
+export function triageEvent({
   state,
   event,
 }: {
@@ -635,67 +634,3 @@ export const eventReasons = ({
   state,
   event,
 }).wake
-
-function logQuiet({
-  titanId,
-  seq,
-  reason,
-  why,
-}: {
-  titanId: string
-  seq?: number
-  reason: WakeReason
-  why: QuietReason
-}): void {
-  log({
-    operation: 'wake.triage',
-    titanId,
-    taskId: reason.card,
-    eventSeq: seq,
-    name: reason.kind,
-    status: why,
-  })
-}
-
-export function wakeReasons({
-  titanId,
-  state,
-  events,
-}: {
-  titanId: string
-  state: TitanState
-  events: TitanEvent[]
-}): WakeReason[] {
-  const seen = new Set<string>()
-  const reasons: WakeReason[] = []
-
-  for (const event of events) {
-    const triaged = triageEvent({
-      state,
-      event,
-    })
-
-    for (const quiet of triaged.quiet) {
-      logQuiet({
-        titanId,
-        seq: event.seq,
-        reason: quiet,
-        why: quiet.why,
-      })
-    }
-
-    for (const reason of triaged.wake) {
-      const line = reasonLine({
-        state,
-        ...reason,
-      })
-
-      if (!seen.has(line)) {
-        seen.add(line)
-        reasons.push(reason)
-      }
-    }
-  }
-
-  return reasons
-}

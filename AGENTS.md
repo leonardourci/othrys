@@ -52,6 +52,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `server/tasks/` | tasks, cards and columns, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `server/tasks/delivery/` |
 | `server/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, the queue and spend; compaction in `server/workers/compaction/` |
 | `server/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
+| `server/message-queue/` | the owner's queued messages: when they go, holding them after Stop or a failed turn, and the `titan queue` command |
 | `server/chat/` | Titan chat capture from open pages, startup recovery from events and transcripts, the log writer, pager and `titan chat` command |
 | `server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `server/documents/` | the shared `documents/` folder, its header template and the migration from `research/` |
@@ -59,11 +60,13 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `server/preferences/` | view and layout preferences and their commands |
 | `server/settings/` | `settings.json`, the one file every setting lives in: its JSON Schema (written out as `settings.schema.json`), reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
 | `server/oracle/` | on-demand Oracle search over tasks, events and notes |
+| `server/usage/` | account readings: the `AccountReading` interface, its `quota-axi` reader and the service that reads each account once and shares it with dispatch, the composer and the usage window |
 | `server/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
 | `server/runner/` | the runner process and its link: framed TCP link, the hub's runner door, the runner's dial loop and `othrys runner start` |
 | `server/routine-helper/` | the routine helper: its state, leases, runner and commands |
 | `server/setup/` | setup checks, the hook and skill installers, skill names and the login service |
 | `server/upgrade/` | `/upgrade`: the queue, runner and restart |
+| `server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
 | `server/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `server/integrations/cli.ts` |
 | `ui/` | the React + Vite + Tailwind Titan: its page shell in `ui/src/app/`, shared UI primitives in `ui/src/shared/ui/`, and one folder per feature beside them |
 | `shells/` | Electron desktop and Capacitor Android hosts; UI stays in `ui/` |
@@ -73,8 +76,10 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `server/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
 | `scripts/ci/` | `name-retried-tests.ts`, which names in CI the tests that passed only when run again |
+| `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes |
 | `scripts/migrations/` | one-time home migrations, run by hand with the server stopped, such as `pnpm migrate-session-turns` |
 | `tests/` | the test suite: one `<area>.test.ts` per area driving a real server through `othrys` and the page's data calls, a few checks of the real page in `browser/`, and the shared setup, fakes and fixtures in `setup/` |
+| `changelog/` | `template.md` (the sections of a note), `voice.md` (how a note sounds), `release-template.md`, the notes of unreleased pull requests in `next/` and one file per release |
 | `docs/media/` | the README's screenshot |
 
 Repo skills for contributors live in `.agents/skills/`; `.claude/skills` links to it. For pull requests, follow [write-pull-request](.agents/skills/write-pull-request/SKILL.md). When the owner asks for a release, follow [ship-release](.agents/skills/ship-release/SKILL.md). Run `pnpm deslop` on committed work pushed to an open PR before readiness. It reviews and fixes the branch with the instructions in `deslop.config.json`, runs the quick local checks, waits for required CI and marks the commit; see [Development](docs/development.md#verification).

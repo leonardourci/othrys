@@ -6,7 +6,7 @@ import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
 import { startBlockers } from '#tasks/dependencies.ts'
 import { noteOnce } from '#tasks/notes.ts'
 import type { Blocker } from '#tasks/holds.ts'
-import { dispatchTask, ruleCandidates, startCandidates, type DispatchChoice, type Override } from './dispatch.ts'
+import { chosenSettings, dispatchTask, ruleCandidates, startCandidates, type DispatchChoice, type Override } from './dispatch.ts'
 import { modelIds, type ModelOption } from './provider.ts'
 import { effectiveDispatch } from './dispatch-config.ts'
 import { randomUUID } from 'node:crypto'
@@ -458,6 +458,7 @@ export async function startTask({
     state,
     card,
     account: replacement ? null : card.agent?.account ?? null,
+    model: override?.model,
   })
 
   requireHandoffAvailable({
@@ -606,6 +607,7 @@ export async function startTask({
       state: loadTitan({ titanId }).state,
       card,
       account: dispatch?.account ?? card.agent?.account,
+      model: dispatch ? chosenSettings({choice:dispatch}).model : undefined,
     })
 
     const command = how === 'command' || !agent

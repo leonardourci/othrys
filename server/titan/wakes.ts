@@ -1,12 +1,11 @@
+import { waitingOnOwner, waitClockText } from '#tasks/worker-wait.ts'
+import type { ContextNote } from './context-notes.ts'
 import { taskDone } from '#tasks/select.ts'
-import { dirname } from 'node:path'
-import { contextReportStatus, turnNotes } from './context-notes.ts'
-import { recordContext, recordFiles } from './file-context.ts'
-import { WAKE_TURN, handledWakesThrough } from './wake-ids.ts'
+import { recordContext } from './file-context.ts'
+import { WAKE_TURN } from './wake-ids.ts'
 import { sessionFields } from '#workers/session-facts.ts'
 import type { TitanState } from '#core/model.ts'
-import { QUIET_REPLY, titanDelivery, reportActor } from './titan.ts'
-import type { TitanMessage } from './model.ts'
+import { QUIET_REPLY, reportActor } from './titan.ts'
 import { ownerActor } from '#core/actors.ts'
 import { taskMention } from './mentions.ts'
 import type { AgentRef } from '#workers/model.ts'
@@ -42,162 +41,20 @@ export const sealed = ({ text }: { text: string }) => text.replace(
   '<\\/othrys-wake',
 )
 
-const WAKE_UPDATE_CHARS = 6000
-
-// Every change wake ends on this, so Titan never mistakes a result for nothing to say.
-const QUIET_RULE = `If none of this needs the owner, reply only ${QUIET_REPLY}. A result (ready for review, merged, findings, or a failure or blocker you cannot clear, including a failed retry the owner must act on) always gets a reply.`
-
 export function ownerWaitingText({ state }: { state: TitanState }): string {
-  const waiting = Object.values(state.cards).filter(card => !taskDone({ card }) && card.needsYou?.audience === 'owner')
+  const waiting = Object.values(state.cards).filter(card => !taskDone({ card })
+    && waitingOnOwner({card}))
 
   return waiting.length ? `Waiting on the owner (${waiting.length}):\n${waiting.slice(
     0,
     20,
   ).map(card => `- ${card.id}: ${sealed({
-    text: card.needsYou!.text.slice(
+    text: (card.needsYou?.text ?? card.workerLog?.latest?.text ?? '').slice(
       0,
       180,
     ),
   })}`)
     .join('\n')}` : ''
-}
-
-export function wakeText({
-  titanId,
-  state,
-  reasons,
-  reports,
-  check,
-  reportSeqs,
-  pick,
-}: {
-  titanId: string
-  state: TitanState
-  now: number
-  reasons: string[]
-  reports: TitanMessage[]
-  check: boolean
-  reportSeqs?: number[]
-  pick?: { tasks?: string[] }
-}): string {
-  const lines: string[] = []
-  let overflow = false
-  let used = 0
-
-  if (reasons.length) {
-    const heading = 'Why you are woken:'
-    lines.push(heading)
-    used = heading.length + 1
-
-    for (const reason of reasons) {
-      const escaped = sealed({ text: reason })
-
-      if (!pick && used + escaped.length + 1 > WAKE_UPDATE_CHARS) {
-        overflow = true
-        continue
-      }
-
-      lines.push(escaped)
-      used += escaped.length + 1
-    }
-  }
-
-  if (reports.length) {
-    const count = reports.length === 1 ? 'A worker report' : `${reports.length} worker reports`
-    const notice = pick
-      ? `${count} arrived while you were busy. Handle them together and answer once.`
-      : `${count} arrived while you were busy.`
-
-    if (pick || used + notice.length + 1 <= WAKE_UPDATE_CHARS) {
-      lines.push(notice)
-    } else {
-      overflow = true
-    }
-
-    if (pick) {
-      for (const message of reports) {
-        lines.push(sealed({ text: titanDelivery({ message }) }))
-      }
-    }
-  }
-
-  if (overflow) {
-    lines.push('Some wake details were shortened or omitted.')
-  }
-
-  if (check || overflow) {
-    const notes = state.contextNotes ?? []
-    const supplied = pick ? notes : turnNotes({
-      notes,
-      state,
-    }).updates
-    const pending = supplied.filter(note => {
-      if (!note.report || note.handled) {
-        return false
-      }
-
-      return pick ? pick.tasks?.includes(note.task ?? '') && reportSeqs?.includes(note.seq)
-        : contextReportStatus({
-          state,
-          note,
-        }) === 'unhandled'
-    })
-    const scope = pick ? 'Only handle the granted tasks and selected updates listed below.'
-      : 'Act on these pending reports when they need you.'
-    lines.push(`Read native records under ${JSON.stringify(dirname(recordFiles({ titanId }).titan))}. ${scope}`)
-
-    const pendingEvents = new Map<string, string>()
-
-    if (pending.length) {
-      const first = Math.min(...pending.map(note => note.seq))
-      const last = Math.max(...pending.map(note => note.seq))
-      const ids = new Set(pending.map(note => note.id))
-
-      for (const event of scanChanges({
-        titanId,
-        after: first - 1,
-      })) {
-        if (event.seq > last) {
-          break
-        }
-
-        if (ids.has(event.id)) {
-          const file = event.type === 'titan.message' || event.cardId === TITAN_CARD
-            ? 'titan.log' : `tasks/${event.cardId}/task.log`
-          pendingEvents.set(
-            event.id,
-            file,
-          )
-        }
-      }
-    }
-
-    const savedReports = pending.flatMap(note => {
-      const file = pendingEvents.get(note.id)
-
-      if (!file) {
-        return []
-      }
-
-      return [
-        {
-          id: note.id,
-          file,
-          status: contextReportStatus({
-            state,
-            note,
-          }),
-        },
-      ]
-    })
-    lines.push(`Pending reports: ${JSON.stringify(savedReports)}`)
-  }
-
-  lines.push(QUIET_RULE)
-  lines.push(REPLY_RULES)
-  lines.push(ownerWaitingText({ state }))
-
-  return `<othrys-wake>${lines.join('\n')}</othrys-wake>`
 }
 
 export const outageMinutes = ({
@@ -237,8 +94,8 @@ export function recapText({
   const sent = (state.titanMessages ?? []).filter(message =>
     (state.eventIds[message.id] ?? 0) > after)
   // A message whose turn started has been read; worker reports reach Titan in their own wake.
-  const unread = sent.filter(message => !message.toOwner && !message.stopped && !message.failure
-    && ownerActor({ actor: message.actor })
+  const unread = sent.filter(message => !message.toOwner && !message.stopped
+    && !message.failure && !message.queued && ownerActor({ actor: message.actor })
     && !titanInputDispatched({
       state,
       message,
@@ -272,23 +129,6 @@ export function recapText({
   }
 }
 
-// A wake counts once the turn that read it finishes, so a failed turn's updates are offered again.
-export function wakeCursor({
-  state,
-  fallback,
-}: {
-  state: TitanState
-  fallback: number
-}): number {
-  const handled = handledWakesThrough({ state })
-
-  if (handled > 0) {
-    return handled
-  }
-
-  return fallback
-}
-
 export function findTitanTurnToResume({
   titanId,
   state,
@@ -300,7 +140,6 @@ export function findTitanTurnToResume({
 }): {
   resumeAttemptId: string
   resumeMessage: string
-  wakeThrough: number
 } | undefined {
   const session = state.sessions?.[sessionId({ agent })]
   const lastFinishedSeq = session?.turnFinishedSeq ?? 0
@@ -337,7 +176,10 @@ export function findTitanTurnToResume({
     return undefined
   }
 
-  const resumeAttemptId = `resume:${cutTitanTurn.seq}`
+  const resumeAttemptId = `resume:${Math.max(
+    cutTitanTurn.seq,
+    (recordedTurn?.finishedThrough ?? 0) + 1,
+  )}`
 
   if (resumeAttemptId in state.eventIds) {
     return undefined
@@ -411,7 +253,30 @@ export function findTitanTurnToResume({
 
   return {
     resumeAttemptId,
-    wakeThrough: Number(wakeThroughSeq ?? 0),
     resumeMessage: `<othrys-wake>An Othrys server restart cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and tell the owner in one line that the restart cut your reply.\n${[...ownerReads].join('\n')}\n${ownerWaitingText({ state })}\n${REPLY_RULES}</othrys-wake>`,
   }
+}
+
+export function currentWakeText({
+  titanId,
+  state,
+  notes,
+}: {
+  titanId: string
+  state: TitanState
+  notes?: ContextNote[]
+}): string {
+  const items = notes ?? []
+  const details = items.map(note => `record ${JSON.stringify(note.id)}: ${sealed({text:note.text})}`)
+  const clocks = [...new Set(items.flatMap(note => note.task ?? []))].map(task =>
+    `${task}: ${waitClockText({
+      line:state.cards[task]?.workerLog?.latest,
+      now:Date.now(),
+    })}`)
+
+  return `<othrys-wake>Check the current open items supplied with this turn, once each. Items stay open until you mark their record handled with othrys titan processed. If an item was missed on your last turn, this is its one reminder.
+${details.join('\n')}
+${clocks.join('\n')}
+${recordContext({titanId})}
+${REPLY_RULES}</othrys-wake>`
 }

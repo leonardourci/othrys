@@ -10,6 +10,7 @@ import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
 import { agentInput } from '#core/agent-input.ts'
 import { applyDecision } from '#core/decision.ts'
 import { stopTitanInputs } from '#titan/stop-inputs.ts'
+import { holdMessageQueue } from '#message-queue/message-queue.service.ts'
 import { stopWorkerInputs } from './stop-inputs.ts'
 import { background } from '#core/background.ts'
 import { log } from '#core/diagnostics.ts'
@@ -21,6 +22,8 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { ownerActor } from '#core/actors.ts'
 import type { TitanState } from '#core/model.ts'
 import { failTitanInput, receivedWith } from '#titan/received.ts'
+import { titanNotice } from '#titan/settings-notice.ts'
+import { accountWait } from './quota-state.ts'
 import type { createTitanTurns } from '#titan/turns.ts'
 import { loadTitan } from '#core/store.ts'
 import type { Writer } from '#core/writer.ts'
@@ -1028,17 +1031,46 @@ export function createLiveSessions({
           const outcome = received.outcome
           const cost = outcome.usage?.cost
           note({
-            fn: ({ writer }) => record({
-              writer,
-              agent: card.agent,
-              input: { activity: outcome.status === 'interrupted' ? 'interrupted' : 'finished' },
-              actor: 'othrys',
-              eventId: `native:${outcome.turn}:${outcome.status}`,
-              details: outcome.stoppedProcesses?.length
-                ? `Stopped foreground command processes: ${outcome.stoppedProcesses.join(', ')}` : undefined,
-              cost,
-            }),
+            fn: ({ writer }) => {
+              if (card.id === TITAN_CARD && outcome.status === 'failed') {
+                holdMessageQueue({
+                  writer,
+                  reason: 'failed',
+                  at: at(),
+                })
+              }
+
+              record({
+                writer,
+                agent: card.agent,
+                input: { activity: outcome.status === 'interrupted' ? 'interrupted' : 'finished' },
+                actor: 'othrys',
+                eventId: `native:${outcome.turn}:${outcome.status}`,
+                details: outcome.stoppedProcesses?.length
+                  ? `Stopped foreground command processes: ${outcome.stoppedProcesses.join(', ')}` : undefined,
+                cost,
+              })
+            },
           })
+
+          if (card.id === TITAN_CARD && outcome.status === 'failed' && outcome.error
+            && !outcome.errorShown && !entry.replaced && !entry.stopping) {
+            const owner = currentOwner()
+            const state = loadTitan({ titanId: owner.titanId }).state
+
+            if (!accountWait({
+              waits: state.accountWaits,
+              account: card.agent.account,
+            })) {
+              await titanNotice({
+                titanId: owner.titanId,
+                id: `turn-error:${key}:${outcome.turn}`,
+                at: outcome.at,
+                text: `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`,
+                multiline: true,
+              })
+            }
+          }
 
           for (const text of outcome.assistant) {
             entry.replies.update(text)
@@ -1295,7 +1327,7 @@ export function createLiveSessions({
 
           await note({
             fn: ({ writer }) => {
-              const eventId = turns().activityEventId({
+              turns().recordTurnEnd({
                 writer,
                 card,
                 activity: recordedActivity,
@@ -1306,14 +1338,13 @@ export function createLiveSessions({
                 agent: card.agent,
                 input: { activity: recordedActivity },
                 actor: 'othrys',
-                eventId,
               })
             },
           })
           entry.activity = recordedActivity
 
           if (card.id === TITAN_CARD && activity !== 'working') {
-            turns().activityChanged({ activity: recordedActivity })
+            turns().activityChanged()
           }
 
           clearTimeout(entry.idle)
@@ -1401,7 +1432,7 @@ export function createLiveSessions({
     })
 
     if (card.id === TITAN_CARD) {
-      turns().sessionEnded({ entry })
+      turns().sessionEnded()
     }
 
     if (!closing() && entry.activity === 'working') {

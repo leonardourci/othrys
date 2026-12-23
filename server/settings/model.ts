@@ -1,8 +1,10 @@
+import type { CommandAgent } from '#workers/agent/command.ts'
 import type { VoiceSettings } from '#voice/model.ts'
 import type { LogMode } from '#core/log-line.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import type { UpgradeChannel } from '#upgrade/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
+import type { SeenChanges } from '#changelog/seen.ts'
 
 export const SHARED_VIEW_KEYS = [
   'theme',
@@ -38,9 +40,11 @@ export const HELPER_MODELS = {
   claude: 'sonnet',
   codex: 'gpt-6-luna',
   pi: 'default',
+  agent: 'default',
 } as const
 
 export interface Settings extends SharedView {
+  agents: Record<string, CommandAgent>
   quotaWarningPercent: number
   voice: VoiceSettings
   doneAfterHours: DoneAfterHours
@@ -64,6 +68,7 @@ export interface Settings extends SharedView {
   desktopUpdateChannel: UpgradeChannel
   desktopStopOnQuit: boolean
   upgradeChannel: UpgradeChannel
+  whatsNewSeen: SeenChanges
 }
 
 export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>> }
@@ -71,6 +76,7 @@ export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'h
 export const SETTING_KEYS = [
   'quotaWarningPercent',
   ...SHARED_VIEW_KEYS,
+  'agents',
   'voice',
   'doneAfterHours',
   'reviewMinutes',
@@ -91,6 +97,7 @@ export const SETTING_KEYS = [
   'desktopUpdateChannel',
   'desktopStopOnQuit',
   'upgradeChannel',
+  'whatsNewSeen',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]
