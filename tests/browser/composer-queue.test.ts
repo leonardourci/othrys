@@ -1001,7 +1001,7 @@ test(
 )
 
 test(
-  'a queued comment reply shows how many comments it carries and the first words of the first one, in the queue and in the chat once sent, never its headings or references',
+  'a queued comment reply shows how many comments it carries and the first words of the first one, and once sent the chat shows its comments without that line, their headings or references',
   async () => {
     const {
       titan,
@@ -1060,10 +1060,11 @@ test(
       { name: 'Titan conversation' },
     )
     const sent = conversation.locator('.message-row')
-      .filter({ hasText: '2 comments: "I was thinking on a more modern' })
+      .filter({ hasText: 'I was thinking on a more modern look for the header and the cards' })
       .first()
     await sent.waitFor()
     expect(await sent.innerText()).toContain('Keep the old colors')
+    expect(await sent.innerText()).not.toMatch(/2 comments:|Comment \d/)
     expect(await sent.getByRole('heading').count()).toBe(0)
     expect(await conversation.getByText(/Comments on your reply|Message reference/).count()).toBe(0)
   },
