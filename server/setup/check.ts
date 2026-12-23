@@ -8,7 +8,8 @@ import { ghAxi } from '#integrations/github/pull-request.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { effectiveDispatch, loginFolder, onTemplate, type Harness } from '#workers/dispatch-config.ts'
-import { detectedHarnesses, hookStatus, setupHooks } from './hooks.ts'
+import { hookStatus } from './hook-program.ts'
+import { hookLogins, setupHooks } from './hooks.ts'
 import { skillStatus } from './skills.ts'
 import { sharingTitans } from '#projects/read.ts'
 import { serviceFile } from './service.ts'
@@ -150,8 +151,8 @@ export function setupCheck({
 
   try {
     const script = hookStatus()
-    const missing = script === 'current' ? detectedHarnesses().map(harness => setupHooks({
-      harness,
+    const missing = script === 'current' ? hookLogins().map(login => setupHooks({
+      ...login,
       opts: {
         remove: false,
         preview: true,
@@ -164,7 +165,7 @@ export function setupCheck({
     if (script !== 'current' || missing.length) {
       items.push({
         name: 'hooks',
-        missing: script === 'current' ? `reporting hooks not installed in ${missing.join(', ')}` : `hook script ${script}`,
+        missing: script === 'current' ? `reporting hooks not installed in ${missing.join(', ')}` : `hook program ${script}`,
         by: 'owner',
         fix: `othrys setup hooks --titan ${titanId}`,
       })

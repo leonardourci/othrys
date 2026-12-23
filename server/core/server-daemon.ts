@@ -143,16 +143,6 @@ export async function startServer({
       })
     }
 
-    try {
-      refreshInstalledHooks()
-    } catch (error) {
-      log({
-        level: 'warn',
-        operation: 'hooks.refresh',
-        error: String(error),
-      })
-    }
-
     resetSettingsReadCache()
     const renamed = migrateDevelopmentUpgradeChannel()
     const moved = await moveSettingsFile()
@@ -162,6 +152,7 @@ export async function startServer({
     const seenMigration = markInstalledChangesSeen({ installed: changelog })
     const { settings } = readSettings()
     settingsLoaded()
+    refreshInstalledHooks()
     logs = startServerLogs({
       settings,
       processLineMs: options.processLineMs,
