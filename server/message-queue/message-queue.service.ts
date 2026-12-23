@@ -60,7 +60,6 @@ export function createMessageQueue({
     }),
   })
 
-  // A message the owner sends now goes on its own, joining a running turn as any message the owner sends.
   const sendNow = ({ state }: { state: TitanState }) => {
     const queue = queuedTitanMessages({ state })
     const message = state.messageQueue?.now

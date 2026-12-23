@@ -1030,7 +1030,6 @@ export function createLiveSessions({
           const cost = outcome.usage?.cost
           note({
             fn: ({ writer }) => {
-              // In the same write that ends the turn, so the queue is never released behind the error.
               if (card.id === TITAN_CARD && outcome.status === 'failed') {
                 holdMessageQueue({
                   writer,

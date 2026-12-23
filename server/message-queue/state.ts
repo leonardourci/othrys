@@ -15,7 +15,6 @@ export interface MessageQueueState {
     at: string
   }
   handed?: string[]
-  // Sent now by the owner: goes ahead of the queue, into a running turn if there is one.
   now?: string[]
 }
 
@@ -158,7 +157,6 @@ export function handedTitanMessage({
   return state.messageQueue?.handed?.includes(message) ?? false
 }
 
-// messages names the batch handed to Titan, each claimed as sent; none gives a batch Titan never took back.
 export function handOver({
   writer,
   messages,
@@ -261,7 +259,6 @@ export function applyMessageQueue({
         ]
       }
     } else if (event.data.state === 'failed') {
-      // The batch comes back once Titan is idle again; sending it now again would only fail again.
       delete state.messageQueue?.now
 
       if (queuedTitanMessages({ state }).length) {
