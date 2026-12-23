@@ -526,17 +526,18 @@ test(
     await editor.waitFor({ state: 'detached' })
     await expect.poll(listHeight).toBeLessThan(tall)
 
-    const target = await middleOf({
-      locator: rowOf({
-        scope: chat,
-        text: 'Name the shelf',
-      }),
+    const row = rowOf({
+      scope: chat,
+      text: 'Name the shelf',
     })
+    const target = await middleOf({ locator: row })
     await page.mouse.move(
       grip.x,
       target.y,
       { steps: 12 },
     )
+    const rowMiddle = async () => (await middleOf({ locator: row })).y
+    await expect.poll(rowMiddle).toBeGreaterThan(target.y)
     await page.mouse.up()
 
     const firstWords = async () => (await queuedTexts({ scope: chat })).map(text => text.split(' ')[0])
