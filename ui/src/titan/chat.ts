@@ -297,7 +297,6 @@ const commentParts = ({ text }: { text: string }) => {
   return parts
 }
 
-// A sent comment reply without its headings and message references: each comment, then the message below them.
 export function commentReplySummary({ text }: { text: string }) {
   if (!text.startsWith(COMMENTS_HEADING)) {
     return undefined
