@@ -31,12 +31,13 @@ fn run() -> Option<&'static str> {
         return None;
     }
 
+    // Even an event nobody needs is read, or the harness fails writing it.
+    let mut payload = Vec::new();
+    std::io::stdin().read_to_end(&mut payload).ok()?;
     let rule = RULES.iter().find(|rule| rule.covers(harness, event))?;
     if set("OTHRYS_HOSTED").is_some() && !rule.hosted {
         return None;
     }
-    let mut payload = Vec::new();
-    std::io::stdin().read_to_end(&mut payload).ok()?;
     match rule.outcome(&payload) {
         Outcome::Nothing => return None,
         Outcome::Block(message) => return Some(message),
