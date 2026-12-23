@@ -11,6 +11,7 @@ export function ConfirmDialog({
   focusConfirm = false,
   closeOnConfirm = true,
   busy = false,
+  confirmDisabled = false,
   children,
 }: {
   title: string
@@ -21,6 +22,7 @@ export function ConfirmDialog({
   focusConfirm?: boolean
   closeOnConfirm?: boolean
   busy?: boolean
+  confirmDisabled?: boolean
   children: ReactNode
 }) {
   const cancelButton = useRef<HTMLButtonElement>(null)
@@ -42,7 +44,7 @@ export function ConfirmDialog({
           <Button
             variant="primary"
             ref={confirmButton}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             onClick={() => {
               onConfirm()
 

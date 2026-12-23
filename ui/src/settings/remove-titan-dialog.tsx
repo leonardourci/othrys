@@ -8,8 +8,6 @@ import { titanTitle } from '#web-app/view.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 
-const NAMED_COPIES = 5
-
 const counted = ({
   count,
   one,
@@ -64,7 +62,6 @@ export function RemoveTitanDialog({
   const tasks = cards.filter(card => card.id !== TITAN_CARD)
   const openCards = tasks.filter(card => liveTask({ card }) && !taskDone({ card }))
   const withCopies = tasks.filter(card => card.copy && card.copy.state !== 'removed')
-  const unnamedCopies = withCopies.length - NAMED_COPIES
   const holdingWork = tasks.filter(card => refusal.includes(card.id))
 
   const remove = async () => {
@@ -120,11 +117,7 @@ export function RemoveTitanDialog({
           {withCopies.length ? 'These task copies are deleted:' : 'It has no task copies to delete.'}
           {withCopies.length > 0 && (
             <ul className="list-disc pl-4 text-muted">
-              {withCopies.slice(
-                0,
-                NAMED_COPIES,
-              ).map(card => <li key={card.id}>{card.title}</li>)}
-              {unnamedCopies > 0 && <li>{`and ${unnamedCopies} more`}</li>}
+              {withCopies.map(card => <li key={card.id}>{card.title}</li>)}
             </ul>
           )}
         </li>

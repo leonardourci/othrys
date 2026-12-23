@@ -65,7 +65,8 @@ export function KeptCopy({
           cancel="Keep"
           confirm={discarding ? 'Saving and discarding…' : 'Save and discard'}
           closeOnConfirm={false}
-          busy={discarding || !connected}
+          busy={discarding}
+          confirmDisabled={!connected}
           onConfirm={() => void discard()}
           close={closeConfirmation}
         >
