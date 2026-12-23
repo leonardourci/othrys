@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { expandHome } from '#store/paths.ts'
+import type { PolisLimit } from '#poleis/poleis.service.ts'
 import type { AgentConfig } from './model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
@@ -46,6 +47,8 @@ export interface Account {
 export interface EffectiveDispatch {
   dispatch: TitanDispatch
   accounts: Record<string, Account>
+  // Set where a polis limits which of the accounts may run.
+  polis?: PolisLimit
   // Set when the accounts are the harnesses' default logins, whose folders follow each process's environment.
   fallback?: true
 }

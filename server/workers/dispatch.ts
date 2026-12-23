@@ -5,11 +5,12 @@ import { existsSync } from 'node:fs'
 import type { PlanWindow } from './provider.ts'
 import { TitanError } from '#store/errors.ts'
 import type { DispatchRecord, StartOverride } from './model.ts'
-import { inPolis, outsidePolis, type PolisLimit } from '#poleis/poleis.service.ts'
+import { inPolis, outsidePolis, requireInPolis, type PolisLimit } from '#poleis/poleis.service.ts'
+import { harnessAccounts } from './account-choice.ts'
 import { effortProblem, fallbackAccount, fitEffort, offered, ONE_MILLION } from './dispatch-check.ts'
 import { LEVELS, LEVELS_COMMAND, levelSetting, orderedModels, requireLevel, type LevelName } from './levels.ts'
 import { modelEfforts } from './model-catalog.ts'
-import { readSettingsFile } from '#settings/file.ts'
+import { spendPriority } from './quota-order.ts'
 import { keepReading, keptReading } from './quota-store.ts'
 import { observeAvailableUsage } from './account-waits.ts'
 import { candidates as parseCandidates, defaultLogin, effectiveDispatch, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type Level, type TitanDispatch } from './dispatch-config.ts'
@@ -329,15 +330,19 @@ function harnessLogins({
   names: string[]
 } {
   const { accounts } = config
-  const registered = Object.keys(accounts).filter(name => accounts[name]!.provider === harness)
+  const registered = Object.values(accounts).some(account => account.provider === harness)
   const folder = defaultLogin({ provider: harness })
 
-  if (registered.length || !explicit || !existsSync(folder)) {
-    const listed = limit.accounts ?? registered
-
+  if (registered || !explicit || !existsSync(folder)) {
     return {
       accounts,
-      names: listed.filter(name => registered.includes(name)),
+      names: harnessAccounts({
+        effective: {
+          ...config,
+          polis: limit,
+        },
+        harness,
+      }),
     }
   }
 
@@ -380,12 +385,6 @@ function exhausted({ effective }: { effective?: EffectiveQuota }): boolean {
   return effective?.runway?.status === 'exhausted_now' || (effective?.status === 'known' && effective.effectivePercentRemaining !== undefined && effective.effectivePercentRemaining <= 0)
 }
 
-const known = ({ row }: { row: EffectiveQuota }): number | undefined => {
-  const score = row.selection?.status === 'known' ? row.selection.spendPriority : undefined
-
-  return typeof score === 'number' && Number.isFinite(score) ? score : undefined
-}
-
 const described = ({ override }: { override?: Override }) => Object.entries(override ?? {})
   .map(([
     key,
@@ -411,22 +410,6 @@ function howChosen({
   }
 
   return best === undefined ? 'only usable candidate; quota unknown' : 'selected by highest known spendPriority; unknown quota ranks below known'
-}
-
-export function titanUse({ titanId }: { titanId?: string }): string[] | undefined {
-  return titanId ? readSettingsFile().document.titans[titanId]?.dispatch?.use : undefined
-}
-
-export function allowed({
-  use,
-  name,
-  provider,
-}: {
-  use?: string[]
-  name: string
-  provider: string
-}): boolean {
-  return !use || use.includes(name) || use.includes(provider)
 }
 
 function ageText({ readAt }: { readAt: string }): string {
@@ -460,7 +443,7 @@ async function readQuotaWithFallback({
     provider: account.provider,
   }
   const effective = live.effective
-  const readable = effective && (effective.status === 'known' || exhausted({ effective }) || known({ row: effective }) !== undefined)
+  const readable = effective && (effective.status === 'known' || exhausted({ effective }) || spendPriority({ row: effective }) !== undefined)
 
   if (readable) {
     keepReading({
@@ -554,13 +537,10 @@ async function chooseCandidate({
     })
   }
 
-  if (override?.account && !inPolis({
-    limit,
-    account: override.account,
-  })) {
-    throw outsidePolis({
+  if (override?.account) {
+    requireInPolis({
       limit,
-      what: `account ${override.account}`,
+      account: override.account,
     })
   }
 
@@ -814,7 +794,7 @@ async function chooseCandidate({
       ]
         .filter((scope): scope is EffectiveQuota => Boolean(scope))
       const percents = rows.flatMap(scope => scope.status === 'known' && scope.effectivePercentRemaining !== undefined ? [scope.effectivePercentRemaining] : [])
-      const scores = rows.flatMap(scope => known({ row: scope }) ?? [])
+      const scores = rows.flatMap(scope => spendPriority({ row: scope }) ?? [])
       const priority = scores.length && scores.length === rows.length
         ? Math.min(...scores) : undefined
       const measured = percents.length ? `${Math.min(...percents)}%` : 'quota unknown'
@@ -1201,13 +1181,10 @@ export function validateChoice({
     choice.account,
   )
 
-  if (registered && !choice.once && !inPolis({
-    limit,
-    account: choice.account,
-  })) {
-    throw outsidePolis({
+  if (registered && !choice.once) {
+    requireInPolis({
       limit,
-      what: `account ${choice.account}`,
+      account: choice.account,
     })
   }
 

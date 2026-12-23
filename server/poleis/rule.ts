@@ -38,9 +38,11 @@ function currentPoleis(): TitanPoleis | undefined {
 // The first folder a polis covers decides it; a folder no polis lists leaves it to the Titan.
 export function polisFor({
   titanId,
+  polis: named,
   folders = [],
 }: {
   titanId?: string
+  polis?: string
   folders?: (string | undefined)[]
 }): PolisLimit {
   const current = currentPoleis()
@@ -71,7 +73,7 @@ export function polisFor({
     }
   }
 
-  const polis = (titanId && current.titans[titanId]) ?? DEFAULT_POLIS
+  const polis = named ?? (titanId && current.titans[titanId]) ?? DEFAULT_POLIS
 
   return {
     polis,
@@ -108,6 +110,37 @@ export function taskPolis({
   })
 }
 
+// A worker that started before poleis existed keeps its account, and so does a one-off.
+export function requireWorkerInPolis({
+  titanId,
+  state,
+  card,
+}: {
+  titanId: string
+  state: Pick<TitanState, 'projects'>
+  card: Card
+}): void {
+  const account = card.agent?.account
+  const record = card.launch?.record
+  const startedInPolis = record?.polis !== undefined && !record.once && record.account === account
+
+  if (!account || !startedInPolis) {
+    return
+  }
+
+  const limit = taskPolis({
+    titanId,
+    state,
+    card,
+  })
+
+  requireInPolis({
+    limit,
+    account,
+    what: `account ${account} of this worker`,
+  })
+}
+
 export const inPolis = ({
   limit,
   account,
@@ -135,4 +168,24 @@ export function outsidePolis({
       `To change it for good, edit poleis.${limit.polis} in settings.json`,
     ],
   })
+}
+
+export function requireInPolis({
+  limit,
+  account,
+  what = `account ${account}`,
+}: {
+  limit: PolisLimit
+  account: string
+  what?: string
+}): void {
+  if (!inPolis({
+    limit,
+    account,
+  })) {
+    throw outsidePolis({
+      limit,
+      what,
+    })
+  }
 }

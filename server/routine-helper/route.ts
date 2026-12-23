@@ -1,9 +1,10 @@
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { titanCandidate } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
-import { effectiveDispatch, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
+import { titanDispatch } from '#workers/titan-dispatch.ts'
+import { loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { fittedModels } from '#workers/dispatch.ts'
-import { harnessOrder } from '#workers/account-choice.ts'
+import { harnessAccounts } from '#workers/account-choice.ts'
 import { accountWait } from '#workers/quota-state.ts'
 import type { TitanState } from '#core/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
@@ -71,12 +72,13 @@ function firstModel({
   effective: EffectiveDispatch
 }): AgentConfig | undefined {
   const ready = fittedModels({ list: helper }).flatMap(model => {
-    const listedWorkerAccounts = model.account === undefined ? harnessOrder({
+    const allowed = harnessAccounts({
       effective,
       harness: model.harness,
-    }).order : [model.account]
+    })
+    const names = allowed.filter(name => model.account === undefined || model.account === name)
 
-    return listedWorkerAccounts.flatMap(name => {
+    return names.flatMap(name => {
       const account = effective.accounts[name]
       const present = account?.provider === model.harness
         && (model.harness === 'agent' || existsSync(loginFolder({ account })))
@@ -106,7 +108,7 @@ function firstModel({
 
 export function helperAgent({
   state,
-  effective = effectiveDispatch(),
+  effective = titanDispatch({ state }),
   keepOff,
 }: {
   state: TitanState

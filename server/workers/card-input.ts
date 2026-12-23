@@ -25,14 +25,77 @@ import { startTask } from './start.ts'
 import { sessionCommand } from './session-seam.ts'
 import { probeAccountQuota } from './account-waits.ts'
 import { recordQuotaWaitingInput } from './quota-observation.ts'
+import { requireInPolis, taskPolis } from '#poleis/poleis.service.ts'
 import { harnessAccount } from './account-choice.ts'
+import { polisDispatch, requireAccount } from './titan-dispatch.ts'
 import { effectiveDispatch } from './dispatch-config.ts'
 import { holdCardQueue, nextCardBatch, readyCardBatch } from '#message-queue/message-queue.service.ts'
 
+const cardDispatch = ({
+  titanId,
+  state,
+  card,
+}: {
+  titanId: string
+  state: TitanState
+  card: Card
+}) => polisDispatch({
+  limit: taskPolis({
+    titanId,
+    state,
+    card,
+  }),
+  running: card.agent?.account,
+})
+
+// A switch that leaves the polis is refused before the running session is let go.
+function requireSwitchInPolis({
+  titanId,
+  state,
+  card,
+  agent,
+}: {
+  titanId: string
+  state: TitanState
+  card: Card
+  agent: AgentConfig
+}): void {
+  const switches = agentChange({
+    card,
+    agent,
+  }) === 'session'
+
+  if (!switches) {
+    return
+  }
+
+  const effective = cardDispatch({
+    titanId,
+    state,
+    card,
+  })
+  const limit = effective.polis!
+
+  if (agent.account) {
+    requireInPolis({
+      limit,
+      account: agent.account,
+    })
+  }
+
+  requireAccount({
+    effective,
+    harness: agent.harness,
+    prefer: agent.account,
+  })
+}
+
 function inputAccount({
+  titanId,
   agent,
   card,
 }: {
+  titanId: string
   agent: AgentConfig
   card?: Card
 }) {
@@ -45,7 +108,11 @@ function inputAccount({
   }
 
   return harnessAccount({
-    effective: effectiveDispatch(),
+    effective: card ? cardDispatch({
+      titanId,
+      state: loadTitan({ titanId }).state,
+      card,
+    }) : effectiveDispatch(),
     harness: agent.harness,
   })
 }
@@ -126,6 +193,12 @@ export async function queueCardInput({
       }
 
       requireCardInputTarget({ card })
+      requireSwitchInPolis({
+        titanId,
+        state: writer.state,
+        card,
+        agent,
+      })
 
       if (card.pause && !afterTurn && !agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
         changePause({
@@ -164,6 +237,7 @@ export async function queueCardInput({
 
       if (!agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
         const account = inputAccount({
+          titanId,
           agent: selectedAgent,
           card,
         })
@@ -335,6 +409,7 @@ export function createCardInputs({
         state: loadTitan({ titanId }).state,
         card,
         account: inputAccount({
+          titanId,
           agent: reply.worker!.agent,
           card,
         }),
@@ -471,6 +546,7 @@ export function createCardInputs({
         state,
         card: state.cards[card.id],
         account: inputAccount({
+          titanId,
           agent: reply.worker!.agent,
           card: state.cards[card.id],
         }),
@@ -617,6 +693,7 @@ export function createCardInputs({
         state,
         card,
         account: inputAccount({
+          titanId,
           agent: queued.worker!.agent,
           card,
         }),
@@ -638,6 +715,7 @@ export function createCardInputs({
         state,
         card,
         account: inputAccount({
+          titanId,
           agent: reply.worker!.agent,
           card,
         }),

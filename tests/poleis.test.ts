@@ -1,5 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
@@ -311,5 +312,130 @@ test(
     })
     await titan.owner({ args: startArgs({ key: 'known' }) })
     expect(await loginOf({ cwd: known })).toBe(workLogin)
+  },
+)
+
+const move = ({ polis }: { polis: string }) => editSettings({
+  change: ({ document }) => {
+    document.titans[titan.id]!.polis = polis
+  },
+})
+
+const titanMessages = () => {
+  const { state } = loadTitan({ titanId: titan.id })
+
+  return (state.titanMessages ?? []).map(({ text }) => text)
+}
+
+test(
+  'Titan runs on an account of its polis: a switch outside it is refused, and an account its polis lost moves it with one message',
+  async () => {
+    const page = await titan.page()
+    const choose = ({ account }: { account: string }) => page.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'claude',
+          account,
+        }),
+      ],
+    })
+    const refused = await choose({ account: 'claude:work' })
+    expect(refused.type).toBe('error')
+    expect(JSON.stringify(refused)).toContain('account claude:work is outside polis personal')
+    expect((await choose({ account: 'claude:test' })).type).toBe('receipt')
+    page.close()
+    expect((await titan.chat({ text: 'start at home' })).env.CLAUDE_CONFIG_DIR).toBe(personalLogin)
+
+    move({ polis: 'work' })
+    expect((await titan.chat({ text: 'now at work' })).env.CLAUDE_CONFIG_DIR).toBe(workLogin)
+    await titan.chat({ text: 'still at work' })
+    expect(titanMessages().filter(text => text.startsWith('Titan runs on')))
+      .toEqual(['Titan runs on claude:work, because claude:test is outside polis work'])
+  },
+)
+
+test(
+  'a worker whose account left its polis does not start again after a restart, while a one-off keeps working',
+  async () => {
+    const start = async ({
+      key,
+      extra,
+    }: {
+      key: string
+      extra: string[]
+    }) => {
+      const folder = titan.folder({ name: `personal/${key}` })
+      await created({
+        key,
+        folder,
+      })
+      await titan.owner({
+        args: startArgs({
+          key,
+          extra,
+        }),
+      })
+      const session = await titan.agent({ cwd: folder })
+      await until({
+        what: `${key} to finish its first turn`,
+        check: () => session.answered === 1,
+      })
+
+      return folder
+    }
+
+    const listed = await start({
+      key: 'listed',
+      extra: [],
+    })
+    const oneOff = await start({
+      key: 'one-off',
+      extra: [
+        '--account',
+        'claude:work',
+        '--once',
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.personal!.accounts = ['codex:test']
+      },
+    })
+    const started = ({ cwd }: { cwd: string }) => othrys.claude.sessions
+      .filter(session => session.cwd === cwd)
+    const before = started({ cwd: listed }).length
+
+    for (const key of [
+      'one-off',
+      'listed',
+    ]) {
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          key,
+          '--text',
+          'one more thing',
+        ],
+      })
+    }
+
+    await until({
+      what: 'the one-off to hear the follow-up on its account',
+      check: () => started({ cwd: oneOff }).some(({
+        env,
+        received,
+      }) => env.CLAUDE_CONFIG_DIR === workLogin
+        && received.some(text => text.includes('one more thing'))),
+    })
+    const { id } = await titan.task({ key: 'listed' })
+    await until({
+      what: 'the refused follow-up to say why',
+      check: () => JSON.stringify(loadTitan({ titanId: titan.id }).state.cards[id]?.replies)
+        .includes('account claude:test of this worker is outside polis personal'),
+    })
+    expect(started({ cwd: listed })).toHaveLength(before)
   },
 )

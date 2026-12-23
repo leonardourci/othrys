@@ -1,3 +1,4 @@
+import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
 import { requireMayRun, runBlocker } from '#pauses/gate.ts'
 import { recordQuotaObservation } from './quota-observation.ts'
 import { finishQuotaProbe } from './account-waits.ts'
@@ -362,6 +363,14 @@ export function createLiveSessions({
     }
 
     try {
+      if (card.id !== TITAN_CARD) {
+        requireWorkerInPolis({
+          titanId: currentOwner().titanId,
+          state: initialState,
+          card,
+        })
+      }
+
       const contract = card.id === TITAN_CARD
         ? turns().titanSession({ agent: card.agent }) : {
           allow: WORKER_COMMANDS,

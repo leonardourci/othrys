@@ -1,4 +1,7 @@
 import { titanConfig } from '#titan/config.ts'
+import { loadTitan } from '#core/store.ts'
+import { polisFor, requireInPolis } from '#poleis/poleis.service.ts'
+import { requireAccount, titanDispatch } from '#workers/titan-dispatch.ts'
 import { withAccount } from '#titan/agent-choice.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -27,7 +30,21 @@ export async function titanAgentCommand({
 
   const chosen = candidates({ value: [JSON.parse(args[0]!)] })[0]!
 
-  const account = withAccount({ agent: chosen }).account
+  const current = loadTitan({ titanId }).state
+  const limit = polisFor({ titanId })
+
+  if (chosen.account) {
+    requireInPolis({
+      limit,
+      account: chosen.account,
+    })
+  }
+
+  const account = requireAccount({
+    effective: titanDispatch({ state: current }),
+    harness: chosen.harness,
+    prefer: chosen.account,
+  }).name
 
   const {
     stateSeq,
@@ -43,7 +60,10 @@ export async function titanAgentCommand({
       let agent = chosen
 
       if (before?.harness === chosen.harness
-        && (before.account ?? withAccount({ agent: before }).account) !== account) {
+        && (before.account ?? withAccount({
+          agent: before,
+          state: writer.state,
+        }).account) !== account) {
         agent = {
           ...before,
           ...chosen,
