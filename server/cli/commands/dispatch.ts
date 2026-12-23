@@ -1,9 +1,12 @@
+import { isDeepStrictEqual } from 'node:util'
 import { loadTitan } from '#core/store.ts'
 import { projectRepo } from '#projects/read.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
-import { LEVELS } from '#workers/dispatch-check.ts'
-import { dispatchRecord, dispatchTask, overrideOf, type Override } from '#workers/dispatch.ts'
+import { effectiveDispatch, type Candidate } from '#workers/dispatch-config.ts'
+import { dispatchRecord, dispatchTask, overrideOf, type DispatchChoice, type Override } from '#workers/dispatch.ts'
+import { emptyLevelHelp, LEVEL_DESCRIPTIONS, LEVELS, levelModels, type LevelName } from '#workers/levels.ts'
+import { modelEfforts } from '#workers/model-catalog.ts'
 import { HARNESSES, knownHarness } from '#workers/providers.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 
@@ -86,16 +89,116 @@ function startFlag({
   return `--${name} ${String(value)}`
 }
 
+function modelLine({
+  index,
+  model,
+  ownEffort,
+}: {
+  index: number
+  model: Candidate
+  ownEffort: boolean
+}): string {
+  const name = `${model.harness}/${model.model ?? 'harness default model'}`
+  const account = model.account ?? `the ${model.harness} worker order`
+  const effort = `effort ${model.effort ?? 'harness default'}${ownEffort ? '' : ' (level default)'}`
+  const efforts = modelEfforts({
+    harness: model.harness,
+    model: model.model,
+  })
+
+  return `${index + 1}. ${name} on ${account}, ${effort}; takes ${efforts.join(', ') || 'what the harness offers'}`
+}
+
+// Runs the same choice a start makes, without starting anything; a refusal is shown as the reason nothing starts.
+async function previewOf({
+  level,
+  titanId,
+}: {
+  level: LevelName
+  titanId: string
+}): Promise<DispatchChoice | string> {
+  try {
+    return await dispatchTask({
+      level,
+      titanId,
+    })
+  } catch (error) {
+    if (error instanceof TitanError) {
+      return error.message
+    }
+
+    throw error
+  }
+}
+
+async function levelRow({
+  level,
+  titanId,
+}: {
+  level: LevelName
+  titanId: string
+}): Promise<Record<string, unknown>> {
+  const { dispatch } = effectiveDispatch()
+  const description = LEVEL_DESCRIPTIONS[level]
+  const models = levelModels({
+    dispatch,
+    level,
+  })
+
+  if (!models.length) {
+    return {
+      description,
+      models: 'no models yet',
+      add: emptyLevelHelp({ level }),
+    }
+  }
+
+  const saved = dispatch.levels?.[level]?.models ?? []
+  const preview = await previewOf({
+    level,
+    titanId,
+  })
+  const lines = models.map((
+    model,
+    index,
+  ) => modelLine({
+    index,
+    model,
+    ownEffort: saved[index]?.effort !== undefined,
+  }))
+
+  if (typeof preview === 'string') {
+    return {
+      description,
+      models: lines,
+      starts: `nothing: ${preview}`,
+    }
+  }
+
+  const chosen = models.findIndex(model => isDeepStrictEqual(
+    model,
+    preview.candidate,
+  ))
+  const record = dispatchRecord({ choice: preview })
+
+  return {
+    description,
+    models: lines,
+    starts: `${chosen + 1}. ${record.model ?? 'harness default model'} on ${record.account}, effort ${record.effort ?? 'harness default'}`,
+    ...record.skipped.length ? { skipped: record.skipped.map(item => `${item.who}: ${item.reason}`) } : {},
+    ...record.warnings?.length ? { warnings: record.warnings } : {},
+  }
+}
+
 export const dispatchCommand = defineCommand({
   name: 'dispatch',
-  summary: 'Shows which agent a task would start on at a level, without starting anything.',
+  summary: 'Lists each level and the agent a task would start on now, without starting anything.',
   example: EXAMPLE,
   flags: {
     level: {
       type: 'choice',
       values: LEVELS,
-      required: true,
-      description: 'The dispatch level. Othrys takes the first usable model of the level for this Titan.',
+      description: 'Show one level\'s pick and why. Without it, every level is listed with its models, their efforts and which one starts now.',
     },
     ask: {
       type: 'string',
@@ -121,6 +224,25 @@ export const dispatchCommand = defineCommand({
     titanId,
   }) => {
     const prefer = preferOf({ prefer: input.prefer })
+
+    if (input.level === undefined && prefer.harness === undefined) {
+      const rows = await Promise.all(LEVELS.map(level => levelRow({
+        level,
+        titanId,
+      })))
+
+      return {
+        titan: titanId,
+        levels: Object.fromEntries(LEVELS.map((
+          level,
+          index,
+        ) => [
+          level,
+          rows[index],
+        ])),
+      }
+    }
+
     const columns = Object.keys(readSettingsFile().document.projects)
 
     if (input.project !== undefined && !columns.includes(input.project)) {
@@ -144,7 +266,7 @@ export const dispatchCommand = defineCommand({
     const record = dispatchRecord({ choice })
 
     return {
-      dispatch: `${input.level} for Titan ${titanId}`,
+      dispatch: `${input.level ?? 'preferred agent'} for Titan ${titanId}`,
       pick: `${record.account} ${record.model ?? 'harness default model'} effort ${record.effort ?? 'harness default'}`,
       why: choice.reason,
       skipped: record.skipped.map(item => `${item.who}: ${item.reason}`),
@@ -153,6 +275,15 @@ export const dispatchCommand = defineCommand({
   hints: ({ input }) => {
     const project = input.project === undefined ? '' : ` --project ${input.project}`
     const prefer = preferOf({ prefer: input.prefer })
+
+    if (input.level === undefined && prefer.harness === undefined) {
+      return [
+        'Run `othrys dispatch --level <level>` for one level\'s pick and why',
+        'Run `othrys task create --title <title> --brief <instructions> --level <level>` to start a task',
+        'Change a level\'s models or effort in dispatch.levels in settings.json',
+      ]
+    }
+
     const chosen = prefer.harness === undefined ? `--level ${input.level}` : [
       `--harness ${prefer.harness}`,
       ...Object.entries(prefer.override ?? {}).map(([
@@ -166,7 +297,7 @@ export const dispatchCommand = defineCommand({
 
     return [
       `Run \`othrys task create --title <title> --brief <instructions>${project} ${chosen}\` to start on this pick`,
-      `Run \`othrys dispatch --level ${input.level === 'hard' ? 'medium' : 'hard'}${project}\` to compare another level`,
+      'Run `othrys dispatch` to compare every level',
     ]
   },
 })
