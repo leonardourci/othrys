@@ -674,6 +674,8 @@ test(
   'restoring an export from before poleis gives a Titan whose polis is renamed the memory of its old one',
   async () => {
     const limited = await othrys.titan()
+    const shared = await othrys.titan()
+    const sharedLimited = await othrys.titan()
     const {
       poleis: _poleis,
       ...settings
@@ -692,6 +694,12 @@ test(
           polis: 'guild',
           dispatch: { use: ['claude:work'] },
         },
+        [shared.id]: { ...settings.titans[shared.id], polis: undefined },
+        [sharedLimited.id]: {
+          ...settings.titans[sharedLimited.id],
+          polis: undefined,
+          dispatch: { use: ['codex'] },
+        },
       },
     }
     const file = join(
@@ -703,7 +711,10 @@ test(
       JSON.stringify({
         othrys: 'older',
         settings: older,
-        memory: { 'poleis/guild.md': 'Guild rules.' },
+        memory: {
+          'poleis/guild.md': 'Guild rules.',
+          'poleis/shared.md': 'Shared rules.',
+        },
       }),
     )
     saveMemory({
@@ -726,6 +737,8 @@ test(
     })
     expect(savedSettings().titans[limited.id]!.polis).toBe('guild-2')
     expect(readMemory({ file: 'poleis/guild-2.md' })).toBe('Guild rules.')
+    expect(savedSettings().titans[sharedLimited.id]!.polis).toBe('shared-2')
+    expect(readMemory({ file: 'poleis/shared-2.md' })).toBe('Shared rules.')
   },
 )
 
