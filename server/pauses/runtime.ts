@@ -409,7 +409,7 @@ export function createPauseControl({
       const pending = (state.titanMessages ?? []).filter(message => message.action === 'send'
         && !message.received && !message.stopped && !message.toOwner && !message.failure
         && ownerActor({ actor: message.actor }) && !quotaInputs.has(message.id)
-        && !serverCommandText({ text: message.text }) && (message.quotaWaiting || interrupted))
+        && !serverCommandText({ text: message.text }) && message.quotaWaiting)
 
       if (quotaWaiting || !mayRun({
         state,
@@ -435,43 +435,16 @@ export function createPauseControl({
             return pending.flatMap(message => {
               const current = writer.state.titanMessages?.find(saved => saved.id === message.id)
 
-              if (!current || current.received || current.stopped || current.failure
+              if (!current?.quotaWaiting || current.received || current.stopped || current.failure
                 || quotaInputs.has(current.id) || current.attempt !== message.attempt) {
                 return []
               }
 
-              const dispatched = titanInputDispatched({
+              // A message handed over before needs a new delivery id, or the send skips it as already delivered.
+              if (titanInputDispatched({
                 state: writer.state,
                 message: current,
-              })
-              const legacyQuota = writer.state.cards[TITAN_CARD]?.interruptedWork?.id.startsWith('quota:')
-
-              if (dispatched && !current.quotaWaiting && !legacyQuota) {
-                return []
-              }
-
-              if (!current.quotaWaiting) {
-                applyDecision({
-                  writer,
-                  decision: titanEvent({
-                    state: writer.state,
-                    cardId: TITAN_CARD,
-                    meta: {
-                      actor: 'othrys',
-                      at: new Date().toISOString(),
-                    },
-                    change: {
-                      type: 'titan.input',
-                      data: {
-                        message: current.id,
-                        state: 'quota-waiting',
-                      },
-                    },
-                  }),
-                })
-              }
-
-              if (dispatched) {
+              })) {
                 applyDecision({
                   writer,
                   decision: titanEvent({
