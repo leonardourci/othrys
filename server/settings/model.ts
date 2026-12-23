@@ -34,6 +34,13 @@ export interface HelperModels {
 
 export type HelperSetting = 'auto' | 'off' | AgentConfig | HelperModels
 
+export const SEND_WAYS = [
+  'now',
+  'queue',
+] as const
+
+export type SendWay = (typeof SEND_WAYS)[number]
+
 export type AgentDefaults = Pick<AgentConfig, 'model' | 'effort' | 'mode'>
 export type TitanDefaults = Partial<Record<AgentConfig['harness'], AgentDefaults>> & {
   accounts?: Record<string, AgentDefaults>
@@ -58,6 +65,7 @@ export interface Settings extends SharedView {
   titanDefaults: TitanDefaults
   // The Oracle opens with the filters it last had instead of only the current Titan's.
   oracleRememberFilters: boolean
+  enterWhileWorking: SendWay
   // The Titan list's order as Titan ids; the Titan list decides where ids it does not name go.
   titanOrder: string[]
   hiddenTitans: string[]
@@ -88,6 +96,7 @@ export const SETTING_KEYS = [
   'helperTurnMinutes',
   'titanDefaults',
   'oracleRememberFilters',
+  'enterWhileWorking',
   'titanOrder',
   'hiddenTitans',
   'logs',
