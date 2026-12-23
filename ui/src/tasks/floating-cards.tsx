@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useCovered } from '#web-shared/covered.tsx'
 
 // Open cards float in fixed places from the right of the rows: one on a laptop or phone, two from 1800 px, three from 2400 px.
 const TWO_PLACES_FROM = 1800
@@ -49,6 +50,8 @@ export function FloatingCards({
     layer,
     setLayer,
   ] = useState<HTMLDivElement | null>(null)
+  // Settings or Memory covering the page keeps the cards and their text, out of sight and out of Escape's reach.
+  const covered = useCovered()
   useEffect(
     () => {
       if (!layer) {
@@ -105,7 +108,7 @@ export function FloatingCards({
   )
   useEffect(
     () => {
-      if (!active || !layer) {
+      if (!active || covered || !layer) {
         return
       }
 
@@ -135,6 +138,7 @@ export function FloatingCards({
     },
     [
       active,
+      covered,
       layer,
       closeLast,
     ],
@@ -144,7 +148,8 @@ export function FloatingCards({
     <>
       <div
         ref={setLayer}
-        className="floating-cards pointer-events-none absolute inset-0 z-5 flex justify-end gap-3 overflow-hidden p-2 max-phone:fixed max-phone:z-75 max-phone:p-0"
+        hidden={covered}
+        className="floating-cards pointer-events-none absolute inset-0 z-5 flex justify-end gap-3 overflow-hidden p-2 max-phone:fixed max-phone:z-75 max-phone:p-0 [&[hidden]]:hidden"
       />
       <Layer value={shown ? layer : null}>{children}</Layer>
     </>
