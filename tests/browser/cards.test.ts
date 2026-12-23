@@ -2332,7 +2332,23 @@ test(
     try {
       const workspace = page.locator('[data-titan-workspace][data-active=true]')
       const form = workspace.locator('.task-create')
-      const outside = workspace.locator('[data-column="ideas"]')
+      const outside = workspace.locator('[data-column="ideas"] .project-row-heading')
+
+      const clickAway = async () => {
+        const header = await outside.boundingBox()
+
+        if (!header) {
+          throw new Error('The Ideas row header is hidden')
+        }
+
+        await outside.click({
+          position: {
+            x: header.width / 2,
+            y: header.height / 2,
+          },
+        })
+      }
+
       const title = form.getByRole(
         'textbox',
         {
@@ -2384,12 +2400,7 @@ test(
         'combobox',
         { name: 'Repository' },
       ).count()).toBe(0)
-      await outside.click({
-        position: {
-          x: 20,
-          y: 200,
-        },
-      })
+      await clickAway()
       await expect.poll(() => form.count()).toBe(0)
       const visibleCards = Object.values(loadTitan({ titanId: titan.id }).state.cards)
         .filter(card => !card.hidden)
@@ -2427,12 +2438,7 @@ test(
           exact: true,
         },
       ).fill('Start with a minimal list.')
-      await outside.click({
-        position: {
-          x: 20,
-          y: 200,
-        },
-      })
+      await clickAway()
       const saved = await until({
         what: 'the card saved on click-away',
         check: () => cardTitled({ name: 'Add a reading list' }),
