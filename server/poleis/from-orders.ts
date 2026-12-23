@@ -109,19 +109,23 @@ function freeName({
   base,
   accounts,
   poleis,
+  inUse,
 }: {
   base: string
   accounts: string[]
   poleis: Record<string, Polis>
+  inUse: Set<string | undefined>
 }): string {
   const fits = ({ name }: { name: string }) => !poleis[name] || isDeepStrictEqual(
     new Set(poleis[name].accounts),
     new Set(accounts),
   )
 
+  const belongsToAnother = ({ name }: { name: string }) => name !== base && inUse.has(name)
+
   let name = base
 
-  for (let n = 2; !fits({ name }); n++) {
+  for (let n = 2; !fits({ name }) || belongsToAnother({ name }); n++) {
     name = `${base}-${n}`
   }
 
@@ -181,6 +185,7 @@ function poleisFromOrders({
 
   const poleis: Record<string, Polis> = {}
   const titans: Record<string, string> = {}
+  const inUse = new Set(Object.values(document.titans ?? {}).map(titan => titan.polis))
   const unlimitedFirst = Object.entries(document.titans ?? {})
     .toSorted((
       [
@@ -205,6 +210,7 @@ function poleisFromOrders({
       base,
       accounts,
       poleis,
+      inUse,
     })
     poleis[name] ??= {
       folders: [],
@@ -253,6 +259,7 @@ function poleisFromOrders({
       base: slug({ name: column ?? basename(path) }),
       accounts,
       poleis,
+      inUse,
     })
     poleis[name] ??= {
       folders: [],

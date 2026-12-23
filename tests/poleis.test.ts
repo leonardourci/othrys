@@ -476,6 +476,10 @@ test(
       file: 'poleis/clients.md',
       text: 'Clients come first.',
     })
+    saveMemory({
+      file: 'poleis/clients-2.md',
+      text: 'The other clients.',
+    })
     await othrys.restart({
       whileStopped: () => {
         const {
@@ -514,7 +518,7 @@ test(
               },
               [other.id]: {
                 ...titanOf(other),
-                polis: 'clients',
+                polis: 'clients-2',
                 dispatch: { use: ['claude:work'] },
               },
               [free.id]: {
@@ -555,15 +559,15 @@ test(
         ],
       },
       'clients-2': {
+        folders: [workRepo],
+        accounts: ['claude:work'],
+      },
+      'clients-3': {
         folders: [personalRepo],
         accounts: [
           'claude:test',
           'codex:test',
         ],
-      },
-      'clients-3': {
-        folders: [workRepo],
-        accounts: ['claude:work'],
       },
       'contested': {
         folders: [contestedRepo],
@@ -590,9 +594,9 @@ test(
     })
     expect(saved.dispatch.helper).toEqual(helper)
     expect(saved.titans[free.id]!.polis).toBe('clients')
-    expect(saved.titans[titan.id]!.polis).toBe('clients-2')
-    expect(saved.titans[other.id]!.polis).toBe('clients-3')
-    expect(readMemory({ file: 'poleis/clients-2.md' })).toBe('Clients come first.')
+    expect(saved.titans[other.id]!.polis).toBe('clients-2')
+    expect(saved.titans[titan.id]!.polis).toBe('clients-3')
+    expect(readMemory({ file: 'poleis/clients-2.md' })).toBe('The other clients.')
     expect(readMemory({ file: 'poleis/clients-3.md' })).toBe('Clients come first.')
     expect(JSON.stringify(saved)).not.toMatch(/"(?:workers|use)":/)
     expect(JSON.stringify(saved)).toContain('"futureSetting":"preserved"')
