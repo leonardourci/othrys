@@ -345,7 +345,7 @@ test(
 )
 
 test(
-  'the check refuses an item longer than its section allows and names it, counting after the bold title in titled sections',
+  'the check refuses an item longer than its section allows and names it, counting every paragraph after the bold title but no image or video',
   () => {
     const root = repository()
     const sentence = ({ length }: { length: number }) => `${'a'.repeat(length - 1)}.`
@@ -354,7 +354,8 @@ test(
       file: '2026-12-20-901-long.md',
       text: note({
         newItem: `- **A title that does not count.** ${sentence({ length: 160 })}`,
-        fixed: `- **Too long.** ${sentence({ length: 161 })}`,
+        fixed: `- **Too long.** ${sentence({ length: 161 })}\n- **Two paragraphs.** ${sentence({ length: 100 })}\n\n  ${sentence({ length: 100 })}`,
+        internal: `- **With an image.** ${sentence({ length: 160 })}\n  ![Board](https://example.test/board.png)\n  <video src="https://example.test/board.mp4"></video>`,
         agents: `- ${sentence({ length: 241 })}`,
       }),
     })
@@ -366,7 +367,9 @@ test(
     expect(checked.status).toBe(1)
     expect(checked.stderr).toContain('Fixed: "Too long." has 161 characters after its title; keep it to 160, one short sentence, and leave the rest in the pull request')
     expect(checked.stderr).toContain(`For agents: "${'a'.repeat(40)}…" has 241 characters; keep it to 240`)
+    expect(checked.stderr).toContain('Fixed: "Two paragraphs." has 201 characters after its title; keep it to 160')
     expect(checked.stderr).not.toContain('A title that does not count')
+    expect(checked.stderr).not.toContain('With an image')
   },
 )
 
