@@ -47,7 +47,8 @@ export function newTitanAgent({ polis }: { polis?: string }): Candidate {
     effective,
     harness: name,
   }).length)
-  const harness = staffed.includes(preferred) ? preferred : staffed[0] ?? preferred
+  const keepsPreferred = effective.fallback || staffed.includes(preferred)
+  const harness = keepsPreferred ? preferred : staffed[0] ?? preferred
   const startingAccount = harnessAccount({
     effective,
     harness,
