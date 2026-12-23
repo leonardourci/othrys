@@ -4758,15 +4758,16 @@ test(
       checked: new Map(),
       active: () => true,
     })
-    const calls = () => readFileSync(
-      join(
-        github,
-        'calls.jsonl',
-      ),
+    const callLog = join(
+      github,
+      'calls.jsonl',
+    )
+    const calls = () => existsSync(callLog) ? readFileSync(
+      callLog,
       'utf8',
     ).trim()
       .split('\n')
-      .map(line => JSON.parse(line) as string[])
+      .map(line => JSON.parse(line) as string[]) : []
     const before = calls().length
     await discover()
     const card = ({ id }: { id: string }) => loadTitan({ titanId: titan.id }).state.cards[id]!
