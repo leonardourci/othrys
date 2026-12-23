@@ -148,7 +148,7 @@ const dragOnto = async ({
   if (row && lights) {
     await until({
       what: 'the row to light up as a drop target',
-      check: async () => await row.getAttribute('data-drop-armed') === 'true',
+      check: async () => await row.getAttribute('data-ideas-armed') === 'true',
     })
   }
 
@@ -157,7 +157,7 @@ const dragOnto = async ({
       page,
       count: SETTLING_FRAMES,
     })
-    expect(await row.getAttribute('data-drop-armed')).toBe('false')
+    expect(await row.getAttribute('data-ideas-armed')).toBe('false')
   }
 
   await page.mouse.up()
