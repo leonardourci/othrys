@@ -256,10 +256,14 @@ test(
       }),
       name: 'Send queued message now',
     }).click()
-    await expect.poll(() => queuedTexts({ scope: chat })).toEqual([
-      'Keep the toggle on the right',
-      'Use the card component, with a border',
-    ])
+    // Handed to the running turn, it stays locked in the list until Titan takes it.
+    await expect.poll(() => button({
+      scope: rowOf({
+        scope: chat,
+        text: 'Add an empty state',
+      }),
+      name: 'Edit queued message',
+    }).isDisabled()).toBe(true)
     expect(inputsWith({
       titan,
       text: 'Keep the toggle on the right',
