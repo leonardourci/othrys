@@ -6213,7 +6213,7 @@ test(
 )
 
 test(
-  'a model with no named account starts only on the listed worker order, never on another registered login',
+  'a model with no named account starts only on the listed worker order, and with no order and several logins it asks for one by name',
   async () => {
     const titan = await othrys.titan()
     const work = mkdtempSync(join(
@@ -6306,7 +6306,8 @@ test(
         'claude',
       ],
     })
-    expect(refused.error).toContain('no worker accounts listed')
+    expect(refused.error).toContain('claude has no worker order and several accounts (')
+    expect(refused.error).toContain('claude:work')
     expect(othrys.claude.sessions.some(session => session.cwd === unlisted.folder)).toBe(false)
     expect(onWork()).toEqual([])
   },
