@@ -107,7 +107,8 @@ export function FloatingCards({
         return
       }
 
-      const escape = (event: KeyboardEvent) => {
+      const controller = new AbortController()
+      addEventListener('keydown', (event: KeyboardEvent) => {
         const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
         const owned = event.target instanceof Element && !!event.target.closest(OWN_ESCAPE)
         const ignored = event.defaultPrevented || event.isComposing || modified || owned
@@ -118,17 +119,9 @@ export function FloatingCards({
 
         event.preventDefault()
         closeLast()
-      }
+      }, { signal: controller.signal })
 
-      addEventListener(
-        'keydown',
-        escape,
-      )
-
-      return () => removeEventListener(
-        'keydown',
-        escape,
-      )
+      return () => controller.abort()
     },
     [
       active,

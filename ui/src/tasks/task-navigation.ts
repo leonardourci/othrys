@@ -395,10 +395,11 @@ export function useTaskNavigation({
   }
 
   const used = ({ id }: { id: string }) => {
-    setView(current => current.selected === id || !current.expanded.includes(id) ? current : {
+    setView(({ selected, expanded, ...current }) => ({
       ...current,
-      selected: id,
-    })
+      expanded,
+      selected: expanded.includes(id) ? id : selected,
+    }))
   }
 
   const typed = ({ id }: { id: string }) => {
