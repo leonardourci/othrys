@@ -5,7 +5,10 @@ export function askForUpgradeCheck({ command }: { command: Command }) {
   command({
     name: 'check-upgrade',
     args: [],
-  }).catch(error => console.error('Upgrade check request failed', error))
+  }).catch(error => console.error(
+    'Upgrade check request failed',
+    error,
+  ))
 }
 
 export function useUpgradeCheckOnReturn({ command }: { command: Command }) {
