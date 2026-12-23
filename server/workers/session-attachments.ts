@@ -179,7 +179,8 @@ export function sessionAttention({
   const sessions = state.sessions ?? {}
   const subagentIdPrefix = `${rootSessionId({ agent: session.agent })}/`
   const children = Reflect.ownKeys(sessions).filter((id): id is string => typeof id === 'string' && id.startsWith(subagentIdPrefix))
-    .map(id => sessions[id]!)
+    .map(id => sessions[id])
+    .filter((child): child is AgentSession => child !== undefined)
     .filter(child => child.agent.agentId
     && child.agent.provider === session.agent.provider
     && child.agent.sessionId === session.agent.sessionId
