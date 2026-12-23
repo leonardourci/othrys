@@ -183,10 +183,8 @@ const acceptsBrotli = ({
 }
 
 const compressBrotli = promisify(brotliCompress)
-// A fast quality still shrinks large JSON several times, and the work runs on the thread pool.
 const LARGE_REPLY_BROTLI_QUALITY = 4
 
-// For replies that can run to megabytes of JSON, such as the saved page; a client that does not take brotli gets plain JSON.
 export async function replyCompressed({
   req,
   res,
@@ -198,6 +196,8 @@ export async function replyCompressed({
   status: number
   body: unknown
 }): Promise<void> {
+  res.setHeader('vary', 'accept-encoding')
+
   if (!acceptsBrotli({ acceptEncoding: req.headers['accept-encoding'] })) {
     return reply({
       res,
@@ -215,7 +215,6 @@ export async function replyCompressed({
     {
       'content-type': 'application/json',
       'content-encoding': 'br',
-      vary: 'accept-encoding',
     },
   ).end(compressed)
 }

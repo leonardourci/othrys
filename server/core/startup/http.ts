@@ -138,7 +138,7 @@ export async function listenWhileStarting({
           'no-store',
         )
 
-        return replyCompressed({
+        return await replyCompressed({
           req,
           res,
           status: 200,
