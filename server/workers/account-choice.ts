@@ -32,7 +32,6 @@ export function accountRegistration({
       ...effective.accounts,
       ...patch.accounts,
     }
-    patch.workers = effective.dispatch.workers
 
     if (effective.dispatch.main) {
       patch.main = effective.dispatch.main

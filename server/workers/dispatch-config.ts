@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { expandHome } from '#store/paths.ts'
-import type { PolisLimit } from '#poleis/poleis.service.ts'
+import type { Polis, PolisLimit } from '#poleis/poleis.service.ts'
 import type { AgentConfig } from './model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
@@ -24,14 +24,11 @@ export interface Level {
   effort: string
   models: Candidate[]
 }
-export type AccountOrder = Partial<Record<Harness, string[]>>
 export interface TitanDispatch {
   rules?: Record<string, Rule>
   levels?: Partial<Record<LevelName, Level>>
   default?: Candidate[]
   main?: string
-  workers: AccountOrder
-  projects: Record<string, AccountOrder>
 }
 export const namedCandidates = ({ dispatch }: { dispatch: TitanDispatch }): Candidate[] => [
   ...Object.values(dispatch.levels ?? {}).flatMap(level => level?.models ?? []),
@@ -105,22 +102,13 @@ function templateAccounts(): { accounts: Record<string, Account> } {
 
 export const templateDocument = (): DispatchDocument => ({
   ...templateRules(),
-  workers: {},
-  projects: {},
   ...templateAccounts(),
 })
-
-// A settings.json that has poleis no longer has these.
-const NO_ORDERS: Pick<TitanDispatch, 'workers' | 'projects'> = {
-  workers: {},
-  projects: {},
-}
 
 function committedDocument(): DispatchDocument | undefined {
   const { document } = readSettingsFile()
 
   return document.dispatch ? structuredClone({
-    ...NO_ORDERS,
     ...document.dispatch,
     accounts: document.accounts ?? {},
   }) : undefined
@@ -147,6 +135,28 @@ export function candidates({ value }: { value: unknown }): Candidate[] {
   return value as Candidate[]
 }
 
+// A removed account leaves its poleis too, so removing it is one step.
+function withoutRemoved({
+  poleis,
+  before,
+  after,
+}: {
+  poleis?: Record<string, Polis>
+  before: Record<string, Account>
+  after: Record<string, Account>
+}): Record<string, Polis> | undefined {
+  return poleis && Object.fromEntries(Object.entries(poleis).map(([
+    name,
+    polis,
+  ]) => [
+    name,
+    {
+      ...polis,
+      accounts: polis.accounts.filter(account => !before[account] || after[account]),
+    },
+  ]))
+}
+
 export function saveDispatch({
   document,
   meta,
@@ -165,19 +175,13 @@ export function saveDispatch({
         ...dispatch
       } = structuredClone(document)
 
-      for (const key of [
-        'workers',
-        'projects',
-      ] as const) {
-        const added = settings.dispatch?.[key] === undefined && !Object.keys(dispatch[key]).length
-
-        if (added) {
-          delete (dispatch as Partial<TitanDispatch>)[key]
-        }
-      }
-
       return {
         ...settings,
+        poleis: withoutRemoved({
+          poleis: settings.poleis,
+          before: settings.accounts ?? {},
+          after: accounts,
+        }),
         dispatch,
         accounts: Object.fromEntries(Object.entries(accounts).filter(([name]) => !Object.hasOwn(
           agentAccounts({ document: settings }),
@@ -258,17 +262,7 @@ export function effectiveDispatch({
   }
   const names = Object.keys(accounts)
   const main = dispatch.main ?? names[0]
-  const workers = Object.fromEntries(names.map(key => [
-    accounts[key]!.provider,
-    [key],
-  ]))
-  const fallback: TitanDispatch = {
-    ...dispatch,
-    workers: {
-      ...workers,
-      ...dispatch.workers,
-    },
-  }
+  const fallback: TitanDispatch = { ...dispatch }
 
   if (main) {
     fallback.main = main

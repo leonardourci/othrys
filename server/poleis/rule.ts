@@ -6,7 +6,7 @@ import { TitanError } from '#store/errors.ts'
 import { within } from '#store/paths.ts'
 import type { Card } from '#tasks/model.ts'
 import { realFolder } from './folders.ts'
-import { DEFAULT_POLIS, poleisFromOrders, type TitanPoleis } from './today.ts'
+import { DEFAULT_POLIS } from './schema.ts'
 
 export interface PolisLimit {
   polis: string
@@ -14,25 +14,6 @@ export interface PolisLimit {
   folder?: string
   // Left out when no polis limits accounts.
   accounts?: string[]
-}
-
-function currentPoleis(): TitanPoleis | undefined {
-  const { document } = readSettingsFile()
-
-  if (!document.poleis) {
-    return poleisFromOrders({ document })
-  }
-
-  return {
-    poleis: document.poleis,
-    titans: Object.fromEntries(Object.entries(document.titans).map(([
-      id,
-      titan,
-    ]) => [
-      id,
-      titan.polis ?? DEFAULT_POLIS,
-    ])),
-  }
 }
 
 // The first folder a polis covers decides it; a folder no polis lists leaves it to the Titan.
@@ -45,10 +26,12 @@ export function polisFor({
   polis?: string
   folders?: (string | undefined)[]
 }): PolisLimit {
-  const current = currentPoleis()
+  const { document } = readSettingsFile()
+  const { poleis } = document
+  const polis = named ?? (titanId && document.titans[titanId]?.polis) ?? DEFAULT_POLIS
 
-  if (!current) {
-    return { polis: DEFAULT_POLIS }
+  if (!poleis) {
+    return { polis }
   }
 
   for (const folder of folders) {
@@ -57,9 +40,9 @@ export function polisFor({
     }
 
     const real = realFolder({ path: sourceFolder({ path: realFolder({ path: folder }) }) })
-    const covering = Object.entries(current.poleis).find(([
-      , polis,
-    ]) => polis.folders.some(root => within({
+    const covering = Object.entries(poleis).find(([
+      , { folders: roots },
+    ]) => roots.some(root => within({
       root: realFolder({ path: root }),
       path: real,
     })))
@@ -73,11 +56,9 @@ export function polisFor({
     }
   }
 
-  const polis = named ?? (titanId && current.titans[titanId]) ?? DEFAULT_POLIS
-
   return {
     polis,
-    accounts: current.poleis[polis]?.accounts ?? [],
+    accounts: poleis[polis]?.accounts ?? [],
   }
 }
 

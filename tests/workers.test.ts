@@ -1,5 +1,5 @@
 import { taskFolder, taskStateText } from './setup/task-folder.ts'
-import { editSettings, savedSettings } from './setup/settings-file.ts'
+import { editSettings, limitAccounts, savedSettings } from './setup/settings-file.ts'
 import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#core/store.ts'
 import { taskChildren } from '#core/task-runtime.ts'
@@ -2795,17 +2795,6 @@ test(
       '',
     )
 
-    const order = ({ accounts }: { accounts: string[] }) => titan.owner({
-      args: [
-        'rule',
-        'accounts',
-        '--provider',
-        'claude',
-        '--order',
-        accounts.join(),
-      ],
-    })
-
     const start = async ({
       key,
       extra = [],
@@ -2871,7 +2860,7 @@ test(
 
     try {
       // An account out of quota is passed over for the next one in the order.
-      await order({
+      limitAccounts({
         accounts: [
           'claude:spent',
           'claude:test',
@@ -2910,7 +2899,7 @@ test(
         'Account cache filenames must be portable',
       ).toEqual([])
 
-      await order({
+      limitAccounts({
         accounts: [
           'claude:signedout',
           'claude:test',
@@ -2920,14 +2909,14 @@ test(
       await titan.owner({ args: signedOut.args })
       expect((await titan.agent({ cwd: signedOut.folder })).env.CLAUDE_CONFIG_DIR).toBe(usable)
 
-      await order({ accounts: ['claude:spent'] })
+      limitAccounts({ accounts: ['claude:spent'] })
       const none = await start({ key: 'none' })
       await titan.owner({ args: none.args })
       expect((await titan.agent({ cwd: none.folder })).env.CLAUDE_CONFIG_DIR).toBe(spent)
       expect(taskStateText({ task: (await titan.task({ key: 'none' })).id as string }))
         .toContain('warnings: claude:spent reads as out of quota; started anyway')
     } finally {
-      await order({ accounts: ['claude:test'] })
+      limitAccounts({})
 
       for (const name of [
         'claude:spent',
@@ -5793,7 +5782,7 @@ test(
 )
 
 test(
-  'a Titan use list blocks every account and provider outside it, and the card says which allowed login was skipped',
+  'a polis blocks every account outside it, and the card says which allowed login was skipped',
   async () => {
     const titan = await othrys.titan()
     const spent = join(
@@ -5802,25 +5791,6 @@ test(
       'claude-other',
     )
     mkdirSync(spent)
-    const order = ({ accounts }: { accounts: string[] }) => titan.owner({
-      args: [
-        'rule',
-        'accounts',
-        '--provider',
-        'claude',
-        '--order',
-        accounts.join(),
-      ],
-    })
-    const limit = ({ use }: { use?: string[] }) => editSettings({
-      change: ({ document }) => {
-        if (use) {
-          document.titans[titan.id].dispatch = { use }
-        } else {
-          delete document.titans[titan.id].dispatch
-        }
-      },
-    })
     await titan.owner({
       args: [
         'account',
@@ -5834,13 +5804,7 @@ test(
     })
 
     try {
-      await order({
-        accounts: [
-          'claude:other',
-          'claude:test',
-        ],
-      })
-      limit({ use: ['codex'] })
+      limitAccounts({ accounts: ['codex:test'] })
       const blocked = await createdTask({
         titan,
         key: 'blocked',
@@ -5857,7 +5821,7 @@ test(
       expect(refused.code).toBe('ACCOUNT_NOT_ALLOWED')
       expect(othrys.claude.sessions.some(session => session.cwd === blocked.folder)).toBe(false)
 
-      limit({ use: ['claude:test'] })
+      limitAccounts({ accounts: ['claude:test'] })
       const allowed = await createdTask({
         titan,
         key: 'allowed',
@@ -5893,7 +5857,12 @@ test(
       expect(outside.code).toBe('ACCOUNT_NOT_ALLOWED')
       expect(othrys.claude.sessions.some(session => session.cwd === named.folder)).toBe(false)
 
-      limit({ use: ['claude'] })
+      limitAccounts({
+        accounts: [
+          'claude:other',
+          'claude:test',
+        ],
+      })
       loginClis()
       writeFileSync(
         join(
@@ -5915,8 +5884,7 @@ test(
         check: () => taskStateText({ task: named.task }).includes('skipped: claude:other (signed out)'),
       })
     } finally {
-      limit({})
-      await order({ accounts: ['claude:test'] })
+      limitAccounts({})
       await titan.owner({
         args: [
           'account',
@@ -6064,7 +6032,7 @@ test(
 )
 
 test(
-  'a start whose account the Titan stopped allowing while its quota was being read is refused at launch',
+  'a start whose account the polis stopped allowing while its quota was being read is refused at launch',
   async () => {
     const titan = await othrys.titan()
     const login = join(
@@ -6086,11 +6054,7 @@ test(
         )
       }
 
-      editSettings({
-        change: ({ document }) => {
-          delete document.titans[titan.id].dispatch
-        },
-      })
+      limitAccounts({})
     })
     const pending = await createdTask({
       titan,
@@ -6119,11 +6083,7 @@ test(
         'held',
       )),
     })
-    editSettings({
-      change: ({ document }) => {
-        document.titans[titan.id].dispatch = { use: ['codex'] }
-      },
-    })
+    limitAccounts({ accounts: ['codex:test'] })
     rmSync(join(
       login,
       'hold',
@@ -6200,7 +6160,7 @@ test(
 )
 
 test(
-  'a model with no named account starts only on the listed worker order, and with no order and several logins it starts nothing',
+  'a model with no named account starts only on an account of the polis, and starts nothing when the polis has none for it',
   async () => {
     const titan = await othrys.titan()
     const work = mkdtempSync(join(
@@ -6231,17 +6191,13 @@ test(
       spent,
       '',
     )
-    const { workers } = savedSettings().dispatch
+    limitAccounts({ accounts: ['claude:test'] })
     onTestFinished(async () => {
       rmSync(
         spent,
         { force: true },
       )
-      editSettings({
-        change: ({ document }) => {
-          document.dispatch.workers = workers
-        },
-      })
+      limitAccounts({})
       await titan.owner({
         args: [
           'account',
@@ -6275,11 +6231,7 @@ test(
     })
     expect((await titan.agent({ cwd: listed.folder })).env.CLAUDE_CONFIG_DIR).toBe(own)
 
-    editSettings({
-      change: ({ document }) => {
-        delete document.dispatch.workers.claude
-      },
-    })
+    limitAccounts({ accounts: ['codex:test'] })
     const unlisted = await createdTask({
       titan,
       key: 'unlisted',
@@ -6327,16 +6279,7 @@ test(
       ],
     })
     onTestFinished(async () => {
-      await titan.owner({
-        args: [
-          'rule',
-          'accounts',
-          '--provider',
-          'claude',
-          '--order',
-          'claude:test',
-        ],
-      })
+      limitAccounts({})
       await titan.owner({
         args: [
           'account',
@@ -6395,16 +6338,7 @@ test(
       check: () => taskStateText({ task: named.task }).includes(warned),
     })
 
-    await titan.owner({
-      args: [
-        'rule',
-        'accounts',
-        '--provider',
-        'claude',
-        '--order',
-        'claude:gone',
-      ],
-    })
+    limitAccounts({ accounts: ['claude:gone'] })
     const error = 'Not logged in · Please run /login'
     othrys.claude.plan({
       titan: titan.id,

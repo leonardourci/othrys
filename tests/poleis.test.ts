@@ -2,6 +2,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
+import { readMemory, saveMemory } from '#memory/files.ts'
+import { settingsPath } from '#settings/file.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { taskStateText } from './setup/task-folder.ts'
@@ -328,43 +330,133 @@ const titanMessages = () => {
 }
 
 test(
-  'settings with poleis and none of the older account orders are read and keep their shape after a save',
+  'removing an account takes it out of its poleis, and a new account says that no polis lists it',
   async () => {
-    const { dispatch } = savedSettings()
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        document.dispatch = dispatch
-      },
-    }))
-    editSettings({
-      change: ({ document }) => {
-        const older = document.dispatch as Partial<typeof dispatch>
-        delete older.workers
-        delete older.projects
-      },
-    })
-    const folder = titan.folder({ name: 'work/orderless' })
-    await created({
-      key: 'orderless',
-      folder,
-    })
-    await titan.owner({ args: startArgs({ key: 'orderless' }) })
-    expect(await loginOf({ cwd: folder })).toBe(workLogin)
-    await titan.owner({
+    const accountSet = await titan.owner({
       args: [
         'account',
         'set',
-        'claude:work',
+        'claude:extra',
         '--provider',
         'claude',
         '--folder',
         workLogin,
-        '--label',
-        'Work',
       ],
     })
-    expect(savedSettings().accounts['claude:work']!.label).toBe('Work')
-    expect(Object.keys(savedSettings().dispatch)).not.toEqual(expect.arrayContaining(['workers']))
+    expect(JSON.stringify(accountSet.help)).toContain('No polis lists claude:extra')
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.work!.accounts.push('claude:extra')
+      },
+    })
+    await titan.owner({
+      args: [
+        'account',
+        'remove',
+        'claude:extra',
+      ],
+    })
+    expect(savedSettings().poleis!.work!.accounts).toEqual(['claude:work'])
+  },
+)
+
+test(
+  'older account orders and use lists become one polis per limit at startup, which allow only what could be picked before',
+  async () => {
+    const personalRepo = titan.folder({ name: 'personal/repo' })
+    const workRepo = titan.folder({ name: 'work/repo' })
+    const other = await othrys.titan()
+    const kept = savedSettings()
+    onTestFinished(() => {
+      writeFileSync(
+        settingsPath(),
+        JSON.stringify(kept),
+      )
+    })
+    saveMemory({
+      file: 'poleis/clients.md',
+      text: 'Clients come first.',
+    })
+    await othrys.restart({
+      whileStopped: () => {
+        const {
+          poleis: _poleis,
+          ...older
+        } = structuredClone(kept)
+        void _poleis
+        const titanOf = ({ id }: { id: string }) => older.titans[id]!
+        writeFileSync(
+          settingsPath(),
+          JSON.stringify({
+            ...older,
+            dispatch: {
+              ...older.dispatch,
+              workers: {
+                claude: [
+                  'claude:test',
+                  'claude:work',
+                ],
+                codex: ['codex:test'],
+              },
+              projects: {},
+            },
+            titans: {
+              [titan.id]: {
+                ...titanOf(titan),
+                polis: 'clients',
+                dispatch: {
+                  use: [
+                    'claude:test',
+                    'codex',
+                  ],
+                },
+              },
+              [other.id]: {
+                ...titanOf(other),
+                polis: 'clients',
+                dispatch: { use: ['claude:work'] },
+              },
+            },
+            projects: {
+              personalRepo: {
+                repo: personalRepo,
+                titans: [titan.id],
+              },
+              workRepo: {
+                repo: workRepo,
+                titans: [other.id],
+              },
+            },
+          }),
+        )
+      },
+    })
+    const saved = savedSettings()
+    expect(saved.poleis).toEqual({
+      'clients': {
+        folders: [personalRepo],
+        accounts: [
+          'claude:test',
+          'codex:test',
+        ],
+      },
+      'clients-2': {
+        folders: [workRepo],
+        accounts: ['claude:work'],
+      },
+      'shared': {
+        folders: [],
+        accounts: [
+          'claude:test',
+          'claude:work',
+          'codex:test',
+        ],
+      },
+    })
+    expect(saved.titans[titan.id]!.polis).toBe('clients')
+    expect(saved.titans[other.id]!.polis).toBe('clients-2')
+    expect(readMemory({ file: 'poleis/clients-2.md' })).toBe('Clients come first.')
+    expect(JSON.stringify(saved)).not.toMatch(/"(?:workers|use)":/)
   },
 )
 

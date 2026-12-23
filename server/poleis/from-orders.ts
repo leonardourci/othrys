@@ -3,14 +3,30 @@ import { isDeepStrictEqual } from 'node:util'
 import { sameProjectPath } from '#projects/identity.ts'
 import type { SettingsDocument } from '#settings/file.ts'
 import { within } from '#store/paths.ts'
-import type { AccountOrder } from '#workers/dispatch-config.ts'
+import { defaultLogin, loginFolder, type Harness } from '#workers/dispatch-config.ts'
 import { HARNESSES } from '#workers/providers.ts'
 import { realFolder } from './folders.ts'
-import type { Polis } from './schema.ts'
+import { DEFAULT_POLIS, type Polis } from './schema.ts'
 
-export const DEFAULT_POLIS = 'shared'
+type AccountOrder = Partial<Record<Harness, string[]>>
 
-export interface TitanPoleis {
+// The keys that chose accounts before poleis, as an older settings.json may still have them.
+export interface OldSettings {
+  accounts?: SettingsDocument['accounts']
+  projects?: SettingsDocument['projects']
+  poleis?: Record<string, Polis>
+  dispatch?: {
+    main?: string
+    workers?: AccountOrder
+    projects?: Record<string, AccountOrder>
+  }
+  titans?: Record<string, {
+    polis?: string
+    dispatch?: { use?: string[] }
+  }>
+}
+
+interface TitanPoleis {
   poleis: Record<string, Polis>
   titans: Record<string, string>
 }
@@ -31,7 +47,7 @@ function pickedAccounts({
   order = {},
   uses,
 }: {
-  document: SettingsDocument
+  document: OldSettings
   order?: AccountOrder
   uses: (string[] | undefined)[]
 }): string[] {
@@ -47,8 +63,20 @@ function pickedAccounts({
       name,
       provider: harness,
     })))
-    const onlyOne = registered.length === 1 ? registered : []
-    const picked = (listed?.length ? listed : onlyOne).filter(name => usable.includes(name))
+
+    const isOwnLogin = ({ name }: { name: string }) => {
+      const folder = loginFolder({ account: document.accounts![name]! })
+
+      return name === document.dispatch?.main || folder === defaultLogin({ provider: harness })
+    }
+
+    const own = registered.length === 1
+      ? registered
+      : registered.filter(name => isOwnLogin({ name }))
+    const picked = (listed?.length ? listed : own.slice(
+      0,
+      1,
+    )).filter(name => usable.includes(name))
 
     if (picked.length) {
       return picked
@@ -120,19 +148,21 @@ function withoutOverlaps({ poleis }: { poleis: Record<string, Polis> }): Record<
   ]))
 }
 
-// The poleis that keep today's dispatch.workers, dispatch.projects and use lists as they are.
-export function poleisFromOrders({
+// The poleis that keep what dispatch.workers, dispatch.projects and the use lists allowed. One left without accounts is not written.
+function poleisFromOrders({
   document,
-}: { document: SettingsDocument }): TitanPoleis | undefined {
+}: { document: OldSettings }): TitanPoleis | undefined {
   const { dispatch } = document
+  const chooses = dispatch?.workers !== undefined || dispatch?.projects !== undefined
+    || Object.values(document.titans ?? {}).some(titan => titan.dispatch?.use)
 
-  if (!Object.keys(document.accounts ?? {}).length || !dispatch?.workers) {
+  if (!Object.keys(document.accounts ?? {}).length || !chooses) {
     return undefined
   }
 
   const poleis: Record<string, Polis> = {}
   const titans: Record<string, string> = {}
-  const limitedFirst = Object.entries(document.titans)
+  const limitedFirst = Object.entries(document.titans ?? {})
     .toSorted((
       [
         , left,
@@ -172,7 +202,7 @@ export function poleisFromOrders({
     }),
   }
 
-  const overrides = Object.entries(dispatch.projects ?? {})
+  const overrides = Object.entries(dispatch?.projects ?? {})
     .filter(([
       , order,
     ]) => Object.values(order).some(names => names.length))
@@ -184,7 +214,7 @@ export function poleisFromOrders({
     const [
       column,
       project,
-    ] = Object.entries(document.projects).find(([
+    ] = Object.entries(document.projects ?? {}).find(([
       , { repo },
     ]) => sameProjectPath({
       left: repo,
@@ -193,7 +223,7 @@ export function poleisFromOrders({
     const accounts = pickedAccounts({
       document,
       order,
-      uses: (project?.titans ?? []).map(id => document.titans[id]?.dispatch?.use),
+      uses: (project?.titans ?? []).map(id => document.titans?.[id]?.dispatch?.use),
     })
     const name = freeName({
       base: slug({ name: column ?? basename(path) }),
@@ -209,8 +239,8 @@ export function poleisFromOrders({
 
   for (const {
     repo,
-    titans: owners,
-  } of Object.values(document.projects)) {
+    titans: owners = [],
+  } of Object.values(document.projects ?? {})) {
     const names = new Set(owners.map(id => titans[id] ?? DEFAULT_POLIS))
     const [name] = names
     const overridden = overrides.some(([path]) => sameProjectPath({
@@ -223,8 +253,41 @@ export function poleisFromOrders({
     }
   }
 
+  const staffed = Object.fromEntries(Object.entries(poleis).filter(([
+    , { accounts },
+  ]) => accounts.length))
+
   return {
-    poleis: withoutOverlaps({ poleis }),
+    poleis: withoutOverlaps({ poleis: staffed }),
     titans,
   }
+}
+
+// Settings from before poleis, with the poleis that keep their limits in place of the old keys.
+export function withPoleis<Document extends OldSettings>({
+  document,
+}: { document: Document }): Document {
+  const found = document.poleis ? undefined : poleisFromOrders({ document })
+  const next = structuredClone(document)
+
+  delete next.dispatch?.workers
+  delete next.dispatch?.projects
+
+  for (const [
+    id,
+    titan,
+  ] of Object.entries(next.titans ?? {})) {
+    delete titan.dispatch
+    const polis = found?.titans[id]
+
+    if (polis && polis !== (titan.polis ?? DEFAULT_POLIS)) {
+      titan.polis = polis
+    }
+  }
+
+  if (found) {
+    next.poleis = found.poleis
+  }
+
+  return next
 }

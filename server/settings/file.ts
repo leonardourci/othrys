@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#core/command-meta.ts'
 import { log } from '#core/diagnostics.ts'
-import { poleisIssue, type Polis } from '#poleis/poleis.service.ts'
+import { poleisIssue, withPoleis, type Polis } from '#poleis/poleis.service.ts'
 import { canonicalProjectPath } from '#projects/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import { appendJournal } from '#store/journal.ts'
@@ -12,7 +12,7 @@ import { othrysHome } from '#store/paths.ts'
 import { privateDir, withRegistryLock, writeDurably } from '#store/storage.ts'
 import type { Landing, Merger } from '#tasks/delivery/model.ts'
 import type { Account, TitanDispatch } from '#workers/dispatch-config.ts'
-import { checkDispatch, titanUseIssue } from '#workers/dispatch-check.ts'
+import { checkDispatch } from '#workers/dispatch-check.ts'
 import { DEFAULT_SETTINGS } from './settings.ts'
 import { SETTINGS_SCHEMA } from './schema.ts'
 import { schemaFile } from './schema-file.ts'
@@ -28,7 +28,6 @@ export interface TitanSettings {
   polis?: string
   command?: string
   commandOwnsFolder?: boolean
-  dispatch?: { use?: string[] }
   helper: HelperSetting
   helperTurnMinutes: number
   reviewMinutes: number
@@ -180,27 +179,6 @@ function checkAcrossSections({ document }: { document: SettingsDocument }) {
     invalid({ issue: poleis })
   }
 
-  for (const [
-    id,
-    titan,
-  ] of Object.entries(document.titans)) {
-    const use = titan.dispatch?.use
-
-    if (use === undefined) {
-      continue
-    }
-
-    const issue = titanUseIssue({
-      id,
-      use,
-      accounts,
-    })
-
-    if (issue) {
-      invalid({ issue: `${issue.path} ${issue.problem}` })
-    }
-  }
-
   if (document.dispatch) {
     const errors = checkDispatch({
       document: {
@@ -226,7 +204,7 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
     invalid({ issue })
   }
 
-  const input = structuredClone(value) as Partial<SettingsDocument> & { $schema?: string }
+  const input = withPoleis({ document: value as Partial<SettingsDocument> & { $schema?: string } })
   delete input.$schema
   const document: SettingsDocument = {
     ...input,

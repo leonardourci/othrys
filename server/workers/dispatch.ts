@@ -568,17 +568,6 @@ async function chooseCandidate({
     })
   }
 
-  if (!ownerOverride && (!dispatch.main || !Object.hasOwn(
-    accounts,
-    dispatch.main,
-  ))) {
-    throw new TitanError({
-      message: 'heads dispatch needs a registered main account',
-      code: 'NO_ACCOUNTS',
-      help: ['Add a main account and set the account order in Settings.'],
-    })
-  }
-
   if (!candidates.length && override?.model) {
     const known = Object.entries(offers ?? {}).flatMap(([
       provider,

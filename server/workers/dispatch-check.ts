@@ -44,8 +44,6 @@ const DOCUMENT_FIELDS = [
   'levels',
   'default',
   'main',
-  'workers',
-  'projects',
   'accounts',
 ]
 const RULE_FIELDS = [
@@ -414,70 +412,6 @@ function checkCandidates({
   })
 }
 
-function checkOrder({
-  value,
-  segments,
-  accounts,
-  error,
-}: {
-  value: unknown
-  segments: string[]
-  accounts?: Fields
-  error: Report
-}): void {
-  const order = fieldsOf({
-    value,
-    allowed: [...HARNESSES],
-    segments,
-    what: 'an account order',
-    error,
-  })
-
-  for (const [
-    harness,
-    names,
-  ] of Object.entries(order ?? {})) {
-    if (!HARNESSES.includes(harness as Harness)) {
-      continue
-    }
-
-    const at = [
-      ...segments,
-      harness,
-    ]
-
-    if (!Array.isArray(names)) {
-      error({
-        segments: at,
-        problem: 'an account order is a list of account names',
-      })
-      continue
-    }
-
-    names.forEach((
-      name,
-      index,
-    ) => {
-      const problem = accountProblem({
-        name,
-        harness: harness as Harness,
-        accounts,
-      }) ?? (names.indexOf(name) < index ? `${String(name)} is listed twice` : undefined)
-
-      if (problem) {
-        error({
-          segments: [
-            ...at,
-            String(index),
-          ],
-          problem,
-          readable: problem !== NAME_RULE,
-        })
-      }
-    })
-  }
-}
-
 export function accountProblem({
   name,
   harness,
@@ -683,55 +617,6 @@ export function checkLevels({
   }
 }
 
-export function titanUseIssue({
-  id,
-  use,
-  accounts,
-}: {
-  id: string
-  use: string[]
-  accounts?: Fields
-}): DispatchIssue | undefined {
-  const path = pointer({
-    segments: [
-      'titans',
-      id,
-      'dispatch',
-      'use',
-    ],
-  })
-
-  if (!use.length) {
-    return {
-      path,
-      level: 'error',
-      problem: 'needs at least one account or provider; leave use out for no limit',
-    }
-  }
-
-  for (const [
-    index,
-    name,
-  ] of use.entries()) {
-    if (HARNESSES.some(provider => provider === name)) {
-      continue
-    }
-
-    if (!accounts || !Object.hasOwn(
-      accounts,
-      name,
-    )) {
-      return {
-        path: `${path}/${index}`,
-        level: 'error',
-        problem: `${name} is not a registered account`,
-      }
-    }
-  }
-
-  return undefined
-}
-
 // Shape and characters only, for a start override whose harness is not chosen yet.
 export function candidateIssues({ value }: { value: unknown }): DispatchIssue[] {
   const issues: DispatchIssue[] = []
@@ -756,34 +641,6 @@ export function candidateIssues({ value }: { value: unknown }): DispatchIssue[] 
   })
 
   return issues
-}
-
-// A harness has workers when its own order or any project's order lists an account.
-function staffed({
-  harness,
-  account,
-  fields,
-}: {
-  harness: unknown
-  account?: unknown
-  fields: Fields
-}): boolean {
-  const registered = asRecord({ value: fields.accounts })
-
-  if (typeof account === 'string') {
-    return asRecord({ value: registered?.[account] })?.provider === harness
-  }
-
-  const orders = [
-    fields.workers,
-    ...Object.values(asRecord({ value: fields.projects }) ?? {}),
-  ]
-
-  return orders.some(order => {
-    const names = asRecord({ value: order })?.[String(harness)]
-
-    return Array.isArray(names) && names.length > 0
-  })
 }
 
 // Every problem at once, each at its JSON pointer; errors block a save, warnings do not.
@@ -892,19 +749,6 @@ export function checkDispatch({
       error,
       warn,
     })
-    const listed = Array.isArray(rule.candidates) ? rule.candidates as unknown[] : []
-
-    if (accounts && Object.keys(accounts).length && listed.length
-      && !listed.some(candidate => staffed({
-        harness: asRecord({ value: candidate })?.harness,
-        account: asRecord({ value: candidate })?.account,
-        fields,
-      }))) {
-      warn({
-        segments: at,
-        problem: 'no candidate has a worker account, so this rule cannot start',
-      })
-    }
   }
 
   checkLevels({
@@ -945,47 +789,6 @@ export function checkDispatch({
         readable: problem !== NAME_RULE,
       })
     }
-  }
-
-  if (fields.workers !== undefined) {
-    checkOrder({
-      value: fields.workers,
-      segments: ['workers'],
-      accounts,
-      error,
-    })
-  }
-
-  const projects = fields.projects === undefined ? {} : fieldsOf({
-    value: fields.projects,
-    allowed: Object.keys(asRecord({ value: fields.projects }) ?? {}),
-    segments: ['projects'],
-    what: 'projects',
-    error,
-  }) ?? {}
-
-  for (const [
-    path,
-    order,
-  ] of Object.entries(projects)) {
-    const at = [
-      'projects',
-      path,
-    ]
-
-    if (!path.startsWith('/')) {
-      error({
-        segments: at,
-        problem: 'project overrides use absolute project paths',
-      })
-    }
-
-    checkOrder({
-      value: order,
-      segments: at,
-      accounts,
-      error,
-    })
   }
 
   return issues

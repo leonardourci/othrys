@@ -28,6 +28,22 @@ export const editSettings = ({
   )
 }
 
+// One polis for every Titan and folder; without accounts, no polis limits anything.
+export const limitAccounts = ({ accounts }: { accounts?: string[] }) => editSettings({
+  change: ({ document }) => {
+    if (accounts) {
+      document.poleis = {
+        shared: {
+          folders: [],
+          accounts,
+        },
+      }
+    } else {
+      delete document.poleis
+    }
+  },
+})
+
 export const columnOf = ({ path }: { path: string }) => {
   const repo = realpathSync(path)
 

@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { titanIds } from '#core/home-migration.ts'
 import { readNativeTitan } from '#core/native-read.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -9,6 +10,8 @@ import { TitanError } from '#store/errors.ts'
 import { SETTING_KEYS, TITAN_SETTING_KEYS, type Settings } from '#settings/model.ts'
 import { defaultTitanSettings, readSettingsFile, settingsChangesPath, settingsPath, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
+import { polisFile, readMemory, saveMemory } from '#memory/files.ts'
+import { withPoleis, type OldSettings } from '#poleis/poleis.service.ts'
 import { canonicalProjectPath, sameProjectPath } from '#projects/identity.ts'
 import { repoProjects } from '#projects/model.ts'
 import { freeName, githubLinks } from '#projects/settings.ts'
@@ -801,4 +804,78 @@ export function migrateDispatchLevels(): string | undefined {
   }
 
   return messages.join('. ') || undefined
+}
+
+// The reader already sees older settings as poleis; this writes them down and removes the keys they replace.
+export function migratePoleis(): string | undefined {
+  const read = readSettingsFile()
+
+  if (read.issue || !read.text) {
+    return undefined
+  }
+
+  const before = JSON.parse(read.text) as OldSettings
+  const after = withPoleis({ document: before })
+
+  if (isDeepStrictEqual(
+    before,
+    after,
+  )) {
+    return undefined
+  }
+
+  for (const [
+    id,
+    { polis },
+  ] of Object.entries(before.titans ?? {})) {
+    const moved = after.titans?.[id]?.polis
+
+    if (!polis || !moved || moved === polis) {
+      continue
+    }
+
+    const text = readMemory({ file: polisFile({ polis }) })
+    const file = polisFile({ polis: moved })
+
+    if (text && !readMemory({ file })) {
+      saveMemory({
+        file,
+        text,
+      })
+    }
+  }
+
+  replaceFile({
+    path: settingsPath(),
+    text: `${JSON.stringify(
+      after,
+      null,
+      2,
+    )}\n`,
+  })
+  const at = new Date().toISOString()
+
+  for (const key of [
+    'dispatch',
+    'titans',
+    'poleis',
+  ] as const) {
+    if (!isDeepStrictEqual(
+      before[key],
+      after[key],
+    )) {
+      appendJournal({
+        path: settingsChangesPath(),
+        entry: {
+          at,
+          actor: 'othrys',
+          key,
+          before: before[key],
+          after: after[key],
+        },
+      })
+    }
+  }
+
+  return `Wrote poleis ${Object.keys(after.poleis ?? {}).join(', ') || 'none'} in place of the account orders and use lists`
 }
