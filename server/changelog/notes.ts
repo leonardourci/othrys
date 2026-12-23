@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 
 interface Section {
   name: string
@@ -23,6 +23,8 @@ interface Parsed {
 
 const NOTHING = 'Nothing.'
 export const NOTES_FOLDER = 'changelog/next'
+const CHANGELOG_FOLDER = 'changelog'
+const TEMPLATE = 'changelog/template.md'
 export const PLACEHOLDERS = [
   '{title}',
   '{text}',
@@ -32,6 +34,11 @@ const HEADING = /^## (.+?)\s*(?:<!--(.*)-->)?\s*$/
 const TITLED_ITEM = /^- \*\*\S[^*]*\.\*\* \S/
 const BULLET = /^[-*] /
 const SHORT_DATE = 10
+const KEY_NUMBER_WIDTH = 8
+const VERSION_FILE = /^(\d+\.\d+\.\d+)\.md$/
+const FOLDED_HEADING = /^<details><summary>(.+)<\/summary>$/
+const ITEM_DATE = /\s\((\d{4}-\d{2}-\d{2}), #(\d+)\)(?=\n|$)/
+const RELEASE_TITLE = /^# Othrys [^:]+:\s*(.*)$/
 
 export const todayUtc = () => new Date().toISOString()
   .slice(
@@ -39,32 +46,34 @@ export const todayUtc = () => new Date().toISOString()
     SHORT_DATE,
   )
 
-export function readSections({ root }: { root: string }): Section[] {
-  return readFileSync(
+const sectionsOf = ({ text }: { text: string }): Section[] => text.split('\n')
+  .flatMap(line => {
+    const heading = HEADING.exec(line)
+
+    if (!heading) {
+      return []
+    }
+
+    const marks = (heading[2] ?? '').split(',').map(mark => mark.trim())
+
+    return [
+      {
+        name: heading[1],
+        fold: marks.includes('fold'),
+        titled: marks.includes('titled'),
+      },
+    ]
+  })
+
+export const readSections = ({ root }: { root: string }) => sectionsOf({
+  text: readFileSync(
     join(
       root,
-      'changelog/template.md',
+      TEMPLATE,
     ),
     'utf8',
-  ).split('\n')
-    .flatMap(line => {
-      const heading = HEADING.exec(line)
-
-      if (!heading) {
-        return []
-      }
-
-      const marks = (heading[2] ?? '').split(',').map(mark => mark.trim())
-
-      return [
-        {
-          name: heading[1],
-          fold: marks.includes('fold'),
-          titled: marks.includes('titled'),
-        },
-      ]
-    })
-}
+  ),
+})
 
 export function noteName({ file }: { file: string }): Note | undefined {
   const parts = NOTE_NAME.exec(file)
@@ -345,4 +354,213 @@ export function hasChanges({
 
   return !!found && sectionBody({ lines: found.lines }).join('\n') !== NOTHING
     && sectionBody({ lines: found.lines }).length > 0
+}
+
+export interface ChangelogItem {
+  key: string
+  date: string
+  pr: number
+  section: string
+  fold: boolean
+  text: string
+  release?: string
+}
+
+export interface ChangelogRelease {
+  version: string
+  title: string
+  intro: string
+}
+
+const itemKey = ({
+  date,
+  pr,
+}: {
+  date: string
+  pr: number
+}) => `${date}-${String(pr).padStart(
+  KEY_NUMBER_WIDTH,
+  '0',
+)}`
+
+function noteItems({
+  text,
+  note,
+  sections,
+}: {
+  text: string
+  note: Note
+  sections: Section[]
+}): ChangelogItem[] {
+  return parse({ text }).sections.flatMap(found => {
+    const rule = sections.find(section => section.name === found.name)
+
+    if (!rule || sectionBody({ lines: found.lines }).join('\n') === NOTHING) {
+      return []
+    }
+
+    return (items({ lines: found.lines }) ?? []).map(item => ({
+      key: itemKey(note),
+      date: note.date,
+      pr: note.pr,
+      section: rule.name,
+      fold: rule.fold,
+      text: item.slice(2),
+    }))
+  })
+}
+
+function releaseItems({
+  version,
+  text,
+  sections,
+}: {
+  version: string
+  text: string
+  sections: Section[]
+}) {
+  const plain = text.split('\n').flatMap(line => {
+    const folded = FOLDED_HEADING.exec(line.trim())
+
+    if (folded) {
+      return [`## ${folded[1]}`]
+    }
+
+    return line.trim() === '</details>' ? [] : [line]
+  })
+    .join('\n')
+  const parsed = parse({ text: plain })
+  const [
+    heading = '',
+    ...intro
+  ] = parsed.preamble.filter(line => line.trim())
+  const found = parsed.sections.flatMap(section => {
+    const rule = sections.find(known => known.name === section.name)
+
+    return rule ? (items({ lines: section.lines }) ?? []).flatMap(item => {
+      const dated = ITEM_DATE.exec(item)
+
+      if (!dated) {
+        return []
+      }
+
+      const pr = Number(dated[2])
+
+      return [
+        {
+          key: itemKey({
+            date: dated[1],
+            pr,
+          }),
+          date: dated[1],
+          pr,
+          section: rule.name,
+          fold: rule.fold,
+          text: item.replace(
+            ITEM_DATE,
+            '',
+          ).slice(2),
+          release: version,
+        },
+      ]
+    }) : []
+  })
+
+  const release: ChangelogRelease = {
+    version,
+    title: RELEASE_TITLE.exec(heading)?.[1] ?? '',
+    intro: intro.join('\n'),
+  }
+
+  return {
+    release,
+    items: found,
+  }
+}
+
+export interface Changelog {
+  items: ChangelogItem[]
+  releases: ChangelogRelease[]
+  sections: string[]
+}
+
+export function changelogOf({ files }: { files: Record<string, string> }): Changelog {
+  const template = files[TEMPLATE]
+
+  if (template === undefined) {
+    return {
+      items: [],
+      releases: [],
+      sections: [],
+    }
+  }
+
+  const sections = sectionsOf({ text: template })
+  const entries = Object.entries(files)
+  const notes = entries.flatMap(([
+    path,
+    text,
+  ]) => {
+    const note = dirname(path) === NOTES_FOLDER ? noteName({ file: basename(path) }) : undefined
+
+    return note ? noteItems({
+      text,
+      note,
+      sections,
+    }) : []
+  })
+  const released = entries.flatMap(([
+    path,
+    text,
+  ]) => {
+    const version = dirname(path) === CHANGELOG_FOLDER
+      ? VERSION_FILE.exec(basename(path))?.[1]
+      : undefined
+
+    return version ? [
+      releaseItems({
+        version,
+        text,
+        sections,
+      }),
+    ] : []
+  })
+
+  return {
+    items: [
+      ...notes,
+      ...released.flatMap(release => release.items),
+    ].toSorted((
+      first,
+      second,
+    ) => second.key.localeCompare(first.key)),
+    releases: released.map(release => release.release),
+    sections: sections.map(section => section.name),
+  }
+}
+
+export function changelogData({ root }: { root: string }): Changelog {
+  const files = [
+    CHANGELOG_FOLDER,
+    NOTES_FOLDER,
+  ].flatMap(folder => {
+    const path = join(
+      root,
+      folder,
+    )
+
+    return existsSync(path) ? readdirSync(path).filter(file => file.endsWith('.md'))
+      .map(file => [
+        `${folder}/${file}`,
+        readFileSync(
+          join(
+            path,
+            file,
+          ),
+          'utf8',
+        ),
+      ]) : []
+  })
+
+  return changelogOf({ files: Object.fromEntries(files) })
 }

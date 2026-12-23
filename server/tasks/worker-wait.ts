@@ -1,4 +1,4 @@
-import type { WorkerLine } from './model.ts'
+import type { Card, WorkerLine } from './model.ts'
 
 const MINUTE_MS = 60_000
 
@@ -29,8 +29,35 @@ export function waitingUntil({ line }: { line: WorkerLine }): number | undefined
 }
 
 export function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
-  return Math.min(
-    waitingUntil({ line }) ?? Number.POSITIVE_INFINITY,
-    Date.parse(line.at) + WAIT_RECHECK_MS,
-  )
+  return waitingUntil({ line }) ?? Date.parse(line.at) + WAIT_RECHECK_MS
+}
+
+export function waitingOnOwner({
+  card,
+  line = card.workerLog?.latest,
+}: {
+  card: Pick<Card, 'needsYou' | 'workerLog'>
+  line?: WorkerLine
+}): boolean {
+  return card.needsYou?.audience === 'owner' || line?.code === 'needs-you'
+    || line?.code === 'waiting' && line.text.startsWith('owner:')
+}
+
+export function waitClockText({
+  line,
+  now,
+}: {
+  line?: WorkerLine
+  now: number
+}): string {
+  const current = `Current UTC: ${new Date(now).toISOString()}.`
+
+  if (line?.code !== 'waiting') {
+    return `${current} Waiting deadline: none.`
+  }
+
+  const deadline = declaredWaitDeadline({ line })
+  const passed = now >= deadline ? 'passed' : 'not passed'
+
+  return `${current} Waiting deadline: ${new Date(deadline).toISOString()} (${passed}).`
 }

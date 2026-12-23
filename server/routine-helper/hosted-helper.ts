@@ -1,6 +1,6 @@
 import type { Host } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
-import { unshownHelperUpdates } from '#titan/context-notes.ts'
+import { pendingWakeItems } from '#titan/wake-items.ts'
 import { loadTitan } from '#core/store.ts'
 import { accountFor } from '#workers/account-choice.ts'
 import type { trackChildren } from '#workers/children.ts'
@@ -11,7 +11,7 @@ import { titanFastReaches, type Provider } from '#workers/provider.ts'
 import { providerIdOf, type ProviderId } from '#workers/providers.ts'
 import { helperAgent } from './route.ts'
 import { createRoutineHelper } from './runner.ts'
-import { coolingDown, failedBatches, type HelperAgent } from './state.ts'
+import { coolingDown, pendingHelperBatches, type HelperAgent } from './state.ts'
 import { accountWait } from '#workers/quota-state.ts'
 import { mayRun } from '#pauses/gate.ts'
 
@@ -46,12 +46,16 @@ export function createHostedHelper({
   host(): Host
 }) {
   const hasPendingHandbacks = ({ state }: { state: TitanState }) =>
-    failedBatches({ state }).length > 0
+    pendingHelperBatches({ state }).length > 0
 
   const helperPending = () => {
     const state = loadTitan({ titanId }).state
 
-    return unshownHelperUpdates({ state }).length > 0 || hasPendingHandbacks({ state })
+    return pendingWakeItems({state}).some(note=>note.helper && !note.shown && mayRun({
+      state,
+      card:state.cards[note.task??''],
+      account:null,
+    })) || hasPendingHandbacks({ state })
   }
 
   // A helper on an account runs only while that account is still registered for its harness.
@@ -106,18 +110,20 @@ export function createHostedHelper({
       harness: candidate.harness,
       prefer: candidate.account,
     })
-    const needsMain = failedBatches({ state }).some(batch => {
+    const needsMain = pendingHelperBatches({ state }).some(batch => {
       const account = batch.agent?.account
 
-      return !account || account === name || !accountWait({
+      return !account || !accountWait({
         waits: state.accountWaits,
         account,
+        model: batch.agent?.model,
       })
     })
 
     return !needsMain && mayRun({
       state,
       account: name,
+      model: candidate.model,
       inputs: [],
     }) && !coolingDown({
       state,
@@ -217,7 +223,6 @@ export function createHostedHelper({
 
       return agent
     },
-    handback: armWake,
     outcomesReady: armWake,
   })
 

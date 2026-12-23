@@ -18,6 +18,8 @@ import { decideView } from '#preferences/decisions.ts'
 import { viewFor } from '#preferences/view.ts'
 import { templateDocument, type Candidate, type Level, type LevelName, type Rule } from '#workers/dispatch-config.ts'
 import { checkLevels } from '#workers/dispatch-check.ts'
+import type { Changelog } from '#changelog/notes.ts'
+import { NOTHING_SEEN, seenAfter } from '#changelog/seen.ts'
 
 type Fields = Record<string, unknown>
 
@@ -628,6 +630,54 @@ export function migrateFocusModeDefault(): string | undefined {
   })
 
   return needsReset ? 'Enabled Focus mode for existing settings' : undefined
+}
+
+export function markInstalledChangesSeen({
+  installed,
+}: {
+  installed?: Changelog
+}): string | undefined {
+  const marker = join(
+    othrysHome(),
+    'whats-new-seen-v1',
+  )
+
+  if (existsSync(marker)) {
+    return undefined
+  }
+
+  if (readSettingsFile().issue) {
+    return undefined
+  }
+
+  const fresh = titanIds({ includeRemoved: true }).length === 0
+  const seen = fresh && installed?.items.length ? seenAfter({
+    seen: NOTHING_SEEN,
+    installed,
+  }) : undefined
+
+  if (seen) {
+    updateSettingsFile({
+      meta: {
+        actor: 'othrys',
+        at: new Date().toISOString(),
+      },
+      update: ({ document }) => ({
+        ...document,
+        global: {
+          ...document.global,
+          whatsNewSeen: seen,
+        },
+      }),
+    })
+  }
+
+  replaceFile({
+    path: marker,
+    text: '1\n',
+  })
+
+  return seen ? 'Marked this build\'s changes as seen on a new home' : undefined
 }
 
 const RULE_LEVELS: Record<string, LevelName> = {

@@ -18,6 +18,7 @@ const arrayCallbacks = new Set([
 ])
 const playwrightCallbacks = [
   'evaluate',
+  'route',
   'routeWebSocket',
   'onMessage',
 ]

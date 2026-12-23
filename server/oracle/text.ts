@@ -386,3 +386,21 @@ export function eventText({ event }: { event: TitanEvent }): string {
 
   return parts.filter(Boolean).join('\n')
 }
+
+export const clip = ({
+  text,
+  size = 160,
+}: {
+  text: string
+  size?: number
+}) => {
+  const clean = text.replace(
+    /\s+/g,
+    ' ',
+  ).trim()
+
+  return clean.length > size ? `${clean.slice(
+    0,
+    size - 1,
+  )}…` : clean
+}

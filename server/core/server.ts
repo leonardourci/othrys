@@ -23,7 +23,7 @@ import { createThreadSubscriptions } from './thread-subscriptions.ts'
 import type { CatalogLocations } from '#titan/transcripts-catalog.ts'
 import { createCatalogIndex } from '#titan/transcripts-catalog-index.ts'
 import { createFileIndex } from '#projects/file-index.ts'
-import { wakeReasons } from '#titan/wake-reasons.ts'
+import { wakeReasons } from '#titan/wake-log.ts'
 import { rmSync } from 'node:fs'
 import { watchPath, type PathWatch } from './watch.ts'
 import { reduce } from './reducer.ts'
@@ -64,7 +64,6 @@ export interface TitanMountOptions {
   stallDelay?: number
   busyDelay?: number
   idleDelay?: number
-  stallRepeatMax?: number
   compactionDelay?: number
   retryDelays?: number[]
   followDelay?: number
@@ -98,7 +97,6 @@ export async function mountOwnedTitan({
     stallDelay,
     busyDelay,
     idleDelay,
-    stallRepeatMax,
     compactionDelay,
     retryDelays,
     followDelay = FOLLOW_POLL_MS,
@@ -360,12 +358,7 @@ export async function mountOwnedTitan({
         })
 
         if (reasons.length) {
-          agents.wake({
-            seq: event.seq,
-            card: event.cardId,
-            reasons,
-            event,
-          })
+          agents.wake()
         }
       }
 
@@ -423,7 +416,6 @@ export async function mountOwnedTitan({
       stallDelay,
       busyDelay,
       idleDelay,
-      stallRepeatMax,
       stallNow,
       compactionDelay,
       retryDelays,

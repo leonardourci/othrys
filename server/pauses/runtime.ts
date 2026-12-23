@@ -156,6 +156,7 @@ export function createPauseControl({
       const quotaWaiting = quotaOnly && accountWait({
         waits: state.accountWaits,
         account: card.agent?.account,
+        model: card.settings?.model,
       })
       const running = [...live.values()].some(entry => entry.task === card.id && entry.activity === 'working')
       const key = `${work?.id}:${card.id}`
@@ -307,14 +308,16 @@ export function createPauseControl({
         }
 
         const retry = queued?.id ?? steering?.id ?? `${card.interruptedWork?.id}:pause-resume:${card.id}`
-        const account = card.id === TITAN_CARD ? withAccount({
+        const candidate = card.id === TITAN_CARD ? withAccount({
           agent: titanCandidate({
             state,
             dispatch: effectiveDispatch().dispatch,
           }),
-        }).account : card.agent?.account
+        }) : undefined
+        const account = candidate?.account ?? card.agent?.account
         const probing = probeAccountQuota({
           account,
+          model: candidate?.model ?? card.settings?.model,
           titanId,
           task: card.id,
           input: card.id === TITAN_CARD ? `${meta.id}:resume-summary` : retry,
@@ -403,6 +406,7 @@ export function createPauseControl({
       const quotaWaiting = accountWait({
         waits: state.accountWaits,
         account: candidate.account,
+        model: candidate.model,
       })
       const work = titan?.interruptedWork
       const interrupted = work?.id.startsWith('quota:')
@@ -415,6 +419,7 @@ export function createPauseControl({
         state,
         card: titan,
         account: candidate.account,
+        model: candidate.model,
       })) {
         return
       }
@@ -428,6 +433,7 @@ export function createPauseControl({
               state: loadTitan({ titanId }).state,
               card: writer.state.cards[TITAN_CARD],
               account: candidate.account,
+              model: candidate.model,
             })) {
               return []
             }

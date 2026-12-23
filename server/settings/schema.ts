@@ -50,6 +50,8 @@ interface SettingsRoot extends SettingSchema {
 
 type DescribedSetting = SettingSchema & { description: string }
 
+const SEEN_CHANGE = /^\d{4}-\d{2}-\d{2}-\d{8}$/
+
 const bool = ({
   description,
   default: value,
@@ -370,6 +372,38 @@ const RAW_GLOBAL_SCHEMA = {
     values: CHANNEL_OPTIONS,
     default: DEFAULT_SETTINGS.upgradeChannel,
   }),
+  whatsNewSeen: {
+    type: 'object',
+    description: 'What the What’s new window has shown on this install, on any Titan. A change is new until its key is in notes or its release is at most release.',
+    additionalProperties: false,
+    required: [
+      'release',
+      'notes',
+      'upgrade',
+    ],
+    properties: {
+      release: {
+        type: 'string',
+        description: 'The newest release shown, as X.Y.Z, or empty.',
+        pattern: '^(?:\\d+\\.\\d+\\.\\d+)?$',
+      },
+      notes: {
+        type: 'array',
+        description: 'Keys of shown changes (date and zero-padded pull request number) whose release has not been shown yet.',
+        items: {
+          type: 'string',
+          pattern: SEEN_CHANGE.source,
+        },
+        uniqueItems: true,
+      },
+      upgrade: {
+        type: 'string',
+        description: 'The commit an upgrade would install, as last shown, or empty.',
+        pattern: '^(?:[0-9a-f]{40,64})?$',
+      },
+    },
+    default: DEFAULT_SETTINGS.whatsNewSeen,
+  },
 } satisfies Record<Exclude<keyof Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>, DescribedSetting>
 
 export const GLOBAL_SCHEMA = noted({ schema: RAW_GLOBAL_SCHEMA })
@@ -474,7 +508,7 @@ const RAW_TITAN_SCHEMA = {
   }),
   reviewMinutes: {
     type: 'number',
-    description: 'How often this Titan rechecks a stopped worker, and the base of its heartbeat for updates no finished turn has read, in minutes; 0 turns both off. Declared waits keep their own four-hour recheck.',
+    description: 'How soon to check a worker that reported done without an outcome, in minutes; 0 turns this off. Declared waits get one check at their until time, or after four hours.',
     minimum: 0,
     maximum: MAX_TIMER_MINUTES,
     default: DEFAULT_SETTINGS.reviewMinutes,

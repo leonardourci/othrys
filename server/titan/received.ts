@@ -68,6 +68,7 @@ export function failTitanInput({
   if (accountWait({
     waits: writer.state.accountWaits,
     account,
+    model: writer.state.cards[TITAN_CARD]?.settings?.model,
   })) {
     return
   }
