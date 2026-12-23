@@ -510,7 +510,8 @@ test(
         name: 'Reorder queued message',
       }),
     })
-    const tall = (await queueOf({ scope: chat }).boundingBox())!.height
+    const listHeight = async () => (await queueOf({ scope: chat }).boundingBox())!.height
+    const tall = await listHeight()
     await page.mouse.move(
       grip.x,
       grip.y,
@@ -523,7 +524,7 @@ test(
     )
     releaseSave!()
     await editor.waitFor({ state: 'detached' })
-    await expect.poll(async () => (await queueOf({ scope: chat }).boundingBox())!.height).toBeLessThan(tall)
+    await expect.poll(listHeight).toBeLessThan(tall)
 
     const target = await middleOf({
       locator: rowOf({
@@ -538,7 +539,8 @@ test(
     )
     await page.mouse.up()
 
-    await expect.poll(async () => (await queuedTexts({ scope: chat })).map(text => text.split(' ')[0])).toEqual([
+    const firstWords = async () => (await queuedTexts({ scope: chat })).map(text => text.split(' ')[0])
+    await expect.poll(firstWords).toEqual([
       'Draw',
       'Close',
       'Name',
