@@ -4,8 +4,8 @@ import { projectRepo } from '#projects/read.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { effectiveDispatch, type Candidate } from '#workers/dispatch-config.ts'
-import { dispatchRecord, dispatchTask, overrideOf, type DispatchChoice, type Override } from '#workers/dispatch.ts'
-import { emptyLevelHelp, LEVEL_DESCRIPTIONS, LEVELS, levelModels, type LevelName } from '#workers/levels.ts'
+import { dispatchRecord, dispatchTask, levelCandidates, levelEffort, overrideOf, type DispatchChoice, type Override } from '#workers/dispatch.ts'
+import { emptyLevelHelp, LEVEL_DESCRIPTIONS, LEVELS, type LevelName } from '#workers/levels.ts'
 import { modelEfforts } from '#workers/model-catalog.ts'
 import { HARNESSES, knownHarness } from '#workers/providers.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
@@ -92,9 +92,11 @@ function startFlag({
 function modelLine({
   index,
   model,
+  note,
 }: {
   index: number
   model: Candidate
+  note?: string
 }): string {
   const name = `${model.harness}/${model.model ?? 'harness default model'}`
   const account = model.account ?? `the ${model.harness} worker order`
@@ -103,7 +105,7 @@ function modelLine({
     model: model.model,
   })
 
-  return `${index + 1}. ${name} on ${account}; takes ${efforts.join(', ') || 'what the harness offers'}`
+  return `${index + 1}. ${name} on ${account}; takes ${efforts.join(', ') || 'no effort'}${note ? `; ${note}` : ''}`
 }
 
 async function previewOf({
@@ -141,7 +143,7 @@ async function levelRow({
 }): Promise<Record<string, unknown>> {
   const { dispatch } = effectiveDispatch()
   const description = LEVEL_DESCRIPTIONS[level]
-  const models = levelModels({
+  const models = levelCandidates({
     dispatch,
     level,
   })
@@ -165,14 +167,21 @@ async function levelRow({
   ) => modelLine({
     index,
     model,
+    note: levelEffort({
+      dispatch,
+      level,
+      candidate: model,
+    }).note,
   }))
   const effort = dispatch.levels?.[level]?.effort
+  const efforts = models.map(model => model.effort ?? null)
 
   if (typeof preview === 'string') {
     return {
       description,
       effort,
       models: lines,
+      efforts,
       starts: `nothing: ${preview}`,
     }
   }
@@ -187,6 +196,7 @@ async function levelRow({
     description,
     effort,
     models: lines,
+    efforts,
     starts: `${chosen + 1}. ${record.model ?? 'harness default model'} on ${record.account}, effort ${record.effort ?? 'harness default'}`,
     ...record.skipped.length ? { skipped: record.skipped.map(item => `${item.who}: ${item.reason}`) } : {},
     ...record.warnings?.length ? { warnings: record.warnings } : {},
@@ -275,6 +285,7 @@ export const dispatchCommand = defineCommand({
       pick: `${record.account} ${record.model ?? 'harness default model'} effort ${record.effort ?? 'harness default'}`,
       why: choice.reason,
       skipped: record.skipped.map(item => `${item.who}: ${item.reason}`),
+      ...record.warnings?.length ? { warnings: record.warnings } : {},
     }
   },
   hints: ({ input }) => {

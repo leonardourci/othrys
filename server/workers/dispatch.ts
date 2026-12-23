@@ -5,8 +5,9 @@ import { existsSync } from 'node:fs'
 import type { PlanWindow } from './provider.ts'
 import { TitanError } from '#store/errors.ts'
 import type { DispatchRecord, StartOverride } from './model.ts'
-import { effortProblem, offered, ONE_MILLION } from './dispatch-check.ts'
-import { emptyLevelHelp, LEVELS, LEVELS_COMMAND, levelModels, requireLevel } from './levels.ts'
+import { effortProblem, fitEffort, offered, ONE_MILLION } from './dispatch-check.ts'
+import { emptyLevelHelp, LEVELS, LEVELS_COMMAND, levelModels, requireLevel, type LevelName } from './levels.ts'
+import { modelEfforts } from './model-catalog.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { keepReading, keptReading } from './quota-store.ts'
 import { observeAvailableUsage } from './account-waits.ts'
@@ -168,6 +169,55 @@ export async function readUsage({
   }
 }
 
+// The level's effort on one model: the nearest it takes, with a note when that differs.
+export function levelEffort({
+  dispatch,
+  level,
+  candidate,
+}: {
+  dispatch: Pick<TitanDispatch, 'levels'>
+  level: LevelName
+  candidate: Candidate
+}): ReturnType<typeof fitEffort> {
+  const effort = dispatch.levels?.[level]?.effort
+
+  return effort === undefined ? {} : fitEffort({
+    efforts: modelEfforts({
+      harness: candidate.harness,
+      model: candidate.model,
+    }),
+    effort,
+    name: candidate.model ?? candidate.harness,
+  })
+}
+
+// A level's models, each at the effort it runs with.
+export function levelCandidates({
+  dispatch,
+  level,
+}: {
+  dispatch: Pick<TitanDispatch, 'levels'>
+  level: LevelName
+}): Candidate[] {
+  return levelModels({
+    dispatch,
+    level,
+  }).map(model => {
+    const { effort } = levelEffort({
+      dispatch,
+      level,
+      candidate: model,
+    })
+    const candidate: Candidate = { ...model }
+    delete candidate.effort
+
+    return effort === undefined ? candidate : {
+      ...candidate,
+      effort,
+    }
+  })
+}
+
 export function ruleCandidates({
   dispatch,
   rule = 'default',
@@ -178,7 +228,7 @@ export function ruleCandidates({
   level?: string
 }): Candidate[] | undefined {
   if (level !== undefined) {
-    return levelModels({
+    return levelCandidates({
       dispatch,
       level: requireLevel({ name: level }),
     })
@@ -802,6 +852,16 @@ async function chooseCandidate({
     best: best?.priority,
   })
   checkEffort({ choice: chosen })
+  const { note } = level === undefined || chosen.override?.effort ? {} : levelEffort({
+    dispatch: config.dispatch,
+    level: requireLevel({ name: level }),
+    candidate: chosen.candidate,
+  })
+
+  if (note) {
+    warnings.push(note)
+  }
+
   const changed = described({ override: chosen.override })
   const quoteConfirmsChoice = level === 'premium' || ownerOverride
 
@@ -922,6 +982,72 @@ export async function startsNow({
       return {
         rule,
         reason: error.message,
+      }
+    }
+  }))
+}
+
+export interface LevelNow {
+  level: LevelName
+  // The list position of the model that would start; absent when none can.
+  candidate?: number
+  account?: string
+  reason: string
+  // The effort each model runs with, in list order; null for a model that takes none.
+  efforts: (string | null)[]
+  notes: string[]
+}
+
+export async function levelsNow({
+  config,
+  offers,
+  quota = keptQuota,
+}: {
+  config: EffectiveDispatch
+  offers?: Partial<Record<Harness, string[]>>
+  quota?: ReadQuota
+}): Promise<LevelNow[]> {
+  return Promise.all(LEVELS.map(async level => {
+    const models = levelCandidates({
+      dispatch: config.dispatch,
+      level,
+    })
+    const fitted = {
+      efforts: models.map(model => model.effort ?? null),
+      notes: models.flatMap(model => levelEffort({
+        dispatch: config.dispatch,
+        level,
+        candidate: model,
+      }).note ?? []),
+    }
+
+    try {
+      const choice = await chooseCandidate({
+        config,
+        level,
+        offers,
+        quota,
+      })
+
+      return {
+        level,
+        candidate: models.findIndex(model => isDeepStrictEqual(
+          model,
+          choice.candidate,
+        )),
+        account: choice.account,
+        reason: choice.reason,
+        ...fitted,
+      }
+    } catch (error) {
+      if (!(error instanceof TitanError)) {
+        throw error
+      }
+
+      return {
+        level,
+        reason: error.message,
+        ...fitted,
       }
     }
   }))

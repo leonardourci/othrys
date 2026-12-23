@@ -404,7 +404,7 @@ async function applyLevels({
 }
 
 test(
-  'dispatch levels are saved when valid and refused with the reason when not',
+  'dispatch levels are saved when valid, even with an effort a model lacks, and refused with the reason when not',
   async () => {
     const titan = await othrys.titan()
     const original = savedSettings().dispatch
@@ -419,9 +419,20 @@ test(
         levels: { premium: LEVEL },
       }),
     })
+    const beyondCodex = {
+      effort: 'max',
+      models: [{ harness: 'codex' }],
+    }
+    await titan.owner({
+      args: await applyLevels({
+        titan,
+        levels: { hard: beyondCodex },
+      }),
+    })
     const expected = {
       ...original?.levels,
       premium: LEVEL,
+      hard: beyondCodex,
     }
     expect(savedSettings().dispatch.levels).toEqual(expected)
 
@@ -444,15 +455,6 @@ test(
           hard: {
             ...LEVEL,
             effort: 'turbo',
-          },
-        },
-        reason: 'claude/claude-opus-5-5 has no effort turbo; it takes low, medium, high, xhigh, max',
-      },
-      {
-        levels: {
-          hard: {
-            ...LEVEL,
-            effort: 'turbo',
             models: [
               {
                 harness: 'claude',
@@ -461,7 +463,7 @@ test(
             ],
           },
         },
-        reason: 'has no effort turbo; it takes low, medium, high, xhigh, max; choose a level effort every model takes, or move this model to another level',
+        reason: 'needs an effort for all its models, one of off, minimal, low, medium, high, xhigh, max',
       },
     ]
 

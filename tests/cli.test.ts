@@ -436,7 +436,7 @@ describe(
         editSettings({
           change: ({ document }) => {
             document.dispatch.levels!.medium = {
-              effort: 'medium',
+              effort: 'max',
               models: [
                 { harness: 'codex' },
                 {
@@ -461,12 +461,16 @@ describe(
         const { levels } = parsed(listed)
         expect(levels.medium).toMatchObject({
           description: expect.stringContaining('well-defined implementation'),
-          effort: 'medium',
+          effort: 'max',
           models: [
-            expect.stringMatching(/^1\. codex\/harness default model on the codex worker order; takes \w/),
+            expect.stringMatching(/^1\. codex\/harness default model on the codex worker order; takes \w.*; codex: max not offered, uses xhigh$/),
             '2. claude/claude-opus-5-5 on the claude worker order; takes low, medium, high, xhigh, max',
           ],
-          starts: '2. claude-opus-5-5 on claude:test, effort medium',
+          efforts: [
+            'xhigh',
+            'max',
+          ],
+          starts: '2. claude-opus-5-5 on claude:test, effort max',
           skipped: [`codex:test: not in titans.${titan.id}.dispatch.use`],
         })
         expect(levels.premium).toEqual({
@@ -477,8 +481,47 @@ describe(
 
         const plain = await run({ args: ['dispatch'] })
         expect(plain.status).toBe(0)
-        expect(plain.stdout).toContain('starts: 2. claude-opus-5-5 on claude:test, effort medium')
+        expect(plain.stdout).toContain('starts: 2. claude-opus-5-5 on claude:test, effort max')
         expect(plain.stdout).toContain('Run `othrys dispatch --level <level>` for one level\'s pick and why')
+
+        const now = parsed(await run({
+          args: [
+            'rule',
+            'now',
+            '--json',
+          ],
+        })) as {
+          levels: {
+            level: string
+            efforts: (string | null)[]
+            notes: string[]
+          }[]
+        }
+        expect(now.levels.find(row => row.level === 'medium')).toMatchObject({
+          efforts: [
+            'xhigh',
+            'max',
+          ],
+          notes: ['codex: max not offered, uses xhigh'],
+        })
+
+        editSettings({
+          change: ({ document }) => {
+            document.titans[titan.id]!.dispatch = { use: ['codex'] }
+          },
+        })
+        const lower = parsed(await run({
+          args: [
+            'dispatch',
+            '--level',
+            'medium',
+            '--json',
+          ],
+        }))
+        expect(lower).toMatchObject({
+          pick: 'codex:test harness default model effort xhigh',
+          warnings: ['codex: max not offered, uses xhigh'],
+        })
 
         const unknownProject = await run({
           args: [
