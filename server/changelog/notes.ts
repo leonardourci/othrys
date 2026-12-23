@@ -106,7 +106,7 @@ function parse({ text }: { text: string }): Parsed {
         lines: [],
       })
     } else if (parsed.sections.length) {
-      parsed.sections.at(-1)!.lines.push(line)
+      parsed.sections[parsed.sections.length - 1].lines.push(line)
     } else {
       parsed.preamble.push(line)
     }
@@ -126,7 +126,7 @@ function items({ lines }: { lines: string[] }): string[] | undefined {
       found.push([`- ${line.slice(2)}`])
       blankRun = []
     } else if (found.length && /^\s{2,}\S/.test(line)) {
-      found.at(-1)!.push(
+      found[found.length - 1].push(
         ...blankRun,
         line,
       )
@@ -249,7 +249,7 @@ const dated = ({
   note: Note
 }) => {
   const lines = item.split('\n')
-  const end = lines.findIndex(line => !line.trim() || /^\s+!\[/.test(line))
+  const end = lines.findIndex(line => !line.trim() || /^\s+(?:!\[|<(?:video|img)\b)/i.test(line))
   const last = end === -1 ? lines.length - 1 : end - 1
   lines[last] = `${lines[last]} (${note.date}, #${note.pr})`
 

@@ -435,7 +435,7 @@ test(
       file: '2026-12-20-901-boards.md',
       text: note({
         newItem: '- **Faster boards.** Boards open faster.',
-        fixed: '- **Earlier fix.** Boards stay open.\n  ![Board](https://example.test/board.png)',
+        fixed: '- **Earlier fix.** Boards stay open.\n  ![Board](https://example.test/board.png)\n- **Video.** Watch the board.\n  <video src="https://example.test/board.mp4"></video>',
         agents: '- Boards load lazily now.',
       }),
     })
@@ -479,6 +479,8 @@ test(
   ![The server under load](https://example.test/load.mp4)
 - **Earlier fix.** Boards stay open. (2026-12-20, #901)
   ![Board](https://example.test/board.png)
+- **Video.** Watch the board. (2026-12-20, #901)
+  <video src="https://example.test/board.mp4"></video>
 
 <details><summary>For agents</summary>
 
