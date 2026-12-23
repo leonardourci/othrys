@@ -68,6 +68,9 @@ jobs:
           else
             node --conditions=source scripts/build/package-artifact.ts
           fi
+      - name: Set up the hooks from the finished package
+        if: steps.publisher.outputs.available == 'true'
+        run: node --conditions=source scripts/hook-program/check-package.ts server-build/*.tar.gz
       - uses: actions/upload-artifact@v4
         if: steps.publisher.outputs.available == 'true'
         with:
