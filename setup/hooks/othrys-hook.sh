@@ -11,7 +11,6 @@ event=$2
 context=${3:-}
 case $harness in claude | codex) ;; *) exit 0 ;; esac
 case $event in '' | *[!A-Za-z]*) exit 0 ;; esac
-# Othrys follows the sessions it runs through their own stream, all but the pull requests they open.
 [ -z "${OTHRYS_HOSTED:-}" ] || [ "$event" = PostToolUse ] || exit 0
 
 flatten() { tr '\n\r' '  '; }
@@ -67,9 +66,7 @@ esac
 
 run_node() { "${OTHRYS_NODE:-node}" "$@"; }
 
-# A date without %N, as on macOS before 15, answers something other than digits.
 hook_clock=$(date -u '+%s %Y-%m-%dT%H:%M:%S %N')
-# shellcheck disable=SC2016
 case ${hook_clock##* } in
 '' | *[!0-9]*) hook_clock=$(run_node -e 'const now = Date.now(); console.log(`${Math.floor(now / 1000)} ${new Date(now).toISOString().slice(0, 19)} ${String(now % 1000).padStart(3, "0")}`)') || hook_clock=$(date -u '+%s %Y-%m-%dT%H:%M:%S 000') ;;
 esac
@@ -88,8 +85,6 @@ spool=$titan_dir/spool
 name=$(printf '%012d%s-%010d' "$hook_seconds" "$hook_milliseconds" $$)-$id.json
 tmp=$spool/.tmp-$name
 
-# The payload streams into the line without the shell holding it. JSON strings cannot hold raw newlines, so
-# flattening keeps the payload valid on one line.
 {
   printf '{"v":1,"id":"%s","at":"%s","harness":"%s","event":"%s",%s%s"payload":' "$id" "$hook_at" "$harness" "$event" "$terminal" "$task"
   payload
@@ -103,7 +98,6 @@ fi
 summary=
 if [ "$event" = SessionStart ] && [ -z "$task" ] && [ -e "$context" ]; then
   summary=yes
-  # The server may take the report as soon as it is published; this keeps it readable here.
   exec 4<"$tmp"
 fi
 
@@ -112,7 +106,6 @@ mv "$tmp" "$spool/$name" || exit 0
 if [ -n "$summary" ]; then
   set --
   case $context in *.ts) set -- --conditions=source ;; esac
-  # shellcheck disable=SC2016
   summary=$(OTHRYS_HOME=$home run_node "$@" -e '
     const { readFileSync, statSync } = require("node:fs")
     const { join } = require("node:path")

@@ -95,14 +95,12 @@ function createsPr({ payload }: { payload: Record<string, unknown> }): boolean {
   })
 }
 
-// Claude Code's response also holds diffs of the files a command changed, whose links are not the command's.
-function printed({ response }: { response: unknown }): string {
+function commandOutput({ response }: { response: unknown }): string {
   const stdout = (response as { stdout?: unknown } | null | undefined)?.stdout
 
   return typeof stdout === 'string' ? stdout : JSON.stringify(response ?? '')
 }
 
-// Claude Code stops its turn while background agents still work, and wakes for another when they finish.
 function backgroundAgentRunning({ payload }: { payload: Record<string, unknown> }): boolean {
   const tasks = Array.isArray(payload.background_tasks) ? payload.background_tasks : []
 
@@ -283,7 +281,7 @@ export function observe({ envelope }: { envelope: HookEnvelope }): Observation[]
   }
 
   if (envelope.event === 'PostToolUse' && createsPr({ payload: p })) {
-    const url = PR_URL.exec(printed({ response: p.tool_response }))?.[0]
+    const url = PR_URL.exec(commandOutput({ response: p.tool_response }))?.[0]
 
     if (url) {
       observation.link = url

@@ -23,12 +23,9 @@ export type HookHarness = (typeof HOOK_HARNESSES)[number]
 interface Registration {
   event: string
   matcher?: string
-  // Claude Code checks these permission rules itself and starts the hook only on a match.
   only?: string[]
 }
 
-// Each event is here because the server uses it for a session started outside Othrys;
-// docs/hooks-and-sessions.md says for what.
 const REGISTRATIONS: Record<HookHarness, Registration[]> = {
   claude: [
     { event: 'SessionStart' },
@@ -241,7 +238,6 @@ function merged({
 
         const want = wanted.get(event)
 
-        // A group left from a version with another matcher is replaced.
         if (!want || group.matcher !== want.matcher) {
           return []
         }

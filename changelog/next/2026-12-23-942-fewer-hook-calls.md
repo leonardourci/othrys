@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Fewer hook calls.** Othrys no longer runs a hook around every tool call, so a turn with 12 tools goes from 28 hook calls to 6.
+- **Fewer hook calls.** Othrys no longer runs a hook around every tool call. In a Claude Code test with 12 tool calls, hook calls fell from 28 to 6.
 
 ## Fixed
 
