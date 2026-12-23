@@ -617,7 +617,10 @@ test(
         'main',
       ],
     })
-    expect(unstaged.status, unstaged.stderr).toBe(0)
+    expect(
+      unstaged.status,
+      unstaged.stderr,
+    ).toBe(0)
     git({
       cwd: root,
       args: [
