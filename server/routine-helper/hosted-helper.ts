@@ -62,7 +62,6 @@ export function createHostedHelper({
     })) || hasPendingHandbacks({ state })
   }
 
-  // A helper runs only on an account of its Titan's polis.
   const accountKept = ({
     candidate,
     effective,

@@ -34,7 +34,6 @@ function byQuota({
   ) => (priorities.get(right) ?? -Infinity) - (priorities.get(left) ?? -Infinity) || 0)
 }
 
-// The accounts of a polis, first the one an agent already runs on, then the main account, then the most quota to spare.
 export function polisDispatch({
   limit,
   running,
@@ -60,7 +59,7 @@ export function polisDispatch({
     const names = inOrder.length ? inOrder : ofHarness({ names: limit.nameable ?? [] })
     const settled = [
       running,
-      dispatch.main,
+      running === undefined ? dispatch.main : undefined,
     ].find(name => name !== undefined && names.includes(name))
 
     if (settled === undefined) {
@@ -88,7 +87,6 @@ export function polisDispatch({
   }
 }
 
-// What a Titan and its routine helper run on.
 export const titanDispatch = ({
   state,
 }: {
@@ -98,7 +96,6 @@ export const titanDispatch = ({
   running: state.cards[TITAN_CARD]?.agent?.account,
 })
 
-// A harness with no registered account runs its own login, where the polis allows that.
 export const runsOwnLogin = ({
   effective,
   harness,
