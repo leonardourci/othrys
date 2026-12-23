@@ -301,6 +301,7 @@ test(
     await queueLineOf({ scope: chat }).click()
     expect(await editor.innerText()).toBe('Use the card component, with a border')
     await editor.press('Enter')
+    await editor.waitFor({ state: 'detached' })
 
     const grip = button({
       scope: rowOf({
@@ -419,6 +420,131 @@ test(
       .first()
       .waitFor()
     expect(await conversation.getByText('Drop the old styles').count()).toBe(0)
+  },
+)
+
+test(
+  'a queued message dragged while an edit closes and the list shrinks lands where it is dropped',
+  async () => {
+    const { titan } = await busyTitan()
+    let releaseSave: (() => void) | undefined
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          '**/*',
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const request = JSON.parse(message.toString()) as { args?: string[] }
+
+              if (request.args?.some(arg => arg.startsWith('--text=Sort the shelf'))) {
+                releaseSave = () => server.send(message)
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const chat = titanChatOf({ page })
+    const texts = [
+      'Draw the shelf',
+      'Name the shelf',
+      'Fill the shelf',
+      'Light the shelf',
+      'Close the shelf',
+    ]
+
+    for (const text of texts) {
+      await queueText({
+        titan,
+        text,
+      })
+    }
+
+    await queuedCount({
+      scope: chat,
+      count: texts.length,
+    }).waitFor()
+    await openQueue({ scope: chat })
+    const edited = rowOf({
+      scope: chat,
+      text: 'Fill the shelf',
+    })
+    await button({
+      scope: edited,
+      name: 'Edit queued message',
+    }).click()
+    const editor = fieldOf({
+      scope: queueOf({ scope: chat }),
+      name: 'Edit queued message',
+    })
+    await editor.fill('Sort the shelf\nby author\nand by year')
+    await editor.press('Enter')
+    await until({
+      what: 'the save to be held',
+      check: () => releaseSave !== undefined,
+    })
+
+    const middleOf = async ({ locator }: { locator: Locator }) => {
+      const box = (await locator.boundingBox())!
+
+      return {
+        x: box.x + box.width / 2,
+        y: box.y + box.height / 2,
+      }
+    }
+
+    const grip = await middleOf({
+      locator: button({
+        scope: rowOf({
+          scope: chat,
+          text: 'Close the shelf',
+        }),
+        name: 'Reorder queued message',
+      }),
+    })
+    const tall = (await queueOf({ scope: chat }).boundingBox())!.height
+    await page.mouse.move(
+      grip.x,
+      grip.y,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      grip.x,
+      grip.y - 10,
+      { steps: 3 },
+    )
+    releaseSave!()
+    await editor.waitFor({ state: 'detached' })
+    await expect.poll(async () => (await queueOf({ scope: chat }).boundingBox())!.height).toBeLessThan(tall)
+
+    const target = await middleOf({
+      locator: rowOf({
+        scope: chat,
+        text: 'Name the shelf',
+      }),
+    })
+    await page.mouse.move(
+      grip.x,
+      target.y,
+      { steps: 12 },
+    )
+    await page.mouse.up()
+
+    await expect.poll(async () => (await queuedTexts({ scope: chat })).map(text => text.split(' ')[0])).toEqual([
+      'Draw',
+      'Close',
+      'Name',
+      'Sort',
+      'Light',
+    ])
   },
 )
 
