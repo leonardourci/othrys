@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
 import type { Harness } from '#workers/dispatch-config.ts'
 import type { PlanWindow } from '#workers/provider.ts'
@@ -153,6 +153,7 @@ function Rules({ command }: { command: Command }) {
 
 export function UsageWindow({ command }: { command: Command }) {
   const open = useUsageOpen()
+  const latestLoad = useRef(0)
   const [
     accounts,
     setAccounts,
@@ -164,15 +165,21 @@ export function UsageWindow({ command }: { command: Command }) {
 
   const load = useCallback(
     async ({ refresh = false }: { refresh?: boolean } = {}) => {
+      const loadId = ++latestLoad.current
+
       try {
         const receipt = await command({
           name: 'usage',
           args: refresh ? ['--refresh'] : [],
         })
-        setAccounts(receipt.accounts as AccountView[])
-        setError(undefined)
+        if (loadId === latestLoad.current) {
+          setAccounts(receipt.accounts as AccountView[])
+          setError(undefined)
+        }
       } catch (failure) {
-        setError(failure instanceof Error ? failure.message : String(failure))
+        if (loadId === latestLoad.current) {
+          setError(failure instanceof Error ? failure.message : String(failure))
+        }
       }
     },
     [command],
