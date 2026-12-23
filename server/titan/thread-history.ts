@@ -35,9 +35,15 @@ export function mergeThreadPages({
   }
 
   const held = before.entries.filter(entry => olderPage || entry.streaming === undefined)
-  const retained = olderPage ? held : withoutOtherSource({ entries: held, latest: latest.entries })
+  const retained = olderPage ? held : withoutOtherSource({
+    entries: held,
+    latest: latest.entries,
+  })
   const incoming = olderPage
-    ? withoutOtherSource({ entries: latest.entries, latest: retained })
+    ? withoutOtherSource({
+      entries: latest.entries,
+      latest: retained,
+    })
     : latest.entries
   const orderedPages = olderPage ? [
     incoming,

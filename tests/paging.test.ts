@@ -1284,12 +1284,21 @@ test(
 
     const earlier = pageOf({
       logged: false,
-      entries: [{ ...row, id: 'earlier', text: 'Earlier answer.' }],
+      entries: [
+        {
+          ...row,
+          id: 'earlier',
+          text: 'Earlier answer.',
+        },
+      ],
     })
     const olderTranscript = {
       ...transcript,
       older: undefined,
-      entries: transcript.entries.map(entry => ({ ...entry, text: 'Stale part.' })),
+      entries: transcript.entries.map(entry => ({
+        ...entry,
+        text: 'Stale part.',
+      })),
     }
     const joined = joinLatest({
       history: earlier,
