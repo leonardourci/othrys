@@ -2509,7 +2509,18 @@ test(
 
     await hook({
       event: 'PostToolUse',
-      payload: pullRequest,
+      payload: {
+        ...pullRequest,
+        tool_response: { bashEditDiff: 'https://github.com/example/checkout/pull/40' },
+      },
+      env: worker.env,
+    })
+    await hook({
+      event: 'PostToolUse',
+      payload: {
+        ...pullRequest,
+        tool_input: { command: 'git push && gh pr\tcreate --fill' },
+      },
       env: worker.env,
     })
     await until({
@@ -2517,6 +2528,8 @@ test(
       check: async () => JSON.stringify(await titan.task({ key: 'hosted-hooks' }))
         .includes('https://github.com/example/checkout/pull/41'),
     })
+    expect(JSON.stringify(await titan.task({ key: 'hosted-hooks' })))
+      .not.toContain('https://github.com/example/checkout/pull/40')
   },
 )
 
