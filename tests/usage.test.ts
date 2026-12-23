@@ -1,7 +1,7 @@
-import { rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { startOthrys, type Othrys } from './setup/othrys.ts'
+import { agentCli, startOthrys, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
 
@@ -38,19 +38,27 @@ const mark = ({
   ))
 }
 
+const reads = ({ harness }: { harness: 'claude' | 'codex' }) => {
+  const path = join(
+    login({ harness }),
+    'quota-reads',
+  )
+
+  return existsSync(path) ? readFileSync(
+    path,
+    'utf8',
+  ).trim()
+    .split('\n').length : 0
+}
+
 test(
-  'the usage window lists each account with what is left, its plan windows and the order dispatch picks it in',
+  'the usage window lists each account with what is left and its plan windows, and reads none again until refreshed',
   async () => {
     const titan = await othrys.titan()
     mark({
       harness: 'claude',
       name: 'percent',
       text: '40',
-    })
-    mark({
-      harness: 'claude',
-      name: 'priority',
-      text: '0.5',
     })
     mark({
       harness: 'claude',
@@ -69,13 +77,12 @@ test(
     })
     const page = await titan.page()
     onTestFinished(() => page.close())
-
-    const answer = await page.send({
+    const usage = ({ refresh = false }: { refresh?: boolean } = {}) => page.send({
       name: 'usage',
-      args: ['--refresh'],
+      args: refresh ? ['--refresh'] : [],
     })
 
-    expect(answer).toMatchObject({
+    expect(await usage({ refresh: true })).toMatchObject({
       type: 'receipt',
       accounts: [
         {
@@ -83,7 +90,6 @@ test(
           provider: 'claude',
           state: 'usable',
           left: 40,
-          pick: 1,
           windows: [
             {
               label: 'week',
@@ -100,6 +106,66 @@ test(
         },
       ],
     })
-    expect((answer as { accounts: object[] }).accounts[1]).not.toHaveProperty('pick')
+    const before = {
+      claude: reads({ harness: 'claude' }),
+      codex: reads({ harness: 'codex' }),
+    }
+
+    await usage()
+    expect(reads({ harness: 'claude' })).toBe(before.claude)
+    expect(reads({ harness: 'codex' })).toBe(before.codex)
+
+    await usage({ refresh: true })
+    expect(reads({ harness: 'claude' })).toBe(before.claude + 1)
+    expect(reads({ harness: 'codex' })).toBe(before.codex + 1)
+  },
+)
+
+test(
+  'a worker reads the accounts with othrys usage',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'usage-worker' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'usage-worker',
+        '--title',
+        'usage-worker',
+        '--brief',
+        'Read the accounts',
+        '--folder',
+        folder,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'usage-worker',
+        '--harness',
+        'claude',
+        '--folder',
+        folder,
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+
+    const answer = await agentCli({
+      session: worker,
+      titan,
+      args: ['usage'],
+    })
+
+    expect(answer.status).toBe(0)
+    expect(answer.output).toMatchObject({
+      accounts: [
+        { name: 'claude:test' },
+        { name: 'codex:test' },
+      ],
+    })
   },
 )
