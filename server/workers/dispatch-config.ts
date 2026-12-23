@@ -28,7 +28,6 @@ export type AccountOrder = Partial<Record<Harness, string[]>>
 export interface TitanDispatch {
   rules?: Record<string, Rule>
   levels?: Partial<Record<LevelName, Level>>
-  // The routine helper of every Titan; a Titan's own helper setting is read only while this is unset.
   helper?: 'auto' | HelperModels
   default?: Candidate[]
   main?: string

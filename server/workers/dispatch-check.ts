@@ -655,7 +655,6 @@ export function checkLevels({
   }
 }
 
-// One effort and an ordered list of models, as a level and the routine helper take.
 export function checkModelList({
   value,
   at,

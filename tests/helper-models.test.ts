@@ -343,5 +343,24 @@ test(
       ],
     })
     expect(JSON.stringify(refused)).toContain('needs an effort for all its models')
+
+    for (const helper of [
+      { effort: 'low', models: [] },
+      { effort: 'low', models: [{ harness: 'codex', account: 'codex:nobody' }] },
+    ]) {
+      const result = await titan.ownerRefused({
+        args: [
+          'rule',
+          'apply',
+          '--json',
+          JSON.stringify({
+            version: 1,
+            expected: { revision },
+            patch: { helper },
+          }),
+        ],
+      })
+      expect(JSON.stringify(result)).toContain(helper.models.length ? 'not a registered account' : 'needs at least one model')
+    }
   },
 )

@@ -48,11 +48,13 @@ export type HelperAction = 'reply' | 'continue'
 function helperChoice({
   state,
   keepOff,
+  effective,
 }: {
   state: Pick<TitanState, 'config'>
   keepOff?: boolean
+  effective: EffectiveDispatch
 }): Exclude<HelperSetting, 'off'> | undefined {
-  const global = effectiveDispatch().dispatch.helper
+  const global = effective.dispatch.helper
 
   if (global !== undefined) {
     return global
@@ -122,6 +124,7 @@ export function helperAgent({
   const helper = helperChoice({
     state,
     keepOff,
+    effective,
   })
 
   if (helper === undefined || helper !== 'auto' && !('models' in helper)) {
