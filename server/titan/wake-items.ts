@@ -29,6 +29,14 @@ export function wakeItemTopic({ note }: { note: ContextNote }): string {
   return note.task ? 'report' : `report:${note.from??'unknown'}`
 }
 
+// Replies and messages to Titan each carry their own facts, so a card's unprocessed ones add up in one item, oldest first; statuses, alarms and checks replace.
+const accumulates = ({ topic }: { topic: string }) => topic === 'report' || topic === 'report:reply'
+  || topic.startsWith('report:') && ![
+    'report:done',
+    'report:blocked',
+    'report:needs-you',
+  ].includes(topic)
+
 export function upsertWakeItem({
   state,
   note,
@@ -63,11 +71,17 @@ export function upsertWakeItem({
     return
   }
 
-  const changed = previous.text !== note.text
+  const parts = previous.text.split('\n')
+  const repeated = accumulates({ topic }) && parts.includes(note.text)
+  const changed = previous.text !== note.text && !repeated
   const newInformation = note.episode ? note.episode !== previous.episode : changed
   notes[at] = {
     ...previous,
     ...next,
+    text: repeated ? previous.text : accumulates({ topic }) && changed ? [
+      ...parts,
+      note.text,
+    ].join('\n') : note.text,
     id: newInformation ? note.id : previous.id,
     seq: newInformation ? note.seq : previous.seq,
     deliveries: newInformation ? 0 : previous.deliveries ?? 0,

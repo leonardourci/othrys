@@ -10,6 +10,7 @@ import { normalizeWakeItems, upsertWakeItem, wakeItemDue } from './wake-items.ts
 const CONTEXT_NOTE_LIMIT = 20
 const CONTEXT_TURN_LINES = 8
 const CONTEXT_NOTE_CHARS = 400
+const REPORT_CHARS = 2000
 const OUTCOME_CHARS = 600
 const ROUTINE_TURN_CHARS = 2000
 const UPDATES_TURN_CHARS = 3000
@@ -174,7 +175,10 @@ export function applyContextNotes({
     const next: ContextNote = {
       id,
       seq,
-      text: helper || verbatim ? text : line({ text }),
+      text: helper || verbatim ? text : line({
+        text,
+        limit: report ? REPORT_CHARS : CONTEXT_NOTE_CHARS,
+      }),
       task,
       ...(event.type === 'titan.message' && event.data.quotaAccount
         ? { quotaAccount: event.data.quotaAccount } : {}),
@@ -494,6 +498,10 @@ export function contextNoteBlock({
 
   if (held) {
     lines.push(`- ${held} more worker reports and context notes; read the remaining native records.`)
+  }
+
+  if (held || updates.some(note => note.text.split('\n').some(part => part.endsWith('…')))) {
+    lines.push('- Reports here may be cut short; their full text is in each task\'s worker.log.')
   }
 
   if (updates.length) {
