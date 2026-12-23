@@ -150,7 +150,6 @@ jobs:
         uses: ./.github/actions/playwright
         timeout-minutes: 5
 
-      # A pull request that changes the program finds no copy here, so the build compiles it.
       - name: Take the hook program from the cache
         if: env.COVERED != 'true'
         uses: actions/cache/restore@v4

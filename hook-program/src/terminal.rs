@@ -9,7 +9,6 @@ struct Process {
     name: String,
 }
 
-/// The terminal the session runs in, so Othrys can type replies into it.
 pub fn facts() -> String {
     let mut facts = Vec::new();
     let mut add = |name: &str, value: Option<String>| {
@@ -36,8 +35,6 @@ pub fn facts() -> String {
     format!(r#""terminal":{{{}}},"#, facts.join(","))
 }
 
-/// Stops at the first ancestor that is not a shell: a harness without a terminal must not
-/// borrow one from an unrelated process further up.
 fn harness_terminal() -> Option<(u32, String)> {
     let mut pid = parent_of_this()?;
     for _ in 0..ANCESTORS {
@@ -103,7 +100,6 @@ fn process(pid: u32) -> Option<Process> {
 #[cfg(target_os = "linux")]
 fn process(pid: u32) -> Option<Process> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // The name sits in parentheses and may hold spaces or parentheses itself.
     let (before, fields) = stat.rsplit_once(") ")?;
     let fields: Vec<&str> = fields.split(' ').collect();
     let device: u32 = fields.get(4)?.parse().ok()?;

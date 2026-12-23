@@ -37,8 +37,6 @@ function compile({ source }: { source: string }): string | undefined {
   ) : undefined
 }
 
-// CI puts every platform's copy in hook-program/built. A checkout compiles its own, and one
-// without Rust keeps the copies of its last build.
 export function bundleHookProgram({
   root,
   out,

@@ -25,7 +25,6 @@ impl Report {
             return None;
         }
         let folder = home.join("titans").join(&titan);
-        // An unknown Titan is dropped instead of started; only the default one is made on first use.
         if !folder.is_dir() && titan != "default" {
             return None;
         }
@@ -48,7 +47,6 @@ impl Report {
 
         Some(Self {
             spool: folder.join("spool"),
-            // The server takes the files in name order, so the time comes first.
             name: format!("{seconds:012}{milliseconds:03}-{pid:010}-{id}.json"),
             home,
             titan,
@@ -57,7 +55,6 @@ impl Report {
         })
     }
 
-    /// Writes a hidden file and renames it, so the server sees the whole report or none.
     pub fn save(&self, payload: &[u8]) -> Result<(), Error> {
         fs::create_dir_all(&self.spool)?;
         let hidden = self.spool.join(format!(".tmp-{}", self.name));
@@ -69,7 +66,6 @@ impl Report {
         } else {
             payload
         });
-        // JSON strings hold no raw line breaks, so the report stays valid on one line.
         for byte in &mut line {
             if matches!(byte, b'\n' | b'\r') {
                 *byte = b' ';

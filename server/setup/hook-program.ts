@@ -13,7 +13,6 @@ export const hookProgramPath = () => join(
   PROGRAM,
 )
 
-// Beside this module in a build; in the checkout's build when Node runs the source.
 function builtProgram(): string | undefined {
   return [
     join(
@@ -82,7 +81,6 @@ export function hookStatus(): 'current' | 'outdated' | 'missing' {
   return !built || matches({ built }) ? 'current' : 'outdated'
 }
 
-// A running hook keeps the file it started from: the new copy replaces the name, not the content.
 export function installHookProgram(): void {
   const built = builtProgram()
 
@@ -98,7 +96,10 @@ export function installHookProgram(): void {
     return
   }
 
-  const next = `${hookProgramPath()}.${process.pid}`
+  const next = join(
+    dirname(hookProgramPath()),
+    `othrys-hook-${process.pid}${process.platform === 'win32' ? '.exe' : ''}`,
+  )
   mkdirSync(
     dirname(next),
     { recursive: true },

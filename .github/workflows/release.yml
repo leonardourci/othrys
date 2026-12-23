@@ -239,7 +239,6 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      # The server build and the apps carry the hook program; its folders are not release files.
       - run: find release-assets -mindepth 1 -maxdepth 1 -type d -exec rm -r {} +
 
       - name: Publish

@@ -16,7 +16,6 @@ struct ActiveBuild {
     directory: String,
 }
 
-/// Prints the project's open tasks, which the active build reads from the Titan's files.
 pub fn print(installation: &str, report: &Report, payload: &[u8]) {
     let resumed = serde_json::from_slice::<Start>(payload)
         .is_ok_and(|start| start.source.as_deref() == Some("resume"));
@@ -24,7 +23,6 @@ pub fn print(installation: &str, report: &Report, payload: &[u8]) {
         return;
     }
 
-    // A failed summary leaves the session without one; its output reaches the agent only when whole.
     let summary = Command::new(set("OTHRYS_NODE").unwrap_or_else(|| "node".into()))
         .arg(script(Path::new(installation)))
         .arg(&report.titan)

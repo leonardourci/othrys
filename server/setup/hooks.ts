@@ -48,10 +48,8 @@ function quote({ value }: { value: string }): string {
   )}'`
 }
 
-// Installs before the Rust program ran a shell script of the same name.
-const OTHRYS_COMMAND = /\/othrys-hook(?:\.sh|\.exe)?(?:['"\s]|$)/
+const OTHRYS_COMMAND = /[\\/]othrys-hook(?:\.sh|\.exe)?(?:['"\s]|$)/
 
-// How a command of this home starts, for the script and the program alike.
 const homeCommand = () => quote({
   value: join(
     othrysHome(),
@@ -317,7 +315,6 @@ export interface HookLogin {
   folder: string
 }
 
-// The default login folder of each harness and every folder of an account in settings.json.
 export function hookLogins(): HookLogin[] {
   const registered = Object.values(readSettingsFile().document.accounts ?? {}).flatMap(account => {
     const harness = HOOK_HARNESSES.find(name => name === account.provider)
@@ -344,7 +341,6 @@ export function hookLogins(): HookLogin[] {
   return [...byFolder.values()].filter(({ folder }) => existsSync(folder))
 }
 
-// The program is in place before any login folder names it, so a failed copy leaves the old hooks working.
 export function refreshInstalledHooks() {
   for (const login of hookLogins()) {
     try {
