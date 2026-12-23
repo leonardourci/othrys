@@ -58,7 +58,7 @@ export function hookRules({ harness }: { harness: string }): HookRule[] {
     throw noProgram()
   }
 
-  return JSON.parse(execFileSync(
+  const listed = execFileSync(
     program,
     [
       'rules',
@@ -68,7 +68,14 @@ export function hookRules({ harness }: { harness: string }): HookRule[] {
       encoding: 'utf8',
       timeout: CHECK_TIMEOUT_MS,
     },
-  )) as HookRule[]
+  )
+
+  // An installed program from before the rule list answers nothing, and this build has none to replace it.
+  if (!listed) {
+    throw noProgram()
+  }
+
+  return JSON.parse(listed) as HookRule[]
 }
 
 export function hookStatus(): 'current' | 'outdated' | 'missing' {
