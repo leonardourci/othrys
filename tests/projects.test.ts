@@ -4775,7 +4775,6 @@ test(
       expect(card(copy).links.map(link => link.url)).toContain(copy.url)
     }
 
-    // The server's own discovery may ask too, so the check is that one request covered both copies.
     const asksFor = ({
       args,
       branch,
