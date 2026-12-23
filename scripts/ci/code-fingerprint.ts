@@ -146,7 +146,6 @@ const meaningOf = ({
     ],
   })
 
-  // Without a syntax tree the exact text decides, so any edit runs the tests.
   return syntaxOf({
     path,
     text,
