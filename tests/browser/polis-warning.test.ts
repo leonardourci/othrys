@@ -10,12 +10,36 @@ beforeAll(async () => {
 })
 
 test(
-  'the chat shows the use-list warning with the warning icon',
+  'the chat shows with the warning icon that Titan moved to an account of its polis',
   async () => {
     const titan = await othrys.titan()
     editSettings({
       change: ({ document }) => {
-        document.titans[titan.id].dispatch = { use: ['codex'] }
+        document.accounts['claude:other'] = {
+          provider: 'claude',
+          folder: titan.folder({ name: 'other-login' }),
+        }
+      },
+    })
+    const settingsPage = await titan.page()
+    await settingsPage.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'claude',
+          account: 'claude:test',
+        }),
+      ],
+    })
+    settingsPage.close()
+    editSettings({
+      change: ({ document }) => {
+        document.poleis = {
+          shared: {
+            folders: [],
+            accounts: ['claude:other'],
+          },
+        }
       },
     })
     await titan.chat({ text: 'Plan the release' })
@@ -26,7 +50,7 @@ test(
     })
     const warning = page.locator(
       '[data-othrys]',
-      { hasText: `Titan runs on claude:test, which is outside titans.${titan.id}.dispatch.use` },
+      { hasText: 'Titan runs on claude:other, because claude:test is outside polis shared' },
     )
     await warning.waitFor()
     expect(await warning.locator('svg.tabler-icon-alert-triangle').count()).toBe(1)

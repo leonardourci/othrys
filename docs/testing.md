@@ -144,7 +144,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `socket-state.test.ts`: ordered home changes, snapshot fallback, unchanged card identity and exclusion of private steering.
 - `chat.test.ts`: Titan's chat, the queue, the server's startup growth report, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
 - `hooks.test.ts`: outside sessions reporting through the installed hook, with the server up or down.
-- `hook-build.test.ts`: which copies of the hook program a build carries, with and without Rust.
+- `hook-build.test.ts`: which copies of the hook program and which rules a build carries, and that the copies can run.
 - `inscribe.test.ts`: where an inscribe pass's sweep starts, that plain `/compact`, high context usage and agent changes leave inscribe alone, and that `/inscribe-compact` holds later messages and compacts only after its pass succeeds.
 - `memory-migration.test.ts`: `pnpm migrate-memory-files` folding the old owner, polis, project and Titan memory logs into Markdown files, and leaving existing files alone.
 - `memory.test.ts`: the memory files a Titan turn carries, the one-line note that names a changed file instead of re-sending it, and a worker's start prompt carrying its project memory file and naming `workers.md` without its text, with or without that file.

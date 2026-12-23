@@ -298,7 +298,7 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
       }
 
       if (!state.config && !state.cards[TITAN_CARD]) {
-        titan.agent = newTitanAgent()
+        titan.agent = newTitanAgent({ polis: values.polis as string | undefined })
       }
 
       const command = values.command === undefined ? current.command : String(values.command).trim()

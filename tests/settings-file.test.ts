@@ -730,7 +730,7 @@ test(
         },
         work: {
           ...polis({}),
-          color: 'plaid',
+          color: 'gold',
         },
       },
     })).toBeUndefined()
@@ -752,91 +752,13 @@ test(
       }),
       expect.objectContaining({
         name: 'polis:work',
-        missing: expect.stringContaining('color plaid is not one the page has; use slate'),
+        missing: expect.stringContaining('color gold is not one the page has; use teal, violet, rose, slate'),
       }),
     ])
     expect(parsed(check).missing).toContainEqual(expect.objectContaining({
       name: 'polis:shared',
       missing: expect.stringContaining(`Titan ${titan.id} is in polis shared, which poleis does not have`),
     }))
-  },
-)
-
-const useListNotes = ({ titan }: { titan: Titan }) => {
-  const outside = `, which is outside titans.${titan.id}.dispatch.use`
-
-  return readFileSync(
-    join(
-      othrysHome(),
-      'titans',
-      titan.id,
-      'titan.log',
-    ),
-    'utf8',
-  ).trimEnd()
-    .split('\n')
-    .map(line => JSON.parse(line))
-    .filter(fact => fact.event?.type === 'titan.message' && String(fact.event.data.text).endsWith(outside))
-}
-
-test(
-  'a Titan session on an account outside its use list is not blocked and gets one note in titan.log',
-  async () => {
-    const titan = await othrys.titan()
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.titans[titan.id].dispatch
-      },
-    }))
-    editSettings({
-      change: ({ document }) => {
-        document.titans[titan.id].dispatch = { use: ['codex'] }
-      },
-    })
-    const notes = () => useListNotes({ titan })
-
-    await titan.chat({ text: 'plan outside the list' })
-    expect(notes()).toHaveLength(1)
-    expect(notes()[0].event.data.text).toMatch(/^Titan runs on /)
-    await titan.chat({ text: 'and another message' })
-    expect(notes()).toHaveLength(1)
-
-    const page = await titan.page()
-    await page.send({
-      name: 'titan-agent',
-      args: [
-        JSON.stringify({
-          harness: 'claude',
-          model: 'claude-haiku-5-5',
-        }),
-      ],
-    })
-    page.close()
-    await titan.chat({ text: 'now on another model' })
-    expect(notes()).toHaveLength(2)
-    expect(notes()[1].event.data.text).toContain('claude-haiku-5-5')
-    await titan.chat({ text: 'and once more on it' })
-    expect(notes()).toHaveLength(2)
-  },
-)
-
-test(
-  'a Titan session whose provider is in its use list gets no use-list note',
-  async () => {
-    const titan = await othrys.titan()
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.titans[titan.id].dispatch
-      },
-    }))
-    editSettings({
-      change: ({ document }) => {
-        document.titans[titan.id].dispatch = { use: ['claude'] }
-      },
-    })
-
-    await titan.chat({ text: 'plan inside the list' })
-    expect(useListNotes({ titan })).toEqual([])
   },
 )
 
