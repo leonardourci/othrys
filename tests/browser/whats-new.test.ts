@@ -272,6 +272,7 @@ test(
       files: { 'changelog/next/2026-12-21-905-freeze.md': note({ fixed: '- **No more freezes.** The server keeps answering.' }) },
       message: 'coming notes',
     })
+    await noUpgradeOut()
     await setSettings({ patch: { upgradeChannel: 'canary' } })
     await until({
       what: 'the upgrade check to read the changes it would install',
@@ -353,6 +354,10 @@ test(
     })
     clock += AFTER_THE_CHECK_WINDOW
     await gift({ page }).click()
+    await until({
+      what: 'opening the window to check for an upgrade',
+      check: () => othrys.home().upgrade?.coming?.items.some(item => item.text.includes('Found when the window opens.')),
+    })
     await page.locator('.upgrade-offer').getByRole(
       'region',
       { name: 'Not installed yet' },
