@@ -27,10 +27,10 @@ import {
   isCommand,
   nextBatch,
   nextCardBatch,
-  queuedCardReplies,
   queuedTitanMessages,
   type MessageQueueChange,
 } from './state.ts'
+import { queuedCardReplies } from './order.ts'
 
 export { handedTitanMessage, holdCardQueue, holdMessageQueue, nextCardBatch, queuedTitanMessages } from './state.ts'
 
