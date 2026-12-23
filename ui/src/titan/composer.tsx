@@ -341,7 +341,7 @@ export function Composer({
   const mainWay = enterQueues ? SEND_WAY.queue.name : 'Send'
   const sendHint = touch ? mainWay : `${mainWay} · Enter`
   const expanded = touch && tall
-  const touchPadding = touch ? '[&_.composer-text]:pr-7' : ''
+  const touchPadding = touch ? '[&_.composer-queue]:pr-7 [&_.composer-text]:pr-7' : ''
   const showShortcutHint = showFocusShortcut && !touch
   const sendTitle = sending ? 'Sending…' : `${sendHint}${thread?.route ? ` · through ${thread.via ?? 'the recorded route'}` : ''}`
   const sendDisabled = readOnly || unavailable || sending || disabled
