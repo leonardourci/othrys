@@ -4,6 +4,8 @@ import { mayRun } from '#pauses/gate.ts'
 import { recordQuotaObservation } from '#workers/quota-observation.ts'
 import { recordQuotaWarnings } from '#workers/quota-warning.ts'
 import { accountWait } from '#workers/quota-state.ts'
+import { harnessAccount } from '#workers/account-choice.ts'
+import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import type { Harness } from '#workers/providers.ts'
 import { readSettings } from '#settings/store.ts'
 import { MILLISECONDS_PER_MINUTE } from '#settings/settings.ts'
@@ -755,7 +757,10 @@ export function createRoutineHelper({
                     titan: titanId,
                     session: `${providerIdOf({ harness: candidate.harness })}:${active.id}`,
                     provider: providerIdOf({ harness: candidate.harness }),
-                    account: candidate.account,
+                    account: candidate.account ?? harnessAccount({
+                      effective: effectiveDispatch(),
+                      harness: candidate.harness,
+                    }),
                     transcriptPath: active.path,
                     helper: true,
                     ...usage.cost === undefined ? {} : { cost: usage.cost },
