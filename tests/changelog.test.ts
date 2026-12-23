@@ -1,5 +1,5 @@
 import type { ChangelogItem, ChangelogRelease } from '#changelog/notes.ts'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { beforeAll, expect, test } from 'vitest'
@@ -341,6 +341,39 @@ test(
         ],
       },
     ])
+  },
+)
+
+test(
+  'a changelog-last-start.json Othrys cannot read does not stop it from starting',
+  async () => {
+    const lastStartFile = join(
+      othrysHome(),
+      'changelog-last-start.json',
+    )
+    const shown = item({ text: 'Othrys starts even when its saved changes cannot be read.' })
+    rmSync(
+      lastStartFile,
+      { force: true },
+    )
+    mkdirSync(lastStartFile)
+
+    try {
+      install({
+        label: 'v0.8.0',
+        items: [shown],
+      })
+      await othrys.restart()
+      expect(Object.values(await changelog({ args: ['--agents'] }))).toEqual([{ 'For agents': [shown.text] }])
+    } finally {
+      rmSync(
+        lastStartFile,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    }
   },
 )
 

@@ -12,6 +12,7 @@ interface SpentEntry {
 }
 
 interface SpentItem extends SpentEntry {
+  cached: number
   within: Partial<Record<Cut, SpentEntry[]>>
 }
 
@@ -57,6 +58,10 @@ function Item({ item }: { item: SpentItem & { share: number } }) {
         </span>
       )}
     >
+      <span className="usage-spent-split block pb-1.5 pl-3 text-meta text-muted tabular-nums">
+        {tokens({ count: item.tokens - item.cached })} new
+        {` · ${tokens({ count: item.cached })} cached re-reads`}
+      </span>
       <span className="grid grid-cols-2 gap-x-4 gap-y-1 border-l-2 border-subtle pl-3 text-meta max-phone:grid-cols-1">
         {inner.map(([
           cut,
@@ -113,7 +118,7 @@ export function SpentLists({ spent }: { spent: Spent }) {
           </Disclosure>
         )
       })}
-      <p className="usage-spent-partial text-meta text-muted">Claude sub-agents are not counted yet.</p>
+      <p className="usage-spent-partial text-meta text-muted">Counts include cached re-reads. Claude sub-agents are not counted yet.</p>
     </>
   )
 }

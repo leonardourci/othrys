@@ -38,6 +38,10 @@ export function usageTone({ percent }: { percent?: number }) {
 }
 
 export function tokens({ count }: { count: number }) {
+  if (count >= 1_000_000_000) {
+    return `${Number((count / 1_000_000_000).toFixed(1))}B`
+  }
+
   if (count >= 1_000_000) {
     return `${Number((count / 1_000_000).toFixed(1))}M`
   }
