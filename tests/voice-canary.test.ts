@@ -1,6 +1,6 @@
 import { VOICE_API_VERSION } from '#voice/protocol.ts'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { VoiceStatus } from '#voice/model.ts'
@@ -58,6 +58,15 @@ const asset = {
   sha256: createHash('sha256').update(payload)
     .digest('hex'),
 }
+const programs = join(
+  process.env.OTHRYS_HOME!,
+  'voice/server',
+  `${target.platform}-${target.architecture}`,
+)
+const modelFile = join(
+  process.env.OTHRYS_HOME!,
+  'fixture-voice-model.json',
+)
 let service: ReturnType<typeof createVoiceService> | undefined
 const network = fetch
 
@@ -148,10 +157,7 @@ beforeEach(() => {
     },
   )
   rmSync(
-    join(
-      process.env.OTHRYS_HOME!,
-      'fixture-voice-model.json',
-    ),
+    modelFile,
     { force: true },
   )
   mkdirSync(
@@ -232,9 +238,7 @@ test(
     })
     const record = JSON.parse(readFileSync(
       join(
-        process.env.OTHRYS_HOME!,
-        'voice/server',
-        `${target.platform}-${target.architecture}`,
+        programs,
         'install.json',
       ),
       'utf8',
@@ -279,12 +283,155 @@ test(
         voiceProgram: 'e'.repeat(64),
       },
     })
+    await until({
+      what: 'the missing update to give its reason',
+      check: async () => ((await call()).body as VoiceStatus).server?.error?.includes('GitHub login is unavailable'),
+    })
     expect((await call()).body).toMatchObject({
       server: {
         installed: false,
         available: false,
       },
     })
+    expect(existsSync(join(
+      programs,
+      asset.sha256,
+    ))).toBe(true)
+  },
+)
+
+test(
+  'after an upgrade the new voice program installs by itself, without asking for the model again, and older downloads go once it answers',
+  async () => {
+    await call({
+      path: 'download',
+      method: 'POST',
+    })
+    await until({
+      what: 'the first program and model',
+      check: async () => ((await call()).body as VoiceStatus).model.installed,
+    })
+    await service!.close()
+    const model = readFileSync(
+      modelFile,
+      'utf8',
+    )
+    const nextFingerprint = 'e'.repeat(64)
+    const nextPayload = Buffer.concat([
+      payload,
+      Buffer.from('\n// The next build.\n'),
+    ])
+    const nextAsset = {
+      ...asset,
+      bytes: nextPayload.length,
+      sha256: createHash('sha256').update(nextPayload)
+        .digest('hex'),
+    }
+    const nextName = voiceCanaryArtifactName({
+      fingerprint: nextFingerprint,
+      ...target,
+    })
+    const interrupted = `${'d'.repeat(64)}.partial`
+    writeFileSync(
+      join(
+        programs,
+        interrupted,
+      ),
+      'half',
+    )
+    writeFileSync(
+      join(
+        programs,
+        'notes.txt',
+      ),
+      'not a download',
+    )
+    writeFileSync(
+      join(
+        metadata,
+        VOICE_CANARY_MANIFEST,
+      ),
+      JSON.stringify({
+        v: 1,
+        apiVersion: VOICE_API_VERSION,
+        fingerprint: nextFingerprint,
+        commit,
+        asset: nextAsset,
+      }),
+    )
+    writeFileSync(
+      join(
+        binary,
+        asset.file,
+      ),
+      nextPayload,
+    )
+    configure({
+      changes: {
+        artifacts: [
+          {
+            name: nextName,
+            expired: false,
+          },
+          {
+            name: `${nextName}-manifest`,
+            expired: false,
+          },
+        ],
+        artifactDirectories: {
+          [nextName]: binary,
+          [`${nextName}-manifest`]: metadata,
+        },
+      },
+    })
+    service = createVoiceService({
+      programPaths: [],
+      version: {
+        ...version,
+        voiceProgram: nextFingerprint,
+      },
+    })
+    await service.updateProgram()
+    expect((await call()).body).toMatchObject({
+      server: {
+        installed: false,
+        updating: true,
+      },
+    })
+    const warm = await call({
+      path: 'warm',
+      method: 'POST',
+    })
+    expect(warm.body).toMatchObject({
+      server: { installed: true },
+      model: { installed: true },
+    })
+    expect(((await call()).body as VoiceStatus).server?.updating).toBeUndefined()
+    expect(readdirSync(programs).sort()).toEqual([
+      'install.json',
+      'notes.txt',
+      nextAsset.sha256,
+    ].sort())
+    expect(readFileSync(
+      modelFile,
+      'utf8',
+    )).toBe(model)
+  },
+)
+
+test(
+  'a home that never installed a voice program is asked before any download, also after an upgrade',
+  async () => {
+    await service!.updateProgram()
+    expect((await call()).body).toMatchObject({
+      server: {
+        installed: false,
+        available: true,
+      },
+    })
+    expect(((await call()).body as VoiceStatus).server?.updating).toBeUndefined()
+    expect(calls().filter(args => args[0] === 'run')
+      .map(args => args[args.indexOf('--name') + 1])).toEqual([`${name}-manifest`])
   },
 )
 
@@ -343,10 +490,7 @@ test.each([
     })
     expect(JSON.stringify(status.body)).not.toContain('PRIVATE_GITHUB_ERROR')
     expect(calls().some(args => args[0] === 'run')).toBe(false)
-    expect(existsSync(join(
-      process.env.OTHRYS_HOME!,
-      'fixture-voice-model.json',
-    ))).toBe(false)
+    expect(existsSync(modelFile)).toBe(false)
   },
 )
 
@@ -373,10 +517,7 @@ test(
       check: async () => ((await call()).body as VoiceStatus).server?.phase === 'error',
     })
     expect(((await call()).body as VoiceStatus).server?.installed).toBe(false)
-    expect(existsSync(join(
-      process.env.OTHRYS_HOME!,
-      'fixture-voice-model.json',
-    ))).toBe(false)
+    expect(existsSync(modelFile)).toBe(false)
   },
 )
 

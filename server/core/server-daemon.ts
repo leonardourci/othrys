@@ -1682,6 +1682,15 @@ export async function startServer({
   })
 
   background({
+    name: 'voice program update',
+    run: async () => {
+      if (!closed && !readSettings().settings.voice.serverUrl) {
+        await voice.updateProgram()
+      }
+    },
+  })
+
+  background({
     name: 'name Titans',
     run: nameUnnamedTitans,
   })

@@ -41,6 +41,7 @@ export interface VoiceServerStatus {
   phase: string
   bytes: number
   downloadedBytes: number
+  updating?: boolean
   version?: string
   license?: string
   error?: string
@@ -121,6 +122,10 @@ export function isVoiceStatus({ value }: { value: unknown }): boolean {
     }
 
     if (typeof server.bytes !== 'number' || !Number.isFinite(server.bytes) || typeof server.downloadedBytes !== 'number' || !Number.isFinite(server.downloadedBytes)) {
+      return false
+    }
+
+    if (server.updating !== undefined && typeof server.updating !== 'boolean') {
       return false
     }
 

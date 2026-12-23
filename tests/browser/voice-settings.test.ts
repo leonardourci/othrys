@@ -378,6 +378,21 @@ test(
     expect(await models.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('2')
     program = {
       ...program,
+      updating: true,
+    }
+    await refresh.click()
+    await models.getByText(
+      'Updating the voice server…',
+      { exact: true },
+    ).waitFor()
+    expect(await download.isDisabled()).toBe(true)
+    expect(await models.getByRole(
+      'progressbar',
+      { name: 'Updating the voice server' },
+    ).getAttribute('aria-valuenow')).toBe('50')
+    program = {
+      ...program,
+      updating: undefined,
       available: false,
       phase: 'error',
       error: 'No native server is available here.',

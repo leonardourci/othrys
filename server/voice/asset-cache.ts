@@ -1,8 +1,8 @@
 import { VOICE_API_VERSION } from './protocol.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { chmod, copyFile, lstat, mkdtemp, open, readFile, rename, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { chmod, copyFile, lstat, mkdtemp, open, readdir, readFile, rename, rm, rmdir } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 import { VOICE_CANARY_WORKFLOW, VoiceAssetUnavailable, voiceCanaryArtifactName, voiceAssetRecord, type VoiceAsset } from './asset-source.ts'
 import { downloadCanaryArtifact } from '#upgrade/artifacts.ts'
@@ -10,6 +10,8 @@ import { downloadCanaryArtifact } from '#upgrade/artifacts.ts'
 const DOWNLOAD_TIMEOUT_MS = 60 * 60_000
 const CHUNK_TIMEOUT_MS = 45_000
 const RECORD_LIMIT = 16 * 1024
+// Each downloaded program, or the part of it that arrived, is named after its checksum.
+const DOWNLOADED = /^([a-f0-9]{64})(?:\.partial)?$/
 class VoiceProgramIntegrityError extends Error {}
 
 const PROGRAM = process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server'
@@ -112,60 +114,74 @@ export function voiceAssetCache({
     }
   }
 
+  // The program last installed in this home, and whether this Othrys can use it.
+  const recorded = async () => {
+    let text: string
+
+    try {
+      const size = await lstat(record)
+
+      if (!size.isFile() || size.size > RECORD_LIMIT) {
+        return undefined
+      }
+
+      text = await readFile(
+        record,
+        'utf8',
+      )
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return undefined
+      }
+
+      throw error
+    }
+
+    let saved: unknown
+
+    try {
+      saved = JSON.parse(text)
+    } catch {
+      return undefined
+    }
+
+    const format = saved as {
+      v?: unknown
+      apiVersion?: unknown
+    } | null
+    const asset = voiceAssetRecord({ value: saved })
+
+    const targetMatches = asset?.platform === platform && asset.architecture === architecture
+
+    if (!asset || !targetMatches || format?.v !== 1) {
+      return undefined
+    }
+
+    const versionMatches = version === undefined || asset.version === version
+
+    const identityMatches = fingerprint === undefined
+      ? asset.commit === undefined && asset.fingerprint === undefined
+      : asset.fingerprint === fingerprint
+
+    return {
+      asset,
+      usable: format.apiVersion === VOICE_API_VERSION && versionMatches && identityMatches,
+    }
+  }
+
   return {
+    // An earlier Othrys installed its program here, so the owner of this home already agreed to one.
+    async outdated() {
+      return (await recorded())?.usable === false
+    },
     async installed() {
-      let text: string
+      const program = await recorded()
 
-      try {
-        const size = await lstat(record)
-
-        if (!size.isFile() || size.size > RECORD_LIMIT) {
-          return undefined
-        }
-
-        text = await readFile(
-          record,
-          'utf8',
-        )
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-          return undefined
-        }
-
-        throw error
-      }
-
-      let saved: unknown
-
-      try {
-        saved = JSON.parse(text)
-      } catch {
+      if (!program?.usable) {
         return undefined
       }
 
-      const format = saved as {
-        v?: unknown
-        apiVersion?: unknown
-      } | null
-
-      if (format?.v !== 1 || format.apiVersion !== VOICE_API_VERSION) {
-        return undefined
-      }
-
-      const asset = voiceAssetRecord({ value: saved })
-
-      const targetMatches = asset?.platform === platform && asset.architecture === architecture
-
-      const versionMatches = version === undefined || asset?.version === version
-
-      const identityMatches = fingerprint === undefined
-        ? asset?.commit === undefined && asset?.fingerprint === undefined
-        : asset?.fingerprint === fingerprint
-
-      if (!asset || !targetMatches || !identityMatches || !versionMatches) {
-        return undefined
-      }
-
+      const { asset } = program
       const path = paths({ asset }).binary
 
       try {
@@ -397,6 +413,42 @@ export function voiceAssetCache({
       })
 
       return binary
+    },
+    // Removes the programs earlier versions downloaded, and nothing else that is in the folder.
+    async removeOlder() {
+      if (!verified) {
+        return
+      }
+
+      const current = basename(dirname(verified.path))
+
+      for (const name of await readdir(directory)) {
+        const sha256 = DOWNLOADED.exec(name)?.[1]
+
+        if (!sha256 || sha256 === current) {
+          continue
+        }
+
+        const older = paths({ asset: { sha256 } })
+        await rm(
+          older.partial,
+          { force: true },
+        )
+        await rm(
+          older.binary,
+          { force: true },
+        )
+
+        try {
+          await rmdir(dirname(older.binary))
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code
+
+          if (code !== 'ENOENT' && code !== 'ENOTEMPTY') {
+            throw error
+          }
+        }
+      }
     },
   }
 }
