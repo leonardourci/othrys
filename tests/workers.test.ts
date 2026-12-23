@@ -77,7 +77,6 @@ beforeAll(async () => {
   })
 })
 
-// Each test starts with no account readings, so a reading another test left for the shared logins never picks its start.
 beforeEach(async () => {
   await forgetReadings()
   rmSync(
