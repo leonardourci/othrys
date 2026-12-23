@@ -70,7 +70,6 @@ export function hookRules({ harness }: { harness: string }): HookRule[] {
     },
   )
 
-  // An installed program from before the rule list answers nothing, and this build has none to replace it.
   if (!listed) {
     throw noProgram()
   }

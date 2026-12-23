@@ -2,7 +2,6 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 
 const WORKFLOW = 'quick-tests.yml'
-// gh asks every 3 seconds by default, and every worker shares one hourly limit.
 const SECONDS_BETWEEN_CHECKS = '60'
 const TEST_FILE = /^tests\/(?:browser\/)?[^/\s]+\.test\.ts$/
 const RUN_URL = /\/actions\/runs\/(\d+)/
