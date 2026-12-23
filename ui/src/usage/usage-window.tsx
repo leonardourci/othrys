@@ -40,7 +40,7 @@ const toneOf = ({ used }: { used: number }) => {
 function PlanWindows({ windows }: { windows: PlanWindow[] }) {
   return (
     <TooltipPanel>
-      <PlanWindowList windows={windows} className="w-(--spacing-usage-tooltip) p-3" />
+      <PlanWindowList windows={windows} className="w-full max-w-(--spacing-usage-content) p-3" />
     </TooltipPanel>
   )
 }

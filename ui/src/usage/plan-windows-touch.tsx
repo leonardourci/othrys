@@ -18,7 +18,7 @@ export function TouchPlanWindows({
   return (
     <>
       <Button
-        className="usage-account-bar w-full py-1 [&>.usage-window-bar]:w-full"
+        className="usage-account-bar w-full px-0 py-1 [&>.usage-window-bar]:w-full"
         aria-label="Plan windows"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
