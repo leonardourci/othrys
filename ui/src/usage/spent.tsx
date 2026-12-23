@@ -100,6 +100,7 @@ export function SpentLists({ spent }: { spent: Spent }) {
           </Disclosure>
         )
       })}
+      <p className="usage-spent-partial text-meta text-muted">Claude sub-agents are not counted yet.</p>
     </>
   )
 }
