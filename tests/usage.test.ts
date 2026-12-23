@@ -452,13 +452,15 @@ test(
         other,
       ],
     })
-    onTestFinished(() => titan.owner({
-      args: [
-        'account',
-        'remove',
-        'claude:other',
-      ],
-    }))
+    onTestFinished(async () => {
+      await titan.owner({
+        args: [
+          'account',
+          'remove',
+          'claude:other',
+        ],
+      })
+    })
     const first = await titan.chat({ text: 'before the move' })
     appendFileSync(
       transcriptPath({
