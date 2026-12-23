@@ -1442,9 +1442,9 @@ test(
         'tests/small.test.ts',
       ],
       durations: {
-        'tests/browser/slow.test.ts': 290,
+        'tests/browser/slow.test.ts': 350,
         'tests/quick.test.ts': 20,
-        'tests/slow.test.ts': 560,
+        'tests/slow.test.ts': 700,
         'tests/small.test.ts': 10,
       },
     })
@@ -1495,6 +1495,120 @@ test(
     expect(planned({ selected: 'tests/quick.test.ts tests/small.test.ts' })).toEqual({
       parts: { 1: 'tests/quick.test.ts tests/small.test.ts' },
       others: [],
+    })
+  },
+)
+
+test(
+  'a slow file does not create empty parts that run the whole suite',
+  () => {
+    const root = partsRepository({
+      files: ['tests/browser/slow.test.ts'],
+      durations: { 'tests/browser/slow.test.ts': 900 },
+    })
+    const result = testParts({
+      root,
+      args: [
+        'plan',
+        'all',
+      ],
+    })
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(result.stdout.trim()).toBe('parts={"1":"tests/browser/slow.test.ts"}\nothers=[]')
+  },
+)
+
+test(
+  'zero-duration files still fill every planned part',
+  () => {
+    const root = partsRepository({
+      files: [
+        'tests/browser/slow.test.ts',
+        'tests/a.test.ts',
+        'tests/b.test.ts',
+      ],
+      durations: {
+        'tests/browser/slow.test.ts': 900,
+        'tests/a.test.ts': 0,
+        'tests/b.test.ts': 0,
+      },
+    })
+    const result = testParts({
+      root,
+      args: [
+        'plan',
+        'all',
+      ],
+    })
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    const parts = JSON.parse(result.stdout.split('\n')[0].replace(
+      'parts=',
+      '',
+    ))
+    expect(Object.values(parts).every(part => typeof part === 'string' && part.length > 0)).toBe(true)
+  },
+)
+
+test(
+  'refreshing durations saves repository-relative test paths',
+  () => {
+    const root = partsRepository({
+      files: ['tests/a.test.ts'],
+      durations: {},
+    })
+    const folder = join(
+      root,
+      'reports/test-report-1',
+    )
+    mkdirSync(
+      folder,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        folder,
+        'first.json',
+      ),
+      JSON.stringify({
+        startTime: 0,
+        testResults: [
+          {
+            name: '/home/runner/work/othrys/othrys/tests/a.test.ts',
+            startTime: 1000,
+            endTime: 3500,
+            assertionResults: [],
+          },
+        ],
+      }),
+    )
+
+    const result = testParts({
+      root,
+      args: [
+        'durations',
+        'reports',
+      ],
+    })
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(JSON.parse(readFileSync(
+      join(
+        root,
+        'tests/durations.json',
+      ),
+      'utf8',
+    ))).toEqual({
+      'tests/a.test.ts': 3,
     })
   },
 )
@@ -1571,10 +1685,7 @@ test.each([
         JSON.stringify({
           startTime: 0,
           testResults: files.map(file => ({
-            name: join(
-              root,
-              file,
-            ),
+            name: `/home/runner/work/othrys/othrys/${file}`,
             startTime: 0,
             endTime: 60_000,
             assertionResults: [

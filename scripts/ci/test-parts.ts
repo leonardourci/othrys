@@ -1,5 +1,4 @@
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { relative } from 'node:path'
 import { BROWSER_FOLDER, fileOf, tests } from './test-files.ts'
 
 type FileReport = {
@@ -22,9 +21,7 @@ type PartReport = {
 const DURATIONS = 'tests/durations.json'
 const EVERYTHING = 'all'
 const BROWSER_TESTS = `tests/${BROWSER_FOLDER}`
-// Raising it means fewer, longer parts. The account runs 20 jobs at once, shared by every open pull request.
-const PART_SECONDS = 300
-// vitest.config.ts runs this many integration files at once on a GitHub machine, and browser files one at a time.
+const PART_SECONDS = 360
 const INTEGRATION_FILES_AT_ONCE = 2
 const MS_PER_SECOND = 1000
 const SECONDS_PER_MINUTE = 60
@@ -66,7 +63,10 @@ const plan = ({ selected }: { selected: string }) => {
   const total = sum({ numbers: files.map(file => secondsOf({ file })) })
   const count = Math.max(
     1,
-    Math.ceil(total / PART_SECONDS),
+    Math.min(
+      files.length,
+      Math.ceil(total / PART_SECONDS),
+    ),
   )
   const parts = Array.from(
     { length: count },
@@ -80,8 +80,11 @@ const plan = ({ selected }: { selected: string }) => {
     right,
   ) => secondsOf({ file: right }) - secondsOf({ file: left }))
 
-  for (const file of longestFirst) {
-    const lightest = parts.reduce((
+  for (const [
+    index,
+    file,
+  ] of longestFirst.entries()) {
+    const lightest = parts[index] ?? parts.reduce((
       least,
       part,
     ) => part.seconds < least.seconds ? part : least)
@@ -107,10 +110,15 @@ const readReports = ({ folder }: { folder: string }): PartReport[] => readdirSyn
     )),
   }))
 
-const fileName = ({ file }: { file: FileReport }) => relative(
-  process.cwd(),
-  file.name,
-)
+const fileName = ({ file }: { file: FileReport }) => {
+  const testsFolder = file.name.lastIndexOf('/tests/')
+
+  if (testsFolder === -1) {
+    throw new Error(`Test report has an unexpected file path: ${file.name}`)
+  }
+
+  return file.name.slice(testsFolder + 1)
+}
 
 const problems = ({
   selected,

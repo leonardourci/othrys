@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs'
 
-export const TEST_SUFFIX = '.test.ts'
+const TEST_SUFFIX = '.test.ts'
 export const BROWSER_FOLDER = 'browser/'
 
 const testsIn = ({ folder }: { folder: string }) => {

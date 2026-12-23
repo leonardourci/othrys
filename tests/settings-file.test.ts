@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsFile } from '#settings/file.ts'
+import type { Polis } from '#poleis/poleis.service.ts'
 import { schemaText } from '#settings/schema-file.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -629,6 +630,130 @@ test(
       },
     })
     expect(await showIssue()).toContain('claude:default is not a registered account')
+  },
+)
+
+test(
+  'a polis takes registered accounts and its own folders, and a wrong entry says what to use instead',
+  async () => {
+    const titan = await othrys.titan()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.poleis
+      },
+    }))
+    const personal = titan.folder({ name: 'personal' })
+    const app = titan.folder({ name: 'personal/app' })
+    const client = titan.folder({ name: 'client' })
+    const link = join(
+      client,
+      'app-link',
+    )
+    symlinkSync(
+      app,
+      link,
+    )
+
+    const issueWith = async ({ poleis }: { poleis: Record<string, Polis> }) => {
+      editSettings({
+        change: ({ document }) => {
+          document.poleis = poleis
+        },
+      })
+
+      return (await titan.owner({
+        args: [
+          'settings',
+          'show',
+        ],
+      })).issue as string | undefined
+    }
+
+    const polis = ({
+      folders,
+      accounts = ['claude:test'],
+    }: Partial<Polis>): Polis => ({
+      folders: folders ?? [],
+      accounts,
+    })
+
+    expect(await issueWith({
+      poleis: {
+        home: polis({
+          folders: [
+            personal,
+            app,
+          ],
+        }),
+        work: polis({ folders: [client] }),
+      },
+    })).toBeUndefined()
+
+    const unknown = await issueWith({ poleis: { work: polis({ accounts: ['claude:gone'] }) } })
+    expect(unknown).toContain('poleis.work.accounts: claude:gone is not a registered account')
+    expect(unknown).toContain('claude:test')
+    expect(unknown).toContain('codex:test')
+    expect(await issueWith({ poleis: { work: polis({ accounts: [] }) } }))
+      .toContain('poleis.work.accounts: needs at least one account')
+
+    for (const folder of [
+      personal,
+      app,
+      link,
+      join(
+        link,
+        'not-created',
+      ),
+    ]) {
+      const overlap = await issueWith({
+        poleis: {
+          home: polis({ folders: [personal] }),
+          work: polis({ folders: [folder] }),
+        },
+      })
+      expect(overlap).toContain('a folder belongs to one polis')
+      expect(overlap).toContain('home')
+      expect(overlap).toContain('work')
+    }
+
+    const missing = `~/${titan.id}-not-there`
+    expect(await issueWith({
+      poleis: {
+        home: {
+          ...polis({
+            folders: [
+              '~',
+              missing,
+            ],
+          }),
+          color: 'teal',
+        },
+        work: {
+          ...polis({}),
+          color: 'plaid',
+        },
+      },
+    })).toBeUndefined()
+    const check = await operation({
+      env: process.env,
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })
+    const warnings = parsed(check).missing.filter(({ name }: { name: string }) => name.startsWith('polis:'))
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        name: 'polis:home',
+        missing: `folder ${missing} does not exist`,
+      }),
+      expect.objectContaining({
+        name: 'polis:work',
+        missing: expect.stringContaining('color plaid is not one the page has; use slate'),
+      }),
+    ])
   },
 )
 

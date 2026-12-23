@@ -140,7 +140,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-    # This job is part 1. It starts with the others, so the check exists while they run, and ends after them.
     env:
       PART: 1
       TESTS: ${{ fromJSON(needs.scope.result == 'success' && needs.scope.outputs.parts || '{"1":"all"}')['1'] }}
@@ -255,9 +254,8 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
-      # Runs after a failure too: GitHub shows a run's logs only once every job has ended.
       - name: Wait for the other parts
-        if: ${{ !cancelled() && env.COVERED != 'true' && env.OTHERS != '[]' }}
+        if: env.COVERED != 'true' && env.OTHERS != '[]'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
