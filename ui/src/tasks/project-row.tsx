@@ -149,6 +149,7 @@ export function ProjectRow({
     target: over,
   })
   const ideasArmed = !!dropProject && !dragging.shift && over?.zone === 'project'
+  const armedLook = outdentArmed || ideasArmed ? 'bg-gold-wash ring-2 ring-gold ring-inset' : ''
   const showHint = dragging.active?.kind === 'task'
     && dragging.active.titan === titanId && dragging.active.column === column.id
     && !dragging.active.hasChildren
@@ -162,10 +163,11 @@ export function ProjectRow({
       ref={rowRef}
       data-sort-key={sort.key}
       lifted={lifted}
-      className="project-row group/project relative flex flex-none flex-col rounded-lg wrap-anywhere data-[drop-armed=true]:bg-gold-wash data-[drop-armed=true]:ring-2 data-[drop-armed=true]:ring-gold data-[drop-armed=true]:ring-inset"
+      className={`project-row group/project relative flex flex-none flex-col rounded-lg wrap-anywhere ${armedLook}`}
       data-column={column.id}
       data-open={open}
-      data-drop-armed={outdentArmed || ideasArmed}
+      data-outdent-armed={outdentArmed}
+      data-ideas-armed={ideasArmed}
       data-sort-id={column.id}
       data-sort-kind="project"
       data-sort-scope="projects"

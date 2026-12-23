@@ -98,19 +98,21 @@ const focusedIn = ({ target }: { target: Locator }) => target.evaluate(element =
 // Frames for the drag's collision check to settle once the pointer stops over a row.
 const SETTLING_FRAMES = 10
 
-// Drags by mouse and, when a row is given, reports whether that row lit up as a drop target before release.
+// Drags by mouse; a given row is checked for lighting up, and settled must hold before release.
 const dragOnto = async ({
   page,
   source,
   target,
   row,
   lights = false,
+  settled,
 }: {
   page: Page
   source: Locator
   target: Locator
   row?: Locator
   lights?: boolean
+  settled?(): Promise<boolean>
 }) => {
   const from = await source.boundingBox()
   const to = await target.boundingBox()
@@ -139,6 +141,7 @@ const dragOnto = async ({
     start.y + 4,
     { steps: 3 },
   )
+  await page.locator('[data-drag-preview]').waitFor()
   await page.mouse.move(
     to.x + to.width / 2,
     to.y + to.height / 2,
@@ -148,7 +151,7 @@ const dragOnto = async ({
   if (row && lights) {
     await until({
       what: 'the row to light up as a drop target',
-      check: async () => await row.getAttribute('data-drop-armed') === 'true',
+      check: async () => await row.getAttribute('data-ideas-armed') === 'true',
     })
   }
 
@@ -157,10 +160,18 @@ const dragOnto = async ({
       page,
       count: SETTLING_FRAMES,
     })
-    expect(await row.getAttribute('data-drop-armed')).toBe('false')
+    expect(await row.getAttribute('data-ideas-armed')).toBe('false')
+  }
+
+  if (settled) {
+    await until({
+      what: 'the drag to settle over its target',
+      check: settled,
+    })
   }
 
   await page.mouse.up()
+  await page.locator('[data-drag-preview]').waitFor({ state: 'detached' })
 }
 
 test(
@@ -262,7 +273,6 @@ test(
       target: betaHeader,
       row: betaRow,
     })
-    await page.locator('[data-drag-preview]').waitFor({ state: 'detached' })
     expect((await titan.task({ key: 'quiet' })).project).toBe(alpha)
     await expect(workspace.locator(`[data-column="${alpha}"]`).getByText(
       'Alpha chore',
@@ -324,52 +334,62 @@ test(
     })
     expect(await workspace.locator('[data-column="ideas"] [data-drag-handle]').count()).toBe(0)
 
-    await dragOnto({
-      page,
-      source: workspace.locator(`[data-column="${beta}"] [data-column-heading]`),
-      target: workspace.locator(`[data-column="${alpha}"] [data-column-heading]`),
-    })
     const moved = JSON.stringify([
       'ideas',
       beta,
       alpha,
     ])
-    await until({
-      what: 'the dragged row to take its new place',
-      check: async () => JSON.stringify(await rowOrder({
-        page,
-        titan,
-      })) === moved,
+    const shownOrder = async () => JSON.stringify(await rowOrder({
+      page,
+      titan,
+    }))
+    await dragOnto({
+      page,
+      source: workspace.locator(`[data-column="${beta}"] [data-column-heading]`),
+      target: workspace.locator(`[data-column="${alpha}"] [data-column-heading]`),
+      settled: async () => await shownOrder() === moved,
     })
+    expect(await shownOrder()).toBe(moved)
     await until({
-      what: 'the row order to survive a reload',
+      what: 'the row order to be saved',
       check: async () => {
-        await page.reload()
-        await workspace.locator(`[data-column="${beta}"]`).waitFor()
+        const { view } = await titan.owner({
+          args: [
+            'view',
+            'show',
+          ],
+        })
+        const order: string[] = view.workspace.projectOrder
 
-        return JSON.stringify(await rowOrder({
-          page,
-          titan,
-        })) === moved
+        return order.indexOf(beta) >= 0 && order.indexOf(beta) < order.indexOf(alpha)
       },
+    })
+    await page.reload()
+    await until({
+      what: 'the saved row order after a reload',
+      check: async () => await shownOrder() === moved,
     })
 
     const grip = workspace.locator(`[data-column="${beta}"] [data-drag-handle]`)
+    const back = JSON.stringify([
+      'ideas',
+      alpha,
+      beta,
+    ])
     await grip.focus()
     await page.keyboard.press('Space')
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('Space')
+    await page.locator('[data-drag-preview]').waitFor()
     await until({
-      what: 'the keyboard to move the row back',
-      check: async () => JSON.stringify(await rowOrder({
-        page,
-        titan,
-      })) === JSON.stringify([
-        'ideas',
-        alpha,
-        beta,
-      ]),
+      what: 'the arrow key to move the lifted row down',
+      check: async () => {
+        await page.keyboard.press('ArrowDown')
+
+        return await shownOrder() === back
+      },
     })
+    await page.keyboard.press('Space')
+    await page.locator('[data-drag-preview]').waitFor({ state: 'detached' })
+    expect(await shownOrder()).toBe(back)
     await until({
       what: 'focus to stay on the moved row’s grip',
       check: () => focusedIn({ target: grip }),
