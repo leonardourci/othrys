@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { git } from '#projects/git.ts'
 import { githubRepository } from './proof.ts'
@@ -15,7 +15,6 @@ import { log } from '#core/diagnostics.ts'
 import { doneSince } from './model.ts'
 
 const DISCOVERY_LIMIT = 100
-// Branches of one repository asked about in a single GitHub request, one aliased field each.
 const BRANCHES_PER_REQUEST = 20
 const PULL_REQUEST_FIELDS = `first:${DISCOVERY_LIMIT},states:[OPEN,CLOSED,MERGED],orderBy:{field:CREATED_AT,direction:DESC}){nodes{url headRepository{nameWithOwner}}}`
 
@@ -38,7 +37,6 @@ type CopyRepositories = Map<string, {
   found?: CopyRepository
 }>
 
-// Each Titan's copies by path: the repository and checked-out branch, read again only when the copy's .git, HEAD or config file changes.
 const titanCopyRepositories = new Map<string, CopyRepositories>()
 
 function hasDiscoveryCopy({
@@ -202,7 +200,6 @@ function gitFiles({ cwd }: { cwd: string }): string | undefined {
     let gitDir = dotGit
 
     if (entry.isFile()) {
-      // A worktree's .git file names its own git folder, whose commondir names the shared one.
       const pointer = /^gitdir: (.+)$/m.exec(readFileSync(
         dotGit,
         'utf8',
@@ -220,19 +217,16 @@ function gitFiles({ cwd }: { cwd: string }): string | undefined {
 
     let commonDir = gitDir
 
-    try {
+    const commonDirFile = join(gitDir, 'commondir')
+
+    if (existsSync(commonDirFile)) {
       commonDir = resolve(
         gitDir,
         readFileSync(
-          join(
-            gitDir,
-            'commondir',
-          ),
+          commonDirFile,
           'utf8',
         ).trim(),
       )
-    } catch {
-      // A checkout's git folder is its own common folder.
     }
 
     return [
@@ -267,7 +261,7 @@ async function copyRepository({
 
   const found = await readCopyRepository({ cwd })
 
-  if (files) {
+  if (files && found?.head) {
     known.set(
       cwd,
       {
@@ -377,7 +371,6 @@ async function recordBranch({
   })
 }
 
-// Groups the branches by repository, so each request asks about at most BRANCHES_PER_REQUEST of one repository.
 function requestBatches({ branches }: { branches: DiscoveryBranch[] }): DiscoveryBranch[][] {
   const byRepository = new Map<string, DiscoveryBranch[]>()
 
@@ -470,7 +463,6 @@ async function branchPullRequests({
   }
 }
 
-// The branch's pull requests whose head is in the repository itself, never a fork's branch of the same name.
 function pullRequestLinks({
   repository,
   answer,

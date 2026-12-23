@@ -4793,5 +4793,28 @@ test(
       repository: 'o/shop',
       branch: 'discover-renamed',
     })
+
+    git({
+      cwd: first!.cwd,
+      args: [
+        'config',
+        'remote.origin.url',
+        'https://github.com/o/other.git',
+      ],
+    })
+    writeRecord({
+      file: join(
+        github,
+        'o',
+        'other',
+        '303.json',
+      ),
+      content: JSON.stringify({
+        state: 'open',
+        branch: 'discover-renamed',
+      }),
+    })
+    await discover()
+    expect(card(first!).links.map(link => link.url)).toContain('https://github.com/o/other/pull/303')
   },
 )

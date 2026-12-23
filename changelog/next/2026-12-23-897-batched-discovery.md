@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Quieter pull request discovery.** Looking for the pull requests your tasks' copies opened now asks GitHub once per repository instead of once per copy, and runs git again only when a copy switches branch or remote. Same pull requests found, a fraction of the processes.
+- **Quieter pull request discovery.** Looking for pull requests from your tasks' copies now groups branches by repository, with up to 20 branches per GitHub request, and reuses git results until a copy's git files change.
 
 ## Fixed
 

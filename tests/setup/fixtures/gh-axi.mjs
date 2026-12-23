@@ -329,7 +329,6 @@ if (args[0] === 'api') {
     const graphql = args.includes('graphql')
     const head = args.find(arg => arg.startsWith('head='))?.slice(5)
     const owner = head?.split(':')[0]
-    // A GraphQL request asks about each branch in its own aliased field, b0, b1 and so on.
     const asked = graphql
       ? args.filter(arg => /^b\d+=/.test(arg)).map(arg => ({
         alias: arg.slice(
