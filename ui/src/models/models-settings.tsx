@@ -262,14 +262,14 @@ export function ModelsSettings({
   command,
   connected,
   settings,
-  save,
+  saveHelper,
   notify,
   addProvider,
 }: {
   command: Command
   connected: boolean
   settings: Settings
-  save({ patch }: { patch: Record<string, unknown> }): Promise<boolean>
+  saveHelper({ helper }: { helper: HelperSetting }): void
   notify({ text }: { text: string }): void
   addProvider?: Harness
 }) {
@@ -356,7 +356,7 @@ export function ModelsSettings({
             effective={levels.effective}
             command={command}
             connected={connected}
-            save={({ helper }: { helper: HelperSetting }) => void save({ patch: { helper } })}
+            save={saveHelper}
           />
         </section>
       </div>
