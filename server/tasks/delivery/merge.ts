@@ -274,7 +274,6 @@ export async function mergeCommand({
       })
       const mergeDay = today()
 
-      // A wait that crossed midnight in UTC dates the note again; the limit is far shorter than a day.
       if (mergeDay !== day) {
         const redated = await dateNote({
           url: link.url,

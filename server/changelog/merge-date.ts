@@ -55,7 +55,7 @@ export async function dateMergeNote({
   }
 
   const notes = await notesAt({
-    repo: pr.repo,
+    repo: details.headRepo ?? pr.repo,
     head: details.head,
   })
   const moved = notes.flatMap(({

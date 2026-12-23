@@ -206,7 +206,6 @@ function gitData({
     { withFileTypes: true },
   ).filter(entry => entry.isDirectory())
     .map(entry => entry.name)
-  // A pull request's head branch lives in `headRepo` when it comes from a fork, else in its own repository.
   const requests = folders({ path: root })
     .flatMap(owner => folders({
       path: join(
@@ -242,7 +241,7 @@ function gitData({
   )) : undefined
 
   if (ref) {
-    const notes = requests.find(({ pr }) => (pr.head ?? HEAD) === ref)?.pr.notes
+    const notes = requests.find(({ headRepo, pr }) => headRepo === repo && (pr.head ?? HEAD) === ref)?.pr.notes
 
     if (!notes) {
       console.log('error: HTTP 404: Not Found\ncode: NOT_FOUND')
@@ -348,7 +347,6 @@ function gitData({
     }),
   })
 
-  // `holdAfterPush` holds the next read of the pull request, the first look at the new head's checks.
   if (pr.holdAfterPush) {
     writeRecord({
       file: join(
