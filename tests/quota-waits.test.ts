@@ -2018,7 +2018,6 @@ test(
       ],
     })
 
-    // A reading taken now, before the clock is set back, must not keep a forced refresh from reading.
     await refresh({ force: true })
     const clock = useFakeClock({
       now: '2020-01-01T10:00:00Z',
