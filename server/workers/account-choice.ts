@@ -6,6 +6,9 @@ import type { DispatchDocument } from './dispatch-check.ts'
 export const ACCOUNT_LABEL_MAX = 80
 export const LINE_BREAK = /[\r\n\0]/
 
+export const hasNativeAccounts = ({ accounts }: { accounts: Record<string, Account> }) =>
+  Object.values(accounts).some(account => account.provider !== 'agent')
+
 // A login home is an absolute path or one under ~/, on one line.
 export function homeFolderValid({ folder }: { folder: string }): boolean {
   const rooted = folder.startsWith('/') || folder.startsWith('~/')

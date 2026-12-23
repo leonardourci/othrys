@@ -6,6 +6,7 @@ import type { AgentConfig } from './model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
+import { hasNativeAccounts } from './account-choice.ts'
 import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument, type LEVELS } from './dispatch-check.ts'
 
 export type Harness = AgentConfig['harness']
@@ -206,7 +207,7 @@ export function effectiveDispatch({
     ...dispatch
   } = checked({ document })
 
-  if (Object.values(registered).some(account => account.provider !== 'agent')) {
+  if (hasNativeAccounts({ accounts: registered })) {
     return {
       dispatch,
       accounts: registered,
