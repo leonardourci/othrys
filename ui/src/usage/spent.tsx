@@ -71,7 +71,12 @@ function Item({ item }: { item: SpentItem & { share: number } }) {
 
 export function SpentLists({ spent }: { spent: Spent }) {
   if (!spent.tokens) {
-    return <p className="usage-spent-empty text-ui text-muted">Nothing counted yet. Spending shows up when an agent finishes a turn.</p>
+    return (
+      <>
+        <p className="usage-spent-empty text-ui text-muted">Nothing counted yet. Spending shows up when an agent finishes a turn.</p>
+        <p className="usage-spent-partial text-meta text-muted">Claude sub-agents are not counted yet.</p>
+      </>
+    )
   }
 
   return (

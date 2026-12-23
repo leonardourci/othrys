@@ -201,15 +201,14 @@ function countSpend({ jobs }: { jobs: SpendJob[] }): void {
 
   for (const job of jobs) {
     const last = saved.get(job.session)
-    // A session moved to another account goes on in a copy of its transcript, so it reads on from the same byte.
-    const cursor = last && last.transcript !== job.transcriptPath ? {
+    const cursorForCopiedTranscript = last && last.transcript !== job.transcriptPath ? {
       ...last.cursor,
       identity: '',
     } : last?.cursor
     const read = readSpend({
       provider: job.provider,
       path: job.transcriptPath,
-      cursor,
+      cursor: cursorForCopiedTranscript,
     })
 
     if (!read?.rows.length) {
