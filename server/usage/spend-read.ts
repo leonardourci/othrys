@@ -118,6 +118,11 @@ function codexRow({
   }
 
   const usage = object({ value: object({ value: payload.info }).total_token_usage })
+
+  if (!Object.keys(usage).length) {
+    return undefined
+  }
+
   const cached = count({ value: usage.cached_input_tokens })
   const total: Tokens = {
     input: Math.max(
