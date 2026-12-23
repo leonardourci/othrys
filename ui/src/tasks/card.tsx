@@ -46,12 +46,9 @@ const STATE_SOURCE = {
   note: "Worker's status note",
 }
 
-// A floating card fills its place, and on a phone the whole screen.
 const FLOATING_SHELL = 'h-full max-phone:rounded-none max-phone:border-0 max-phone:pt-window-top max-phone:pb-safe-bottom'
-// The row's copy of an open card is marked as the one floating.
 const FLOATING_SOURCE = 'border-gold-line!'
 const CHAT_ONLY_LAYOUT = 'grid-cols-1 grid-rows-1 [&>.task-chat]:border-l-0'
-// Stacked in a narrow card, the summary and the chat scroll on either side of one line, each clipped a little clear of it.
 const STACKED_DETAILS_AND_CHAT = 'grid-rows-2 gap-y-0 [&>.card-details]:mb-2 [&>.task-chat]:border-t [&>.task-chat]:border-l-0 [&>.task-chat]:pt-2'
 const SIDE_BY_SIDE_DETAILS_AND_CHAT = '@task-details/task:grid-cols-2 @task-details/task:grid-rows-1 @task-details/task:[&>.card-details]:mb-0 @task-details/task:[&>.task-chat]:border-t-0 @task-details/task:[&>.task-chat]:border-l @task-details/task:[&>.task-chat]:pt-0'
 const DETAILS_AND_CHAT_LAYOUT = `grid-cols-1 ${STACKED_DETAILS_AND_CHAT} ${SIDE_BY_SIDE_DETAILS_AND_CHAT}`
@@ -181,7 +178,6 @@ export const TitanCard = memo(function TitanCard({
   labelColors?: SavedLabelColor[]
   doneAfterHours?: DoneAfterHours
   notify({ text }: { text: string }): void
-  // An open card floats beside the rows, and its row keeps a closed copy of it.
   selected: boolean
   open({
     id,
@@ -660,7 +656,6 @@ export const TitanCard = memo(function TitanCard({
     ],
   )
 
-  // The row always keeps the card closed and sortable; an open card also floats, built from the same parts.
   const cardShell = ({ floating }: { floating: boolean }) => (
     <TaskCardDrag
       item={{

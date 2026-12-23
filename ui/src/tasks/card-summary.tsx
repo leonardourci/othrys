@@ -78,7 +78,6 @@ export function CardSummary({
   agentDetails?: ReactNode
   heading?: ReactNode
   editing?: boolean
-  // The card floats open beside the rows.
   expanded?: boolean
   tabIndex?: number
 }) {

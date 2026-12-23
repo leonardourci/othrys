@@ -623,7 +623,6 @@ export function TitanView({
   })
   const floatActions = useStableActions({
     actions: {
-      // Escape closes the last used open card, or the last opened when that one has closed meanwhile.
       closeLast: () => {
         const last = selected && expandedIds.includes(selected) ? selected : expandedIds.at(-1)
 

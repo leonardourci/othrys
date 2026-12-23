@@ -86,7 +86,6 @@ interface LogFields {
   // The reveal frames a page drew since its last update, and the slowest of them.
   frames?: number
   worstFrameMs?: number
-  // The page's memory: its chat's size as the length of the frames that brought it, its messages, elements and open cards.
   chatChars?: number
   messages?: number
   elements?: number

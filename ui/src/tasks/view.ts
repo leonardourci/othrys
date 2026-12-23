@@ -101,7 +101,6 @@ export function cardState({
   return status
 }
 
-// Open cards beyond the places close the one open the longest first, never one named in keep while another can go.
 export function fitOpenCards({
   ids,
   places,

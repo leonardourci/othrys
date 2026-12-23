@@ -364,7 +364,6 @@ function SettingsMenu({
   )
 }
 
-// The composer's settings folded into one button showing the model and effort (a task card's narrow composer shows only the effort's icon), with a popover listing every setting and its value.
 export function AgentSettingsMenu({
   label,
   selection,

@@ -904,7 +904,6 @@ test(
       const area = main.getBoundingClientRect()
 
       return {
-        // The layer's inset: the card leaves a small margin above and below.
         inset: area.height - bounds.height,
         height: bounds.height,
         width: bounds.width,

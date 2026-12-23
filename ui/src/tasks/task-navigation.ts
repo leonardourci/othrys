@@ -11,7 +11,6 @@ import { fitOpenCards, columnsFor, filterCards } from './view.ts'
 import { afterTaskLayout } from './scroll-task.ts'
 
 const VISIBLE_TAB_PANEL = '.card-panel:not([hidden])'
-// A card opened from a folded row floats once the row's unfolding reaches the page, a few frames later.
 const FLOAT_FRAMES = 15
 
 export function useTaskNavigation({
@@ -33,7 +32,6 @@ export function useTaskNavigation({
   opening(): void
   view: PageView
   setView: Dispatch<SetStateAction<PageView>>
-  // How many open cards float at once at this window width.
   places: number
 }) {
   const {
@@ -60,7 +58,6 @@ export function useTaskNavigation({
     setRevealing(null)
   }
 
-  // The open card the owner last typed in, which an opening card never closes while another can go.
   const typing = useRef<string | null>(null)
   const interestRefs = [
     ...expanded,
@@ -397,9 +394,7 @@ export function useTaskNavigation({
     return null
   }
 
-  // Focus inside a floating card makes it the last used, the one Escape closes.
   const used = ({ id }: { id: string }) => {
-    // eslint-disable-next-line othrys/object-params -- React state setter callback contract.
     setView(current => current.selected === id || !current.expanded.includes(id) ? current : {
       ...current,
       selected: id,

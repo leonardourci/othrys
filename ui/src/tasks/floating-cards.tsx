@@ -2,12 +2,10 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { createPortal } from 'react-dom'
 import { useCovered } from '#web-shared/covered.tsx'
 
-// Open cards float in fixed places from the right of the rows: one on a laptop or phone, two from 1800 px, three from 2400 px.
 const TWO_PLACES_FROM = 1800
 const THREE_PLACES_FROM = 2400
 const FLOATING_CARD = '[data-floating-card]'
 const MESSAGE_BOX = '.composer-text'
-// Escape inside these belongs to them, not to the card behind.
 const OWN_ESCAPE = 'dialog, [popover], [role=menu], [role=listbox]'
 
 const Layer = createContext<HTMLElement | null>(null)
@@ -29,7 +27,6 @@ export function floatingPlaces({
 const floatingCardOf = ({ target }: { target: EventTarget | null }) =>
   target instanceof Element ? target.closest<HTMLElement>(FLOATING_CARD) : null
 
-// The layer the open cards float in, over the rows and never over the chat; Escape closes the last used card.
 export function FloatingCards({
   shown,
   active,
@@ -38,7 +35,6 @@ export function FloatingCards({
   typed,
   children,
 }: {
-  // Only the shown Titan's cards cover a phone's screen.
   shown: boolean
   active: boolean
   closeLast(): void
@@ -50,7 +46,6 @@ export function FloatingCards({
     layer,
     setLayer,
   ] = useState<HTMLDivElement | null>(null)
-  // Settings or Memory covering the page keeps the cards and their text, out of sight and out of Escape's reach.
   const covered = useCovered()
   useEffect(
     () => {
@@ -112,7 +107,6 @@ export function FloatingCards({
         return
       }
 
-      // eslint-disable-next-line othrys/object-params -- addEventListener owns the handler signature.
       const escape = (event: KeyboardEvent) => {
         const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
         const owned = event.target instanceof Element && !!event.target.closest(OWN_ESCAPE)
@@ -156,7 +150,6 @@ export function FloatingCards({
   )
 }
 
-// One open card in its place; a phone shows it full screen. A non-modal window: the page behind stays usable.
 export function FloatingCard({
   id,
   title,

@@ -24,7 +24,6 @@ export function TaskDragHandle({...props}: ComponentProps<typeof IconButton>) {
 type TaskCardDragProps = Omit<ComponentProps<typeof AnimatedCardShell>, 'ref'> & {
   item: SortItem
   disabled: Parameters<typeof useSortItem>[0]['disabled']
-  // A floating card is not in its row's sort order; its row keeps a closed copy.
   floating: boolean
   elementRef: RefCallback<HTMLElement>
 }

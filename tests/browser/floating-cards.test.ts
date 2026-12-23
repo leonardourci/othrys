@@ -49,7 +49,6 @@ async function titanWithCards({ titles }: { titles: string[] }) {
   }
 }
 
-// The card's closed copy in its row; while it floats, the open copy carries the same title.
 const rowTitle = ({
   page,
   id,
@@ -66,7 +65,6 @@ const floating = ({
   id: string
 }) => page.locator(`[data-floating-card="${id}"]`)
 
-// A floating card covers the right of the rows, so cards behind it open from the keyboard.
 const openFromRow = async ({
   page,
   id,
