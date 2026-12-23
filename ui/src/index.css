@@ -126,7 +126,6 @@
   --spacing-picker-label: 54px;
   --spacing-dispatch-name: 8ch;
   --spacing-upgrade-error: calc(10lh + 14px);
-  --spacing-upgrade-menu: min(260px, calc(100vw - 16px));
   --transition-comment-card: background-color var(--comment-fade-duration) var(--ease-ui), border-color var(--comment-fade-duration) var(--ease-ui), box-shadow var(--comment-fade-duration) var(--ease-ui);
   --shadow-outline: 0 0 0 1px var(--color-gold-line);
   --shadow-comment-emphasis: var(--shadow-outline);

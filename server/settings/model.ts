@@ -3,6 +3,7 @@ import type { LogMode } from '#core/log-line.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import type { UpgradeChannel } from '#upgrade/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
+import type { SeenChanges } from '#changelog/seen.ts'
 
 export const SHARED_VIEW_KEYS = [
   'theme',
@@ -64,6 +65,7 @@ export interface Settings extends SharedView {
   desktopUpdateChannel: UpgradeChannel
   desktopStopOnQuit: boolean
   upgradeChannel: UpgradeChannel
+  whatsNewSeen: SeenChanges
 }
 
 export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>> }
@@ -91,6 +93,7 @@ export const SETTING_KEYS = [
   'desktopUpdateChannel',
   'desktopStopOnQuit',
   'upgradeChannel',
+  'whatsNewSeen',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]
