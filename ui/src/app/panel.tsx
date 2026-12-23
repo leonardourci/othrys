@@ -4,14 +4,12 @@ import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { createPortal } from 'react-dom'
 import type { TitanSummary } from '#core/server-titans.ts'
-import type { UpgradeStatus } from '#upgrade/model.ts'
 import { BottomSheet } from '#web-shared/ui/bottom-sheet.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { DisclosureChevron } from '#web-shared/ui/disclosure-chevron.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { NavChip } from './nav-chip.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
-import { UpgradeHint } from '#web-upgrade/upgrade-hint.tsx'
 import { openUsage } from '#web-usage/usage-open.ts'
 
 const NAV_REVEAL_EDGE = 4
@@ -59,23 +57,20 @@ function useTopEdgePeek({ enabled }: { enabled: boolean }) {
 function Brand({
   connected,
   offline,
-  upgrade,
-  startUpgrade,
+  news,
 }: {
   connected: boolean
   offline: boolean
-  upgrade?: UpgradeStatus
-  startUpgrade(): void
+  news: ReactNode
 }) {
-  return <div className="brand flex shrink-0 items-center gap-2 text-pane font-bold text-gold max-phone:[&>span]:hidden"><Icon name="othrys" size={ICON_SIZE.brand} /><span>othrys</span>{offline && <span className="offline font-sans text-meta font-normal tracking-normal text-red" role="status">offline</span>}{connected && <UpgradeHint status={upgrade} upgrade={startUpgrade} />}</div>
+  return <div className="brand flex shrink-0 items-center gap-2 text-pane font-bold text-gold max-phone:[&>span]:hidden"><Icon name="othrys" size={ICON_SIZE.brand} /><span>othrys</span>{offline && <span className="offline font-sans text-meta font-normal tracking-normal text-red" role="status">offline</span>}{connected && news}</div>
 }
 
 export function Panel({
   shown,
   connected,
   offline,
-  upgrade,
-  startUpgrade,
+  news,
   page,
   navigate,
   oracle,
@@ -91,8 +86,7 @@ export function Panel({
   shown: boolean
   connected: boolean
   offline: boolean
-  upgrade?: UpgradeStatus
-  startUpgrade(): void
+  news: ReactNode
   page: string
   navigate({ page }: { page: string }): void
   oracle: ReactNode
@@ -203,7 +197,7 @@ export function Panel({
             <DisclosureChevron expanded={sheetOpen} />
           </Button>
           {offline && <span className="offline text-meta text-red" role="status">offline</span>}
-          {connected && <UpgradeHint status={upgrade} upgrade={startUpgrade} />}
+          {connected && news}
           {mainPages}
         </header>
         {sheetOpen && (
@@ -225,8 +219,7 @@ export function Panel({
       <Brand
         connected={connected}
         offline={offline}
-        upgrade={upgrade}
-        startUpgrade={startUpgrade}
+        news={news}
       />
       {children}
       {mainPages}

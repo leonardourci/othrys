@@ -1,171 +1,9 @@
-import { spawnSync } from 'node:child_process'
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
+import { changelogData } from '#changelog/notes.ts'
+import { changelog, note, notes, NOTES, repository, write } from './setup/changelog.ts'
 import { git } from './setup/upgrade.ts'
-
-const SCRIPT = join(
-  import.meta.dirname,
-  '..',
-  'scripts',
-  'changelog',
-  'cli.ts',
-)
-const TEMPLATES = [
-  'template.md',
-  'release-template.md',
-]
-const CHILD_PROCESS_TIMEOUT_MS = 30_000
-const NOTES = 'changelog/next'
-
-const note = ({
-  newItem = 'Nothing.',
-  fixed = 'Nothing.',
-  agents = 'Nothing.',
-  internal = 'Nothing.',
-}: {
-  newItem?: string
-  fixed?: string
-  agents?: string
-  internal?: string
-}) => `## New
-
-${newItem}
-
-## Improved
-
-Nothing.
-
-## Fixed
-
-${fixed}
-
-## Upgrade notes
-
-Nothing.
-
-## For agents
-
-${agents}
-
-## Internal
-
-${internal}
-`
-
-function repository() {
-  const root = mkdtempSync(join(
-    tmpdir(),
-    'othrys-changelog-',
-  ))
-  mkdirSync(
-    join(
-      root,
-      NOTES,
-    ),
-    { recursive: true },
-  )
-
-  for (const file of TEMPLATES) {
-    copyFileSync(
-      join(
-        import.meta.dirname,
-        '..',
-        'changelog',
-        file,
-      ),
-      join(
-        root,
-        'changelog',
-        file,
-      ),
-    )
-  }
-
-  git({
-    cwd: root,
-    args: [
-      'init',
-      '--initial-branch=main',
-    ],
-  })
-  git({
-    cwd: root,
-    args: [
-      'add',
-      '-A',
-    ],
-  })
-  git({
-    cwd: root,
-    args: [
-      'commit',
-      '-m',
-      'start',
-    ],
-  })
-  git({
-    cwd: root,
-    args: [
-      'tag',
-      'v0.5.0',
-    ],
-  })
-
-  return root
-}
-
-const changelog = ({
-  root,
-  args,
-}: {
-  root: string
-  args: string[]
-}) => spawnSync(
-  process.execPath,
-  [
-    '--conditions=source',
-    SCRIPT,
-    ...args,
-  ],
-  {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: CHILD_PROCESS_TIMEOUT_MS,
-  },
-)
-
-const write = ({
-  root,
-  file,
-  text,
-}: {
-  root: string
-  file: string
-  text: string
-}) => writeFileSync(
-  join(
-    root,
-    NOTES,
-    file,
-  ),
-  text,
-)
-
-const notes = ({ root }: { root: string }) => readdirSync(join(
-  root,
-  NOTES,
-))
 
 test(
   'a new note has every section, says Nothing. in each and passes the check',
@@ -502,6 +340,109 @@ test(
 
     expect(unwritten.status).toBe(1)
     expect(unwritten.stderr).toContain('changelog/0.6.0.md: replace {title}')
+  },
+)
+
+test(
+  'the What\'s new data lists later notes and released items newest first, with each release\'s title and text',
+  () => {
+    const root = repository()
+    write({
+      root,
+      file: '2026-12-20-901-boards.md',
+      text: note({
+        newItem: '- **Faster boards.** Boards open faster.',
+        agents: '- Boards load lazily now.',
+      }),
+    })
+    write({
+      root,
+      file: '2026-12-21-905-freeze.md',
+      text: note({ fixed: '- **No more freezes.** The server keeps answering.\n\n  ![The server under load](https://example.test/load.mp4)' }),
+    })
+    expect(changelog({
+      root,
+      args: ['release'],
+    }).status).toBe(0)
+    const file = join(
+      root,
+      'changelog',
+      '0.6.0.md',
+    )
+    writeFileSync(
+      file,
+      readFileSync(
+        file,
+        'utf8',
+      ).replace(
+        '{title}',
+        'Faster boards',
+      )
+        .replace(
+          '{text}',
+          'Boards open at once.',
+        ),
+    )
+    write({
+      root,
+      file: '2026-12-22-910-gift.md',
+      text: note({ newItem: '- **What\'s new.** A gift shows what changed.' }),
+    })
+
+    expect(changelogData({ root })).toEqual({
+      items: [
+        {
+          key: '2026-12-22-00000910',
+          date: '2026-12-22',
+          pr: 910,
+          section: 'New',
+          fold: false,
+          text: '**What\'s new.** A gift shows what changed.',
+        },
+        {
+          key: '2026-12-21-00000905',
+          date: '2026-12-21',
+          pr: 905,
+          section: 'Fixed',
+          fold: false,
+          text: '**No more freezes.** The server keeps answering.\n\n  ![The server under load](https://example.test/load.mp4)',
+          release: '0.6.0',
+        },
+        {
+          key: '2026-12-20-00000901',
+          date: '2026-12-20',
+          pr: 901,
+          section: 'New',
+          fold: false,
+          text: '**Faster boards.** Boards open faster.',
+          release: '0.6.0',
+        },
+        {
+          key: '2026-12-20-00000901',
+          date: '2026-12-20',
+          pr: 901,
+          section: 'For agents',
+          fold: true,
+          text: 'Boards load lazily now.',
+          release: '0.6.0',
+        },
+      ],
+      releases: [
+        {
+          version: '0.6.0',
+          title: 'Faster boards',
+          intro: 'Boards open at once.',
+        },
+      ],
+      sections: [
+        'New',
+        'Improved',
+        'Fixed',
+        'Upgrade notes',
+        'For agents',
+        'Internal',
+      ],
+    })
   },
 )
 
