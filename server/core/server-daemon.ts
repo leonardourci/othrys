@@ -24,6 +24,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { WebSocketServer } from 'ws'
+import { constants } from 'node:zlib'
 import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
@@ -223,7 +224,11 @@ export async function startServer({
     noServer: true,
     maxPayload: MAX_MESSAGE_BYTES,
     // A first home snapshot runs to megabytes of JSON, which deflates several times smaller for a phone or remote page.
-    perMessageDeflate: { threshold: SOCKET_DEFLATE_MIN_BYTES },
+    perMessageDeflate: {
+      threshold: SOCKET_DEFLATE_MIN_BYTES,
+      // The fastest level keeps most of the saving and adds little to a local page.
+      zlibDeflateOptions: { level: constants.Z_BEST_SPEED },
+    },
   })
   let importing = true
   const startingTitans = new Set([
