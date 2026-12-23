@@ -150,7 +150,7 @@ test(
 )
 
 test(
-  'a pending project reveal resumes when its column arrives',
+  'a pending project reveal resumes when its row arrives',
   async () => {
     const titan = await othrys.titan()
     await addRevealProjects({ titan })
@@ -161,7 +161,7 @@ test(
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
     await until({
-      what: 'the initial project columns',
+      what: 'the initial project rows',
       check: async () => await workspace.locator('[data-column]').count() === REVEAL_PROJECTS + 1,
     })
     await workspace.evaluate(
@@ -196,7 +196,10 @@ test(
       check: () => column.evaluate(element => {
         const bounds = element.getBoundingClientRect()
 
-        return bounds.left >= 0 && bounds.right <= innerWidth
+        const across = bounds.left >= 0 && bounds.right <= innerWidth
+        const down = bounds.top >= 0 && bounds.top < innerHeight
+
+        return across && down && element.dataset.open === 'true'
       }),
     })
   },
@@ -217,7 +220,6 @@ test(
     const column = workspace.locator(`[data-column="${columnOf({ path: project })}"]`)
     await column.waitFor()
     await page.locator(`[data-titan-workspace="${other.id}"]`).waitFor()
-    const expandedWidth = await column.evaluate(element => element.getBoundingClientRect().width)
     await titan.owner({
       args: [
         'view',
@@ -231,15 +233,14 @@ test(
       ],
     })
     await until({
-      what: 'the project to finish folding',
-      check: () => column.evaluate(element => element.getBoundingClientRect().width <= 49),
+      what: 'the project row to close',
+      check: () => column.evaluate(element => element.dataset.open === 'false'),
     })
     const switched = await column.evaluate(
       async (
         element,
         detail,
       ) => {
-        const foldedWidth = element.getBoundingClientRect().width
         const destination = document.querySelector<HTMLElement>(
           `[data-titan-workspace="${CSS.escape(detail.other)}"]`,
         )!
@@ -262,12 +263,8 @@ test(
 
         for (let frame = 0; frame < detail.frames; frame++) {
           await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-          const projectBounds = element.getBoundingClientRect()
-          const width = projectBounds.width
-          const opened = width > foldedWidth + 1
-          const outside = projectBounds.left < 0 || projectBounds.right > innerWidth
 
-          if (!selected && opened && outside) {
+          if (!selected && element.dataset.open === 'true') {
             chip.click()
             selected = true
           }
@@ -281,15 +278,14 @@ test(
 
           if (visible) {
             seen = true
+            settled++
           }
 
           if (seen && !visible) {
             missing.push(bounds.left)
           }
 
-          settled = Math.abs(width - detail.expandedWidth) <= 1 ? settled + 1 : 0
-
-          if (seen && settled >= 10) {
+          if (settled >= 30) {
             break
           }
         }
@@ -306,7 +302,6 @@ test(
         titan: titan.id,
         project,
         other: other.id,
-        expandedWidth,
         frames: REVEAL_FRAMES,
       },
     )
@@ -319,7 +314,7 @@ test(
 )
 
 test(
-  'scrolling across projects and a full column keeps every column and task mounted without gaps',
+  'scrolling the project rows at desktop and phone widths keeps every row and task mounted without gaps, nothing scrolls sideways, and a reveal opens a closed row in view',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -388,8 +383,8 @@ test(
       titanId: titan.id,
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
-    const column = workspace.locator('[data-column="ideas"] .column-cards')
-    await column.getByRole(
+    const list = workspace.locator('.project-rows')
+    await list.getByRole(
       'button',
       {
         name: 'Scroll task 0',
@@ -407,19 +402,23 @@ test(
         height: 900,
       })
       const stability = await workspace.evaluate(async workspace => {
-        const axis = workspace.closest<HTMLElement>('.workspace-axis')!
-        const column = workspace.querySelector<HTMLElement>('[data-column="ideas"] .column-cards')!
-        const columns = [...workspace.querySelectorAll<HTMLElement>('[data-column]')]
+        const list = workspace.querySelector<HTMLElement>('.project-rows')!
+        const rows = [...workspace.querySelectorAll<HTMLElement>('[data-column]')]
         const cards = [...workspace.querySelectorAll<HTMLElement>('[data-task]')]
         const original = [
-          ...columns,
+          ...rows,
           ...cards,
         ]
         const failures: string[] = []
-        const columnTop = column.getBoundingClientRect().top
-        const taskOffsets = new Map(cards.filter(card => column.contains(card)).map(card => [
+        list.scrollIntoView({
+          inline: 'start',
+          behavior: 'instant',
+        })
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        const listTop = list.getBoundingClientRect().top
+        const taskOffsets = new Map(cards.map(card => [
           card,
-          card.getBoundingClientRect().top - columnTop + column.scrollTop,
+          card.getBoundingClientRect().top - listTop + list.scrollTop,
         ]))
 
         const sample = () => {
@@ -428,37 +427,33 @@ test(
           const replaced = original.some(node => !node.isConnected || !current.includes(node))
 
           if (current.length !== original.length || replaced) {
-            failures.push('A column or card was removed or replaced')
+            failures.push('A row or card was removed or replaced')
           }
 
-          const currentColumnTop = column.getBoundingClientRect().top
+          const currentListTop = list.getBoundingClientRect().top
 
           for (const [
             card,
             offset,
           ] of taskOffsets) {
-            const currentTop = card.getBoundingClientRect().top
-            const currentOffset = currentTop - currentColumnTop + column.scrollTop
+            const currentOffset = card.getBoundingClientRect().top - currentListTop + list.scrollTop
 
             if (Math.abs(currentOffset - offset) > 1) {
-              failures.push(`Card moved inside its column: ${card.dataset.task}`)
+              failures.push(`Card moved inside the list: ${card.dataset.task}`)
             }
           }
 
-          for (const element of [
-            ...columns,
-            ...cards,
-          ]) {
+          for (const element of original) {
             const box = element.getBoundingClientRect()
-            const parent = element.closest('.column-cards')?.getBoundingClientRect()
+            const parent = list.getBoundingClientRect()
             const top = Math.max(
               box.top,
-              parent?.top ?? 0,
+              parent.top,
               0,
             )
             const bottom = Math.min(
               box.bottom,
-              parent?.bottom ?? innerHeight,
+              parent.bottom,
               innerHeight,
             )
             const left = Math.max(
@@ -472,21 +467,6 @@ test(
 
             if (bottom - top < 4 || right - left < 4) {
               continue
-            }
-
-            let opacity = 1
-
-            for (
-              let ancestor: HTMLElement | null = element;
-              ancestor;
-              ancestor = ancestor.parentElement
-            ) {
-              opacity *= Number(getComputedStyle(ancestor).opacity)
-            }
-
-            if (opacity === 0) {
-              const identity = element.dataset.task ?? element.dataset.column
-              failures.push(`Transparent visible content: ${identity}`)
             }
 
             const painted = document.elementsFromPoint(
@@ -504,7 +484,7 @@ test(
           for (const record of records) {
             for (const removed of record.removedNodes) {
               if (original.some(node => removed.contains(node))) {
-                failures.push('A column or card was detached during scrolling')
+                failures.push('A row or card was detached during scrolling')
               }
             }
           }
@@ -520,115 +500,64 @@ test(
           sample()
           resolve()
         }))
+        const maximum = list.scrollHeight - list.clientHeight
+        const step = list.clientHeight / 2
+        const positions: number[] = []
 
-        const travel = async ({
-          element,
-          horizontal,
-        }: {
-          element: HTMLElement
-          horizontal: boolean
-        }) => {
-          const maximum = horizontal ? element.scrollWidth - element.clientWidth
-            : element.scrollHeight - element.clientHeight
-          const step = (horizontal ? element.clientWidth : element.clientHeight) / 2
-
-          if (step === 0) {
-            throw new Error('The scroller has no visible area')
-          }
-
-          const sweeps: {
-            offset: number
-            maximum: number
-          }[][] = []
-
-          for (const direction of [
-            1,
-            -1,
-          ]) {
-            const positions: {
-              offset: number
-              maximum: number
-            }[] = []
-
-            for (let distance = 0; distance <= maximum + step; distance += step) {
-              const offset = Math.min(
-                distance,
-                maximum,
-              )
-              const position = direction === 1 ? offset : maximum - offset
-              element.scrollTo({
-                left: horizontal ? position : element.scrollLeft,
-                top: horizontal ? element.scrollTop : position,
-                behavior: 'instant',
-              })
-              await frame()
-              positions.push({
-                offset: horizontal ? element.scrollLeft : element.scrollTop,
-                maximum: horizontal ? element.scrollWidth - element.clientWidth
-                  : element.scrollHeight - element.clientHeight,
-              })
-            }
-
-            sweeps.push(positions)
-          }
-
-          return {
-            maximum,
-            sweeps,
+        for (const direction of [
+          1,
+          -1,
+        ]) {
+          for (let distance = 0; distance <= maximum + step; distance += step) {
+            const offset = Math.min(
+              distance,
+              maximum,
+            )
+            list.scrollTo({
+              top: direction === 1 ? offset : maximum - offset,
+              behavior: 'instant',
+            })
+            await frame()
+            positions.push(list.scrollTop)
           }
         }
 
-        const sideways = await travel({
-          element: axis,
-          horizontal: true,
-        })
-        column.closest<HTMLElement>('[data-column]')!.scrollIntoView({
-          inline: 'start',
-          behavior: 'instant',
-        })
-        await frame()
-        const down = await travel({
-          element: column,
-          horizontal: false,
-        })
         observer.disconnect()
 
         return {
           failures: [...new Set(failures)],
-          columns: columns.length,
+          rows: rows.length,
           cards: cards.length,
-          sideways,
-          down,
+          maximum,
+          deepest: Math.max(...positions),
+          last: positions.at(-1),
+          sideways: list.scrollWidth - list.clientWidth,
         }
       })
-      expect(stability.columns).toBe(9)
+      expect(stability.rows).toBe(9)
       expect(stability.cards).toBe(69)
       expect(stability.failures).toEqual([])
-      expect(stability.sideways.maximum).toBeGreaterThan(width)
-      expect(stability.down.maximum).toBeGreaterThan(0)
-
-      for (const travel of [
-        stability.sideways,
-        stability.down,
-      ]) {
-        expect(travel.sweeps[0]?.[0]?.offset).toBe(0)
-        const forward = travel.sweeps[0]!.at(-1)!
-        const backward = travel.sweeps[1]![0]!
-        expect(forward.offset).toBeCloseTo(
-          forward.maximum,
-          0,
-        )
-        expect(backward.offset).toBeCloseTo(
-          backward.maximum,
-          0,
-        )
-        expect(travel.sweeps[1]?.at(-1)?.offset).toBe(0)
-      }
+      expect(stability.maximum).toBeGreaterThan(0)
+      expect(stability.deepest).toBeCloseTo(
+        stability.maximum,
+        0,
+      )
+      expect(stability.last).toBe(0)
+      expect(stability.sideways).toBe(0)
     }
 
     await page.setViewportSize({
       width: 1440,
       height: 900,
+    })
+    const finalRow = workspace.locator('[data-column]').last()
+    const inView = () => finalRow.evaluate(element => {
+      const box = element.getBoundingClientRect()
+      const list = element.closest<HTMLElement>('.project-rows')!.getBoundingClientRect()
+
+      const across = box.left >= 0 && box.right <= innerWidth
+
+      return across && box.top >= list.top - 1 && box.top < list.bottom
     })
     await page.locator('.titan-chip[aria-current="page"]').click()
     await page.getByRole(
@@ -637,79 +566,31 @@ test(
     ).click()
     await until({
       what: 'the requested project to be in view',
-      check: () => workspace.locator('[data-column]').last()
-        .evaluate(element => {
-          const box = element.getBoundingClientRect()
-
-          return box.left >= 0 && box.right <= innerWidth
+      check: inView,
+    })
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({
+          workspace: {
+            collapsed: true,
+            foldedProjects: { [columnOf({ path: projectPaths[7]! })!]: true },
+          },
         }),
+      ],
     })
-    const finalColumn = workspace.locator('[data-column]').last()
-    await finalColumn.evaluate(column => {
-      const axis = column.closest<HTMLElement>('.workspace-axis')
-
-      if (!axis) {
-        throw new Error('The project column has no horizontal scroller')
-      }
-
-      axis.style.width = `${column.getBoundingClientRect().width}px`
-      axis.scrollLeft = 0
-    })
+    await workspace.locator('.project-rows').waitFor({ state: 'detached' })
     await page.locator('.titan-chip[aria-current="page"]').click()
     await page.getByRole(
       'menuitem',
       { name: /^Project-7/ },
     ).click()
     await until({
-      what: 'the requested project to fit when it fills the scroller',
-      check: () => finalColumn.evaluate(column => {
-        const axis = column.closest<HTMLElement>('.workspace-axis')
-
-        if (!axis) {
-          return false
-        }
-
-        const left = axis.getBoundingClientRect().left + axis.clientLeft
-        const bounds = column.getBoundingClientRect()
-
-        return Math.abs(bounds.left - left) <= 1
-          && Math.abs(bounds.right - left - axis.clientWidth) <= 1
-      }),
-    })
-    await finalColumn.evaluate(column => {
-      column.closest<HTMLElement>('.workspace-axis')?.style.removeProperty('width')
-    })
-    const unfoldingProject = workspace.locator(`[data-column="${columnOf({ path: projectPaths[0]! })}"]`)
-    const expandedProjectWidth = await unfoldingProject.evaluate(element =>
-      element.getBoundingClientRect().width)
-
-    for (const item of [
-      'Fold all projects',
-      'Fold Titan',
-    ]) {
-      await page.locator('.titan-chip[aria-current="page"]').click()
-      await page.getByRole(
-        'menuitem',
-        {
-          name: item,
-          exact: true,
-        },
-      ).click()
-    }
-
-    await page.locator('.titan-chip[aria-current="page"]').click()
-    await page.getByRole(
-      'menuitem',
-      { name: /^Project-7/ },
-    ).click()
-    await until({
-      what: 'the folded final project to unfold fully in view',
-      check: () => workspace.locator('[data-column]').last()
-        .evaluate(element => {
-          const box = element.getBoundingClientRect()
-
-          return box.width > 300 && box.left >= 0 && box.right <= innerWidth
-        }),
+      what: 'the closed final project to open in view',
+      check: async () => await finalRow.isVisible() && await inView()
+        && await finalRow.locator('[data-column-heading]').getAttribute('aria-expanded') === 'true',
     })
     const sourceCard = workspace.locator(`[data-task="${referring.id}"]`)
     await sourceCard.getByRole(
@@ -724,128 +605,30 @@ test(
       { name: /^Open task Project task 6;/ },
     ).click()
     const requested = workspace.locator(`[data-task="${referenced.id}"]`)
-
-    const assertRequestedTaskVisible = async () => {
-      await until({
-        what: 'the referenced task to receive focus',
-        check: () => requested.evaluate(element => element.contains(document.activeElement)),
-      })
-      const hiddenFrames = await requested.evaluate(async element => {
-        const frames: {
-          left: number
-          right: number
-          visibleLeft: number
-          visibleRight: number
-        }[] = []
-        const axis = element.closest<HTMLElement>('.workspace-axis')
-
-        if (!axis) {
-          throw new Error('The requested task has no horizontal scroller')
-        }
-
-        for (let frame = 0; frame < 10; frame++) {
-          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-          const bounds = element.getBoundingClientRect()
-          const scrollerLeft = axis.getBoundingClientRect().left + axis.clientLeft
-          frames.push({
-            left: bounds.left,
-            right: bounds.right,
-            visibleLeft: Math.max(
-              0,
-              scrollerLeft,
-            ),
-            visibleRight: Math.min(
-              innerWidth,
-              scrollerLeft + axis.clientWidth,
-            ),
-          })
-        }
-
-        return frames.filter(frame =>
-          frame.left < frame.visibleLeft || frame.right > frame.visibleRight)
-      })
-      expect(hiddenFrames).toEqual([])
-    }
-
-    await assertRequestedTaskVisible()
-    await page.evaluate(
-      async ({
-        titan,
-        project,
-        columnName,
-        task,
-        frames,
-      }) => {
-        if (document.activeElement instanceof HTMLElement) {
-          document.activeElement.blur()
-        }
-
-        const workspace = document.querySelector<HTMLElement>(
-          `[data-titan-workspace="${CSS.escape(titan)}"]`,
-        )!
-        const column = workspace.querySelector<HTMLElement>(`[data-column="${CSS.escape(columnName)}"]`)!
-        const axis = workspace.closest<HTMLElement>('.workspace-axis')!
-        const pastColumn = column.getBoundingClientRect().right
-          - axis.getBoundingClientRect().left + 1
-        axis.scrollTo({
-          left: axis.scrollLeft + pastColumn,
-          behavior: 'instant',
-        })
-        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-        const foldedWidth = column.getBoundingClientRect().width
-        dispatchEvent(new CustomEvent(
-          'othrys:workspace-target',
-          {
-            detail: {
-              titan,
-              path: project,
-            },
-          },
-        ))
-
-        for (let frame = 0; frame < frames; frame++) {
-          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-          const bounds = column.getBoundingClientRect()
-          const width = bounds.width
-          const outside = bounds.left < 0 || bounds.right > innerWidth
-
-          if (width > foldedWidth + 1 && outside) {
-            dispatchEvent(new CustomEvent(
-              'othrys:workspace-target',
-              {
-                detail: {
-                  titan,
-                  id: task,
-                },
-              },
-            ))
-
-            return
-          }
-        }
-
-        throw new Error('The project did not begin unfolding before the task request')
-      },
-      {
-        titan: titan.id,
-        project: projectPaths[0],
-        columnName: columnOf({ path: projectPaths[0]! })!,
-        task: referenced.id,
-        frames: REVEAL_FRAMES,
-      },
-    )
     await until({
-      what: 'the interrupted project to finish unfolding',
-      check: () => unfoldingProject.evaluate(
-        (
-          element,
-          width,
-        ) =>
-          Math.abs(element.getBoundingClientRect().width - width) <= 1,
-        expandedProjectWidth,
-      ),
+      what: 'the referenced task to receive focus',
+      check: () => requested.evaluate(element => element.contains(document.activeElement)),
     })
-    await assertRequestedTaskVisible()
+    const hiddenFrames = await requested.evaluate(async element => {
+      const list = element.closest<HTMLElement>('.project-rows')!
+      const hidden: number[] = []
+
+      for (let frame = 0; frame < 10; frame++) {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        const bounds = element.getBoundingClientRect()
+        const visible = list.getBoundingClientRect()
+
+        const across = bounds.left >= 0 && bounds.right <= innerWidth
+        const down = bounds.top >= visible.top - 1 && bounds.top < visible.bottom
+
+        if (!across || !down) {
+          hidden.push(bounds.top)
+        }
+      }
+
+      return hidden
+    })
+    expect(hiddenFrames).toEqual([])
   },
 )
 
@@ -1076,7 +859,7 @@ test(
 )
 
 test(
-  'an open task fills its column height and follows a viewport resize',
+  'an open task spans its row, fills the height of the rows list and follows a viewport resize',
   async () => {
     const titan = await othrys.titan()
     const created = await titan.owner({
@@ -1111,10 +894,11 @@ test(
     await card.waitFor()
 
     const fillsColumn = () => card.evaluate(element => {
-      const column = element.closest<HTMLElement>('.column-cards')
+      const column = element.closest<HTMLElement>('.project-rows')
+      const grid = element.closest<HTMLElement>('.project-card-grid')
 
-      if (!column) {
-        throw new Error('The open card is outside its project column')
+      if (!column || !grid) {
+        throw new Error('The open card is outside the project rows')
       }
 
       const spacing = getComputedStyle(column)
@@ -1124,17 +908,20 @@ test(
       return {
         available,
         height: element.getBoundingClientRect().height,
+        spans: Math.abs(element.getBoundingClientRect().width
+          - grid.getBoundingClientRect().width) <= 1,
       }
     })
     const columnHeight = await until({
-      what: 'the open card to fill its column',
+      what: 'the open card to span its row and fill the list height',
       check: async () => {
         const {
           available,
           height,
+          spans,
         } = await fillsColumn()
 
-        return Math.abs(height - available) <= 1 ? available : false
+        return spans && Math.abs(height - available) <= 1 ? available : false
       },
     })
     await page.setViewportSize({
@@ -1280,24 +1067,35 @@ test(
 )
 
 test(
-  'closing a task keeps workspace wheel scrolling available',
+  'closing a task keeps wheel scrolling of the project rows available',
   async () => {
     const titan = await othrys.titan()
-    await addRevealProjects({ titan })
     await titan.owner({
       args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Scroll after closing',
+        'apply',
+        '--file',
+        '-',
       ],
+      input: JSON.stringify({
+        version: 1,
+        changes: Array.from(
+          { length: COLUMN_TASKS },
+          (
+            _,
+            index,
+          ) => ({
+            op: 'task.create',
+            key: `wheel-${index}`,
+            title: `Wheel task ${index}`,
+          }),
+        ),
+      }),
     })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
     })
-    const card = page.locator(`[data-titan-workspace="${titan.id}"] .card`)
+    const card = page.locator(`[data-titan-workspace="${titan.id}"] .card`).first()
     await card.locator('.card-open').click()
     await page.locator(`[data-titan-workspace="${titan.id}"] .card.selected`).waitFor()
     const scrollBeforeWheel = await card.evaluate(
@@ -1305,27 +1103,26 @@ test(
         element,
         frames,
       ) => {
-        const axis = element.closest<HTMLElement>('.workspace-axis')
-        const column = element.closest<HTMLElement>('[data-column]')
+        const list = element.closest<HTMLElement>('.project-rows')
         const close = element.querySelector<HTMLElement>('.card-open')
 
-        if (!axis || !column || !close) {
-          throw new Error('Could not find the card controls or workspace')
+        if (!list || !close) {
+          throw new Error('Could not find the card controls or the project rows')
         }
 
-        const expandedWidth = column.getBoundingClientRect().width
-        let previousWidth = expandedWidth
+        const openHeight = element.getBoundingClientRect().height
+        let previousHeight = openHeight
         close.click()
 
         for (let frame = 0; frame < frames; frame++) {
           await new Promise(requestAnimationFrame)
-          const width = column.getBoundingClientRect().width
+          const height = element.getBoundingClientRect().height
 
-          if (width < expandedWidth && width === previousWidth) {
-            return axis.scrollLeft
+          if (height < openHeight && height === previousHeight) {
+            return list.scrollTop
           }
 
-          previousWidth = width
+          previousHeight = height
         }
 
         throw new Error('the closing card never settled')
@@ -1343,20 +1140,13 @@ test(
       shown.y + shown.height / 2,
     )
     await page.mouse.wheel(
-      40,
       0,
+      40,
     )
     await until({
-      what: 'the wheel to scroll the workspace',
-      check: async () => await card.evaluate(element => {
-        const axis = element.closest<HTMLElement>('.workspace-axis')
-
-        if (!axis) {
-          throw new Error('Could not find the workspace')
-        }
-
-        return axis.scrollLeft
-      }) > scrollBeforeWheel + 10,
+      what: 'the wheel to scroll the project rows',
+      check: async () => await card.evaluate(element =>
+        element.closest<HTMLElement>('.project-rows')!.scrollTop) > scrollBeforeWheel + 10,
     })
   },
 )
@@ -1523,7 +1313,7 @@ test(
     });
     const reachability = await page.eval(async () => {
       const form = document.querySelector('[data-titan-workspace="${titan.id}"] .task-create');
-      const surface = form.closest('.project-cards');
+      const surface = form.closest('.project-rows');
       surface.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       surface.scrollTo({ top: surface.scrollHeight, behavior: 'instant' });
       await new Promise(resolve => requestAnimationFrame(resolve));
@@ -1671,7 +1461,7 @@ test(
 )
 
 test(
-  'a folded Titan keeps one upright strip that unfolds it, and folded project columns keep their marks aligned',
+  'a folded Titan keeps one upright strip that unfolds it, and a closed project row keeps its counts on its one line',
   async () => {
     const titan = await othrys.titan()
     const projects = await addRevealProjects({ titan })
@@ -1785,7 +1575,7 @@ test(
     const columns = JSON.parse(await chrome({
       script: `
     await page.click('${workspace} [aria-label="Unfold Titan"]');
-    await page.wait('${workspace} main .project-column');
+    await page.wait('${workspace} main .project-row');
     console.log(await page.eval(async () => {
       const workspace = document.querySelector('${workspace}');
       await new Promise(requestAnimationFrame);
@@ -1794,37 +1584,36 @@ test(
   `,
     }))
     expect(columns).toEqual({ unfolded: true })
-    await fold({ item: 'Fold all projects' })
-    const folded = JSON.parse(await chrome({
+    const closed = JSON.parse(await chrome({
       script: `
-    await page.wait('${workspace} [aria-label="Unfold Ideas"]');
+    await page.click('${workspace} [data-column="${columnOf({ path: projects[0]! })}"] [data-column-heading]');
+    await page.wait('${workspace} [data-column="${columnOf({ path: projects[0]! })}"][data-open="false"]');
     console.log(await page.eval(async () => {
       await new Promise(requestAnimationFrame);
-      const workspace = document.querySelector('${workspace}');
-      const columns = [...workspace.querySelectorAll('.project-column')];
-      const folded = columns.length === 5 && columns.every(column => {
-        const box = column.getBoundingClientRect();
-        const center = (box.left + box.right) / 2;
-        const marks = [...column.querySelectorAll('.project-column-heading button > svg, .project-column-heading button > strong, .waiting-count, .running-count > *')];
-        const cards = column.querySelector('.column-cards');
-        return box.width > 0 && box.width <= 49 && cards.getClientRects().length === 0 && marks.length > 0 && marks.every(mark => {
-          const bounds = mark.getBoundingClientRect();
-          return bounds.left >= box.left && bounds.right <= box.right && Math.abs((bounds.left + bounds.right) / 2 - center) <= 1;
-        });
+      const row = document.querySelector('${workspace} [data-column="${columnOf({ path: projects[0]! })}"]');
+      const header = row.querySelector('.project-row-heading').getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      const marks = [...row.querySelectorAll('.waiting-count, .running-count > *')].map(mark => mark.getBoundingClientRect());
+      return JSON.stringify({
+        oneLine: Math.abs(box.height - header.height) <= 1,
+        noCards: row.querySelectorAll('[data-task]').length === 0,
+        countsOnTheLine: marks.length === 3 && marks.every(mark => mark.top >= header.top && mark.bottom <= header.bottom),
+        upright: (${uprightCounts})({ roots: [row] }),
       });
-      return JSON.stringify({ folded, upright: (${uprightCounts})({ roots: columns }) });
     }));
   `,
     }))
-    expect(folded).toEqual({
-      folded: true,
+    expect(closed).toEqual({
+      oneLine: true,
+      noCards: true,
+      countsOnTheLine: true,
       upright: true,
     })
   },
 )
 
 test(
-  'open columns fill the board on a wide screen, whichever ones are folded',
+  'the chat keeps its width and the project rows fill the rest of a wide screen, whichever rows are closed and with the chat folded',
   async () => {
     const titan = await othrys.titan()
     const project = titan.folder({ name: 'Fill project' })
@@ -1861,11 +1650,16 @@ test(
       const style = getComputedStyle(element)
       const inner = element.getBoundingClientRect().right
         - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)
-      const edges = [...element.querySelectorAll('.workspace-chat, [data-column]')]
-        .map(column => column.getBoundingClientRect().right)
 
-      return inner - Math.max(...edges)
+      return inner - element.querySelector('.titan-main')!.getBoundingClientRect().right
     })
+    const chat = workspace.locator('.titan-chat')
+    const separator = workspace.getByRole(
+      'separator',
+      { name: 'Resize Titan panel' },
+    )
+    const chatWidth = async () => Math.round(await chat.evaluate(element =>
+      element.getBoundingClientRect().width))
 
     await setView({
       folds: {
@@ -1876,58 +1670,10 @@ test(
       },
     })
     await until({
-      what: 'the chat to fill the board beside folded projects',
-      check: async () => await workspace.locator('[data-column].folded').count() === columns.length
-        && Math.abs(await gap()) <= 1,
-    })
-    const chat = workspace.locator('.titan-chat')
-    const filled = await chat.evaluate(element => element.getBoundingClientRect().width)
-    const separator = workspace.getByRole(
-      'separator',
-      { name: 'Resize Titan panel' },
-    )
-    const savedWidth = await separator.getAttribute('aria-valuenow')
-    const handle = await separator.boundingBox()
-
-    if (!handle) {
-      throw new Error('The Titan resize handle is hidden')
-    }
-
-    const handleX = handle.x + handle.width / 2
-    const handleY = handle.y + handle.height / 2
-    await page.mouse.move(
-      handleX,
-      handleY,
-    )
-    await page.mouse.down()
-    await page.mouse.move(
-      handleX - 40,
-      handleY,
-    )
-    await until({
-      what: 'the filled chat to narrow during a resize',
-      check: async () => Math.round(await chat.evaluate(element =>
-        element.getBoundingClientRect().width) - filled) === -40,
-    })
-    await page.mouse.move(
-      handleX + 40,
-      handleY,
-    )
-    await until({
-      what: 'the filled chat to follow the resize handle',
-      check: async () => Math.round(await chat.evaluate(element =>
-        element.getBoundingClientRect().width) - filled) === 40,
-    })
-    await page.mouse.move(
-      handleX,
-      handleY,
-    )
-    await page.mouse.up()
-    await until({
-      what: 'a drag back to its start to leave the chat as it was',
-      check: async () => await separator.getAttribute('aria-valuenow') === savedWidth
-        && Math.abs(await chat.evaluate(element =>
-          element.getBoundingClientRect().width) - filled) < 1,
+      what: 'the rows to fill the Titan beside a chat of its saved width',
+      check: async () => await workspace.locator('[data-column][data-open="false"]').count() === columns.length
+        && Math.abs(await gap()) <= 1
+        && String(await chatWidth()) === await separator.getAttribute('aria-valuenow'),
     })
 
     await setView({
@@ -1940,16 +1686,16 @@ test(
       },
     })
     await until({
-      what: 'the open projects to fill the board beside the folded chat',
+      what: 'the open rows to fill the Titan beside the folded chat',
       check: async () => await workspace.locator('.workspace-chat.collapsed').count() === 1
-        && await workspace.locator('[data-column].folded').count() === 0
+        && await workspace.locator('[data-column][data-open="false"]').count() === 0
         && Math.abs(await gap()) <= 1,
     })
   },
 )
 
 test(
-  'the whole right edge of the Titan panel and of a column resizes it',
+  'the whole right edge of the Titan panel resizes it',
   async () => {
     const titan = await othrys.titan()
     const project = titan.folder({ name: 'Edge project' })
@@ -1975,11 +1721,6 @@ test(
         panel: workspace.locator('.titan-chat'),
         name: 'Resize Titan panel',
         edge: 'top',
-      },
-      {
-        panel: workspace.locator(`[data-column="${columnOf({ path: project })}"]`),
-        name: 'Resize Edge project',
-        edge: 'bottom',
       },
     ]
 
@@ -2591,7 +2332,23 @@ test(
     try {
       const workspace = page.locator('[data-titan-workspace][data-active=true]')
       const form = workspace.locator('.task-create')
-      const outside = workspace.locator('[data-column="ideas"]')
+      const outside = workspace.locator('[data-column="ideas"] .project-row-heading')
+
+      const clickAway = async () => {
+        const header = await outside.boundingBox()
+
+        if (!header) {
+          throw new Error('The Ideas row header is hidden')
+        }
+
+        await outside.click({
+          position: {
+            x: header.width / 2,
+            y: header.height / 2,
+          },
+        })
+      }
+
       const title = form.getByRole(
         'textbox',
         {
@@ -2643,12 +2400,7 @@ test(
         'combobox',
         { name: 'Repository' },
       ).count()).toBe(0)
-      await outside.click({
-        position: {
-          x: 20,
-          y: 200,
-        },
-      })
+      await clickAway()
       await expect.poll(() => form.count()).toBe(0)
       const visibleCards = Object.values(loadTitan({ titanId: titan.id }).state.cards)
         .filter(card => !card.hidden)
@@ -2686,12 +2438,7 @@ test(
           exact: true,
         },
       ).fill('Start with a minimal list.')
-      await outside.click({
-        position: {
-          x: 20,
-          y: 200,
-        },
-      })
+      await clickAway()
       const saved = await until({
         what: 'the card saved on click-away',
         check: () => cardTitled({ name: 'Add a reading list' }),

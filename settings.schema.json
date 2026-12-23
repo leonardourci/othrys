@@ -26,7 +26,7 @@
       "id": "layout",
       "label": "Layout",
       "icon": "columns",
-      "note": "Save widths and resize this Titan."
+      "note": "Set the chat width beside the project rows."
     },
     {
       "id": "cards",
@@ -92,7 +92,7 @@
     },
     "resetWidths": {
       "type": "object",
-      "description": "Restore saved widths in every Titan.",
+      "description": "Restore the default chat width in every Titan.",
       "title": "Reset widths",
       "x-page": {
         "section": "layout",
@@ -1143,6 +1143,70 @@
       "type": "object",
       "description": "Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Workers start by level; run `othrys dispatch` to list each level and which agent it starts now. rules and default are optional.",
       "properties": {
+        "helper": {
+          "description": "The routine helper of every Titan: auto, or an effort with models in order like a level, the first that can start running. While unset, each Titan’s own helper setting applies.",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "auto"
+              ]
+            },
+            {
+              "type": "object",
+              "description": "Helper models in order, shaped as a level: the first that can start runs",
+              "additionalProperties": false,
+              "required": [
+                "effort",
+                "models"
+              ],
+              "properties": {
+                "effort": {
+                  "type": "string",
+                  "description": "The effort every helper model runs with",
+                  "minLength": 1,
+                  "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                },
+                "models": {
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "Models in order, each with its harness, model and an optional account",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "harness"
+                    ],
+                    "properties": {
+                      "harness": {
+                        "type": "string",
+                        "description": "The harness the model runs on",
+                        "enum": [
+                          "agent",
+                          "claude",
+                          "codex",
+                          "pi"
+                        ]
+                      },
+                      "account": {
+                        "type": "string",
+                        "description": "A registered account of that harness, under accounts",
+                        "minLength": 1,
+                        "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
+                      },
+                      "model": {
+                        "type": "string",
+                        "description": "The model the harness runs; leave it out for the harness default",
+                        "minLength": 1,
+                        "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
         "levels": {
           "type": "object",
           "description": "What each level runs. Names and descriptions are fixed in Othrys; there is no default level.",
@@ -1280,7 +1344,7 @@
     },
     "poleis": {
       "type": "object",
-      "description": "Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. Othrys checks these entries; starts do not use them yet.",
+      "description": "Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. A task’s folder decides its polis, and a folder no polis lists uses the polis of its Titan. With no poleis at all, Othrys works them out from dispatch.workers, dispatch.projects and titans.<id>.dispatch.use.",
       "propertyNames": {
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
@@ -1320,11 +1384,14 @@
           },
           "color": {
             "type": "string",
-            "description": "The color the page shows for the polis: slate, blue, gold, violet, green, rose, teal, coral.",
+            "description": "The color the page shows for the polis: teal, violet, rose, slate.",
             "minLength": 1
           }
         }
       },
+      "affects": [
+        "which accounts new workers may start on"
+      ],
       "requires": [
         "accounts.<account> registered, for each account a polis names"
       ]

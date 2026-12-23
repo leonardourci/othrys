@@ -8,7 +8,8 @@ import { delimiter, join, sep } from 'node:path'
 import { ghAxi } from '#integrations/github/api.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
-import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Harness } from '#workers/dispatch-config.ts'
+import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Account, type Harness } from '#workers/dispatch-config.ts'
+import { accountEnvironment } from '#workers/dispatch.ts'
 import { hookStatus } from './hook-program.ts'
 import { hookLogins, setupHooks } from './hooks.ts'
 import { skillStatus } from './skills.ts'
@@ -96,12 +97,15 @@ export function setupCheck({
   for (const {
     polis,
     problem,
-  } of poleisWarnings({ poleis: document.poleis ?? {} })) {
+  } of document.poleis ? poleisWarnings({
+      poleis: document.poleis,
+      titans: document.titans,
+    }) : []) {
     items.push({
       name: `polis:${polis}`,
       missing: problem,
       by: 'titan',
-      fix: `correct or remove it in poleis.${polis} in settings.json`,
+      fix: `correct poleis.${polis}, or the Titan's polis, in settings.json`,
     })
   }
 
@@ -416,31 +420,21 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
 
   const authenticated = ({
     name,
-    folder,
+    account,
   }: {
     name: Harness
-    folder?: string
-  }) => {
-    const args = name === 'claude' ? [
+    account?: Account
+  }) => probeTool({
+    name,
+    args: name === 'claude' ? [
       'auth',
       'status',
     ] : [
       'login',
       'status',
-    ]
-    const env = { ...process.env }
-
-    if (folder !== undefined) {
-      const environmentKey = name === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'
-      env[environmentKey] = folder
-    }
-
-    return probeTool({
-      name,
-      args,
-      env,
-    })
-  }
+    ],
+    env: account ? accountEnvironment({ account }) : { ...process.env },
+  })
 
   const accounts = Object.entries(readSettingsFile().document.accounts ?? {})
   const accountChecks = accounts.map(async ([
@@ -455,7 +449,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
 
     if (!await authenticated({
       name: account.provider,
-      folder,
+      account,
     })) {
       return {
         name: `auth:${name}`,

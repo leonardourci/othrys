@@ -3,7 +3,7 @@ import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
 import { afterTaskLayout, afterSteadyLayout } from '#web-tasks/scroll-task.ts'
-import { WORKSPACE_SIZING, phoneLayout } from '#web-shared/card-sizing.ts'
+import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { ProjectTasks } from '#web-tasks/project-tasks.tsx'
 import { ProfileSurface } from './profile-surface.tsx'
 import { FoldContent } from '#web-shared/ui/fold-content.tsx'
@@ -41,12 +41,11 @@ import { KeepWhileCovered } from '#web-shared/covered.tsx'
 import { useScrollingClass } from '#web-shared/use-scrolling-class.ts'
 import { TitanCard } from '#web-tasks/card.tsx'
 import { ProjectCounts, ProjectRowLabel } from '#web-tasks/project-counts.tsx'
-import { ProjectColumn } from '#web-tasks/project-column.tsx'
+import { ProjectRow, ProjectRows } from '#web-tasks/project-row.tsx'
 import { TaskChat } from '#web-tasks/task-chat.tsx'
 import { TaskFamily, type FamilyCard } from '#web-tasks/task-family.tsx'
 import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
-import { expandedTaskWidth } from '#web-tasks/project-layout.ts'
-import { projectColumns, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
+import { projectColumns, ideasDestination, taskSortScope, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { Detail } from '#web-tasks/detail.tsx'
 import { observedStatus } from '#web-tasks/observed-status.ts'
@@ -467,36 +466,11 @@ export function TitanView({
       }),
     })) : orderedColumns
   const viewport = useWorkspaceViewport()
-  const expandedProjectWidths = new Map<string, number>()
-
-  for (const id of expandedIds) {
-    const card = state.cards[id]
-
-    if (!card) {
-      continue
-    }
-
-    const project = taskProjectGroup({
-      state,
-      card,
-    })
-    const width = expandedTaskWidth({ card })
-    const previous = expandedProjectWidths.get(project) ?? 0
-    expandedProjectWidths.set(
-      project,
-      Math.max(
-        previous,
-        width,
-      ),
-    )
-  }
-
   const phone = phoneLayout({ width: viewport.width })
   const [
-    kanban,
-    setKanban,
+    rowList,
+    setRowList,
   ] = useState<HTMLDivElement | null>(null)
-  const revealPadding = phone ? 0 : WORKSPACE_SIZING.frameMargin / 2
   const titanFolded = view.workspace.collapsed && !phone
   const chatFolded = view.workspace.chatCollapsed && !phone
   const requestedProject = columnRequest
@@ -514,13 +488,11 @@ export function TitanView({
         return
       }
 
-      const scroller = viewport.axis.current
-
-      if (!columnRequest || !requestedColumnId || !kanban || !scroller) {
+      if (!columnRequest || !requestedColumnId || !rowList) {
         return
       }
 
-      const target = kanban.querySelector<HTMLElement>(`[data-column="${CSS.escape(requestedColumnId)}"]`)
+      const target = rowList.querySelector<HTMLElement>(`[data-column="${CSS.escape(requestedColumnId)}"]`)
 
       if (!target) {
         return
@@ -538,20 +510,17 @@ export function TitanView({
           return
         }
 
-        const viewport = scroller.getBoundingClientRect()
-        const bounds = target.getBoundingClientRect()
-        const availablePadding = Math.max(
-          0,
-          scroller.clientWidth - bounds.width,
-        )
-        const padding = Math.min(
-          revealPadding,
-          availablePadding,
-        )
-        const viewportLeft = viewport.left + scroller.clientLeft
-        const left = scroller.scrollLeft + bounds.left - viewportLeft - padding
-        scroller.scrollTo({
-          left,
+        if (phone) {
+          rowList.scrollIntoView({
+            inline: 'start',
+            block: 'nearest',
+            behavior: 'instant',
+          })
+        }
+
+        target.scrollIntoView({
+          block: 'start',
+          inline: 'nearest',
           behavior: 'instant',
         })
 
@@ -564,10 +533,10 @@ export function TitanView({
     },
     [
       active,
-      kanban,
+      rowList,
       columnRequest,
       requestedColumnId,
-      revealPadding,
+      phone,
     ],
   )
 
@@ -861,18 +830,6 @@ export function TitanView({
       label: project.name,
     }))
 
-  const allProjectsFolded = columns.every(column =>
-    view.workspace.foldedProjects.includes(column.id))
-
-  const toggleAllProjects = () => {
-    const allProjectIds = columns.map(column => column.id)
-    const foldedProjects = Object.fromEntries(allProjectIds.map(id => [
-      id,
-      !allProjectsFolded,
-    ]))
-    save({ patch: { workspace: { foldedProjects } } })
-  }
-
   const toggleTitan = () => {
     save({ patch: { workspace: { collapsed: !view.workspace.collapsed } } })
     requestAnimationFrame(() => layer?.scrollIntoView({
@@ -980,15 +937,6 @@ export function TitanView({
         <Button
           role="menuitem"
           tabIndex={-1}
-          aria-label={allProjectsFolded ? 'Unfold all projects' : 'Fold all projects'}
-          onClick={toggleAllProjects}
-        >
-          <Icon name={allProjectsFolded ? 'unfold_columns' : 'fold_columns'} />
-          {allProjectsFolded ? 'Unfold all' : 'Fold all'}
-        </Button>
-        <Button
-          role="menuitem"
-          tabIndex={-1}
           aria-label={`Hide the nav (${NAV_SHORTCUT_LABEL})`}
           onClick={nav.toggle}
         >
@@ -1091,9 +1039,16 @@ export function TitanView({
         key={item.key}
         card={item}
         titanId={navigation.titanId}
-        sortScope={`${navigation.titanId}:${column.id}:${item.parentId ?? 'root'}`}
+        sortScope={taskSortScope({
+          titanId: navigation.titanId,
+          column: column.id,
+          parent: item.parentId,
+        })}
         rootColumn={rootColumn}
-        rootScope={rootColumn && `${navigation.titanId}:${rootColumn}:root`}
+        rootScope={rootColumn && taskSortScope({
+          titanId: navigation.titanId,
+          column: rootColumn,
+        })}
         statusOverride={statusOverride}
         progress={family.progress}
         hasChildren={family.hasChildren}
@@ -1187,7 +1142,7 @@ export function TitanView({
     >
       <div
         ref={setLayer}
-        className="app titan-workspace group/workspace flex h-full w-max min-w-workspace-frame flex-none snap-start flex-col overflow-clip rounded-workspace border border-line p-2 text-ui leading-normal data-[collapsed=true]:w-14.5 data-[collapsed=true]:min-w-0 max-phone:min-w-screen max-phone:rounded-none max-phone:border-0 max-phone:p-0"
+        className="app titan-workspace group/workspace flex h-full w-workspace-frame flex-none snap-start flex-col overflow-clip rounded-workspace border border-line p-2 text-ui leading-normal data-[collapsed=true]:w-14.5 data-[collapsed=true]:min-w-0 max-phone:w-max max-phone:min-w-screen max-phone:rounded-none max-phone:border-0 max-phone:p-0"
         data-ui-surface="workspace"
         data-titan-workspace={navigation.titanId}
         data-active={active}
@@ -1362,8 +1317,8 @@ export function TitanView({
           />
           {workspaceReady && (
             <KeepWhileCovered covered={covered}>
-              <div className="titan-page flex h-full min-h-0 flex-row gap-2.5 overflow-visible">
-                <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full ${chatFolded ? 'collapsed w-10 flex-none rounded-card border border-line [&>.chat-fold]:inset-x-1.25' : 'flex grow'}`}>
+              <div className="titan-page flex h-full min-h-0 flex-row gap-2.5 overflow-visible max-phone:gap-0">
+                <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full ${chatFolded ? 'collapsed w-10 flex-none rounded-card border border-line [&>.chat-fold]:inset-x-1.25' : 'flex flex-none'}`}>
                   <IconButton
                     className="chat-fold absolute top-3 right-1.75 z-4 p-1 max-phone:hidden"
                     label={chatFolded ? 'Unfold chat' : 'Fold chat'}
@@ -1398,119 +1353,112 @@ export function TitanView({
                 </div>
 
                 <TaskReferencesProvider references={references} openTask={revealTask}>
-                  <div className={`titan-main flex min-h-0 flex-col ${allProjectsFolded && !phone ? 'flex-none' : 'grow'}`}>
-                    <div className="work-area relative inline h-full min-h-0 min-w-0 flex-1 overflow-visible">
-                      <div className="titan-space flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-visible">
-                        <div
-                          ref={setKanban}
-                          data-sort-surface={`project-columns:${navigation.titanId}`}
-                          className="kanban flex h-full min-h-0 flex-1 gap-2.5 overflow-visible p-0"
-                          aria-label="Work columns"
-                        >
-                          <SortGroup id={`project-columns:${navigation.titanId}`} items={columns.map(column => column.id)}>
-                            {columns.map(c => {
-                              const items = c.cards
-                              const expandedWidth = expandedProjectWidths.get(c.id) ?? 0
+                  <div className="titan-main flex min-h-0 min-w-0 flex-1 flex-col max-phone:w-screen max-phone:flex-none">
+                    <ProjectRows titanId={navigation.titanId} listRef={setRowList}>
+                      <SortGroup id={`project-rows:${navigation.titanId}`} items={columns.map(column => column.id)}>
+                        {columns.map(c => {
+                          const items = c.cards
 
-                              return (
-                                <ProjectColumn
-                                  key={c.id}
-                                  column={c}
-                                  pause={(
-                                    <ProjectPauseControl
-                                      projects={c.repositories}
-                                      pauses={state.projectPauses}
+                          return (
+                            <ProjectRow
+                              key={c.id}
+                              column={c}
+                              pause={(
+                                <ProjectPauseControl
+                                  projects={c.repositories}
+                                  pauses={state.projectPauses}
+                                  command={command}
+                                  connected={connected}
+                                  notify={notify}
+                                />
+                              )}
+                              titanId={navigation.titanId}
+                              view={view}
+                              save={save}
+                              dropProject={ideasDestination({
+                                state,
+                                column: c.id,
+                              })}
+                              create={() => createTask({
+                                project: c.repositories.length === 1
+                                  ? c.repositories[0] : undefined,
+                                group: c.id,
+                              })}
+                            >{() => (
+                                <>
+                                  {creatingTask?.group === c.id && (
+                                    <TaskCreate
+                                      titanId={navigation.titanId}
+                                      storageIdentity={titan.storageTitan}
+                                      key={`${c.id}:${creatingTask.parent ?? ''}`}
+                                      {...creatingTask}
+                                      group={c.id}
+                                      repositories={repositoryOptions.filter(option =>
+                                        c.repositories.includes(option.value))}
+                                      before={items[0] && {
+                                        task: items[0].id,
+                                        repositories: c.repositories,
+                                      }}
                                       command={command}
                                       connected={connected}
                                       notify={notify}
-                                    />
-                                  )}
-                                  titanId={navigation.titanId}
-                                  view={view}
-                                  save={save}
-                                  expandedWidth={expandedWidth}
-                                  create={() => createTask({
-                                    project: c.repositories.length === 1
-                                      ? c.repositories[0] : undefined,
-                                    group: c.id,
-                                  })}
-                                >{() => (
-                                    <>
-                                      {creatingTask?.group === c.id && (
-                                        <TaskCreate
-                                          titanId={navigation.titanId}
-                                          storageIdentity={titan.storageTitan}
-                                          key={`${c.id}:${creatingTask.parent ?? ''}`}
-                                          {...creatingTask}
-                                          group={c.id}
-                                          repositories={repositoryOptions.filter(option =>
-                                            c.repositories.includes(option.value))}
-                                          before={items[0] && {
-                                            task: items[0].id,
-                                            repositories: c.repositories,
-                                          }}
-                                          command={command}
-                                          connected={connected}
-                                          notify={notify}
-                                          close={() => setCreatingTask(null)}
-                                          savedCard={({ attempt }) => {
-                                            const card = state.cards[state.keys[`task:${attempt}`] ?? '']
+                                      close={() => setCreatingTask(null)}
+                                      savedCard={({ attempt }) => {
+                                        const card = state.cards[state.keys[`task:${attempt}`] ?? '']
 
-                                            return card?.updatedAt ? card : undefined
-                                          }}
-                                          reopen={({ attempt }) => {
-                                            const current = taskFormVersion.current
+                                        return card?.updatedAt ? card : undefined
+                                      }}
+                                      reopen={({ attempt }) => {
+                                        const current = taskFormVersion.current
                                                   === creatingTask.version
 
-                                            if (current) {
-                                              setCreatingTask(creatingTask)
-                                            }
+                                        if (current) {
+                                          setCreatingTask(creatingTask)
+                                        }
 
-                                            const key = `task:${attempt}`
-                                            setPageView(view => ({
-                                              ...view,
-                                              selected: view.selected === key
-                                                ? null : view.selected,
-                                              expanded: view.expanded.filter(id => id !== key),
-                                            }))
-                                          }}
-                                          submitted={({ away }) => {
-                                            if (!away) {
-                                              focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
-                                            }
+                                        const key = `task:${attempt}`
+                                        setPageView(view => ({
+                                          ...view,
+                                          selected: view.selected === key
+                                            ? null : view.selected,
+                                          expanded: view.expanded.filter(id => id !== key),
+                                        }))
+                                      }}
+                                      submitted={({ away }) => {
+                                        if (!away) {
+                                          focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
+                                        }
 
-                                            setCreatingTask(null)
-                                          }}
+                                        setCreatingTask(null)
+                                      }}
+                                    />
+                                  )}
+                                  <SortGroup namespace={`tasks:${navigation.titanId}`} id={`tasks:${navigation.titanId}:${c.id}`} items={items.map(item => item.id)}>
+                                    <ProjectTasks
+                                      items={items}
+                                      render={({ card: item }) => (
+                                        <TaskFamily
+                                          card={item}
+                                          titanId={navigation.titanId}
+                                          state={state}
+                                          actions={actions}
+                                          selected={expandedIds}
+                                          preview={preview}
+                                          renderCard={({ ...family }) => renderCard({
+                                            ...family,
+                                            column: c,
+                                          })}
                                         />
                                       )}
-                                      <SortGroup namespace={`tasks:${navigation.titanId}`} id={`tasks:${navigation.titanId}:${c.id}`} items={items.map(item => item.id)}>
-                                        <ProjectTasks
-                                          items={items}
-                                          render={({ card: item }) => (
-                                            <TaskFamily
-                                              card={item}
-                                              titanId={navigation.titanId}
-                                              state={state}
-                                              actions={actions}
-                                              selected={expandedIds}
-                                              preview={preview}
-                                              renderCard={({ ...family }) => renderCard({
-                                                ...family,
-                                                column: c,
-                                              })}
-                                            />
-                                          )}
-                                        />
-                                      </SortGroup>
-                                    </>
-                                  )}
-                                </ProjectColumn>
-                              )
-                            })}
-                          </SortGroup>
-                        </div>
-                      </div>
-                    </div>
+                                    />
+                                  </SortGroup>
+                                </>
+                              )}
+                            </ProjectRow>
+                          )
+                        })}
+                      </SortGroup>
+                    </ProjectRows>
                   </div>
                 </TaskReferencesProvider>
               </div>

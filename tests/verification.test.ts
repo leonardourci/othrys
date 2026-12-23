@@ -1243,6 +1243,138 @@ test(
   },
 )
 
+test(
+  'comments and spacing keep the code fingerprint, and anything that can change behaviour gives a new one',
+  () => {
+    const root = mkdtempSync(join(
+      tmpdir(),
+      'code-fingerprint-',
+    ))
+    temporaryFolders.push(root)
+    const run = ({ args }: { args: string[] }) => git({
+      cwd: root,
+      args,
+    })
+
+    const commit = ({ files }: { files: Record<string, string> }) => {
+      for (const [
+        path,
+        text,
+      ] of Object.entries(files)) {
+        writeFileSync(
+          join(
+            root,
+            path,
+          ),
+          text,
+        )
+      }
+
+      run({
+        args: [
+          'add',
+          '.',
+        ],
+      })
+      run({
+        args: [
+          'commit',
+          '-m',
+          'change',
+        ],
+      })
+    }
+
+    const fingerprint = ({
+      files,
+      parts = 'all',
+    }: {
+      files: Record<string, string>
+      parts?: string
+    }) => {
+      run({
+        args: [
+          'switch',
+          '--detach',
+          'main',
+        ],
+      })
+      commit({ files })
+      const result = spawnSync(
+        process.execPath,
+        [
+          join(
+            policyRoot,
+            'scripts/ci/code-fingerprint.ts',
+          ),
+          require.resolve('deslop/package.json'),
+          parts,
+        ],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          timeout: CHILD_PROCESS_TIMEOUT_MS,
+        },
+      )
+      expect(
+        result.status,
+        result.stderr,
+      ).toBe(0)
+
+      return result.stdout.trim()
+    }
+
+    run({
+      args: [
+        'init',
+        '--initial-branch=main',
+      ],
+    })
+    commit({
+      files: {
+        'code.ts': 'export const next = (x: number) => {\n  return x\n}\n',
+        'style.css': 'a { color: red }\n',
+      },
+    })
+    const tested = fingerprint({ files: { 'code.ts': 'export const next = (x: number) => {\n  // One more.\n  return x + 1\n}\n' } })
+    expect(tested).toMatch(/^[0-9a-f]{64}$/)
+    expect(fingerprint({ files: { 'code.ts': '/** Adds one. */\nexport const next = (x: number) => {\n\n  return x  +  1 // done\n}\n' } })).toBe(tested)
+    expect(fingerprint({ files: { 'code.ts': 'export const next = (x: number) => {\n  return x // same\n}\n' } })).toBe('')
+    expect(fingerprint({
+      files: {
+        'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n',
+        'guide.md': 'How to add one.\n',
+      },
+    })).toBe(tested)
+
+    const others: Record<string, string>[] = [
+      { 'code.ts': 'export const next = (x: number) => {\n  return x - 1\n}\n' },
+      { 'code.ts': 'export const next = (x: number) => {\n  return\n  x + 1\n}\n' },
+      { 'code.ts': 'export const next = (x: number) => {\n  return /* @__PURE__ */ x + 1\n}\n' },
+      { 'code.ts': 'export const next = (x: number) => {\n  return x +\n}\n' },
+      {
+        'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n',
+        'style.css': '/* red */ a { color: red }\n',
+      },
+    ]
+
+    for (const files of others) {
+      expect(
+        [
+          '',
+          tested,
+        ],
+        JSON.stringify(files),
+      ).not.toContain(fingerprint({ files }))
+    }
+
+    expect(fingerprint({
+      files: { 'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n' },
+      parts: 'fewer',
+    })).not.toBe(tested)
+  },
+)
+
 const partsRepository = ({
   files,
   durations,

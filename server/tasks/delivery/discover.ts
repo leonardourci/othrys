@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { statSync } from 'node:fs'
+import { join } from 'node:path'
 import { git } from '#projects/git.ts'
+import { gitFolders } from '#projects/git-folder.ts'
 import { githubRepository } from './proof.ts'
 import { githubApi } from '#integrations/github/api.ts'
 import { loadTitan } from '#core/store.ts'
@@ -192,54 +193,28 @@ export async function discoverPullRequests({
 
 function gitFiles({ cwd }: { cwd: string }): string | undefined {
   try {
-    const dotGit = join(
-      cwd,
-      '.git',
-    )
-    const entry = statSync(dotGit)
-    let gitDir = dotGit
+    const folders = gitFolders({ cwd })
 
-    if (entry.isFile()) {
-      const pointer = /^gitdir: (.+)$/m.exec(readFileSync(
-        dotGit,
-        'utf8',
-      ))?.[1]
-
-      if (!pointer) {
-        return undefined
-      }
-
-      gitDir = resolve(
-        cwd,
-        pointer.trim(),
-      )
+    if (!folders) {
+      return undefined
     }
 
-    let commonDir = gitDir
-
-    const commonDirFile = join(
+    const {
       gitDir,
-      'commondir',
-    )
-
-    if (existsSync(commonDirFile)) {
-      commonDir = resolve(
-        gitDir,
-        readFileSync(
-          commonDirFile,
-          'utf8',
-        ).trim(),
-      )
-    }
+      mainGitDir = gitDir,
+    } = folders
 
     return [
-      entry,
+      statSync(join(
+        cwd,
+        '.git',
+      )),
       statSync(join(
         gitDir,
         'HEAD',
       )),
       statSync(join(
-        commonDir,
+        mainGitDir,
         'config',
       )),
     ].map(stat => `${stat.ino}:${stat.size}:${stat.mtimeMs}`).join(' ')

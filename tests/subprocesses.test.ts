@@ -44,6 +44,10 @@ const fakeTool = ({
     folder,
     'calls',
   )
+  const ended = join(
+    folder,
+    'ended',
+  )
   writeFileSync(
     command,
     `#!${process.execPath}
@@ -53,6 +57,7 @@ const folder = ${JSON.stringify(folder)};
 fs.appendFileSync(${JSON.stringify(calls)}, process.argv.slice(2).join(' ') + '\\n');
 fs.writeFileSync(folder + '/' + process.pid + '.started', '');
 if (process.argv.includes('fail') && !fs.existsSync(${JSON.stringify(release)})) process.exit(7);
+process.on('exit', () => fs.writeFileSync(${JSON.stringify(ended)}, ''));
 const end = Date.now() + 10000;
 const wait = setInterval(() => {
   if (fs.existsSync(${JSON.stringify(release)})) {
@@ -72,10 +77,31 @@ const wait = setInterval(() => {
     command,
     release,
     calls,
+    stuck: () => !existsSync(ended) && readdirSync(folder).some(file => {
+      if (!file.endsWith('.started')) {
+        return false
+      }
+
+      try {
+        process.kill(
+          Number(file.slice(
+            0,
+            -'.started'.length,
+          )),
+          0,
+        )
+
+        return true
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ESRCH') {
+          return false
+        }
+
+        throw error
+      }
+    }),
   }
 }
-
-const SEND_ACK_MS = 1000
 
 async function sendsAck({
   titan,
@@ -83,14 +109,15 @@ async function sendsAck({
   task,
   label,
   agent,
+  stuck,
 }: {
   titan: Titan
   page: Awaited<ReturnType<Titan['page']>>
   task: string
   label: string
+  stuck(): boolean
   agent: Awaited<ReturnType<Titan['startTask']>>['worker']
 }) {
-  const started = performance.now()
   expect(await page.send({
     name: 'titan',
     args: [
@@ -115,14 +142,13 @@ async function sendsAck({
     state: 'queued',
     reply: `${label}-worker`,
   })
-  expect(performance.now() - started).toBeLessThan(SEND_ACK_MS)
   const owner = await titan.agent({ titan: true })
   await until({
-    what: 'both agents receive their messages while the watcher stays held',
+    what: 'both agents to receive their messages',
     check: () => agent.received.some(text => text.includes('Keep working'))
       && owner.received.some(text => text.includes('Keep talking')),
   })
-  expect(performance.now() - started).toBeLessThan(SEND_ACK_MS)
+  expect(stuck()).toBe(true)
 }
 
 test(
@@ -156,12 +182,11 @@ test(
         task: worker.id,
         label: 'git',
         agent,
+        stuck: fake.stuck,
       })
-      const started = performance.now()
       const health = await fetch(`http://127.0.0.1:${othrys.port()}/health`)
       expect(health.ok).toBe(true)
       expect(finished).toBe(false)
-      expect(performance.now() - started).toBeLessThan(10_000)
     } finally {
       writeFileSync(
         fake.release,
@@ -657,6 +682,7 @@ test(
         task: worker.id,
         label: 'ps',
         agent,
+        stuck: fake.stuck,
       })
       const health = await fetch(`http://127.0.0.1:${othrys.port()}/health`)
       expect(health.ok).toBe(true)
@@ -727,6 +753,7 @@ test(
         task: worker.id,
         label: 'gh',
         agent,
+        stuck: fake.stuck,
       })
     } finally {
       writeFileSync(

@@ -1,4 +1,6 @@
 import { withWriter } from '#core/writer.ts'
+import { base } from '#core/command-meta.ts'
+import { viewFor } from '#preferences/view.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { titanEvent } from '#titan/titan.ts'
 
@@ -67,6 +69,45 @@ export async function appendOldCardProject({
       if ('event' in decision) {
         writer.append({ event: decision.event })
       }
+    },
+  })
+}
+
+export async function appendOldView({
+  titanId,
+  widths,
+}: {
+  titanId: string
+  widths: Record<string, number>
+}) {
+  await withWriter({
+    titanId,
+    fn: ({ writer }) => {
+      const before = viewFor({ state: writer.state })
+      const workspace = {
+        ...before.workspace,
+        projectWidths: widths,
+      }
+      writer.append({
+        event: {
+          ...base({
+            state: writer.state,
+            meta: {
+              at: new Date().toISOString(),
+              actor: 'web',
+            },
+            cardId: '$all',
+          }),
+          type: 'titan.view',
+          data: {
+            before,
+            after: {
+              ...before,
+              workspace,
+            },
+          },
+        },
+      })
     },
   })
 }

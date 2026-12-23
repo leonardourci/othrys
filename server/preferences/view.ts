@@ -220,12 +220,6 @@ export const viewFor = ({
 
 export const resetLayoutWidths = ({ view }: { view: ViewPreferences }) => ({
   titanWidth: view.defaultTitanWidth,
-  workspace: {
-    projectWidths: Object.fromEntries(Object.keys(view.workspace.projectWidths).map(id => [
-      id,
-      null,
-    ])),
-  },
 })
 
 export function resizeViewPatch({
