@@ -69,7 +69,6 @@ export function modelEfforts({
   })
 }
 
-// The models one login last listed, by id.
 export const storedLoginModels = ({
   harness,
   folder,
