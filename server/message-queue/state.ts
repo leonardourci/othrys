@@ -233,7 +233,7 @@ export function applyMessageQueue({
     if (event.data.state === 'retrying') {
       release({ state })
     } else if (event.data.state === 'failed') {
-      delete state.messageQueue?.handed
+      // The batch comes back once Titan is idle again; sending it now again would only fail again.
       delete state.messageQueue?.now
 
       if (queuedTitanMessages({ state }).length) {
