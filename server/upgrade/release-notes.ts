@@ -6,6 +6,8 @@ const RELEASES = '/repos/leonardourci/othrys/releases'
 const HEADING = /^(#{1,6})\s+(.*?)\s*$/
 const DOWNLOADS = 'downloads'
 const FOR_AGENTS = 'for agents'
+const FOLDED_FOR_AGENTS = /^<details><summary>for agents<\/summary>$/i
+const FOLD_END = '</details>'
 
 export interface Release {
   tag: string
@@ -94,12 +96,30 @@ function findSection({
   }
 }
 
+function findFoldedSection({ lines }: { lines: string[] }) {
+  const start = lines.findIndex(line => FOLDED_FOR_AGENTS.test(line.trim()))
+
+  if (start === -1) {
+    return undefined
+  }
+
+  const end = lines.findIndex((
+    line,
+    index,
+  ) => index > start && line.trim() === FOLD_END)
+
+  return {
+    start,
+    end: end === -1 ? lines.length : end,
+  }
+}
+
 const agentNotes = ({ body }: { body: string }) => {
   const lines = body.split('\n')
   const section = findSection({
     lines,
     title: FOR_AGENTS,
-  })
+  }) ?? findFoldedSection({ lines })
 
   if (!section) {
     return undefined
