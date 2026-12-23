@@ -2037,7 +2037,6 @@ test(
     })
     const id = (await titan.task({ key: 'finished-notice' })).id as string
     const text = 'Checks finished on a pull request of a finished task'
-    // Older versions left a notice like this pending on finished tasks; seeding it stands in for such a home.
     await withWriter({
       titanId: titan.id,
       fn: ({ writer }) => {
