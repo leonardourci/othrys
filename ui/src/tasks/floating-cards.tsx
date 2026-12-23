@@ -108,7 +108,7 @@ export function FloatingCards({
       }
 
       const controller = new AbortController()
-      addEventListener(
+      window.addEventListener(
         'keydown',
         (event: KeyboardEvent) => {
           const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
