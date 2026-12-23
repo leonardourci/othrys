@@ -188,12 +188,23 @@ export async function startServer({
       homeLoaded()
     }
 
-    recordStart({
-      changelog,
-      label: options.build ? readBuildVersion({ out: options.build })?.label : runningVersion.label,
-      titans: titanIds(),
-      at: new Date().toISOString(),
-    })
+    try {
+      recordStart({
+        changelog,
+        label: options.build
+          ? readBuildVersion({ out: options.build })?.label
+          : runningVersion.label,
+        titans: titanIds(),
+        at: new Date().toISOString(),
+      })
+    } catch (error) {
+      log({
+        level: 'error',
+        operation: 'changelog.last-start',
+        error,
+      })
+    }
+
     const finished = await finishSettingsMove()
 
     for (const name of [
