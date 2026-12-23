@@ -1327,7 +1327,7 @@ test(
       },
     })).toBe(tested)
 
-    const others = [
+    const others: Record<string, string>[] = [
       { 'code.ts': 'export const next = (x: number) => {\n  return x - 1\n}\n' },
       { 'code.ts': 'export const next = (x: number) => {\n  return\n  x + 1\n}\n' },
       { 'code.ts': 'export const next = (x: number) => {\n  return /* @__PURE__ */ x + 1\n}\n' },
