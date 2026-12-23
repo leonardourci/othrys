@@ -34,7 +34,10 @@ const item = ({
   pr += 1
 
   return {
-    key: `${date}-${pr}`,
+    key: `${date}-${String(pr).padStart(
+      8,
+      '0',
+    )}`,
     date,
     pr,
     section,
