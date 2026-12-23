@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import type * as TypeScript from 'typescript'
+import { choosesNoTests } from './test-files.ts'
 
 type Change = {
   path: string
@@ -151,7 +152,8 @@ const meaningOf = ({
   }) ?? blob
 }
 
-const entries = changes().flatMap(change => {
+const tested = changes().filter(({ path }) => !choosesNoTests({ path }))
+const entries = tested.flatMap(change => {
   const before = meaningOf({
     path: change.path,
     blob: change.before,

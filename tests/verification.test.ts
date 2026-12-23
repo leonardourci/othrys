@@ -1320,6 +1320,12 @@ test(
     expect(tested).toMatch(/^[0-9a-f]{64}$/)
     expect(fingerprint({ files: { 'code.ts': '/** Adds one. */\nexport const next = (x: number) => {\n\n  return x  +  1 // done\n}\n' } })).toBe(tested)
     expect(fingerprint({ files: { 'code.ts': 'export const next = (x: number) => {\n  return x // same\n}\n' } })).toBe('')
+    expect(fingerprint({
+      files: {
+        'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n',
+        'guide.md': 'How to add one.\n',
+      },
+    })).toBe(tested)
 
     const others = [
       { 'code.ts': 'export const next = (x: number) => {\n  return x - 1\n}\n' },
