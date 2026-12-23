@@ -7,7 +7,8 @@ import type { Meta } from '#core/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
 import { hasNativeAccounts } from './account-choice.ts'
-import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument, type LEVELS } from './dispatch-check.ts'
+import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument } from './dispatch-check.ts'
+import type { LevelName } from './levels.ts'
 
 export type Harness = AgentConfig['harness']
 export type Candidate = Omit<AgentConfig, 'quota'>
@@ -15,21 +16,27 @@ export interface Rule {
   when: string
   candidates: Candidate[]
 }
-export type LevelName = (typeof LEVELS)[number]
+export type { LevelName } from './levels.ts'
 export interface Level {
-  when: string
+  when?: string
   effort: string
   models: Candidate[]
 }
 export type AccountOrder = Partial<Record<Harness, string[]>>
 export interface TitanDispatch {
-  rules: Record<string, Rule>
+  rules?: Record<string, Rule>
   levels?: Partial<Record<LevelName, Level>>
-  default: Candidate[]
+  default?: Candidate[]
   main?: string
   workers: AccountOrder
   projects: Record<string, AccountOrder>
 }
+export const namedCandidates = ({ dispatch }: { dispatch: TitanDispatch }): Candidate[] => [
+  ...Object.values(dispatch.levels ?? {}).flatMap(level => level?.models ?? []),
+  ...Object.values(dispatch.rules ?? {}).flatMap(rule => rule.candidates),
+  ...dispatch.default ?? [],
+]
+
 export interface Account {
   provider: Harness
   folder: string

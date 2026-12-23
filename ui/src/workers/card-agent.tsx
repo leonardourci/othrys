@@ -66,7 +66,8 @@ export function useCardAgent({
     model: card.settings?.model,
     effort: card.settings?.effort,
   }
-  const agent = chosen ?? attached ?? effective?.dispatch.default[0] ?? { harness: DEFAULT_HARNESS }
+  const fallback = effective?.dispatch.default?.[0] ?? { harness: DEFAULT_HARNESS }
+  const agent = chosen ?? attached ?? fallback
   const outside = !!card?.agent && card.agent.host !== 'othrys'
   const settings = (
     <ComposerSettings>

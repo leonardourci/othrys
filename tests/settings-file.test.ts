@@ -348,14 +348,14 @@ test(
         }),
       ],
     })
-    expect(savedSettings().dispatch.rules.docs).toEqual({
+    expect(savedSettings().dispatch.rules!.docs).toEqual({
       when: 'Use for docs work',
       candidates: [{ harness: 'claude' }],
     })
     expect(Object.keys(savedSettings().accounts)).toContain('claude:test')
     editSettings({
       change: ({ document }) => {
-        delete document.dispatch.rules.docs
+        delete document.dispatch.rules!.docs
       },
     })
     expect((await titan.owner({
@@ -368,7 +368,6 @@ test(
 )
 
 const LEVEL = {
-  when: 'Use only when the owner asks for the best model',
   effort: 'high',
   models: [
     {
@@ -405,7 +404,7 @@ async function applyLevels({
 }
 
 test(
-  'dispatch levels are saved when valid and refused with the reason when not',
+  'dispatch levels are saved when valid, even with an effort a model lacks, and refused with the reason when not',
   async () => {
     const titan = await othrys.titan()
     const original = savedSettings().dispatch
@@ -420,16 +419,33 @@ test(
         levels: { premium: LEVEL },
       }),
     })
+    const beyondCodex = {
+      effort: 'max',
+      models: [{ harness: 'codex' }],
+    }
+    await titan.owner({
+      args: await applyLevels({
+        titan,
+        levels: { hard: beyondCodex },
+      }),
+    })
     const expected = {
       ...original?.levels,
-      premium: LEVEL,
+      premium: {
+        ...original?.levels?.premium,
+        ...LEVEL,
+      },
+      hard: {
+        ...original?.levels?.hard,
+        ...beyondCodex,
+      },
     }
     expect(savedSettings().dispatch.levels).toEqual(expected)
 
     const refusals = [
       {
         levels: { extreme: LEVEL },
-        reason: 'levels are simple, medium, hard, premium',
+        reason: 'level extreme is not one of simple, medium, hard, premium',
       },
       {
         levels: {
@@ -445,15 +461,6 @@ test(
           hard: {
             ...LEVEL,
             effort: 'turbo',
-          },
-        },
-        reason: 'claude takes effort',
-      },
-      {
-        levels: {
-          hard: {
-            ...LEVEL,
-            effort: 'turbo',
             models: [
               {
                 harness: 'claude',
@@ -462,16 +469,7 @@ test(
             ],
           },
         },
-        reason: 'needs a default effort',
-      },
-      {
-        levels: {
-          hard: {
-            ...LEVEL,
-            when: '',
-          },
-        },
-        reason: 'needs a plain-language when',
+        reason: 'needs an effort for all its models, one of off, minimal, low, medium, high, xhigh, max',
       },
     ]
 
@@ -511,17 +509,7 @@ test(
         {
           models: LEVEL.models,
           effort: 'turbo',
-          reason: 'claude takes effort',
-        },
-        {
-          models: [
-            {
-              harness: 'claude' as const,
-              effort: 'turbo',
-            },
-          ],
-          effort: 'high',
-          reason: 'claude takes effort',
+          reason: 'needs an effort for all its models, one of off, minimal, low, medium, high, xhigh, max',
         },
       ]) {
       editSettings({
@@ -543,6 +531,30 @@ test(
       })
       expect(issue).toContain(reason)
     }
+
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels = {
+          hard: {
+            ...LEVEL,
+            effort: 'high',
+            models: [
+              {
+                harness: 'claude' as const,
+                effort: 'turbo',
+              },
+            ],
+          },
+        }
+      },
+    })
+    const { issue: ignored } = await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })
+    expect(String(ignored ?? '')).not.toContain('turbo')
   },
 )
 
@@ -788,7 +800,6 @@ test(
           {
             harness: 'claude',
             model: 'claude-haiku-5-5',
-            effort: 'medium',
           },
         ],
       },
@@ -798,14 +809,11 @@ test(
         effort: 'xhigh',
         models: [
           { harness: 'codex' },
-          {
-            harness: 'claude',
-            effort: 'high',
-          },
+          { harness: 'claude' },
         ],
       },
     })
-    expect(Object.keys(dispatch.rules)).toEqual([
+    expect(Object.keys(dispatch.rules!)).toEqual([
       'mechanical',
       'build',
       'investigate',
@@ -1082,7 +1090,7 @@ test(
       helper: 'off',
       reviewMinutes: 25,
     })
-    expect(document.dispatch.rules.review).toEqual({
+    expect(document.dispatch.rules!.review).toEqual({
       when: 'Use for reviews',
       candidates: [{ harness: 'codex' }],
     })
@@ -1443,7 +1451,7 @@ test(
             provider: 'claude',
             folder: login.folder,
           }
-          document.dispatch.rules.titan = {
+          document.dispatch.rules!.titan = {
             when: 'Titan',
             candidates: [
               {

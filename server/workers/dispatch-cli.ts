@@ -8,7 +8,7 @@ import { withRegistryLock } from '#store/storage.ts'
 import { applyDispatch, DISPATCH_HELP_LINE, dispatchIssues, dispatchRevision, parseEnvelope, proposalStatus, resolveProposal } from './dispatch-apply.ts'
 import { harnessValues, HARNESSES, NAME, NAME_RULE, type DispatchDocument } from './dispatch-check.ts'
 import { candidates, effectiveDispatch, initConfig, invalid, lockedDocument, onTemplate, type Account, type AccountOrder, type Candidate, type Harness } from './dispatch-config.ts'
-import { startsNow } from './dispatch.ts'
+import { levelsNow, startsNow } from './dispatch.ts'
 import { storedOffers } from './model-catalog.ts'
 import { accountRegistration } from './account-choice.ts'
 
@@ -346,11 +346,17 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
   }
 
   if (action === 'now') {
+    const config = effectiveDispatch({
+      document: parsedDocument({ json: values.json as string | undefined }),
+    })
+
     return {
       now: await startsNow({
-        config: effectiveDispatch({
-          document: parsedDocument({ json: values.json as string | undefined }),
-        }),
+        config,
+        offers: storedOffers(),
+      }),
+      levels: await levelsNow({
+        config,
         offers: storedOffers(),
       }),
       help: ['Each candidate takes the first account in its harness order with quota left; the highest known spendPriority starts, and a tie or unknown quota starts the first listed'],
@@ -423,7 +429,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
     invalid({ message: 'the default list cannot be removed; set its candidates instead' })
   }
 
-  const existing = key === 'default' ? document.default : document.rules[key]?.candidates ?? []
+  const existing = key === 'default' ? document.default ?? [] : document.rules?.[key]?.candidates ?? []
   let patch: Record<string, unknown>
 
   if (action === 'remove') {
@@ -439,7 +445,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
     patch = {
       rules: {
         [key]: {
-          when: String(values.when ?? document.rules[key]?.when ?? `Use for ${key} work`),
+          when: String(values.when ?? document.rules?.[key]?.when ?? `Use for ${key} work`),
           candidates: candidateList({
             values,
             existing,

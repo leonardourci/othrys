@@ -18,7 +18,7 @@ export function TitanAgent({
   const {
     effective,
   } = useTitanDispatch({ command })
-  const rule = effective?.dispatch.rules.titan?.candidates[0] ?? effective?.dispatch.default[0]
+  const rule = effective?.dispatch.rules?.titan?.candidates[0] ?? effective?.dispatch.default?.[0]
   const agent: AgentConfig = state.config?.titan.agent ?? rule ?? { harness: 'claude' }
 
   const save = ({ next }: { next: AgentConfig }) => {

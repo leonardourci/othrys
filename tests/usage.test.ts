@@ -1386,3 +1386,108 @@ test(
     expect(await piState()).toBe('signed-out')
   },
 )
+
+test(
+  'a Pi account no level uses is ready when any provider in its own model list is, and needs sign-in when none is',
+  async () => {
+    const titan = await othrys.titan()
+    loginClis()
+    const folder = mkdtempSync(join(
+      tmpdir(),
+      'pi-listed-',
+    ))
+    writeFileSync(
+      join(
+        folder,
+        'auth.json',
+      ),
+      '{}',
+    )
+    const catalog = join(
+      process.env.OTHRYS_HOME!,
+      'harness-models.json',
+    )
+    const before = existsSync(catalog) ? readFileSync(
+      catalog,
+      'utf8',
+    ) : undefined
+    writeFileSync(
+      catalog,
+      JSON.stringify({
+        ...before ? JSON.parse(before) as object : {},
+        [`pi:${folder}`]: [
+          {
+            value: 'anthropic/claude-test',
+            label: 'Claude test',
+          },
+          {
+            value: 'openai/codex-test',
+            label: 'Codex test',
+          },
+        ],
+      }),
+    )
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'pi:listed',
+        '--provider',
+        'pi',
+        '--folder',
+        folder,
+      ],
+    })
+    onTestFinished(async () => {
+      await titan.owner({
+        args: [
+          'account',
+          'remove',
+          'pi:listed',
+        ],
+      })
+
+      if (before === undefined) {
+        rmSync(
+          catalog,
+          { force: true },
+        )
+      } else {
+        writeFileSync(
+          catalog,
+          before,
+        )
+      }
+
+      rmSync(
+        folder,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+    const piState = () => accountState({
+      titan,
+      name: 'pi:listed',
+    })
+
+    expect(await piState()).toBe('signed-out')
+
+    writeFileSync(
+      join(
+        folder,
+        'ready-openai',
+      ),
+      '',
+    )
+    expect(await piState()).toBe('usable')
+    expect(readFileSync(
+      join(
+        folder,
+        'pi-runs',
+      ),
+      'utf8',
+    )).toContain('auth check --provider anthropic')
+  },
+)
