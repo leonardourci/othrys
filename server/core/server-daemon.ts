@@ -145,6 +145,16 @@ export async function startServer({
       })
     }
 
+    resetSettingsReadCache()
+    const renamed = migrateDevelopmentUpgradeChannel()
+    const moved = await moveSettingsFile()
+    const focusMigration = migrateFocusModeDefault()
+    const levelsMigration = migrateDispatchLevels()
+    const changelog = builtChangelog({ folder: options.build ?? WEB_ROOT })
+    const seenMigration = markInstalledChangesSeen({ installed: changelog })
+    const { settings } = readSettings()
+    settingsLoaded()
+
     try {
       refreshInstalledHooks()
     } catch (error) {
@@ -155,15 +165,6 @@ export async function startServer({
       })
     }
 
-    resetSettingsReadCache()
-    const renamed = migrateDevelopmentUpgradeChannel()
-    const moved = await moveSettingsFile()
-    const focusMigration = migrateFocusModeDefault()
-    const levelsMigration = migrateDispatchLevels()
-    const changelog = builtChangelog({ folder: options.build ?? WEB_ROOT })
-    const seenMigration = markInstalledChangesSeen({ installed: changelog })
-    const { settings } = readSettings()
-    settingsLoaded()
     logs = startServerLogs({
       settings,
       processLineMs: options.processLineMs,

@@ -21,6 +21,7 @@ jobs:
     outputs:
       tests: ${{ steps.scope.outputs.tests }}
       voice: ${{ steps.scope.outputs.voice }}
+      hooks: ${{ steps.scope.outputs.hooks }}
       fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
       covered: ${{ steps.covered.outputs.cache-hit }}
       parts: ${{ steps.parts.outputs.parts }}
@@ -61,16 +62,17 @@ jobs:
               path === '.github/workflows/voice-build.yml' ||
               path === '.github/workflows/tests.yml' ||
               path === '.github/workflows/release.yml')
-            console.log(selected.checks.includes('Lint, build and tests') + ' ' + voice)
+            const hooks = paths.some(path => path.startsWith('hook-program/') || path === '.github/workflows/hook-program.yml')
+            console.log(selected.checks.includes('Lint, build and tests') + ' ' + voice + ' ' + hooks)
           " "$RUNNER_TEMP/paths")
-          read -r wants_tests voice <<< "$scope"
+          read -r wants_tests voice hooks <<< "$scope"
           tests=none
           if [ "$wants_tests" = true ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             tests=$(node scripts/ci/test-scope.ts "$RUNNER_TEMP/paths")
           elif [ "$wants_tests" = true ]; then
             tests=all
           fi
-          printf 'tests=%s\nvoice=%s\n' "$tests" "$voice" | tee -a "$GITHUB_OUTPUT"
+          printf 'tests=%s\nvoice=%s\nhooks=%s\n' "$tests" "$voice" "$hooks" | tee -a "$GITHUB_OUTPUT"
 
       - id: parts
         if: github.event_name == 'push' || steps.scope.outputs.tests != 'none'
@@ -168,8 +170,18 @@ jobs:
         uses: ./.github/actions/playwright
         timeout-minutes: 5
 
+      - &hook-program
+        name: Take the hook program from the cache
+        if: env.COVERED != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: hook-program/built
+          key: hook-program-${{ hashFiles('hook-program/src/**', 'hook-program/Cargo.toml', 'hook-program/Cargo.lock', 'hook-program/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
+
       - name: Lint and build
         if: env.COVERED != 'true'
+        env:
+          OTHRYS_REQUIRE_HOOKS: '1'
         run: |
           pnpm run typecheck & typecheck=$!
           pnpm exec eslint . & eslint=$!
@@ -287,10 +299,40 @@ jobs:
       - *corepack
       - *install
       - *browsers
+      - *hook-program
       - run: pnpm run build
+        env:
+          OTHRYS_REQUIRE_HOOKS: '1'
       - *tests
       - *test-files
       - *report
+
+  hook-checks:
+    name: Hook program on ${{ matrix.runner }}
+    needs: scope
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.repository.private && (needs.scope.result != 'success' || needs.scope.outputs.hooks == 'true') }}
+    environment: ci
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        runner: [macos-15-intel, ubuntu-24.04, windows-2025]
+    defaults:
+      run:
+        working-directory: hook-program
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  hook-copies:
+    name: Hook program copies
+    needs: hook-checks
+    if: ${{ !cancelled() && needs.hook-checks.result == 'success' }}
+    uses: ./.github/workflows/hook-program.yml
 
   voice:
     name: Voice server

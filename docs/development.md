@@ -246,9 +246,15 @@ Each pull request read is one GitHub GraphQL request through `gh-axi api` that r
 
 Branch discovery requires the task's active copy to be a Git worktree root. It searches the task's Othrys branch and the copy's checked-out branch in the copy's GitHub repository, and keeps only pull requests whose head is in that repository, never a fork's branch of the same name. Other links come from the worker's `link:` lines, the owner, and the pull request URL a hooked `gh pr create` prints. Discovery runs on worker launch, task-copy changes, worker-log entries, relevant ref changes and explicit refreshes. Its periodic checks use a separate one-minute cadence, backing off to fifteen minutes for idle tasks.
 
-Installed hooks stream each event into a hidden temporary file and atomically rename the completed file into the Titan’s spool. Hooks never send event bodies over the socket or wait for the server. Only the server removes a published event, after its write commits; a slow or stopped server leaves it queued.
+The hook program in `hook-program/` writes each event into a hidden temporary file and atomically renames the completed file into the Titan’s spool. Hooks never send event bodies over the socket or wait for the server. Only the server removes a published event, after its write commits; a slow or stopped server leaves it queued.
 
 The scheduler drains the spool at startup, in the tick a hook socket line starts and after the spool folder's watcher fires; unrelated ticks do not list it. A failed drain retains the dirty flag and retries after one second. `debug cpu-profile --out <file>` samples the server's main thread without an inspector listener. Profile with an isolated daemon and private fixture data during development.
+
+## Hook program
+
+`hook-program/` is the hook Othrys installs, in Rust because the agent waits for it on every event and starting Node takes longer than the hook's whole work. `pnpm build` puts it in `dist/hook-program/<platform>-<architecture>/`: the copies in `hook-program/built/` when CI prepared them, otherwise one compiled with the local `cargo`, otherwise the copies of the last build. A checkout that never had Rust or a downloaded build has none, and `othrys setup hooks` says so. Setup installs only the copy of the computer it runs on.
+
+The `Hook program` workflow gives the server build and releases all five copies: Mac arm64 and x64, static Linux x64 and arm64, and Windows x64. It compiles them only when the program, `rust-toolchain.toml` or the workflow changed and takes them from the CI cache otherwise, and it fails when the copies pass 5 MiB together. A pull request that changes the program also runs its formatting, Clippy and tests on Mac, Linux and Windows, after `ci` approval, and builds all the copies. Run `cargo test` in `hook-program/` for the same tests locally.
 
 ## Settings schema
 
