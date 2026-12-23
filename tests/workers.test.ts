@@ -16,7 +16,8 @@ import { once } from 'node:events'
 import { constants, openSync, statSync, appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { forgetReadings } from '#usage/usage.service.ts'
 import { base } from '#core/command-meta.ts'
 import { appendActivity, readActivity } from '#core/activity-log.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
@@ -74,6 +75,22 @@ beforeAll(async () => {
       },
     },
   })
+})
+
+// Each test starts with no account readings, so a reading another test left for the shared logins never picks its start.
+beforeEach(async () => {
+  await forgetReadings()
+  rmSync(
+    join(
+      othrysHome(),
+      'runtime',
+      'quota',
+    ),
+    {
+      recursive: true,
+      force: true,
+    },
+  )
 })
 
 function truncateLogsBeforeDecision({
