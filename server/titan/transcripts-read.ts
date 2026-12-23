@@ -1199,7 +1199,14 @@ function readThreadPage(
     const index = messageIndex({ state })
     const messages: TitanMessage[] = []
     result.logged = true
-    result.entries = logged.lines.map(line => {
+
+    const removed = ({ id }: { id: string }) => {
+      const position = index.positions.get(id)
+
+      return position !== undefined && index.oldestFirst[position]?.removed === true
+    }
+
+    result.entries = logged.lines.filter(line => !removed({ id: line.id })).map(line => {
       const row = chatRow({ line })
       const position = index.positions.get(line.id)
       const message = position === undefined ? undefined : index.oldestFirst[position]
