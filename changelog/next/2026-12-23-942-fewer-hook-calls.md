@@ -8,7 +8,8 @@ Nothing.
 
 ## Fixed
 
-Nothing.
+- **No lost reports in color.** Sessions started with `FORCE_COLOR` show up again; their hook reports used to be rejected.
+- **No borrowed pull requests.** A card no longer links a pull request that a command only mentioned in a file it edited.
 
 ## Upgrade notes
 
