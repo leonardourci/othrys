@@ -16,7 +16,14 @@ const HEIGHT = 12
 
 const levelNumber = ({ level }: { level: LevelName }) => LEVELS.indexOf(level) + 1
 
-export function LevelBars({ level }: { level: LevelName }) {
+export function LevelBars({
+  level,
+  plain = false,
+}: {
+  level: LevelName
+  // On a surface that keeps its own colors, such as a tooltip, the bars take the text color.
+  plain?: boolean
+}) {
   const filled = levelNumber({ level })
   const width = BAR_COUNT * BAR_WIDTH + (BAR_COUNT - 1) * BAR_GAP
   const bars = Array.from(
@@ -29,7 +36,7 @@ export function LevelBars({ level }: { level: LevelName }) {
 
   return (
     <svg
-      className={`level-bars shrink-0 ${LEVEL_TEXT[level]}`}
+      className={`level-bars shrink-0 ${plain ? '' : LEVEL_TEXT[level]}`}
       width={width}
       height={HEIGHT}
       viewBox={`0 0 ${width} ${HEIGHT}`}

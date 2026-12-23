@@ -6,7 +6,7 @@ import { TooltipPanel, TooltipSection } from '#web-shared/ui/tooltip.tsx'
 import { useTitanDispatch } from './heads-dispatch.ts'
 import { Usage } from './usage.tsx'
 import { useUsageRefresh } from './usage-ring.tsx'
-import { cardLevel, LEVEL_TEXT, LevelBars } from '#web-models/level-bars.tsx'
+import { cardLevel, LevelBars } from '#web-models/level-bars.tsx'
 
 export function AgentDetails({
   card,
@@ -65,9 +65,9 @@ export function AgentDetails({
     <TooltipPanel>
       {level && (
         <span className="agent-level flex items-center gap-1.5 px-3.25 pt-3 text-meta">
-          <LevelBars level={level} />
-          <b className={`font-bold ${LEVEL_TEXT[level]}`}>{level}</b>
-          <span className="text-muted">level</span>
+          <LevelBars level={level} plain />
+          <b className="font-bold">{level}</b>
+          <span className="opacity-76">level</span>
         </span>
       )}
       <Usage usage={card.usage} {...reading} />
