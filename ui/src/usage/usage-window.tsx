@@ -218,10 +218,7 @@ export function UsageWindow({ command }: { command: Command }) {
       try {
         const receipt = await command({
           name: 'usage',
-          args: [
-            ...refresh ? ['--refresh'] : [],
-            '--json',
-          ],
+          args: refresh ? ['--refresh'] : [],
         })
         setAccounts(receipt.accounts as AccountView[])
         setError(undefined)
@@ -253,7 +250,7 @@ export function UsageWindow({ command }: { command: Command }) {
   return (
     <Dialog
       title="Usage"
-      className="usage-window max-phone:m-0 max-phone:h-dvh max-phone:max-h-none max-phone:w-screen max-phone:rounded-none"
+      className="usage-window max-phone:m-0 max-phone:h-dvh max-phone:max-h-none max-phone:w-screen max-phone:max-w-none max-phone:rounded-none"
       close={closeUsage}
       actions={(
         <RefreshButton

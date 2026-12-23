@@ -72,10 +72,7 @@ test(
 
     const answer = await page.send({
       name: 'usage',
-      args: [
-        '--refresh',
-        '--json',
-      ],
+      args: ['--refresh'],
     })
 
     expect(answer).toMatchObject({
