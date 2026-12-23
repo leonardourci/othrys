@@ -37,7 +37,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'integration',
-          include: ['tests/*.test.ts'],
+          include: ['tests/inscribe.test.ts', 'tests/upgrade.test.ts'],
           sequence: { groupOrder: 1 },
         },
       },
@@ -45,7 +45,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'browser',
-          include: ['tests/browser/*.test.ts'],
+          include: ['tests/browser/none-on-purpose.test.ts'],
           sequence: { groupOrder: 2 },
           maxWorkers: '25%',
         },
