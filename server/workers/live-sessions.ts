@@ -10,6 +10,7 @@ import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
 import { agentInput } from '#core/agent-input.ts'
 import { applyDecision } from '#core/decision.ts'
 import { stopTitanInputs } from '#titan/stop-inputs.ts'
+import { holdMessageQueue } from '#message-queue/message-queue.service.ts'
 import { stopWorkerInputs } from './stop-inputs.ts'
 import { background } from '#core/background.ts'
 import { log } from '#core/diagnostics.ts'
@@ -1028,16 +1029,27 @@ export function createLiveSessions({
           const outcome = received.outcome
           const cost = outcome.usage?.cost
           note({
-            fn: ({ writer }) => record({
-              writer,
-              agent: card.agent,
-              input: { activity: outcome.status === 'interrupted' ? 'interrupted' : 'finished' },
-              actor: 'othrys',
-              eventId: `native:${outcome.turn}:${outcome.status}`,
-              details: outcome.stoppedProcesses?.length
-                ? `Stopped foreground command processes: ${outcome.stoppedProcesses.join(', ')}` : undefined,
-              cost,
-            }),
+            fn: ({ writer }) => {
+              // In the same write that ends the turn, so the queue is never released behind the error.
+              if (card.id === TITAN_CARD && outcome.status === 'failed') {
+                holdMessageQueue({
+                  writer,
+                  reason: 'failed',
+                  at: at(),
+                })
+              }
+
+              record({
+                writer,
+                agent: card.agent,
+                input: { activity: outcome.status === 'interrupted' ? 'interrupted' : 'finished' },
+                actor: 'othrys',
+                eventId: `native:${outcome.turn}:${outcome.status}`,
+                details: outcome.stoppedProcesses?.length
+                  ? `Stopped foreground command processes: ${outcome.stoppedProcesses.join(', ')}` : undefined,
+                cost,
+              })
+            },
           })
 
           for (const text of outcome.assistant) {
