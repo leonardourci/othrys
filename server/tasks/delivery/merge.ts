@@ -15,6 +15,7 @@ import { refreshConfirmedProject } from '#projects/refresh-confirmed.ts'
 import { taskLanding } from './rule.ts'
 import { mergeBranch } from './branch-merge.ts'
 import { dateMergeNote, type DatedNote } from '#changelog/merge-date.ts'
+import { todayUtc } from '#changelog/notes.ts'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 // gh-axi's last lines say why a merge failed; the rest is its usage noise.
@@ -82,9 +83,18 @@ function failureReason({ error }: { error: unknown }): string {
   return /^error: (.+)$/m.exec(typeof stdout === 'string' ? stdout : '')?.[1] ?? (error as Error).message
 }
 
-async function dateNote({ url }: { url: string }): Promise<DatedNote | undefined> {
+async function dateNote({
+  url,
+  today,
+}: {
+  url: string
+  today: string
+}): Promise<DatedNote | undefined> {
   try {
-    return await dateMergeNote({ url })
+    return await dateMergeNote({
+      url,
+      today,
+    })
   } catch (error) {
     refuse({
       message: `could not date the note: ${failureReason({ error })}; the pull request is still open`,
@@ -185,6 +195,7 @@ export async function mergeCommand({
   readOutcome = pullRequestMergeOutcome,
   checksDelay = checksTiming.delay,
   checksLimit = checksTiming.limit,
+  today = todayUtc,
 }: {
   titanId: string
   ref?: string
@@ -196,6 +207,7 @@ export async function mergeCommand({
   readOutcome?: typeof pullRequestMergeOutcome
   checksDelay?: number
   checksLimit?: number
+  today?: () => string
 }): Promise<Output> {
   const state = loadTitan({ titanId }).state
   const card = findCard({
@@ -246,7 +258,11 @@ export async function mergeCommand({
 
   if (status.state !== 'merged' && !attempt) {
     mergeNotices({ status })
-    const dated = await dateNote({ url: link.url })
+    const day = today()
+    const dated = await dateNote({
+      url: link.url,
+      today: day,
+    })
     let evidence
 
     if (dated) {
@@ -256,6 +272,24 @@ export async function mergeCommand({
         delay: checksDelay,
         limit: checksLimit,
       })
+      const mergeDay = today()
+
+      // A wait that crossed midnight in UTC dates the note again; the limit is far shorter than a day.
+      if (mergeDay !== day) {
+        const redated = await dateNote({
+          url: link.url,
+          today: mergeDay,
+        })
+
+        if (redated) {
+          evidence = await datedHeadEvidence({
+            url: link.url,
+            commit: redated.commit,
+            delay: checksDelay,
+            limit: checksLimit,
+          })
+        }
+      }
     } else {
       try {
         evidence = await readEvidence({ url: link.url })
