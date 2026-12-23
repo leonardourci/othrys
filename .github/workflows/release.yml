@@ -42,7 +42,6 @@ jobs:
             exit 1
           fi
 
-          # The Canary workflow moves refs/othrys/canary only after main's Tests passed for a commit.
           if ! git fetch --quiet --no-tags origin +refs/othrys/canary:refs/othrys/canary; then
             echo "::error::Could not fetch refs/othrys/canary, so $TAG cannot be checked against main's Tests."
             exit 1
