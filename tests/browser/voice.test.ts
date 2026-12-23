@@ -306,6 +306,57 @@ for (const touch of [
 }
 
 test(
+  'a page recording through an upgrade puts the text in the draft before it loads the new build',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({})
+    const answered = Promise.withResolvers<void>()
+    page.on(
+      'websocket',
+      socket => socket.on(
+        'framereceived',
+        ({ payload }) => {
+          if (payload.includes('"build"')) {
+            answered.resolve()
+          }
+        },
+      ),
+    )
+    await page.evaluate(() => {
+      Reflect.set(
+        window,
+        'openedBeforeUpgrade',
+        true,
+      )
+      document.querySelector('meta[name=othrys-build]')!.setAttribute(
+        'content',
+        'an-earlier-build',
+      )
+    })
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).click()
+    await stop.waitFor()
+    await othrys.restart()
+    await answered.promise
+    await stop.click()
+    await page.waitForFunction(() => !Reflect.has(
+      window,
+      'openedBeforeUpgrade',
+    ))
+    await composer.getByText(MOCKED).waitFor()
+  },
+)
+
+test(
   'the shortcut with no focused field uses the Titan composer and its remembered caret',
   async () => {
     const {
