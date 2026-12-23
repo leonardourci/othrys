@@ -43,7 +43,7 @@ function Item({ item }: { item: SpentItem & { share: number } }) {
             <b className="truncate">{labelOf({ entry: item })}</b>
           </span>
           <span className="flex items-center gap-2">
-            <span className="w-24"><Bar used={item.share} label={`${labelOf({ entry: item })} share`} tone="" /></span>
+            <span className="w-24"><Bar used={item.share} label={`${labelOf({ entry: item })} relative to the largest`} tone="" /></span>
             <b className="tabular-nums">{tokens({ count: item.tokens })}</b>
           </span>
         </span>
