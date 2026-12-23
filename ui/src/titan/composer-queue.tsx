@@ -62,6 +62,12 @@ export const SEND_WAY: Record<SendWay, {
   },
 }
 
+// The way Enter sends comes first in the menu.
+export const sendWays = ({ enter }: { enter: SendWay }): SendWay[] => [
+  enter,
+  OTHER_WAY[enter],
+]
+
 export function useEnterWay(): SendWay {
   return useSharedSettings()?.enterWhileWorking ?? DEFAULT_SETTINGS.enterWhileWorking
 }
@@ -226,16 +232,19 @@ export function SendControl({
       </Button>
       {menu && (
         <ContextMenu label="Ways to send" anchor={control} close={() => setMenu(false)}>
-          <Button onClick={() => send({ queue: false })}>
-            <SendWayItem way="now" shortcut={keyOf({ way: 'now' })} />
-          </Button>
-          <Button disabled={!!unavailable} onClick={() => send({ queue: true })}>
-            <SendWayItem
-              way="queue"
-              hint={unavailable}
-              shortcut={unavailable ? undefined : keyOf({ way: 'queue' })}
-            />
-          </Button>
+          {sendWays({ enter }).map(way => {
+            const off = way === 'queue' ? unavailable : undefined
+
+            return (
+              <Button key={way} disabled={!!off} onClick={() => send({ queue: way === 'queue' })}>
+                <SendWayItem
+                  way={way}
+                  hint={off}
+                  shortcut={off ? undefined : keyOf({ way })}
+                />
+              </Button>
+            )
+          })}
         </ContextMenu>
       )}
     </div>
