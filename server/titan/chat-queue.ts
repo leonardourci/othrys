@@ -22,7 +22,7 @@ export function undeliveredMessagesSince({
     (state.eventIds[message.id] ?? 0) > after
 
   return (state.titanMessages ?? []).filter(message => !message.toOwner && message.titan === titan
-    && !isRoutineMessage({ message }) && !message.stopped && !message.failure
+    && !isRoutineMessage({ message }) && !message.stopped && !message.failure && !message.queued
     && sentSince({ message }) && !titanInputDispatched({
     state,
     message,

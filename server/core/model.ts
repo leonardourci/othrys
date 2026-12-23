@@ -390,6 +390,10 @@ export type TitanChange = EventBase & (
     data: { messages: string[] }
   }
   | {
+    type: 'message.queue'
+    data: import('#message-queue/state.ts').MessageQueueChange
+  }
+  | {
     type: 'titan.input'
     data: {
       message: string
@@ -519,6 +523,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'titan.status',
   'titan.received',
   'titan.input-stopped',
+  'message.queue',
   'titan.input',
   'titan.operation',
   'titan.agent-used',
@@ -561,6 +566,7 @@ export const EVENT_TYPES: readonly EventType[] = [
 ]
 
 export interface TitanState {
+  messageQueue?: import('#message-queue/state.ts').MessageQueueState
   accountProviders?: Record<string, import('#workers/providers.ts').Harness>
   accountWaits?: Record<string, import('#workers/quota-state.ts').AccountWait>
   accountProbes?: Record<string, import('#workers/quota-state.ts').AccountProbe>

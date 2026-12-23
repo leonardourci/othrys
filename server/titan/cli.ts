@@ -37,6 +37,7 @@ import { workerIdentity } from '#workers/worker-identity.ts'
 import { titanInscribe } from './inscribe-cli.ts'
 import type { UpgradeOperation } from '#upgrade/model.ts'
 import { randomUUID } from 'node:crypto'
+import { titanQueueCommand } from '#message-queue/message-queue.service.ts'
 
 function saveTitanIdentity({
   titanId,
@@ -461,6 +462,8 @@ export const TITAN_OPTIONS: Options = {
   prompt: { type: 'string' },
   folder: { type: 'string' },
   now: { type: 'boolean' },
+  queue: { type: 'boolean' },
+  last: { type: 'boolean' },
 }
 
 async function titanCommand({ args }: { args: string[] }): Promise<Output> {
@@ -504,6 +507,14 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
         }),
         actor: meta({ values }).actor,
       },
+    })
+  }
+
+  if (positionals[0] === 'queue') {
+    return await titanQueueCommand({
+      values,
+      message: positionals[1],
+      titanId,
     })
   }
 
@@ -620,7 +631,7 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
 
   if (positionals[0] !== 'send') {
     throw new TitanError({
-      message: 'Use titan send --text <message>, titan send --task <id> [--action send|worker], titan stop, titan upgrade, titan usage, titan messages or titan message',
+      message: 'Use titan send --text <message>, titan send --task <id> [--action send|worker], titan queue, titan stop, titan upgrade, titan usage, titan messages or titan message',
       code: 'VALIDATION_ERROR',
     })
   }

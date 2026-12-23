@@ -8,6 +8,7 @@ import { refreshLine } from './refresh-line.ts'
 import { titanNotice } from './settings-notice.ts'
 import { carryConversation } from '#workers/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
+import { holdMessageQueue, type MessageQueue } from '#message-queue/message-queue.service.ts'
 import { titanDeliveryId } from './received.ts'
 import { ownerWakeItem, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
@@ -83,6 +84,7 @@ export function createTitanTurns({
   titanId,
   live,
   queuedTitan,
+  messageQueue,
   closing,
   changed,
   queued,
@@ -114,6 +116,7 @@ export function createTitanTurns({
   titanId: string
   live: Map<string, Live>
   queuedTitan: Set<string>
+  messageQueue: MessageQueue
   closing(): boolean
   changed(): void
   queued(): void
@@ -622,6 +625,17 @@ export function createTitanTurns({
         return { state: 'queued' }
       }
 
+      const ownerFirst = actor === 'othrys' ? messageQueue.forWake({ state }) : undefined
+
+      if (ownerFirst === 'yield' && /^(wake|helper-outcomes):/.test(id)) {
+        armWake()
+        messageQueue.releaseSoon()
+
+        return { state: 'queued' }
+      }
+
+      const ownerBatch = typeof ownerFirst === 'object' ? ownerFirst : undefined
+
       const previous = state.cards[TITAN_CARD]
       const ranWith = state.titanAgent ?? (previous?.agent ? {
         harness: harnessOf({ provider: previous.agent.provider }),
@@ -1004,10 +1018,13 @@ export function createTitanTurns({
         }
 
         const recap = takeRecap({ id })
-        const inputText = recap?.text ?? (wake ? currentWakeText({
-          state:loadTitan({titanId}).state,
-          titanId,
-        }) : text)
+        const inputText = [
+          ownerBatch?.text,
+          recap?.text ?? (wake ? currentWakeText({
+            state: loadTitan({ titanId }).state,
+            titanId,
+          }) : text),
+        ].filter(Boolean).join('\n\n')
 
         const helperState = loadTitan({ titanId }).state
         const compacting = compactCommand({ text })
@@ -1141,7 +1158,10 @@ export function createTitanTurns({
               original: original ?? text,
               id,
               agent: requestedAgent,
-              carried: recap?.carried ?? carried,
+              carried: [
+                ...recap?.carried ?? carried,
+                ...ownerBatch?.carried ?? [],
+              ],
             },
           },
         })
@@ -1263,6 +1283,14 @@ export function createTitanTurns({
         turnOutcome({
           turn: outcome.turn,
           failed: outcome.status === 'failed',
+        })
+      }
+
+      if (outcome?.status === 'failed') {
+        holdMessageQueue({
+          writer,
+          reason: 'failed',
+          at: at(),
         })
       }
 

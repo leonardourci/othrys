@@ -94,8 +94,8 @@ export function recapText({
   const sent = (state.titanMessages ?? []).filter(message =>
     (state.eventIds[message.id] ?? 0) > after)
   // A message whose turn started has been read; worker reports reach Titan in their own wake.
-  const unread = sent.filter(message => !message.toOwner && !message.stopped && !message.failure
-    && ownerActor({ actor: message.actor })
+  const unread = sent.filter(message => !message.toOwner && !message.stopped
+    && !message.failure && !message.queued && ownerActor({ actor: message.actor })
     && !titanInputDispatched({
       state,
       message,
