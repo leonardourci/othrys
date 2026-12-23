@@ -68,5 +68,8 @@ export const namedVersions = ({ text }: { text: string }) => text.replace(
 export function canaryBuildNumber({ label }: { label: string }): string | undefined {
   const parts = DATED_CANARY.exec(label)
 
-  return parts ? `${label.slice(9, 11)}${parts[2]}${parts[3]}${parts[4]}${parts[5]}` : undefined
+  return parts ? `${label.slice(
+    9,
+    11,
+  )}${parts[2]}${parts[3]}${parts[4]}${parts[5]}` : undefined
 }

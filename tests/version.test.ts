@@ -121,7 +121,10 @@ test(
       at: '2026-12-23T00:00:30Z',
     })
     expect(await buildVersion({ root })).toEqual({
-      label: `canary-2026-12-23-0000-${afterClockSkew.slice(0, 7)}`,
+      label: `canary-2026-12-23-0000-${afterClockSkew.slice(
+        0,
+        7,
+      )}`,
       commit: afterClockSkew,
     })
     expect(versionName({ label: 'v0.3.0' })).toBe('v0.3.0')
