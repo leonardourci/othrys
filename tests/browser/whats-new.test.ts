@@ -23,12 +23,23 @@ const REPOSITORY = join(
   '..',
   '..',
 )
+const AFTER_THE_CHECK_WINDOW = 5 * 60_000 + 1
+
+const noteTemplate = () => readFileSync(
+  join(
+    REPOSITORY,
+    'changelog',
+    'template.md',
+  ),
+  'utf8',
+)
 
 let othrys: Othrys
 let owner: Titan
 let folder: ReturnType<typeof upgradeFolder>
 let payload: Changelog
 let seenAtStart: SeenChanges
+let clock = 0
 
 function releasedChangelog() {
   const root = repository()
@@ -103,7 +114,10 @@ beforeAll(async () => {
   )
   mkdirSync(root)
   folder = upgradeFolder({ root })
-  othrys = await startOthrys({ upgradeRoot: folder.install })
+  othrys = await startOthrys({
+    upgradeRoot: folder.install,
+    upgradeCheckNow: () => clock,
+  })
   owner = await othrys.titan()
   seenAtStart = (await settings()).whatsNewSeen
   payload = releasedChangelog()
@@ -241,14 +255,7 @@ test(
   async () => {
     folder.publish({
       files: {
-        'changelog/template.md': readFileSync(
-          join(
-            REPOSITORY,
-            'changelog',
-            'template.md',
-          ),
-          'utf8',
-        ),
+        'changelog/template.md': noteTemplate(),
         'changelog/next/2026-12-20-901-boards.md': note({ newItem: '- **Boards.** Already installed.' }),
       },
       message: 'installed notes',
@@ -265,6 +272,7 @@ test(
       files: { 'changelog/next/2026-12-21-905-freeze.md': note({ fixed: '- **No more freezes.** The server keeps answering.' }) },
       message: 'coming notes',
     })
+    await noUpgradeOut()
     await setSettings({ patch: { upgradeChannel: 'canary' } })
     await until({
       what: 'the upgrade check to read the changes it would install',
@@ -312,6 +320,65 @@ test(
     })
     await recheck()
     await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new: something new')
+  },
+)
+
+test(
+  'opening the window or coming back to the app checks for an upgrade',
+  async () => {
+    const publishComing = ({
+      pr,
+      text,
+    }: {
+      pr: number
+      text: string
+    }) => folder.publish({
+      files: {
+        'changelog/template.md': noteTemplate(),
+        [`changelog/next/2026-12-23-${pr}-coming.md`]: note({ fixed: `- **Coming.** ${text}` }),
+      },
+      message: text,
+    })
+    await noUpgradeOut()
+    await setSettings({ patch: { upgradeChannel: 'canary' } })
+    await until({
+      what: 'the canary switch to check for an upgrade',
+      check: () => othrys.home().upgrade,
+    })
+    const page = await open({ titanId: owner.id })
+    await gift({ page }).waitFor()
+
+    publishComing({
+      pr: 920,
+      text: 'Found when the window opens.',
+    })
+    clock += AFTER_THE_CHECK_WINDOW
+    await gift({ page }).click()
+    await until({
+      what: 'opening the window to check for an upgrade',
+      check: () => othrys.home().upgrade?.coming?.items.some(item => item.text.includes('Found when the window opens.')),
+    })
+    await page.locator('.upgrade-offer').getByRole(
+      'region',
+      { name: 'Not installed yet' },
+    )
+      .getByText('Found when the window opens.')
+      .waitFor()
+    await page.keyboard.press('Escape')
+
+    publishComing({
+      pr: 921,
+      text: 'Found when the owner comes back.',
+    })
+    clock += AFTER_THE_CHECK_WINDOW
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('blur'))
+      window.dispatchEvent(new Event('focus'))
+    })
+    await until({
+      what: 'coming back to the app to check for an upgrade',
+      check: () => othrys.home().upgrade?.coming?.items.some(item => item.text.includes('Found when the owner comes back.')),
+    })
   },
 )
 

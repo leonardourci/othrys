@@ -323,6 +323,7 @@ export interface OthrysOptions {
   stallDelay?: number
   idleDelay?: number
   stallNow?(): number
+  upgradeCheckNow?(): number
   taskFilesRecheckMs?: number
   build?: string
 }
@@ -340,6 +341,7 @@ export async function startOthrys({
   stallDelay,
   idleDelay,
   stallNow,
+  upgradeCheckNow,
   taskFilesRecheckMs,
   build,
 }: OthrysOptions = {}) {
@@ -389,6 +391,7 @@ export async function startOthrys({
       stallDelay,
       idleDelay,
       stallNow,
+      upgradeCheckNow,
       taskFilesRecheckMs,
       build,
     })

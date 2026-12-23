@@ -18,6 +18,7 @@ import { placements } from './titan-order.ts'
 import { ProfileSurface } from './profile-surface.tsx'
 import { TitanView } from './workspace.tsx'
 import { useComposerShortcut } from '#web-titan/composer-shortcut.ts'
+import { useUpgradeCheckOnReturn } from '#web-upgrade/check-upgrade.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useKept, useStableActions } from '#web-shared/stable.ts'
 
@@ -74,6 +75,7 @@ export function App() {
 
   const current = titan.navigation.titanId
   useComposerShortcut({ titanId: current })
+  useUpgradeCheckOnReturn({ command: editActions.command })
   const axis = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const anchor = useRef<() => void>(undefined)
