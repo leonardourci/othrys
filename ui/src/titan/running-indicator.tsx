@@ -27,7 +27,6 @@ export function Running({
   waiting: QueuedUpdate[]
   state: TitanState
   children?: ReactNode
-  // Kept at the line's right end; it gives up its room before the status does.
   aside?: ReactNode
 }) {
   const [
