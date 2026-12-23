@@ -9,7 +9,7 @@
   ],
   "paths": {
     ".agents/skills/ship-release": ["release-assets"],
-    ".github": ["*", "verification"],
+    ".github": ["*", "release-tag", "verification"],
     "docs": [],
     "scripts/fixtures": ["*"],
     "scripts/migrations": ["*"],
