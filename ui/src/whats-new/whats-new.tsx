@@ -49,13 +49,13 @@ function Items({
   return shown.map(section => {
     const inSection = items.filter(item => item.section === section)
     const list = (
-      <ul className="m-0 grid list-disc gap-1.5 pl-5 marker:text-muted">
+      <ul className="m-0 grid list-disc gap-1.5 pl-5">
         {inSection.map(item => unread({ item }) ? (
           <li key={`${item.key}-${item.text}`} className="whats-new-unread marker:text-gold">
             <span className="sr-only">Not read yet: </span>
             <RichText text={linkedText({ item })} />
           </li>
-        ) : <li key={`${item.key}-${item.text}`}><RichText text={linkedText({ item })} /></li>)}
+        ) : <li key={`${item.key}-${item.text}`} className="marker:text-muted"><RichText text={linkedText({ item })} /></li>)}
       </ul>
     )
 
