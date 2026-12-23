@@ -1,7 +1,5 @@
 name: Hook program
 
-# Gives its caller the hook program for every platform as the `hook-program` artifact. The copies
-# are compiled only when the program, its toolchain or this file changed, and cached otherwise.
 on:
   workflow_call:
 
@@ -45,7 +43,6 @@ jobs:
     strategy:
       matrix:
         include:
-          # GitHub often has no arm64 Mac free, and an Intel one builds both copies.
           - runner: macos-15-intel
             targets: aarch64-apple-darwin=darwin-arm64 x86_64-apple-darwin=darwin-x64
           - runner: ubuntu-24.04
@@ -53,7 +50,6 @@ jobs:
           - runner: windows-2025
             targets: x86_64-pc-windows-msvc=win32-x64
     env:
-      # Linux copies are static, so they run on any distribution; the linker comes with Rust.
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
@@ -75,7 +71,6 @@ jobs:
             cp "target/$target/release/othrys-hook"* "$folder/"
             rm -f "$folder"/*.d "$folder"/*.pdb
           done
-      # macOS does not start an arm64 program without a valid signature.
       - name: Check the Mac arm64 signature
         if: runner.os == 'macOS'
         run: codesign --verify --strict hook-program/built/darwin-arm64/othrys-hook
