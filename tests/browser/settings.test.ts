@@ -1026,3 +1026,69 @@ test(
     ).waitFor()
   },
 )
+
+test(
+  'Settings Models shows a routine helper list as its models and removes one without losing the list or its effort',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({
+          helper: {
+            effort: 'low',
+            models: [
+              {
+                harness: 'claude',
+                model: 'claude-haiku-5-5',
+              },
+              {
+                harness: 'codex',
+                model: 'gpt-6-luna',
+              },
+            ],
+          },
+        }),
+      ],
+    })
+    onTestFinished(() => titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ helper: 'auto' }),
+      ],
+    }))
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/models/`)
+    const helper = page.getByRole(
+      'region',
+      { name: 'Routine helper' },
+    )
+    await helper.getByText(
+      'haiku-5-5',
+      { exact: true },
+    ).waitFor()
+    await helper.getByRole(
+      'button',
+      { name: 'Remove haiku-5-5 from the routine helper' },
+    ).click()
+    await until({
+      what: 'the helper list saved without the removed model',
+      check: () => {
+        const saved = savedSettings().titans[titan.id]?.helper
+
+        return typeof saved === 'object' && 'models' in saved && saved.effort === 'low'
+          && saved.models.length === 1 && saved.models[0]!.model === 'gpt-6-luna'
+      },
+    })
+  },
+)

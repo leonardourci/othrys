@@ -970,7 +970,7 @@
             ]
           },
           "helper": {
-            "description": "A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness, off sends every wake to Titan.",
+            "description": "A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness; one agent runs that agent; an effort with models in order runs the first model that can start. It cannot be turned off: off, kept from older files, reads as auto.",
             "default": "auto",
             "oneOf": [
               {
@@ -1022,10 +1022,63 @@
                     "description": "Fast mode, where the harness offers it"
                   }
                 }
+              },
+              {
+                "type": "object",
+                "description": "Helper models in order, shaped as a level: the first that can start runs",
+                "additionalProperties": false,
+                "required": [
+                  "effort",
+                  "models"
+                ],
+                "properties": {
+                  "effort": {
+                    "type": "string",
+                    "description": "The effort every helper model runs with",
+                    "minLength": 1,
+                    "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                  },
+                  "models": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "Models in order, each with its harness, model and an optional account",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "harness"
+                      ],
+                      "properties": {
+                        "harness": {
+                          "type": "string",
+                          "description": "The harness the model runs on",
+                          "enum": [
+                            "agent",
+                            "claude",
+                            "codex",
+                            "pi"
+                          ]
+                        },
+                        "account": {
+                          "type": "string",
+                          "description": "A registered account of that harness, under accounts",
+                          "minLength": 1,
+                          "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
+                        },
+                        "model": {
+                          "type": "string",
+                          "description": "The model the harness runs; leave it out for the harness default",
+                          "minLength": 1,
+                          "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                        }
+                      }
+                    }
+                  }
+                }
               }
             ],
             "requires": [
-              "accounts.<account> registered for its harness, when it names one"
+              "accounts.<account> registered for its harness, when a model names one"
             ]
           },
           "helperTurnMinutes": {

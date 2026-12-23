@@ -6,13 +6,13 @@ import type { PlanWindow } from './provider.ts'
 import { TitanError } from '#store/errors.ts'
 import type { DispatchRecord, StartOverride } from './model.ts'
 import { effortProblem, fitEffort, offered, ONE_MILLION } from './dispatch-check.ts'
-import { LEVELS, LEVELS_COMMAND, levelModels, levelSetting, requireLevel, type LevelName } from './levels.ts'
+import { LEVELS, LEVELS_COMMAND, levelSetting, orderedModels, requireLevel, type LevelName } from './levels.ts'
 import { modelEfforts } from './model-catalog.ts'
 import { harnessOrder, unnamedAccountError, unnamedAccountProblem } from './account-choice.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { keepReading, keptReading } from './quota-store.ts'
 import { observeAvailableUsage } from './account-waits.ts'
-import { candidates as parseCandidates, defaultLogin, effectiveDispatch, isDefaultLogin, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
+import { candidates as parseCandidates, defaultLogin, effectiveDispatch, isDefaultLogin, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type Level, type TitanDispatch } from './dispatch-config.ts'
 
 export interface QuotaReading {
   auth: 'usable' | 'signed-out' | 'unknown'
@@ -169,42 +169,27 @@ export async function readUsage({
   }
 }
 
-export function levelEffort({
-  dispatch,
-  level,
+function fittedEffort({
+  effort,
   candidate,
 }: {
-  dispatch: Pick<TitanDispatch, 'levels'>
-  level: LevelName
+  effort?: string
   candidate: Candidate
 }): ReturnType<typeof fitEffort> {
-  return fitEffort({
+  return effort === undefined ? {} : fitEffort({
     efforts: modelEfforts({
       harness: candidate.harness,
       model: candidate.model,
     }),
-    effort: levelSetting({
-      dispatch,
-      level,
-    }).effort,
+    effort,
     name: candidate.model ?? candidate.harness,
   })
 }
 
-export function levelCandidates({
-  dispatch,
-  level,
-}: {
-  dispatch: Pick<TitanDispatch, 'levels'>
-  level: LevelName
-}): Candidate[] {
-  return levelModels({
-    dispatch,
-    level,
-  }).map(model => {
-    const { effort } = levelEffort({
-      dispatch,
-      level,
+export function fittedModels({ list }: { list?: Pick<Level, 'effort' | 'models'> }): Candidate[] {
+  return orderedModels({ list }).map(model => {
+    const { effort } = fittedEffort({
+      effort: list?.effort,
       candidate: model,
     })
     const candidate: Candidate = { ...model }
@@ -216,6 +201,35 @@ export function levelCandidates({
     }
   })
 }
+
+export const levelEffort = ({
+  dispatch,
+  level,
+  candidate,
+}: {
+  dispatch: Pick<TitanDispatch, 'levels'>
+  level: LevelName
+  candidate: Candidate
+}) => fittedEffort({
+  effort: levelSetting({
+    dispatch,
+    level,
+  }).effort,
+  candidate,
+})
+
+export const levelCandidates = ({
+  dispatch,
+  level,
+}: {
+  dispatch: Pick<TitanDispatch, 'levels'>
+  level: LevelName
+}): Candidate[] => fittedModels({
+  list: levelSetting({
+    dispatch,
+    level,
+  }),
+})
 
 export function ruleCandidates({
   dispatch,
