@@ -28,6 +28,7 @@ import {
 
 const root = process.cwd()
 const VERSION_FILE = /^\d+\.\d+\.\d+\.md$/
+const RELEASE_FILE = /^changelog\/\d+\.\d+\.\d+\.md$/
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const PULL_REQUEST_MERGE = /^(\d+) Merge pull request #(\d+)(?:\s|$)/
 const MILLISECONDS_PER_SECOND = 1000
@@ -193,6 +194,18 @@ function check({
     ],
   }))
   const changed = from ? changedNotes({ base: from }) : undefined
+  const releasing = from !== undefined && lines({
+    text: git({
+      args: [
+        'diff',
+        '--name-only',
+        '--diff-filter=A',
+        from,
+        '--',
+        'changelog',
+      ],
+    }),
+  }).some(path => RELEASE_FILE.test(path))
   const found: string[] = []
   const current = new Set(changed ? [
     ...changed.added,
@@ -258,7 +271,9 @@ function check({
   const hasOwn = [...current].some(file => noteName({ file })?.pr === number
     && existsSync(notePath({ file })))
 
-  if (number !== undefined && changed && !hasOwn) {
+  const needsNote = number !== undefined && changed !== undefined && !releasing
+
+  if (needsNote && !hasOwn) {
     found.push(`This pull request has no note in ${NOTES_FOLDER}/: run pnpm changelog new <name>`)
 
     for (const file of current) {
