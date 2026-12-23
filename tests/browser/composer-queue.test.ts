@@ -514,6 +514,7 @@ test(
         name: 'Reorder queued message',
       }),
     })
+
     const listHeight = async () => {
       const box = await queueOf({ scope: chat }).boundingBox()
 
@@ -523,6 +524,7 @@ test(
 
       return box.height
     }
+
     const tall = await listHeight()
     await page.mouse.move(
       grip.x,
@@ -534,6 +536,7 @@ test(
       grip.y - 10,
       { steps: 3 },
     )
+
     if (!releaseSave) {
       throw new Error('Save was not held')
     }
