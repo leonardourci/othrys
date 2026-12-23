@@ -24,6 +24,14 @@ The column `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 - For a merge policy change, set the owner's choice of `owner`, `titan` or `auto`. Ask if the request leaves that choice open.
 - Use `othrys-arrange-columns` for board layout.
 
+## Poleis
+
+`poleis.<name>` names the `folders` of one polis and the `accounts` its agents may use. Othrys checks these entries now; starts do not follow them yet, so a Titan's `use` list still sets its accounts.
+
+- Use the names already in `titans.<id>.polis` and `memory/poleis/<polis>.md`.
+- Register an account under `accounts` before naming it in a polis. A name that is not registered is refused with the valid ones.
+- A folder is absolute or under `~` and covers everything inside it. The same folder in two poleis, or one inside another polis's folder, is refused. `othrys setup check` lists a folder that does not exist.
+
 ## Dispatch levels and a Titan's accounts
 
 Worker starts pick their model from the level named with `--level` and skip accounts outside the Titan's `use` list. The Titan's own agent and the Settings preview still use `rules`. A Titan's own session is not limited by its `use` list: when it runs on an account outside the list, Othrys posts one chat message saying so (shown with the alert icon and kept in `titan.log`), and posts again only when that account or model changes.
