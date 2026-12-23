@@ -1491,3 +1491,94 @@ test(
     )).toContain('auth check --provider anthropic')
   },
 )
+
+test(
+  'a rate-limited account shows its last numbers and when Othrys asks again, and nothing reads it before then, across Refresh, a worker start and a restart',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-23T19:50:00Z',
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const claude = async () => ((await titan.owner({
+      args: [
+        'usage',
+        '--refresh',
+      ],
+    })).accounts as {
+      name: string
+      state: string
+      left?: number
+      nextReadAt?: string
+    }[]).find(account => account.name === 'claude:test')
+    mark({
+      harness: 'claude',
+      name: 'percent',
+      text: '40',
+    })
+    expect(await claude()).toMatchObject({
+      state: 'usable',
+      left: 40,
+    })
+
+    const retryAfter = '2026-12-23T19:55:51.920Z'
+    mark({
+      harness: 'claude',
+      name: 'rate-limited',
+      text: retryAfter,
+    })
+    const waiting = {
+      state: 'usable',
+      left: 40,
+      nextReadAt: retryAfter,
+    }
+    expect(await claude()).toMatchObject(waiting)
+    const limited = reads({ harness: 'claude' })
+
+    expect(await claude()).toMatchObject(waiting)
+    const started = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--level',
+        'medium',
+        '--key',
+        'while-limited',
+        '--title',
+        'While limited',
+        '--folder',
+        titan.folder({ name: 'while-limited' }),
+      ],
+    })
+    expect(started).toMatchObject({ launch: 'started' })
+    expect(JSON.parse(readFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'runtime',
+        'quota',
+        `usage-${encodeURIComponent('claude:test')}.json`,
+      ),
+      'utf8',
+    ))).toMatchObject({ retryAfter })
+
+    await othrys.restart()
+    expect(await claude()).toMatchObject(waiting)
+    expect(reads({ harness: 'claude' })).toBe(limited)
+
+    clock.set({ at: '2026-12-23T19:56:00Z' })
+    rmSync(
+      join(
+        login({ harness: 'claude' }),
+        'rate-limited',
+      ),
+      { force: true },
+    )
+    const after = await claude()
+    expect(after).toMatchObject({
+      state: 'usable',
+      left: 40,
+    })
+    expect(after).not.toHaveProperty('nextReadAt')
+    expect(reads({ harness: 'claude' })).toBe(limited + 1)
+  },
+)
