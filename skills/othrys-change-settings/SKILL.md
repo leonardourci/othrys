@@ -24,9 +24,19 @@ The column `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 - For a merge policy change, set the owner's choice of `owner`, `titan` or `auto`. Ask if the request leaves that choice open.
 - Use `othrys-arrange-columns` for board layout.
 
+## Poleis
+
+`poleis.<name>` names the `folders` of one polis and the `accounts` its agents may use. Othrys checks these entries now; starts do not follow them yet, so a Titan's `use` list still sets its accounts.
+
+- Use the names already in `titans.<id>.polis` and `memory/poleis/<polis>.md`.
+- Register an account under `accounts` before naming it in a polis. A name that is not registered is refused with the valid ones.
+- A folder is absolute or under `~` and covers everything inside it. The same folder in two poleis, or one inside another polis's folder, is refused. `othrys setup check` lists a folder that does not exist.
+- `icon` and `color` are optional and only for the page. `othrys setup check` lists one the page does not have, with the ones it has.
+
 ## Dispatch levels and a Titan's accounts
 
 Worker starts pick their model from the level named with `--level` and skip accounts outside the Titan's `use` list. The Titan's own agent and the Settings preview still use `rules`. A Titan's own session is not limited by its `use` list: when it runs on an account outside the list, Othrys posts one chat message saying so (shown with the alert icon and kept in `titan.log`), and posts again only when that account or model changes.
 
 - `dispatch.levels` may contain `simple`, `medium`, `hard` and `premium`; their names, descriptions and default models are fixed in Othrys, and a level left out runs on those defaults. There is no default level. A level you set needs one `effort` an agent knows (a model that lacks it runs at its nearest lower one, or its lowest) and at least one entry in `models` (harness, model and an optional account), in preference order; it replaces the defaults for that level. Do not give a model its own effort; it is ignored. Run `othrys dispatch` before and after a change to see each level, its effort, its models, the efforts each takes and which one starts now.
 - `titans.<id>.dispatch.use` lists registered account names or providers (`claude`, `codex`). List each entry once. Omit `use` for no limit. An empty list is invalid. Add an entry only when the owner asks for it.
+- `titans.<id>.helper` is `auto`, one agent, or a level's shape: one `effort`, which each model runs at or the nearest it takes, and `models` in order (harness, model and an optional account), of which the first that can start runs. The helper cannot be turned off; an `off` left in the file reads as `auto`.

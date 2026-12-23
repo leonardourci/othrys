@@ -128,7 +128,6 @@ const PAGE_TEXT: Record<string, PageText> = {
     widget: 'helper',
     examples: [
       'Automatic',
-      'Off',
       'Choose',
     ],
     keywords: 'cheaper quota sonnet luna wakes',
