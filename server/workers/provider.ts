@@ -162,6 +162,7 @@ export type TurnOutcome = {
   structured?: unknown
   usage?: Omit<HostedUsage, 'type'>
   error?: string
+  errorShown?: true
 }
 export type HostedFact = {
   type: 'input'
@@ -223,6 +224,7 @@ export interface ModelOption {
   resolvedModel?: string
   isDefault?: boolean
   defaultEffort?: string
+  efforts?: string[]
   // The model has a Fast tier.
   fast?: true
 }

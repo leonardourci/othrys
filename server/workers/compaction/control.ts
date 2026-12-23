@@ -154,7 +154,10 @@ export function createCompactionControl({
                   },
                 },
               })
-              releaseCompact({ card: card.id })
+              releaseCompact({
+                card: card.id,
+                again: true,
+              })
             },
             retry: () => resetCompactionDeadline({
               operation,
@@ -193,6 +196,7 @@ export function createCompactionControl({
   }
 
   const releasingCompact = new Set<string>()
+  const releaseAgain = new Set<string>()
   // After a result the agent may compact again at once, so held input waits until it moves on, or for one deadline.
   const settlingCompactions = new Map<string, {
     timer: NodeJS.Timeout
@@ -230,7 +234,10 @@ export function createCompactionControl({
         },
       )
     } else if (moved) {
-      releaseCompact({ card })
+      releaseCompact({
+        card,
+        again: true,
+      })
     }
   }
 
@@ -247,7 +254,11 @@ export function createCompactionControl({
 
   const syncCompactions = async ({ state }: { state: TitanState }) => {
     for (const card of Object.values(state.cards)) {
-      if (card.compaction?.inputs.length && mayRun({
+      const finishedCompactionHasStop = card.id === TITAN_CARD && state.titanOperation?.kind === 'compaction'
+        && card.compaction?.operations.some(operation => operation.id === state.titanOperation?.id
+          && operation.state !== 'running')
+
+      if ((card.compaction?.inputs.length || finishedCompactionHasStop) && mayRun({
         state,
         card,
       })) {
@@ -294,12 +305,21 @@ export function createCompactionControl({
           })
         }
 
-        releaseCompact({ card: card.id })
+        releaseCompact({
+          card: card.id,
+          again: true,
+        })
       }
     }
   }
 
-  const releaseCompact = ({ card: id }: { card: string }) => {
+  const releaseCompact = ({
+    card: id,
+    again = false,
+  }: {
+    card: string
+    again?: boolean
+  }) => {
     const allowed = () => {
       const state = loadTitan({ titanId }).state
 
@@ -309,7 +329,15 @@ export function createCompactionControl({
       })
     }
 
-    if (!allowed() || releasingCompact.has(id)) {
+    if (!allowed()) {
+      return
+    }
+
+    if (releasingCompact.has(id)) {
+      if (again) {
+        releaseAgain.add(id)
+      }
+
       return
     }
 
@@ -424,6 +452,7 @@ export function createCompactionControl({
         }))
           .finally(() => {
             releasingCompact.delete(id)
+            const again = releaseAgain.delete(id)
 
             if (closing()) {
               return
@@ -431,8 +460,8 @@ export function createCompactionControl({
 
             const current = loadTitan({ titanId }).state.cards[id]
 
-            if (advanced && current?.compaction?.inputs.length
-              && !compactionBusy({ card: current })) {
+            if (again || (advanced && current?.compaction?.inputs.length
+              && !compactionBusy({ card: current }))) {
               releaseCompact({ card: id })
             }
           })

@@ -1,5 +1,5 @@
 import { harnessOf } from '#workers/providers.ts'
-import { piEntry } from '#workers/pi.ts'
+import { piEntry } from '#workers/pi-transcript.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { count, object } from '#workers/transcript-usage.ts'
 

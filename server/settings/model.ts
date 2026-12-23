@@ -1,3 +1,4 @@
+import type { CommandAgent } from '#workers/agent/command.ts'
 import type { VoiceSettings } from '#voice/model.ts'
 import type { LogMode } from '#core/log-line.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
@@ -39,9 +40,11 @@ export const HELPER_MODELS = {
   claude: 'sonnet',
   codex: 'gpt-6-luna',
   pi: 'default',
+  agent: 'default',
 } as const
 
 export interface Settings extends SharedView {
+  agents: Record<string, CommandAgent>
   quotaWarningPercent: number
   voice: VoiceSettings
   doneAfterHours: DoneAfterHours
@@ -73,6 +76,7 @@ export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'h
 export const SETTING_KEYS = [
   'quotaWarningPercent',
   ...SHARED_VIEW_KEYS,
+  'agents',
   'voice',
   'doneAfterHours',
   'reviewMinutes',

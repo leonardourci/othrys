@@ -1226,13 +1226,7 @@ test(
       ),
       'utf8',
     ).split('\n')
-      .filter(line => line === JSON.stringify([
-        'pr',
-        'view',
-        '72',
-        '--repo',
-        'o/shop',
-      ])).length
+      .filter(line => line.includes('statusCheckRollup') && line.includes('"number=72"')).length
     const notices = async () => (await show({ key: 'flaky' })).links.flatMap((link: {
       url: string
       unread?: object
@@ -1890,6 +1884,79 @@ test(
 )
 
 test(
+  'each read of a followed pull request is one GitHub call that also brings its conflicts',
+  async () => {
+    const titan = await othrys.titan()
+    const url = 'https://github.com/o/shop/pull/191'
+    writeRecord({
+      file: join(
+        github,
+        'o',
+        'shop',
+        '191.json',
+      ),
+      content: JSON.stringify({
+        state: 'open',
+        title: 'Count the reads',
+        checks: '1 passed, 0 failed, 1 total',
+        conflicts: true,
+        comments: 2,
+      }),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Count the reads',
+        '--key',
+        'reads',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'link',
+        'reads',
+        '--url',
+        url,
+      ],
+    })
+    const read = await until({
+      what: 'the pull request to be read',
+      check: async () => {
+        const link = (await titan.owner({
+          args: [
+            'task',
+            'show',
+            'reads',
+            '--full',
+          ],
+        })).task.links[0]
+
+        return link?.checks === '1 passed, 0 failed, 1 total' && link
+      },
+    })
+    expect(read).toMatchObject({
+      state: 'open',
+      title: 'Count the reads',
+      conflicts: true,
+      comments: 2,
+    })
+    const calls = readFileSync(
+      join(
+        github,
+        'calls.jsonl',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('"number=191"') || line.includes('/pulls/191') || line.includes('"191"'))
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.filter(line => !line.includes('statusCheckRollup') && !line.includes('/pulls/191/reviews'))).toEqual([])
+  },
+)
+
+test(
   'merge confirmation reads after a write independently of an older pending PR read',
   async () => {
     const file = join(
@@ -1933,6 +2000,151 @@ test(
       )
       await earlier
     }
+  },
+)
+
+test(
+  'a finished card hears nothing about its pull request and wakes Titan for nothing until it is reopened',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Watch the finished cart' })
+    const url = 'https://github.com/o/shop/pull/63'
+    const publish = ({
+      checks,
+      state = 'open',
+    }: {
+      checks: string
+      state?: string
+    }) => writeRecord({
+      file: join(
+        github,
+        'o',
+        'shop',
+        '63.json',
+      ),
+      content: JSON.stringify({
+        state,
+        title: 'Finish the cart',
+        checks,
+        conflicts: false,
+        reviews: [],
+        reviewsError: false,
+        comments: 0,
+      }),
+    })
+    const link = async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        'finished',
+        '--full',
+      ],
+    })).task.links[0]
+
+    const refreshed = async ({
+      checks,
+      state = 'open',
+    }: {
+      checks: string
+      state?: string
+    }) => {
+      publish({
+        checks,
+        state,
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'refresh-links',
+          'finished',
+        ],
+      })
+      await until({
+        what: 'the pull request change to be read',
+        check: async () => {
+          const current = await link()
+
+          return current?.checks === checks && current.state === state
+        },
+      })
+    }
+
+    const outcome = ({ args }: { args: string[] }) => titan.owner({
+      args: [
+        'outcome',
+        'finished',
+        ...args,
+      ],
+    })
+
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Finish the cart',
+        '--key',
+        'finished',
+        '--brief',
+        'Finish the cart',
+        '--harness',
+        'claude',
+      ],
+    })
+    const id = (await titan.task({ key: 'finished' })).id as string
+    const items = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .filter(note => note.report && note.task === id && note.wake && [
+        'checks',
+        'closed',
+      ].includes(note.wake.kind))
+    const notices = () => (loadTitan({ titanId: titan.id }).state.cards[id]?.replies ?? [])
+      .filter(receipt => receipt.id.startsWith('follow:'))
+    publish({ checks: '1 passed, 0 failed, 1 total' })
+    await titan.owner({
+      args: [
+        'link',
+        'finished',
+        '--url',
+        url,
+      ],
+    })
+    await until({
+      what: 'the first read of the pull request',
+      check: async () => (await link())?.checks === '1 passed, 0 failed, 1 total',
+    })
+
+    await outcome({
+      args: [
+        'done',
+        '--actor',
+        'titan',
+      ],
+    })
+    await refreshed({ checks: '0 passed, 1 failed, 1 total' })
+    expect(items()).toEqual([])
+    expect(notices()).toEqual([])
+
+    await outcome({ args: ['--clear'] })
+    await refreshed({ checks: '0 passed, 2 failed, 2 total' })
+    await until({
+      what: 'the reopened card\'s worker to be told about its failing checks',
+      check: () => notices().length > 0,
+    })
+    expect(notices()).toHaveLength(1)
+    expect(items().map(note => note.wake?.kind)).toEqual(['checks'])
+
+    await outcome({
+      args: [
+        'cancelled',
+        '--actor',
+        'titan',
+      ],
+    })
+    await refreshed({
+      checks: '0 passed, 2 failed, 2 total',
+      state: 'closed',
+    })
+    expect(items()).toEqual([])
   },
 )
 
