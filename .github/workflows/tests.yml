@@ -83,6 +83,26 @@ jobs:
           key: tests-passed-${{ steps.fingerprint.outputs.fingerprint }}
           lookup-only: true
 
+  changelog:
+    name: Changelog
+    if: ${{ github.event_name == 'pull_request' && !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check the changelog notes
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: node --conditions=source scripts/changelog/cli.ts check --pr "$PR" --base HEAD^1
+
   test:
     name: Lint, build and tests
     needs: scope

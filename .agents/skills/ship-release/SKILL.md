@@ -21,7 +21,7 @@ For a hotfix, branch from `main` and merge the fix PR back into `main`. Follow t
 Use the release PR body as the notes. GitHub releases are the changelog; do not add `CHANGELOG.md`.
 
 - Start with a bold line in the form `**Othrys X.Y.Z: <main change>**`.
-- Use short bullets for changes users will notice. Start each with a brief bold phrase.
+- Use short bullets for changes users will notice. Start each with a brief bold phrase, in the voice of [changelog/voice.md](../../../changelog/voice.md).
 - End each bullet with its PR numbers in parentheses, such as `(#581, #584)`. For a group of related speed-ups only, use sub-bullets and put the PR numbers on each sub-bullet.
 - Check the notes against the full PR list and omit internal-only changes such as renames, docs, refactors and tests.
 - Add a `### For agents` section before Downloads only when behavior, settings or agent instructions changed. Use short bullets that tell agents what to do differently. When worker instructions changed, include a bullet that starts `Update or restart running workers`. After an upgrade, Othrys posts it in each Titan's chat, and `othrys changelog --agents` prints it. When the release changes Othrys's Claude or Codex hooks, the section says so and tells the owner to run `othrys setup hooks --titan <id>`.
