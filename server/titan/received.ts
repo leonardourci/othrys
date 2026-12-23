@@ -21,7 +21,6 @@ export function titanDeliveryId({
   return `${message.id}${attempt}${compact}:hosted`
 }
 
-// The owner's queued messages go to Titan together under one input of their own.
 const QUEUE_BATCH = 'queue:'
 
 export const queueBatchId = ({
