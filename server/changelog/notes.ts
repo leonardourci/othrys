@@ -25,6 +25,7 @@ const NOTHING = 'Nothing.'
 export const NOTES_FOLDER = 'changelog/next'
 const CHANGELOG_FOLDER = 'changelog'
 const TEMPLATE = 'changelog/template.md'
+const PULL_REQUEST_URL = 'https://github.com/leonardourci/othrys/pull/'
 export const PLACEHOLDERS = [
   '{title}',
   '{text}',
@@ -251,20 +252,31 @@ export function emptyNote({ sections }: { sections: Section[] }) {
   })
 }
 
+const appendToFirstParagraph = ({
+  item,
+  suffix,
+}: {
+  item: string
+  suffix: string
+}) => {
+  const lines = item.split('\n')
+  const end = lines.findIndex(line => !line.trim() || /^\s+(?:!\[|<(?:video|img)\b)/i.test(line))
+  const last = end === -1 ? lines.length - 1 : end - 1
+  lines[last] = `${lines[last]}${suffix}`
+
+  return lines.join('\n')
+}
+
 const dated = ({
   item,
   note,
 }: {
   item: string
   note: Note
-}) => {
-  const lines = item.split('\n')
-  const end = lines.findIndex(line => !line.trim() || /^\s+(?:!\[|<(?:video|img)\b)/i.test(line))
-  const last = end === -1 ? lines.length - 1 : end - 1
-  lines[last] = `${lines[last]} (${note.date}, #${note.pr})`
-
-  return lines.join('\n')
-}
+}) => appendToFirstParagraph({
+  item,
+  suffix: ` (${note.date}, #${note.pr})`,
+})
 
 export function releaseText({
   version,
@@ -366,6 +378,11 @@ export interface ChangelogItem {
   text: string
   release?: string
 }
+
+export const linkedText = ({ item }: { item: ChangelogItem }) => appendToFirstParagraph({
+  item: item.text,
+  suffix: ` ([#${item.pr}](${PULL_REQUEST_URL}${item.pr}))`,
+})
 
 export interface ChangelogRelease {
   version: string

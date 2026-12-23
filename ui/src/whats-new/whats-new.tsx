@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { changelogGroups, type ChangelogGroup } from '#changelog/groups.ts'
-import type { Changelog, ChangelogItem } from '#changelog/notes.ts'
+import { linkedText, type Changelog, type ChangelogItem } from '#changelog/notes.ts'
 import { isNew, sameSeen, seenAfter, type SeenChanges } from '#changelog/seen.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { upgradeStatus } from '#web-app/about.tsx'
@@ -10,19 +10,6 @@ import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
-import { panelId, tabId, Tabs } from '#web-shared/ui/tabs.tsx'
-
-const PREFIX = 'whats-new'
-const TABS = [
-  {
-    id: 'new',
-    label: 'New for you',
-  },
-  {
-    id: 'history',
-    label: 'History',
-  },
-]
 
 function useChangelog() {
   const [
@@ -51,17 +38,24 @@ function useChangelog() {
 function Items({
   items,
   sections,
+  unread,
 }: {
   items: ChangelogItem[]
   sections: string[]
+  unread({ item }: { item: ChangelogItem }): boolean
 }) {
   const shown = sections.filter(section => items.some(item => item.section === section))
 
   return shown.map(section => {
     const inSection = items.filter(item => item.section === section)
     const list = (
-      <ul className="m-0 grid list-none gap-2 p-0">
-        {inSection.map(item => <li key={`${item.key}-${item.text}`}><RichText text={item.text} /></li>)}
+      <ul className="m-0 grid list-disc gap-1.5 pl-5">
+        {inSection.map(item => unread({ item }) ? (
+          <li key={`${item.key}-${item.text}`} className="whats-new-unread marker:text-gold">
+            <span className="sr-only">Not read yet: </span>
+            <RichText text={linkedText({ item })} />
+          </li>
+        ) : <li key={`${item.key}-${item.text}`} className="marker:text-muted"><RichText text={linkedText({ item })} /></li>)}
       </ul>
     )
 
@@ -76,59 +70,29 @@ function Items({
   })
 }
 
-function Groups({
-  shown,
+function Group({
+  group,
   sections,
+  unread,
+  installed = false,
 }: {
-  shown: ChangelogGroup[]
+  group: ChangelogGroup
   sections: string[]
+  unread({ item }: { item: ChangelogItem }): boolean
+  installed?: boolean
 }) {
-  return shown.map(group => (
-    <section key={group.id} className="grid gap-3 border-t border-line pt-3 first-of-type:border-t-0 first-of-type:pt-0" aria-label={group.label}>
-      <h3 className="m-0 font-brand text-pane font-bold">{group.label}</h3>
-      {group.intro && <RichText text={group.intro} />}
-      <Items items={group.items} sections={sections} />
-    </section>
-  ))
-}
-
-function NewForYou({
-  status,
-  upgrade,
-  unseen,
-  sections,
-}: {
-  status?: UpgradeStatus
-  upgrade(): void
-  unseen: ChangelogGroup[]
-  sections: string[]
-}) {
-  const available = !!status?.available
-  const coming = status?.coming
-  const comingGroups = coming ? changelogGroups(coming) : []
-
   return (
-    <>
-      {available && (
-        <div className="upgrade-offer grid gap-3 rounded-md border border-gold-line bg-gold-wash px-3 py-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {upgradeStatus({ upgrade: status })}
-              {' '}Upgrading restarts Othrys. Workers stop for a moment and pick up where they were.
-            </span>
-            <Button variant="primary" onClick={upgrade}>Upgrade</Button>
-          </div>
-          {comingGroups.length > 0 && (
-            <section className="grid gap-3" aria-label="Not installed yet">
-              <span className="eyebrow">Not installed yet</span>
-              <Groups shown={comingGroups} sections={coming?.sections ?? sections} />
-            </section>
-          )}
-        </div>
-      )}
-      {available && unseen.length > 0 && <span className="eyebrow">In this version</span>}
-      {unseen.length ? <Groups shown={unseen} sections={sections} /> : !available && <p className="m-0 text-muted">Nothing new since you last looked.</p>}
-    </>
+    <section
+      className={installed ? 'whats-new-installed grid gap-3 rounded-md border border-gold-line px-3 py-2.5' : 'grid gap-3'}
+      aria-label={group.label}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="m-0 font-brand text-pane font-bold">{group.label}</h3>
+        {installed && <span className="rounded-full border border-gold-line px-1.5 py-0 text-meta font-medium text-gold">You have this</span>}
+      </div>
+      {group.intro && <RichText text={group.intro} />}
+      <Items items={group.items} sections={sections} unread={unread} />
+    </section>
   )
 }
 
@@ -154,10 +118,6 @@ export function WhatsNew({
     boundary,
     setBoundary,
   ] = useState<SeenChanges>()
-  const [
-    tab,
-    setTab,
-  ] = useState('new')
   const marked = useRef('')
   const items = changelog?.items ?? []
   const releases = changelog?.releases ?? []
@@ -177,16 +137,14 @@ export function WhatsNew({
     setBoundary(seen)
   }
 
-  const unseen = changelogGroups({
-    items: boundary === undefined ? [] : items.filter(item => isNew({
-      item,
-      seen: boundary,
-    })),
-    releases,
-  })
-  const history = changelogGroups({
+  const installed = changelogGroups({
     items,
     releases,
+  })
+  const comingGroups = coming ? changelogGroups(coming) : []
+  const unread = ({ item }: { item: ChangelogItem }) => boundary !== undefined && isNew({
+    item,
+    seen: boundary,
   })
 
   useEffect(
@@ -225,24 +183,12 @@ export function WhatsNew({
     checkUpgrade()
     setOpened(true)
     setBoundary(seen)
-    setTab('new')
   }
 
   const close = () => {
     setOpened(false)
     setBoundary(undefined)
   }
-
-  const panel = tab === 'new' ? (
-    <NewForYou
-      status={status}
-      upgrade={() => {
-        close(); upgrade()
-      }}
-      unseen={unseen}
-      sections={sections}
-    />
-  ) : history.length ? <Groups shown={history} sections={sections} /> : <p className="m-0 text-muted">No changes recorded in this build yet.</p>
 
   return (
     <>
@@ -253,31 +199,54 @@ export function WhatsNew({
       {opened && createPortal(
         <Dialog
           title="What's new"
-          className="whats-new-window max-phone:m-0 max-phone:h-dvh! max-phone:max-h-none! max-phone:w-screen! max-phone:max-w-none! max-phone:rounded-none max-phone:border-0"
+          className="whats-new-window w-dialog-wide! max-phone:m-0 max-phone:h-dvh! max-phone:max-h-none! max-phone:w-screen! max-phone:max-w-none! max-phone:rounded-none max-phone:border-0"
           close={close}
         >
-          <div className="px-4 pt-2">
-            <Tabs
-              tabs={TABS}
-              selected={tab}
-              select={({ id }) => setTab(id)}
-              prefix={PREFIX}
-              label="What's new"
-            />
-          </div>
-          <div
-            role="tabpanel"
-            id={panelId({
-              prefix: PREFIX,
-              id: tab,
-            })}
-            aria-labelledby={tabId({
-              prefix: PREFIX,
-              id: tab,
-            })}
-            className="dialog-body grid min-h-0 content-start gap-4 overflow-auto px-4 pt-3 pb-3.5"
-          >
-            {panel}
+          <div className="dialog-body relative grid min-h-0 content-start gap-5 overflow-auto px-4 pt-3 pb-3.5">
+            {available && (
+              <div className="upgrade-offer grid gap-4 rounded-md border border-gold-line bg-gold-wash px-3 py-2">
+                <div className="flex items-center gap-3 max-phone:flex-wrap">
+                  <span className="min-w-0 flex-1">
+                    {upgradeStatus({ upgrade: status })}
+                    {' '}Upgrading restarts Othrys. Workers stop for a moment and pick up where they were.
+                  </span>
+                  <Button
+                    className="shrink-0"
+                    variant="primary"
+                    onClick={() => {
+                      close(); upgrade()
+                    }}
+                  >Upgrade
+                  </Button>
+                </div>
+                {comingGroups.length > 0 && (
+                  <section className="grid gap-4" aria-label="Not installed yet">
+                    <span className="eyebrow">Not installed yet</span>
+                    {comingGroups.map(group => (
+                      <Group
+                        key={group.id}
+                        group={group}
+                        sections={coming?.sections ?? sections}
+                        unread={unread}
+                      />
+                    ))}
+                  </section>
+                )}
+              </div>
+            )}
+            {installed.map((
+              group,
+              index,
+            ) => (
+              <Group
+                key={group.id}
+                group={group}
+                sections={sections}
+                unread={unread}
+                installed={index === 0}
+              />
+            ))}
+            {!installed.length && !available && <p className="m-0 text-muted">No changes recorded in this build yet.</p>}
           </div>
         </Dialog>,
         document.body,
