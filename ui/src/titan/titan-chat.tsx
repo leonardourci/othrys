@@ -584,7 +584,7 @@ export const TitanChat = memo(function TitanChat({
     ...message,
     handed: handed.has(message.id),
   }))
-  const queue = othrysRuns ? {
+  const composerQueue = othrysRuns ? {
     list: (
       <ComposerQueue
         card={TITAN_CARD}
@@ -716,7 +716,7 @@ export const TitanChat = memo(function TitanChat({
         projectRequest={projectRequest}
         projectRequested={projectRequested}
         stop={canStop ? stop : undefined}
-        queue={queue}
+        queue={composerQueue}
         meter={<UsageRing card={card} command={command} connected={connected} />}
         settings={(
           <TitanAgent
