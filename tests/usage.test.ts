@@ -1,9 +1,10 @@
-import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { transcriptPath } from '#workers/claude.ts'
 import { periodStart } from '#usage/spent.ts'
 import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { useFakeClock } from './setup/clock.ts'
 
 let othrys: Othrys
 
@@ -474,5 +475,125 @@ test(
       ) => sum + item.tokens,
       0,
     )).toBe(own)
+  },
+)
+
+test(
+  'the routine helper counts as its own line per account and model, with cost only where reported',
+  async () => {
+    useFakeClock({
+      now: '2026-12-23T12:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const line = ({
+      model,
+      input,
+      cost,
+      helper = true,
+    }: {
+      model: string
+      input: number
+      cost?: number
+      helper?: boolean
+    }) => JSON.stringify({
+      at: '2026-12-23T08:00:00.000Z',
+      titan: 'ledger-fixture',
+      session: `fixture-${model}`,
+      harness: 'claude',
+      account: 'claude:fixture',
+      model,
+      tokens: {
+        input,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
+      transcript: `/fixture/${model}.jsonl`,
+      ...helper ? { helper: true } : {},
+      ...cost === undefined ? {} : { cost },
+    })
+    const dir = join(
+      process.env.OTHRYS_HOME!,
+      'usage',
+    )
+    mkdirSync(
+      dir,
+      { recursive: true },
+    )
+    appendFileSync(
+      join(
+        dir,
+        'spend-2026-12.jsonl',
+      ),
+      `${[
+        line({
+          model: 'haiku',
+          input: 300,
+          cost: 0.5,
+        }),
+        line({
+          model: 'sonnet',
+          input: 100,
+        }),
+        line({
+          model: 'opus',
+          input: 1000,
+          helper: false,
+        }),
+      ].join('\n')}\n`,
+    )
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+
+    const answer = await page.send({
+      name: 'usage',
+      args: [
+        '--period',
+        'today',
+      ],
+    }) as unknown as {
+      spent: {
+        titans: {
+          name: string
+          within: {
+            projects: {
+              name: string
+              tokens: number
+            }[]
+          }
+        }[]
+        helper: {
+          accounts: {
+            name: string
+            cost?: number
+            models: {
+              name: string
+              tokens: number
+            }[]
+          }[]
+        }
+      }
+    }
+
+    expect(answer.spent.helper.accounts.find(account => account.name === 'claude:fixture')).toEqual({
+      name: 'claude:fixture',
+      tokens: 400,
+      cost: 0.5,
+      models: [
+        {
+          name: 'haiku',
+          tokens: 300,
+        },
+        {
+          name: 'sonnet',
+          tokens: 100,
+        },
+      ],
+    })
+    expect(answer.spent.titans.find(item => item.name === 'ledger-fixture')?.within.projects).toContainEqual(expect.objectContaining({
+      name: '$helper',
+      tokens: 400,
+    }))
   },
 )
