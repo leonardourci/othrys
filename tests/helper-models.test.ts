@@ -85,8 +85,12 @@ test(
   'a helper with models in order runs the first that can start, skipping one whose login folder is missing',
   async () => {
     const titan = await othrys.titan()
+    const root = mkdtempSync(join(
+      tmpdir(),
+      'helper-missing-',
+    ))
     const missing = join(
-      process.env.TMPDIR!,
+      root,
       'no-such-helper-login',
     )
     editSettings({
@@ -97,11 +101,14 @@ test(
         }
       },
     })
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.accounts['claude:gone']
-      },
-    }))
+    onTestFinished(() => {
+      editSettings({
+        change: ({ document }) => {
+          delete document.accounts['claude:gone']
+        },
+      })
+      rmSync(root, { recursive: true, force: true })
+    })
     await titan.owner({
       args: [
         'settings',
