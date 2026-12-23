@@ -11,7 +11,8 @@ function withoutOtherSource({
   latest: ThreadPage['entries']
 }) {
   const saved = latest.filter(entry => entry.streaming === undefined)
-  const logRows = new Set(saved.filter(entry => entry.messageId === undefined).map(entry => entry.id))
+  const logRows = new Set(saved.filter(entry => entry.messageId === undefined)
+    .map(entry => entry.id))
   const transcriptMessages = new Set(saved.flatMap(entry => entry.messageId ?? []))
 
   return entries.filter(entry => entry.messageId === undefined
