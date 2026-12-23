@@ -98,7 +98,7 @@ test(
 )
 
 test(
-  'the usage window marks the candidate each rule picks now, removes one in place and shows how to sign in',
+  'the usage window marks what each rule picks now or why it cannot start, removes a candidate in place and shows how to sign in',
   async () => {
     const titan = await app.titan()
     const shown = await titan.owner({
@@ -118,8 +118,17 @@ test(
           patch: {
             default: [
               { harness: 'claude' },
-              { harness: 'codex' },
+              {
+                harness: 'claude',
+                model: 'sonnet',
+              },
             ],
+            rules: {
+              offline: {
+                when: 'Only the signed-out Codex account',
+                candidates: [{ harness: 'codex' }],
+              },
+            },
           },
         }),
       ],
@@ -164,6 +173,8 @@ test(
     await usage.locator('[data-account="codex:test"]').getByText(`CODEX_HOME=${codexFolder} codex login`)
       .waitFor()
     await usage.locator('[data-rule="default"] [data-picked]').waitFor()
+    await usage.locator('[data-rule="offline"]').getByText(/^Cannot start now: account codex:test is signed out/)
+      .waitFor()
 
     await usage.getByRole(
       'button',
