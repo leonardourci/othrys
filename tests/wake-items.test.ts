@@ -301,39 +301,27 @@ test(
       key: task.id,
       line: `waiting: Provider review until ${new Date(clock + 24 * HOUR).toISOString()}`,
     })
-    const wakes = () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
+    // A failed turn ends its Claude session, so each attempt reaches Titan in a new one.
+    const attempts = () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
       && !session.env.OTHRYS_TASK && !session.env.OTHRYS_ACTOR?.startsWith('helper:'))
-      .flatMap(session => session.received.slice(
-        0,
-        session.answered,
-      ))
-      .filter(input => input.includes('<othrys-wake>') && input.includes('A result behind a failing provider'))
-    // Titan's state rides along so a stalled retry shows where it stopped.
+      .flatMap(session => session.received)
+      .filter(input => input.includes('A result behind a failing provider'))
+    const delivered = () => reports({
+      titan,
+      task: task.id,
+    }).find(note => note.text.includes('A result behind a failing provider'))?.deliveries
     await expect.poll(
-      () => {
-        const state = loadTitan({ titanId: titan.id }).state
-        const card = state.cards.$titan
-        const item = reports({
-          titan,
-          task: task.id,
-        }).find(note => note.text.includes('A result behind a failing provider'))
-
-        return JSON.stringify({
-          wakes: wakes().length,
-          activity: card?.activity,
-          sessionActivity: card?.sessionActivity,
-          attention: card?.attention.map(entry => entry.key),
-          status: state.titanStatus?.state,
-          deliveries: item?.deliveries,
-          presented: item?.presented,
-          sessions: app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
-            && !session.env.OTHRYS_TASK).length,
-        })
-      },
+      () => JSON.stringify({
+        attempts: attempts().length,
+        deliveries: delivered(),
+      }),
       { timeout: 20_000 },
-    ).toContain('"wakes":4,')
+    ).toBe(JSON.stringify({
+      attempts: 4,
+      deliveries: 2,
+    }))
     await observePolls()
-    expect(wakes()).toHaveLength(4)
+    expect(attempts()).toHaveLength(4)
     const [item] = reports({
       titan,
       task: task.id,
@@ -347,7 +335,7 @@ test(
     })
     clock += 5 * HOUR
     await observePolls()
-    expect(wakes()).toHaveLength(4)
+    expect(attempts()).toHaveLength(4)
   },
 )
 
