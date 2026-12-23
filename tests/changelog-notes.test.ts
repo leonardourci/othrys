@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -465,6 +466,170 @@ test(
       'changelog',
       '0.5.1.md',
     ))).toBe(true)
+  },
+)
+
+test(
+  'release bumps package.json and dates each note the UTC day its pull request merged, keeping the date of a note without a merge',
+  () => {
+    const root = repository()
+    git({
+      cwd: root,
+      args: [
+        'checkout',
+        '-b',
+        'freeze',
+      ],
+    })
+    git({
+      cwd: root,
+      args: [
+        'commit',
+        '--allow-empty',
+        '-m',
+        'Fix the freeze',
+      ],
+    })
+    git({
+      cwd: root,
+      args: [
+        'checkout',
+        'main',
+      ],
+    })
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'merge',
+        '--no-ff',
+        'freeze',
+        '-m',
+        'Merge pull request #905 from someone/freeze',
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          GIT_COMMITTER_DATE: '2026-12-21T23:30:00-05:00',
+        },
+      },
+    )
+    write({
+      root,
+      file: '2026-12-21-905-freeze.md',
+      text: note({ fixed: '- **No more freezes.** The server keeps answering.' }),
+    })
+    write({
+      root,
+      file: '2026-12-20-901-boards.md',
+      text: note({ fixed: '- **Boards stay open.** Closing a task keeps its board.' }),
+    })
+
+    const released = changelog({
+      root,
+      args: ['release'],
+    })
+
+    expect(
+      released.status,
+      released.stderr,
+    ).toBe(0)
+    expect(released.stdout).toContain(`${NOTES}/2026-12-21-905-freeze.md: dated 2026-12-22, the day #905 merged`)
+    expect(released.stdout).toContain('package.json: version 0.5.0 -> 0.5.1')
+    expect(JSON.parse(readFileSync(
+      join(
+        root,
+        'package.json',
+      ),
+      'utf8',
+    )).version).toBe('0.5.1')
+    const text = readFileSync(
+      join(
+        root,
+        'changelog',
+        '0.5.1.md',
+      ),
+      'utf8',
+    )
+    expect(text).toContain('- **No more freezes.** The server keeps answering. (2026-12-22, #905)')
+    expect(text).toContain('- **Boards stay open.** Closing a task keeps its board. (2026-12-20, #901)')
+  },
+)
+
+test(
+  'a release pull request, which adds the version file and removes the notes, needs no note of its own',
+  () => {
+    const root = repository()
+    write({
+      root,
+      file: '2026-12-21-905-freeze.md',
+      text: note({ fixed: '- **No more freezes.** The server keeps answering.' }),
+    })
+    git({
+      cwd: root,
+      args: [
+        'add',
+        '-A',
+      ],
+    })
+    git({
+      cwd: root,
+      args: [
+        'commit',
+        '-m',
+        'notes',
+      ],
+    })
+    expect(changelog({
+      root,
+      args: ['release'],
+    }).status).toBe(0)
+    const file = join(
+      root,
+      'changelog',
+      '0.5.1.md',
+    )
+    writeFileSync(
+      file,
+      readFileSync(
+        file,
+        'utf8',
+      ).replace(
+        '{title}',
+        'No more freezes',
+      )
+        .replace(
+          '{text}',
+          'The server keeps answering.',
+        ),
+    )
+    git({
+      cwd: root,
+      args: [
+        'add',
+        '-A',
+      ],
+    })
+
+    const result = changelog({
+      root,
+      args: [
+        'check',
+        '--pr',
+        '950',
+        '--base',
+        'main',
+      ],
+    })
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
   },
 )
 
