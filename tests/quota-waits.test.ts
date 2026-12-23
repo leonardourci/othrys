@@ -1967,7 +1967,7 @@ test(
 )
 
 test(
-  'the composer keeps a signed-out answer and reads a failing login again only after a growing wait',
+  'the composer reads a signed-out or failing login again only after a growing wait, and refresh reads it at once',
   async () => {
     const titan = await app.titan()
     const { worker } = await startWorker({
@@ -2041,21 +2041,23 @@ test(
     })
     mark({ name: 'quota-reads' })
     await refresh({ force: true })
-    expect(await readsAt({ at: '2020-01-01T10:01:00Z' })).toBe(1)
     expect(await readsAt({ at: '2020-01-01T10:04:59Z' })).toBe(1)
+    expect(await readsAt({ at: '2020-01-01T10:05:00Z' })).toBe(2)
+    expect(await readsAt({ at: '2020-01-01T10:14:59Z' })).toBe(2)
 
     mark({ name: 'signed-out' })
     mark({
       name: 'unreadable',
       on: true,
     })
-    expect(await readsAt({ at: '2020-01-01T10:06:00Z' })).toBe(2)
-    expect(await readsAt({ at: '2020-01-01T10:10:59Z' })).toBe(2)
-    expect(await readsAt({ at: '2020-01-01T10:11:00Z' })).toBe(3)
-    expect(await readsAt({ at: '2020-01-01T10:20:59Z' })).toBe(3)
+    expect(await readsAt({ at: '2020-01-01T10:15:00Z' })).toBe(3)
+    expect(await readsAt({ at: '2020-01-01T10:19:00Z' })).toBe(3)
+    clock.set({ at: '2020-01-01T10:20:00Z' })
+    await refresh({ force: true })
+    expect(await readsAt({ at: '2020-01-01T10:49:59Z' })).toBe(4)
 
     mark({ name: 'unreadable' })
-    expect(await readsAt({ at: '2020-01-01T10:21:00Z' })).toBe(4)
-    expect(await readsAt({ at: '2020-01-01T10:25:59Z' })).toBe(4)
+    expect(await readsAt({ at: '2020-01-01T10:50:00Z' })).toBe(5)
+    expect(await readsAt({ at: '2020-01-01T10:54:59Z' })).toBe(5)
   },
 )

@@ -4,11 +4,28 @@ import type { Account } from '#workers/dispatch-config.ts'
 export interface EffectiveQuota {
   status?: string
   effectivePercentRemaining?: number
-  runway?: { status?: string }
+  runway?: {
+    status?: string
+    projectedExhaustedAt?: string
+  }
   selection?: {
     status?: string
     spendPriority?: number
   }
+}
+
+export interface QuotaState {
+  status?: string
+  authStatus?: string
+  stale?: boolean
+}
+
+export interface ModelQuota {
+  provider: string
+  id: string
+  label?: string
+  effective?: EffectiveQuota
+  state?: QuotaState
 }
 
 export interface AccountReading {

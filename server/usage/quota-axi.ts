@@ -1,15 +1,9 @@
 import { runProcess } from '#core/run-process.ts'
 import { loginVariable, type Account } from '#workers/dispatch-config.ts'
 import { accountEnvironment } from '#workers/dispatch.ts'
-import type { AccountReading, EffectiveQuota, ReadAccount } from './reading.ts'
+import type { AccountReading, EffectiveQuota, ModelQuota, QuotaState, ReadAccount } from './reading.ts'
 
-export const QUOTA_RUN_MS = 15_000
-
-export interface QuotaState {
-  status?: string
-  authStatus?: string
-  stale?: boolean
-}
+const QUOTA_RUN_MS = 15_000
 
 interface ProviderQuota {
   provider: string
@@ -25,10 +19,10 @@ interface ProviderQuota {
   }[]
 }
 
-export const unusable = ({ state }: { state?: QuotaState }) =>
+const unusable = ({ state }: { state?: QuotaState }) =>
   state?.authStatus === 'unusable' || (!state?.authStatus && state?.status === 'auth_required')
 
-export function quotaArgs({
+function quotaArgs({
   account,
   env,
   command,
@@ -112,5 +106,34 @@ export const readQuotaAxi: ReadAccount = async ({ account }) => {
       ] : []
     }),
     ...(!state?.stale ? { effective: row.quotaSemantics?.effectiveAvailability?.find(scope => scope.scope === 'all_models') } : {}),
+  }
+}
+
+export async function readQuotaAxiModels({ account }: { account: Account }): Promise<{
+  models: ModelQuota[]
+  signedOut: boolean
+} | undefined> {
+  const env = accountEnvironment({ account })
+  const result = await runProcess({
+    command: 'quota-axi',
+    args: quotaArgs({
+      account,
+      env,
+      command: 'models',
+    }),
+    env,
+    timeout: QUOTA_RUN_MS,
+  })
+  const report = parsed({ stdout: result.stdout }) as { models?: ModelQuota[] } | undefined
+
+  if (!Array.isArray(report?.models)) {
+    return undefined
+  }
+
+  const models = report.models.filter(row => row?.provider === account.provider)
+
+  return {
+    models,
+    signedOut: models.some(row => unusable({ state: row.state })),
   }
 }

@@ -1,7 +1,4 @@
-import { runProcess } from '#core/run-process.ts'
-import { readAccount } from '#usage/service.ts'
-import { QUOTA_RUN_MS, quotaArgs, unusable, type QuotaState } from '#usage/quota-axi.ts'
-import type { EffectiveQuota } from '#usage/reading.ts'
+import { readAccount, readAccountModels, USAGE_MS, type EffectiveQuota, type ModelQuota } from '#usage/usage.service.ts'
 import { HARNESSES, knownHarness, providerIdOf } from './providers.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { existsSync } from 'node:fs'
@@ -15,13 +12,6 @@ import { keepReading, keptReading } from './quota-store.ts'
 import { observeAvailableUsage } from './account-waits.ts'
 import { candidates as parseCandidates, defaultLogin, effectiveDispatch, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type LevelName, type TitanDispatch } from './dispatch-config.ts'
 
-interface ModelQuota {
-  provider: string
-  id: string
-  label?: string
-  effective?: EffectiveQuota
-  state?: QuotaState
-}
 export interface QuotaReading {
   auth: 'usable' | 'signed-out' | 'unknown'
   models?: ModelQuota[]
@@ -100,7 +90,6 @@ export function accountEnvironment({
 
 const MINUTE_MS = 60_000
 const MINUTES_PER_HOUR = 60
-const USAGE_MS = 5 * MINUTE_MS
 
 export async function readQuota({ account }: { account: Account }): Promise<QuotaReading> {
   if (account.provider === 'agent') {
@@ -124,26 +113,15 @@ export async function readQuota({ account }: { account: Account }): Promise<Quot
     return quota
   }
 
-  const env = accountEnvironment({ account })
-  const models = await runProcess({
-    command: 'quota-axi',
-    args: quotaArgs({
-      account,
-      env,
-      command: 'models',
-    }),
-    env,
-    timeout: QUOTA_RUN_MS,
-  })
+  const models = await readAccountModels({ account })
 
-  try {
-    const report = JSON.parse(models.stdout) as { models?: ModelQuota[] }
-    quota.models = report.models?.filter(row => row.provider === account.provider)
+  if (models) {
+    quota.models = models.models
 
-    if (quota.models?.some(row => unusable({ state: row.state }))) {
+    if (models.signedOut) {
       quota.auth = 'signed-out'
     }
-  } catch { /* Harness defaults remain usable when quota-axi is unavailable. */ }
+  }
 
   if (quota.auth === 'usable' && (quota.effective?.effectivePercentRemaining ?? 0) > 0) {
     observeAvailableUsage({
