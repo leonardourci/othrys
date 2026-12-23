@@ -1,36 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
-import type { Harness } from '#workers/dispatch-config.ts'
 import type { PlanWindow } from '#workers/provider.ts'
+import { LEVELS } from '#workers/levels.ts'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { RefreshButton } from '#web-shared/ui/refresh-button.tsx'
 import { Tooltip, TooltipPanel } from '#web-shared/ui/tooltip.tsx'
 import { useTouch } from '#web-shared/screen.ts'
-import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { PROVIDERS } from '#web-workers/account-model-picker.tsx'
+import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { Segmented } from '#web-shared/ui/segmented.tsx'
+import { AccountAddRow } from '#web-models/account-add-row.tsx'
+import { AccountRow } from '#web-models/account-row.tsx'
+import { AccountStatus, quotaTone, TONE_BAR, useQuotaWarning, type AccountView } from '#web-models/account-status.tsx'
+import { useAccountWrites } from '#web-models/account-writes.ts'
+import { LevelRow } from '#web-models/level-row.tsx'
+import { useLevels } from '#web-models/use-levels.ts'
 import { closeUsage, useUsageOpen } from './usage-open.ts'
 import { SpentLists, type Spent } from './spent.tsx'
 import { HelperSpentBlock } from './helper-spent.tsx'
-import { Segmented } from '#web-shared/ui/segmented.tsx'
-import { Bar, bindingWindow, PlanWindowList, runsOutBefore, when } from './plan-windows.tsx'
+import { Bar, bindingWindow, PlanWindowList } from './plan-windows.tsx'
 import { TouchPlanWindows } from './plan-windows-touch.tsx'
-import { AccountName, AccountRemove, AddAccount, useAccountWrites } from './account-edit.tsx'
 import { SignInCommand } from './sign-in.tsx'
-import { Rules } from './rules-edit.tsx'
-import { IconButton } from '#web-shared/ui/icon-button.tsx'
-
-interface AccountView {
-  name: string
-  label: string
-  provider: Harness
-  folder: string
-  signIn?: string
-  state: 'usable' | 'signed-out' | 'unknown' | 'unreadable' | 'not read'
-  left?: number
-  windows: PlanWindow[]
-  runsOutAt?: string
-}
 
 const PERIOD_OPTIONS = [
   {
@@ -47,20 +38,6 @@ const PERIOD_OPTIONS = [
   },
 ]
 
-const WARNING_PERCENT = 70
-const CRITICAL_PERCENT = 90
-
-const iconOf = ({ provider }: { provider: Harness }) =>
-  PROVIDERS.find(item => item.harness === provider)?.icon ?? 'agent'
-
-const toneOf = ({ used }: { used: number }) => {
-  if (used >= CRITICAL_PERCENT) {
-    return 'usage-critical'
-  }
-
-  return used >= WARNING_PERCENT ? 'usage-warning' : ''
-}
-
 function PlanWindows({ windows }: { windows: PlanWindow[] }) {
   return (
     <TooltipPanel>
@@ -69,75 +46,30 @@ function PlanWindows({ windows }: { windows: PlanWindow[] }) {
   )
 }
 
-function AccountRow({
-  account,
-  writes,
-  notify,
-}: {
-  account: AccountView
-  writes: ReturnType<typeof useAccountWrites>
-  notify({ text }: { text: string }): void
-}) {
-  const editable = writes.ready && account.provider !== 'agent'
-  const binding = bindingWindow({ windows: account.windows })
-  const runsOut = runsOutBefore(account)
-  const tone = runsOut ? 'usage-critical' : toneOf({ used: binding?.used ?? 0 })
-  const pi = account.provider === 'pi'
-  const states: Record<AccountView['state'], string> = {
-    'usable': pi ? 'Ready' : account.left === undefined ? 'Read' : `${account.left}% left`,
-    'unknown': 'Unknown',
-    'signed-out': pi ? 'Sign in needed' : 'Signed out',
-    'unreadable': "Can't read",
-    'not read': 'No plan to read',
-  }
-  const status = states[account.state]
-  const reset = binding?.resetsAt ? `Resets ${when({ at: binding.resetsAt })}` : undefined
-  const meta = runsOut ? `Runs out ${when({ at: runsOut })}` : reset
-  const bar = binding && <Bar used={binding.used} label={`${binding.label} used`} tone={tone} />
+function PlanBar({ account }: { account: AccountView }) {
+  const warnAt = useQuotaWarning()
   const touch = useTouch()
+  const binding = bindingWindow({ windows: account.windows })
 
-  return (
-    <li className="usage-account group/account flex gap-2.5 border-t border-subtle py-2.5 first:border-t-0" data-account={account.name} data-state={account.state}>
-      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="flex items-center gap-1.5">
-          <Icon name={iconOf({ provider: account.provider })} size={ICON_SIZE.inline} />
-          <AccountName
-            label={account.label}
-            editable={editable}
-            save={({ label }) => writes.save({
-              key: account.name,
-              account: {
-                provider: account.provider,
-                label,
-                folder: account.folder,
-              },
-            })}
-          />
-          <span className={`usage-status ml-auto text-ui ${account.state === 'usable' ? '' : 'text-muted'}`}>{status}</span>
-        </span>
-        {binding && (touch ? <TouchPlanWindows windows={account.windows} bar={bar} /> : (
-          <Tooltip
-            asChild
-            interactive
-            label="Plan windows"
-            content={<PlanWindows windows={account.windows} />}
-          >
-            <span className="usage-account-bar" tabIndex={0}>{bar}</span>
-          </Tooltip>
-        ))}
-        {meta && <span className={`usage-reset text-meta ${runsOut ? 'font-bold text-red' : 'text-muted'}`}>{meta}</span>}
-        {account.state === 'signed-out' && <SignInCommand command={account.signIn} />}
-      </span>
-      {editable && (
-        <span className="usage-account-remove self-start opacity-0 group-hover/account:opacity-100 focus-within:opacity-100 has-[[data-open]]:opacity-100 [@media(hover:none)]:opacity-100">
-          <AccountRemove
-            label={account.label}
-            remove={() => writes.remove({ key: account.name })}
-            notify={notify}
-          />
-        </span>
-      )}
-    </li>
+  if (!binding) {
+    return null
+  }
+
+  const tone = quotaTone({
+    left: account.left,
+    warnAt,
+  })
+  const bar = <Bar used={binding.used} label={`${binding.label} used`} tone={TONE_BAR[tone]} />
+
+  return touch ? <TouchPlanWindows windows={account.windows} bar={bar} /> : (
+    <Tooltip
+      asChild
+      interactive
+      label="Plan windows"
+      content={<PlanWindows windows={account.windows} />}
+    >
+      <span className="usage-account-bar" tabIndex={0}>{bar}</span>
+    </Tooltip>
   )
 }
 
@@ -165,7 +97,7 @@ function AccountsSection({
         <h3 className="eyebrow">Accounts</h3>
         {!adding && (
           <IconButton
-            className="usage-add-account"
+            className="add-account"
             size="small"
             icon="plus"
             iconSize={ICON_SIZE.inline}
@@ -183,15 +115,24 @@ function AccountsSection({
           {accounts.map(account => (
             <AccountRow
               key={account.name}
-              account={account}
+              name={account.name}
+              fields={{
+                provider: account.provider,
+                label: account.label,
+                folder: account.folder,
+              }}
               writes={writes}
+              status={<AccountStatus account={account} />}
               notify={notify}
-            />
+            >
+              <PlanBar account={account} />
+              {account.state === 'signed-out' && <SignInCommand command={account.signIn} />}
+            </AccountRow>
           ))}
         </ul>
       )}
       {adding && (
-        <AddAccount
+        <AccountAddRow
           command={command}
           save={({ account }) => writes.save({
             key: `${account.provider}:${crypto.randomUUID()}`,
@@ -200,6 +141,42 @@ function AccountsSection({
           close={() => setAdding(false)}
         />
       )}
+    </section>
+  )
+}
+
+function LevelsSection({
+  command,
+  notify,
+}: {
+  command: Command
+  notify({ text }: { text: string }): void
+}) {
+  const levels = useLevels({
+    command,
+    notify,
+  })
+
+  if (!levels.document) {
+    return null
+  }
+
+  return (
+    <section className="usage-levels flex flex-col" aria-label="Dispatch levels">
+      <h3 className="eyebrow">Dispatch levels</h3>
+      {levels.nowError && <p className="text-meta text-red" role="status">{levels.nowError}</p>}
+      <ul className="flex flex-col">
+        {[...LEVELS].reverse().map(level => (
+          <li key={level} className="border-t border-subtle py-2.5 first:border-t-0">
+            <LevelRow
+              level={level}
+              levels={levels}
+              command={command}
+              connected
+            />
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -331,9 +308,8 @@ export function UsageWindow({ command }: { command: Command }) {
           error={error}
           notify={({ text }) => setError(text)}
         />
-        <Rules
+        <LevelsSection
           command={command}
-          accounts={accounts}
           notify={({ text }) => setError(text)}
         />
         {spent && <HelperSpentBlock helper={spent.helper} />}
