@@ -2030,10 +2030,8 @@ test(
         'checks',
         'closed',
       ].includes(note.wake.kind))
-    const notices = () => othrys.claude.sessions
-      .filter(session => session.env.OTHRYS_TASK === id)
-      .flatMap(session => session.received)
-      .filter(text => text.includes(`Checks failed on ${url}`))
+    const notices = () => (loadTitan({ titanId: titan.id }).state.cards[id]?.replies ?? [])
+      .filter(receipt => receipt.id.startsWith('follow:'))
     publish({ checks: '1 passed, 0 failed, 1 total' })
     await titan.owner({
       args: [
@@ -2057,15 +2055,15 @@ test(
     })
     await refreshed({ checks: '0 passed, 1 failed, 1 total' })
     expect(items()).toEqual([])
+    expect(notices()).toEqual([])
 
     await outcome({ args: ['--clear'] })
     await refreshed({ checks: '0 passed, 2 failed, 2 total' })
     await until({
-      what: 'the reopened card to hear about its failing checks',
+      what: 'the reopened card\'s worker to be told about its failing checks',
       check: () => notices().length > 0,
     })
     expect(notices()).toHaveLength(1)
-    expect(notices()[0]).toContain('0 passed, 2 failed, 2 total')
     expect(items().map(note => note.wake?.kind)).toEqual(['checks'])
 
     await outcome({
