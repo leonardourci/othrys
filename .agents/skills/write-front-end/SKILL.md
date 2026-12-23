@@ -29,7 +29,7 @@ paths:
 
 Text people write goes through two shared components, so a new screen gets chips, mentions, skills and images by using them:
 
-- `RichText` (`ui/src/shared/ui/rich-text.tsx`) shows agent- or owner-written text: messages, notes, briefs, reports, comments and chat. It renders task, column and skill chips, and every Markdown image, image token and image path as the composer's image chip. Images use the restricted source and viewer. `CollapsibleText` is `RichText` behind "Show more". A one-line summary inside a control uses `markdownText`.
+- `RichText` (`ui/src/shared/ui/rich-text.tsx`) shows agent- or owner-written text: messages, notes, briefs, reports, comments and chat. It renders task, column and skill chips, and every Markdown image, image token and image path as the composer's image chip. Images use the restricted source and viewer. `CollapsibleText` is `RichText` behind "Show more", for notes on task cards; a message in the chat always shows in full. A one-line summary inside a control uses `markdownText`.
 - `ComposerField` (`ui/src/titan/composer-field.tsx`) is the composer for owner-written prose: the Titan composer, comment notes, task messages and briefs, and any new one. On its own it is a compact box that grows with its text, without the + menu. It handles @ mentions, / skills and commands, chips, images pasted or dropped at the caret, and copies that keep their references. The app provides its tasks, projects, columns and skills once through `ComposerSourcesProvider`. Titan and worker composers share harness, model and effort controls; Fast stays on the Titan composer. A single-line title stays an `Input`.
 
 ```tsx

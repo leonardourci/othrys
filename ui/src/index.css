@@ -28,6 +28,7 @@
   --grid-template-columns-icon-content: auto minmax(0, 1fr);
   --grid-template-columns-label-content: max-content minmax(0, 1fr);
   --grid-template-columns-content-action: minmax(0, 1fr) auto;
+  --grid-template-columns-level: --spacing(36) minmax(0, 1fr);
   --grid-template-columns-oracle: minmax(0, 2fr) minmax(0, 3fr);
   --grid-template-rows-oracle: minmax(0, 3fr) minmax(0, 2fr);
   --grid-template-columns-update: --spacing(5.5) minmax(0, 1fr);

@@ -279,23 +279,22 @@ const cutComment = ({ text }: { text: string }) => {
   return `${words}…`
 }
 
-const withoutReplyHeaders = ({ lines }: { lines: string[] }) => {
-  const kept: string[] = []
-  let header = false
+const commentParts = ({ text }: { text: string }) => {
+  const parts: string[][] = []
+  let part: string[] | undefined
 
-  for (const line of lines) {
+  for (const line of text.split('\n')) {
     if (line.startsWith(COMMENTS_HEADING)) {
-      header = true
+      part = undefined
     } else if (COMMENT_LINE.test(line)) {
-      header = false
-    }
-
-    if (!header) {
-      kept.push(line)
+      part = []
+      parts.push(part)
+    } else {
+      part?.push(line)
     }
   }
 
-  return kept
+  return parts
 }
 
 export function commentReplySummary({ text }: { text: string }) {
@@ -304,53 +303,38 @@ export function commentReplySummary({ text }: { text: string }) {
   }
 
   const messageAt = text.indexOf(`\n\n${MESSAGE_SECTION}`)
-  const comments = messageAt < 0 ? text : text.slice(
-    0,
-    messageAt,
-  )
-  const message = messageAt < 0 ? '' : text.slice(messageAt + 2)
-  const lines = comments.split('\n')
-  const start = lines.findIndex(line => COMMENT_LINE.test(line))
+  const comments = commentParts({
+    text: messageAt < 0 ? text : text.slice(
+      0,
+      messageAt,
+    ),
+  })
+  const [firstComment] = comments
 
-  if (start < 0) {
+  if (!firstComment) {
     return undefined
   }
 
-  const words: string[] = []
-
-  for (const line of lines.slice(start + 1)) {
-    if (COMMENT_LINE.test(line) || line.startsWith(COMMENTS_HEADING)) {
-      break
-    }
-
-    if (!line.startsWith('>')) {
-      words.push(line.replace(
-        ESCAPED_LINE,
-        '$1$2',
-      ))
-    }
-  }
-
-  const count = lines.filter(line => COMMENT_LINE.test(line)).length
-  const noun = count === 1 ? 'comment' : 'comments'
-  const first = words.join(' ').replace(
-    /\s+/g,
-    ' ',
-  )
+  const message = messageAt < 0 ? '' : text.slice(messageAt + `\n\n${MESSAGE_SECTION}`.length)
+  const firstWords = firstComment.filter(line => !line.startsWith('>'))
+    .map(line => line.replace(
+      ESCAPED_LINE,
+      '$1$2',
+    ))
+    .join(' ')
+    .replace(
+      /\s+/g,
+      ' ',
+    )
     .trim()
+  const noun = comments.length === 1 ? 'comment' : 'comments'
 
   return {
-    line: `${count} ${noun}: "${cutComment({ text: first })}"`,
-    body: [
-      withoutReplyHeaders({ lines })
-        .map(line => COMMENT_LINE.test(line) ? `**${line.replace(
-          /^#+\s*/,
-          '',
-        )}**` : line)
-        .join('\n')
-        .trim(),
-      message,
-    ].filter(Boolean).join('\n\n'),
+    line: `${comments.length} ${noun}: "${cutComment({ text: firstWords })}"`,
+    parts: [
+      ...comments.map(lines => lines.join('\n').trim()),
+      message.trim(),
+    ].filter(Boolean),
   }
 }
 
