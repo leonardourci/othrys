@@ -745,7 +745,7 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
   }
 }
 
-const piEntry = ({ record }: { record: unknown }) => {
+export const piEntry = ({ record }: { record: unknown }) => {
   const entry = object({ value: record })
 
   return entry.type === 'message' && typeof entry.id === 'string' && 'parentId' in entry && typeof entry.message === 'object'
