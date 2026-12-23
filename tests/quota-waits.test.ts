@@ -520,12 +520,19 @@ test(
       match: ({ text }) => text.includes('handover-first'),
       hold: true,
     })
+    await titan.owner({ args: ['pause'] })
     await app.restart({
       restored: { id: titan.id },
       whileStopped: async () => {
         moveClock({ to: '2026-12-22T12:00:00Z' })
       },
     })
+    await until({
+      what: 'the offline reset to pass',
+      check: () => !waits()['claude:test'],
+    })
+    // Titan finishes the resume summary turn before the waiting messages are handed over.
+    await titan.owner({ args: ['resume'] })
     const titanReceived = () => received({
       harness: 'claude',
       titan: titan.id,
@@ -558,7 +565,7 @@ test(
         && session.received.some(text => text.endsWith('handover-after-restart'))
         && session.answered === session.received.length),
     })
-    expect(titanReceived().flatMap(text => texts.filter(sent => text.endsWith(sent)))).toEqual(['handover-first'])
+    expect(titanReceived().flatMap(text => texts.filter(sent => text.includes(sent)))).toEqual(['handover-first'])
   },
 )
 
