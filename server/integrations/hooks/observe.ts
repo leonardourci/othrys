@@ -95,6 +95,13 @@ function createsPr({ payload }: { payload: Record<string, unknown> }): boolean {
   })
 }
 
+// Claude Code stops its turn while background agents still work, and wakes for another when they finish.
+function backgroundAgentRunning({ payload }: { payload: Record<string, unknown> }): boolean {
+  const tasks = Array.isArray(payload.background_tasks) ? payload.background_tasks : []
+
+  return tasks.some((task: { type?: unknown } | null) => task?.type === 'subagent')
+}
+
 interface Signal {
   activity?: Turn
 }
@@ -129,6 +136,7 @@ function signal({
           return undefined
       }
     case 'Stop':
+      return { activity: backgroundAgentRunning({ payload }) ? 'working' : 'finished' }
     case 'StopFailure':
     case 'Interrupt':
     case 'SubagentStop':
