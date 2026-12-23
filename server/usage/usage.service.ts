@@ -266,7 +266,10 @@ function store({
 
 const storeName = ({ account }: { account: Account }) => nameOf({ account }) ?? `${account.provider}:default`
 
-export function forgetReadings(): void {
+export async function forgetReadings(): Promise<void> {
+  // A read still running would otherwise store what it found after the readings were dropped.
+  await Promise.allSettled([...kept.values()].map(entry => entry.pending))
+
   for (const watcher of followed.values()) {
     watcher.close()
   }

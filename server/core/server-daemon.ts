@@ -123,7 +123,7 @@ export async function startServer({
 
   ensureHomeFormat()
   const releaseClaim = await claimServer()
-  forgetReadings()
+  await forgetReadings()
   const startup = startStartup()
   const settingsLoaded = startup.phase({ name: 'settings.load' })
   let early: Awaited<ReturnType<typeof listenWhileStarting>> | undefined
