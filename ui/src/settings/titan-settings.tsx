@@ -1,6 +1,5 @@
 import { SettingStack } from '#web-shared/ui/setting-row.tsx'
 import { HELPER_MODELS, type DoneAfterHours, type HelperSetting } from '#settings/model.ts'
-import { useEffect, useRef } from 'react'
 import { DEFAULT_REVIEW_MINUTES, MAX_TIMER_MINUTES } from '#settings/settings.ts'
 import { DEFAULT_DONE_HOURS, MAX_DONE_HOURS } from '#tasks/retention-rules.ts'
 import type { AgentConfig } from '#workers/model.ts'
@@ -127,41 +126,29 @@ export function RoutineHelper({
   connected: boolean
   save: Save
 }) {
-  const lastEnabled = useRef<Exclude<HelperSetting, 'off'>>('auto')
+  if (typeof helper === 'object' && 'models' in helper) {
+    return (
+      <SettingStack >
+        <Help text={`The helper runs the first of its ${helper.models.length} models that can start, at effort ${helper.effort}. Change them in settings.json.`} />
+      </SettingStack>
+    )
+  }
 
-  // Turning the helper back on restores the agent it had before it was turned off.
-  useEffect(
-    () => {
-      if (helper !== 'off') {
-        lastEnabled.current = helper
-      }
-    },
-    [helper],
-  )
-
-  const selected = helper === 'off' ? lastEnabled.current : helper
-  const agent = typeof selected === 'object' ? selected : {
+  // Off, kept from older files, reads as auto.
+  const agent = typeof helper === 'object' ? helper : {
     harness: titan.harness,
     model: HELPER_MODELS[titan.harness],
   }
 
   return (
     <SettingStack >
-      <Switch
-        label="Routine helper"
-        caption={helper === 'off' ? 'Off' : 'On'}
-        checked={helper !== 'off'}
-        onChange={({ value }) => save({
-          patch: { helper: value ? lastEnabled.current : 'off' },
-        })}
-      />
       <span>Provider, account and model</span>
       <AgentPickers
         label="Routine helper agent"
         selectionLabel="Helper account and model"
         agent={agent}
         command={command}
-        connected={connected && helper !== 'off'}
+        connected={connected}
         fields={[
           'effort',
           'fast',
@@ -179,7 +166,7 @@ export function RoutineHelper({
           },
         })}
       />
-      <Help text="Off sends every wake to the main Titan. Othrys suggests a lighter model; choose any provider, account and model. Fast stays off unless you turn it on here or in a Titan’s composer, which also puts that Titan’s helper on Fast where its model has it." />
+      <Help text="Othrys suggests a lighter model; choose any provider, account and model. Fast stays off unless you turn it on here or in a Titan’s composer, which also puts that Titan’s helper on Fast where its model has it." />
     </SettingStack>
   )
 }

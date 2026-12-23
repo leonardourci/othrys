@@ -643,11 +643,13 @@ export function HelperPreview({
   titan: Partial<AgentConfig>
 }) {
   const main = <Pill icon={providerIdOf({ harness: titan.harness ?? 'claude' })} label={`Titan · ${modelName({ agent: titan })}`} />
-  const routine = helper === 'off' ? main : (
+  // Off, kept from older files, reads as auto; a list of models shows its first.
+  const chosen = typeof helper === 'object' && 'models' in helper ? helper.models[0] : helper
+  const routine = (
     <Pill
       helper
       icon="helper"
-      label={`Helper · ${helper === 'auto' ? HELPER_MODELS[titan.harness ?? 'claude'] : modelName({ agent: helper })}`}
+      label={`Helper · ${typeof chosen === 'object' ? modelName({ agent: chosen }) : HELPER_MODELS[titan.harness ?? 'claude']}`}
     />
   )
   const rows: [string, ReactNode][] = [
