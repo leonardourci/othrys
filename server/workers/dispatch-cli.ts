@@ -1,4 +1,5 @@
 import { polisFor } from '#poleis/poleis.service.ts'
+import { titanDispatch } from './titan-dispatch.ts'
 import { readInput } from '#core/request-context.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import { WRITE, guard, parse, required, meta, type Output } from '#core/cli-support.ts'
@@ -283,7 +284,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
 
     return {
       titanId,
-      ...effectiveDispatch(),
+      ...titanDispatch({ state }),
       revision: dispatchRevision(),
       proposals: proposalStatus({ state }),
       help,

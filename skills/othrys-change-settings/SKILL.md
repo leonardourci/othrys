@@ -26,7 +26,7 @@ The column `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 
 ## Poleis
 
-`poleis.<name>` names the `folders` of one polis and the `accounts` its agents may use. A task's folder decides its polis, and a folder no polis lists uses the polis of its Titan, so name one in `titans.<id>.polis` for every Titan (without it a Titan is in `shared`). While the file has no `poleis`, Othrys works them out from `dispatch.workers`, `dispatch.projects` and the `use` lists; once it has them, worker starts ignore those three. Run `othrys dispatch --project <name>` before and after a change to see the polis and its accounts.
+`poleis.<name>` names the `folders` of one polis and the `accounts` its agents may use. A task's folder decides its polis, and a folder no polis lists uses the polis of its Titan, so name one in `titans.<id>.polis` for every Titan (without it a Titan is in `shared`). While the file has no `poleis`, Othrys works them out from `dispatch.workers`, `dispatch.projects` and the `use` lists; once it has them, those three are ignored. Run `othrys dispatch --project <name>` before and after a change to see the polis and its accounts.
 
 - Use the names already in `titans.<id>.polis` and `memory/poleis/<polis>.md`.
 - Register an account under `accounts` before naming it in a polis. A name that is not registered is refused with the valid ones.
@@ -35,7 +35,7 @@ The column `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 
 ## Dispatch levels and a Titan's accounts
 
-Worker starts pick their model from the level named with `--level` and their account from the polis. The Titan's own agent and the Settings preview still use `rules`. A Titan's own session is not limited by its `use` list: when it runs on an account outside the list, Othrys posts one chat message saying so (shown with the alert icon and kept in `titan.log`), and posts again only when that account or model changes.
+Worker starts pick their model from the level named with `--level` and their account from the polis. The Titan's own agent and the Settings preview still use `rules`. Titan's own session and its helper use the accounts of the Titan's polis. When the account chosen for Titan leaves that polis, Titan runs on one that is in it and Othrys posts one chat message saying so.
 
 - `dispatch.levels` may contain `simple`, `medium`, `hard` and `premium`; their names, descriptions and default models are fixed in Othrys, and a level left out runs on those defaults. There is no default level. A level you set needs one `effort` an agent knows (a model that lacks it runs at its nearest lower one, or its lowest) and at least one entry in `models` (harness, model and an optional account), in preference order; it replaces the defaults for that level. Do not give a model its own effort; it is ignored. Run `othrys dispatch` before and after a change to see each level, its effort, its models, the efforts each takes and which one starts now.
 - `titans.<id>.dispatch.use` lists registered account names or providers (`claude`, `codex`). List each entry once. Omit `use` for no limit. An empty list is invalid. Add an entry only when the owner asks for it.
