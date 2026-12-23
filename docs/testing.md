@@ -56,7 +56,7 @@ gh run download <run-id> --pattern 'test-report-*' --dir <empty folder>
 node scripts/ci/test-parts.ts durations <that folder>
 ```
 
-A part that passed counts for later runs of the same pull request, even when its run was cancelled, as long as the code and the plan are the same. `scripts/ci/code-fingerprint.ts` compares the TypeScript files a pull request changes through the TypeScript parser, so comments and spacing do not matter, and neither does Markdown outside `skills/`, which chooses no tests. Comments that hold `@` or `#`, which tools may act on, count as code, and so does every other file type and any file that does not parse. Lint, types, unused code and the build still run.
+A part that passed counts for later runs of the same pull request, even when its run was cancelled, as long as the code and the plan are the same. `scripts/ci/code-fingerprint.ts` compares the TypeScript files a pull request changes through the TypeScript parser, so comments and spacing do not matter, and neither does Markdown outside `skills/`, which chooses no tests. Comments that hold `@` or `#`, which tools may act on, count as code, and so do other file types and any file that does not parse, by their exact text. Lint, types, unused code and the build still run.
 
 ## Tests that pass only when run again
 
