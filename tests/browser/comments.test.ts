@@ -85,10 +85,10 @@ async function popupsOnHover({
     0,
     0,
   )
+  // One jump, so no control on the way to the target opens a tooltip of its own.
   await page.mouse.move(
     box.x + box.width / 2,
     box.y + box.height / 2,
-    { steps: 5 },
   )
   await nextFrames({
     page,
