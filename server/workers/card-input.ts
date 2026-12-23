@@ -610,7 +610,7 @@ export function createCardInputs({
   const reconcile = ({ state }: { state: TitanState }) => {
     for (const card of Object.values(state.cards)) {
       const waiting = card.replies?.filter(saved => waitingCardInput({ reply: saved })) ?? []
-      const reply = waiting[0]
+      const reply = waiting.find(saved => saved.worker?.afterTurn !== undefined || !saved.worker?.afterTurn)
       const queued = waiting[0]
 
       if (!reply && queued && !sending.has(card.id) && readyCardBatch({
