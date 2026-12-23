@@ -1,4 +1,11 @@
 export const PROVIDERS = {
+  agent: {
+    provider: 'agent',
+    name: 'Command agent',
+    usageName: 'Agent',
+    icon: 'terminal',
+    skillPrefix: '/',
+  },
   claude: {
     provider: 'claude-code',
     name: 'Claude Code',
@@ -36,7 +43,7 @@ export const knownProvider = ({ name }: { name?: string }): ProviderId | undefin
   HARNESSES.map(harness => PROVIDERS[harness].provider).find(provider => provider === name)
 
 export const harnessOf = ({ provider }: { provider?: string }): Harness =>
-  provider === 'codex' || provider === 'pi' ? provider : 'claude'
+  provider === 'codex' || provider === 'pi' || provider === 'agent' ? provider : 'claude'
 
 export const providerIdOf = ({ harness }: { harness: Harness }): ProviderId =>
   PROVIDERS[harness].provider
@@ -60,3 +67,5 @@ export const providerLabel = ({ provider }: { provider?: string }) =>
 
 export const skillPrefix = ({ provider }: { provider?: string }) =>
   PROVIDERS[harnessOf({ provider })].skillPrefix
+
+export const fallbackAccount = ({ provider }: { provider: Harness }) => `${provider}:default`

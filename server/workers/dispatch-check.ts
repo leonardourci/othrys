@@ -1,5 +1,5 @@
 import type { Account, Harness, TitanDispatch } from './dispatch-config.ts'
-import { HARNESSES, providerIdOf } from './providers.ts'
+import { fallbackAccount, HARNESSES, providerIdOf } from './providers.ts'
 import { asRecord } from '#core/command-validation.ts'
 import { harnessControls } from './controls.ts'
 import { AGENT_FLAG } from './model.ts'
@@ -77,7 +77,7 @@ const ACCOUNT_FIELDS = [
 ]
 
 // The harness's own login, which Titan and workers run on while no account is registered.
-export const fallbackAccount = ({ provider }: { provider: Harness }) => `${provider}:default`
+export { fallbackAccount } from './providers.ts'
 
 const FALLBACK_ACCOUNTS: Fields = Object.fromEntries(HARNESSES.map(provider => [
   fallbackAccount({ provider }),
@@ -235,7 +235,7 @@ function checkCandidates({
           ...at,
           'harness',
         ],
-        problem: 'harness must be claude, codex or pi',
+        problem: `harness must be one of ${HARNESSES.join(', ')}`,
       })
 
       return
@@ -488,7 +488,7 @@ function checkAccounts({
           ...at,
           'provider',
         ],
-        problem: 'provider must be claude, codex or pi',
+        problem: `provider must be one of ${HARNESSES.join(', ')}`,
       })
     }
 

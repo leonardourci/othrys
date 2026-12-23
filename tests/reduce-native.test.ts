@@ -285,3 +285,127 @@ test(
     ])
   },
 )
+
+test(
+  'numeric path steps update existing array items without mutating state and reject invalid paths',
+  () => {
+    const state = {
+      fields: {
+        list: [
+          { text: 'first' },
+          { text: 'second' },
+        ],
+      },
+    } as unknown as NativeState
+    deepFreeze({ value: state })
+    const apply = ({ path }: { path: (string | number)[] }) => reduceNative({
+      state,
+      entry: fact({
+        n: 1,
+        change: [
+          {
+            path,
+            value: 'updated',
+          },
+        ],
+      }),
+      id: 'scope',
+    })
+
+    const updated = apply({
+      path: [
+        'fields',
+        'list',
+        0,
+        'text',
+      ],
+    })
+    expect((updated.fields as { list: { text: string }[] }).list).toEqual([
+      { text: 'updated' },
+      { text: 'second' },
+    ])
+    expect((state.fields as { list: { text: string }[] }).list[0]?.text).toBe('first')
+
+    const changed = reduceNative({
+      state,
+      entry: fact({
+        n: 2,
+        change: [
+          {
+            path: [
+              'fields',
+              'list',
+              0,
+              'text',
+            ],
+            remove: true,
+          },
+          {
+            path: [
+              'fields',
+              'list',
+              1,
+              'text',
+            ],
+            value: 'changed',
+          },
+        ],
+      }),
+      id: 'scope',
+    })
+    expect((changed.fields as { list: unknown[] }).list).toEqual([
+      {},
+      { text: 'changed' },
+    ])
+    expect((state.fields as { list: { text: string }[] }).list).toEqual([
+      { text: 'first' },
+      { text: 'second' },
+    ])
+
+    for (const path of [
+      [
+        0,
+        'text',
+      ],
+      [
+        'fields',
+        'list',
+        0,
+      ],
+      [
+        'fields',
+        'list',
+        -1,
+        'text',
+      ],
+      [
+        'fields',
+        'list',
+        2,
+        'text',
+      ],
+      [
+        'fields',
+        'list',
+        0.5,
+        'text',
+      ],
+      [
+        'fields',
+        'missing',
+        0,
+        'text',
+      ],
+      [
+        'fields',
+        'list',
+        0,
+        'text',
+        0,
+        'value',
+      ],
+    ]) {
+      expect(() => apply({ path })).toThrow('native change')
+    }
+  },
+)

@@ -122,15 +122,41 @@ test.each([
       const headers = { authorization: `Bearer ${localToken()}` }
       const saved = await fetch(
         url,
-        { headers },
+        {
+          headers: {
+            ...headers,
+            'accept-encoding': 'br',
+          },
+        },
       )
       expect(saved.status).toBe(200)
+      expect(saved.headers.get('content-encoding')).toBe('br')
       const page = await saved.json()
       expect(page.starting).toBe(true)
       expect(JSON.stringify(page.threads[titan.id].find((thread: { card: string }) => thread.card === TITAN_CARD))).toContain('Saved startup conversation')
       expect(page.home.scopes[titan.id].state.cards[id].title).toBe('Visible during startup')
       const columns = page.home.scopes[titan.id].state.projects as { name: string }[]
       expect(columns.map(column => column.name)).toContain(project)
+
+      for (const encoding of [
+        'identity',
+        'br;q=0',
+      ]) {
+        const plain = await fetch(
+          url,
+          {
+            headers: {
+              ...headers,
+              'accept-encoding': encoding,
+            },
+          },
+        )
+        expect(plain.status).toBe(200)
+        expect(plain.headers.get('content-encoding')).toBeNull()
+        expect(plain.headers.get('vary')).toBe('accept-encoding')
+        expect(await plain.json()).toEqual(page)
+      }
+
       const write = await fetch(
         `${origin}/api/cli`,
         {

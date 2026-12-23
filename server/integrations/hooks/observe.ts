@@ -36,6 +36,7 @@ const PROVIDER: Record<Harness, string> = {
   claude: 'claude-code',
   codex: 'codex',
   pi: 'pi',
+  agent: 'agent',
 }
 const PR_COMMANDS = [
   'gh pr create',

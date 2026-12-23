@@ -1043,10 +1043,26 @@ test(
       titan.id,
       'titan.log',
     )
-    const prefix = readFileSync(
-      path,
-      'utf8',
-    )
+    const first = ((await titan.owner({
+      args: [
+        'titan',
+        'messages',
+      ],
+    })).messages as {
+      id: string
+      text: string
+    }[]).find(message => message.text === 'FIRST-NATIVE-WORDS-TO-KEEP')!
+    const prefix = await until({
+      what: 'the first message to be marked received in titan.log',
+      check: () => {
+        const text = readFileSync(
+          path,
+          'utf8',
+        )
+
+        return text.split('\n').some(line => line.includes('"titan.received"') && line.includes(first.id)) && text
+      },
+    })
     await titan.chat({ text: 'SECOND-NATIVE-WORDS-TO-KEEP' })
     const suffix = readFileSync(
       path,

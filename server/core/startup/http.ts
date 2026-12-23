@@ -1,7 +1,7 @@
 import { createServer, type RequestListener } from 'node:http'
 import { installedVersion } from '#cli/version.ts'
 import { allowedRequest, pageRoute, requestUrl, TITAN_PATH } from '#core/server-transport.ts'
-import { bearer, buildId, reply, serveStatic } from '#core/server-http.ts'
+import { bearer, buildId, reply, replyCompressed, serveStatic } from '#core/server-http.ts'
 import { localToken, titanIdentity } from '#core/server-state.ts'
 import { readSettings } from '#settings/store.ts'
 import { TITAN_ID } from '#titan/identity.ts'
@@ -138,7 +138,8 @@ export async function listenWhileStarting({
           'no-store',
         )
 
-        return reply({
+        return await replyCompressed({
+          req,
           res,
           status: 200,
           body: savedPage({
