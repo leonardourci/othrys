@@ -318,7 +318,7 @@ test(
           task: task.id,
         }).find(note => note.text.includes('A result behind a failing provider'))
 
-        return {
+        return JSON.stringify({
           wakes: wakes().length,
           activity: card?.activity,
           sessionActivity: card?.sessionActivity,
@@ -328,10 +328,10 @@ test(
           presented: item?.presented,
           sessions: app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
             && !session.env.OTHRYS_TASK).length,
-        }
+        })
       },
       { timeout: 20_000 },
-    ).toMatchObject({ wakes: 4 })
+    ).toContain('"wakes":4,')
     await observePolls()
     expect(wakes()).toHaveLength(4)
     const [item] = reports({
