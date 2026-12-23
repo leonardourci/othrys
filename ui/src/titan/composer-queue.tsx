@@ -573,9 +573,11 @@ export function ComposerQueue({
   }
 
   const edited = messages.find(message => message.id === editing)
+
   if (editing && !edited) {
     setEditing(null)
   }
+
   const listShown = several && open
   const overlay = listShown || !!edited
   const below = useRowsBelow({

@@ -1223,21 +1223,57 @@ test(
 test(
   'removing a message in another tab while it is being edited leaves the remaining message editable',
   async () => {
-    const { titan, busy } = await busyTitan()
-    await queueText({ titan, text: 'First note' })
-    await queueText({ titan, text: 'Second note' })
-    const firstPage = await openTitan({ port: othrys.port(), titanId: titan.id })
-    const secondPage = await openTitan({ port: othrys.port(), titanId: titan.id })
+    const {
+      titan,
+      busy,
+    } = await busyTitan()
+    await queueText({
+      titan,
+      text: 'First note',
+    })
+    await queueText({
+      titan,
+      text: 'Second note',
+    })
+    const firstPage = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const secondPage = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
     const firstChat = titanChatOf({ page: firstPage })
     const secondChat = titanChatOf({ page: secondPage })
     await openQueue({ scope: firstChat })
-    await button({ scope: rowOf({ scope: firstChat, text: 'First note' }), name: 'Edit queued message' }).click()
+    await button({
+      scope: rowOf({
+        scope: firstChat,
+        text: 'First note',
+      }),
+      name: 'Edit queued message',
+    }).click()
     await openQueue({ scope: secondChat })
-    await button({ scope: rowOf({ scope: secondChat, text: 'First note' }), name: 'Remove queued message' }).click()
-    const remaining = rowOf({ scope: firstChat, text: 'Second note' })
+    await button({
+      scope: rowOf({
+        scope: secondChat,
+        text: 'First note',
+      }),
+      name: 'Remove queued message',
+    }).click()
+    const remaining = rowOf({
+      scope: firstChat,
+      text: 'Second note',
+    })
     await remaining.waitFor()
-    await button({ scope: remaining, name: 'Edit queued message' }).click()
-    await fieldOf({ scope: firstChat, name: 'Edit queued message' }).waitFor()
+    await button({
+      scope: remaining,
+      name: 'Edit queued message',
+    }).click()
+    await fieldOf({
+      scope: firstChat,
+      name: 'Edit queued message',
+    }).waitFor()
     busy.release()
   },
 )
