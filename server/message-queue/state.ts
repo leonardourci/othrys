@@ -180,7 +180,6 @@ function applyCardQueue({
   if (change.change === 'edit') {
     reply.text = change.text
   } else if (change.change === 'now') {
-    delete reply.worker.afterTurn
     delete card.messageQueue.held
   } else {
     const ids = queuedCardReplies({ card }).map(item => item.id)
