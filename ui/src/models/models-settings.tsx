@@ -60,7 +60,8 @@ const moveModel = ({
           at,
         ) => at !== index)
         const removedBeforeTarget = target.index !== undefined && target.index > index ? 1 : 0
-        const landing = target.index === undefined ? rest.length : target.index - removedBeforeTarget
+        const before = target.index ?? rest.length + removedBeforeTarget
+        const landing = before - removedBeforeTarget
         rest.splice(
           landing,
           0,
