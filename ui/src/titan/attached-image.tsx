@@ -6,6 +6,7 @@ import { ImageViewport } from './image-viewport.tsx'
 import { AttachmentCard } from './attachment-card.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
+import { writeClipboard } from '#web-shared/clipboard.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 
 const SHOW_IMAGE = 'Show image'
@@ -52,8 +53,10 @@ async function pngOf({ src }: { src: string }) {
   return asPng({ blob: await response.blob() })
 }
 
-// Safari only accepts a clipboard item made during the click, so the image arrives as a promise inside it.
-const copyImage = ({ src }: { src: string }) => navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf({ src }) })])
+const copyImage = ({ src }: { src: string }) => writeClipboard({
+  content: pngOf({ src }),
+  type: 'image/png',
+})
 
 // An image already on the page, as PNG data a copied selection can embed; nothing loads it for the copy.
 export function shownImageData({ path }: { path: string }) {

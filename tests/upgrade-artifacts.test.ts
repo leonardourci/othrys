@@ -73,11 +73,13 @@ const configure = ({ changes = {} }: { changes?: Record<string, unknown> } = {})
 const archive = ({
   manifestCommit = commit,
   embeddedCommit = commit,
+  label = 'v0.3.1-canary.1',
   checksum = true,
   runtimeLayout = RUNTIME_LAYOUT,
 }: {
   manifestCommit?: string
   embeddedCommit?: string
+  label?: string
   checksum?: boolean
   runtimeLayout?: string | null
 } = {}) => {
@@ -101,7 +103,7 @@ const archive = ({
       'dist/version.json',
     ),
     JSON.stringify({
-      label: 'v0.3.1-canary.1',
+      label,
       commit: embeddedCommit,
     }),
   )
@@ -262,9 +264,14 @@ const upgrade = async ({ state }: { state: string }) => {
   return result
 }
 
-test(
-  'a verified canary build replaces the CLI and UI without running the local build',
-  async () => {
+test.each([
+  { label: 'v0.3.1-canary.1' },
+  { label: 'canary-2026-12-22-2109' },
+  { label: 'canary-2026-12-22-2109-abc1234' },
+])(
+  'a verified canary build labelled $label replaces the CLI and UI without running the local build',
+  async ({ label }) => {
+    archive({ label })
     const successfulPush = {
       head_sha: commit,
       head_branch: 'main',

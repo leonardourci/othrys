@@ -8,7 +8,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { observeAccountQuota } from './account-waits.ts'
 import { effectiveDispatch } from './dispatch-config.ts'
-import { accountWait, quotaReason, quotaWaitId } from './quota-state.ts'
+import { accountWait, quotaReason, quotaWaitId, type AccountWait } from './quota-state.ts'
 import type { HostedQuota } from './provider.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { serverCommandText } from '#upgrade/model.ts'
@@ -18,17 +18,17 @@ export function recordQuotaWaitingInput({
   task,
   account,
   jobs = [],
+  wait = accountWait({
+    waits: loadTitan({ titanId: writer.state.config!.id }).state.accountWaits,
+    account,
+  }),
 }: {
   writer: Writer
   task: string
   account?: string
   jobs?: string[]
+  wait?: AccountWait
 }): void {
-  const state = loadTitan({ titanId: writer.state.config!.id }).state
-  const wait = accountWait({
-    waits: state.accountWaits,
-    account,
-  })
   const card = writer.state.cards[task]
 
   if (!account || !wait || !card && task !== TITAN_CARD) {
@@ -135,6 +135,7 @@ export async function recordQuotaObservation({
           account,
           task,
           jobs,
+          wait,
         })
         const titanAccount = withAccount({
           agent: titanCandidate({
@@ -148,6 +149,7 @@ export async function recordQuotaObservation({
             writer,
             account,
             task: TITAN_CARD,
+            wait,
           })
         }
       },

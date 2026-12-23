@@ -160,5 +160,8 @@
       ]
     }
   },
-  "fallbackLint": false
+  "fallbackLint": false,
+  "reuseIgnoresNames": [
+    "changelog/next/**"
+  ]
 }

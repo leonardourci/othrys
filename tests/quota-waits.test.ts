@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
+import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
@@ -1101,6 +1102,87 @@ test(
           harness: 'codex',
           folder: codex.cwd,
         }).length === 2,
+    })
+  },
+)
+
+test(
+  'a refused brief resumes when a fresh reading clears its wait before the refusal is written',
+  async () => {
+    const titan = await app.titan()
+    const refusal = app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for cleared-early'),
+      hold: true,
+      refuse: true,
+      codexErrorInfo: 'usageLimitExceeded',
+    })
+    const { worker: codex } = await startWorker({
+      titan,
+      key: 'cleared-early',
+      harness: 'codex',
+    })
+    const windows = join(
+      codex.env.CODEX_HOME!,
+      'windows',
+    )
+    writeFileSync(
+      windows,
+      JSON.stringify([
+        {
+          label: 'session',
+          percentRemaining: 80,
+          resetsAt: '2099-01-01T21:00:00Z',
+        },
+      ]),
+    )
+    onTestFinished(() => rmSync(
+      windows,
+      { force: true },
+    ))
+    const writes = Promise.withResolvers<void>()
+    onTestFinished(() => writes.resolve())
+    const codexWait = () => loadTitan({ titanId: titan.id }).state.accountWaits?.['codex:test']
+    let writerHeld = false
+    const held = nativeHome().run({
+      fn: () => {
+        writerHeld = true
+
+        return writes.promise
+      },
+    })
+    await until({
+      what: 'the writer to be held',
+      check: () => writerHeld,
+    })
+    refusal.release()
+    await until({
+      what: 'the refusal to stop the Codex account',
+      check: codexWait,
+    })
+    const refresh = titan.owner({
+      args: [
+        'titan',
+        'usage',
+        'refresh',
+        '--task',
+        'cleared-early',
+        '--force',
+      ],
+    })
+    await until({
+      what: 'the fresh reading to clear the wait before the refusal is written',
+      check: () => !codexWait(),
+    })
+    writes.resolve()
+    await held
+    await refresh
+    await until({
+      what: 'the refused brief to be sent again',
+      check: () => received({
+        harness: 'codex',
+        folder: codex.cwd,
+      }).length === 2,
     })
   },
 )

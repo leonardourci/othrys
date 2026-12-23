@@ -21,7 +21,9 @@ export function useClickAway({
           return
         }
 
-        const belongs = area.current?.contains(target) || target.closest(FLOATING)
+        const floating = target.closest(FLOATING)
+        const ownMenu = floating && !floating.contains(area.current)
+        const belongs = area.current?.contains(target) || ownMenu
 
         if (belongs) {
           return
