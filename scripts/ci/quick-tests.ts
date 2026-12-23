@@ -88,7 +88,7 @@ const watched = spawnSync(
     '--interval',
     SECONDS_BETWEEN_CHECKS,
   ],
-  { stdio: 'ignore' },
+  { stdio: ['ignore', 'ignore', 'inherit'] },
 )
 
 if (watched.status === 0) {

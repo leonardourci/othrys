@@ -2161,7 +2161,7 @@ test(
 echo "$*" >> "${calls}"
 case "$2" in
   run) echo https://github.com/owner/repo/actions/runs/42 ;;
-  watch) exit "$WATCH_STATUS" ;;
+  watch) if [ "$WATCH_STATUS" != 0 ]; then echo 'watch failed' >&2; fi; exit "$WATCH_STATUS" ;;
   view) echo 'AssertionError: expected 1 to be 2' ;;
 esac
 `,
@@ -2280,5 +2280,6 @@ esac
     })
     expect(failed.status).toBe(1)
     expect(failed.stdout).toContain('AssertionError: expected 1 to be 2')
+    expect(failed.stderr).toContain('watch failed')
   },
 )
