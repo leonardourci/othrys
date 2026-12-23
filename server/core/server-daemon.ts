@@ -59,6 +59,8 @@ import { titanExists, loadTitan } from './store.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
+// Smaller frames gain too little from deflate to pay for it.
+const SOCKET_DEFLATE_MIN_BYTES = 1024
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
 const pageArgs = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(arg => typeof arg === 'string')
@@ -220,6 +222,8 @@ export async function startServer({
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: MAX_MESSAGE_BYTES,
+    // A first home snapshot runs to megabytes of JSON, which deflates several times smaller for a phone or remote page.
+    perMessageDeflate: { threshold: SOCKET_DEFLATE_MIN_BYTES },
   })
   let importing = true
   const startingTitans = new Set([
