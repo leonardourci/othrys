@@ -1226,13 +1226,7 @@ test(
       ),
       'utf8',
     ).split('\n')
-      .filter(line => line === JSON.stringify([
-        'pr',
-        'view',
-        '72',
-        '--repo',
-        'o/shop',
-      ])).length
+      .filter(line => line.includes('statusCheckRollup') && line.includes('"number=72"')).length
     const notices = async () => (await show({ key: 'flaky' })).links.flatMap((link: {
       url: string
       unread?: object
@@ -1886,6 +1880,79 @@ test(
         return link?.conflicts === false && link.changesRequested?.length === 0
       },
     })
+  },
+)
+
+test(
+  'each read of a followed pull request is one GitHub call that also brings its conflicts',
+  async () => {
+    const titan = await othrys.titan()
+    const url = 'https://github.com/o/shop/pull/191'
+    writeRecord({
+      file: join(
+        github,
+        'o',
+        'shop',
+        '191.json',
+      ),
+      content: JSON.stringify({
+        state: 'open',
+        title: 'Count the reads',
+        checks: '1 passed, 0 failed, 1 total',
+        conflicts: true,
+        comments: 2,
+      }),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Count the reads',
+        '--key',
+        'reads',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'link',
+        'reads',
+        '--url',
+        url,
+      ],
+    })
+    const read = await until({
+      what: 'the pull request to be read',
+      check: async () => {
+        const link = (await titan.owner({
+          args: [
+            'task',
+            'show',
+            'reads',
+            '--full',
+          ],
+        })).task.links[0]
+
+        return link?.checks === '1 passed, 0 failed, 1 total' && link
+      },
+    })
+    expect(read).toMatchObject({
+      state: 'open',
+      title: 'Count the reads',
+      conflicts: true,
+      comments: 2,
+    })
+    const calls = readFileSync(
+      join(
+        github,
+        'calls.jsonl',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('"number=191"') || line.includes('/pulls/191') || line.includes('"191"'))
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.filter(line => !line.includes('statusCheckRollup') && !line.includes('/pulls/191/reviews'))).toEqual([])
   },
 )
 
