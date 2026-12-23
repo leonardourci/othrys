@@ -18,11 +18,10 @@ const levelNumber = ({ level }: { level: LevelName }) => LEVELS.indexOf(level) +
 
 export function LevelBars({
   level,
-  plain = false,
+  inheritColor = false,
 }: {
   level: LevelName
-  // On a surface that keeps its own colors, such as a tooltip, the bars take the text color.
-  plain?: boolean
+  inheritColor?: boolean
 }) {
   const filled = levelNumber({ level })
   const width = BAR_COUNT * BAR_WIDTH + (BAR_COUNT - 1) * BAR_GAP
@@ -36,7 +35,7 @@ export function LevelBars({
 
   return (
     <svg
-      className={`level-bars shrink-0 ${plain ? '' : LEVEL_TEXT[level]}`}
+      className={`level-bars shrink-0 ${inheritColor ? '' : LEVEL_TEXT[level]}`}
       width={width}
       height={HEIGHT}
       viewBox={`0 0 ${width} ${HEIGHT}`}
@@ -59,8 +58,7 @@ export function LevelBars({
   )
 }
 
-// The level a task's worker was started at; none when it was started with a named model.
-export const cardLevel = ({ card }: { card: Pick<Card, 'launch'> }): LevelName | undefined => {
+export const cardLaunchLevel = ({ card }: { card: Pick<Card, 'launch'> }): LevelName | undefined => {
   const level = card.launch?.record?.level
 
   return isLevel({ name: level }) ? level as LevelName : undefined

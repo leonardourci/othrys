@@ -8,7 +8,7 @@ import type { ObservedStatus } from './observed-status.ts'
 import { CardState } from './card-state.tsx'
 import { CardTitle } from './card-title.tsx'
 import { CardHeading } from './card-shell.tsx'
-import { cardLevel, LevelBars } from '#web-models/level-bars.tsx'
+import { cardLaunchLevel, LevelBars } from '#web-models/level-bars.tsx'
 
 export function cardTint({
   card,
@@ -80,7 +80,7 @@ export function CardSummary({
   editing?: boolean
   tabIndex?: number
 }) {
-  const level = cardLevel({ card })
+  const level = cardLaunchLevel({ card })
   const agentName = card.agent && harnessName({ provider: card.agent.provider })
   const agentLabel = level ? `${agentName}, level ${level}` : agentName
   const agent = card.agent && (
