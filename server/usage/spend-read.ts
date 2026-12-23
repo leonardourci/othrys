@@ -167,6 +167,7 @@ const ROWS = {
   claude: claudeRow,
   codex: codexRow,
   pi: piRow,
+  agent: () => undefined,
 }
 
 const CHUNK_BYTES = 8 * 1024 * 1024
