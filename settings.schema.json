@@ -1254,6 +1254,47 @@
         ]
       }
     },
+    "poleis": {
+      "type": "object",
+      "description": "Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. Othrys checks these entries; starts do not use them yet.",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "description": "One polis",
+        "additionalProperties": false,
+        "required": [
+          "folders",
+          "accounts"
+        ],
+        "properties": {
+          "folders": {
+            "type": "array",
+            "description": "Folders of the polis, absolute or under ~. Each covers everything inside it, and a folder belongs to one polis.",
+            "items": {
+              "type": "string",
+              "pattern": "^(\\/|~$|~\\/)"
+            },
+            "uniqueItems": true
+          },
+          "accounts": {
+            "type": "array",
+            "description": "The accounts agents in the polis may use, each registered under accounts. Their order means nothing.",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
+            },
+            "uniqueItems": true
+          }
+        }
+      },
+      "requires": [
+        "accounts.<account> registered, for each account a polis names"
+      ]
+    },
     "projects": {
       "type": "object",
       "description": "The board columns by name, the same name as each one’s memory file, projects/<name>/memory.md.",
