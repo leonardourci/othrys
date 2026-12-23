@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { transcriptPath } from '#workers/claude.ts'
 import { periodStart } from '#usage/spent.ts'
+import { loadTitan } from '#core/store.ts'
 import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -584,5 +585,84 @@ test(
       ) => sum + item.tokens,
       0,
     )).toBe(own)
+  },
+)
+
+test(
+  'a usage line written just after a turn ends reaches the ledger without another turn or a restart',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'late-write' })
+    const task = (await titan.task({ key: 'late-write' })).id as string
+    const transcript = transcriptPath({
+      cwd: worker.cwd,
+      session: worker.id,
+      folder: worker.env.CLAUDE_CONFIG_DIR,
+    })
+    const activity = () => Object.values(loadTitan({ titanId: titan.id }).state.sessions ?? {})
+      .find(session => session.taskId === task)
+    await until({
+      what: 'the first turn to end',
+      check: () => {
+        const session = activity()
+
+        return session && (session.sessionActivity ?? session.activity) !== 'working'
+      },
+    })
+    const held = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Count this turn'),
+      hold: true,
+      reply: 'Counted.',
+    })
+    onTestFinished(() => held.release())
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'late-write',
+        '--text',
+        'Count this turn',
+      ],
+    })
+    await until({
+      what: 'the held turn to start',
+      check: () => {
+        const session = activity()
+
+        return session && (session.sessionActivity ?? session.activity) === 'working'
+      },
+    })
+    appendFileSync(
+      transcript,
+      `${assistant({
+        id: 'msg_turn',
+        usage: {
+          input_tokens: 1,
+          output_tokens: 1,
+        },
+      })}\n`,
+    )
+    held.release()
+    await until({
+      what: 'the turn in the ledger',
+      check: () => spent({ task }).output === 1,
+    })
+
+    appendFileSync(
+      transcript,
+      `${assistant({
+        id: 'msg_late',
+        usage: {
+          input_tokens: 1,
+          output_tokens: 4,
+        },
+      })}\n`,
+    )
+
+    await until({
+      what: 'the late usage line in the ledger',
+      check: () => spent({ task }).output === 5,
+    })
   },
 )
