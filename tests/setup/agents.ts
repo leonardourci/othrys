@@ -564,6 +564,7 @@ export function fakeClaude() {
         }
 
         if (plan?.claudeTurnError) {
+          await held
           yield {
             ...stoppedResult({ message }),
             errors: [plan.claudeTurnError],
