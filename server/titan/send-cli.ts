@@ -42,6 +42,14 @@ export async function titanSend({
     })
   }
 
+  if (values.queue && (values['to-owner'] || agentRequest() || !ownerActor({ actor: m.actor })
+    || m.actor.startsWith('agent:'))) {
+    throw new TitanError({
+      message: '--queue is for the owner\'s own messages to Titan',
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
   // Read before the Titan writer, so the shared registry lock is never taken inside it.
   const effective = effectiveDispatch()
   const result = await commit({
@@ -101,6 +109,7 @@ export async function titanSend({
             ...(task ? { task: task.id } : {}),
             action,
             ...(values['to-owner'] ? { toOwner: true } : {}),
+            ...(values.queue ? { queued: true } : {}),
             text,
             ...(text !== entered ? { enteredText: entered } : {}),
             ...(m.details ? { details: m.details } : {}),
@@ -123,6 +132,14 @@ export async function titanSend({
 
   if (values['to-owner'] || m.actor === TITAN_ACTOR || typeof result.message !== 'string') {
     return result
+  }
+
+  if (values.queue) {
+    return {
+      ...result,
+      state: 'queued',
+      help: ['Titan gets it with the other queued messages once it has finished what it is doing'],
+    }
   }
 
   const message = loadTitan({ titanId }).state.titanMessages
@@ -232,7 +249,7 @@ export async function titanSend({
 
     const messages = loadTitan({ titanId }).state.titanMessages ?? []
     const pending = messages.filter(input => probing && input.id !== message.id
-      && input.action === 'send' && !input.toOwner && !input.received
+      && input.action === 'send' && !input.toOwner && !input.received && !input.queued
       && !input.stopped && !input.failure && ownerActor({ actor: input.actor }))
     const text = [
       ...pending,

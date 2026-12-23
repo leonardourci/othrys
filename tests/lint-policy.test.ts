@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { ESLint } from 'eslint'
 import { expect, test } from 'vitest'
 
@@ -168,6 +172,145 @@ test(
         rejected,
         source,
       ).toHaveLength(errors)
+    }
+  },
+)
+
+const REJECTED_IN_TESTS = [
+  'const started = Date.now()',
+  'const today = new Date()',
+  'const startedAt = performance.now()',
+  'await new Promise(resolve => setTimeout(resolve, 500))',
+  "import { setTimeout as sleep } from 'node:timers/promises'",
+  'await page.waitForTimeout(500)',
+  'vi.useFakeTimers()',
+  'vi.setSystemTime(0)',
+  'vi.runAllTicks()',
+  'vi.runToLastTimerAsync()',
+  "vi.mock('#core/store.ts')",
+  "vi.mock('../server/core/store.ts', () => ({}))",
+  "test('saves', async () => {}, 60_000)",
+  'beforeAll(async () => {}, 60_000)',
+  "await until({ what: 'the card', check: () => card, timeoutMs: 60_000 })",
+  'await expect.poll(() => count, { timeout: 30_000 }).toBe(2)',
+  "await expect(page.getByText('Saved')).toBeVisible({ timeout: 30_000 })",
+]
+const ACCEPTED_IN_TESTS = [
+  "const due = new Date('2026-01-05T10:00:00Z')",
+  "await until({ what: 'the card', check: () => card })",
+  "vi.mock('node:fs')",
+  'await expect.poll(() => count).toBe(2)',
+  'await new Promise(resolve => setImmediate(resolve))',
+  'expect(value).toEqual({ timeout: 30_000 })',
+  'store.toJSON({ timeout: 1 })',
+]
+
+test(
+  'a test rejects the real clock, sleeps, its own fake timers, mocks of Othrys modules and longer time limits only on lines the branch adds or changes',
+  async () => {
+    const repo = realpathSync(mkdtempSync(join(
+      tmpdir(),
+      'othrys-lint-',
+    )))
+    const git = ({ args }: { args: string[] }) => execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=Lint',
+        '-c',
+        'user.email=lint@example.com',
+        ...args,
+      ],
+      { cwd: repo },
+    )
+
+    try {
+      mkdirSync(join(
+        repo,
+        'tests',
+      ))
+      const old = join(
+        repo,
+        'tests/old.test.ts',
+      )
+      const added = join(
+        repo,
+        'tests/added.test.ts',
+      )
+      writeFileSync(
+        old,
+        'vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useRealTimers\n  ()\n',
+      )
+
+      for (const args of [
+        [
+          'init',
+          '--quiet',
+        ],
+        [
+          'add',
+          '.',
+        ],
+        [
+          'commit',
+          '--quiet',
+          '--message=old tests',
+        ],
+        [
+          'update-ref',
+          'refs/remotes/origin/main',
+          'HEAD',
+        ],
+      ]) {
+        git({ args })
+      }
+
+      writeFileSync(
+        old,
+        'vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useFakeTimers\n  ()\nconst today = new Date()\n',
+      )
+      writeFileSync(
+        added,
+        `${[
+          ...REJECTED_IN_TESTS,
+          ...ACCEPTED_IN_TESTS,
+        ].join('\n')}\n`,
+      )
+
+      const results = await new ESLint({
+        cwd: repo,
+        overrideConfigFile: join(
+          import.meta.dirname,
+          '../eslint.config.js',
+        ),
+      }).lintFiles([
+        old,
+        added,
+      ])
+      const linesFor = ({ filePath }: { filePath: string }) => results
+        .find(result => result.filePath === filePath)
+        ?.messages
+        .filter(message => message.ruleId === 'othrys/test-determinism')
+        .map(message => message.line)
+      const rejectedLines = REJECTED_IN_TESTS.map((
+        _source,
+        index,
+      ) => index + 1)
+
+      expect(results.map(result => result.fatalErrorCount)).toEqual([
+        0,
+        0,
+      ])
+      expect(linesFor({ filePath: old })).toEqual([
+        3,
+        6,
+      ])
+      expect(linesFor({ filePath: added })).toEqual(rejectedLines)
+    } finally {
+      rmSync(
+        repo,
+        { recursive: true },
+      )
     }
   },
 )
