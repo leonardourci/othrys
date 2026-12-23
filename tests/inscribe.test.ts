@@ -367,6 +367,8 @@ test(
       compacting: true,
       compactTo: 100,
     })
+    const finishedTurn = () => state().sessions?.[state().config?.titan.session ?? '']?.turnFinishedSeq
+    const before = finishedTurn()
     await send({
       titan,
       text: '/inscribe-compact',
@@ -379,8 +381,8 @@ test(
       }) === 1,
     })
     await until({
-      what: 'Titan to look idle between the two turns',
-      check: () => queue({ titan })?.working === false,
+      what: 'the earlier turn to end before the ask\'s own turn reports anything',
+      check: () => finishedTurn() !== before && queue({ titan })?.working === false,
     })
     const pass = await titan.owner({
       args: [
