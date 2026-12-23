@@ -46,7 +46,6 @@ const changes = () => {
       'HEAD',
       '--',
       '.',
-      ':(exclude)changelog/',
     ],
   }).split('\0')
     .filter(Boolean)
