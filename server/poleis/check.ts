@@ -3,6 +3,7 @@ import { expandHome, within } from '#store/paths.ts'
 import { accountProblem } from '#workers/dispatch-check.ts'
 import type { Account } from '#workers/dispatch-config.ts'
 import { realFolder } from './folders.ts'
+import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
 import type { Polis } from './schema.ts'
 
 type Poleis = Record<string, Polis>
@@ -78,14 +79,42 @@ export function poleisIssue({
   }) ?? folderIssue({ poleis })
 }
 
-export const missingFolders = ({ poleis }: { poleis: Poleis }): {
+const lookProblem = ({
+  field,
+  value,
+  known,
+}: {
+  field: 'icon' | 'color'
+  value?: string
+  known: readonly string[]
+}): string[] => value === undefined || known.includes(value)
+  ? []
+  : [`${field} ${value} is not one the page has; use ${known.join(', ') || 'none yet'}`]
+
+export const poleisWarnings = ({ poleis }: { poleis: Poleis }): {
   polis: string
-  folder: string
+  problem: string
 }[] => Object.entries(poleis).flatMap(([
-  polis,
-  { folders },
-]) => folders.filter(folder => !existsSync(expandHome({ path: folder })))
-  .map(folder => ({
-    polis,
-    folder,
-  })))
+  name,
+  {
+    folders,
+    icon,
+    color,
+  },
+]) => [
+  ...folders.filter(folder => !existsSync(expandHome({ path: folder })))
+    .map(folder => `folder ${folder} does not exist`),
+  ...lookProblem({
+    field: 'icon',
+    value: icon,
+    known: POLIS_ICONS,
+  }),
+  ...lookProblem({
+    field: 'color',
+    value: color,
+    known: POLIS_COLORS,
+  }),
+].map(problem => ({
+  polis: name,
+  problem,
+})))

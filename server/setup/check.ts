@@ -1,5 +1,5 @@
 import { runFile } from '#core/run-process.ts'
-import { missingFolders } from '#poleis/poleis.service.ts'
+import { poleisWarnings } from '#poleis/poleis.service.ts'
 import { projectsFor } from '#projects/read.ts'
 
 import { SET_UP_SKILL } from './skill-names.ts'
@@ -94,13 +94,13 @@ export function setupCheck({
 
   for (const {
     polis,
-    folder,
-  } of missingFolders({ poleis: document.poleis ?? {} })) {
+    problem,
+  } of poleisWarnings({ poleis: document.poleis ?? {} })) {
     items.push({
       name: `polis:${polis}`,
-      missing: `folder ${folder} does not exist`,
+      missing: problem,
       by: 'titan',
-      fix: `correct or remove it in poleis.${polis}.folders in settings.json`,
+      fix: `correct or remove it in poleis.${polis} in settings.json`,
     })
   }
 

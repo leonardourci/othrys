@@ -1,11 +1,14 @@
 import { POLIS_NAME } from '#memory/owner-polis.ts'
 import type { SettingSchema } from '#settings/schema.ts'
 import { NAME } from '#workers/dispatch-check.ts'
+import { POLIS_COLORS } from './looks.ts'
 
 type FromSchema<S> = S extends {
   type: 'object'
   properties: infer P
-} ? { -readonly [K in keyof P]: FromSchema<P[K]> }
+  required: readonly (infer R)[]
+} ? { -readonly [K in keyof P & R]: FromSchema<P[K]> }
+  & { -readonly [K in Exclude<keyof P, R>]?: FromSchema<P[K]> }
   : S extends {
     type: 'array'
     items: infer I
@@ -18,7 +21,7 @@ const HOME_OR_ABSOLUTE = /^(\/|~$|~\/)/
 const POLIS_SCHEMA = {
   type: 'object',
   description: 'One polis',
-  additionalProperties: false,
+  additionalProperties: true,
   required: [
     'folders',
     'accounts',
@@ -42,6 +45,16 @@ const POLIS_SCHEMA = {
         pattern: NAME.source,
       },
       uniqueItems: true,
+    },
+    icon: {
+      type: 'string',
+      description: 'The icon the page shows for the polis; leave it out for none.',
+      minLength: 1,
+    },
+    color: {
+      type: 'string',
+      description: `The color the page shows for the polis: ${POLIS_COLORS.join(', ')}.`,
+      minLength: 1,
     },
   },
 } as const satisfies SettingSchema

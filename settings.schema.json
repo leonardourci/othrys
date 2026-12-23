@@ -1288,7 +1288,7 @@
       "additionalProperties": {
         "type": "object",
         "description": "One polis",
-        "additionalProperties": false,
+        "additionalProperties": true,
         "required": [
           "folders",
           "accounts"
@@ -1312,6 +1312,16 @@
               "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
             },
             "uniqueItems": true
+          },
+          "icon": {
+            "type": "string",
+            "description": "The icon the page shows for the polis; leave it out for none.",
+            "minLength": 1
+          },
+          "color": {
+            "type": "string",
+            "description": "The color the page shows for the polis: slate, blue, gold, violet, green, rose, teal, coral.",
+            "minLength": 1
           }
         }
       },

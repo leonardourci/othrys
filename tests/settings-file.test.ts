@@ -715,12 +715,19 @@ test(
     const missing = `~/${titan.id}-not-there`
     expect(await issueWith({
       poleis: {
-        home: polis({
-          folders: [
-            '~',
-            missing,
-          ],
-        }),
+        home: {
+          ...polis({
+            folders: [
+              '~',
+              missing,
+            ],
+          }),
+          color: 'teal',
+        },
+        work: {
+          ...polis({}),
+          color: 'plaid',
+        },
       },
     })).toBeUndefined()
     const check = await operation({
@@ -732,8 +739,17 @@ test(
         titan.id,
       ],
     })
-    const warnings = parsed(check).missing.filter(({ name }: { name: string }) => name === 'polis:home')
-    expect(warnings).toEqual([expect.objectContaining({ missing: `folder ${missing} does not exist` })])
+    const warnings = parsed(check).missing.filter(({ name }: { name: string }) => name.startsWith('polis:'))
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        name: 'polis:home',
+        missing: `folder ${missing} does not exist`,
+      }),
+      expect.objectContaining({
+        name: 'polis:work',
+        missing: expect.stringContaining('color plaid is not one the page has; use slate'),
+      }),
+    ])
   },
 )
 
