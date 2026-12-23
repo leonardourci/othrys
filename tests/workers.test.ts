@@ -5810,7 +5810,6 @@ test(
       'claude-other',
     )
     mkdirSync(spent)
-    // Its own login, so a reading another test left for claude:test cannot change which account starts here.
     const own = join(
       process.env.TMPDIR!,
       'othrys-run',
