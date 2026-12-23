@@ -1,6 +1,6 @@
 import { REPORT_PROGRESS_SKILL, CLI_SKILL } from '#setup/skill-names.ts'
 import { titanConfig } from '#titan/config.ts'
-import { hookStatus } from '#setup/hooks.ts'
+import { hookStatus } from '#setup/hook-program.ts'
 import { skillStatus } from '#setup/skills.ts'
 import { loadTitan } from '#core/store.ts'
 import { ghAxiInstalled } from '#setup/check.ts'
@@ -33,7 +33,7 @@ async function integrations({
       },
       {
         name: 'hooks',
-        status: hooks === 'current' ? 'ready' : `hook script ${hooks}`,
+        status: hooks === 'current' ? 'ready' : `hook program ${hooks}`,
         setup: 'othrys setup hooks',
         docs: 'Claude Code and Codex sessions report to the Titan through them',
       },

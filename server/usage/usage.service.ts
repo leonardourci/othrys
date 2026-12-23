@@ -1,7 +1,7 @@
 import { log } from '#core/diagnostics.ts'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
-import { accountLabel, harnessOrder } from '#workers/account-choice.ts'
+import { accountLabel } from '#workers/account-choice.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
 import { loginStatus, piReady } from './login-status.ts'
@@ -119,21 +119,12 @@ function followLogin({
 }
 
 function piProviders({ account }: { account: Account }): string[] {
-  const effective = effectiveDispatch()
-  const { dispatch } = effective
   const name = nameOf({ account })
-  const candidates = namedCandidates({ dispatch })
-  const { order } = harnessOrder({
-    effective,
-    harness: 'pi',
-  })
+  const candidates = namedCandidates({ dispatch: effectiveDispatch().dispatch })
 
   return [
     ...new Set(candidates.flatMap(candidate => candidate.harness === 'pi'
-      && (candidate.account ? candidate.account === name : [
-        ...order,
-        ...Object.values(dispatch.projects).flatMap(project => project.pi ?? []),
-      ].includes(name ?? '')) && candidate.model?.includes('/')
+      && (!candidate.account || candidate.account === name) && candidate.model?.includes('/')
       ? [candidate.model.split('/')[0]!] : [])),
   ]
 }
@@ -266,7 +257,9 @@ function store({
 
 const storeName = ({ account }: { account: Account }) => nameOf({ account }) ?? `${account.provider}:default`
 
-export function forgetReadings(): void {
+export async function forgetReadings(): Promise<void> {
+  await Promise.allSettled([...kept.values()].map(entry => entry.pending))
+
   for (const watcher of followed.values()) {
     watcher.close()
   }

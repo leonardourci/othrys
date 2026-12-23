@@ -309,6 +309,7 @@ export function createPauseControl({
 
         const retry = queued?.id ?? steering?.id ?? `${card.interruptedWork?.id}:pause-resume:${card.id}`
         const candidate = card.id === TITAN_CARD ? withAccount({
+          state,
           agent: titanCandidate({
             state,
             dispatch: effectiveDispatch().dispatch,
@@ -398,6 +399,7 @@ export function createPauseControl({
       const state = loadTitan({ titanId }).state
       const titan = state.cards[TITAN_CARD]
       const candidate = withAccount({
+        state,
         agent: titanCandidate({
           state,
           dispatch: effectiveDispatch().dispatch,

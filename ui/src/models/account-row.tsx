@@ -18,7 +18,7 @@ export const fieldsProblem = ({ fields }: { fields: AccountFields }) => {
   return accountLabelProblem({ label: fields.label }) ?? folderProblem
 }
 
-const failureText = ({ error }: { error: unknown }) =>
+export const failureText = ({ error }: { error: unknown }) =>
   error instanceof Error ? error.message : String(error)
 
 export const handleEditKey = ({

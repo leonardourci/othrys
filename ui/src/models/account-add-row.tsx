@@ -8,7 +8,7 @@ import { Select } from '#web-shared/ui/controls.tsx'
 import { PROVIDERS } from '#web-workers/account-model-picker.tsx'
 import { SignInCommand } from '#web-usage/sign-in.tsx'
 import type { AccountFields } from './account-writes.ts'
-import { AccountFieldsInputs, fieldsProblem, handleEditKey } from './account-row.tsx'
+import { AccountFieldsInputs, failureText, fieldsProblem, handleEditKey } from './account-row.tsx'
 import { TouchKeys } from './touch-keys.tsx'
 
 const PROVIDER_OPTIONS = PROVIDERS.filter(item => item.harness !== 'agent').map(item => ({
@@ -72,7 +72,7 @@ export function AccountAddRow({
       },
       (error: unknown) => {
         if (request === signInRequest.current) {
-          setProblem(error instanceof Error ? error.message : String(error))
+          setProblem(failureText({ error }))
         }
       },
     )
