@@ -21,6 +21,8 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { ownerActor } from '#core/actors.ts'
 import type { TitanState } from '#core/model.ts'
 import { failTitanInput, receivedWith } from '#titan/received.ts'
+import { titanNotice } from '#titan/settings-notice.ts'
+import { accountWait } from './quota-state.ts'
 import type { createTitanTurns } from '#titan/turns.ts'
 import { loadTitan } from '#core/store.ts'
 import type { Writer } from '#core/writer.ts'
@@ -1039,6 +1041,25 @@ export function createLiveSessions({
               cost,
             }),
           })
+
+          if (card.id === TITAN_CARD && outcome.status === 'failed' && outcome.error
+            && !entry.replaced && !entry.stopping) {
+            const owner = currentOwner()
+            const state = loadTitan({ titanId: owner.titanId }).state
+
+            if (!accountWait({
+              waits: state.accountWaits,
+              account: card.agent.account,
+            })) {
+              await titanNotice({
+                titanId: owner.titanId,
+                id: `turn-error:${key}:${outcome.turn}`,
+                at: outcome.at,
+                text: `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`,
+                multiline: true,
+              })
+            }
+          }
 
           for (const text of outcome.assistant) {
             entry.replies.update(text)

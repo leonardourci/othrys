@@ -2787,6 +2787,18 @@ for (const {
       const titan = await othrys.titan()
       const page = await titan.page()
       onTestFinished(() => page.close())
+
+      const conversation = async () => {
+        const { thread } = await page.send({
+          name: 'thread',
+          args: [TITAN_CARD],
+        }) as {
+          thread: { conversation: { entries: { text: string }[] } }
+        }
+
+        return thread.conversation.entries
+      }
+
       await chooseAgent({
         page,
         agent: {
@@ -2844,17 +2856,8 @@ for (const {
       })
       await until({
         what: `${harness} context failure is visible in Titan chat`,
-        check: async () => {
-          const { thread } = await page.send({
-            name: 'thread',
-            args: [TITAN_CARD],
-          }) as {
-            thread: { conversation: { entries: { text: string }[] } }
-          }
-
-          return thread.conversation.entries.some(entry => entry.text.includes(error))
-            && queue({ titanId: titan.id })?.working === false
-        },
+        check: async () => (await conversation()).some(entry => entry.text.includes(error))
+          && queue({ titanId: titan.id })?.working === false,
       })
 
       await chooseAgent({
@@ -2864,10 +2867,16 @@ for (const {
           model: initialModel,
         },
       })
+      othrys[harness].plan({
+        titan: titan.id,
+        text: 'Continue with the larger model again',
+        reply: 'Recovered using the larger model.',
+      })
       const recovered = await titan.chat({ text: 'Continue with the larger model again' })
       await until({
         what: `${harness} Titan answers after switching back`,
-        check: () => recovered.answered > 0 && queue({ titanId: titan.id })?.working === false,
+        check: async () => recovered.answered > 0 && queue({ titanId: titan.id })?.working === false
+          && (await conversation()).some(entry => entry.text === 'Recovered using the larger model.'),
       })
       expect(recovered).toMatchObject({
         id: first.id,
@@ -2877,6 +2886,10 @@ for (const {
         harness,
         model: initialModel,
       })
+      const entries = await conversation()
+      expect(entries.filter(entry => entry.text.includes(error))).toHaveLength(1)
+      expect(entries.some(entry => entry.text.includes('Remember the blue notebook'))).toBe(true)
+      expect(entries.some(entry => entry.text === 'Recovered using the larger model.')).toBe(true)
       const sessions = harness === 'claude' ? othrys.claude.sessions : othrys.codex.sessions
       expect(new Set(sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
         .map(session => session.id))).toEqual(new Set([first.id]))
