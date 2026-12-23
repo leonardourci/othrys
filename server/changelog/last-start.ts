@@ -160,7 +160,12 @@ export function recordStart({
     lastStart: {
       label,
       items: keys,
-      lastUpgrade: added.length ? { items: added } : saved?.lastUpgrade,
+      lastUpgrade: added.length ? {
+        items: [
+          ...saved?.notices?.length ? saved.lastUpgrade?.items ?? [] : [],
+          ...added,
+        ],
+      } : saved?.lastUpgrade,
       notices: [
         ...saved?.notices ?? [],
         ...notice ? [notice] : [],
