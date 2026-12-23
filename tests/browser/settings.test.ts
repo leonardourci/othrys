@@ -873,7 +873,6 @@ test(
     })
     onTestFinished(() => page.close())
 
-    // The old Accounts link opens Models.
     await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/accounts/`)
     const models = page.locator('#settings-models')
     await models.getByRole(
@@ -897,7 +896,6 @@ test(
     await hard.locator('.model-chip').first()
       .waitFor()
 
-    // A chip's menu moves it to another level without a mouse.
     await hard.getByRole(
       'button',
       { name: /^default model on claude:main: account, levels and order/ },
@@ -911,7 +909,6 @@ test(
       check: () => levels().premium?.models.length === 2,
     })
 
-    // Dragging a chip with the mouse moves it to another level.
     const chip = hard.locator('[data-drag-chip]').first()
     const from = await chip.boundingBox()
     const to = await simple.boundingBox()
@@ -936,7 +933,6 @@ test(
       check: () => levels().simple?.models.length === 2 && levels().hard?.models.length === 1,
     })
 
-    // An account dropped on a level asks only which of its models to add.
     const account = models.locator('[data-account="codex:test"] [data-drag-chip]')
     const accountBox = await account.boundingBox()
     const medium = await models.locator('.level-row[data-level="medium"]').boundingBox()

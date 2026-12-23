@@ -214,7 +214,6 @@ export function LevelRow({
   levels: Levels
   command: Command
   connected: boolean
-  // Settings drags chips with a mouse; the usage window moves models from their menus.
   draggable?: boolean
   children?: ReactNode
 }) {

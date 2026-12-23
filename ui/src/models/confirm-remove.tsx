@@ -14,7 +14,6 @@ export function ConfirmRemove({
   question: string
   icon?: string
   disabled?: boolean
-  // Where focus lands once the row is gone: the nearest element matching this selector.
   then: string
   remove(): void
 }) {

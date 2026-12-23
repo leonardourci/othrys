@@ -161,7 +161,6 @@ export function AccountRow({
   status?: ReactNode
   // Room for a small tag later, such as the workspaces an account serves.
   tag?: ReactNode
-  // Settings wraps the name chip so it can be dragged onto a level.
   nameChip?({ chip }: { chip: ReactNode }): ReactNode
   notify({ text }: { text: string }): void
   children?: ReactNode

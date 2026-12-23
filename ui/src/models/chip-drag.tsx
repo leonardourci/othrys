@@ -3,7 +3,6 @@ import { DndContext, DragOverlay, MouseSensor, pointerWithin, useDraggable, useD
 import type { LevelName } from '#workers/levels.ts'
 import { DragPreview, dragSnapshot } from '#web-shared/ui/drag-preview.tsx'
 
-// Model chips and account chips drag the same way: the chip follows the pointer and a gold mark shows where it lands.
 export type ChipSource = {
   kind: 'model'
   level: LevelName
@@ -15,15 +14,12 @@ export type ChipSource = {
 
 export interface ChipTarget {
   level: LevelName
-  // The chip the dragged one lands before; absent for the end of the level.
   index?: number
 }
 
 const ACTIVATION_DISTANCE = 6
 
-// Under the pointer, a chip wins over the level around it, so a drop on a chip lands before it.
-// eslint-disable-next-line othrys/object-params -- dnd-kit owns the collision detection signature.
-const chipFirst: CollisionDetection = args => {
+const chipFirst: CollisionDetection = ({ ...args }) => {
   const hits = pointerWithin(args)
   const chip = hits.filter(hit => String(hit.id).startsWith('slot:'))
 
@@ -37,7 +33,6 @@ type Data = { data?: Record<string, unknown> }
 const sourceOf = ({ data }: Data) => data?.source as ChipSource | undefined
 const targetOf = ({ data }: Data) => data?.target as ChipTarget | undefined
 
-// Dragging is for a mouse only; the chip's menu moves it by keyboard and on a phone.
 export function ChipDragArea({
   drop,
   children,
@@ -117,7 +112,6 @@ export function DraggableChip({
   id: string
   disabled?: boolean
   source: ChipSource
-  // A model chip is also a landing spot: a chip dropped on it lands before it.
   target?: ChipTarget
   children: ReactNode
 }) {
@@ -137,15 +131,12 @@ export function DraggableChip({
 
   return (
     <span
-      // eslint-disable-next-line othrys/object-params -- React ref callback.
-      ref={element => {
-        drag.setNodeRef(element); slot.setNodeRef(element)
-      }}
+      ref={drag.setNodeRef}
       {...drag.listeners}
       data-drag-chip=""
       data-drop-before={marked || undefined}
       className={`relative inline-flex max-w-full min-w-0 before:absolute before:top-0 before:bottom-0 before:-left-1 before:w-0.5 before:rounded-full before:bg-gold before:opacity-0 data-drop-before:before:opacity-100 ${disabled ? '' : 'cursor-grab'} ${drag.isDragging ? 'opacity-0' : ''}`}
-    >{children}
+    ><span ref={slot.setNodeRef} className="inline-flex max-w-full min-w-0">{children}</span>
     </span>
   )
 }

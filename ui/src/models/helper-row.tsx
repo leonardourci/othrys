@@ -11,8 +11,6 @@ import { runOrder } from './run-order.ts'
 
 const CHIP = 'inline-flex min-w-0 items-center gap-1 rounded-full border border-line bg-raised py-0.5 pr-0.5 pl-2 text-meta'
 
-// The routine helper is a row like a level: its name, one line, its effort and its model. Settings hold one
-// choice today, so the + replaces it and the x goes back to Automatic.
 export function HelperRow({
   helper,
   effective,
