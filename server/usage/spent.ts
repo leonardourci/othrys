@@ -8,7 +8,7 @@ export const PERIODS = [
 ] as const
 export type Period = (typeof PERIODS)[number]
 
-export const TITAN_TURNS = '$titan'
+const TITAN_TURNS = '$titan'
 
 type Cut = 'titans' | 'projects' | 'accounts'
 
