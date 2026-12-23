@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **A much lighter first load on a phone.** The page's first message from the server, a snapshot of every Titan and card, now travels compressed: about a sixth of its size on a large home. A page on a slow or remote link reaches the live board far sooner. The desktop app, on the same machine, barely notices.
+- **Smaller page snapshots.** The server compresses large page socket messages, including the first home snapshot, when the client supports compression. In a test with a large home, the snapshot was about a sixth of its original size.
 
 ## Fixed
 
