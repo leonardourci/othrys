@@ -2762,6 +2762,128 @@ const sendToTitan = ({
   ],
 })
 
+for (const {
+  harness,
+  initialModel,
+  nextModel,
+  error,
+} of [
+    {
+      harness: 'claude',
+      initialModel: 'opus',
+      nextModel: 'sonnet',
+      error: 'Prompt is too long · automatic compaction failed: context window exceeded',
+    },
+    {
+      harness: 'codex',
+      initialModel: 'gpt-6.1-sol',
+      nextModel: 'gpt-6-luna',
+      error: 'Codex ran out of room in the model\'s context window.',
+    },
+  ] as const) {
+  test(
+    `${harness} Titan keeps its native session across model changes and recovers there after a context error`,
+    async () => {
+      const titan = await othrys.titan()
+      const page = await titan.page()
+      onTestFinished(() => page.close())
+      await chooseAgent({
+        page,
+        agent: {
+          harness,
+          model: initialModel,
+        },
+      })
+      const first = await titan.chat({ text: 'Remember the blue notebook' })
+      await until({
+        what: `${harness} Titan finishes the first turn`,
+        check: () => first.answered > 0 && queue({ titanId: titan.id })?.working === false,
+      })
+      expect(first.model).toBe(initialModel)
+
+      await chooseAgent({
+        page,
+        agent: {
+          harness,
+          model: nextModel,
+        },
+      })
+      const changed = await titan.chat({ text: 'Continue with the new model' })
+      await until({
+        what: `${harness} Titan answers with its new model`,
+        check: () => changed.answered > 0 && queue({ titanId: titan.id })?.working === false,
+      })
+      expect(changed).toMatchObject({
+        id: first.id,
+        model: nextModel,
+      })
+      expect(lastRan({ titanId: titan.id })).toMatchObject({
+        harness,
+        model: nextModel,
+      })
+
+      const failedPrompt = 'The saved conversation exceeds this model\'s window'
+
+      if (harness === 'claude') {
+        othrys.claude.plan({
+          titan: titan.id,
+          text: failedPrompt,
+          claudeTurnError: error,
+        })
+      } else {
+        othrys.codex.plan({
+          titan: titan.id,
+          text: failedPrompt,
+          codexTurnError: error,
+        })
+      }
+
+      await sendToTitan({
+        titan,
+        text: failedPrompt,
+      })
+      await until({
+        what: `${harness} context failure is visible in Titan chat`,
+        check: async () => {
+          const { thread } = await page.send({
+            name: 'thread',
+            args: [TITAN_CARD],
+          }) as {
+            thread: { conversation: { entries: { text: string }[] } }
+          }
+
+          return thread.conversation.entries.some(entry => entry.text.includes(error))
+            && queue({ titanId: titan.id })?.working === false
+        },
+      })
+
+      await chooseAgent({
+        page,
+        agent: {
+          harness,
+          model: initialModel,
+        },
+      })
+      const recovered = await titan.chat({ text: 'Continue with the larger model again' })
+      await until({
+        what: `${harness} Titan answers after switching back`,
+        check: () => recovered.answered > 0 && queue({ titanId: titan.id })?.working === false,
+      })
+      expect(recovered).toMatchObject({
+        id: first.id,
+        model: initialModel,
+      })
+      expect(lastRan({ titanId: titan.id })).toMatchObject({
+        harness,
+        model: initialModel,
+      })
+      const sessions = harness === 'claude' ? othrys.claude.sessions : othrys.codex.sessions
+      expect(new Set(sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
+        .map(session => session.id))).toEqual(new Set([first.id]))
+    },
+  )
+}
+
 test(
   'choosing the model and effort Titan already runs with keeps its session, and a changed effort applies to the next messages in order',
   async () => {
