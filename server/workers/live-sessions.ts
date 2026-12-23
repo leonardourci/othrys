@@ -1054,7 +1054,7 @@ export function createLiveSessions({
           })
 
           if (card.id === TITAN_CARD && outcome.status === 'failed' && outcome.error
-            && !entry.replaced && !entry.stopping) {
+            && !outcome.errorShown && !entry.replaced && !entry.stopping) {
             const owner = currentOwner()
             const state = loadTitan({ titanId: owner.titanId }).state
 

@@ -162,6 +162,7 @@ export type TurnOutcome = {
   structured?: unknown
   usage?: Omit<HostedUsage, 'type'>
   error?: string
+  errorShown?: true
 }
 export type HostedFact = {
   type: 'input'

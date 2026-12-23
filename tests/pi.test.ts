@@ -324,6 +324,28 @@ test(
           && session.answered === 1),
       })
 
+      const conversation = async () => {
+        const { thread } = await page.send({
+          name: 'thread',
+          args: ['$titan'],
+        }) as {
+          thread: { conversation: { entries: { text: string }[] } }
+        }
+
+        return thread.conversation.entries
+      }
+
+      await sendToTitan({
+        titan,
+        text: '[fail] a synthetic Titan failure',
+      })
+      await until({
+        what: 'the Pi Titan failure is visible after its turn ends',
+        check: async () => (await conversation()).some(entry => entry.text.includes('Synthetic Pi provider failure'))
+          && othrys.home().scopes[titan.id]?.queue?.chat?.working === false,
+      })
+      expect((await conversation()).filter(entry => entry.text.includes('Synthetic Pi provider failure'))).toHaveLength(1)
+
       expect((await page.send({
         name: 'titan-agent',
         args: [
@@ -349,6 +371,7 @@ test(
         model: 'fake/deep',
         effort: 'low',
       })
+      expect((await conversation()).filter(entry => entry.text.includes('Synthetic Pi provider failure'))).toHaveLength(1)
 
       await choose({ harness: 'claude' })
       await sendToTitan({
@@ -404,6 +427,7 @@ test(
           },
         ],
       })
+      expect((await conversation()).filter(entry => entry.text.includes('Synthetic Pi provider failure'))).toHaveLength(1)
     } finally {
       page.close()
     }
