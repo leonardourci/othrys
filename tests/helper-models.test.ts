@@ -294,7 +294,12 @@ test(
         JSON.stringify({
           helper: {
             effort: 'low',
-            models: [{ harness: 'codex', account: 'codex:test' }],
+            models: [
+              {
+                harness: 'codex',
+                account: 'codex:test',
+              },
+            ],
           },
         }),
       ],
@@ -310,9 +315,18 @@ test(
       },
     })
 
-    await routineUpdate({ titan, harness: 'claude' })
-    expect(helperSessions({ titan, harness: 'claude' })).not.toEqual([])
-    expect(helperSessions({ titan, harness: 'codex' })).toEqual([])
+    await routineUpdate({
+      titan,
+      harness: 'claude',
+    })
+    expect(helperSessions({
+      titan,
+      harness: 'claude',
+    })).not.toEqual([])
+    expect(helperSessions({
+      titan,
+      harness: 'codex',
+    })).toEqual([])
   },
 )
 
