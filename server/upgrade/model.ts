@@ -129,7 +129,6 @@ export type UpgradeEvent = EventBase & {
 export interface UpgradeStatus {
   available: boolean
   checkedAt: string
-  // The commit the upgrade would install, when the check read it.
   target?: string
   coming?: Changelog
 }

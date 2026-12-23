@@ -1,12 +1,8 @@
 import type { Changelog, ChangelogItem } from './notes.ts'
 
-// Notes land out of order, so a change is new until its key or its release was shown, not by where it sorts.
 export interface SeenChanges {
-  // The newest release shown, or empty.
   release: string
-  // Keys of shown changes whose release has not been shown yet.
   notes: string[]
-  // The commit an upgrade would install, as last shown; it brings the dot back when its changes cannot be read.
   upgrade: string
 }
 
@@ -18,7 +14,6 @@ export const NOTHING_SEEN: SeenChanges = {
 
 const versionParts = ({ version }: { version: string }) => version.split('.').map(Number)
 
-// Compares X.Y.Z versions; an empty version is older than any.
 function compareVersions({
   first,
   second,
@@ -58,7 +53,6 @@ export const isNew = ({
   second: seen.release,
 }) <= 0)
 
-// The seen mark after the window showed the installed changelog and, when an upgrade is out, what it would bring.
 export function seenAfter({
   seen,
   installed,

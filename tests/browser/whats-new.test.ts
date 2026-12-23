@@ -277,7 +277,6 @@ test(
 
     const recheck = async () => {
       const before = othrys.home().upgrade?.checkedAt
-      // Two quick writes can reach the settings watcher as one, with the channel unchanged.
       await setSettings({ patch: { upgradeChannel: 'stable' } })
       await until({
         what: 'the stable switch to clear the upgrade status',

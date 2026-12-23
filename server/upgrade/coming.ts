@@ -6,7 +6,6 @@ const CHANGELOG_FOLDER = 'changelog'
 const TREE_LINE = /^\d+ blob ([0-9a-f]+)\t(.+\.md)$/
 const BATCH_HEADER = /^([0-9a-f]+) blob (\d+)$/
 
-// Each note costs no process of its own: one ls-tree per commit, then one cat-file for every blob.
 async function changelogFiles({
   root,
   commits,
