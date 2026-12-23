@@ -282,7 +282,9 @@ const inView = ({
 }) => page.locator(selector).evaluate(element => {
   const box = element.getBoundingClientRect()
 
-  return box.width > 0 && box.left >= 0 && box.right <= innerWidth
+  const across = box.width > 0 && box.left >= 0 && box.right <= innerWidth
+
+  return across && box.top >= 0 && box.top < innerHeight
 })
 
 test(

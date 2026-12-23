@@ -9,7 +9,8 @@ import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo
 import { SortableWorkspace, SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
 import { motion, MotionConfig } from 'motion/react'
 import { afterSteadyLayout } from '#web-tasks/scroll-task.ts'
-import { projectColumns } from '#web-tasks/project-view.ts'
+import { ideasDestination, projectColumns } from '#web-tasks/project-view.ts'
+import { finishAfterPaint, timeUIFlow } from './ui-metrics.ts'
 import { compareTasks, taskProjectGroup } from '#tasks/order.ts'
 import { useTitan } from './connection.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
@@ -168,6 +169,11 @@ export function App() {
       const event = crypto.randomUUID()
 
       if (preview.kind === 'project') {
+        const finish = timeUIFlow({
+          surface: 'sortable',
+          titanId: preview.titan,
+          action: 'row.drop',
+        })
         const columns = projectColumns({
           state: workspace.state,
           cards: Object.values(workspace.state.cards),
@@ -179,7 +185,7 @@ export function App() {
           ...preview,
           key: ({ item }) => item.id,
         })
-        await command({
+        const saving = command({
           name: 'view',
           args: [
             'set',
@@ -189,11 +195,33 @@ export function App() {
             event,
           ],
         })
+        finishAfterPaint({ finish })
+        await saving
 
         return
       }
 
       const card = workspace.state.cards[preview.id], target = workspace.state.cards[preview.over]
+      const project = preview.project && ideasDestination({
+        state: workspace.state,
+        column: preview.targetScope,
+      })
+
+      if (card && project) {
+        await command({
+          name: 'task',
+          args: [
+            'project',
+            card.id,
+            '--project',
+            project,
+            '--event-id',
+            event,
+          ],
+        })
+
+        return
+      }
 
       if (card && preview.outdent) {
         const roots = projectColumns({

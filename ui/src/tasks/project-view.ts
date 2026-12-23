@@ -17,6 +17,33 @@ export interface ProjectColumnData {
   running?: number
 }
 
+export const taskSortScope = ({
+  titanId,
+  column,
+  parent,
+}: {
+  titanId: string
+  column: string
+  parent?: string
+}) => `${titanId}:${column}:${parent ?? 'root'}`
+
+export function ideasDestination({
+  state,
+  column,
+}: {
+  state: TitanState
+  column: string
+}) {
+  if (column === IDEAS_COLUMN) {
+    return undefined
+  }
+
+  const attached = (state.projects ?? []).filter(project => !project.detached
+    && projectGroup({ project }).id === column)
+
+  return attached.length === 1 ? attached[0]!.name : undefined
+}
+
 interface Rollup {
   status: ObservedStatus
   children: Card[]
