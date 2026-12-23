@@ -4,7 +4,7 @@ import { sameProjectPath } from '#projects/identity.ts'
 import type { SettingsDocument } from '#settings/file.ts'
 import { within } from '#store/paths.ts'
 import type { AccountOrder } from '#workers/dispatch-config.ts'
-import { HARNESSES } from '#workers/providers.ts'
+import { fallbackAccount, HARNESSES } from '#workers/providers.ts'
 import { realFolder } from './folders.ts'
 import type { Polis } from './schema.ts'
 
@@ -40,6 +40,19 @@ function pickedAccounts({
         name,
         { provider },
       ]) => provider === harness ? [name] : [])
+
+    if (!registered.length) {
+      // Without a registered account, naming the harness runs its own login.
+      const ownLogin = fallbackAccount({ provider: harness })
+      const allowed = uses.every(use => allowedBy({
+        use,
+        name: ownLogin,
+        provider: harness,
+      }))
+
+      return allowed ? [ownLogin] : []
+    }
+
     const listed = order[harness]?.length ? order[harness] : document.dispatch?.workers?.[harness]
     const usable = registered.filter(name => uses.every(use => allowedBy({
       use,

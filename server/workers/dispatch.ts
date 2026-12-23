@@ -332,7 +332,13 @@ function harnessLogins({
   const registered = Object.keys(accounts).filter(name => accounts[name]!.provider === harness)
   const folder = defaultLogin({ provider: harness })
 
-  if (registered.length || !explicit || limit.accounts || !existsSync(folder)) {
+  const name = fallbackAccount({ provider: harness })
+  const ownLogin = !registered.length && explicit && existsSync(folder) && inPolis({
+    limit,
+    account: name,
+  })
+
+  if (!ownLogin) {
     const listed = limit.accounts ?? registered
 
     return {
@@ -340,8 +346,6 @@ function harnessLogins({
       names: listed.filter(name => registered.includes(name)),
     }
   }
-
-  const name = fallbackAccount({ provider: harness })
 
   return {
     accounts: {

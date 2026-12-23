@@ -226,8 +226,18 @@ test(
     const outsideProject = titan.folder({ name: 'another-unlisted-folder' })
     await titan.owner({
       args: [
-        'task', 'create', '--title', 'Explicit folder', '--key', 'explicit-folder',
-        '--project', app, '--folder', outsideProject, '--level', 'medium',
+        'task',
+        'create',
+        '--title',
+        'Explicit folder',
+        '--key',
+        'explicit-folder',
+        '--project',
+        app,
+        '--folder',
+        outsideProject,
+        '--level',
+        'medium',
       ],
     })
     expect(await loginOf({ cwd: outsideProject })).toBe(personalLogin)
@@ -329,18 +339,32 @@ test(
     const folder = titan.folder({ name: 'personal/one-off-create' })
     await titan.owner({
       args: [
-        'task', 'create', '--title', 'One-off', '--folder', folder,
-        '--level', 'medium', '--account', 'claude:work', '--once',
+        'task',
+        'create',
+        '--title',
+        'One-off',
+        '--folder',
+        folder,
+        '--level',
+        'medium',
+        '--account',
+        'claude:work',
+        '--once',
       ],
     })
     expect(await loginOf({ cwd: folder })).toBe(workLogin)
 
     const other = titan.folder({ name: 'personal/once-without-account' })
-    await created({ key: 'once-without-account', folder: other })
-    const refused = await titan.ownerRefused({ args: startArgs({
+    await created({
       key: 'once-without-account',
-      extra: ['--once'],
-    }) })
+      folder: other,
+    })
+    const refused = await titan.ownerRefused({
+      args: startArgs({
+        key: 'once-without-account',
+        extra: ['--once'],
+      }),
+    })
     expect(refused.error).toContain('--once needs the account to use')
     expect(othrys.claude.sessions.some(session => session.cwd === other)).toBe(false)
   },

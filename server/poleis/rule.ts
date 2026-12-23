@@ -95,10 +95,12 @@ export function taskPolis({
 
   return polisFor({
     titanId,
-    folders: [inCopy || !folder ? projectRepo({
+    folders: [
+      inCopy || !folder ? projectRepo({
         state,
         name: card.project,
-      }) : folder],
+      }) : folder,
+    ],
   })
 }
 

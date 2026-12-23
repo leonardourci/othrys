@@ -5802,6 +5802,12 @@ test(
       'claude-other',
     )
     mkdirSync(spent)
+    const own = join(
+      process.env.TMPDIR!,
+      'othrys-run',
+      'claude-own',
+    )
+    mkdirSync(own)
     const order = ({ accounts }: { accounts: string[] }) => titan.owner({
       args: [
         'rule',
@@ -5821,23 +5827,38 @@ test(
         }
       },
     })
-    await titan.owner({
-      args: [
-        'account',
-        'set',
-        'claude:other',
-        '--provider',
-        'claude',
-        '--folder',
-        spent,
-      ],
-    })
+
+    for (const [
+      name,
+      folder,
+    ] of [
+        [
+          'claude:other',
+          spent,
+        ],
+        [
+          'claude:own',
+          own,
+        ],
+      ]) {
+      await titan.owner({
+        args: [
+          'account',
+          'set',
+          name!,
+          '--provider',
+          'claude',
+          '--folder',
+          folder!,
+        ],
+      })
+    }
 
     try {
       await order({
         accounts: [
           'claude:other',
-          'claude:test',
+          'claude:own',
         ],
       })
       limit({ use: ['codex'] })
@@ -5857,7 +5878,7 @@ test(
       expect(refused.code).toBe('ACCOUNT_NOT_ALLOWED')
       expect(othrys.claude.sessions.some(session => session.cwd === blocked.folder)).toBe(false)
 
-      limit({ use: ['claude:test'] })
+      limit({ use: ['claude:own'] })
       const allowed = await createdTask({
         titan,
         key: 'allowed',
@@ -5871,11 +5892,7 @@ test(
           'medium',
         ],
       })
-      expect((await titan.agent({ cwd: allowed.folder })).env.CLAUDE_CONFIG_DIR).toBe(join(
-        process.env.TMPDIR!,
-        'othrys-run',
-        'claude-login',
-      ))
+      expect((await titan.agent({ cwd: allowed.folder })).env.CLAUDE_CONFIG_DIR).toBe(own)
 
       const named = await createdTask({
         titan,
@@ -5917,13 +5934,27 @@ test(
     } finally {
       limit({})
       await order({ accounts: ['claude:test'] })
-      await titan.owner({
-        args: [
-          'account',
-          'remove',
-          'claude:other',
-        ],
-      })
+
+      for (const name of [
+        'claude:other',
+        'claude:own',
+      ]) {
+        await titan.owner({
+          args: [
+            'account',
+            'remove',
+            name,
+          ],
+        })
+      }
+
+      rmSync(
+        own,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
     }
   },
 )
