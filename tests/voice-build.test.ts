@@ -42,6 +42,7 @@ test(
 
     for (const file of [
       'server/cli/version.ts',
+      'server/cli/version-name.ts',
       'server/cli/voice-inputs.ts',
       'server/core/run-process.ts',
       'server/core/diagnostics.ts',

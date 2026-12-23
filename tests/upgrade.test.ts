@@ -1743,7 +1743,7 @@ export function restartOthrys() { writeFileSync(process.env.RESTART_MARKER, JSON
 )
 
 test(
-  'stable upgrades show the latest release and canary upgrades count merges since that release',
+  'stable upgrades show the latest release and canary upgrades show their merge time',
   async () => {
     const titan = await othrys.titan()
     const previous = folder.head()
@@ -1850,7 +1850,10 @@ test(
     expect(milestone({
       titan,
       id: canary.id,
-    })?.text).toBe('Upgraded to v0.10.1-canary.1')
+    })?.text).toMatch(new RegExp(`^Upgraded to canary-\\d{4}-\\d{2}-\\d{2}-\\d{4}(?:-${four.slice(
+      0,
+      7,
+    )})?$`))
 
     await follow({ channel: 'stable' })
     expect(await upgradeAvailable({

@@ -203,8 +203,8 @@ test.each([
       writeFileSync(
         entry,
         launcher.replace(
-          'const { installedVersion } =',
-          "if (process.env.OTHRYS_TEST_DEPENDENCY) console.log((await import('upgrade-runtime-value')).default)\nconst { installedVersion } =",
+          /const \{[^}]*installedVersion[^}]*\} =/,
+          "if (process.env.OTHRYS_TEST_DEPENDENCY) console.log((await import('upgrade-runtime-value')).default)\n$&",
         ).replace(
           /await import\(['"]\.\/main\.js['"]\)/,
           `if (process.argv.includes('serve')) writeRuntime()
