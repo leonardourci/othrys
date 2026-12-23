@@ -1,5 +1,4 @@
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { relative } from 'node:path'
 import { BROWSER_FOLDER, fileOf, tests } from './test-files.ts'
 
 type FileReport = {
@@ -81,8 +80,8 @@ const plan = ({ selected }: { selected: string }) => {
     right,
   ) => secondsOf({ file: right }) - secondsOf({ file: left }))
 
-  for (const file of longestFirst) {
-    const lightest = parts.reduce((
+  for (const [index, file] of longestFirst.entries()) {
+    const lightest = parts[index] ?? parts.reduce((
       least,
       part,
     ) => part.seconds < least.seconds ? part : least)
@@ -108,10 +107,15 @@ const readReports = ({ folder }: { folder: string }): PartReport[] => readdirSyn
     )),
   }))
 
-const fileName = ({ file }: { file: FileReport }) => relative(
-  process.cwd(),
-  file.name,
-)
+const fileName = ({ file }: { file: FileReport }) => {
+  const testsFolder = file.name.lastIndexOf('/tests/')
+
+  if (testsFolder === -1) {
+    throw new Error(`Test report has an unexpected file path: ${file.name}`)
+  }
+
+  return file.name.slice(testsFolder + 1)
+}
 
 const problems = ({
   selected,

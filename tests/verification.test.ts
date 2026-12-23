@@ -1396,6 +1396,21 @@ test(
   },
 )
 
+test(
+  'zero-duration files still fill every planned part',
+  () => {
+    const root = partsRepository({
+      files: ['tests/browser/slow.test.ts', 'tests/a.test.ts', 'tests/b.test.ts'],
+      durations: { 'tests/browser/slow.test.ts': 900, 'tests/a.test.ts': 0, 'tests/b.test.ts': 0 },
+    })
+    const result = testParts({ root, args: ['plan', 'all'] })
+
+    expect(result.status, result.stderr).toBe(0)
+    const parts = JSON.parse(result.stdout.split('\n')[0].replace('parts=', ''))
+    expect(Object.values(parts).every(part => typeof part === 'string' && part.length > 0)).toBe(true)
+  },
+)
+
 test.each([
   {
     name: 'each file in one part',
@@ -1468,10 +1483,7 @@ test.each([
         JSON.stringify({
           startTime: 0,
           testResults: files.map(file => ({
-            name: join(
-              root,
-              file,
-            ),
+            name: `/home/runner/work/othrys/othrys/${file}`,
             startTime: 0,
             endTime: 60_000,
             assertionResults: [
