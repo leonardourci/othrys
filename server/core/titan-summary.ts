@@ -8,13 +8,46 @@ import { homeScoped } from '#store/paths.ts'
 import { projectsFor } from '#projects/read.ts'
 import { liveTask } from '#tasks/select.ts'
 import { titanWorking } from '#titan/chat-queue.ts'
+import { join } from 'node:path'
+import { readLog } from '#store/log.ts'
+import { titanFiles } from '#store/file-home.ts'
+import { nativeHome } from './native-home.ts'
+import type { NativeFact } from './native-state.ts'
 
 export const CREATION_PREFIX = 'titan-create:'
+const FIRST_DECISION_SEARCH_LINES = 64
+
+type FirstEvent = Pick<TitanEvent, 'id' | 'at'>
 
 // A Titan's first event never changes, so each is read once it exists.
-const firstEvents = new Map<string, TitanEvent>()
+const firstEvents = new Map<string, FirstEvent>()
 
-function firstEvent({ titanId }: { titanId: string }): TitanEvent | null {
+function firstLoggedEvent({ titanId }: { titanId: string }): FirstEvent | null {
+  let first: FirstEvent | null = null
+  readLog({
+    path: join(
+      titanFiles({
+        home: nativeHome().path,
+        titan: titanId,
+      }),
+      'titan.log',
+    ),
+    readOnly: true,
+    limit: FIRST_DECISION_SEARCH_LINES,
+    accept: ({ entry }) => {
+      if (!first && (entry as NativeFact).event) {
+        first = {
+          id: entry.id,
+          at: entry.at,
+        }
+      }
+    },
+  })
+
+  return first
+}
+
+function firstEvent({ titanId }: { titanId: string }): FirstEvent | null {
   const key = homeScoped({ titanId })
   const known = firstEvents.get(key)
 
@@ -22,7 +55,7 @@ function firstEvent({ titanId }: { titanId: string }): TitanEvent | null {
     return known
   }
 
-  const event = readEvents({
+  const event = firstLoggedEvent({ titanId }) ?? readEvents({
     titanId,
     limit: 1,
   })[0] ?? null
@@ -37,7 +70,7 @@ function firstEvent({ titanId }: { titanId: string }): TitanEvent | null {
   return event
 }
 
-const creationAttempt = ({ event }: { event: TitanEvent | null }) => {
+const creationAttempt = ({ event }: { event: FirstEvent | null }) => {
   if (!event?.id.startsWith(CREATION_PREFIX)) {
     return undefined
   }
@@ -46,7 +79,7 @@ const creationAttempt = ({ event }: { event: TitanEvent | null }) => {
 }
 
 // A Titan whose log has no readable first event sorts last.
-const createdAt = ({ event }: { event: TitanEvent | null }) => Date.parse(event?.at ?? '')
+const createdAt = ({ event }: { event: FirstEvent | null }) => Date.parse(event?.at ?? '')
   || Number.MAX_SAFE_INTEGER
 
 export function summarize({
@@ -56,7 +89,7 @@ export function summarize({
 }: {
   id: string
   state: TitanState
-  initial?: TitanEvent | null
+  initial?: FirstEvent | null
 }): TitanSummary {
   try {
     const config = titanConfig({
