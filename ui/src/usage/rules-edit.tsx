@@ -100,7 +100,7 @@ export function Rules({
           const picked = starts?.now?.find(item => item.rule === name)?.candidate
 
           return (
-            <li key={name} className="usage-rule grid grid-cols-content-action items-start gap-2 border-t border-subtle py-2 first:border-t-0 max-phone:grid-cols-1" data-rule={name}>
+            <li key={name} className="usage-rule flex flex-col gap-1.5 border-t border-subtle py-2 first:border-t-0" data-rule={name}>
               <b className="font-mono">{name}</b>
               <span className="flex flex-wrap items-center gap-1.5">
                 {candidates.map((
