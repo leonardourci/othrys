@@ -8,18 +8,21 @@ import { Tooltip, TooltipPanel } from '#web-shared/ui/tooltip.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { PROVIDERS } from '#web-workers/account-model-picker.tsx'
-import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
+import { DISPATCH_CHANGED, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { closeUsage, useUsageOpen } from './usage-open.ts'
 import { SpentLists, type Spent } from './spent.tsx'
 import { HelperSpentBlock } from './helper-spent.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { Bar, PlanWindowList, when } from './plan-windows.tsx'
 import { TouchPlanWindows } from './plan-windows-touch.tsx'
+import { AccountName, AccountRemove, AddAccount, useAccountWrites } from './account-edit.tsx'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
 
 interface AccountView {
   name: string
   label: string
   provider: Harness
+  folder: string
   state: 'usable' | 'signed-out' | 'unknown' | 'unreadable' | 'not read'
   left?: number
   windows: PlanWindow[]
@@ -63,7 +66,16 @@ function PlanWindows({ windows }: { windows: PlanWindow[] }) {
   )
 }
 
-function AccountRow({ account }: { account: AccountView }) {
+function AccountRow({
+  account,
+  writes,
+  notify,
+}: {
+  account: AccountView
+  writes: ReturnType<typeof useAccountWrites>
+  notify({ text }: { text: string }): void
+}) {
+  const editable = writes.ready && account.provider !== 'agent'
   const binding = account.windows.reduce<PlanWindow | undefined>(
     (
       worst,
@@ -89,11 +101,22 @@ function AccountRow({ account }: { account: AccountView }) {
   const touch = useTouch()
 
   return (
-    <li className="usage-account flex gap-2.5 border-t border-subtle py-2.5 first:border-t-0" data-account={account.name} data-state={account.state}>
+    <li className="usage-account group/account flex gap-2.5 border-t border-subtle py-2.5 first:border-t-0" data-account={account.name} data-state={account.state}>
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="flex items-center gap-1.5">
           <Icon name={iconOf({ provider: account.provider })} size={ICON_SIZE.inline} />
-          <b className="min-w-0 truncate font-mono">{account.label}</b>
+          <AccountName
+            label={account.label}
+            editable={editable}
+            save={({ label }) => writes.save({
+              key: account.name,
+              account: {
+                provider: account.provider,
+                label,
+                folder: account.folder,
+              },
+            })}
+          />
           <span className={`usage-status ml-auto text-ui ${account.state === 'usable' ? '' : 'text-muted'}`}>{status}</span>
         </span>
         {binding && (touch ? <TouchPlanWindows windows={account.windows} bar={bar} /> : (
@@ -108,6 +131,15 @@ function AccountRow({ account }: { account: AccountView }) {
         ))}
         {meta && <span className={`usage-reset text-meta ${runsOut ? 'font-bold text-red' : 'text-muted'}`}>{meta}</span>}
       </span>
+      {editable && (
+        <span className="usage-account-remove self-start opacity-0 group-hover/account:opacity-100 focus-within:opacity-100 has-[[data-open]]:opacity-100 [@media(hover:none)]:opacity-100">
+          <AccountRemove
+            label={account.label}
+            remove={() => writes.remove({ key: account.name })}
+            notify={notify}
+          />
+        </span>
+      )}
     </li>
   )
 }
@@ -165,6 +197,69 @@ function Rules({ command }: { command: Command }) {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+// Mounted only while the window is open, so a closed window reads no dispatch settings.
+function AccountsSection({
+  command,
+  accounts,
+  error,
+  notify,
+}: {
+  command: Command
+  accounts?: AccountView[]
+  error?: string
+  notify({ text }: { text: string }): void
+}) {
+  const writes = useAccountWrites({ command })
+  const [
+    adding,
+    setAdding,
+  ] = useState(false)
+  const empty = accounts?.length === 0
+
+  return (
+    <section className="usage-accounts flex flex-col" aria-label="Accounts">
+      <span className="flex items-center justify-between">
+        <h3 className="eyebrow">Accounts</h3>
+        {!adding && (
+          <IconButton
+            className="usage-add-account"
+            size="small"
+            icon="plus"
+            iconSize={ICON_SIZE.inline}
+            label="Add account"
+            disabled={!writes.ready}
+            onClick={() => setAdding(true)}
+          />
+        )}
+      </span>
+      {error && <p className="usage-error text-ui text-red" role="alert">{error}</p>}
+      {!accounts && !error && <p className="usage-loading text-ui text-muted">Reading accounts…</p>}
+      {empty && !adding && <p className="usage-empty text-ui text-muted">No accounts yet. Add one with +.</p>}
+      {accounts && !empty && (
+        <ul className="flex flex-col">
+          {accounts.map(account => (
+            <AccountRow
+              key={account.name}
+              account={account}
+              writes={writes}
+              notify={notify}
+            />
+          ))}
+        </ul>
+      )}
+      {adding && (
+        <AddAccount
+          save={({ account }) => writes.save({
+            key: `${account.provider}:${crypto.randomUUID()}`,
+            account,
+          })}
+          close={() => setAdding(false)}
+        />
+      )}
     </section>
   )
 }
@@ -232,11 +327,32 @@ export function UsageWindow({ command }: { command: Command }) {
     ],
   )
 
+  useEffect(
+    () => {
+      if (!open) {
+        return
+      }
+
+      const reload = () => void load()
+      window.addEventListener(
+        DISPATCH_CHANGED,
+        reload,
+      )
+
+      return () => window.removeEventListener(
+        DISPATCH_CHANGED,
+        reload,
+      )
+    },
+    [
+      open,
+      load,
+    ],
+  )
+
   if (!open) {
     return null
   }
-
-  const empty = accounts?.length === 0
 
   return (
     <Dialog
@@ -269,17 +385,12 @@ export function UsageWindow({ command }: { command: Command }) {
       )}
     >
       <div className="usage-body flex min-h-0 flex-col gap-4 overflow-auto px-4 pt-2 pb-4">
-        <section className="usage-accounts flex flex-col" aria-label="Accounts">
-          <h3 className="eyebrow">Accounts</h3>
-          {error && <p className="usage-error text-ui text-red" role="alert">{error}</p>}
-          {!accounts && !error && <p className="usage-loading text-ui text-muted">Reading accounts…</p>}
-          {empty && <p className="usage-empty text-ui text-muted">No accounts yet. Add one in Settings.</p>}
-          {accounts && !empty && (
-            <ul className="flex flex-col">
-              {accounts.map(account => <AccountRow key={account.name} account={account} />)}
-            </ul>
-          )}
-        </section>
+        <AccountsSection
+          command={command}
+          accounts={accounts}
+          error={error}
+          notify={({ text }) => setError(text)}
+        />
         <Rules command={command} />
         {spent && <HelperSpentBlock helper={spent.helper} />}
         {spent && (
