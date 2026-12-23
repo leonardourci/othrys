@@ -31,7 +31,7 @@ The agent waits for every hook, in every session on the computer. Each one has t
 - [ ] Decide from the event and local files. Never use the network, the server, another program or a model. The session-start summary is the one exception that starts a program.
 - [ ] Fail open. When a file is missing or the event looks different, the check returns `false` and the agent goes on.
 - [ ] A check that reads a command's text stops mistakes, not intent: a command can be written in many ways. Say so where the rule is described.
-- [ ] Write it in Rust, in this program. Starting Node takes about 26 ms and a shell script several small programs, while the whole program takes about 1 ms. Shell hooks also broke on colored output and on `date` differences between systems.
+- [ ] Write it in Rust, in this program. Starting Node takes about 26 ms and a shell script several small programs, while the whole program takes about 1 ms. A shell hook also lost reports when `FORCE_COLOR` was set.
 
 ## Prove it
 
