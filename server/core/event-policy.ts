@@ -7,7 +7,6 @@ export function durableEvent({ event }: { event: TitanEvent }): boolean {
     case 'session.observed':
       return 'fields' in event.data && event.data.run !== undefined
     case 'card.observed':
-    case 'titan.received':
     case 'titan.delivered':
     case 'titan.agent-used':
     case 'titan.helper-started':
