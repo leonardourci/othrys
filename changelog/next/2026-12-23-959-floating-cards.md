@@ -4,7 +4,7 @@
 
 ## Improved
 
-- **Opening one card too many keeps your text.** The card open the longest closes, never the one you are typing in, and its unsent text waits for you.
+- **Opening one card too many keeps your text.** The card open the longest closes, preserving the one you are typing in when another can close, and unsent text waits for you.
 - **Esc closes the last card you used.** Focus goes back to its card in the row.
 
 ## Fixed

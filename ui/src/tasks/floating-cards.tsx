@@ -70,8 +70,16 @@ export function FloatingCards({
       const input = (event: Event) => {
         const id = floatingCardOf({ target: event.target })?.dataset.floatingCard
 
-        if (id) {
+        if (id && event.target instanceof Element && event.target.closest(MESSAGE_BOX)) {
           typed({ id })
+        }
+      }
+
+      const pointed = (event: PointerEvent) => {
+        const id = floatingCardOf({ target: event.target })?.dataset.floatingCard
+
+        if (id) {
+          used({ id })
         }
       }
 
@@ -83,6 +91,10 @@ export function FloatingCards({
         'input',
         input,
       )
+      layer.addEventListener(
+        'pointerdown',
+        pointed,
+      )
 
       return () => {
         layer.removeEventListener(
@@ -92,6 +104,10 @@ export function FloatingCards({
         layer.removeEventListener(
           'input',
           input,
+        )
+        layer.removeEventListener(
+          'pointerdown',
+          pointed,
         )
       }
     },

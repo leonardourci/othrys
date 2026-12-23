@@ -141,8 +141,10 @@ test(
       },
     )
     await cardWindow.waitFor()
-    const focusInside = await cardWindow.evaluate(card => card.contains(document.activeElement))
-    expect(focusInside).toBe(true)
+    await until({
+      what: 'focus inside the floating card',
+      check: () => cardWindow.evaluate(card => card.contains(document.activeElement)),
+    })
     const layout = await cardWindow.evaluate(element => {
       const chat = document.querySelector('.workspace-chat')!.getBoundingClientRect()
       const box = element.getBoundingClientRect()
