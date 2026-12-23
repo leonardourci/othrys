@@ -44,6 +44,7 @@ const cardDispatch = ({
     titanId,
     state,
     card,
+    folder: card.agent?.cwd,
   }),
   running: card.agent?.account,
 })
@@ -69,15 +70,21 @@ function requireSwitchInPolis({
     return
   }
 
+  // startTask reports an account that is not registered, on the message itself.
+  const registered = agent.account && effectiveDispatch().accounts[agent.account]
+
   if (agent.account) {
-    requireInPolis({
-      limit: taskPolis({
-        titanId,
-        state,
-        card,
-      }),
-      account: agent.account,
-    })
+    if (registered) {
+      requireInPolis({
+        limit: taskPolis({
+          titanId,
+          state,
+          card,
+          folder: card.agent?.cwd,
+        }),
+        account: agent.account,
+      })
+    }
 
     return
   }

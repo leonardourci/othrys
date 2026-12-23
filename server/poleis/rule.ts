@@ -2,22 +2,15 @@ import type { TitanState } from '#core/model.ts'
 import { join, relative } from 'node:path'
 import { sourceFolder } from '#projects/git-folder.ts'
 import { projectRepo } from '#projects/read.ts'
-import { readSettingsFile } from '#settings/file.ts'
+import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { within } from '#store/paths.ts'
 import type { Card } from '#tasks/model.ts'
 import { realFolder } from './folders.ts'
-import { DEFAULT_POLIS, poleisFromOrders, type TitanPoleis } from './today.ts'
+import { inPolis, type PolisLimit } from './limit.ts'
+import { DEFAULT_POLIS, nameableAccounts, poleisFromOrders, type TitanPoleis } from './today.ts'
 
-export interface PolisLimit {
-  polis: string
-  folder?: string
-  accounts?: string[]
-}
-
-function currentPoleis(): TitanPoleis | undefined {
-  const { document } = readSettingsFile()
-
+function currentPoleis({ document }: { document: SettingsDocument }): TitanPoleis | undefined {
   if (!document.poleis) {
     return poleisFromOrders({ document })
   }
@@ -43,11 +36,17 @@ export function polisFor({
   polis?: string
   folders?: (string | undefined)[]
 }): PolisLimit {
-  const current = currentPoleis()
+  const { document } = readSettingsFile()
+  const current = currentPoleis({ document })
 
   if (!current) {
     return { polis: DEFAULT_POLIS }
   }
+
+  const nameable = document.poleis ? undefined : nameableAccounts({
+    document,
+    titanId,
+  })
 
   for (const folder of folders) {
     if (!folder) {
@@ -67,6 +66,7 @@ export function polisFor({
         polis: covering[0],
         folder: real,
         accounts: covering[1].accounts,
+        nameable,
       }
     }
   }
@@ -76,6 +76,7 @@ export function polisFor({
   return {
     polis,
     accounts: current.poleis[polis]?.accounts ?? [],
+    nameable,
   }
 }
 
@@ -83,30 +84,30 @@ export function taskPolis({
   titanId,
   state,
   card,
-  folder = card.folder,
+  folder,
 }: {
   titanId: string
   state: Pick<TitanState, 'projects'>
   card: Card
   folder?: string
 }): PolisLimit {
-  const copy = card.copy?.path
-  const inCopy = copy && folder && within({
-    root: copy,
-    path: folder,
-  })
-
   const repository = projectRepo({
     state,
     name: card.project,
+  })
+  const runsIn = folder ?? (repository ? undefined : card.folder)
+  const copy = card.copy?.path
+  const inCopy = copy && runsIn && within({
+    root: copy,
+    path: runsIn,
   })
   const source = inCopy && repository ? join(
     repository,
     relative(
       copy,
-      folder,
+      runsIn,
     ),
-  ) : folder
+  ) : runsIn
 
   return polisFor({
     titanId,
@@ -136,6 +137,7 @@ export function requireWorkerInPolis({
     titanId,
     state,
     card,
+    folder: card.agent?.cwd,
   })
 
   requireInPolis({
@@ -144,14 +146,6 @@ export function requireWorkerInPolis({
     what: `account ${account} of this worker`,
   })
 }
-
-export const inPolis = ({
-  limit,
-  account,
-}: {
-  limit?: PolisLimit
-  account: string
-}): boolean => !limit?.accounts || limit.accounts.includes(account)
 
 export function outsidePolis({
   limit,
@@ -169,7 +163,9 @@ export function outsidePolis({
     help: [
       `Polis ${limit.polis} uses ${accounts}`,
       'Choose what fits what the owner asked: confirm with them, start this one task elsewhere with --account <name> --once, or use one of the polis’s accounts',
-      `To change it for good, edit poleis.${limit.polis} in settings.json`,
+      limit.nameable
+        ? 'To change it for good, edit dispatch.workers or the Titan’s dispatch.use in settings.json'
+        : `To change it for good, edit poleis.${limit.polis} in settings.json`,
     ],
   })
 }

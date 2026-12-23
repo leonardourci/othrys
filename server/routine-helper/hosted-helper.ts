@@ -1,3 +1,4 @@
+import { inPolis } from '#poleis/poleis.service.ts'
 import type { Host } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
 import { pendingWakeItems } from '#titan/wake-items.ts'
@@ -75,7 +76,12 @@ export function createHostedHelper({
     })
 
     if (candidate.account !== undefined) {
-      return names.includes(candidate.account)
+      const registered = effective.accounts[candidate.account]?.provider === candidate.harness
+
+      return registered && inPolis({
+        limit: effective.polis,
+        account: candidate.account,
+      })
     }
 
     return names.length > 0 || runsOwnLogin({

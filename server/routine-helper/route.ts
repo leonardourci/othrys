@@ -1,3 +1,4 @@
+import { inPolis } from '#poleis/poleis.service.ts'
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { titanCandidate } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
@@ -72,11 +73,14 @@ function firstModel({
   effective: EffectiveDispatch
 }): AgentConfig | undefined {
   const ready = fittedModels({ list: helper }).flatMap(model => {
-    const allowed = harnessAccounts({
+    const chosen = model.account !== undefined && inPolis({
+      limit: effective.polis,
+      account: model.account,
+    }) ? [model.account] : []
+    const names = model.account === undefined ? harnessAccounts({
       effective,
       harness: model.harness,
-    })
-    const names = allowed.filter(name => model.account === undefined || model.account === name)
+    }) : chosen
 
     return names.flatMap(name => {
       const account = effective.accounts[name]
