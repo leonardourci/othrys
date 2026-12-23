@@ -100,7 +100,7 @@ export function taskPolis({
     state,
     name: card.project,
   })
-  const runsIn = folder ?? (repository ? undefined : card.folder)
+  const runsIn = folder ?? card.folder
   const copy = card.copy?.path
   const inCopy = copy && runsIn && within({
     root: copy,

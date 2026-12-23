@@ -578,10 +578,9 @@ async function chooseCandidate({
   harness = harness ?? requested?.provider
   const label = level ?? rule ?? 'default'
   const limit = once ? { polis: polisLimit.polis } : polisLimit
-  // A named account outside the older settings' order counts as a one-off, so poleis written later leave its task running.
-  const namedOutside = override?.account !== undefined && limit.accounts !== undefined
+  const namedOutsideLegacyOrder = override?.account !== undefined && limit.accounts !== undefined
     && !limit.accounts.includes(override.account)
-  const oneOff = once || namedOutside
+  const oneOff = once || namedOutsideLegacyOrder
   const takesFirstUsable = level !== undefined && !ownerOverride
 
   if (once && !override?.account) {
