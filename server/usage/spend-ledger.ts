@@ -77,25 +77,35 @@ export function readLedger({ from = '' }: { from?: string } = {}): SpendLine[] {
 }
 
 // ponytail: rebuilt from every ledger line once per server; keep a cursor file beside the ledger if startup slows.
-let cursors: Map<string, {
-  transcript: string
-  cursor: SpendCursor
-}> | undefined
+let cursors: {
+  byTranscript: Map<string, SpendCursor>
+  bySession: Map<string, SpendCursor>
+} | undefined
 
 const savedCursors = () => {
   if (!existsSync(folder())) {
     cursors = undefined
   }
 
-  cursors ??= new Map(readLedger().flatMap(line => line.cursor ? [
-    [
-      line.session,
-      {
-        transcript: line.transcript,
-        cursor: line.cursor,
-      },
-    ] as const,
-  ] : []))
+  if (!cursors) {
+    cursors = {
+      byTranscript: new Map(),
+      bySession: new Map(),
+    }
+
+    for (const line of readLedger()) {
+      if (line.cursor) {
+        cursors.byTranscript.set(
+          line.transcript,
+          line.cursor,
+        )
+        cursors.bySession.set(
+          line.session,
+          line.cursor,
+        )
+      }
+    }
+  }
 
   return cursors
 }
@@ -200,15 +210,16 @@ function countSpend({ jobs }: { jobs: SpendJob[] }): void {
   const saved = savedCursors()
 
   for (const job of jobs) {
-    const last = saved.get(job.session)
-    const cursorForCopiedTranscript = last && last.transcript !== job.transcriptPath ? {
-      ...last.cursor,
+    const sessionCursor = saved.bySession.get(job.session)
+    // A session moved to another account goes on in a copy of its transcript, read on from the same byte.
+    const cursor = saved.byTranscript.get(job.transcriptPath) ?? (sessionCursor && {
+      ...sessionCursor,
       identity: '',
-    } : last?.cursor
+    })
     const read = readSpend({
       provider: job.provider,
       path: job.transcriptPath,
-      cursor: cursorForCopiedTranscript,
+      cursor,
     })
 
     if (!read?.rows.length) {
@@ -244,12 +255,13 @@ function countSpend({ jobs }: { jobs: SpendJob[] }): void {
       })
     }
 
-    saved.set(
+    saved.byTranscript.set(
+      job.transcriptPath,
+      read.cursor,
+    )
+    saved.bySession.set(
       job.session,
-      {
-        transcript: job.transcriptPath,
-        cursor: read.cursor,
-      },
+      read.cursor,
     )
   }
 }
