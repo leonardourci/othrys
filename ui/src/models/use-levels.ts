@@ -126,7 +126,6 @@ export function useLevels({
     },
   })
 
-  // A model moved to another level leaves one and joins the other in a single write, so a refusal changes neither.
   const moveModel = ({
     from,
     index,

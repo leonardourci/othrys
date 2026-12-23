@@ -2,7 +2,6 @@ import type { HelperSetting } from '#settings/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import { saveSharedSettings } from '#web-settings/shared-settings.ts'
 
-// The routine helper is one for the app but still saved per Titan, so a change goes to every Titan.
 export const helperForEveryTitan = ({
   titanIds,
   commandFor,
