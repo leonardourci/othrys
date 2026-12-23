@@ -52,7 +52,17 @@ export function createServerWorkers({
     }
 
     const running = answer().finally(() => inProcess.delete(running))
-    inProcess.add(running)
+    const [
+      name,
+      action,
+      target,
+    ] = args
+    const removesThisTitan = name === 'titan' && action === 'remove' && target === titanId
+
+    // Removing a Titan closes it and closing joins these, so its own removal would wait for itself.
+    if (!removesThisTitan) {
+      inProcess.add(running)
+    }
   }
 
   const runWorker = ({ args }: { args: string[] }) => new Promise<{ stdout: string }>((

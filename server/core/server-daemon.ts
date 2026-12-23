@@ -29,11 +29,11 @@ import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
 import { agentsMidTurn, reserveIdleRestart } from './host.ts'
-import { allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_ROOT, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
+import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_ROOT, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
 import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
-import { listTitans, nameUnnamedTitans } from './server-titans.ts'
+import { createTitan, listTitans, nameUnnamedTitans } from './server-titans.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from './server-http.ts'
 import { titanIds, titansDir } from './home-migration.ts'
 import { titanRemoval, upgradeCheck, localToken, titanIdentity, claimServer, infoPath, type ServerInfo } from './server-state.ts'
@@ -652,6 +652,20 @@ export async function startServer({
       ).end()
     }
 
+    if (SETTINGS_ROUTE.test(path)) {
+      return serveStatic({
+        req,
+        res,
+        path: '/',
+        home,
+        page: {
+          token: localToken(),
+          identity: titanIdentity({ titanId }),
+          base: `/titan/${titanId}/`,
+        },
+      })
+    }
+
     serveStatic({
       req,
       res,
@@ -1170,6 +1184,20 @@ export async function startServer({
     return (await mount({ id })).url
   }
 
+  titanRemoval.replace = async ({
+    titanId: replacedId,
+    polis,
+  }) => {
+    const freshId = await createTitan({
+      name: '',
+      attempt: `replace-${replacedId}`,
+      polis,
+    })
+    await open({ id: freshId })
+
+    return freshId
+  }
+
   titanRemoval.close = async ({ titanId }) => {
     served.delete(titanId)
     const mounted = mounts.get(titanId)
@@ -1484,6 +1512,7 @@ export async function startServer({
     startup.finish({ status: 'cancelled' })
     await voice.close()
     await runnerHub?.close()
+    titanRemoval.replace = undefined
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
     upgradeCheck.ask = undefined
