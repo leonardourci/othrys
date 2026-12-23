@@ -142,7 +142,7 @@ test(
 )
 
 test(
-  'a helper models list is refused for an unregistered account or an effort one of its models lacks',
+  'a helper models list is refused for an unregistered account or an effort no agent knows',
   async () => {
     const titan = await othrys.titan()
     const set = ({ helper }: { helper: unknown }) => titan.ownerRefused({
@@ -170,7 +170,7 @@ test(
         effort: 'turbo',
         models: [{ harness: 'claude' }],
       },
-    })).toMatchObject({ error: expect.stringContaining('claude has no effort turbo; it takes') })
+    })).toMatchObject({ error: expect.stringContaining('helper needs an effort for all its models, one of ') })
     expect(savedSettings().titans[titan.id]?.helper).toBe('off')
   },
 )
