@@ -15,9 +15,7 @@ export interface SpendJob {
   provider: string
   account?: string
   transcriptPath: string
-  // The routine helper's batches count under their Titan and account, never under a task.
   helper?: true
-  // What the provider reported the turn cost, when it reports one.
   cost?: number
 }
 

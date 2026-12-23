@@ -191,7 +191,6 @@ export function spentUsage({
   }
 }
 
-// The routine helper's lines by account and model; cost only where the provider reported it.
 function helperSpent({ lines }: { lines: SpendLine[] }) {
   const accounts = new Map<string, SpendLine[]>()
 

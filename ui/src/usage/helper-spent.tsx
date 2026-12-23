@@ -10,7 +10,6 @@ interface HelperAccount {
   }[]
 }
 
-// What `othrys usage --period` returns under spent.helper.
 export interface HelperSpent {
   tokens: number
   accounts: HelperAccount[]
@@ -19,7 +18,7 @@ export interface HelperSpent {
 const dollars = ({ cost }: { cost: number }) => `$${cost.toFixed(2)}`
 
 export function HelperSpentBlock({ helper }: { helper: HelperSpent }) {
-  if (!helper.tokens) {
+  if (!helper.accounts.length) {
     return null
   }
 

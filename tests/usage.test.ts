@@ -497,7 +497,7 @@ test(
       cost?: number
       helper?: boolean
     }) => JSON.stringify({
-      at: '2026-12-23T08:00:00.000Z',
+      at: '2026-12-23T12:00:00.000Z',
       titan: 'ledger-fixture',
       session: `fixture-${model}`,
       harness: 'claude',
