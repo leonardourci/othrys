@@ -85,22 +85,10 @@ export function harnessAccount({
     return main
   }
 
-  const {
-    order,
-    choose,
-  } = harnessOrder({
+  return harnessOrder({
     effective,
     harness,
-  })
-
-  if (choose) {
-    throw unnamedAccountError({
-      harness,
-      choose,
-    })
-  }
-
-  return order.find(name => ours({ name }))
+  }).order.find(name => ours({ name }))
 }
 
 export function harnessOrder({
