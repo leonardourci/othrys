@@ -127,8 +127,7 @@ test(
                 account: 'claude:test',
               },
               {
-                harness: 'codex',
-                account: 'codex:test',
+                harness: 'claude',
               },
             ],
             rules: {
