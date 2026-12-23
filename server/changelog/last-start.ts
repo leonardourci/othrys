@@ -21,7 +21,6 @@ interface LastStart {
   label?: string
   items: string[]
   lastUpgrade?: { items: string[] }
-  // Each upgrade's message until every Titan it was for has posted it, so a later upgrade never drops an earlier one.
   notices?: UpgradeNotice[]
 }
 
