@@ -191,7 +191,7 @@ export const viewFor = ({
       },
     ),
     titanWidth: persistedSize({
-      value: view.titanWidth,
+      value: own.titanWidth ?? view.defaultTitanWidth,
       fallback: DEFAULT_VIEW.titanWidth,
       min: VIEW_SIZE_LIMITS.titanWidth.min,
     }),
@@ -227,20 +227,6 @@ export const resetLayoutWidths = ({ view }: { view: ViewPreferences }) => ({
     ])),
   },
 })
-
-export function resizeViewPatch({
-  patch,
-}: {
-  patch: Record<string, unknown>
-}): Record<string, unknown> {
-  const resized = { ...patch }
-
-  if (patch.defaultTitanWidth !== undefined) {
-    resized.titanWidth = patch.titanWidth === undefined ? patch.defaultTitanWidth : patch.titanWidth
-  }
-
-  return resized
-}
 
 const invalid = ({ detail }: { detail: string }): never => {
   throw new TitanError({

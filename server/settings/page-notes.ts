@@ -25,8 +25,8 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'titans',
     icon: 'titan',
     widget: 'titan-list',
-    widgetDescription: 'Hide, show and remove the Titans on this install, and see which repositories more than one Titan claims.',
-    keywords: 'hide show remove delete repository repositories ownership list switcher',
+    widgetDescription: 'Open a Titan for its own settings, hide or remove it, and see which repositories more than one Titan claims.',
+    keywords: 'hide show remove delete repository repositories ownership list switcher width',
   },
   voice: {
     title: 'Voice input',
@@ -64,11 +64,11 @@ const PAGE_TEXT: Record<string, PageText> = {
     keywords: `${TEXT_SIZE} monospace`,
   },
   defaultTitanWidth: {
-    title: 'Titan chat width',
+    title: 'Default chat width',
     section: 'layout',
     icon: 'chat-width',
     widget: 'titan-width',
-    keywords: 'wide narrow size panel',
+    keywords: 'wide narrow size panel resize titan',
   },
   resetWidths: {
     title: 'Reset widths',
@@ -116,10 +116,10 @@ const PAGE_TEXT: Record<string, PageText> = {
   },
   reviewMinutes: {
     title: 'Recheck interval',
-    section: 'rechecks',
+    section: 'titans',
     icon: 'reminder',
     widget: 'review-minutes',
-    keywords: 'timer interval minutes often check',
+    keywords: 'timer interval minutes often check rechecks',
   },
   models: {
     title: 'Models',
@@ -285,7 +285,7 @@ export const SETTINGS_SECTIONS = [
     id: 'titans',
     label: 'Titans',
     icon: 'titan',
-    note: 'Which Titans show and when finished cards hide.',
+    note: 'Each Titan’s own settings, and when finished cards hide.',
   },
   {
     id: 'models',
@@ -307,17 +307,11 @@ export const SETTINGS_SECTIONS = [
     id: 'layout',
     label: 'Layout',
     icon: 'columns',
-    note: 'Save widths and resize this Titan.',
   },
   {
     id: 'cards',
     label: 'Cards and chat',
     icon: 'cards',
-  },
-  {
-    id: 'rechecks',
-    label: 'Rechecks',
-    icon: 'reminder',
   },
   {
     id: 'access',

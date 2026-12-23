@@ -607,7 +607,7 @@ test(
     const labels = ({ query }: { query: string }) => searchSettings({ query })
       .map(({ entry }) => entry.label)
 
-    expect(labels({ query: 'resize' })).toContain('Titan chat width')
+    expect(labels({ query: 'resize' })).toContain('Default chat width')
     expect(labels({ query: 'cohere' })).toContain('Voice input')
 
     for (const query of [

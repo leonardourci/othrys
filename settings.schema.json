@@ -9,7 +9,7 @@
       "id": "titans",
       "label": "Titans",
       "icon": "titan",
-      "note": "Which Titans show and when finished cards hide."
+      "note": "Each Titan’s own settings, and when finished cards hide."
     },
     {
       "id": "models",
@@ -30,18 +30,12 @@
     {
       "id": "layout",
       "label": "Layout",
-      "icon": "columns",
-      "note": "Save widths and resize this Titan."
+      "icon": "columns"
     },
     {
       "id": "cards",
       "label": "Cards and chat",
       "icon": "cards"
-    },
-    {
-      "id": "rechecks",
-      "label": "Rechecks",
-      "icon": "reminder"
     },
     {
       "id": "access",
@@ -64,7 +58,7 @@
   "x-widgets": {
     "titanList": {
       "type": "object",
-      "description": "Hide, show and remove the Titans on this install, and see which repositories more than one Titan claims.",
+      "description": "Open a Titan for its own settings, hide or remove it, and see which repositories more than one Titan claims.",
       "title": "Titans",
       "x-page": {
         "section": "titans",
@@ -80,7 +74,8 @@
           "repositories",
           "ownership",
           "list",
-          "switcher"
+          "switcher",
+          "width"
         ]
       }
     },
@@ -398,10 +393,10 @@
         },
         "defaultTitanWidth": {
           "type": "integer",
-          "description": "Resize this Titan’s chat and save the width for new Titans.",
+          "description": "How wide a Titan’s chat is until you set that Titan’s own width.",
           "minimum": 240,
           "default": 520,
-          "title": "Titan chat width",
+          "title": "Default chat width",
           "x-page": {
             "section": "layout",
             "order": 6,
@@ -411,7 +406,9 @@
               "wide",
               "narrow",
               "size",
-              "panel"
+              "panel",
+              "resize",
+              "titan"
             ]
           }
         },
@@ -1099,7 +1096,7 @@
             ],
             "title": "Recheck interval",
             "x-page": {
-              "section": "rechecks",
+              "section": "titans",
               "order": 13,
               "icon": "reminder",
               "widget": "review-minutes",
@@ -1108,7 +1105,8 @@
                 "interval",
                 "minutes",
                 "often",
-                "check"
+                "check",
+                "rechecks"
               ]
             }
           }
