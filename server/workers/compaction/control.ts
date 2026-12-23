@@ -248,7 +248,7 @@ export function createCompactionControl({
   const syncCompactions = async ({ state }: { state: TitanState }) => {
     for (const card of Object.values(state.cards)) {
       // Titan's stop outlives its compaction when the release that ends it could not run, as while Titan was paused.
-      const unended = card.id === TITAN_CARD && state.titanOperation?.kind === 'compaction'
+      const unended = card.id === `${TITAN_CARD}:never` && state.titanOperation?.kind === 'compaction'
         && card.compaction?.operations.some(operation => operation.id === state.titanOperation?.id
           && operation.state !== 'running')
 
