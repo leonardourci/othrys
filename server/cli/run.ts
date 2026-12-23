@@ -16,7 +16,7 @@ import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { serve } from '#core/server-cli.ts'
 import { runner } from '#runner/cli.ts'
 import { debug, logs } from '#diagnostics/cli.ts'
-import { changelog } from '#upgrade/changelog-cli.ts'
+import { changelog } from '#changelog/cli.ts'
 import { readInput, recordExitCode, requestInvocation } from '#core/request-context.ts'
 import { home } from './home.ts'
 import { installedVersion, shownVersion } from './version.ts'
@@ -67,9 +67,10 @@ othrys setup [check|remote|hooks|skills] [--preview]
 othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]
-othrys changelog [--since <version>] [--agents]
-  Prints the latest release notes, or with --since every release after that version;
-  --agents prints only their For agents sections.
+othrys changelog [--since <version>] [--agents] [--last-upgrade]
+  Prints this build's changes, newest first, by release or by day. --since keeps the
+  changes after that release, --agents only the For agents ones, and --last-upgrade
+  only those the last upgrade brought.
 ${COMMANDS.map(command => command.usage).join('\n')}
 othrys help [command]
 

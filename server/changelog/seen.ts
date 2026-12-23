@@ -14,7 +14,7 @@ export const NOTHING_SEEN: SeenChanges = {
 
 const versionParts = ({ version }: { version: string }) => version.split('.').map(Number)
 
-function compareVersions({
+export function compareVersions({
   first,
   second,
 }: {
