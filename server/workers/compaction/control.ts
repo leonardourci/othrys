@@ -154,7 +154,10 @@ export function createCompactionControl({
                   },
                 },
               })
-              releaseCompact({ card: card.id })
+              releaseCompact({
+                card: card.id,
+                again: true,
+              })
             },
             retry: () => resetCompactionDeadline({
               operation,
@@ -231,7 +234,10 @@ export function createCompactionControl({
         },
       )
     } else if (moved) {
-      releaseCompact({ card })
+      releaseCompact({
+        card,
+        again: true,
+      })
     }
   }
 
@@ -299,12 +305,22 @@ export function createCompactionControl({
           })
         }
 
-        releaseCompact({ card: card.id })
+        releaseCompact({
+          card: card.id,
+          again: true,
+        })
       }
     }
   }
 
-  const releaseCompact = ({ card: id }: { card: string }) => {
+  // A compaction that ends while a release runs asks for one more run; any other request is covered by the running one.
+  const releaseCompact = ({
+    card: id,
+    again = false,
+  }: {
+    card: string
+    again?: boolean
+  }) => {
     const allowed = () => {
       const state = loadTitan({ titanId }).state
 
@@ -319,7 +335,9 @@ export function createCompactionControl({
     }
 
     if (releasingCompact.has(id)) {
-      releaseAgain.add(id)
+      if (again) {
+        releaseAgain.add(id)
+      }
 
       return
     }

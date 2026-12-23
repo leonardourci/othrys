@@ -1,4 +1,7 @@
+import { readFileSync, readdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { flushLogs, logsDir, type LogLine } from '#core/diagnostics.ts'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -939,5 +942,105 @@ test(
       }).length === 1,
     })
     expect(state().titanOperation).toBeUndefined()
+  },
+)
+
+test(
+  'a message held behind a task\'s compaction whose hand-over keeps failing is tried a bounded number of times',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      folder,
+      worker,
+    } = await titan.startTask({ key: 'gone-folder' })
+    const { id } = await titan.task({ key: 'gone-folder' })
+    const compact = othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      hold: true,
+    })
+    onTestFinished(() => compact.release())
+    const reply = ({ text }: { text: string }) => titan.owner({
+      args: [
+        'reply',
+        id,
+        '--text',
+        text,
+      ],
+    })
+    await reply({ text: '/compact' })
+    const held = await reply({ text: 'Then archive the old drafts' })
+    await until({
+      what: 'the message to wait behind the compaction',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.compaction?.inputs
+        .some(input => input.id === held.reply.reply),
+    })
+
+    await titan.owner({
+      args: [
+        'pause',
+        '--task',
+        id,
+      ],
+    })
+    await until({
+      what: 'the paused worker\'s session to close',
+      check: () => worker.closed,
+    })
+    rmSync(
+      folder,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+    await titan.owner({
+      args: [
+        'resume',
+        '--task',
+        id,
+      ],
+    })
+
+    const tries = async () => {
+      await flushLogs()
+
+      return readdirSync(logsDir()).filter(file => file.endsWith('.jsonl'))
+        .flatMap(file => readFileSync(
+          join(
+            logsDir(),
+            file,
+          ),
+          'utf8',
+        ).trim()
+          .split('\n')
+          .filter(Boolean)
+          .map(line => JSON.parse(line) as LogLine))
+        .filter(line => line.operation === 'compact.queue' && line.taskId === id).length
+    }
+
+    let first = 0
+    await until({
+      what: 'the hand-over to fail',
+      check: async () => {
+        first = await tries()
+
+        return first > 0
+      },
+    })
+
+    for (let read = 0; read < 5; read++) {
+      await titan.owner({
+        args: [
+          'task',
+          'show',
+          id,
+        ],
+      })
+    }
+
+    // Each saved change may try once more; a run that asked for itself again would try hundreds of times by now.
+    expect(await tries() - first).toBeLessThan(5)
   },
 )
