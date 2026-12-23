@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Titan hears what changed after every upgrade.** When Othrys starts on a newer build, however it got there, each Titan gets the changes meant for agents in one short message, on canary as well as stable. No more finding out by surprise.
+- **Titan hears what changed after every upgrade.** When Othrys starts on a newer build, each Titan gets the changes meant for agents in one short message, on canary as well as stable.
 
 ## Fixed
 

@@ -106,7 +106,6 @@ export async function startServer({
   processLineMs?: number
   taskFilesRecheckMs?: number
   voice?: VoiceProgramOptions
-  // A folder holding the changelog.json and version.json of the build to report; tests set it.
   build?: string
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()

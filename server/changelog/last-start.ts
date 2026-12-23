@@ -14,7 +14,6 @@ const AFTER_NOTES = 'Otherwise don\'t message it.'
 interface UpgradeNotice {
   id: string
   text: string
-  // The Titans not told yet.
   titans: string[]
 }
 
@@ -27,7 +26,6 @@ interface LastStart {
   }
 }
 
-// The changelog of the build this server runs, read once at start.
 let running: Changelog | undefined
 
 const lastStartFile = () => join(
@@ -61,6 +59,7 @@ const dayOf = ({ at }: { at: Date }) => at.toLocaleDateString(
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+    timeZone: 'UTC',
   },
 )
 
@@ -125,7 +124,6 @@ function upgradeText({
   ].join('\n')
 }
 
-// Compares this build's changes with those the previous start saved, so agents learn what came since, however it came.
 export function recordStart({
   changelog,
   label,

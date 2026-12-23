@@ -17,7 +17,6 @@ const dayLabel = ({ date }: { date: string }) => new Date(`${date}T00:00:00Z`).t
   },
 )
 
-// Items in changelog order, grouped by their release, or by day while unreleased.
 export function changelogGroups({
   items,
   releases,

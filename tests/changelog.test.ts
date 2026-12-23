@@ -47,7 +47,6 @@ const item = ({
   }
 }
 
-// Puts a build in place, as an upgrade, a pull or a Mac app update does; the next start reads it.
 const install = ({
   label,
   items,
@@ -98,7 +97,6 @@ const upgrade = async ({
   await othrys.restart()
 }
 
-// The upgrade messages in a Titan's chat, oldest first.
 const upgradeMessages = async ({ titanId }: { titanId: string }): Promise<string[]> => {
   const titan = await othrys.titan({
     id: titanId,
@@ -110,7 +108,6 @@ const upgradeMessages = async ({ titanId }: { titanId: string }): Promise<string
       'messages',
     ],
   })
-  // With no messages the command prints none instead of a list.
   const listed: { text: string }[] = Array.isArray(messages) ? messages : []
 
   return listed.map(message => message.text).filter(text => text.startsWith('Othrys was upgraded'))
@@ -177,7 +174,7 @@ test(
     const cost = item({ text: '`task show` now prints the cost.' })
     await upgrade({
       from: 'v0.5.0',
-      to: 'canary-2026-12-22-1200',
+      to: 'canary-2026-12-22-0030',
       items: [
         item({
           text: '**Faster boards.** Opening a board is quicker.',
