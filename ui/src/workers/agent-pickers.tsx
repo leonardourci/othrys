@@ -188,7 +188,15 @@ export function AgentPickers({
   }
   const choices: SettingChoice[] = (['effort'] as const).filter(field => fields.includes(field)).map(field => {
     const value = named[field]
-    const listed = controls?.controls.find(c => c.setting === field)?.options ?? []
+    const supplied = controls?.controls.find(c => c.setting === field)?.options ?? []
+    const listed = offered?.efforts?.map(value => {
+      const known = supplied.find(option => option.value === value)
+
+      return known ?? {
+        value,
+        label: value,
+      }
+    }) ?? supplied
     const options = listed.map(o => {
       const option: Option = {
         value: o.value,
@@ -203,7 +211,7 @@ export function AgentPickers({
       return option
     })
 
-    if (value && !options.some(o => o.value === value)) {
+    if (value && !offered?.efforts && !options.some(o => o.value === value)) {
       options.push({
         value,
         label: value,

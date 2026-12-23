@@ -8,7 +8,7 @@ import { refreshLine } from './refresh-line.ts'
 import { titanNotice } from './settings-notice.ts'
 import { carryConversation } from '#workers/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
-import { holdMessageQueue, type MessageQueue } from '#message-queue/message-queue.service.ts'
+import type { MessageQueue } from '#message-queue/message-queue.service.ts'
 import { titanDeliveryId } from './received.ts'
 import { ownerWakeItem, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
@@ -621,7 +621,7 @@ export function createTitanTurns({
         return { state: 'queued' }
       }
 
-      const ownerFirst = actor === 'othrys' ? messageQueue.forWake({ state }) : undefined
+      const ownerFirst = actor === 'othrys' ? await messageQueue.forWake({ state }) : undefined
 
       if (ownerFirst === 'yield' && wake) {
         armWake()
@@ -786,8 +786,7 @@ export function createTitanTurns({
         state = loadTitan({ titanId }).state
         card = state.cards[TITAN_CARD]
         const resumable = card?.agent?.provider === provider
-          && !startsFromSummary({ state })
-          && card.settings?.model === candidate.model ? card.agent : undefined
+          && !startsFromSummary({ state }) ? card.agent : undefined
         let agent = resumable
 
         if (resumable && resumable.account !== main) {
@@ -1306,14 +1305,6 @@ export function createTitanTurns({
         turnOutcome({
           turn: outcome.turn,
           failed: outcome.status === 'failed',
-        })
-      }
-
-      if (outcome?.status === 'failed') {
-        holdMessageQueue({
-          writer,
-          reason: 'failed',
-          at: at(),
         })
       }
 
