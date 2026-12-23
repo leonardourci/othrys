@@ -95,6 +95,22 @@ function createsPr({ payload }: { payload: Record<string, unknown> }): boolean {
   })
 }
 
+function commandOutput({ response }: { response: unknown }): string {
+  const stdout = (response as { stdout?: unknown } | null | undefined)?.stdout
+
+  if (typeof stdout === 'string') {
+    return stdout
+  }
+
+  return typeof response === 'string' ? response : ''
+}
+
+function backgroundAgentRunning({ payload }: { payload: Record<string, unknown> }): boolean {
+  const tasks = Array.isArray(payload.background_tasks) ? payload.background_tasks : []
+
+  return tasks.some((task: { type?: unknown } | null) => task?.type === 'subagent')
+}
+
 interface Signal {
   activity?: Turn
 }
@@ -129,6 +145,7 @@ function signal({
           return undefined
       }
     case 'Stop':
+      return { activity: backgroundAgentRunning({ payload }) ? 'working' : 'finished' }
     case 'StopFailure':
     case 'Interrupt':
     case 'SubagentStop':
@@ -268,7 +285,7 @@ export function observe({ envelope }: { envelope: HookEnvelope }): Observation[]
   }
 
   if (envelope.event === 'PostToolUse' && createsPr({ payload: p })) {
-    const url = PR_URL.exec(JSON.stringify(p.tool_response ?? ''))?.[0]
+    const url = PR_URL.exec(commandOutput({ response: p.tool_response }))?.[0]
 
     if (url) {
       observation.link = url

@@ -27,8 +27,12 @@ export type SharedView = Pick<ViewPreferences, SharedViewKey>
 
 // off keeps Done cards on the Titan; a number of hours hides them after that long in Done, 0 right away.
 export type DoneAfterHours = number | 'off'
-// auto picks a lighter model on Titan's harness; off sends every wake to Titan.
-export type HelperSetting = 'auto' | 'off' | AgentConfig
+export interface HelperModels {
+  effort: string
+  models: Omit<AgentConfig, 'quota'>[]
+}
+
+export type HelperSetting = 'auto' | 'off' | AgentConfig | HelperModels
 
 export const SEND_WAYS = [
   'now',
