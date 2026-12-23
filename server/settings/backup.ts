@@ -159,8 +159,8 @@ export const restoreSettings = guard({
       ] as const,
     ])
     const memory = Object.entries({
-      ...Object.fromEntries(renamed),
       ...bundle.memory,
+      ...Object.fromEntries(renamed),
     })
     const existingText = new Map(memory.map(([file]) => [
       file,

@@ -720,7 +720,10 @@ test(
       JSON.stringify({
         othrys: 'older',
         settings: older,
-        memory: { 'poleis/guild.md': 'Guild rules.' },
+        memory: {
+          'poleis/guild.md': 'Guild rules.',
+          'poleis/guild-2.md': 'Old unrelated memory.',
+        },
       }),
     )
     saveMemory({
