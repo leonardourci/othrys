@@ -7,7 +7,8 @@ import { leadingTask, type TurnTiming } from '#titan/chat-messages.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import type { TurnActions } from '#titan/conversation.ts'
 
-import { CollapsibleText,Disclosure } from '#web-shared/ui/disclosure.tsx'
+import { Disclosure } from '#web-shared/ui/disclosure.tsx'
+import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { UpdateEntry } from '#web-tasks/update-rows.tsx'
 import type { OthrysLookup } from './othrys-action.ts'
 import { progressRows } from './progress-rows.ts'
@@ -79,12 +80,12 @@ export function TurnActionsFold({
         })}
       >
         {rows.length > 0 && (
-          <section className="turn-progress mb-3 [&_.collapsible-text]:mt-1.5">
+          <section className="turn-progress mb-3">
             <span className="eyebrow">Progress</span>
             {rows.map(row => (
               <div key={row.entry.id} data-progress-id={row.entry.reference ?? row.entry.id}>
                 {row.kind === 'message'
-                  ? <CollapsibleText text={row.entry.text} />
+                  ? <div className="mt-1.5 text-chat leading-(--chat-line)"><RichText text={row.entry.text} /></div>
                   : (
                     <ProgressTrace
                       row={row}

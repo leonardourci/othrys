@@ -12,7 +12,7 @@ import type { SavedLabelColor } from '#tasks/model.ts'
 import { isEditing } from '#web-shared/ui/focus.ts'
 import { kept } from '#web-shared/stable.ts'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
-import { CollapsibleText } from '#web-shared/ui/disclosure.tsx'
+import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -188,14 +188,14 @@ interface MessageActions {
 }
 const NO_COMMENTS: RowComment[] = []
 
-type CommentReplySummary = NonNullable<ReturnType<typeof commentReplySummary>>
-
-function SentCommentReply({ reply }: { reply: CommentReplySummary }) {
+function SentCommentReply({ parts }: { parts: string[] }) {
   return (
-    <>
-      <p className="m-0">{reply.line}</p>
-      <CollapsibleText text={reply.body} />
-    </>
+    <div className="flex flex-col gap-5">
+      {parts.map((
+        text,
+        index,
+      ) => <div key={index}><RichText text={text} /></div>)}
+    </div>
   )
 }
 
@@ -309,7 +309,7 @@ const MessageRow = memo(function MessageRow({
         {outsideUseList && (
           <span className="float-left mt-0.5 mr-1.5"><Icon name={USE_WARNING_ICON} size={ICON_SIZE.inline} /></span>
         )}
-        {inline ?? (sentComments ? <SentCommentReply reply={sentComments} /> : (
+        {inline ?? (sentComments ? <SentCommentReply parts={sentComments.parts} /> : (
           <ChatMessageText
             catalog={ownMessage({ entry }) ? catalog : undefined}
             colors={labelColors}
