@@ -123,7 +123,7 @@ export async function startServer({
 
   ensureHomeFormat()
   const releaseClaim = await claimServer()
-  forgetReadings()
+  await forgetReadings()
   const startup = startStartup()
   const settingsLoaded = startup.phase({ name: 'settings.load' })
   let early: Awaited<ReturnType<typeof listenWhileStarting>> | undefined
@@ -145,16 +145,6 @@ export async function startServer({
       })
     }
 
-    try {
-      refreshInstalledHooks()
-    } catch (error) {
-      log({
-        level: 'warn',
-        operation: 'hooks.refresh',
-        error: String(error),
-      })
-    }
-
     resetSettingsReadCache()
     const renamed = migrateDevelopmentUpgradeChannel()
     const poleisMigration = migratePoleis()
@@ -165,6 +155,17 @@ export async function startServer({
     const seenMigration = markInstalledChangesSeen({ installed: changelog })
     const { settings } = readSettings()
     settingsLoaded()
+
+    try {
+      refreshInstalledHooks()
+    } catch (error) {
+      log({
+        level: 'warn',
+        operation: 'hooks.refresh',
+        error: String(error),
+      })
+    }
+
     logs = startServerLogs({
       settings,
       processLineMs: options.processLineMs,

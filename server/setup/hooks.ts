@@ -1,19 +1,13 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { log } from '#core/diagnostics.ts'
+import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { othrysHome } from '#store/storage.ts'
+import { defaultLogin, loginFolder } from '#workers/dispatch-config.ts'
 import type { Harness } from '#integrations/hooks/observe.ts'
+import { hookProgramPath, installHookProgram } from './hook-program.ts'
 
-const SCRIPT = 'othrys-hook.sh'
-const SCRIPT_SOURCE = join(
-  import.meta.dirname,
-  '..',
-  '..',
-  'setup',
-  'hooks',
-  SCRIPT,
-)
 // KEEP: Worktree hooks would replace Claude Code's built-in worktree handling.
 export const HOOK_HARNESSES = [
   'claude',
@@ -78,39 +72,18 @@ interface Group {
 }
 type Config = { hooks?: Record<string, Group[]> } & Record<string, unknown>
 
-function configPath({ harness }: { harness: HookHarness }): string {
-  if (harness === 'claude') {
-    return join(
-      process.env.CLAUDE_CONFIG_DIR || join(
-        homedir(),
-        '.claude',
-      ),
-      'settings.json',
-    )
-  }
-
-  return join(
-    process.env.CODEX_HOME || join(
-      homedir(),
-      '.codex',
-    ),
-    'hooks.json',
-  )
+const CONFIG_FILES: Record<HookHarness, string> = {
+  claude: 'settings.json',
+  codex: 'hooks.json',
 }
+
+const IGNORE_HOOK_FAILURE = ' 2>/dev/null || true'
 
 const INSTALLATION_FOLDER = join(
   import.meta.dirname,
   '..',
   '..',
 )
-
-function scriptPath(): string {
-  return join(
-    othrysHome(),
-    'hooks',
-    SCRIPT,
-  )
-}
 
 function quote({ value }: { value: string }): string {
   return `'${value.replace(
@@ -119,8 +92,31 @@ function quote({ value }: { value: string }): string {
   )}'`
 }
 
-function isOthrys({ handler }: { handler: Handler }): boolean {
-  return typeof handler.command === 'string' && /\/othrys-hook\.sh(?:['"\s]|$)/.test(handler.command)
+const OTHRYS_COMMAND = /[\\/]othrys-hook(?:\.sh|\.exe)?(?:['"\s]|$)/
+
+const homeCommand = () => quote({
+  value: join(
+    othrysHome(),
+    'hooks',
+    'othrys-hook',
+  ),
+}).slice(
+  0,
+  -1,
+)
+
+function isOthrys({
+  handler,
+  thisHome,
+}: {
+  handler: Handler
+  thisHome: boolean
+}): boolean {
+  if (typeof handler.command !== 'string' || !OTHRYS_COMMAND.test(handler.command)) {
+    return false
+  }
+
+  return !thisHome || handler.command.includes(homeCommand())
 }
 
 function readConfig({ path }: { path: string }): Config {
@@ -157,18 +153,15 @@ function readConfig({ path }: { path: string }): Config {
   return config as Config
 }
 
-function installedCommand({
-  config,
-  script,
-}: {
-  config: Config
-  script: string
-}): string | undefined {
+function installedCommand({ config }: { config: Config }): string | undefined {
   return Object.values(config.hooks ?? {})
     .flatMap(groups => Array.isArray(groups) ? groups : [])
     .flatMap(group => Array.isArray(group?.hooks) ? group.hooks : [])
-    .map(handler => handler.command)
-    .find((command): command is string => typeof command === 'string' && command.includes(script))
+    .filter(handler => isOthrys({
+      handler,
+      thisHome: true,
+    }))
+    .map(handler => handler.command as string)[0]
 }
 
 // The config with each event's first Othrys handler updated in place and any other Othrys
@@ -178,17 +171,18 @@ function merged({
   harness,
   remove,
   runtime,
-  installedScript,
+  thisHome,
 }: {
   config: Config
   harness: HookHarness
   remove: boolean
   runtime: string
-  installedScript?: string
+  thisHome: boolean
 }): Config {
-  const matches = ({ handler }: { handler: Handler }) => isOthrys({ handler }) && (
-    installedScript === undefined || (handler.command as string).includes(installedScript)
-  )
+  const matches = ({ handler }: { handler: Handler }) => isOthrys({
+    handler,
+    thisHome,
+  })
   const wanted = new Map<string, Group & { hooks: Handler[] }>(
     remove
       ? []
@@ -199,7 +193,7 @@ function merged({
       }) => {
         const handler: Handler = {
           type: 'command',
-          command: `${runtime}${quote({ value: scriptPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: INSTALLATION_FOLDER })}` : ''}`,
+          command: `${runtime}${quote({ value: hookProgramPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: INSTALLATION_FOLDER })}` : ''}${IGNORE_HOOK_FAILURE}`,
           timeout: TIMEOUT_SECONDS,
         }
 
@@ -291,21 +285,15 @@ export interface SetupResult {
   change: 'installed' | 'removed' | 'unchanged'
 }
 
-export function hookStatus(): 'current' | 'outdated' | 'missing' {
-  if (!existsSync(scriptPath())) {
-    return 'missing'
-  }
-
-  return readFileSync(scriptPath()).equals(readFileSync(SCRIPT_SOURCE)) ? 'current' : 'outdated'
-}
-
 export function setupHooks(
   {
     harness,
+    folder = defaultLogin({ provider: harness }),
     opts,
     thisHome = false,
   }: {
     harness: HookHarness
+    folder?: string
     opts: {
       remove: boolean
       preview: boolean
@@ -313,16 +301,15 @@ export function setupHooks(
     thisHome?: boolean
   },
 ): SetupResult {
-  const path = configPath({ harness })
+  const path = join(
+    folder,
+    CONFIG_FILES[harness],
+  )
   const config = readConfig({ path })
-  const script = quote({ value: scriptPath() })
-  const installed = thisHome ? installedCommand({
-    config,
-    script,
-  }) : undefined
+  const installed = thisHome ? installedCommand({ config }) : undefined
   const runtime = installed?.slice(
     0,
-    installed.indexOf(script),
+    installed.indexOf(homeCommand()),
   ) ?? (process.env.ELECTRON_RUN_AS_NODE === '1'
     ? `ELECTRON_RUN_AS_NODE=1 OTHRYS_NODE=${quote({ value: process.execPath })} `
     : '')
@@ -331,23 +318,12 @@ export function setupHooks(
     harness,
     remove: opts.remove,
     runtime,
-    installedScript: thisHome ? script : undefined,
+    thisHome,
   })
   const changed = JSON.stringify(next) !== JSON.stringify(config)
 
   if (!opts.preview && !opts.remove) {
-    mkdirSync(
-      dirname(scriptPath()),
-      { recursive: true },
-    )
-    copyFileSync(
-      SCRIPT_SOURCE,
-      scriptPath(),
-    )
-    chmodSync(
-      scriptPath(),
-      0o755,
-    )
+    installHookProgram()
   }
 
   if (changed && !opts.preview) {
@@ -378,27 +354,62 @@ export function setupHooks(
   }
 }
 
-export function detectedHarnesses(): HookHarness[] {
-  return HOOK_HARNESSES.filter(h => existsSync(dirname(configPath({ harness: h }))))
+export interface HookLogin {
+  harness: HookHarness
+  folder: string
+}
+
+export function hookLogins(): HookLogin[] {
+  const registered = Object.values(readSettingsFile().document.accounts ?? {}).flatMap(account => {
+    const harness = HOOK_HARNESSES.find(name => name === account.provider)
+
+    return harness ? [
+      {
+        harness,
+        folder: loginFolder({ account }),
+      },
+    ] : []
+  })
+  const logins = [
+    ...HOOK_HARNESSES.map(harness => ({
+      harness,
+      folder: resolve(defaultLogin({ provider: harness })),
+    })),
+    ...registered,
+  ]
+  const byFolder = new Map(logins.map(login => [
+    `${login.harness}:${login.folder}`,
+    login,
+  ]))
+
+  return [...byFolder.values()].filter(({ folder }) => existsSync(folder))
 }
 
 export function refreshInstalledHooks() {
-  const script = quote({ value: scriptPath() })
+  for (const login of hookLogins()) {
+    try {
+      const config = readConfig({
+        path: join(
+          login.folder,
+          CONFIG_FILES[login.harness],
+        ),
+      })
 
-  for (const harness of HOOK_HARNESSES) {
-    const config = readConfig({ path: configPath({ harness }) })
-
-    if (installedCommand({
-      config,
-      script,
-    })) {
-      setupHooks({
-        harness,
-        opts: {
-          remove: false,
-          preview: false,
-        },
-        thisHome: true,
+      if (installedCommand({ config })) {
+        setupHooks({
+          ...login,
+          opts: {
+            remove: false,
+            preview: false,
+          },
+          thisHome: true,
+        })
+      }
+    } catch (error) {
+      log({
+        level: 'warn',
+        operation: 'hooks.refresh',
+        error: String(error),
       })
     }
   }
