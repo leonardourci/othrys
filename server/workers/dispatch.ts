@@ -52,7 +52,7 @@ export interface DispatchChoice {
   reason: string
 }
 
-export const AUTH_ENV = /^(ANTHROPIC_|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CONFIG_DIR$|OPENAI_|CODEX_HOME$|CODEX_API_KEY$|PI_CODING_AGENT_DIR$)/
+export const AUTH_ENV = /^(ANTHROPIC_|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CONFIG_DIR$|OPENAI_|CODEX_HOME$|CODEX_API_KEY$|PI_CODING_AGENT_DIR$|OTHRYS_AGENT_HOME$)/
 
 export function accountEnv({
   account,
@@ -77,6 +77,13 @@ export function accountEnvironment({
   const { provider } = account
   const variable = loginVariable({ provider })
 
+  if (provider === 'agent') {
+    return {
+      ...env,
+      [variable]: loginFolder({ account }),
+    }
+  }
+
   // Naming the default folder explicitly is not the default login: Claude Code then looks for other credentials.
   if (!env[variable] && loginFolder({ account }) === defaultLogin({
     provider,
@@ -96,6 +103,10 @@ const MINUTES_PER_HOUR = 60
 const USAGE_MS = 5 * MINUTE_MS
 
 export async function readQuota({ account }: { account: Account }): Promise<QuotaReading> {
+  if (account.provider === 'agent') {
+    return { auth: 'usable' }
+  }
+
   if (!existsSync(loginFolder({ account }))) {
     return { auth: 'signed-out' }
   }

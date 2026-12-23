@@ -24,6 +24,9 @@ import { decideSession } from '#workers/sessions.ts'
 import { cardStatus, currentState } from '#tasks/card-status.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TitanError } from '#store/errors.ts'
+import { agentRequest } from './request-context.ts'
+import { ownerActor } from './actors.ts'
+import { taskQueueCommand } from '#message-queue/message-queue.service.ts'
 import { reminderTime } from '#tasks/time.ts'
 import { askHost } from './server-state.ts'
 import { startTask } from '#workers/start.ts'
@@ -118,6 +121,10 @@ export const TASK_OPTIONS: Options = {
   every: { type: 'string' },
   hold: { type: 'boolean' },
   'to-titan': { type: 'string' },
+  queue: { type: 'boolean' },
+  last: { type: 'boolean' },
+  now: { type: 'boolean' },
+  remove: { type: 'boolean' },
 }
 
 export async function taskCommand({ args }: { args: string[] }): Promise<Output> {
@@ -381,6 +388,13 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       })
     }
 
+    if (values.queue && (agentRequest() || !ownerActor({ actor: m.actor }) || m.actor.startsWith('agent:'))) {
+      throw new TitanError({
+        message: '--queue is for the owner\'s own messages to a task',
+        code: 'VALIDATION_ERROR',
+      })
+    }
+
     return await queueCardInput({
       titanId,
       task: required({
@@ -396,6 +410,16 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         ...startOverride({ values }),
       },
       meta: m,
+      afterTurn: values.queue === true,
+    })
+  }
+
+  if (action === 'queued') {
+    return await taskQueueCommand({
+      values,
+      task: positionals[1],
+      message: positionals[2],
+      titanId,
     })
   }
 
