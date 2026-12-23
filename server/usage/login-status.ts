@@ -70,7 +70,8 @@ export async function loginStatus({
     return 'signed-in'
   }
 
-  return 'signed-out'
+  // Codex says "Not logged in" when signed out; any other failure, such as a crash, is no answer.
+  return /not logged in/i.test(`${result.stdout}${result.stderr}`) ? 'signed-out' : undefined
 }
 
 export async function piReady({
