@@ -429,7 +429,6 @@ test(
         levels: { hard: beyondCodex },
       }),
     })
-    // A level patch merges into the saved level, so the setup's old when stays beside the new fields.
     const expected = {
       ...original?.levels,
       premium: {

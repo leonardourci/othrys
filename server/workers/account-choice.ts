@@ -85,7 +85,6 @@ export function harnessAccount({
     return main
   }
 
-  // Several accounts with no order give none here: pickers and readings fall back to the harness's own login, and a start asks for one by name.
   return harnessOrder({
     effective,
     harness,

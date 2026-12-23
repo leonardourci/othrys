@@ -14,8 +14,7 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-// Puts back the accounts and levels a test changed, so later tests see no extra Pi account.
-const restore = ({ saved }: { saved: ReturnType<typeof savedSettings> }) => editSettings({
+const restoreAccountsAndLevels = ({ saved }: { saved: ReturnType<typeof savedSettings> }) => editSettings({
   change: ({ document }) => {
     document.accounts = saved.accounts
     document.dispatch.levels = saved.dispatch.levels
@@ -304,7 +303,7 @@ test(
   async () => {
     const titan = await othrys.titan()
     const saved = savedSettings()
-    onTestFinished(() => restore({ saved }))
+    onTestFinished(() => restoreAccountsAndLevels({ saved }))
     await titan.owner({
       args: [
         'account',
@@ -703,7 +702,7 @@ test(
         process.env.PI_CODING_AGENT_DIR!,
       ],
     })
-    onTestFinished(() => restore({ saved }))
+    onTestFinished(() => restoreAccountsAndLevels({ saved }))
     editSettings({
       change: ({ document }) => {
         document.dispatch.levels = {
@@ -1052,7 +1051,7 @@ test(
       ],
     })
     onTestFinished(() => {
-      restore({ saved })
+      restoreAccountsAndLevels({ saved })
       rmSync(
         other,
         {
