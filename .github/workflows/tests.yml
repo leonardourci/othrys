@@ -308,7 +308,7 @@ jobs:
         part: ${{ fromJSON(needs.scope.outputs.others) }}
     env:
       PART: ${{ matrix.part }}
-      CODE: ${{ needs.scope.result == 'success' && needs.scope.outputs.code || '' }}
+      CODE: ${{ needs.scope.outputs.code }}
       TESTS: ${{ fromJSON(needs.scope.outputs.parts)[matrix.part] }}
     steps:
       - *earlier
