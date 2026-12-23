@@ -7,6 +7,7 @@ import { OTHRYS_ACTOR, TITAN_ACTOR, ownerActor } from '#core/actors.ts'
 import { TitanError } from '#store/errors.ts'
 import { completedOutcome, type Link } from './model.ts'
 import { pullRequestMergeEvidence, pullRequestMergeOutcome, type MergeEvidence } from '#integrations/github/merge-evidence.ts'
+import { githubRefused } from '#integrations/github/api.ts'
 import { MergeRejectedError, mergePullRequest, pullRequestStatus, type PullRequestStatus } from '#integrations/github/pull-request.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
@@ -245,7 +246,20 @@ export async function mergeCommand({
     url,
   })
 
-  const status = await readStatus({ url: link.url })
+  let status
+
+  try {
+    status = await readStatus({ url: link.url })
+  } catch (error) {
+    if (!githubRefused({ error })) {
+      throw error
+    }
+
+    refuse({
+      message: `${(error as Error).message}; the pull request is still open`,
+      code: 'UNAVAILABLE',
+    })
+  }
 
   if (!status) {
     refuse({
@@ -294,7 +308,7 @@ export async function mergeCommand({
         evidence = await readEvidence({ url: link.url })
       } catch (error) {
         refuse({
-          message: `merge evidence unreadable: ${(error as Error).message}`,
+          message: `merge evidence unreadable: ${(error as Error).message}; the pull request is still open`,
           code: 'UNAVAILABLE',
         })
       }
