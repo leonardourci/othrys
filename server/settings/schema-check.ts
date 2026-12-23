@@ -50,13 +50,12 @@ export function firstSchemaIssue({
       type: option.type,
       value,
     }))
-    // Among object forms, the one whose required keys the value has is the form it meant, so its issue names the failing key.
-    const keyed = typed.filter(option => option.required?.every(key => typeof value === 'object' && value !== null
+    const formsWithRequiredKeys = typed.filter(option => option.required?.every(key => typeof value === 'object' && value !== null
       && Object.hasOwn(
         value,
         key,
       )))
-    const matchingTypes = keyed.length ? keyed : typed
+    const matchingTypes = formsWithRequiredKeys.length ? formsWithRequiredKeys : typed
     const issues = matchingTypes.map(option => firstSchemaIssue({
       schema: option,
       value,
@@ -112,6 +111,10 @@ export function firstSchemaIssue({
   }
 
   if (Array.isArray(value)) {
+    if (schema.minItems !== undefined && value.length < schema.minItems) {
+      return `${path || 'settings.json'}: takes at least ${schema.minItems} item(s)`
+    }
+
     for (const [
       index,
       item,
