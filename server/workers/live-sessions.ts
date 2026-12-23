@@ -1411,7 +1411,6 @@ export function createLiveSessions({
     const compactCard = compactOwner()
     const unfinishedCompact = activeCompaction({ card: compactCard })
 
-    // A session a pause released mid-compaction has left the live map, yet its compaction ended with it.
     if (unfinishedCompact && !closing() && !entry.replaced
       && (!released || unfinishedCompact.session === key)) {
       await compactChange({
