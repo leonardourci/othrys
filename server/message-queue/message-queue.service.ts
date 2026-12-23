@@ -86,7 +86,6 @@ export function createMessageQueue({
 }) {
   let releasing = false
 
-  // Looks again once something that blocked the queue only in memory ends, since no write follows it.
   const releaseSoon = () => {
     setImmediate(() => reconcile({ state: loadTitan({ titanId }).state }))
   }

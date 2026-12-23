@@ -193,7 +193,6 @@ export function createCompactionControl({
   }
 
   const releasingCompact = new Set<string>()
-  // A release asked for while one runs, such as a settle that ends mid-loop, runs once that one finishes.
   const releaseAgain = new Set<string>()
   // After a result the agent may compact again at once, so held input waits until it moves on, or for one deadline.
   const settlingCompactions = new Map<string, {
@@ -249,12 +248,11 @@ export function createCompactionControl({
 
   const syncCompactions = async ({ state }: { state: TitanState }) => {
     for (const card of Object.values(state.cards)) {
-      // Titan's stop outlives its compaction when the release that ends it could not run, as while Titan was paused.
-      const unended = card.id === TITAN_CARD && state.titanOperation?.kind === 'compaction'
+      const compactionStopNeedsRelease = card.id === TITAN_CARD && state.titanOperation?.kind === 'compaction'
         && card.compaction?.operations.some(operation => operation.id === state.titanOperation?.id
           && operation.state !== 'running')
 
-      if ((card.compaction?.inputs.length || unended) && mayRun({
+      if ((card.compaction?.inputs.length || compactionStopNeedsRelease) && mayRun({
         state,
         card,
       })) {

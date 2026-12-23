@@ -926,11 +926,11 @@ test(
     })
     expect(state().titanOperation?.kind).toBe('compaction')
 
-    await titan.owner({ args: ['resume'] })
     await queueMessage({
       titan,
       text: 'Then sort the entries by date',
     })
+    await titan.owner({ args: ['resume'] })
     await until({
       what: 'the queued message to reach Titan after Resume',
       check: () => inputsWith({
