@@ -51,6 +51,7 @@
     "shells": ["android-updates", "browser/shells", "desktop*", "release-assets", "shells"],
     "skills": ["chat", "hooks", "inscribe", "workers"],
     "tests/browser": ["browser/*"],
+    "tests/durations.json": [],
     "tests/setup": ["*"],
     "ui/src/app": ["browser/*", "send-timings", "socket-connection", "starting-board", "ui-metrics"],
     "ui/src/core": ["browser/*", "socket-connection"],
