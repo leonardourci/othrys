@@ -1324,7 +1324,9 @@ export function ComposerField({
             }
 
             const key = e.key.toLowerCase()
+            // eslint-disable-next-line othrys/app-shortcuts -- Undo and redo are this field's editing keys.
             const commandZ = (e.metaKey || e.ctrlKey) && !e.altKey && key === 'z'
+            // eslint-disable-next-line othrys/app-shortcuts -- Undo and redo are this field's editing keys.
             const controlY = e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && key === 'y'
             const undo = commandZ && !e.shiftKey
             const redo = (commandZ && e.shiftKey) || controlY

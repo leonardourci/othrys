@@ -115,6 +115,59 @@ test(
 )
 
 test(
+  'UI matches a modifier with a shortcut key only in the shortcut list, and leaves field keys such as Mod+Enter alone',
+  async () => {
+    const eslint = new ESLint()
+    const settings = "const open = (event: KeyboardEvent) => event.metaKey && !event.shiftKey && event.key === ','"
+    const cases = [
+      {
+        source: settings,
+        filePath: 'ui/src/app/policy.ts',
+        errors: 1,
+      },
+      {
+        source: "const dictate = (event: KeyboardEvent) => event.code === 'KeyT' && (event.altKey || event.ctrlKey)",
+        filePath: 'ui/src/app/policy.ts',
+        errors: 1,
+      },
+      {
+        source: "const send = (event: KeyboardEvent) => (event.metaKey || event.ctrlKey) && event.key === 'Enter'",
+        filePath: 'ui/src/app/policy.ts',
+        errors: 0,
+      },
+      {
+        source: "const typed = (event: KeyboardEvent) => !event.metaKey && !event.ctrlKey && event.key === 'a'",
+        filePath: 'ui/src/app/policy.ts',
+        errors: 0,
+      },
+      {
+        source: settings,
+        filePath: 'ui/src/shared/shortcuts.ts',
+        errors: 0,
+      },
+    ]
+
+    for (const {
+      source,
+      filePath,
+      errors,
+    } of cases) {
+      const results = await eslint.lintText(
+        source,
+        { filePath },
+      )
+      expect(results.map(result => result.fatalErrorCount)).toEqual([0])
+      const rejected = results.flatMap(result => result.messages)
+        .filter(message => message.ruleId === 'othrys/app-shortcuts')
+      expect(
+        rejected,
+        `${filePath}: ${source}`,
+      ).toHaveLength(errors)
+    }
+  },
+)
+
+test(
   'the message, live-chat and connection paths reject scans of every card or session, deep copies and directory listings',
   async () => {
     const eslint = new ESLint()
