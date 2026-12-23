@@ -187,7 +187,7 @@ export function AccountName({
 
   return editable ? (
     <Button
-      className="usage-account-name min-h-0 min-w-0 cursor-text justify-start truncate p-0 font-mono font-bold"
+      className="usage-account-name min-h-0 min-w-0 cursor-text justify-start truncate p-0 font-mono text-inherit-size font-bold"
       aria-label={`Rename ${label}`}
       onClick={() => setEditing(true)}
     >{label}
@@ -283,7 +283,7 @@ export function AddAccount({
         event.preventDefault(); void submit()
       }}
     >
-      <span className="flex items-center gap-2">
+      <span className="flex items-center gap-2 [&_.select]:shrink-0 [&_.select_.button]:whitespace-nowrap">
         <Select
           label="Account provider"
           value={account.provider}
