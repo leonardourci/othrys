@@ -1,9 +1,11 @@
+import { inPolis } from '#poleis/poleis.service.ts'
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { titanCandidate } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
-import { effectiveDispatch, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
+import { titanDispatch } from '#workers/titan-dispatch.ts'
+import { loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { fittedModels } from '#workers/dispatch.ts'
-import { harnessOrder } from '#workers/account-choice.ts'
+import { harnessAccounts } from '#workers/account-choice.ts'
 import { accountWait } from '#workers/quota-state.ts'
 import type { TitanState } from '#core/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
@@ -48,10 +50,18 @@ export type HelperAction = 'reply' | 'continue'
 function helperChoice({
   state,
   keepOff,
+  effective,
 }: {
   state: Pick<TitanState, 'config'>
   keepOff?: boolean
+  effective: EffectiveDispatch
 }): Exclude<HelperSetting, 'off'> | undefined {
+  const global = effective.dispatch.helper
+
+  if (global !== undefined) {
+    return global
+  }
+
   const helper = readSettings({ titanId: state.config?.id }).settings.helper
 
   if (helper !== 'off') {
@@ -71,12 +81,16 @@ function firstModel({
   effective: EffectiveDispatch
 }): AgentConfig | undefined {
   const ready = fittedModels({ list: helper }).flatMap(model => {
-    const listedWorkerAccounts = model.account === undefined ? harnessOrder({
+    const chosen = model.account !== undefined && inPolis({
+      limit: effective.polis,
+      account: model.account,
+    }) ? [model.account] : []
+    const names = model.account === undefined ? harnessAccounts({
       effective,
       harness: model.harness,
-    }).order : [model.account]
+    }) : chosen
 
-    return listedWorkerAccounts.flatMap(name => {
+    return names.flatMap(name => {
       const account = effective.accounts[name]
       const present = account?.provider === model.harness
         && (model.harness === 'agent' || existsSync(loginFolder({ account })))
@@ -106,7 +120,7 @@ function firstModel({
 
 export function helperAgent({
   state,
-  effective = effectiveDispatch(),
+  effective = titanDispatch({ state }),
   keepOff,
 }: {
   state: TitanState
@@ -116,6 +130,7 @@ export function helperAgent({
   const helper = helperChoice({
     state,
     keepOff,
+    effective,
   })
 
   if (helper === undefined || helper !== 'auto' && !('models' in helper)) {

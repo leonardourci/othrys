@@ -228,6 +228,10 @@ export function timeUIFlow({
   }
 }
 
+export function finishAfterPaint({ finish }: { finish(): void }) {
+  requestAnimationFrame(() => setTimeout(finish))
+}
+
 export function trackUIDrag({
   action,
   titanId,

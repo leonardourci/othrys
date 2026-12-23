@@ -1,4 +1,5 @@
 import { polisFor } from '#poleis/poleis.service.ts'
+import { titanDispatch } from './titan-dispatch.ts'
 import { readInput } from '#core/request-context.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import { WRITE, guard, parse, required, meta, type Output } from '#core/cli-support.ts'
@@ -12,6 +13,7 @@ import { candidates, effectiveDispatch, initConfig, invalid, lockedDocument, onT
 import { levelsNow, startsNow } from './dispatch.ts'
 import { storedOffers } from './model-catalog.ts'
 import { accountRegistration } from './account-choice.ts'
+import { signInFor } from './login-command.ts'
 
 const OPTIONS = {
   ...WRITE,
@@ -283,7 +285,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
 
     return {
       titanId,
-      ...effectiveDispatch(),
+      ...titanDispatch({ state }),
       revision: dispatchRevision(),
       proposals: proposalStatus({ state }),
       help,
@@ -509,6 +511,13 @@ async function accountCommand({ args }: { args: string[] }): Promise<Output> {
     }
   }
 
+  if (action === 'sign-in') {
+    return {
+      titanId,
+      command: signInFor({ account: accountFlags({ values }) }) ?? null,
+    }
+  }
+
   requireTitan({ titanId })
   const key = checkedName({
     value: required({
@@ -518,7 +527,7 @@ async function accountCommand({ args }: { args: string[] }): Promise<Output> {
   })
 
   if (action !== 'set' && action !== 'remove') {
-    return invalid({ message: 'Use account list, set or remove' })
+    return invalid({ message: 'Use account list, sign-in, set or remove' })
   }
 
   const patch: Record<string, unknown> = action === 'remove' ? withoutAccount({

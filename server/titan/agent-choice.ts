@@ -1,10 +1,12 @@
 import type { TitanState } from '#core/model.ts'
 import { log } from '#core/diagnostics.ts'
 import { modelOption, type ModelOption } from '#workers/provider.ts'
-import { harnessAccount } from '#workers/account-choice.ts'
-import { effectiveDispatch, type TitanDispatch, type Candidate } from '#workers/dispatch-config.ts'
+import { polisFor } from '#poleis/poleis.service.ts'
+import { harnessAccount, harnessAccounts } from '#workers/account-choice.ts'
+import { type TitanDispatch, type Candidate } from '#workers/dispatch-config.ts'
+import { polisDispatch, titanDispatch } from '#workers/titan-dispatch.ts'
 import type { AgentConfig, AgentSettings } from '#workers/model.ts'
-import { DEFAULT_HARNESS, harnessOf } from '#workers/providers.ts'
+import { DEFAULT_HARNESS, HARNESSES, harnessOf } from '#workers/providers.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TITAN_CARD } from './identity.ts'
@@ -31,20 +33,26 @@ export function titanCandidate({
     ?? dispatch.default?.[0] ?? { harness }
 }
 
-export function newTitanAgent(): Candidate {
-  const effective = effectiveDispatch()
+export function newTitanAgent({ polis }: { polis?: string }): Candidate {
+  const effective = polisDispatch({ limit: polisFor({ polis }) })
   const {
-    harness,
+    harness: preferred,
     account,
     fast,
   } = titanCandidate({
     state: {},
     dispatch: effective.dispatch,
   })
+  const staffed = HARNESSES.filter(name => harnessAccounts({
+    effective,
+    harness: name,
+  }).length)
+  const keepsPreferred = effective.fallback || staffed.includes(preferred)
+  const harness = keepsPreferred ? preferred : staffed[0] ?? preferred
   const startingAccount = harnessAccount({
     effective,
     harness,
-    prefer: account,
+    prefer: harness === preferred ? account : undefined,
   })
 
   const registeredAccount = effective.fallback && harness !== 'agent' ? undefined : startingAccount
@@ -68,12 +76,17 @@ export function newTitanAgent(): Candidate {
   return agent
 }
 
-// An agent choice with the account it resolves to for its harness.
-export function withAccount({ agent }: { agent: Candidate }): Candidate {
+export function withAccount({
+  agent,
+  state,
+}: {
+  agent: Candidate
+  state: Pick<TitanState, 'cards' | 'config'>
+}): Candidate {
   return {
     ...agent,
     account: harnessAccount({
-      effective: effectiveDispatch(),
+      effective: titanDispatch({ state }),
       harness: agent.harness,
       prefer: agent.account,
     }),

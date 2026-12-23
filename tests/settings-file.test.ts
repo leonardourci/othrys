@@ -7,7 +7,7 @@ import type { Polis } from '#poleis/poleis.service.ts'
 import { schemaText } from '#settings/schema-file.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
-import { appendOldCardProject, appendOldProject } from './setup/old-home.ts'
+import { appendOldCardProject, appendOldProject, appendOldView } from './setup/old-home.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 let othrys: Othrys
@@ -159,6 +159,83 @@ test.each([
     })).missing as { name: string }[]).map(item => item.name)
 
     expect(names.includes('auth:claude:test')).toBe(reported)
+  },
+)
+
+test(
+  'setup check asks the default login without naming its folder, and any other folder with it',
+  async () => {
+    const titan = await othrys.titan()
+    const bin = join(
+      process.env.TMPDIR!,
+      'claude-default-login',
+    )
+    mkdirSync(
+      bin,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        bin,
+        'claude',
+      ),
+      '#!/bin/sh\nif [ -n "$CLAUDE_CONFIG_DIR" ] && [ ! -f "$CLAUDE_CONFIG_DIR/signed-in" ]; then echo \'{"loggedIn":false}\'; exit 1; fi\necho \'{"loggedIn":true}\'\n',
+      { mode: 0o755 },
+    )
+    const home = join(
+      process.env.HOME!,
+      '.claude',
+    )
+    const other = join(
+      process.env.TMPDIR!,
+      'claude-other-login',
+    )
+
+    for (const folder of [
+      home,
+      other,
+    ]) {
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
+    }
+
+    const saved = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = saved.accounts
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:home'] = {
+          provider: 'claude',
+          folder: home,
+        }
+        document.accounts['claude:other'] = {
+          provider: 'claude',
+          folder: other,
+        }
+      },
+    })
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+    }
+    delete env.CLAUDE_CONFIG_DIR
+    const names = (parsed(await operation({
+      env,
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })).missing as { name: string }[]).map(item => item.name)
+
+    expect(names).not.toContain('auth:claude:home')
+    expect(names).toContain('auth:claude:other')
   },
 )
 
@@ -730,7 +807,7 @@ test(
         },
         work: {
           ...polis({}),
-          color: 'plaid',
+          color: 'gold',
         },
       },
     })).toBeUndefined()
@@ -752,91 +829,13 @@ test(
       }),
       expect.objectContaining({
         name: 'polis:work',
-        missing: expect.stringContaining('color plaid is not one the page has; use slate'),
+        missing: expect.stringContaining('color gold is not one the page has; use teal, violet, rose, slate'),
       }),
     ])
     expect(parsed(check).missing).toContainEqual(expect.objectContaining({
       name: 'polis:shared',
       missing: expect.stringContaining(`Titan ${titan.id} is in polis shared, which poleis does not have`),
     }))
-  },
-)
-
-const useListNotes = ({ titan }: { titan: Titan }) => {
-  const outside = `, which is outside titans.${titan.id}.dispatch.use`
-
-  return readFileSync(
-    join(
-      othrysHome(),
-      'titans',
-      titan.id,
-      'titan.log',
-    ),
-    'utf8',
-  ).trimEnd()
-    .split('\n')
-    .map(line => JSON.parse(line))
-    .filter(fact => fact.event?.type === 'titan.message' && String(fact.event.data.text).endsWith(outside))
-}
-
-test(
-  'a Titan session on an account outside its use list is not blocked and gets one note in titan.log',
-  async () => {
-    const titan = await othrys.titan()
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.titans[titan.id].dispatch
-      },
-    }))
-    editSettings({
-      change: ({ document }) => {
-        document.titans[titan.id].dispatch = { use: ['codex'] }
-      },
-    })
-    const notes = () => useListNotes({ titan })
-
-    await titan.chat({ text: 'plan outside the list' })
-    expect(notes()).toHaveLength(1)
-    expect(notes()[0].event.data.text).toMatch(/^Titan runs on /)
-    await titan.chat({ text: 'and another message' })
-    expect(notes()).toHaveLength(1)
-
-    const page = await titan.page()
-    await page.send({
-      name: 'titan-agent',
-      args: [
-        JSON.stringify({
-          harness: 'claude',
-          model: 'claude-haiku-5-5',
-        }),
-      ],
-    })
-    page.close()
-    await titan.chat({ text: 'now on another model' })
-    expect(notes()).toHaveLength(2)
-    expect(notes()[1].event.data.text).toContain('claude-haiku-5-5')
-    await titan.chat({ text: 'and once more on it' })
-    expect(notes()).toHaveLength(2)
-  },
-)
-
-test(
-  'a Titan session whose provider is in its use list gets no use-list note',
-  async () => {
-    const titan = await othrys.titan()
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.titans[titan.id].dispatch
-      },
-    }))
-    editSettings({
-      change: ({ document }) => {
-        document.titans[titan.id].dispatch = { use: ['claude'] }
-      },
-    })
-
-    await titan.chat({ text: 'plan inside the list' })
-    expect(useListNotes({ titan })).toEqual([])
   },
 )
 
@@ -1092,7 +1091,7 @@ test(
         'view',
         'set',
         '--json',
-        JSON.stringify({ workspace: { projectWidths: { [folder]: 411 } } }),
+        JSON.stringify({ workspace: { foldedProjects: { [folder]: true } } }),
       ],
     })
     const home = othrysHome()
@@ -1237,7 +1236,7 @@ test(
         'view',
         'show',
       ],
-    })).view.workspace.projectWidths).toMatchObject({ 'old-app': 411 })
+    })).view.workspace.foldedProjects).toEqual(['old-app'])
     expect((await titan.owner({
       args: [
         'project',
@@ -1811,5 +1810,46 @@ test(
 
     await othrys.restart()
     expect(savedSettings()).toMatchObject({ futureSection })
+  },
+)
+
+test(
+  'a saved view from before project rows, still holding column widths, loads and saves without them',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { foldedProjects: { ideas: true } } }),
+      ],
+    })
+    await appendOldView({
+      titanId: titan.id,
+      widths: { ideas: 411 },
+    })
+    await othrys.restart()
+    const shown = async () => (await titan.owner({
+      args: [
+        'view',
+        'show',
+      ],
+    })).view.workspace
+    expect(await shown()).toEqual({
+      collapsed: false,
+      chatCollapsed: false,
+      foldedProjects: ['ideas'],
+      projectOrder: [],
+    })
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { foldedProjects: { ideas: false } } }),
+      ],
+    })
+    expect((await shown()).foldedProjects).toEqual([])
   },
 )

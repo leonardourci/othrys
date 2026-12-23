@@ -49,10 +49,12 @@ const hook = ({
   command,
   timeoutMs = HOOK_STUCK_MS,
   env = process.env,
+  damaged = false,
 }: {
   event: string
   command?: string
   timeoutMs?: number
+  damaged?: boolean
   payload: Record<string, unknown> & { cwd: string }
   env?: NodeJS.ProcessEnv
 }) => new Promise<{
@@ -60,7 +62,10 @@ const hook = ({
   stdout: string
   // Whether the hook ended by itself instead of being stopped as stuck.
   ended: boolean
-}>(resolve => {
+}>((
+  resolve,
+  reject,
+) => {
   mkdirSync(
     payload.cwd,
     { recursive: true },
@@ -106,6 +111,16 @@ const hook = ({
         stdout,
         ended,
       })
+    },
+  )
+  child.stdin.on(
+    'error',
+    (error: NodeJS.ErrnoException) => {
+      const closedUnread = damaged && error.code === 'EPIPE'
+
+      if (!closedUnread) {
+        reject(error)
+      }
     },
   )
   child.stdin.end(JSON.stringify({
@@ -1380,6 +1395,7 @@ test(
     expect(await hook({
       command: stop,
       event: 'Stop',
+      damaged: true,
       payload: {
         session_id: 'damaged-program',
         cwd: second.claude,

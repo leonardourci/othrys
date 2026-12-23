@@ -1,5 +1,6 @@
 import { defineCommand } from '#cli/define-command.ts'
 import { accountsUsage, PERIODS, spentUsage } from '#usage/usage.service.ts'
+import { signInFor } from '#workers/login-command.ts'
 
 export const usageCommand = defineCommand({
   name: 'usage',
@@ -35,6 +36,12 @@ export const usageCommand = defineCommand({
         folder,
         state: reading === undefined ? 'not read'
           : reading.auth === 'signed-out' ? 'signed-out' : reading.failed ? 'unreadable' : reading.auth,
+        signIn: signInFor({
+          account: {
+            provider,
+            folder,
+          },
+        }),
         ...(reading?.plan ? { plan: reading.plan } : {}),
         ...(left === undefined ? {} : { left }),
         windows: reading?.windows ?? [],
