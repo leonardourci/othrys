@@ -18,7 +18,7 @@ import { operationEvent, type createTitanOperations, type createTitanOutage } fr
 import type { createWakeQueue } from '#titan/wake-queue.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
-import { liveTask } from '#tasks/select.ts'
+import { liveTask, taskDone } from '#tasks/select.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
 import { agentNotesOf, upgradedText } from '#upgrade/release-notes.ts'
 import { UPGRADE_NOTES_ID_PREFIX } from '#upgrade/model.ts'
@@ -33,6 +33,7 @@ import type { createHostedDelivery } from '#workers/hosted-delivery.ts'
 import { waitingCardInput, type AgentRef } from '#workers/model.ts'
 import { decideReply } from '#workers/reply-rules.ts'
 import { pendingSteering, steeringHeld } from '#workers/steering.ts'
+import { closeSteering } from '#workers/stop-inputs.ts'
 import { sweepTaskProcesses } from './task-runtime.ts'
 
 // Startup recovery after the server stopped: what each owner left running is ended, resumed or woken, in this order.
@@ -500,6 +501,22 @@ export function createHostRecovery({
       const next = pendingSteering({ card })[0]
 
       if (!next) {
+        continue
+      }
+
+      // A finished task's worker has nothing left to read, and its folder may be gone.
+      if (taskDone({ card })) {
+        await note({
+          fn: ({ writer }) => {
+            const current = writer.state.cards[card.id]!
+            closeSteering({
+              writer,
+              card: current,
+              messages: pendingSteering({ card: current }),
+              at: new Date().toISOString(),
+            })
+          },
+        })
         continue
       }
 

@@ -1,5 +1,6 @@
 import type { Writer } from '#core/writer.ts'
 import type { Card } from '#tasks/model.ts'
+import type { SteeringMessage } from './model.ts'
 import { applyDecision } from '#core/decision.ts'
 import { ownerActor } from '#core/actors.ts'
 import { decideReply } from './reply-rules.ts'
@@ -19,8 +20,26 @@ export function stopWorkerInputs({
   ids: readonly string[]
   at: string
 }) {
-  const messages = unreadOwnerSteering({ card }).filter(message => ids.includes(message.id))
+  closeSteering({
+    writer,
+    card,
+    messages: unreadOwnerSteering({ card }).filter(message => ids.includes(message.id)),
+    at,
+  })
+}
 
+// Closes messages the agent never read: they are not delivered, and an owner's reply among them fails.
+export function closeSteering({
+  writer,
+  card,
+  messages,
+  at,
+}: {
+  writer: Writer
+  card: Card
+  messages: readonly SteeringMessage[]
+  at: string
+}) {
   if (!messages.length) {
     return
   }
