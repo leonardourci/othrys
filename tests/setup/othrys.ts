@@ -264,7 +264,7 @@ if (existsSync(join(folder, 'priority'))) reading.selection = { status: 'known',
 const effectiveAvailability = remaining === undefined ? [] : [reading]
 if (existsSync(join(folder, 'unknown'))) effectiveAvailability.push({ scope: 'all_models', status: 'unknown' })
 if (process.argv.includes('models')) console.log('{}')
-else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fresh', authStatus: 'usable' }, quotaSemantics: { effectiveAvailability }, windows }] }))
+else console.log(JSON.stringify({ schemaVersion: 5, providers: [{ provider, state: { status: 'fresh', stale: existsSync(join(folder, 'stale')) }, quotaSemantics: { status: 'known', effectiveAvailability }, windows }] }))
 `,
   )
   chmodSync(
@@ -323,6 +323,7 @@ export interface OthrysOptions {
   stallDelay?: number
   idleDelay?: number
   stallNow?(): number
+  upgradeCheckNow?(): number
   taskFilesRecheckMs?: number
   build?: string
 }
@@ -340,6 +341,7 @@ export async function startOthrys({
   stallDelay,
   idleDelay,
   stallNow,
+  upgradeCheckNow,
   taskFilesRecheckMs,
   build,
 }: OthrysOptions = {}) {
@@ -389,6 +391,7 @@ export async function startOthrys({
       stallDelay,
       idleDelay,
       stallNow,
+      upgradeCheckNow,
       taskFilesRecheckMs,
       build,
     })

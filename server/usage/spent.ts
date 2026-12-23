@@ -17,6 +17,7 @@ interface SpentItem {
   name: string
   label: string
   tokens: number
+  cached: number
   within: Partial<Record<Cut, {
     name: string
     label: string
@@ -68,6 +69,14 @@ const keyOf = ({
 
 const total = ({ line }: { line: SpendLine }) =>
   line.tokens.input + line.tokens.output + line.tokens.cacheRead + line.tokens.cacheWrite
+
+const cachedOf = ({ lines }: { lines: SpendLine[] }) => lines.reduce(
+  (
+    sum,
+    line,
+  ) => sum + line.tokens.cacheRead,
+  0,
+)
 
 const CUTS: Cut[] = [
   'titans',
@@ -141,6 +150,7 @@ export function spentUsage({
           ) => sum + total({ line }),
           0,
         ),
+        cached: cachedOf({ lines: group }),
         within: Object.fromEntries(CUTS.filter(other => other !== cut).map(other => {
           const inner = new Map<string, number>()
 

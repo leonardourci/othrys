@@ -135,11 +135,13 @@ function NewForYou({
 export function WhatsNew({
   status,
   upgrade,
+  checkUpgrade,
   seen,
   markSeen,
 }: {
   status?: UpgradeStatus
   upgrade(): void
+  checkUpgrade(): void
   seen?: SeenChanges
   markSeen({ seen }: { seen: SeenChanges }): void
 }) {
@@ -220,6 +222,7 @@ export function WhatsNew({
   )
 
   const open = () => {
+    checkUpgrade()
     setOpened(true)
     setBoundary(seen)
     setTab('new')

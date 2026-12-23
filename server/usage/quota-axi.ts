@@ -85,7 +85,8 @@ export const readQuotaAxi: ReadAccount = async ({ account }) => {
 
   if (row.notSetUp || unusable({ state })) {
     auth = 'signed-out'
-  } else if (state?.authStatus === 'usable' || state?.authStatus === 'expired_refreshable') {
+  } else if (state?.authStatus === 'usable' || state?.authStatus === 'expired_refreshable'
+    || (!state?.authStatus && state?.status === 'fresh' && !state.stale)) {
     auth = 'usable'
   }
 
