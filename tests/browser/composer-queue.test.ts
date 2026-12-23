@@ -770,8 +770,6 @@ test(
           '--queue',
           '--text',
           text,
-          '--titan',
-          titan.id,
         ],
       })
     }
