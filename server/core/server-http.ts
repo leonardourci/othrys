@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { promisify } from 'node:util'
+import { brotliCompress, constants } from 'node:zlib'
 import { join, normalize, extname } from 'node:path'
 import { MAX_BODY, WEB_ROOT, MIME } from './server-transport.ts'
 import { TitanError } from '#store/errors.ts'
@@ -178,6 +180,44 @@ const acceptsBrotli = ({
   }
 
   return acceptsWildcard
+}
+
+const compressBrotli = promisify(brotliCompress)
+// A fast quality still shrinks large JSON several times, and the work runs on the thread pool.
+const LARGE_REPLY_BROTLI_QUALITY = 4
+
+// For replies that can run to megabytes of JSON, such as the saved page; a client that does not take brotli gets plain JSON.
+export async function replyCompressed({
+  req,
+  res,
+  status,
+  body,
+}: {
+  req: IncomingMessage
+  res: ServerResponse
+  status: number
+  body: unknown
+}): Promise<void> {
+  if (!acceptsBrotli({ acceptEncoding: req.headers['accept-encoding'] })) {
+    return reply({
+      res,
+      status,
+      body,
+    })
+  }
+
+  const compressed = await compressBrotli(
+    JSON.stringify(body),
+    { params: { [constants.BROTLI_PARAM_QUALITY]: LARGE_REPLY_BROTLI_QUALITY } },
+  )
+  res.writeHead(
+    status,
+    {
+      'content-type': 'application/json',
+      'content-encoding': 'br',
+      vary: 'accept-encoding',
+    },
+  ).end(compressed)
 }
 
 const readBrotliCopy = ({ file }: { file: string }): Buffer | undefined => {
