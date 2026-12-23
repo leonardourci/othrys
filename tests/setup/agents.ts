@@ -1414,7 +1414,14 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
   return {
     spawnCodex,
     sessions,
-    holdStart: ({ task }: { task: string }) => {
+    // Holds a worker's start, or Titan's, until release.
+    holdStart: ({
+      task,
+      titan,
+    }: {
+      task?: string
+      titan?: boolean
+    }) => {
       const {
         promise: wait,
         resolve: release,
@@ -1425,7 +1432,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         entered: false,
       }
       starts.set(
-        `worker:${task}`,
+        titan ? 'titan' : `worker:${task}`,
         held,
       )
 

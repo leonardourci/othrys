@@ -1,4 +1,5 @@
 import { beforeAll, expect, test } from 'vitest'
+import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -394,5 +395,128 @@ test(
     expect(ask).toBeLessThan(compact)
     expect(compact).toBeLessThan(after)
     expect(inputs[after]).toContain('And post the notes')
+  },
+)
+
+test(
+  'Stop with nothing queued holds nothing: a message queued while Titan is idle goes at once',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Begin the inventory' })
+    await idle({ titan })
+
+    busyTurn({
+      titan,
+      text: 'Count the shelves',
+    })
+    await titan.chat({ text: 'Count the shelves' })
+    await titan.owner({
+      args: [
+        'titan',
+        'stop',
+      ],
+    })
+    await until({
+      what: 'Titan to stop',
+      check: () => chatQueue({ titan })?.working === false,
+    })
+
+    await queueMessage({
+      titan,
+      text: 'Then label the boxes',
+    })
+    await until({
+      what: 'the queued message to go at once',
+      check: () => inputsWith({
+        titan,
+        text: 'Then label the boxes',
+      }).length === 1,
+    })
+  },
+)
+
+test(
+  'a batch handed to Titan cannot be edited or cancelled until Titan takes it, and a refused hand-over gives it back',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    page.close()
+    const codexInputs = ({ text }: { text: string }) => othrys.codex.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+      .flatMap(session => session.received)
+      .filter(input => input.includes(text))
+
+    const start = othrys.codex.holdStart({ titan: true })
+    const sent = await queueMessage({
+      titan,
+      text: 'Draft the welcome email',
+    })
+    await until({
+      what: 'Titan\'s start to be held',
+      check: () => start.entered(),
+    })
+    expect((await titan.ownerRefused({
+      args: [
+        'titan',
+        'queue',
+        sent,
+        '--text',
+        'Draft the goodbye email',
+      ],
+    })).code).toBe('CONFLICT')
+    expect((await titan.ownerRefused({
+      args: [
+        'titan',
+        'cancel',
+        sent,
+      ],
+    })).code).toBe('CONFLICT')
+    start.release()
+    await until({
+      what: 'Titan to take the handed message',
+      check: () => codexInputs({ text: 'Draft the welcome email' }).length === 1,
+    })
+    expect(codexInputs({ text: 'goodbye' })).toEqual([])
+    await idle({ titan })
+
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Plan the launch'),
+      refuse: true,
+    })
+    const refused = await queueMessage({
+      titan,
+      text: 'Plan the launch',
+    })
+    await until({
+      what: 'the refused message to come back to the queue',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages
+        ?.find(message => message.id === refused)?.failure !== undefined,
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        refused,
+        '--text',
+        'Plan the launch for Monday',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        refused,
+        '--now',
+      ],
+    })
+    await until({
+      what: 'the edited message to reach Titan',
+      check: () => codexInputs({ text: 'Plan the launch for Monday' }).length === 1,
+    })
   },
 )
