@@ -1070,6 +1070,7 @@ test(
     ).slice(prefix.length)
     expect(suffix).toContain('SECOND-NATIVE-WORDS-TO-KEEP')
     expect(suffix).not.toContain('FIRST-NATIVE-WORDS-TO-KEEP')
+    expect(prefix).toContain('"titan.received"')
     expect(prefix.split('\n').filter(line => line.includes('"titan.received"'))
       .join('\n'))
       .not.toContain('NATIVE-WORDS-TO-KEEP')
