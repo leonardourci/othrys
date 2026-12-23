@@ -136,6 +136,11 @@ test(
         errors: 0,
       },
       {
+        source: "const undo = (event: KeyboardEvent) => (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z'",
+        filePath: 'ui/src/titan/editor.ts',
+        errors: 0,
+      },
+      {
         source: "const typed = (event: KeyboardEvent) => !event.metaKey && !event.ctrlKey && event.key === 'a'",
         filePath: 'ui/src/app/policy.ts',
         errors: 0,

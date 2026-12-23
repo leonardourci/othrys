@@ -4,6 +4,8 @@ const MODIFIERS = new Set([
   'altKey',
 ])
 const SHORTCUT_KEY = /^(?:\S|Key[A-Z]|Digit\d)$/
+// Undo and redo belong to whichever field has focus, not to the app.
+const EDITING_KEY = /^(?:[zy]|Key[ZY])$/i
 
 const joined = ({
   node,
@@ -31,7 +33,8 @@ const shortcutKey = ({ node }) => node.type === 'BinaryExpression'
   && [
     node.left,
     node.right,
-  ].some(side => side.type === 'Literal' && typeof side.value === 'string' && SHORTCUT_KEY.test(side.value))
+  ].some(side => side.type === 'Literal' && typeof side.value === 'string' && SHORTCUT_KEY.test(side.value)
+    && !EDITING_KEY.test(side.value))
 
 export default {
   meta: {
@@ -41,22 +44,25 @@ export default {
   },
   create(context) {
     return {
-      // eslint-disable-next-line othrys/object-params -- ESLint visitor signature.
-      'LogicalExpression[operator="&&"]'(expression) {
-        const {
-          parent,
-          loc,
-        } = expression
+      'LogicalExpression[operator="&&"]': ({
+        parent,
+        loc,
+        left,
+        right,
+      }) => {
         const nested = parent.type === 'LogicalExpression' && parent.operator === '&&'
 
         if (nested) {
           return
         }
 
-        const parts = joined({
-          node: expression,
+        const parts = [
+          left,
+          right,
+        ].flatMap(node => joined({
+          node,
           operator: '&&',
-        })
+        }))
         const modified = parts.some(part => modifier({ node: part }))
 
         if (modified && parts.some(part => shortcutKey({ node: part }))) {
