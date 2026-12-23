@@ -1382,10 +1382,16 @@ test(
     })
     const result = testParts({
       root,
-      args: ['plan', 'all'],
+      args: [
+        'plan',
+        'all',
+      ],
     })
 
-    expect(result.status, result.stderr).toBe(0)
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
     expect(result.stdout.trim()).toBe('parts={"1":"tests/browser/slow.test.ts"}\nothers=[]')
   },
 )

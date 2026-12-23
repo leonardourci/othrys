@@ -64,7 +64,10 @@ const plan = ({ selected }: { selected: string }) => {
   const total = sum({ numbers: files.map(file => secondsOf({ file })) })
   const count = Math.max(
     1,
-    Math.min(files.length, Math.ceil(total / PART_SECONDS)),
+    Math.min(
+      files.length,
+      Math.ceil(total / PART_SECONDS),
+    ),
   )
   const parts = Array.from(
     { length: count },
