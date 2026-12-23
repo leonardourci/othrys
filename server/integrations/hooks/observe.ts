@@ -98,7 +98,11 @@ function createsPr({ payload }: { payload: Record<string, unknown> }): boolean {
 function commandOutput({ response }: { response: unknown }): string {
   const stdout = (response as { stdout?: unknown } | null | undefined)?.stdout
 
-  return typeof stdout === 'string' ? stdout : JSON.stringify(response ?? '')
+  if (typeof stdout === 'string') {
+    return stdout
+  }
+
+  return typeof response === 'string' ? response : ''
 }
 
 function backgroundAgentRunning({ payload }: { payload: Record<string, unknown> }): boolean {

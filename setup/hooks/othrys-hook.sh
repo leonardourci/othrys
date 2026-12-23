@@ -16,7 +16,7 @@ case $event in '' | *[!A-Za-z]*) exit 0 ;; esac
 flatten() { tr '\n\r' '  '; }
 payload() { flatten; }
 if [ "$event" = PostToolUse ]; then
-  created=$(flatten | grep -E 'pr +create') || exit 0
+  created=$(flatten | grep -E 'pr.*create') || exit 0
   payload() { printf '%s' "$created"; }
 fi
 
