@@ -307,6 +307,21 @@ test(
     ).waitFor({ state: 'hidden' })
     await conversation.locator('.message-row')
       .filter({ hasText: 'Use the card component, with a border' })
+      .first()
+      .waitFor()
+    console.log('DIAG rows', JSON.stringify(await conversation.locator('.message-row').evaluateAll(rows => rows.map(row => ({
+      id: row.querySelector('[data-entry-id]')?.getAttribute('data-entry-id'),
+      text: (row as HTMLElement).innerText.slice(0, 300),
+    })))))
+    console.log('DIAG messages', JSON.stringify(loadTitan({ titanId: titan.id }).state.titanMessages?.slice(-8)
+      .map(message => ({
+        id: message.id,
+        queued: message.queued,
+        received: message.received,
+        text: message.text.slice(0, 80),
+      }))))
+    await conversation.locator('.message-row')
+      .filter({ hasText: 'Use the card component, with a border' })
       .filter({
         has: page.getByText(
           'queued',
