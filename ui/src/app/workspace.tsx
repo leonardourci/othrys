@@ -179,7 +179,7 @@ export function TitanView({
   } | null>({
     key: sessionViewKey({
       scope: 'titan',
-      id: `${titan.storageTitan}:${navigation.titanId}`,
+      id: titan.storageTitan,
       field: 'creatingTask',
     }),
     initial: null,
