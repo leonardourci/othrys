@@ -325,7 +325,7 @@ test(
 )
 
 test(
-  'a model chip with no fixed account names the first account of its provider in the polis, as a start picks it, with the old worker orders gone',
+  'a model chip with no fixed account names its provider\'s accounts in the order the server gives the polis, with the old worker orders gone',
   async () => {
     const titan = await app.titan()
     const previous = savedSettings()
@@ -377,6 +377,21 @@ test(
         }
       },
     })
+    // The server's own order: the Titan's running account or the main account first, then the rest of the polis.
+    const listed = await titan.owner({
+      args: [
+        'rule',
+        'list',
+      ],
+    }) as {
+      accounts: Record<string, { provider: string }>
+      polis?: { accounts?: string[] }
+    }
+    const claudes = (listed.polis?.accounts ?? []).filter(name => listed.accounts[name]?.provider === 'claude')
+    expect(claudes.toSorted()).toEqual([
+      'claude:test',
+      'claude:work',
+    ])
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
@@ -394,7 +409,10 @@ test(
     ).locator('[data-level="hard"]')
       .getByRole(
         'button',
-        { name: /^default model on claude:work: .*Runs on claude:work, then claude:test$/ },
+        {
+          name: `default model on ${claudes[0]}: account, levels and order. Runs on ${claudes.join(', then ')}`,
+          exact: true,
+        },
       )
       .waitFor()
   },
