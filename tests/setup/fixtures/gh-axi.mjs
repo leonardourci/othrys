@@ -71,6 +71,85 @@ const releaseRead = ({
   })
 }
 
+// A pull request the status read may see: a missing one answers not found, an unreadable one fails as a lost login does.
+const readablePullRequest = ({
+  repo,
+  number,
+  args,
+}) => {
+  const file = join(
+    root,
+    repo ?? '',
+    `${number}.json`,
+  )
+
+  if (!repo || !existsSync(file)) {
+    notFound({ number })
+  }
+
+  const pr = read({ file })
+
+  if (pr.state === 'missing') {
+    notFound({ number })
+  }
+
+  if (pr.unreadable) {
+    appendFileSync(
+      join(
+        root,
+        'failed-reads.jsonl',
+      ),
+      JSON.stringify(args) + '\n',
+    )
+    console.log('error: "gh is not authenticated"\ncode: AUTH_REQUIRED')
+    process.exit(1)
+  }
+
+  return {
+    file,
+    pr,
+  }
+}
+
+// GitHub's per-state check counts for a checks line such as "1 passed, 1 failed, 3 total".
+const checkStateCounts = ({ checks }) => {
+  const count = ({ word }) => Number(new RegExp(`(\\d+) ${word}`).exec(checks)?.[1] ?? 0)
+  const passed = count({ word: 'passed' })
+  const failed = count({ word: 'failed' })
+  const skipped = count({ word: 'skipped' })
+  const running = Math.max(
+    0,
+    count({ word: 'total' }) - passed - failed - skipped,
+  )
+
+  return [
+    {
+      state: 'SUCCESS',
+      count: passed,
+    },
+    {
+      state: 'FAILURE',
+      count: failed,
+    },
+    {
+      state: 'SKIPPED',
+      count: skipped,
+    },
+    {
+      state: 'IN_PROGRESS',
+      count: running,
+    },
+  ]
+}
+
+const mergeableState = ({ pr }) => {
+  if (pr.state !== 'open' || pr.conflicts === null) {
+    return 'UNKNOWN'
+  }
+
+  return pr.conflicts ? 'CONFLICTING' : 'MERGEABLE'
+}
+
 const HEAD = 'a'.repeat(40)
 const MERGE = 'b'.repeat(40)
 const READ_GATE_BOUND_MS = 20_000
@@ -254,6 +333,72 @@ if (args[0] === 'api') {
         },
       },
     })
+  } else if (args.includes('graphql') && query.includes('statusCheckRollup')) {
+    const number = args.find(arg => arg.startsWith('number='))?.slice(7)
+    const {
+      file,
+      pr,
+    } = readablePullRequest({
+      repo,
+      number,
+      args,
+    })
+    const head = pr.head ?? HEAD
+
+    // A push during the read: the head moved on while the checks still describe the commit before it.
+    if (pr.pushAfterView) {
+      writeRecord({
+        file,
+        content: JSON.stringify({
+          ...pr,
+          ...pr.pushAfterView,
+          pushAfterView: pr.pushAfterView.repeat
+            ? {
+              head: pr.head,
+              repeat: true,
+            }
+            : undefined,
+        }),
+      })
+    }
+
+    payload({
+      value: {
+        data: {
+          repository: {
+            pullRequest: {
+              url: pr.url ?? `https://github.com/${repo}/pull/${number}`,
+              title: pr.title ?? `Pull request ${number}`,
+              state: String(pr.state).toUpperCase(),
+              isDraft: Boolean(pr.draft),
+              mergeable: mergeableState({ pr }),
+              baseRefName: 'main',
+              headRefName: pr.branch ?? 'feature',
+              headRefOid: pr.pushAfterView?.head ?? head,
+              headRepository: { nameWithOwner: repo },
+              author: { login: 'author' },
+              comments: { totalCount: pr.comments ?? 0 },
+              reviews: { totalCount: pr.reviews?.length ?? 0 },
+              commits: {
+                nodes: [
+                  {
+                    commit: {
+                      oid: head,
+                      statusCheckRollup: {
+                        contexts: {
+                          checkRunCountsByState: checkStateCounts({ checks: pr.checks ?? '' }),
+                          statusContextCountsByState: [],
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    })
   } else if (args.includes('graphql') && queued) {
     if (!repo) {
       notFound({ number: queued[1] })
@@ -404,49 +549,16 @@ if (args[0] === 'api') {
 } else {
   const repo = args[args.indexOf('--repo') + 1]
   const number = args[2]
-  const file = join(
-    root,
-    repo ?? '',
-    `${number}.json`,
-  )
 
-  if (!repo || !existsSync(file) || !(args[0] === 'pr' && args[1] === 'view')) {
+  if (!(args[0] === 'pr' && args[1] === 'view')) {
     notFound({ number })
   }
 
-  const pr = read({ file })
-
-  if (pr.state === 'missing') {
-    notFound({ number })
-  }
-
-  if (pr.unreadable) {
-    appendFileSync(
-      join(
-        root,
-        'failed-reads.jsonl',
-      ),
-      JSON.stringify(args) + '\n',
-    )
-    console.log('error: "gh is not authenticated"\ncode: AUTH_REQUIRED')
-    process.exit(1)
-  }
-
-  if (pr.pushAfterView) {
-    writeRecord({
-      file,
-      content: JSON.stringify({
-        ...pr,
-        ...pr.pushAfterView,
-        pushAfterView: pr.pushAfterView.repeat
-          ? {
-            head: pr.head,
-            repeat: true,
-          }
-          : undefined,
-      }),
-    })
-  }
+  const { pr } = readablePullRequest({
+    repo,
+    number,
+    args,
+  })
 
   console.log(`pull_request:
   number: ${number}
