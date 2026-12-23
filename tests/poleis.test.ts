@@ -228,17 +228,23 @@ test(
       args: [
         'task',
         'create',
+        '--no-start',
         '--title',
         'Explicit folder',
         '--key',
         'explicit-folder',
         '--project',
         app,
-        '--folder',
-        outsideProject,
-        '--level',
-        'medium',
       ],
+    })
+    await titan.owner({
+      args: startArgs({
+        key: 'explicit-folder',
+        extra: [
+          '--folder',
+          outsideProject,
+        ],
+      }),
     })
     expect(await loginOf({ cwd: outsideProject })).toBe(personalLogin)
   },

@@ -1,4 +1,5 @@
 import { readAccount, readAccountModels, USAGE_MS, type EffectiveQuota, type ModelQuota } from '#usage/usage.service.ts'
+import { log } from '#core/diagnostics.ts'
 import { HARNESSES, knownHarness } from './providers.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { existsSync } from 'node:fs'
@@ -112,6 +113,14 @@ export async function readQuota({ account }: { account: Account }): Promise<Quot
   const quota: QuotaReading = {
     auth: reading.auth,
     effective: reading.effective,
+  }
+
+  if (Date.parse(reading.retryAfter ?? '') > Date.now()) {
+    if (!reading.failed && (reading.windows.length || reading.effective)) {
+      quota.lastGoodReadAt = new Date(reading.readAt).toISOString()
+    }
+
+    return quota
   }
 
   if (quota.auth === 'signed-out') {
@@ -462,6 +471,28 @@ async function readQuotaWithFallback({
     folder: loginFolder({ account }),
     provider: account.provider,
   }
+
+  if (live.lastGoodReadAt) {
+    try {
+      const kept = keptReading(login)
+
+      return {
+        ...live,
+        effective: live.effective ?? kept?.effective,
+        models: kept?.models,
+      }
+    } catch (error) {
+      log({
+        level: 'warn',
+        operation: 'usage.store',
+        name,
+        error,
+      })
+
+      return live
+    }
+  }
+
   const effective = live.effective
   const readable = effective && (effective.status === 'known' || exhausted({ effective }) || known({ row: effective }) !== undefined)
 

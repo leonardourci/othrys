@@ -1,9 +1,9 @@
 import { basename } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { sameProjectPath } from '#projects/identity.ts'
-import type { SettingsDocument } from '#settings/file.ts'
+import { agentAccounts, type SettingsDocument } from '#settings/file.ts'
 import { within } from '#store/paths.ts'
-import type { AccountOrder } from '#workers/dispatch-config.ts'
+import type { Account, AccountOrder } from '#workers/dispatch-config.ts'
 import { fallbackAccount, HARNESSES } from '#workers/providers.ts'
 import { realFolder } from './folders.ts'
 import type { Polis } from './schema.ts'
@@ -25,6 +25,28 @@ const allowedBy = ({
   provider: string
 }) => !use || use.includes(name) || use.includes(provider)
 
+const accountsOf = ({ document }: { document: SettingsDocument }): Record<string, Account> => ({
+  ...document.accounts,
+  ...agentAccounts({ document }),
+})
+
+export const nameableAccounts = ({
+  document,
+  titanId,
+}: {
+  document: SettingsDocument
+  titanId?: string
+}): string[] => Object.entries(accountsOf({ document }))
+  .filter(([
+    name,
+    { provider },
+  ]) => allowedBy({
+    use: titanId ? document.titans[titanId]?.dispatch?.use : undefined,
+    name,
+    provider,
+  }))
+  .map(([name]) => name)
+
 function pickedAccounts({
   document,
   order = {},
@@ -35,7 +57,7 @@ function pickedAccounts({
   uses: (string[] | undefined)[]
 }): string[] {
   return HARNESSES.flatMap(harness => {
-    const registered = Object.entries(document.accounts ?? {})
+    const registered = Object.entries(accountsOf({ document }))
       .flatMap(([
         name,
         { provider },
@@ -49,7 +71,7 @@ function pickedAccounts({
         provider: harness,
       }))
 
-      return allowed ? [ownLogin] : []
+      return allowed && harness !== 'agent' ? [ownLogin] : []
     }
 
     const listed = order[harness]?.length ? order[harness] : document.dispatch?.workers?.[harness]
@@ -135,7 +157,7 @@ export function poleisFromOrders({
 }: { document: SettingsDocument }): TitanPoleis | undefined {
   const { dispatch } = document
 
-  if (!Object.keys(document.accounts ?? {}).length) {
+  if (!Object.keys(accountsOf({ document })).length) {
     return undefined
   }
 

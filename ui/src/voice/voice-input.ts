@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCovered } from '#web-shared/covered.tsx'
 import { TranscriptionError, download, failure, release as releaseLease, renew, transcribe, voiceStatus, warm } from './transcribe.ts'
 import { downloadProgress, isUsable, type VoiceStatus } from './voice-api.ts'
 
@@ -472,6 +473,18 @@ export function useVoiceInput<Saved>({
     ],
   )
 
+  const covered = useCovered()
+  useEffect(
+    () => {
+      if (covered) {
+        discard()
+      }
+    },
+    [
+      covered,
+      discard,
+    ],
+  )
   useEffect(
     () => discard,
     [discard],
