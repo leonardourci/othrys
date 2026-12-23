@@ -256,13 +256,6 @@ test(
       }),
       name: 'Send queued message now',
     }).click()
-    await until({
-      what: 'the message sent now to reach Titan during its turn',
-      check: () => inputsWith({
-        titan,
-        text: 'Add an empty state',
-      }).length === 1,
-    })
     await expect.poll(() => queuedTexts({ scope: chat })).toEqual([
       'Keep the toggle on the right',
       'Use the card component, with a border',
@@ -288,6 +281,15 @@ test(
       titan,
       text: 'Keep the toggle on the right',
     })).toEqual([batch])
+    // The fake agent reads input between turns, so the message sent now shows as its own input ahead of the batch.
+    const [sentNow] = inputsWith({
+      titan,
+      text: 'Add an empty state',
+    })
+    expect(sentNow).toBeDefined()
+    expect(sentNow).not.toContain('Keep the toggle on the right')
+    const heard = titanInputs({ titan })
+    expect(heard.indexOf(sentNow!)).toBeLessThan(heard.indexOf(batch!))
     expect(batch!.indexOf('Keep the toggle on the right'))
       .toBeLessThan(batch!.indexOf('Use the card component, with a border'))
     expect(inputsWith({
