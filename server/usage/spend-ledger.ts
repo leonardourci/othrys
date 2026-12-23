@@ -286,7 +286,6 @@ function followLateWrites({
   }
 }
 
-// Claude Code keeps each sub-agent's conversation beside the session's transcript, in <session>/subagents/agent-<id>.jsonl.
 const subagentFiles = ({ job }: { job: SpendJob }) => {
   if (harnessOf({ provider: job.provider }) !== 'claude') {
     return []
@@ -411,6 +410,7 @@ function countSpend({
         job: {
           ...job,
           transcriptPath: path,
+          cost: undefined,
         },
         cursor: saved.byTranscript.get(path) ?? (copiedSubagentCursor && {
           ...copiedSubagentCursor,
