@@ -53,6 +53,8 @@ othrys titan chat --expand <file@offset+length>
 othrys titan processed <record-id>...
 othrys titan queue <message> --text <message>|--before <message>|--last|--now
   Edits, moves or sends now a message queued with send --queue; titan cancel <message> removes it.
+othrys task queued <task> <message> --text <message>|--before <message>|--last|--now|--remove
+  Same for a task's messages sent with task send --queue; --remove takes one out.
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
   upgradeChannel selects stable or canary; stable can return an ahead checkout
@@ -134,6 +136,7 @@ const ROUTES: Record<string, {
       'unhide',
       'merge',
       'project',
+      'queued',
       ...REPORT_VERBS,
     ],
   },

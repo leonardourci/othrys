@@ -14,11 +14,19 @@ const MODELS = [
     provider: 'fake',
     id: 'quick',
     name: 'Fake quick',
+    reasoning: true,
   },
   {
     provider: 'fake',
     id: 'deep',
     name: 'Fake deep',
+    reasoning: true,
+    thinkingLevelMap: {
+      minimal: null,
+      medium: null,
+      xhigh: 'xhigh',
+      max: 'max',
+    },
   },
 ]
 
@@ -36,6 +44,7 @@ const flag = ({
 
 export function fakePi() {
   const sessions: AgentSession[] = []
+  const releases = new Map<string, () => void>()
 
   const spawnPi: SpawnPi = ({
     cwd,
@@ -46,6 +55,14 @@ export function fakePi() {
       args,
       name: '--session',
     })
+    const history = resumed ? readFileSync(
+      resumed,
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line) as Record_) : []
+    const previousModel = history.findLast(entry => entry.type === 'model_change')
+    const previousEffort = history.findLast(entry => entry.type === 'thinking_level_change')
     const agentFolder = env.PI_CODING_AGENT_DIR ?? process.env.PI_CODING_AGENT_DIR!
     const folder = join(
       agentFolder,
@@ -68,11 +85,11 @@ export function fakePi() {
     let model = flag({
       args,
       name: '--model',
-    }) ?? 'fake/quick'
+    }) ?? (previousModel ? `${String(previousModel.provider)}/${String(previousModel.modelId)}` : 'fake/quick')
     let effort = flag({
       args,
       name: '--thinking',
-    }) ?? 'medium'
+    }) ?? (typeof previousEffort?.thinkingLevel === 'string' ? previousEffort.thinkingLevel : 'medium')
     const session: AgentSession = {
       id,
       provider: 'pi',
@@ -113,9 +130,14 @@ export function fakePi() {
       )
     }
 
-    let parentId: string | null = null
+    let parentId: string | null = resumed ? JSON.parse(readFileSync(
+      resumed,
+      'utf8',
+    ).trim()
+      .split('\n')
+      .at(-1)!).id : null
 
-    const remember = ({ message }: { message: Record_ }) => {
+    const append = ({ entry }: { entry: Record_ }) => {
       if (!persistent) {
         return
       }
@@ -124,15 +146,21 @@ export function fakePi() {
       appendFileSync(
         file,
         `${JSON.stringify({
-          type: 'message',
+          ...entry,
           id: entryId,
           parentId,
           timestamp: new Date().toISOString(),
-          message,
         })}\n`,
       )
       parentId = entryId
     }
+
+    const remember = ({ message }: { message: Record_ }) => append({
+      entry: {
+        type: 'message',
+        message,
+      },
+    })
 
     const stdin = new PassThrough()
     const stdout = new PassThrough()
@@ -203,39 +231,6 @@ export function fakePi() {
         },
       })
       let aborted = false
-
-      if (text.includes('[hold]')) {
-        await new Promise<void>(resolve => {
-          held = () => {
-            aborted = true
-            resolve()
-          }
-        })
-        held = undefined
-      }
-
-      const reply = aborted ? '' : `Pi: done ${session.answered + 1}`
-      const assistant = {
-        role: 'assistant',
-        content: reply ? [
-          {
-            type: 'text',
-            text: reply,
-          },
-        ] : [],
-        provider: 'fake',
-        model,
-        usage: {
-          input: 10,
-          output: 5,
-          cacheRead: 0,
-          cacheWrite: 0,
-          totalTokens: 15,
-          cost: { total: 0.001 },
-        },
-        stopReason: aborted ? 'aborted' : 'stop',
-        timestamp: Date.now(),
-      }
       send({
         record: {
           type: 'message_start',
@@ -245,6 +240,151 @@ export function fakePi() {
           },
         },
       })
+
+      if (text.includes('[hold]')) {
+        send({
+          record: {
+            type: 'message_update',
+            assistantMessageEvent: {
+              type: 'text_delta',
+              contentIndex: 0,
+              delta: 'Pi: working',
+            },
+          },
+        })
+        remember({
+          message: {
+            role: 'assistant',
+            content: [
+              {
+                type: 'toolCall',
+                id: 'fake-tool',
+                name: 'bash',
+                arguments: { command: 'echo synthetic' },
+              },
+            ],
+            api: 'fake',
+            provider: 'fake',
+            model,
+            usage: {
+              input: 0,
+              output: 0,
+              cacheRead: 0,
+              cacheWrite: 0,
+              totalTokens: 0,
+              cost: {
+                input: 0,
+                output: 0,
+                cacheRead: 0,
+                cacheWrite: 0,
+                total: 0,
+              },
+            },
+            stopReason: 'toolUse',
+          },
+        })
+        send({
+          record: {
+            type: 'tool_execution_start',
+            toolCallId: 'fake-tool',
+            toolName: 'bash',
+          },
+        })
+      }
+
+      if (text.includes('[hold]')) {
+        await new Promise<void>(resolve => {
+          held = () => {
+            aborted = true; resolve()
+          }
+
+          releases.set(
+            id,
+            resolve,
+          )
+        })
+        held = undefined
+        releases.delete(id)
+        send({
+          record: {
+            type: 'tool_execution_end',
+            toolCallId: 'fake-tool',
+            toolName: 'bash',
+          },
+        })
+        remember({
+          message: {
+            role: 'toolResult',
+            toolCallId: 'fake-tool',
+            toolName: 'bash',
+            content: [
+              {
+                type: 'text',
+                text: 'synthetic',
+              },
+            ],
+            isError: false,
+          },
+        })
+      }
+
+      const history = persistent ? readFileSync(
+        file,
+        'utf8',
+      ).trim()
+        .split('\n')
+        .map(line => JSON.parse(line) as Record_) : []
+      const malformed = history.some(entry => {
+        const message = entry.message as Record_ | undefined
+        const usage = message?.usage as Record_ | undefined
+        const cost = usage?.cost as Record_ | undefined
+
+        return message?.role === 'assistant' && [
+          usage?.input,
+          usage?.output,
+          usage?.cacheRead,
+          usage?.cacheWrite,
+          usage?.totalTokens,
+          cost?.input,
+          cost?.output,
+          cost?.cacheRead,
+          cost?.cacheWrite,
+          cost?.total,
+        ].some(value => typeof value !== 'number')
+      })
+      const error = malformed ? "Cannot read properties of undefined (reading 'totalTokens')"
+        : text.includes('[expired-openai]') ? 'OAuth refresh failed for openai: OpenAI OAuth token request failed (400): { "error": "invalid_grant" }'
+          : text.includes('[fail]') ? 'Synthetic Pi provider failure' : undefined
+      const reply = aborted || error ? '' : `Pi: done ${session.answered + 1}`
+      const assistant = {
+        role: 'assistant',
+        content: reply ? [
+          {
+            type: 'text',
+            text: reply,
+          },
+        ] : [],
+        api: 'fake',
+        provider: 'fake',
+        model,
+        usage: {
+          input: 10,
+          output: 5,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 15,
+          cost: {
+            input: 0.001,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            total: 0.001,
+          },
+        },
+        stopReason: aborted ? 'aborted' : error ? 'error' : 'stop',
+        ...(error ? { errorMessage: error } : {}),
+        timestamp: Date.now(),
+      }
 
       if (reply) {
         send({
@@ -307,6 +447,36 @@ export function fakePi() {
                 isStreaming: false,
               },
             })
+          } else if (type === 'get_session_stats') {
+            const history = persistent ? readFileSync(
+              file,
+              'utf8',
+            ).trim()
+              .split('\n')
+              .map(line => JSON.parse(line) as Record_) : []
+            const costs = history.map(entry => {
+              const message = entry.message as Record_ | undefined
+              const usage = message?.usage as Record_ | undefined
+
+              return usage?.cost as Record_ | undefined
+            })
+            answer({
+              id: command.id,
+              command: type,
+              data: {
+                cost: costs.reduce(
+                  (
+                    total,
+                    cost,
+                  ) => total + Number(cost?.total ?? 0),
+                  0,
+                ),
+                contextUsage: {
+                  tokens: 15,
+                  contextWindow: 200000,
+                },
+              },
+            })
           } else if (type === 'get_available_models') {
             answer({
               id: command.id,
@@ -331,6 +501,16 @@ export function fakePi() {
                 ],
               },
             })
+          } else if (type === 'prompt' && String(command.message).includes('[refuse]')) {
+            send({
+              record: {
+                id: command.id,
+                type: 'response',
+                command: type,
+                success: false,
+                error: 'Synthetic prompt refused before acceptance',
+              },
+            })
           } else if (type === 'prompt' || type === 'steer') {
             session.received.push(String(command.message))
             answer({
@@ -341,6 +521,14 @@ export function fakePi() {
 
             if (type === 'prompt') {
               void run({ text: String(command.message) })
+            } else {
+              remember({
+                message: {
+                  role: 'user',
+                  content: String(command.message),
+                  timestamp: Date.now(),
+                },
+              })
             }
           } else if (type === 'abort') {
             held?.()
@@ -351,11 +539,35 @@ export function fakePi() {
           } else if (type === 'set_model') {
             model = `${String(command.provider)}/${String(command.modelId)}`
             session.model = model
+            append({
+              entry: {
+                type: 'model_change',
+                provider: command.provider,
+                modelId: command.modelId,
+              },
+            })
+            effort = 'medium'
+            session.effort = effort
+            append({
+              entry: {
+                type: 'thinking_level_change',
+                thinkingLevel: effort,
+              },
+            })
             answer({
               id: command.id,
               command: type,
             })
           } else if (type === 'set_thinking_level') {
+            if (effort !== command.level) {
+              append({
+                entry: {
+                  type: 'thinking_level_change',
+                  thinkingLevel: command.level,
+                },
+              })
+            }
+
             effort = String(command.level)
             session.effort = effort
             answer({
@@ -382,5 +594,8 @@ export function fakePi() {
   return {
     sessions,
     spawnPi,
+    release({ session }: { session: string }) {
+      releases.get(session)?.()
+    },
   }
 }

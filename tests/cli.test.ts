@@ -321,7 +321,7 @@ describe(
               '--ask',
               'use gemini',
             ],
-            error: '--prefer harness gemini is not one of claude, codex',
+            error: '--prefer harness gemini is not one of agent, claude, codex, pi',
           },
           {
             args: [

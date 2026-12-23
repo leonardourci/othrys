@@ -88,7 +88,6 @@ const setSettings = ({ patch }: { patch: Record<string, unknown> }) => owner.own
   ],
 })
 
-// Tests run in a shuffled order, and the upgrade test leaves canary on with an upgrade out.
 const noUpgradeOut = async () => {
   await setSettings({ patch: { upgradeChannel: 'stable' } })
   await until({

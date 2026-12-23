@@ -47,7 +47,7 @@ export function newTitanAgent(): Candidate {
     prefer: account,
   })
 
-  const registeredAccount = effective.fallback ? undefined : startingAccount
+  const registeredAccount = effective.fallback && harness !== 'agent' ? undefined : startingAccount
   const agent: Candidate = {
     harness,
     ...defaultsForTitan({
