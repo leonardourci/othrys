@@ -1974,33 +1974,11 @@ test(
       dateOnly: true,
     })
     const titan = await app.titan()
-    // Its own login: another test's turn resumed after a restart can still be reading claude:test.
-    const login = titan.folder({ name: 'quiet-login' })
-    await titan.owner({
-      args: [
-        'account',
-        'set',
-        'claude:quiet',
-        '--provider',
-        'claude',
-        '--folder',
-        login,
-      ],
-    })
-    onTestFinished(async () => {
-      await titan.owner({
-        args: [
-          'account',
-          'remove',
-          'claude:quiet',
-        ],
-      })
-    })
-    await startWorker({
+    const { worker } = await startWorker({
       titan,
       key: 'quiet-reads',
-      account: 'claude:quiet',
     })
+    const login = worker.env.CLAUDE_CONFIG_DIR!
     const reads = join(
       login,
       'quota-reads',
