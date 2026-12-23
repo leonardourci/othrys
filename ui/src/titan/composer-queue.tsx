@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent } from 'react'
 import {
   DndContext,
   KeyboardSensor,
@@ -26,17 +26,25 @@ import { useTouch } from '#web-shared/screen.ts'
 import { matchesShortcut, shortcutLabel } from '#web-shared/shortcuts.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { FloatingPanel } from '#web-shared/ui/floating-panel.tsx'
 import { ContextMenu } from '#web-shared/ui/menu.tsx'
-import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
+import { useAnchoredPanel } from '#web-shared/ui/use-anchored-panel.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
+import { commentReplySummary } from './chat.ts'
 import { focusAtEnd } from './composer-editable.ts'
 import { ComposerField, type ComposerFieldHandle } from './composer-field.tsx'
+import { markdownText } from './markdown-text.ts'
 
 const DRAG_DISTANCE = 6
 const HELD = {
-  stopped: 'held until you send or resume',
-  failed: 'held after a failed turn',
+  stopped: 'send or resume',
+  failed: 'after a failed turn',
+}
+const ROW_TARGET = '[data-queue-message]:not(:disabled)'
+const ROW_STEPS: Record<string, number> = {
+  ArrowDown: 1,
+  ArrowUp: -1,
 }
 
 export const QUEUE_UNAVAILABLE = 'Only for agents Othrys runs'
@@ -106,6 +114,14 @@ interface QueuedMessage {
 }
 
 type QueueChange = { text: string } | { before: string } | 'last' | 'now' | 'remove'
+
+// One line of a queued message: a comment reply names its comments instead of its headings and references.
+const queuedLine = ({ text }: { text: string }) => commentReplySummary({ text })?.line
+  ?? markdownText({ text }).replace(
+    /\s+/g,
+    ' ',
+  )
+    .trim()
 
 function queueCommand({
   card,
@@ -322,15 +338,100 @@ function QueueEdit({
   )
 }
 
-function QueueRow({
+function QueueActions({
   message,
-  editing,
   edit,
   run,
 }: {
   message: QueuedMessage
+  edit(): void
+  run({ change }: { change: QueueChange }): Promise<boolean>
+}) {
+  const locked = message.handed ? 'Already sent to the agent' : undefined
+
+  return (
+    <>
+      <IconButton
+        size="small"
+        icon="edit"
+        iconSize={ICON_SIZE.inline}
+        label="Edit queued message"
+        title={locked}
+        disabled={message.handed}
+        onClick={edit}
+      />
+      <IconButton
+        size="small"
+        icon="send"
+        iconSize={ICON_SIZE.inline}
+        label="Send queued message now"
+        title={locked}
+        disabled={message.handed}
+        onClick={() => void run({ change: 'now' })}
+      />
+      <IconButton
+        size="small"
+        icon="trash"
+        iconSize={ICON_SIZE.inline}
+        label="Remove queued message"
+        title={locked}
+        disabled={message.handed}
+        onClick={() => void run({ change: 'remove' })}
+      />
+    </>
+  )
+}
+
+// On touch the text takes the whole line and a tap shows the actions; with a mouse they always show.
+function QueuedMessageLine({
+  message,
+  held = false,
+  edit,
+  run,
+}: {
+  message: QueuedMessage
+  held?: boolean
+  edit(): void
+  run({ change }: { change: QueueChange }): Promise<boolean>
+}) {
+  const touch = useTouch()
+  const [
+    revealed,
+    setRevealed,
+  ] = useState(false)
+  const showsActions = !touch || revealed
+  const press = touch ? () => setRevealed(shown => !shown) : edit
+
+  return (
+    <>
+      <Button
+        data-queue-message
+        aria-expanded={touch ? revealed : undefined}
+        disabled={message.handed && !touch}
+        className="min-h-6 min-w-0 flex-1 justify-start gap-1 px-1 py-0 text-left"
+        onClick={press}
+      >
+        {held && <span className="shrink-0 text-muted">Held ·</span>}
+        <span className="min-w-0 truncate">{queuedLine({ text: message.text })}</span>
+      </Button>
+      {showsActions && <QueueActions message={message} edit={edit} run={run} />}
+    </>
+  )
+}
+
+function QueueRow({
+  message,
+  editing,
+  edit,
+  save,
+  cancel,
+  run,
+}: {
+  message: QueuedMessage
   editing: boolean
-  edit({ editing }: { editing: boolean }): void
+  edit(): void
+  save({ text }: { text: string }): void
+  cancel(): void
   run({ change }: { change: QueueChange }): Promise<boolean>
 }) {
   const {
@@ -345,20 +446,14 @@ function QueueRow({
     disabled: message.handed,
     transition: null,
   })
-  const locked = message.handed ? 'Already sent to the agent' : undefined
   const shift = transform ? `0 ${transform.y}px` : undefined
-
-  const save = async ({ text }: { text: string }) => {
-    if (await run({ change: { text } })) {
-      edit({ editing: false })
-    }
-  }
 
   return (
     <li
       ref={setNodeRef}
-      className="flex min-w-0 items-start gap-1 rounded-md bg-composer py-0.5 data-dragging:relative data-dragging:z-1 data-dragging:bg-raised"
+      className="flex min-w-0 shrink-0 items-center gap-0.5 rounded-md bg-raised py-0.5 data-dragging:relative data-dragging:z-1 data-dragging:bg-hover data-editing:items-start"
       data-dragging={isDragging || undefined}
+      data-editing={editing || undefined}
       style={runtimeStyle({ translate: shift })}
     >
       <IconButton
@@ -373,44 +468,9 @@ function QueueRow({
         className="cursor-grab touch-none"
       />
       {editing ? (
-        <QueueEdit
-          text={message.text}
-          save={save}
-          cancel={() => edit({ editing: false })}
-        />
+        <QueueEdit text={message.text} save={save} cancel={cancel} />
       ) : (
-        <>
-          <div className="line-clamp-2 min-w-0 flex-1 pt-0.5 text-ui wrap-anywhere [&_p]:m-0">
-            <RichText text={message.text} />
-          </div>
-          <IconButton
-            size="small"
-            icon="edit"
-            iconSize={ICON_SIZE.inline}
-            label="Edit queued message"
-            title={locked}
-            disabled={message.handed}
-            onClick={() => edit({ editing: true })}
-          />
-          <IconButton
-            size="small"
-            icon="send"
-            iconSize={ICON_SIZE.inline}
-            label="Send queued message now"
-            title={locked}
-            disabled={message.handed}
-            onClick={() => void run({ change: 'now' })}
-          />
-          <IconButton
-            size="small"
-            icon="trash"
-            iconSize={ICON_SIZE.inline}
-            label="Remove queued message"
-            title={locked}
-            disabled={message.handed}
-            onClick={() => void run({ change: 'remove' })}
-          />
-        </>
+        <QueuedMessageLine message={message} edit={edit} run={run} />
       )}
     </li>
   )
@@ -478,18 +538,36 @@ export function ComposerQueue({
   command: Command
   notify({ text }: { text: string }): void
 }) {
+  const listId = useId()
+  const line = useRef<HTMLElement>(null)
+  const summary = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const [
     open,
     setOpen,
-  ] = useState(true)
+  ] = useState(false)
   const [
     editing,
     setEditing,
   ] = useState<string | null>(null)
   const [
+    dragging,
+    setDragging,
+  ] = useState(false)
+  const [
     list,
     setList,
   ] = useState<HTMLOListElement | null>(null)
+  const several = messages.length > 1
+
+  // A list that fell to one message closes, so a later second message never opens it by itself.
+  if (open && !several) {
+    setOpen(false)
+  }
+
+  const edited = messages.find(message => message.id === editing)
+  const listShown = several && open
+  const overlay = listShown || (!several && !!edited)
   const below = useRowsBelow({
     list,
     messages,
@@ -505,12 +583,64 @@ export function ComposerQueue({
     ),
   )
 
+  useAnchoredPanel({
+    anchor: line,
+    panel,
+    open: overlay,
+    fit: true,
+  })
+
+  useEffect(
+    () => {
+      if (listShown) {
+        list?.querySelector<HTMLElement>(ROW_TARGET)?.focus()
+      }
+    },
+    [
+      listShown,
+      list,
+    ],
+  )
+
+  // An open editor stays open on a click outside, so its text is never lost.
+  useEffect(
+    () => {
+      if (!listShown || edited) {
+        return
+      }
+
+      const outside = (event: PointerEvent) => {
+        if (!line.current?.contains(event.target as Node)) {
+          setOpen(false)
+        }
+      }
+
+      document.addEventListener(
+        'pointerdown',
+        outside,
+      )
+
+      return () => document.removeEventListener(
+        'pointerdown',
+        outside,
+      )
+    },
+    [
+      listShown,
+      edited,
+    ],
+  )
+
   if (!messages.length) {
     return null
   }
 
   const ids = messages.map(message => message.id)
-  const why = held ? HELD[held] : 'after this turn'
+  const [first] = messages
+  const countText = `${messages.length} ${held ? 'held' : 'queued'}`
+  const summaryText = held
+    ? `${countText} · ${HELD[held]}`
+    : `${countText} · next: ${queuedLine({ text: first.text })}`
 
   const run = async ({
     id,
@@ -534,10 +664,63 @@ export function ComposerQueue({
     }
   }
 
+  const save = async ({
+    id,
+    text,
+  }: {
+    id: string
+    text: string
+  }) => {
+    if (await run({
+      id,
+      change: { text },
+    })) {
+      setEditing(null)
+    }
+  }
+
+  const closeList = () => {
+    setOpen(false)
+    summary.current?.focus()
+  }
+
+  const keys = ({ event }: { event: KeyEvent<HTMLElement> }) => {
+    // The editor and a keyboard drag use Escape and the arrows themselves.
+    if (event.defaultPrevented || dragging) {
+      return
+    }
+
+    if (event.key === 'Escape' && listShown) {
+      event.preventDefault()
+      event.stopPropagation()
+      closeList()
+
+      return
+    }
+
+    const step = ROW_STEPS[event.key]
+    const targets = [...list?.querySelectorAll<HTMLElement>(ROW_TARGET) ?? []]
+    const at = targets.indexOf(event.target as HTMLElement)
+
+    if (step === undefined || at < 0) {
+      return
+    }
+
+    event.preventDefault()
+    targets[Math.min(
+      Math.max(
+        at + step,
+        0,
+      ),
+      targets.length - 1,
+    )]?.focus()
+  }
+
   const dropped = ({
     active,
     over,
   }: DragEndEvent) => {
+    setDragging(false)
     const id = String(active.id)
 
     if (!over || over.id === active.id) {
@@ -557,46 +740,104 @@ export function ComposerQueue({
     })
   }
 
+  const rows = (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={() => setDragging(true)}
+      onDragCancel={() => setDragging(false)}
+      onDragEnd={dropped}
+    >
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+        <ol
+          ref={setList}
+          id={listId}
+          className="flex min-h-0 min-w-0 flex-col gap-0.5 overflow-y-auto data-more:mask-b-from-75%"
+          aria-label="Queued messages"
+          data-more={below && !edited || undefined}
+        >
+          {messages.map(message => (
+            <QueueRow
+              key={message.id}
+              message={message}
+              editing={editing === message.id}
+              edit={() => setEditing(message.id)}
+              save={({ text }) => void save({
+                id: message.id,
+                text,
+              })}
+              cancel={() => setEditing(null)}
+              run={({ change }) => run({
+                id: message.id,
+                change,
+              })}
+            />
+          ))}
+        </ol>
+      </SortableContext>
+    </DndContext>
+  )
+
   return (
-    <section className="composer-queue flex min-w-0 flex-col gap-1 border-b border-line pb-1.5" aria-label="Message queue">
-      <div className="flex items-center gap-1.5 text-meta text-muted">
-        <Icon name="queued" size={ICON_SIZE.inline} />
-        <span className="min-w-0 truncate" role="status">{messages.length} queued · {why}</span>
-        <IconButton
-          size="small"
-          icon={open ? 'chevron_up' : 'chevron_down'}
-          iconSize={ICON_SIZE.inline}
-          label="Show queued messages"
+    <section
+      ref={line}
+      className="composer-queue flex min-w-0 items-center border-b border-line pb-1"
+      aria-label="Message queue"
+
+      onKeyDown={event => keys({ event })}
+    >
+      {overlay && (
+        <FloatingPanel
+          ref={panel}
+          popover="manual"
+          className="z-30 flex max-h-composer-viewport flex-col rounded-lg p-1"
+        >
+          {listShown ? rows : edited && (
+            <QueueEdit
+              text={edited.text}
+              save={({ text }) => void save({
+                id: edited.id,
+                text,
+              })}
+              cancel={() => setEditing(null)}
+            />
+          )}
+        </FloatingPanel>
+      )}
+      <span className="sr-only" role="status">{countText}</span>
+      {several ? (
+        <Button
+          ref={summary}
           aria-expanded={open}
-          className="ml-auto"
+          aria-controls={listShown ? listId : undefined}
+          className="min-h-6 w-full min-w-0 justify-start gap-1.5 px-1 py-0 text-left text-muted"
           onClick={() => setOpen(shown => !shown)}
-        />
-      </div>
-      {open && (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dropped}>
-          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-            <ol
-              ref={setList}
-              className="flex max-h-40 min-w-0 flex-col gap-0.5 overflow-y-auto data-editing:max-h-none data-more:mask-b-from-75%"
-              aria-label="Queued messages"
-              data-editing={editing !== null || undefined}
-              data-more={below && editing === null || undefined}
-            >
-              {messages.map(message => (
-                <QueueRow
-                  key={message.id}
-                  message={message}
-                  editing={editing === message.id}
-                  edit={({ editing: opened }) => setEditing(opened ? message.id : null)}
-                  run={({ change }) => run({
-                    id: message.id,
-                    change,
-                  })}
-                />
-              ))}
-            </ol>
-          </SortableContext>
-        </DndContext>
+        >
+          <Icon name="queued" size={ICON_SIZE.inline} />
+          <span className="min-w-0 truncate">{summaryText}</span>
+          {/* The list opens above, so the chevron points up and turns down while it is open. */}
+          <span
+            className="ml-auto inline-flex transition-transform duration-base ease-ui data-open:rotate-180 motion-reduce:transition-none"
+            data-open={open || undefined}
+          >
+            <Icon name="chevron_up" size={ICON_SIZE.inline} />
+          </span>
+        </Button>
+      ) : (
+        <ol className="flex min-w-0 flex-1" aria-label="Queued messages">
+          <li className="flex min-w-0 flex-1 items-center gap-0.5">
+            <span className="inline-flex shrink-0 pl-1 text-muted"><Icon name="queued" size={ICON_SIZE.inline} /></span>
+            <QueuedMessageLine
+              message={first}
+              held={!!held}
+              edit={() => setEditing(first.id)}
+              run={({ change }) => run({
+                id: first.id,
+                change,
+              })}
+            />
+          </li>
+        </ol>
       )}
     </section>
   )
