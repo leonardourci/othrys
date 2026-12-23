@@ -122,10 +122,13 @@ test(
           expected: { revision: shown.revision },
           patch: {
             default: [
-              { harness: 'claude' },
               {
                 harness: 'claude',
-                model: 'sonnet',
+                account: 'claude:test',
+              },
+              {
+                harness: 'codex',
+                account: 'codex:test',
               },
             ],
             rules: {
