@@ -71,9 +71,8 @@ export async function scrollTask({
   nearest?: boolean
 }): Promise<boolean> {
   const kanban = element.closest<HTMLElement>('.workspace-axis')
-    ?? element.closest<HTMLElement>('.kanban')
   const column = element.closest<HTMLElement>('[data-column]')
-  const cards = element.closest<HTMLElement>('.column-cards')
+  const cards = element.closest<HTMLElement>('.project-rows')
 
   if (!kanban || !column || !cards || !element.isConnected || signal.aborted) {
     return false

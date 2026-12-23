@@ -42,6 +42,7 @@ export const NAME_RULE = 'names use lowercase letters, digits, colon, dot, under
 const DOCUMENT_FIELDS = [
   'rules',
   'levels',
+  'helper',
   'default',
   'main',
   'accounts',
@@ -568,13 +569,6 @@ export function checkLevels({
       'levels',
       name,
     ]
-    const level = fieldsOf({
-      value: raw,
-      allowed: LEVEL_FIELDS,
-      segments: at,
-      what: 'a level',
-      error,
-    })
 
     if (!isLevel({ name })) {
       error({
@@ -583,38 +577,71 @@ export function checkLevels({
       })
     }
 
-    if (!level) {
-      continue
-    }
-
-    const effortAt = [
-      ...at,
-      'effort',
-    ]
-    const effort = level.effort
-
-    const known = knownEfforts()
-
-    if (typeof effort !== 'string' || !known.includes(effort)) {
-      error({
-        segments: effortAt,
-        problem: `needs an effort for all its models, one of ${known.join(', ')}`,
-      })
-    }
-
-    checkCandidates({
-      value: level.models,
-      segments: [
-        ...at,
-        'models',
-      ],
+    checkModelList({
+      value: raw,
+      at,
+      what: 'a level',
       catalog,
       accounts,
-      noun: 'model',
       error,
-      warn: warn ?? (() => {}),
+      warn,
     })
   }
+}
+
+function checkModelList({
+  value,
+  at,
+  what,
+  catalog,
+  accounts,
+  error,
+  warn,
+}: {
+  value: unknown
+  at: string[]
+  what: string
+  catalog?: Partial<Record<Harness, string[]>>
+  accounts?: Fields
+  error: Report
+  warn?: Report
+}): void {
+  const level = fieldsOf({
+    value,
+    allowed: LEVEL_FIELDS,
+    segments: at,
+    what,
+    error,
+  })
+
+  if (!level) {
+    return
+  }
+
+  const known = knownEfforts()
+
+  if (typeof level.effort !== 'string' || !known.includes(level.effort)) {
+    error({
+      segments: [
+        ...at,
+        'effort',
+      ],
+      problem: `needs an effort for all its models, one of ${known.join(', ')}`,
+    })
+  }
+
+  checkCandidates({
+    value: level.models,
+    segments: [
+      ...at,
+      'models',
+    ],
+    catalog,
+    accounts,
+    noun: 'model',
+    error,
+    warn: warn ?? (() => {}),
+  })
 }
 
 // Shape and characters only, for a start override whose harness is not chosen yet.
@@ -764,6 +791,18 @@ export function checkDispatch({
     }),
     warn,
   })
+
+  if (fields.helper !== undefined && fields.helper !== 'auto') {
+    checkModelList({
+      value: fields.helper,
+      at: ['helper'],
+      what: 'the routine helper',
+      catalog,
+      accounts,
+      error,
+      warn,
+    })
+  }
 
   if (fields.default !== undefined) {
     checkCandidates({

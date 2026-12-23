@@ -138,7 +138,7 @@ const fitsOneLine = async ({ bar }: { bar: Locator }) => {
 
 for (const engine of ENGINES) {
   test(
-    `${engine} phone: the chat fills the screen under the top bar, nothing scrolls sideways, and the sheet reaches each project full screen, even with folds saved on a wide screen`,
+    `${engine} phone: the chat fills the screen under the top bar, nothing scrolls sideways, and the sheet opens each project's row in the rows screen, even when the row was closed`,
     async () => {
       const {
         titan,
@@ -204,12 +204,15 @@ for (const engine of ENGINES) {
         { name: new RegExp(`^orbit-${engine}`) },
       ).tap()
       const column = workspace.locator(`[data-column="${columnOf({ path: folder })}"]`)
+      const rows = workspace.locator('.project-rows')
       await until({
-        what: 'the project to fill the screen',
+        what: 'the rows to fill the screen with the project open in view',
         check: async () => {
+          const list = await box({ target: rows })
           const shown = await box({ target: column })
 
-          return shown.left === 0 && shown.width === PHONE.width
+          return list.left === 0 && list.width === PHONE.width && shown.top >= list.top
+            && shown.top < list.top + list.height && await column.getAttribute('data-open') === 'true'
         },
       })
       await expect(sideways({ page })).resolves.toEqual({
@@ -217,12 +220,12 @@ for (const engine of ENGINES) {
         scrollers: 0,
       })
       await expect(column.getByRole(
-        'heading',
+        'button',
         {
           name: `orbit-${engine}`,
           exact: true,
         },
-      ).isVisible()).resolves.toBe(true)
+      ).getAttribute('aria-expanded')).resolves.toBe('true')
 
       await header.getByRole(
         'button',
