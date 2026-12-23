@@ -450,9 +450,9 @@ export function TaskChat({
       reading={NO_WAKE_QUEUE}
       waiting={NO_WAKE_QUEUE}
       state={state}
+      aside={working && queue?.list && !touch && <QueueKeysHint />}
     >
       {working && showsTools && <ActionBubble action={action} since={since} lookup={lookup} />}
-      {working && queue?.list && !touch && <QueueKeysHint />}
     </Running>
   )
 

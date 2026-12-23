@@ -75,6 +75,7 @@ export interface TitanMountOptions {
   stallNow?(): number
   upgradeRoot?: string
   restart?(): void | Promise<void>
+  keepHelperOff?: boolean
 }
 
 export async function mountOwnedTitan({
@@ -108,6 +109,7 @@ export async function mountOwnedTitan({
     reminderScheduler = systemReminderScheduler,
     upgradeRoot,
     restart,
+    keepHelperOff,
   } = options
   let failedRelease: (() => Promise<void>) | undefined
 
@@ -423,6 +425,7 @@ export async function mountOwnedTitan({
       retryDelays,
       upgradeRoot,
       restart,
+      keepHelperOff,
       changed: () => kick(),
       queued: kick,
       streamed,
