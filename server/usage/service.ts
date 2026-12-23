@@ -4,7 +4,6 @@ import { readQuotaAxi } from './quota-axi.ts'
 import type { AccountReading } from './reading.ts'
 
 const MINUTE_MS = 60_000
-// After the first failed read of an account nobody reads it again for 5 minutes, then 10, 20 and 30.
 const RETRY_MS = [
   5,
   10,
@@ -13,7 +12,6 @@ const RETRY_MS = [
 ].map(minutes => minutes * MINUTE_MS)
 
 interface Kept {
-  // The latest answer, a failed one included, and when the latest good one was read.
   reading?: AccountReading
   readAt?: number
   failures: number
@@ -59,9 +57,6 @@ async function read({
   return reading
 }
 
-// One reading per account, shared by dispatch, the composer and the usage window.
-// maxAgeMs is how old a kept reading the caller accepts; 0 always reads, but never alongside a read already running.
-// A failed read is repeated only after its backoff, except by a caller that accepts no age at all.
 export async function readAccount({
   account,
   maxAgeMs,

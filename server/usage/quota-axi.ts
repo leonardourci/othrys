@@ -37,8 +37,6 @@ export function quotaArgs({
   env: NodeJS.ProcessEnv
   command?: string
 }): string[] {
-  // A named login folder is read only through --profile-only;
-  // a snapshot answers for every login and refuses it.
   const profileOnly = !command && Boolean(env[loginVariable({ provider: account.provider })]) && !env.QUOTA_AXI_SNAPSHOT
 
   return [
@@ -47,7 +45,6 @@ export function quotaArgs({
     account.provider,
     ...(profileOnly ? ['--profile-only'] : []),
     '--no-credential-refresh',
-    // Othrys keeps its own readings, so quota-axi never answers from an older one.
     '--max-age',
     '0',
     '--full',
@@ -63,7 +60,6 @@ function parsed({ stdout }: { stdout: string }): unknown {
   }
 }
 
-// quota-axi exits 1 whenever a login is signed out or unhealthy, and still prints its full answer.
 export const readQuotaAxi: ReadAccount = async ({ account }) => {
   const readAt = Date.now()
   const env = accountEnvironment({ account })
@@ -77,7 +73,7 @@ export const readQuotaAxi: ReadAccount = async ({ account }) => {
     timeout: QUOTA_RUN_MS,
   })
   const report = parsed({ stdout: result.stdout }) as { providers?: ProviderQuota[] } | undefined
-  const row = report?.providers?.find(p => p.provider === account.provider)
+  const row = Array.isArray(report?.providers) ? report.providers.find(p => p?.provider === account.provider) : undefined
 
   if (!row) {
     return {

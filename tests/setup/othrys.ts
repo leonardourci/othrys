@@ -201,7 +201,6 @@ const ownerEnv = () => {
   return env
 }
 
-// Logins for both harnesses and a quota-axi that reports them usable and records each plan read in the login's quota-reads.
 function fakeLogins({ root }: { root: string }) {
   const bin = join(
     root,
@@ -238,7 +237,7 @@ const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('nod
 const { join } = require('node:path')
 const provider = process.argv[process.argv.indexOf('--provider') + 1]
 const folder = process.env.CLAUDE_CONFIG_DIR ?? process.env.CODEX_HOME ?? ''
-if (folder && !process.argv.includes('models')) appendFileSync(join(folder, 'quota-reads'), process.argv.slice(2).join(' ') + '\n')
+if (folder && !process.argv.includes('models')) appendFileSync(join(folder, 'quota-reads'), process.argv.slice(2).join(' ') + '\\n')
 if (existsSync(join(folder, 'unreadable'))) process.exit(1)
 if (existsSync(join(folder, 'hold'))) {
   writeFileSync(join(folder, 'held'), '')
@@ -252,7 +251,6 @@ if (existsSync(join(folder, 'hold'))) {
     Atomics.wait(pause, 0, 0, 50)
   }
 }
-// Like quota-axi, a signed-out login prints its answer and exits 1.
 if (existsSync(join(folder, 'signed-out'))) {
   console.log(JSON.stringify({ providers: [{ provider, state: { authStatus: 'unusable' } }] }))
   process.exit(1)

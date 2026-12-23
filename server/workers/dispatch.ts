@@ -93,10 +93,8 @@ export function accountEnvironment({
 
 const MINUTE_MS = 60_000
 const MINUTES_PER_HOUR = 60
-// The composer reads plan windows at most this often per login; every Titan and tab shares the reading.
 const USAGE_MS = 5 * MINUTE_MS
 
-// Dispatch always reads an account afresh, then asks quota-axi for its per-model rows.
 export async function readQuota({ account }: { account: Account }): Promise<QuotaReading> {
   if (!existsSync(loginFolder({ account }))) {
     return { auth: 'signed-out' }
@@ -152,7 +150,6 @@ interface PlanUsage {
   windows: PlanWindow[]
 }
 
-// The composer's plan windows, from the reading dispatch and the usage window share; refresh always reads.
 export async function readUsage({
   account,
   refresh = false,
