@@ -9,7 +9,10 @@ import { beforeAll, expect, test, vi } from 'vitest'
 import { nativeHome } from '#core/native-home.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { localToken } from '#core/server-state.ts'
-import { startOthrys } from './setup/othrys.ts'
+import { startOthrys, until } from './setup/othrys.ts'
+import { workerLine } from './setup/worker-log.ts'
+import { loadTitan } from '#core/store.ts'
+import { pendingWakeItems } from '#titan/wake-items.ts'
 import { createProject } from './setup/projects.ts'
 
 const gate = vi.hoisted(() => ({
@@ -189,6 +192,71 @@ test.each([
       },
     )
     expect(await live.json()).toMatchObject({ starting: false })
+  },
+)
+
+test(
+  'the saved board lists the updates waiting for Titan, as the live board does',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Report while Titan is hidden',
+        '--key',
+        'hidden-report',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ hiddenTitans: [titan.id] }),
+      ],
+    })
+    const task = await workerLine({
+      titan,
+      key: 'hidden-report',
+      line: 'done: Ready for review',
+    })
+    await until({
+      what: 'the report to wait for Titan',
+      check: () => pendingWakeItems({ state: loadTitan({ titanId: titan.id }).state })
+        .some(note => note.task === task.id),
+    })
+    const port = app.port()
+    await app.stop()
+    let release = () => {}
+    gate.wait = new Promise<void>(resolve => {
+      release = resolve
+    })
+    const paused = new Promise<string>(resolve => {
+      gate.entered = () => resolve('starting')
+    })
+    gate.armed = true
+    const starting = app.start()
+
+    try {
+      expect(await Promise.race([
+        paused,
+        starting.then(() => 'ready'),
+      ])).toBe('starting')
+      const saved = await fetch(
+        `http://127.0.0.1:${port}/api/startup?scope=${titan.id}`,
+        { headers: { authorization: `Bearer ${localToken()}` } },
+      )
+      const page = await saved.json()
+      const waiting = page.home.scopes[titan.id].queue.waiting as { card: string }[]
+      expect(waiting.map(item => item.card)).toContain(task.id)
+    } finally {
+      gate.armed = false
+      release()
+      await starting
+    }
   },
 )
 

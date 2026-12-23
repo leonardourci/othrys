@@ -56,6 +56,7 @@ import { logPageLines } from '#diagnostics/page-lines.ts'
 import { startServerLogs } from '#diagnostics/server-logs.ts'
 import { flushLogs, log } from './diagnostics.ts'
 import { titanExists, loadTitan } from './store.ts'
+import { setMergeChecksTiming } from '#tasks/delivery/merge.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
@@ -105,10 +106,19 @@ export async function startServer({
   processLineMs?: number
   // The clock an asked-for upgrade check is measured by; tests move it.
   upgradeCheckNow?(): number
+  mergeChecks?: {
+    delay: number
+    limit: number
+  }
   taskFilesRecheckMs?: number
   voice?: VoiceProgramOptions
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
+
+  if (options.mergeChecks) {
+    setMergeChecksTiming(options.mergeChecks)
+  }
+
   ensureHomeFormat()
   const releaseClaim = await claimServer()
   const startup = startStartup()
