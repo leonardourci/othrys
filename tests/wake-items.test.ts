@@ -9,7 +9,6 @@ import { taskFolder } from './setup/task-folder.ts'
 
 const HOUR = 60 * 60_000
 let app: Othrys
-// The stall checks' clock, set from each test's own card so waits are measured against recorded times.
 let clock = 0
 let polls = 0
 
