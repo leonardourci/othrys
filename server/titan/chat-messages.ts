@@ -140,7 +140,8 @@ export function messageText({ message }: { message: TitanMessage }) {
   return message.details ? `${entered}\n\n${message.details}` : entered
 }
 
-// A removed message never shows, and the one input a queued batch reached Titan as repeats messages that show on their own.
+// A removed message is marked so a page drops the copy it already has; the one input a queued batch reached Titan as
+// repeats messages that show on their own.
 export function withoutQueuedCopies({
   messages,
   entries,
@@ -155,7 +156,11 @@ export function withoutQueuedCopies({
   const batchCopy = ({ entry }: { entry: ThreadEntry }) => queued.size > 0 && ownMessage({ entry })
     && !ids.has(entry.id) && entry.text.split('\n\n').every(part => queued.has(part.trim()))
 
-  return entries.filter(entry => !removed.has(entry.id) && !batchCopy({ entry }))
+  return entries.filter(entry => !batchCopy({ entry }))
+    .map(entry => removed.has(entry.id) ? {
+      ...entry,
+      removed: true,
+    } : entry)
 }
 
 export function messageEntry({
@@ -370,6 +375,14 @@ export function titanMessages({
 
   for (const message of messages) {
     if (message.removed) {
+      recorded.push({
+        ...messageEntry({
+          message,
+          boundaries,
+          titanRole,
+        }),
+        removed: true,
+      })
       continue
     }
 
