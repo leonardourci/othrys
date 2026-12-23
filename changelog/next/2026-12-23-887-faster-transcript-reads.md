@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Faster transcript reads after big tool outputs.** Reading an agent's reply that follows a large tool result no longer slows down with the square of that result's size, so catching up chats after a restart holds the server for less time. On real transcripts the same reads take about a third of the time.
+- **Faster transcript reads after big tool outputs.** On real transcripts, reading replies after large tool results took about a third of the time, speeding up chat catch-up after a restart.
 
 ## Fixed
 

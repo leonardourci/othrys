@@ -1841,6 +1841,10 @@ test(
       titan,
       state: 'restarting',
     })
+    expect(milestone({
+      titan,
+      id: canary.id,
+    })).toBeUndefined()
     await othrys.restart()
     expect(folder.head()).toBe(four)
     await settled({

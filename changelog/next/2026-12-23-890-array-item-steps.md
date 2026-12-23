@@ -20,5 +20,5 @@ Nothing.
 
 ## Internal
 
-- **Logs can name one item of a list.** Othrys now reads saved changes that point at a single item of a list, such as one message in Titan's chat. Nothing writes them yet; this version can read them when a later version does.
-- **Steadier log test.** The native-store test that checks a second owner message adds only its own words now waits for the first message's received line before reading the log, so it no longer fails depending on timing.
+- **Logs can name one item of a list.** Othrys can now read saved changes that point at one list item, ready for a later version that writes them.
+- **Steadier log test.** A native-store test now waits for the first message's received line, so it no longer fails on timing.

@@ -34,10 +34,12 @@ export function markMessagesStopped({
   writer,
   messages,
   at,
+  removed = false,
 }: {
   writer: Writer
   messages: string[]
   at: string
+  removed?: boolean
 }) {
   applyDecision({
     writer,
@@ -50,7 +52,10 @@ export function markMessagesStopped({
       },
       change: {
         type: 'titan.input-stopped',
-        data: { messages },
+        data: removed ? {
+          messages,
+          removed,
+        } : { messages },
       },
     }),
   })
