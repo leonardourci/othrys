@@ -159,7 +159,20 @@ test(
       scope: chat,
       name: 'Reply to Titan',
     })
-    await chat.getByText(/^⏎ send now · (⌘|Ctrl\+)⏎ queue$/).waitFor()
+    const hint = chat.getByText(/^⏎ send now · (⌘|Ctrl\+)⏎ queue$/)
+    await hint.waitFor()
+    // The hint sits at the line's right end, over the send button, and the status stays at the left.
+    const hintBox = (await hint.boundingBox())!
+    const sendBox = (await button({
+      scope: chat,
+      name: 'Send reply',
+    }).boundingBox())!
+    const statusBox = (await chat.getByRole(
+      'status',
+      { name: 'Titan status' },
+    ).boundingBox())!
+    expect(hintBox.x + hintBox.width).toBeGreaterThan(sendBox.x)
+    expect(statusBox.x + statusBox.width).toBeLessThan(hintBox.x)
 
     await queueByKey({
       page,
