@@ -473,7 +473,11 @@ export function ComposerQueue({
       {open && (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dropped}>
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-            <ol className="flex max-h-40 min-w-0 flex-col gap-0.5 overflow-y-auto" aria-label="Queued messages">
+            <ol
+              className="flex max-h-40 min-w-0 flex-col gap-0.5 overflow-y-auto data-editing:max-h-none"
+              aria-label="Queued messages"
+              data-editing={editing !== null || undefined}
+            >
               {messages.map(message => (
                 <QueueRow
                   key={message.id}
