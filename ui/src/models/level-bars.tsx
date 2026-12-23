@@ -1,4 +1,5 @@
-import { LEVELS, type LevelName } from '#workers/levels.ts'
+import type { Card } from '#tasks/model.ts'
+import { isLevel, LEVELS, type LevelName } from '#workers/levels.ts'
 
 // Each level has its own color from the theme; the count of filled bars and the name carry the same meaning without it.
 export const LEVEL_TEXT: Record<LevelName, string> = {
@@ -49,4 +50,11 @@ export function LevelBars({ level }: { level: LevelName }) {
       ))}
     </svg>
   )
+}
+
+// The level a task's worker was started at; none when it was started with a named model.
+export const cardLevel = ({ card }: { card: Pick<Card, 'launch'> }): LevelName | undefined => {
+  const level = card.launch?.record?.level
+
+  return isLevel({ name: level }) ? level as LevelName : undefined
 }
