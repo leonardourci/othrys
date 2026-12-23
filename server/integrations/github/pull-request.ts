@@ -552,6 +552,14 @@ async function readPullRequestStatus({
     }
   }
 
+  // Checks and runs come from two requests: pending checks with no active run mean the run finished in between, unless a second read still says so.
+  if (retry && pendingWorkflows?.length === 0) {
+    return readPullRequestStatus({
+      url,
+      retry: false,
+    })
+  }
+
   const reviewCount = totalCount({ connection: node.reviews })
 
   return {
