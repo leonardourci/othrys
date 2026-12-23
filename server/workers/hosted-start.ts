@@ -290,6 +290,7 @@ export function createWorkerStarts({
       state: loadTitan({ titanId }).state,
       card: target,
       account: dispatch?.account,
+      model: settings.model,
     })
 
     if (duplicate) {
@@ -399,6 +400,7 @@ export function createWorkerStarts({
           state: writer.state,
           card: writer.state.cards[target.id],
           account: dispatch?.account,
+          model: settings.model,
         })
         const card = findCard({
           state: writer.state,

@@ -1,5 +1,7 @@
 import { beforeAll, expect, test } from 'vitest'
+import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { workerLine } from './setup/worker-log.ts'
 
 let othrys: Othrys
 
@@ -231,9 +233,55 @@ test(
       }).length === 1,
     })
     await idle({ titan })
+    await titan.chat({ text: 'Anything else on the list?' })
+    await idle({ titan })
     expect(inputsWith({
       titan,
       text: 'Sort finished books last',
+    })).toHaveLength(1)
+  },
+)
+
+test(
+  'a message sent now while Titan is paused waits through a restart and reaches Titan once after Resume',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Open the shop' })
+    await idle({ titan })
+    await titan.owner({ args: ['pause'] })
+
+    const message = await queueMessage({
+      titan,
+      text: 'Count the till',
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        message,
+        '--now',
+      ],
+    })
+    expect(inputsWith({
+      titan,
+      text: 'Count the till',
+    })).toEqual([])
+
+    await othrys.restart()
+    await titan.owner({ args: ['resume'] })
+    await until({
+      what: 'the message sent now to reach Titan after the restart',
+      check: () => inputsWith({
+        titan,
+        text: 'Count the till',
+      }).length === 1,
+    })
+    await idle({ titan })
+    await titan.chat({ text: 'Close the shop' })
+    await idle({ titan })
+    expect(inputsWith({
+      titan,
+      text: 'Count the till',
     })).toHaveLength(1)
   },
 )
@@ -394,5 +442,202 @@ test(
     expect(ask).toBeLessThan(compact)
     expect(compact).toBeLessThan(after)
     expect(inputs[after]).toContain('And post the notes')
+  },
+)
+
+test(
+  'Stop with nothing queued holds nothing: a message queued while Titan is idle goes at once',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Begin the inventory' })
+    await idle({ titan })
+
+    busyTurn({
+      titan,
+      text: 'Count the shelves',
+    })
+    await titan.chat({ text: 'Count the shelves' })
+    await titan.owner({
+      args: [
+        'titan',
+        'stop',
+      ],
+    })
+    await until({
+      what: 'Titan to stop',
+      check: () => chatQueue({ titan })?.working === false,
+    })
+
+    await queueMessage({
+      titan,
+      text: 'Then label the boxes',
+    })
+    await until({
+      what: 'the queued message to go at once',
+      check: () => inputsWith({
+        titan,
+        text: 'Then label the boxes',
+      }).length === 1,
+    })
+  },
+)
+
+test(
+  'a batch handed to Titan cannot be edited or cancelled until Titan takes it, and a refused hand-over gives it back',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    page.close()
+    const codexInputs = ({ text }: { text: string }) => othrys.codex.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+      .flatMap(session => session.received)
+      .filter(input => input.includes(text))
+
+    const start = othrys.codex.holdStart({ titan: true })
+    const sent = await queueMessage({
+      titan,
+      text: 'Draft the welcome email',
+    })
+    await until({
+      what: 'Titan\'s start to be held',
+      check: () => start.entered(),
+    })
+    expect((await titan.ownerRefused({
+      args: [
+        'titan',
+        'queue',
+        sent,
+        '--text',
+        'Draft the goodbye email',
+      ],
+    })).code).toBe('CONFLICT')
+    expect((await titan.ownerRefused({
+      args: [
+        'titan',
+        'cancel',
+        sent,
+      ],
+    })).code).toBe('CONFLICT')
+    start.release()
+    await until({
+      what: 'Titan to take the handed message',
+      check: () => codexInputs({ text: 'Draft the welcome email' }).length === 1,
+    })
+    expect(codexInputs({ text: 'goodbye' })).toEqual([])
+    await idle({ titan })
+
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Plan the launch'),
+      refuse: true,
+    })
+    const refused = await queueMessage({
+      titan,
+      text: 'Plan the launch',
+    })
+    await until({
+      what: 'the refused message to come back to the queue',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages
+        ?.find(message => message.id === refused)?.failure !== undefined,
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        refused,
+        '--text',
+        'Plan the launch for Monday',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        refused,
+        '--now',
+      ],
+    })
+    await until({
+      what: 'the edited message to reach Titan',
+      check: () => codexInputs({ text: 'Plan the launch for Monday' }).length === 1,
+    })
+  },
+)
+
+test(
+  'a queued /inscribe-compact runs before the wake for a worker report that arrived behind it',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Watch the export' })
+    await idle({ titan })
+    await titan.startTask({ key: 'export' })
+    await idle({ titan })
+
+    const busy = busyTurn({
+      titan,
+      text: 'Finish the release notes',
+    })
+    await titan.chat({ text: 'Finish the release notes' })
+    const asking = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(COMMAND_ASK),
+      hold: true,
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 100,
+    })
+    await queueMessage({
+      titan,
+      text: '/inscribe-compact',
+    })
+    await workerLine({
+      titan,
+      key: 'export',
+      line: 'reply: Synthetic export result behind the queue',
+    })
+    busy.release()
+
+    await until({
+      what: 'Titan to be asked to inscribe',
+      check: () => session.received.some(text => text.includes(COMMAND_ASK)),
+    })
+    const pass = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'finish',
+        '--through',
+        String(pass.through),
+      ],
+    })
+    asking.release()
+
+    const reportWake = () => titanInputs({ titan })
+      .findIndex(text => text.includes('<othrys-wake>Check the current open items')
+        && text.includes('Synthetic export result behind the queue'))
+    await until({
+      what: 'the report to wake Titan after the queued command',
+      check: () => reportWake() >= 0,
+    })
+    const inputs = titanInputs({ titan })
+    const ask = inputs.findIndex(text => text.includes(COMMAND_ASK))
+    const compact = inputs.indexOf('/compact')
+    expect(ask).toBeGreaterThanOrEqual(0)
+    expect(ask).toBeLessThan(compact)
+    expect(compact).toBeLessThan(reportWake())
   },
 )

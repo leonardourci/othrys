@@ -1,8 +1,9 @@
+import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { titanCandidate } from '#titan/agent-choice.ts'
 import { effectiveDispatch, type TitanDispatch } from '#workers/dispatch-config.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanState } from '#core/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
-import { eventReasons, type WakeKind } from '#titan/wake-reasons.ts'
+import { type WakeKind } from '#titan/wake-reasons.ts'
 import { readSettings } from '#settings/store.ts'
 import { HELPER_MODELS, type HelperSetting } from '#settings/model.ts'
 import { isManagedTask } from '#tasks/select.ts'
@@ -37,7 +38,7 @@ const HELPER_ACTIONS: HelperAction[] = [
 const HELPER_TASKS = 3
 const HELPER_INPUT_CHARS = 24_000
 
-type HelperScope = 'routine' | 'owner'
+type HelperScope = 'routine'
 export type HelperAction = 'reply' | 'continue'
 
 // The helper the settings ask for, before an automatic one gets its harness.
@@ -81,11 +82,11 @@ export function helperScope({
 }): HelperScope | undefined {
   const card = state.cards[task]
 
-  if (!card || isManagedTask({ card }) || card.pause) {
+  if (!card || isManagedTask({ card }) || card.pause || waitingOnOwner({card})) {
     return undefined
   }
 
-  return card.needsYou?.audience === 'owner' ? 'owner' : 'routine'
+  return 'routine'
 }
 
 export function helperReason({
@@ -103,31 +104,6 @@ export function helperReason({
   })
 
   return !!scope && HELPER_KINDS.includes(kind)
-}
-
-export function helperEvent({
-  state,
-  event,
-}: {
-  state: TitanState
-  event: TitanEvent
-}): string | undefined {
-  const task = event.type === 'titan.message' ? event.data.task : event.cardId
-
-  if (!task) {
-    return undefined
-  }
-
-  const kinds = eventReasons({
-    state,
-    event,
-  }).map(reason => reason.kind)
-
-  return kinds.length && kinds.every(kind => helperReason({
-    state,
-    task,
-    kind,
-  })) ? task : undefined
 }
 
 export function helperBatch({

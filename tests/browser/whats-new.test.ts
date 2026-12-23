@@ -1,0 +1,373 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Page } from 'playwright-core'
+import { beforeAll, expect, test } from 'vitest'
+import { changelogData, type Changelog } from '#changelog/notes.ts'
+import { NOTHING_SEEN, seenAfter, type SeenChanges } from '#changelog/seen.ts'
+import { changelog, note, repository, write } from '../setup/changelog.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { git, upgradeFolder } from '../setup/upgrade.ts'
+import { openTitan } from './page.ts'
+
+const PHONE = {
+  width: 390,
+  height: 844,
+}
+const SEEN_AFTER_PAYLOAD: SeenChanges = {
+  release: '0.6.0',
+  notes: ['2026-12-22-00000910'],
+  upgrade: '',
+}
+const REPOSITORY = join(
+  import.meta.dirname,
+  '..',
+  '..',
+)
+
+let othrys: Othrys
+let owner: Titan
+let folder: ReturnType<typeof upgradeFolder>
+let payload: Changelog
+let seenAtStart: SeenChanges
+
+function releasedChangelog() {
+  const root = repository()
+  write({
+    root,
+    file: '2026-12-20-901-boards.md',
+    text: note({
+      newItem: '- **Faster boards.** Boards open faster.',
+      agents: '- Boards load lazily now.',
+    }),
+  })
+  expect(changelog({
+    root,
+    args: ['release'],
+  }).status).toBe(0)
+  const file = join(
+    root,
+    'changelog',
+    '0.6.0.md',
+  )
+  writeFileSync(
+    file,
+    readFileSync(
+      file,
+      'utf8',
+    ).replace(
+      '{title}',
+      'Faster boards',
+    )
+      .replace(
+        '{text}',
+        'Boards open at once.',
+      ),
+  )
+  write({
+    root,
+    file: '2026-12-22-910-gift.md',
+    text: note({ newItem: '- **What\'s new.** A gift shows what changed.' }),
+  })
+
+  return changelogData({ root })
+}
+
+const settings = async () => (await owner.owner({
+  args: [
+    'settings',
+    'show',
+  ],
+})).settings
+
+const setSettings = ({ patch }: { patch: Record<string, unknown> }) => owner.owner({
+  args: [
+    'settings',
+    'set',
+    '--json',
+    JSON.stringify(patch),
+  ],
+})
+
+beforeAll(async () => {
+  const root = join(
+    process.env.TMPDIR!,
+    'upgrades',
+  )
+  mkdirSync(root)
+  folder = upgradeFolder({ root })
+  othrys = await startOthrys({ upgradeRoot: folder.install })
+  owner = await othrys.titan()
+  seenAtStart = (await settings()).whatsNewSeen
+  payload = releasedChangelog()
+})
+
+const open = ({
+  titanId,
+  viewport,
+  shown = payload,
+}: {
+  titanId: string
+  viewport?: typeof PHONE
+  shown?: Changelog
+}) => openTitan({
+  port: othrys.port(),
+  titanId,
+  engine: 'chromium',
+  viewport,
+  beforeLoad: async ({ page }) => {
+    await page.route(
+      '**/changelog.json',
+      route => route.fulfill({ json: shown }),
+    )
+  },
+})
+
+const gift = ({ page }: { page: Page }) => page.locator('.whats-new button')
+
+test(
+  'a new home counts the changes in its own build as seen',
+  () => {
+    const built = JSON.parse(readFileSync(
+      join(
+        REPOSITORY,
+        'dist',
+        'ui',
+        'changelog.json',
+      ),
+      'utf8',
+    )) as Changelog
+
+    expect(seenAtStart).toEqual(built.items.length ? seenAfter({
+      seen: NOTHING_SEEN,
+      installed: built,
+    }) : NOTHING_SEEN)
+  },
+)
+
+test(
+  'the gift shows a dot for unseen changes, New for you lists them once on every Titan, and History groups every change by release or day',
+  async () => {
+    await setSettings({ patch: { whatsNewSeen: NOTHING_SEEN } })
+    const titan = await othrys.titan()
+    const page = await open({ titanId: titan.id })
+
+    await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new: something new')
+    expect(await page.locator('.whats-new-dot').count()).toBe(1)
+    await gift({ page }).click()
+    const window = page.locator('.whats-new-window')
+    await window.getByText('A gift shows what changed.').waitFor()
+    await window.getByText('Boards open faster.').waitFor()
+    expect(await window.locator(
+      'details',
+      { hasText: 'For agents' },
+    ).getAttribute('open')).toBeNull()
+
+    await window.getByRole(
+      'tab',
+      { name: 'History' },
+    ).click()
+    const headings = await window.locator('.dialog-body h3').allTextContents()
+    expect(headings).toHaveLength(2)
+    expect(headings[1]).toBe('Othrys 0.6.0: Faster boards')
+    await window.getByText('Boards open at once.').waitFor()
+
+    await page.keyboard.press('Escape')
+    await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
+    await expect.poll(async () => (await settings()).whatsNewSeen).toEqual(SEEN_AFTER_PAYLOAD)
+
+    await page.reload()
+    await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
+    expect(await page.locator('.whats-new-dot').count()).toBe(0)
+    await gift({ page }).click()
+    await page.locator('.whats-new-window').getByText('Nothing new since you last looked.')
+      .waitFor()
+
+    const other = await open({ titanId: (await othrys.titan()).id })
+    await expect.poll(() => gift({ page: other }).getAttribute('aria-label')).toBe('What\'s new')
+  },
+)
+
+test(
+  'a change that lands later with an older date and a lower number still shows as new, once',
+  async () => {
+    await setSettings({ patch: { whatsNewSeen: SEEN_AFTER_PAYLOAD } })
+    const late: Changelog = {
+      ...payload,
+      items: [
+        ...payload.items,
+        {
+          key: '2026-12-21-00000828',
+          date: '2026-12-21',
+          pr: 828,
+          section: 'Fixed',
+          fold: false,
+          text: 'A change that merged late.',
+        },
+      ],
+    }
+    const page = await open({
+      titanId: owner.id,
+      shown: late,
+    })
+
+    await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new: something new')
+    await gift({ page }).click()
+    const window = page.locator('.whats-new-window')
+    await window.getByText('A change that merged late.').waitFor()
+    expect(await window.getByText('A gift shows what changed.').count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await until({
+      what: 'the late change to count as shown',
+      check: async () => (await settings()).whatsNewSeen.notes.includes('2026-12-21-00000828'),
+    })
+
+    await page.reload()
+    await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
+  },
+)
+
+test(
+  'New for you lists the changes an upgrade would install, and leaves out the installed ones',
+  async () => {
+    folder.publish({
+      files: {
+        'changelog/template.md': readFileSync(
+          join(
+            REPOSITORY,
+            'changelog',
+            'template.md',
+          ),
+          'utf8',
+        ),
+        'changelog/next/2026-12-20-901-boards.md': note({ newItem: '- **Boards.** Already installed.' }),
+      },
+      message: 'installed notes',
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'pull',
+        '-q',
+        '--ff-only',
+      ],
+    })
+    folder.publish({
+      files: { 'changelog/next/2026-12-21-905-freeze.md': note({ fixed: '- **No more freezes.** The server keeps answering.' }) },
+      message: 'coming notes',
+    })
+    await setSettings({ patch: { upgradeChannel: 'canary' } })
+    await until({
+      what: 'the upgrade check to read the changes it would install',
+      check: () => othrys.home().upgrade?.coming?.items.length,
+    })
+    const page = await open({ titanId: owner.id })
+
+    await gift({ page }).click()
+    const offer = page.locator('.upgrade-offer')
+    await offer.getByText('Upgrading restarts Othrys. Workers stop for a moment and pick up where they were.').waitFor()
+    await offer.getByRole(
+      'region',
+      { name: 'Not installed yet' },
+    ).getByText('The server keeps answering.')
+      .waitFor()
+    expect(await offer.getByText('Already installed.').count()).toBe(0)
+
+    await page.keyboard.press('Escape')
+    await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
+
+    const recheck = async () => {
+      const before = othrys.home().upgrade?.checkedAt
+      await setSettings({ patch: { upgradeChannel: 'stable' } })
+      await until({
+        what: 'the stable switch to clear the upgrade status',
+        check: () => !othrys.home().upgrade,
+      })
+      await setSettings({ patch: { upgradeChannel: 'canary' } })
+      await until({
+        what: 'a new upgrade check with its changes',
+        check: () => {
+          const status = othrys.home().upgrade
+
+          return status?.coming && status.checkedAt !== before
+        },
+      })
+    }
+
+    await recheck()
+    expect(await gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
+
+    folder.publish({
+      files: { 'changelog/next/2026-12-19-830-late.md': note({ fixed: '- **Late fix.** Merged after the others.' }) },
+      message: 'a later note',
+    })
+    await recheck()
+    await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new: something new')
+  },
+)
+
+test(
+  'the phone header carries the gift and the window fills the screen',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await open({
+      titanId: titan.id,
+      viewport: PHONE,
+    })
+
+    await gift({ page }).click()
+    const box = await page.locator('.whats-new-window').boundingBox()
+    expect(box?.width).toBe(PHONE.width)
+    expect(box?.height).toBe(PHONE.height)
+  },
+)
+
+test(
+  'history keeps a release together when an unreleased change falls between its items',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await open({
+      titanId: titan.id,
+      shown: {
+        ...payload,
+        items: [
+          {
+            key: '2026-12-23-00000911',
+            date: '2026-12-23',
+            pr: 911,
+            section: 'New',
+            fold: false,
+            text: 'A later released change.',
+            release: '0.6.0',
+          },
+          ...payload.items,
+        ],
+      },
+    })
+
+    await gift({ page }).click()
+    await page.getByRole(
+      'tab',
+      { name: 'History' },
+    ).click()
+    await page.getByText('A later released change.').waitFor()
+    expect(await page.getByRole(
+      'heading',
+      { name: 'Othrys 0.6.0: Faster boards' },
+    ).count()).toBe(1)
+    await page.getByText('Boards open faster.').waitFor()
+  },
+)
+
+test(
+  'the install refuses a seen value that is not a change key',
+  async () => {
+    expect((await owner.ownerRefused({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"whatsNewSeen":"soon"}',
+      ],
+    })).error).toContain('whatsNewSeen')
+  },
+)

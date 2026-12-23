@@ -3,7 +3,7 @@ import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 // A throwaway Othrys folder whose fake pnpm runs the commit's own install.sh and build.sh, so a commit decides what fails.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const CANARY_REF = 'refs/othrys/canary'
 
@@ -50,7 +50,13 @@ echo '${version}' > "\${OTHRYS_BUILD_DIRECTORY:-.}/dist/built.txt"
 echo '{}' > "\${OTHRYS_BUILD_DIRECTORY:-.}/dist/version.json"
 `
 
-export function upgradeFolder({ root }: { root: string }) {
+export function upgradeFolder({
+  root,
+  initialFiles = {},
+}: {
+  root: string
+  initialFiles?: Record<string, string>
+}) {
   const bin = join(
     root,
     'upgrade-bin',
@@ -150,11 +156,16 @@ esac
       name,
       text,
     ] of Object.entries(files)) {
+      const path = join(
+        author,
+        name,
+      )
+      mkdirSync(
+        dirname(path),
+        { recursive: true },
+      )
       writeFileSync(
-        join(
-          author,
-          name,
-        ),
+        path,
         text,
       )
     }
@@ -279,6 +290,7 @@ esac
   )
   const first = publish({
     files: {
+      ...initialFiles,
       '.gitignore': 'built.txt\ndist/\n',
       'server/store/home-format.json': '{"version":2}',
       'build.sh': building({ version: 'one' }),

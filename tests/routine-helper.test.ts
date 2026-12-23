@@ -25,7 +25,7 @@ test.each([
     minutes: 35_791,
   },
 ])(
-  'a resumed helper turn uses the updated $minutes-minute limit (configured: $configured) and hands an expired batch back to Titan',
+  'a resumed helper turn uses the updated $minutes-minute limit (configured: $configured) and saves its expired batch',
   async ({
     configured,
     minutes,
@@ -64,7 +64,6 @@ test.each([
       }),
     })
     let opened = Promise.withResolvers<void>()
-    const handback = vi.fn()
     const provider = claudeProvider({
       query: ({
         prompt,
@@ -96,7 +95,6 @@ test.each([
       }),
       context: async () => '',
       changed: () => {},
-      handback,
       outcomesReady: () => {},
       agentFor: () => ({
         harness: 'claude',
@@ -115,7 +113,6 @@ test.each([
     })).toBe(true)
     await opened.promise
     await vi.waitFor(() => expect(helper.busy()).toBe(false))
-    expect(handback).not.toHaveBeenCalled()
     vi.useRealTimers()
 
     if (configured !== undefined) {
@@ -161,9 +158,6 @@ test.each([
     expect(helper.busy()).toBe(true)
 
     await vi.advanceTimersByTimeAsync(1)
-    await vi.waitFor(() => expect(handback).toHaveBeenCalledWith(expect.objectContaining({
-      text: expect.stringContaining('Helper turn reached its time bound'),
-    })))
     await vi.waitFor(() => expect(helper.busy()).toBe(false))
     vi.useRealTimers()
     expect(loadTitan({ titanId: titan.id }).state.helper?.runs[batch]).toMatchObject({

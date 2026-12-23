@@ -5,7 +5,7 @@ import { replaceFile } from '#store/storage.ts'
 import type { TitanState } from '#core/model.ts'
 import type { HostedQuota, PlanWindow } from './provider.ts'
 import { effectiveDispatch, loginFolder, type Account } from './dispatch-config.ts'
-import { accountWait, type AccountWait, type AccountProbe } from './quota-state.ts'
+import { accountWait, quotaLimits, quotaLimitApplies, quotaModelFamily, type QuotaLimitWait, type AccountWait, type AccountProbe } from './quota-state.ts'
 
 interface AccountState {
   text?: string
@@ -72,6 +72,57 @@ function save({ current }: { current: AccountState }): void {
   }
 }
 
+function combineLimits({limits}: {limits:QuotaLimitWait[]}): AccountWait | undefined {
+  const ordered = limits.toSorted((
+    left,
+    right,
+  ) => {
+    if (!left.until) {
+      return right.until ? -1 : 0
+    }
+
+    if (!right.until) {
+      return 1
+    }
+
+    return Date.parse(right.until)-Date.parse(left.until)
+  })
+  const [
+    first,
+    ...additionalLimits
+  ] = ordered
+
+  if (!first || !additionalLimits.length) {
+    return first
+  }
+
+  return {
+    ...first,
+    additionalLimits,
+  }
+}
+
+function saveLimits({
+  current,
+  account,
+  limits,
+}: {
+  current:AccountState
+  account:string
+  limits:QuotaLimitWait[]
+}): void {
+  const combined = combineLimits({limits})
+  current.waits = {...current.waits}
+
+  if (combined) {
+    current.waits[account] = combined
+  } else {
+    delete current.waits[account]
+  }
+
+  save({current})
+}
+
 export function observeAccountQuota({
   account,
   quota,
@@ -83,7 +134,7 @@ export function observeAccountQuota({
 }): AccountWait | undefined {
   const current = accounts()
   const saved = accountWait({
-    waits: current.waits,
+    waits:current.waits,
     account,
   })
 
@@ -91,50 +142,47 @@ export function observeAccountQuota({
     return
   }
 
-  const previous = saved?.until && Date.parse(saved.until) <= Date.parse(at) ? undefined : saved
-
   if (!quota.blocked && quota.until && Date.parse(quota.until) <= Date.parse(at)) {
     return
   }
 
-  if (!quota.blocked && previous && quota.limit !== 'account' && previous.limit !== quota.limit) {
+  const limits = quotaLimits({wait:saved}).filter(wait =>
+    !wait.until || Date.parse(wait.until)>Date.parse(at))
+  const previous = limits.find(wait => wait.limit === quota.limit)
+  const remaining = limits.filter(wait => !quota.blocked && quota.limit === 'account'
+    ? !!quotaModelFamily({limit:wait.limit}) : wait.limit !== quota.limit)
+
+  if (!quota.blocked && remaining.length === limits.length) {
     return
   }
 
-  current.probes = { ...current.probes }
+  current.probes = {...current.probes}
   delete current.probes[account]
 
   if (!quota.blocked) {
-    if (saved) {
-      current.waits = { ...current.waits }
-      delete current.waits[account]
-      save({ current })
-    }
+    saveLimits({
+      current,
+      account,
+      limits:remaining,
+    })
 
     return
   }
 
-  const futureReset = quota.until && Date.parse(quota.until) > Date.parse(at)
-  let wait: AccountWait = {
+  const futureReset = quota.until && Date.parse(quota.until)>Date.parse(at)
+  const wait: QuotaLimitWait = {
     seenAt: previous?.seenAt ?? at,
     limit: quota.limit,
-    ...(futureReset ? { until: quota.until } : {}),
+    ...(futureReset ? {until:quota.until} : {}),
   }
-
-  if (previous && previous.limit !== quota.limit) {
-    const keepPrevious = !previous.until
-      || quota.until && Date.parse(previous.until) > Date.parse(quota.until)
-
-    if (keepPrevious) {
-      wait = previous
-    }
-  }
-
-  current.waits = {
-    ...current.waits,
-    [account]: wait,
-  }
-  save({ current })
+  saveLimits({
+    current,
+    account,
+    limits:[
+      ...remaining,
+      wait,
+    ],
+  })
 
   return wait
 }
@@ -156,31 +204,45 @@ export function observeAvailableUsage({
     name,
     configured,
   ] of Object.entries(effectiveDispatch().accounts)) {
-    const wait = accountWait({
-      waits: current.waits,
-      account: name,
-    })
     const sameLogin = configured.provider === account.provider
-      && loginFolder({ account: configured }) === loginFolder({ account })
+      && loginFolder({account:configured}) === loginFolder({account})
 
-    if (!wait || !sameLogin || Date.parse(wait.seenAt) > readAt) {
+    if (!sameLogin) {
       continue
     }
 
-    const matching = windows?.find(window =>
-      window.label.toLowerCase() === wait.limit.toLowerCase())
-    const windowAvailable = (matching || wait.limit === 'account' && windows?.length)
-      && windows?.every(window => Number.isFinite(window.used) && window.used < 100
-        && (!window.resetsAt || Date.parse(window.resetsAt) > readAt))
+    for (const wait of quotaLimits({
+      wait:accountWait({
+        waits:current.waits,
+        account:name,
+      }),
+    })) {
+      if (Date.parse(wait.seenAt)>readAt) {
+        continue
+      }
 
-    if (available || windowAvailable) {
-      observeAccountQuota({
-        account: name,
-        quota: {
-          blocked: false,
-          limit: 'account',
-        },
-      })
+      const matching = windows?.find(window =>
+        window.label.toLowerCase()===wait.limit.toLowerCase())
+      let relevant = windows
+
+      if (wait.limit !== 'account') {
+        relevant = matching ? [matching] : undefined
+      }
+
+      const windowAvailable = relevant?.length && relevant.every(window =>
+        Number.isFinite(window.used) && window.used<100
+        && (!window.resetsAt || Date.parse(window.resetsAt)>readAt))
+      const accountAvailable = available && !quotaModelFamily({limit:wait.limit})
+
+      if (accountAvailable || windowAvailable) {
+        observeAccountQuota({
+          account:name,
+          quota:{
+            blocked:false,
+            limit:wait.limit,
+          },
+        })
+      }
     }
   }
 }
@@ -201,12 +263,14 @@ export function withAccountWaits({ state }: { state: TitanState }): TitanState {
 
 export function probeAccountQuota({
   account,
+  model,
   titanId,
   task,
   input,
   request = input,
 }: {
   account?: string
+  model?: string
   titanId: string
   task: string
   input: string
@@ -218,12 +282,18 @@ export function probeAccountQuota({
     return false
   }
 
-  const wait = accountWait({
-    waits: current.waits,
-    account,
-  })
+  const limits = quotaLimits({
+    wait:accountWait({
+      waits:current.waits,
+      account,
+    }),
+  }).filter(wait =>
+    quotaLimitApplies({
+      limit:wait.limit,
+      model,
+    }) && (!wait.until || Date.parse(wait.until)>Date.now()))
 
-  if (!wait || wait.until || Object.hasOwn(
+  if (!limits.length || limits.some(wait => wait.until) || Object.hasOwn(
     current.probes,
     account,
   )) {
@@ -236,6 +306,7 @@ export function probeAccountQuota({
       scope: `${titanId}:${task}`,
       input,
       request,
+      limits:limits.map(wait => wait.limit),
     },
   }
 
@@ -268,13 +339,15 @@ export function finishQuotaProbe({
   }
 
   if (completed) {
-    observeAccountQuota({
-      account,
-      quota: {
-        blocked: false,
-        limit: 'account',
-      },
-    })
+    for (const limit of probe.limits ?? ['account']) {
+      observeAccountQuota({
+        account,
+        quota:{
+          blocked:false,
+          limit,
+        },
+      })
+    }
 
     return
   }
@@ -293,17 +366,29 @@ export function watchAccountQuota({ changed }: { changed(): void }): () => void 
 
   const arm = () => {
     clearTimeout(timer)
-    const deadlines = Object.values(current.waits).flatMap(wait =>
-      wait.until ? [Date.parse(wait.until)] : [])
+    const deadlines = Object.values(current.waits).flatMap(wait => quotaLimits({wait}))
+      .flatMap(wait => wait.until ? [Date.parse(wait.until)] : [])
     const next = Math.min(...deadlines)
 
     if (Number.isFinite(next)) {
       timer = setTimeout(
         () => {
           const now = Date.now()
-          current.waits = Object.fromEntries(Object.entries(current.waits).filter(([
-            , wait,
-          ]) => !wait.until || Date.parse(wait.until) > now))
+          current.waits = Object.fromEntries(Object.entries(current.waits).flatMap(([
+            account,
+            wait,
+          ]) => {
+            const remaining = quotaLimits({wait}).filter(limit =>
+              !limit.until || Date.parse(limit.until)>now)
+            const next = combineLimits({limits:remaining})
+
+            return next ? [
+              [
+                account,
+                next,
+              ],
+            ] : []
+          }))
           save({ current })
         },
         Math.min(

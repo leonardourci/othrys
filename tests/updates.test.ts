@@ -107,7 +107,7 @@ test(
       titan,
       text: 'Anything left?',
     })
-    expect(after.heard).toContain(`- record ${JSON.stringify(id)}`)
+    expect(after.session.received.some(text => text.includes(`- record ${JSON.stringify(id)}`))).toBe(true)
 
     await workerLine({
       titan,
@@ -290,6 +290,15 @@ test.each([
       what: 'the wake turn to finish',
       check: () => notes({ titan }).some(note => note.id === id && note.shown),
     })
+
+    if(checkForExtraWake) {
+      await until({
+        what:'the helper result to receive its finite reminder',
+        check:()=>notes({titan}).some(note=>note.id===id&&note.deliveries===2),
+      })
+      await idle({titan})
+    }
+
     const turns = session.received.length
 
     const next = await turn({
@@ -411,8 +420,6 @@ test(
       ...emptyTitan(),
       helper: {
         runs: {},
-        handled: [],
-        wakes: [],
         delivered: 5,
         outcomes: [
           {
@@ -535,7 +542,12 @@ test.each([
       text: 'Anything new?',
     })
 
-    expect(session.received).toHaveLength(4)
+    expect(session.received.filter(text => ![
+      'Keep the checks green.',
+      '/compact',
+      'Status?',
+      'Anything new?',
+    ].some(sent => text.includes(sent)))).toEqual([])
     expect(first.heard.includes('Reran the flaky check.')).toBe(!silent)
     expect(second.heard).not.toContain('Reran the flaky check.')
     expect(session.received.join('\n').split('Reran the flaky check.')).toHaveLength(shown)

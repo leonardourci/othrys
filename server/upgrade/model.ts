@@ -1,3 +1,4 @@
+import type { Changelog } from '#changelog/notes.ts'
 import type { EventBase } from '#store/events.ts'
 import type { Suggestion } from '#titan/transcripts-catalog.ts'
 
@@ -128,6 +129,8 @@ export type UpgradeEvent = EventBase & {
 export interface UpgradeStatus {
   available: boolean
   checkedAt: string
+  target?: string
+  coming?: Changelog
 }
 
 const COMMIT_LENGTH = 7

@@ -31,6 +31,16 @@ export function cardStatus({
     }
   }
 
+  const missed = missedUpdates({card})
+
+  if (missed.length) {
+    return {
+      kind:'needs-you',
+      state:'needs_you',
+      text:missed.length === 1 ? 'Titan missed an update' : `Titan missed ${missed.length} updates`,
+    }
+  }
+
   const outcome = card.outcome
 
   if (outcome && completedOutcome({ outcome }) && agentActivity({
@@ -93,6 +103,9 @@ export function cardStatus({
   }
 }
 
+const missedUpdates = ({card}: {card:Card}) =>
+  card.attention.filter(item => item.kind === 'unhandled-update')
+
 export const neverStarted = ({ card }: { card: Card }) => !card.agent && !card.launch
 
 function noWorkerText({ card }: { card: Card }): string {
@@ -134,6 +147,17 @@ export function currentState({
       text: card.needsYou.text,
       at: card.needsYou.at,
       source: 'note',
+    }
+  }
+
+  const missed = workerOnly ? [] : missedUpdates({card})
+
+  if (missed.length) {
+    return {
+      text:missed.map(item => item.text).filter(Boolean)
+        .join(' · '),
+      at:card.updatedAt,
+      source:'note',
     }
   }
 
