@@ -1,3 +1,4 @@
+import { fakeGithubTools } from './setup/github.ts'
 import { symlinkSync as linkCopyFolder, unlinkSync as unlinkCopyFolder } from 'node:fs'
 import { withWriter } from '#core/writer.ts'
 import { base } from '#core/command-meta.ts'
@@ -80,11 +81,9 @@ beforeEach(async () => {
   )
   // Pull request state comes from this fake gh-axi, never GitHub.
   process.env.OTHRYS_FAKE_GITHUB = github
-  process.env.OTHRYS_GH_AXI = join(
-    import.meta.dirname,
-    'setup',
-    'fixtures',
-    'gh-axi.mjs',
+  Object.assign(
+    process.env,
+    fakeGithubTools({ ghAxi: 'gh-axi.mjs' }),
   )
   othrys = await startOthrys({ queueDelay: 100 })
   stopServer = () => othrys.stop()

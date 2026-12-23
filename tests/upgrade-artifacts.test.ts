@@ -1,3 +1,4 @@
+import { fakeGithubTools } from './setup/github.ts'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -173,9 +174,9 @@ beforeEach(async () => {
     },
     message: 'target upgrade',
   })
-  process.env.OTHRYS_GH_AXI = join(
-    import.meta.dirname,
-    'setup/fixtures/upgrade-gh-axi.mjs',
+  Object.assign(
+    process.env,
+    fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
   )
   process.env.OTHRYS_FAKE_UPGRADE_ARTIFACT = configFile
   configure()
