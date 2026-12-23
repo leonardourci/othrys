@@ -29,6 +29,12 @@ const ranked =<T extends { id: string }>({
   })
   .map(({ item }) => item)
 
+export const QUEUE_REMOVED = 'removed from the queue'
+
+// The owner took it out of the queue; nothing else that ends a queued message hides it.
+export const removedFromQueue = ({ reply }: { reply?: Reply }) =>
+  reply?.state === 'failed' && reply.detail === QUEUE_REMOVED
+
 export function queuedCardReplies({ card }: { card: Card }): Reply[] {
   return ranked({
     items: (card.replies ?? [])

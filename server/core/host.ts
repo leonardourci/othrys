@@ -1557,6 +1557,7 @@ export function createHost({
               writer,
               messages: [cancel],
               at: at(),
+              removed: true,
             }),
           })
 

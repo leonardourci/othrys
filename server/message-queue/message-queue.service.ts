@@ -30,7 +30,7 @@ import {
   queuedTitanMessages,
   type MessageQueueChange,
 } from './state.ts'
-import { queuedCardReplies } from './order.ts'
+import { QUEUE_REMOVED, queuedCardReplies } from './order.ts'
 
 export { handedTitanMessage, holdCardQueue, holdMessageQueue, nextCardBatch, queuedTitanMessages } from './state.ts'
 
@@ -465,7 +465,7 @@ export async function taskQueueCommand({
             reply: id,
             state: 'failed',
             route: 'othrys',
-            detail: 'removed from the queue',
+            detail: QUEUE_REMOVED,
           },
           meta: m,
         })

@@ -348,6 +348,10 @@ export function titanMessages({
   })
 
   for (const message of messages) {
+    if (message.removed) {
+      continue
+    }
+
     const report = !message.toOwner && reportActor({ actor: message.actor })
     const copies = deliveredWords({ message })
     const entry = claims.get(message)

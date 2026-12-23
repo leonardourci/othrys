@@ -54,6 +54,8 @@ export interface TitanMessage {
   failure?: string
   attempt?: number
   queued?: boolean
+  // The owner removed it from the queue, so the chat leaves it out.
+  removed?: boolean
 }
 
 export const isRoutineMessage = ({ message }: { message: TitanMessage }) => message.kind === 'routine'

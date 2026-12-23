@@ -33,6 +33,7 @@ import { messageEntry, ownMessage, titanMessages } from './chat-messages.ts'
 import { MESSAGE_WINDOW, messageIndex, windowMessages } from './message-index.ts'
 import { deliveredInputs, replyEchoes } from './task-messages.ts'
 import type { TitanMessage } from './model.ts'
+import { removedFromQueue } from '#message-queue/order.ts'
 
 export interface ThreadEntry {
   sender?: string
@@ -1512,6 +1513,13 @@ function readThreadPage(
     }
 
     seenReplies.add(e.data.reply)
+
+    const reply = (state.cards[card.id] ?? card).replies?.find(saved => saved.id === e.data.reply)
+
+    if (removedFromQueue({ reply })) {
+      continue
+    }
+
     const receipt = taskReceipt({
       card: state.cards[card.id] ?? card,
       reply: e.data.reply,
