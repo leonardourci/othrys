@@ -700,6 +700,7 @@ test(
       personal,
       app,
       link,
+      join(link, 'not-created'),
     ]) {
       const overlap = await issueWith({
         poleis: {
