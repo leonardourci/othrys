@@ -232,7 +232,12 @@ export function createMessageQueue({
       text: string
       carried: string[]
     } | undefined> => {
-      const batch = releasing || titanWorking({ state }) || !nothingPending({ state })
+      // The owner's messages are on their way to Titan, or wait for it behind a compaction, so the wake comes after them.
+      if (releasing || state.cards[TITAN_CARD]?.compaction?.inputs.some(input => input.route === 'titan')) {
+        return 'yield'
+      }
+
+      const batch = titanWorking({ state }) || !nothingPending({ state })
         ? undefined
         : nextBatch({ state })
 
