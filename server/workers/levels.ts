@@ -19,7 +19,7 @@ export const LEVEL_DESCRIPTIONS: Record<LevelName, string> = {
 
 export const LEVELS_COMMAND = 'Run `othrys dispatch` to see each level and its models'
 
-export const isLevel = ({ name }: { name: unknown }): name is LevelName =>
+export const isLevel = ({ name }: { name: unknown }): boolean =>
   LEVELS.some(level => level === name)
 
 export const unknownLevelProblem = ({ name }: { name: string }) => `level ${name} is not one of ${LEVELS.join(', ')}`
@@ -33,7 +33,7 @@ export function requireLevel({ name }: { name: string }): LevelName {
     })
   }
 
-  return name
+  return name as LevelName
 }
 
 export const emptyLevelHelp = ({ level }: { level: LevelName }) => `Add a model to dispatch.levels.${level}.models in settings.json, or name --harness, --account or --model`
