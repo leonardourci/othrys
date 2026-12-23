@@ -17,7 +17,7 @@ export interface SpendJob {
   transcriptPath: string
 }
 
-interface SpendLine {
+export interface SpendLine {
   at: string
   titan: string
   task?: string
@@ -53,12 +53,12 @@ const fileOf = ({ at }: { at: string }) => join(
   )}.jsonl`,
 )
 
-function readLedger(): SpendLine[] {
+export function readLedger({ from = '' }: { from?: string } = {}): SpendLine[] {
   if (!existsSync(folder())) {
     return []
   }
 
-  return readdirSync(folder()).filter(name => LEDGER.test(name))
+  return readdirSync(folder()).filter(name => LEDGER.test(name) && name >= `spend-${from}`)
     .sort()
     .flatMap(name => readFileSync(
       join(
@@ -77,19 +77,35 @@ function readLedger(): SpendLine[] {
 }
 
 // ponytail: rebuilt from every ledger line once per server; keep a cursor file beside the ledger if startup slows.
-let cursors: Map<string, SpendCursor> | undefined
+let cursors: {
+  byTranscript: Map<string, SpendCursor>
+  bySession: Map<string, SpendCursor>
+} | undefined
 
 const savedCursors = () => {
   if (!existsSync(folder())) {
     cursors = undefined
   }
 
-  cursors ??= new Map(readLedger().flatMap(line => line.cursor ? [
-    [
-      line.transcript,
-      line.cursor,
-    ] as const,
-  ] : []))
+  if (!cursors) {
+    cursors = {
+      byTranscript: new Map(),
+      bySession: new Map(),
+    }
+
+    for (const line of readLedger()) {
+      if (line.cursor) {
+        cursors.byTranscript.set(
+          line.transcript,
+          line.cursor,
+        )
+        cursors.bySession.set(
+          line.session,
+          line.cursor,
+        )
+      }
+    }
+  }
 
   return cursors
 }
@@ -194,10 +210,15 @@ function countSpend({ jobs }: { jobs: SpendJob[] }): void {
   const saved = savedCursors()
 
   for (const job of jobs) {
+    const copiedTranscriptCursor = saved.bySession.get(job.session)
+    const cursor = saved.byTranscript.get(job.transcriptPath) ?? (copiedTranscriptCursor && {
+      ...copiedTranscriptCursor,
+      identity: '',
+    })
     const read = readSpend({
       provider: job.provider,
       path: job.transcriptPath,
-      cursor: saved.get(job.transcriptPath),
+      cursor,
     })
 
     if (!read?.rows.length) {
@@ -233,8 +254,12 @@ function countSpend({ jobs }: { jobs: SpendJob[] }): void {
       })
     }
 
-    saved.set(
+    saved.byTranscript.set(
       job.transcriptPath,
+      read.cursor,
+    )
+    saved.bySession.set(
+      job.session,
       read.cursor,
     )
   }
