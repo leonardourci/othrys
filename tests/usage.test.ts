@@ -2,7 +2,8 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { transcriptPath } from '#workers/claude.ts'
+import { claudeProvider, transcriptPath } from '#workers/claude.ts'
+import { createRoutineHelper } from '#routine-helper/runner.ts'
 import { periodStart } from '#usage/spent.ts'
 import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { useFakeClock } from './setup/clock.ts'
@@ -246,6 +247,7 @@ const ledger = () => {
         task?: string
         harness: string
         account?: string
+        helper?: boolean
         model: string
         tokens: Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number>
       })) : []
@@ -705,5 +707,102 @@ test(
       name: '$helper',
       tokens: 400,
     }))
+  },
+)
+
+test(
+  'a finished routine helper turn adds its usage to the ledger as a helper line',
+  async () => {
+    const titan = await othrys.titan()
+    const { card: task } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Helper spend',
+      ],
+    })
+    const plan = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Granted tasks:'),
+      reply: JSON.stringify({
+        outcomes: [
+          {
+            task: task.id,
+            audience: 'routine',
+            silent: false,
+            summary: 'Counted the helper.',
+          },
+        ],
+      }),
+      hold: true,
+    })
+    const before = othrys.claude.sessions.length
+    const helper = createRoutineHelper({
+      titanId: titan.id,
+      provider: () => claudeProvider({
+        query: ({
+          prompt,
+          options,
+        }) => othrys.claude.query({
+          prompt,
+          options,
+        }),
+      }),
+      environment: () => ({
+        ...process.env,
+        OTHRYS_TITAN: titan.id,
+      }),
+      context: async () => '',
+      changed: () => {},
+      outcomesReady: () => {},
+      agentFor: () => ({
+        harness: 'claude',
+        model: 'sonnet',
+      }),
+    })
+    onTestFinished(() => {
+      helper.close()
+      plan.release()
+    })
+
+    expect(await helper.offer({
+      tasks: [task.id],
+      prompt: 'Count the helper',
+      seqs: [],
+    })).toBe(true)
+    const session = await until({
+      what: 'the helper session to start',
+      check: () => othrys.claude.sessions[before],
+    })
+    appendFileSync(
+      transcriptPath({
+        cwd: session.cwd,
+        session: session.id,
+        folder: session.env.CLAUDE_CONFIG_DIR,
+      }),
+      `${assistant({
+        id: 'msg_helper',
+        usage: {
+          input_tokens: 6,
+          output_tokens: 2,
+        },
+      })}\n`,
+    )
+    plan.release()
+
+    const counted = await until({
+      what: 'the helper turn in the ledger',
+      check: () => ledger().find(line => line.titan === titan.id && line.helper),
+    })
+    expect(counted).toMatchObject({
+      account: 'claude:test',
+      model: 'claude-test',
+      tokens: {
+        input: 6,
+        output: 2,
+      },
+    })
   },
 )
