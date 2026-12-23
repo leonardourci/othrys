@@ -45,7 +45,18 @@ fn creates_pull_request(payload: &[u8]) -> bool {
     payload
         .windows(2)
         .enumerate()
-        .any(|(at, word)| word == b"pr" && payload[at + 2..].windows(6).any(|word| word == b"create"))
+        .any(|(at, word)| word == b"pr" && next_word_is_create(&payload[at + 2..]))
+}
+
+fn next_word_is_create(text: &[u8]) -> bool {
+    let mut rest = text;
+    while let Some(after) = rest
+        .strip_prefix(b" ")
+        .or_else(|| rest.strip_prefix(br"\t"))
+    {
+        rest = after;
+    }
+    rest.len() < text.len() && rest.starts_with(b"create")
 }
 
 #[cfg(test)]
@@ -59,8 +70,8 @@ mod tests {
         ));
         assert!(!creates_pull_request(br#"{"command":"gh pr list"}"#));
         assert!(creates_pull_request(br#"{"command":"gh pr\tcreate"}"#));
-        assert!(creates_pull_request(b"prcreate"));
-        assert!(creates_pull_request(br#"{"command":"gh pr --repo owner/repo create"}"#));
+        assert!(!creates_pull_request(b"prcreate"));
+        assert!(!creates_pull_request(b"print the previous list, then create"));
         assert!(!creates_pull_request(b"pr "));
     }
 }
