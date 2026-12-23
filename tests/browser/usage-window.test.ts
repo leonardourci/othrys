@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { startOthrys, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
 let app: Othrys
@@ -94,5 +94,98 @@ test(
       { name: 'Rename Backup' },
     ).waitFor({ state: 'detached' })
     expect(await labels()).not.toContain('Backup')
+  },
+)
+
+test(
+  'the usage window marks the candidate each rule picks now, removes one in place and shows how to sign in',
+  async () => {
+    const titan = await app.titan()
+    const shown = await titan.owner({
+      args: [
+        'rule',
+        'show',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'rule',
+        'apply',
+        '--json',
+        JSON.stringify({
+          version: 1,
+          expected: { revision: shown.revision },
+          patch: {
+            default: [
+              { harness: 'claude' },
+              { harness: 'codex' },
+            ],
+          },
+        }),
+      ],
+    })
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { folder: string }> }
+    const codexFolder = accounts['codex:test']!.folder
+    const signedOut = join(
+      codexFolder,
+      'signed-out',
+    )
+    writeFileSync(
+      signedOut,
+      '',
+    )
+    onTestFinished(() => rmSync(
+      signedOut,
+      { force: true },
+    ))
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1280,
+        height: 900,
+      },
+      reducedMotion: true,
+    })
+
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.locator('[data-account="codex:test"]').getByText(`CODEX_HOME=${codexFolder} codex login`)
+      .waitFor()
+    await usage.locator('[data-rule="default"] [data-picked]').waitFor()
+
+    await usage.getByRole(
+      'button',
+      { name: 'Remove default candidate 2' },
+    ).click()
+    await usage.getByRole(
+      'group',
+      { name: 'Remove default candidate 2' },
+    ).getByRole(
+      'button',
+      { name: 'Remove' },
+    )
+      .click()
+
+    await until({
+      what: 'the default rule saved with one candidate',
+      check: async () => (await titan.owner({
+        args: [
+          'rule',
+          'show',
+        ],
+      })).document.default.length === 1,
+    })
   },
 )
