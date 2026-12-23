@@ -2989,6 +2989,75 @@ test(
 )
 
 test(
+  'a Titan switched to another account keeps its copied conversation after a restart',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    const other = mkdtempSync(join(
+      tmpdir(),
+      'claude-moved-',
+    ))
+    onTestFinished(() => rmSync(
+      other,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:moved',
+        '--provider',
+        'claude',
+        '--folder',
+        other,
+      ],
+    })
+    await titan.chat({ text: 'before the switch' })
+    await chooseAgent({
+      page,
+      agent: { account: 'claude:moved' },
+    })
+    const moved = await titan.chat({ text: 'after the switch' })
+    page.close()
+    const copy = transcriptPath({
+      cwd: moved.cwd,
+      session: moved.id,
+      folder: other,
+    })
+    await until({
+      what: 'the turn after the switch to end',
+      check: () => Object.values(loadTitan({ titanId: titan.id }).state.sessions ?? {})
+        .some(session => session.agent.sessionId === moved.id
+        && session.agent.account === 'claude:moved'
+        && (session.sessionActivity ?? session.activity) !== 'working'),
+    })
+    appendFileSync(
+      copy,
+      `${JSON.stringify({
+        type: 'summary',
+        summary: 'Written after the switch',
+        leafUuid: randomUUID(),
+      })}\n`,
+    )
+
+    await othrys.restart()
+    const resumed = await titan.chat({ text: 'after the restart' })
+
+    expect(resumed).toMatchObject({
+      id: moved.id,
+      env: { CLAUDE_CONFIG_DIR: other },
+    })
+    expect(readFileSync(
+      copy,
+      'utf8',
+    )).toContain('Written after the switch')
+  },
+)
+
+test(
   'Titan copies the Codex rollout on an account switch and starts fresh if the latest rollout is missing',
   async () => {
     const titan = await othrys.titan()
