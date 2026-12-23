@@ -6,7 +6,7 @@ import { openTitan } from './page.ts'
 
 let app: Othrys
 beforeAll(async () => {
-  const clock = Date.now()
+  const clock = new Date('2026-01-05T10:00:00Z').getTime()
   app = await startOthrys({stallNow: () => clock})
 })
 

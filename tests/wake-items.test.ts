@@ -9,7 +9,8 @@ import { taskFolder } from './setup/task-folder.ts'
 
 const HOUR = 60 * 60_000
 let app: Othrys
-let clock = Date.now()
+// The stall checks' clock, set from each test's own card so waits are measured against recorded times.
+let clock = 0
 let polls = 0
 
 beforeAll(async () => {
@@ -24,7 +25,6 @@ beforeAll(async () => {
 })
 
 async function watching() {
-  clock = Date.now()
   const titan = await app.titan()
   onTestFinished(async () => {
     await titan.owner({
@@ -42,6 +42,7 @@ async function watching() {
   })
   const { worker } = await titan.startTask({ key: 'source' })
   const task = await titan.task({ key: 'source' })
+  clock = Date.parse(loadTitan({ titanId: titan.id }).state.cards[task.id]!.createdAt!)
 
   return {
     titan,
@@ -301,7 +302,8 @@ test(
       key: task.id,
       line: `waiting: Provider review until ${new Date(clock + 24 * HOUR).toISOString()}`,
     })
-    const attempts = () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
+    const attempts = () => app.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id
       && !session.env.OTHRYS_TASK && !session.env.OTHRYS_ACTOR?.startsWith('helper:'))
       .flatMap(session => session.received)
       .filter(input => input.includes('A result behind a failing provider'))
@@ -309,16 +311,10 @@ test(
       titan,
       task: task.id,
     }).find(note => note.text.includes('A result behind a failing provider'))?.deliveries
-    await expect.poll(
-      () => JSON.stringify({
-        attempts: attempts().length,
-        deliveries: delivered(),
-      }),
-      { timeout: 20_000 },
-    ).toBe(JSON.stringify({
-      attempts: 4,
-      deliveries: 2,
-    }))
+    await until({
+      what: 'three failed attempts, then one delivery once the provider is back',
+      check: () => attempts().length === 4 && delivered() === 2,
+    })
     await observePolls()
     expect(attempts()).toHaveLength(4)
     const [item] = reports({
