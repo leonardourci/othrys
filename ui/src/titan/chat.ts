@@ -347,7 +347,13 @@ export function commentReplySummary({ text }: { text: string }) {
   return {
     line: `${count} ${noun}: "${cutComment({ text: first })}"`,
     body: [
-      withoutReplyHeaders({ lines }).join('\n')
+      withoutReplyHeaders({ lines })
+        // Under the summary each comment needs only a label, not a heading of its own.
+        .map(line => COMMENT_LINE.test(line) ? `**${line.replace(
+          /^#+\s*/,
+          '',
+        )}**` : line)
+        .join('\n')
         .trim(),
       message,
     ].filter(Boolean).join('\n\n'),
