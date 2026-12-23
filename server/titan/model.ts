@@ -53,6 +53,7 @@ export interface TitanMessage {
   stopped?: boolean
   failure?: string
   attempt?: number
+  queued?: boolean
 }
 
 export const isRoutineMessage = ({ message }: { message: TitanMessage }) => message.kind === 'routine'

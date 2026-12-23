@@ -68,6 +68,7 @@ import { COMPACTION_DEADLINE_MS, createCompactionControl } from '#workers/compac
 import { createSteeringDelivery } from '#workers/steering-delivery.ts'
 import { applyDecision } from './decision.ts'
 import { sessionCommand } from '#workers/session-seam.ts'
+import { createMessageQueue, holdMessageQueue, queuedTitanMessages } from '#message-queue/message-queue.service.ts'
 
 export type { QueryFn } from '#workers/claude.ts'
 
@@ -422,6 +423,11 @@ export function createHost({
     releaseCompact,
     syncCompactions,
   } = compaction
+  const messageQueue = createMessageQueue({
+    titanId,
+    host: () => host,
+    busy: () => closing() || queuedTitan.size > 0 || compaction.settling.has(TITAN_CARD),
+  })
 
   const record = ({
     writer,
@@ -939,6 +945,7 @@ export function createHost({
     titanId,
     live,
     queuedTitan,
+    messageQueue,
     closing,
     changed,
     queued,
@@ -1126,13 +1133,20 @@ export function createHost({
     stoppedByOwner()
     turns.cancel()
     await note({
-      fn: ({ writer }) => stopTitanInputs({
-        writer,
-        ids: (writer.state.titanMessages ?? [])
-          .filter(message => !othrysCommand({ text: message.text }))
-          .map(message => message.id),
-        at: at(),
-      }),
+      fn: ({ writer }) => {
+        stopTitanInputs({
+          writer,
+          ids: (writer.state.titanMessages ?? [])
+            .filter(message => !othrysCommand({ text: message.text }))
+            .map(message => message.id),
+          at: at(),
+        })
+        holdMessageQueue({
+          writer,
+          reason: 'stopped',
+          at: at(),
+        })
+      },
     })
     await markTitanInterrupted()
   }
@@ -1170,17 +1184,24 @@ export function createHost({
     const cleared = entry?.input.clear() ?? []
     turns.cancel()
     await note({
-      fn: ({ writer }) => stopTitanInputs({
-        writer,
-        ids: [
-          ...queuedTitan,
-          ...cleared.flatMap(item => [
-            item.id ?? '',
-            ...item.carried ?? [],
-          ]),
-        ],
-        at: at(),
-      }),
+      fn: ({ writer }) => {
+        stopTitanInputs({
+          writer,
+          ids: [
+            ...queuedTitan,
+            ...cleared.flatMap(item => [
+              item.id ?? '',
+              ...item.carried ?? [],
+            ]),
+          ],
+          at: at(),
+        })
+        holdMessageQueue({
+          writer,
+          reason: 'stopped',
+          at: at(),
+        })
+      },
     })
     await markTitanInterrupted()
 
@@ -1515,7 +1536,21 @@ export function createHost({
           return { cancelled: cancel }
         }
 
-        const listed = titanChatQueue({ state: loadTitan({ titanId }).state }).compactInputs
+        const current = loadTitan({ titanId }).state
+
+        if (queuedTitanMessages({ state: current }).some(message => message.id === cancel)) {
+          await write({
+            fn: ({ writer }) => markMessagesStopped({
+              writer,
+              messages: [cancel],
+              at: at(),
+            }),
+          })
+
+          return { cancelled: cancel }
+        }
+
+        const listed = titanChatQueue({ state: current }).compactInputs
           .some(input => input.id === cancel && !upgradeCommand({ text: input.text }))
 
         if (!listed) {
@@ -1658,6 +1693,7 @@ export function createHost({
 
       if (!closing() && fenced()) {
         cardInputs.reconcile({ state })
+        messageQueue.reconcile({ state: loadTitan({ titanId }).state })
       }
 
       if (mayRun({ state })) {

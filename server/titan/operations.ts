@@ -72,7 +72,7 @@ const arrivedSince = ({
   && !titanInputDispatched({
     state,
     message,
-  }) && !message.stopped && !message.failure
+  }) && !message.stopped && !message.failure && !message.queued
   && message.actor !== TITAN_ACTOR && message.kind !== 'divider'
   && !isRoutineMessage({ message }))
 

@@ -136,6 +136,7 @@ export function decideUndo({
     'titan.status',
     'titan.received',
     'titan.input-stopped',
+    'message.queue',
     'titan.input',
     'titan.review',
     'chat.message',
