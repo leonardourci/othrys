@@ -1112,7 +1112,8 @@ export function validateChoice({
   titanId: string
 }): DispatchChoice {
   const sent = value as DispatchChoice | null
-  const logins = sent?.ownerOverride === true && sent.candidate?.harness
+  const selectedAccount = sent?.override?.account ?? sent?.candidate?.account
+  const logins = sent?.ownerOverride === true && sent.candidate?.harness && !selectedAccount
     ? overrideAccounts({
       config,
       harness: sent.candidate.harness,
@@ -1135,9 +1136,11 @@ export function validateChoice({
     level: choice.level,
     rule: choice.rule,
   })
-  const projectOrder = project && config.dispatch.projects[project]?.[account?.provider ?? 'claude']
-  const order = projectOrder?.length ? projectOrder : config.dispatch.workers[account?.provider ?? 'claude']
-  const selectedAccount = choice?.override?.account ?? choice?.candidate?.account
+  const { order } = harnessOrder({
+    effective: config,
+    harness: account?.provider ?? 'claude',
+    project,
+  })
   const allowedOrder = selectedAccount ? [selectedAccount] : logins?.order ?? order
 
   if (!choice || !account || account.provider !== choice.provider
