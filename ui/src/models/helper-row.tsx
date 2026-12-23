@@ -1,7 +1,6 @@
 import type { Command } from '#web-app/connection.ts'
-import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
+import type { Candidate, EffectiveDispatch } from '#workers/dispatch-config.ts'
 import type { HelperModels, HelperSetting } from '#settings/model.ts'
-import type { AgentConfig } from '#workers/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { providerFor } from '#web-workers/account-model-picker.tsx'
@@ -12,10 +11,8 @@ import { runOrder } from './run-order.ts'
 
 const CHIP = 'inline-flex min-w-0 items-center gap-1 rounded-full border border-line bg-raised py-0.5 pr-0.5 pl-2 text-meta'
 
-type HelperModel = Omit<AgentConfig, 'quota'>
-
 // One agent or a list of models both read as a list; a list keeps its own effort.
-const helperModels = ({ helper }: { helper: HelperSetting }): HelperModel[] => {
+const helperModels = ({ helper }: { helper: HelperSetting }): Candidate[] => {
   if (typeof helper !== 'object') {
     return []
   }
@@ -28,7 +25,7 @@ function HelperChip({
   effective,
   remove,
 }: {
-  model: HelperModel
+  model: Candidate
   effective?: EffectiveDispatch
   remove(): void
 }) {
@@ -74,7 +71,7 @@ export function HelperRow({
   const effort = list ? list.effort : models[0]?.effort
   const automatic = helper === 'auto' ? 'Automatic' : 'Off'
 
-  const keep = ({ kept }: { kept: HelperModel[] }): HelperSetting => {
+  const keep = ({ kept }: { kept: Candidate[] }): HelperSetting => {
     if (!kept.length) {
       return 'auto'
     }
@@ -123,7 +120,7 @@ export function HelperRow({
             effective={effective}
             remove={() => save({
               helper: keep({
-                list: models.filter((
+                kept: models.filter((
                   _,
                   other,
                 ) => other !== index),
@@ -138,7 +135,7 @@ export function HelperRow({
           label="Choose the routine helper’s model"
           add={({ candidate }) => save({
             helper: keep({
-              list: [
+              kept: [
                 ...models,
                 candidate,
               ],
