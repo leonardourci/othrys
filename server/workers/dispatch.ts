@@ -40,6 +40,7 @@ export interface DispatchChoice {
   provider: Harness
   folder: string
   reason: string
+  warnings?: string[]
 }
 
 export const AUTH_ENV = /^(ANTHROPIC_|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CONFIG_DIR$|OPENAI_|CODEX_HOME$|CODEX_API_KEY$|PI_CODING_AGENT_DIR$|OTHRYS_AGENT_HOME$)/
@@ -489,19 +490,11 @@ async function chooseCandidate({
     throw new TitanError({
       message: 'missing level for dispatch',
       code: 'VALIDATION_ERROR',
-      help: [`Add --level ${LEVELS.join(', ')}; premium needs the owner's request`],
+      help: [`Add --level ${LEVELS.join(', ')}, or name --harness, --account or --model`],
     })
   }
 
   const ownerQuote = ask?.trim()
-
-  if (level === 'premium' && !ownerQuote) {
-    throw new TitanError({
-      message: 'premium needs the owner\'s words',
-      code: 'VALIDATION_ERROR',
-      help: ['Add --ask "<exact owner words>" with the owner\'s request for the premium level'],
-    })
-  }
 
   harness = harness ?? requested?.provider
   const label = level ?? rule ?? 'default'
@@ -564,9 +557,18 @@ async function chooseCandidate({
   }
 
   if (!candidates.length && override?.model) {
+    const known = Object.entries(offers ?? {}).flatMap(([
+      provider,
+      models,
+    ]) => models?.length ? [`${provider}: ${models.join(', ')}`] : [])
+
     throw new TitanError({
-      message: `model ${override.model}: not offered by the harness catalogs`,
+      message: `model ${override.model} is in no model catalog, so Othrys cannot tell which agent runs it`,
       code: 'VALIDATION_ERROR',
+      help: [
+        'Name --harness or --account to start it anyway',
+        ...known.length ? [`Known models: ${known.join('; ')}`] : [],
+      ],
     })
   }
 
@@ -590,9 +592,16 @@ async function chooseCandidate({
     choice: Omit<DispatchChoice, 'reason'>
     priority?: number
   }[] = []
+  const fallbacks: {
+    choice: Omit<DispatchChoice, 'reason'>
+    warning: string
+    skipped: Skipped
+  }[] = []
   const projectOrders = project ? dispatch.projects[project] : undefined
 
   for (const candidate of candidates) {
+    const warnings: string[] = []
+
     if (harness && candidate.harness !== harness) {
       continue
     }
@@ -611,11 +620,15 @@ async function chooseCandidate({
       })
 
     if (available && (!available.length || !listed)) {
-      skip({
-        who: `${candidate.harness}/${model}`,
-        reason: 'not offered',
-      })
-      continue
+      if (!harness) {
+        skip({
+          who: `${candidate.harness}/${model}`,
+          reason: 'not offered',
+        })
+        continue
+      }
+
+      warnings.push(`${candidate.harness}/${model} is not in the model catalog; started anyway`)
     }
 
     const projectOrder = projectOrders?.[candidate.harness]
@@ -660,6 +673,22 @@ async function chooseCandidate({
         continue
       }
 
+      if (account.provider !== 'agent' && !existsSync(loginFolder({ account }))) {
+        if (selectedAccount) {
+          throw new TitanError({
+            message: `account ${key} has no login folder ${loginFolder({ account })}`,
+            code: 'NOT_FOUND',
+            help: ['Run `othrys account list` for the registered accounts and their folders'],
+          })
+        }
+
+        skip({
+          who: key,
+          reason: 'login folder missing',
+        })
+        continue
+      }
+
       let reading = readings.get(key)
 
       if (!reading) {
@@ -674,20 +703,29 @@ async function chooseCandidate({
         )
       }
 
-      if (reading.auth === 'signed-out' && ownerOverride) {
-        skip({
-          who: key,
-          reason: 'signed out',
-        })
-        continue
+      const choice = {
+        rule: label,
+        ...(warnings.length ? { warnings } : {}),
+        ...(level === undefined ? {} : { level }),
+        candidate,
+        ...(ownerOverride ? { ownerOverride: true as const } : {}),
+        ...(override && Object.keys(override).length ? { override } : {}),
+        account: key,
+        provider: account.provider,
+        folder: loginFolder({ account }),
       }
 
       if (reading.auth === 'signed-out') {
-        throw new TitanError({
-          message: `account ${key} is signed out; start stopped`,
-          code: 'ACCOUNT_SIGNED_OUT',
-          help: [`Sign in to ${loginFolder({ account })}, then retry; tell the owner if sign-in is needed`],
+        evidence.add(`${key}: reads as signed out`)
+        fallbacks.push({
+          choice,
+          warning: `${key} reads as signed out; started anyway`,
+          skipped: {
+            who: key,
+            reason: 'signed out',
+          },
         })
+        continue
       }
 
       const row = nativeModel({
@@ -719,23 +757,17 @@ async function chooseCandidate({
       }
 
       if (!ownerOverride && rows.some(scope => exhausted({ effective: scope }))) {
-        skip({
-          who: model ? `${key}/${model}` : key,
-          reason: 'quota exhausted',
+        fallbacks.push({
+          choice,
+          warning: `${model ? `${key}/${model}` : key} reads as out of quota; started anyway`,
+          skipped: {
+            who: model ? `${key}/${model}` : key,
+            reason: 'quota exhausted',
+          },
         })
         continue
       }
 
-      const choice = {
-        rule: label,
-        ...(level === undefined ? {} : { level }),
-        candidate,
-        ...(ownerOverride ? { ownerOverride: true as const } : {}),
-        ...(override && Object.keys(override).length ? { override } : {}),
-        account: key,
-        provider: account.provider,
-        folder: loginFolder({ account }),
-      }
       choices.push({
         choice,
         priority: ownerOverride && candidates.length === 1 ? undefined : priority,
@@ -762,7 +794,13 @@ async function chooseCandidate({
   const best = ranked[0]
   const tied = best ? ranked.filter(c => c.priority === best.priority) : choices
 
-  if (!choices.length) {
+  const fallback = choices.length ? undefined : fallbacks[0]
+
+  for (const unused of fallbacks.filter(item => item !== fallback)) {
+    skipped.push(unused.skipped)
+  }
+
+  if (!choices.length && !fallback) {
     throw new TitanError({
       message: `no usable candidates for ${level === undefined ? 'rule' : 'level'} ${label}; start stopped: ${[...evidence].join('; ')}`,
       code: 'DISPATCH_EXHAUSTED',
@@ -770,8 +808,8 @@ async function chooseCandidate({
     })
   }
 
-  const chosen = (best ?? tied[0]!).choice
-  const how = takesFirstUsable ? 'first usable model' : howChosen({
+  const chosen = fallback?.choice ?? (best ?? tied[0]!).choice
+  const how = fallback ? 'nothing else left' : takesFirstUsable ? 'first usable model' : howChosen({
     ownerOverride,
     tied: tied.length,
     best: best?.priority,
@@ -783,6 +821,12 @@ async function chooseCandidate({
     ...chosen,
     skipped,
     lastGood,
+    ...(chosen.warnings?.length || fallback ? {
+      warnings: [
+        ...chosen.warnings ?? [],
+        ...fallback ? [fallback.warning] : [],
+      ],
+    } : {}),
     ...(ownerQuote && quoteConfirmsChoice ? { ownerQuote } : {}),
     reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${chosen.account}; ${[...evidence].sort().join('; ')}; ${how}${changed ? `; override ${changed}` : ''}`,
   }
@@ -1052,6 +1096,7 @@ export function dispatchRecord({ choice }: { choice: DispatchChoice }): Dispatch
     ...(effort ? { effort } : {}),
     skipped: choice.skipped ?? [],
     lastGood: choice.lastGood ?? [],
+    ...(choice.warnings?.length ? { warnings: choice.warnings } : {}),
     ...(choice.ownerQuote ? { ownerQuote: choice.ownerQuote } : {}),
   }
 }

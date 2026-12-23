@@ -74,8 +74,8 @@ othrys changelog [--since <version>] [--agents] [--last-upgrade]
 ${COMMANDS.map(command => command.usage).join('\n')}
 othrys help [command]
 
-To start a worker, pass --level simple, medium, hard or premium (premium needs
---ask with the owner's words), or choose --harness, --account or --model.
+To start a worker, pass --level simple, medium, hard or premium (premium when
+the owner asks for it), or choose --harness, --account or --model.
 Adjust the choice with --effort or --fast.
 With neither --project nor --folder, the worker starts in scratch. Attach a
 repository or plain folder later with task project <task> --project <name|path>.

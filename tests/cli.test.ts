@@ -288,22 +288,6 @@ describe(
           {
             args: [
               '--level',
-              'premium',
-            ],
-            error: 'premium needs --ask',
-          },
-          {
-            args: [
-              '--level',
-              'medium',
-              '--prefer',
-              '{"harness":"claude","model":"claude-opus-5-5"}',
-            ],
-            error: '--prefer needs --ask',
-          },
-          {
-            args: [
-              '--level',
               'medium',
               '--prefer',
               'not json',
@@ -374,17 +358,13 @@ describe(
         const refusedAsJson = await run({
           args: [
             'dispatch',
-            '--level',
-            'premium',
             '--json',
           ],
         })
         expect(refusedAsJson.status).toBe(2)
         expect(JSON.parse(refusedAsJson.stderr)).toMatchObject({
           code: 'VALIDATION_ERROR',
-          error: 'premium needs --ask',
-          fix: expect.stringContaining('add --ask'),
-          example: 'othrys dispatch --level medium',
+          error: 'missing --level',
         })
 
         const premium = await run({
@@ -398,7 +378,7 @@ describe(
         })
         expect(premium.status).toBe(0)
         expect(premium.stdout).toContain(`dispatch: premium for Titan ${titan.id}`)
-        expect(premium.stdout).toContain('--level premium --ask')
+        expect(premium.stdout).toContain('--level premium` to start on this pick')
 
         const preferred = await run({
           args: [

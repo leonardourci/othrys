@@ -10,7 +10,7 @@ import { helperGrant, type HelperAction } from '#routine-helper/route.ts'
 import { isAbsolute } from 'node:path'
 import { field } from '#workers/http.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
-import { validateChoice, chosenSettings, readQuota } from '#workers/dispatch.ts'
+import { validateChoice, chosenSettings, readQuota, type DispatchChoice } from '#workers/dispatch.ts'
 import { knownHarness, providerIdOf } from '#workers/providers.ts'
 import { titanFastReaches, modelIds } from '#workers/provider.ts'
 import { SETTINGS } from '#workers/host.ts'
@@ -218,7 +218,7 @@ async function hostRequestUnlocked({
         state: current,
         ref: task,
       }).project
-      const dispatch = validateChoice({
+      let dispatch = validateChoice({
         value: body.dispatch,
         config: effectiveDispatch(),
         project,
@@ -241,9 +241,9 @@ async function hostRequestUnlocked({
           ) : settings.model
 
           if (!models.includes(model)) {
-            throw new TitanError({
-              message: `${dispatch.provider}/${settings.model}: not offered`,
-              code: 'VALIDATION_ERROR',
+            dispatch = warned({
+              dispatch,
+              warning: `${dispatch.provider}/${settings.model} is not in the model catalog; started anyway`,
             })
           }
         }
@@ -254,9 +254,9 @@ async function hostRequestUnlocked({
             folder: dispatch.folder,
           },
         })).auth === 'signed-out') {
-          throw new TitanError({
-            message: `account ${dispatch.account} is signed out`,
-            code: 'ACCOUNT_SIGNED_OUT',
+          dispatch = warned({
+            dispatch,
+            warning: `${dispatch.account} reads as signed out; started anyway`,
           })
         }
       }
@@ -517,6 +517,20 @@ async function runHostRequest({
   } finally {
     release()
   }
+}
+
+const warned = ({
+  dispatch,
+  warning,
+}: {
+  dispatch: DispatchChoice
+  warning: string
+}): DispatchChoice => dispatch.warnings?.includes(warning) ? dispatch : {
+  ...dispatch,
+  warnings: [
+    ...dispatch.warnings ?? [],
+    warning,
+  ],
 }
 
 export async function hostRequest({

@@ -170,6 +170,10 @@ export function taskStateLines({
       lines.push(`skipped: ${record.skipped.map(item => `${item.who} (${item.reason})`).join('; ')}`)
     }
 
+    if (record.warnings?.length) {
+      lines.push(`warnings: ${record.warnings.join('; ')}`)
+    }
+
     if (record.ownerQuote) {
       lines.push(`owner quote: ${clip({ text: record.ownerQuote })}`)
     }

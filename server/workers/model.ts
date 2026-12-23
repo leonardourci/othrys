@@ -186,6 +186,7 @@ export interface DispatchRecord {
     readAt: string
   }[]
   ownerQuote?: string
+  warnings?: string[]
 }
 
 export interface AgentLaunch {
