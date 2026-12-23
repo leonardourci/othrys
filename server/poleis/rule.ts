@@ -1,4 +1,5 @@
 import type { TitanState } from '#core/model.ts'
+import { join, relative } from 'node:path'
 import { sourceFolder } from '#projects/git-folder.ts'
 import { projectRepo } from '#projects/read.ts'
 import { readSettingsFile } from '#settings/file.ts'
@@ -93,13 +94,16 @@ export function taskPolis({
     path: folder,
   })
 
+  const repository = projectRepo({
+    state,
+    name: card.project,
+  })
+  const source = inCopy && repository ? join(repository, relative(copy, folder)) : folder
+
   return polisFor({
     titanId,
     folders: [
-      inCopy || !folder ? projectRepo({
-        state,
-        name: card.project,
-      }) : folder,
+      source ?? repository,
     ],
   })
 }
