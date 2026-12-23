@@ -638,6 +638,9 @@ test(
       scope: menu,
       name: /^Send now/,
     }).innerText()).toMatch(/(⌘|Ctrl\+)⏎$/)
+    // The way Enter sends comes first.
+    expect(await menu.getByRole('button').first()
+      .innerText()).toMatch(/^Queue/)
     await page.keyboard.press('Escape')
     await menu.waitFor({ state: 'hidden' })
     await button({
