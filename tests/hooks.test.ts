@@ -1325,6 +1325,10 @@ test(
             cwd,
             prompt: 'Written while Othrys was down',
           },
+          env: {
+            ...process.env,
+            FORCE_COLOR: '1',
+          },
         })
         const envelopes = readdirSync(join(
           process.env.OTHRYS_HOME!,
@@ -2315,7 +2319,10 @@ test(
       ...payload,
       tool_name: 'Bash',
       tool_input: { command: 'git push && gh pr create --fill' },
-      tool_response: { stdout: 'https://github.com/example/checkout/pull/41\n' },
+      tool_response: {
+        bashEditDiff: 'https://github.com/example/checkout/pull/40',
+        stdout: 'https://github.com/example/checkout/pull/41\n',
+      },
     }
 
     for (const [
