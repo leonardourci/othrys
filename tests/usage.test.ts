@@ -1396,6 +1396,13 @@ test(
       tmpdir(),
       'pi-listed-',
     ))
+    writeFileSync(
+      join(
+        folder,
+        'auth.json',
+      ),
+      '{}',
+    )
     const catalog = join(
       process.env.OTHRYS_HOME!,
       'harness-models.json',
