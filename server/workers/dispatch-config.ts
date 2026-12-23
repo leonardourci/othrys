@@ -8,6 +8,7 @@ import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
 import { hasNativeAccounts } from './account-choice.ts'
 import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument, type LEVELS } from './dispatch-check.ts'
+import { LOGIN_VARIABLES } from './login-command.ts'
 
 export type Harness = AgentConfig['harness']
 export type Candidate = Omit<AgentConfig, 'quota'>
@@ -252,30 +253,15 @@ export function effectiveDispatch({
   }
 }
 
-const DEFAULT_LOGINS: Record<Harness, {
-  variable: string
-  folder: string
-}> = {
-  claude: {
-    variable: 'CLAUDE_CONFIG_DIR',
-    folder: '.claude',
-  },
-  codex: {
-    variable: 'CODEX_HOME',
-    folder: '.codex',
-  },
-  agent: {
-    variable: 'OTHRYS_AGENT_HOME',
-    folder: '.othrys/agents',
-  },
-  pi: {
-    variable: 'PI_CODING_AGENT_DIR',
-    folder: '.pi/agent',
-  },
+const DEFAULT_FOLDERS: Record<Harness, string> = {
+  claude: '.claude',
+  codex: '.codex',
+  agent: '.othrys/agents',
+  pi: '.pi/agent',
 }
 
 export function loginVariable({ provider }: { provider: Harness }): string {
-  return DEFAULT_LOGINS[provider].variable
+  return LOGIN_VARIABLES[provider]
 }
 
 export function defaultLogin({
@@ -287,7 +273,7 @@ export function defaultLogin({
 }): string {
   return env[loginVariable({ provider })] || join(
     homedir(),
-    DEFAULT_LOGINS[provider].folder,
+    DEFAULT_FOLDERS[provider],
   )
 }
 
