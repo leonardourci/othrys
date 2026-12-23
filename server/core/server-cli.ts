@@ -84,7 +84,7 @@ export async function serve({
     }
   })
 
-  await server.close()
+  await server.close({ restarting: signal === RESTART_SIGNAL })
 
   return { server: signal === RESTART_SIGNAL ? 'restarting' : 'stopped' }
 }

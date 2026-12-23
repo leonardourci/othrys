@@ -15,10 +15,42 @@ const state = existsSync(record) ? JSON.parse(readFileSync(
   downloads: 0,
   verifications: 0,
 }
+const limit = Number(process.argv[process.argv.indexOf('--exit-without-clients') + 1]) * 1000
+let clients = 0
+let abandoned = setTimeout(
+  () => process.exit(0),
+  limit,
+)
+
+const follow = ({ res }) => {
+  clients++
+  clearTimeout(abandoned)
+  res.writeHead(200).write('\n')
+  res.once(
+    'close',
+    () => {
+      clients--
+
+      if (!clients) {
+        abandoned = setTimeout(
+          () => process.exit(0),
+          limit,
+        )
+      }
+    },
+  )
+}
+
 const server = createServer((
   req,
   res,
 ) => {
+  if (req.url === '/voice/events') {
+    follow({ res })
+
+    return
+  }
+
   if (req.url === '/voice/download') {
     state.verifications++
 
@@ -74,11 +106,3 @@ server.listen(
   '127.0.0.1',
   () => console.log(JSON.stringify({ url: `http://127.0.0.1:${server.address().port}` })),
 )
-process.stdin.on(
-  'end',
-  () => {
-    server.closeAllConnections()
-    server.close()
-  },
-)
-process.stdin.resume()

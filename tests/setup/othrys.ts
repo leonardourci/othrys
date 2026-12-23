@@ -412,10 +412,10 @@ export async function startOthrys({
     return server
   }
 
-  const stop = async () => {
+  const stop = async ({ restarting }: { restarting?: boolean } = {}) => {
     homePage?.close()
     homePage = undefined
-    await server?.close()
+    await server?.close({ restarting })
     server = undefined
   }
 
@@ -452,7 +452,7 @@ export async function startOthrys({
       queueDelay?: number
       restored?: { id: string }
     } = {}) => {
-      await stop()
+      await stop({ restarting: true })
       await whileStopped?.()
       const restarted = await start({ queueDelay })
 

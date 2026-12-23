@@ -1481,12 +1481,12 @@ export async function startServer({
   ).unref()
   let upgradeTimer: NodeJS.Timeout | undefined
 
-  const close = async () => {
+  const close = async ({ restarting }: { restarting?: boolean } = {}) => {
     const stopping = performance.now()
     closed = true
     startup.finish({ status: 'cancelled' })
     releaseRestarts()
-    await voice.close()
+    await voice.close({ restarting })
     await runnerHub?.close()
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
@@ -1683,10 +1683,10 @@ export async function startServer({
   })
 
   background({
-    name: 'voice program update',
+    name: 'voice server',
     run: async () => {
       if (!closed && !readSettings().settings.voice.serverUrl) {
-        await voice.updateProgram()
+        await voice.resume()
       }
     },
   })

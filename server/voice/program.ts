@@ -54,7 +54,6 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
     version: stableVersion,
   })
   const abort = new AbortController()
-  let selectedPath: string | undefined
   let asset: VoiceAsset | undefined
   let metadata: Promise<void> | undefined
   let checkedAt = 0
@@ -98,7 +97,6 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
     const path = local()
 
     if (path) {
-      selectedPath = path
       state = {
         ...state,
         installed: true,
@@ -122,12 +120,8 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
         version: installed.asset.version,
       }
 
-      selectedPath = installed.path
-
       return installed.path
     }
-
-    selectedPath = undefined
 
     if (state.installed) {
       state = {
@@ -208,8 +202,6 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
       }
     }
 
-    selectedPath = path
-
     if (state.updating) {
       unanswered = true
     }
@@ -248,7 +240,8 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
   }
 
   return {
-    path: () => selectedPath,
+    path: inspect,
+    outdated: cache.outdated,
     async status() {
       try {
         if (!await inspect() && !installation) {

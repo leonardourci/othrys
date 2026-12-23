@@ -126,7 +126,7 @@ export interface RunningServer {
   // Titans that could not be loaded, with the reason; the others keep working.
   skipped: Record<string, string>
   open({ id }: { id: string }): Promise<string>
-  close(): Promise<void>
+  close({ restarting }?: { restarting?: boolean }): Promise<void>
 }
 
 export interface MountedTitan {

@@ -1,11 +1,13 @@
 import { VOICE_API_VERSION } from '#voice/protocol.ts'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { VoiceStatus } from '#voice/model.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { VOICE_CANARY_MANIFEST, voiceAssetFilename, voiceCanaryArtifactName } from '#voice/asset-source.ts'
+import { processStart } from '#store/process-identity.ts'
 import { until } from './setup/othrys.ts'
 
 const commit = 'a'.repeat(40)
@@ -310,7 +312,29 @@ const brokenFile = join(
   'fixture-voice-broken',
 )
 
-const upgradeProgram = async () => {
+const runningFile = join(
+  process.env.OTHRYS_HOME!,
+  'voice/server/running.json',
+)
+const runningPid = (): number => JSON.parse(readFileSync(
+  runningFile,
+  'utf8',
+)).pid
+
+const isAlive = ({ pid }: { pid: number }) => {
+  try {
+    process.kill(
+      pid,
+      0,
+    )
+
+    return true
+  } catch {
+    return false
+  }
+}
+
+const upgradeProgram = async ({ restarting = false }: { restarting?: boolean } = {}) => {
   await call({
     path: 'download',
     method: 'POST',
@@ -319,7 +343,7 @@ const upgradeProgram = async () => {
     what: 'the first program and model',
     check: async () => ((await call()).body as VoiceStatus).model.installed,
   })
-  await service!.close()
+  await service!.close({ restarting })
   const nextFingerprint = 'e'.repeat(64)
   const nextPayload = Buffer.concat([
     payload,
@@ -479,6 +503,100 @@ test(
     expect(recovered?.error).toBeUndefined()
     expect(readdirSync(programs)).toContain(next)
     expect(readdirSync(programs)).not.toContain(asset.sha256)
+  },
+)
+
+test(
+  'the voice server left running serves a dictation on the next Othrys, then the updated one replaces it',
+  async () => {
+    const { next } = await upgradeProgram({ restarting: true })
+    const earlier = runningPid()
+    service!.dictations.recording({ lease: 'speaking' })
+    await service!.resume()
+    await until({
+      what: 'the new program on disk',
+      check: () => existsSync(join(
+        programs,
+        next,
+      )),
+    })
+    const during = await call({
+      path: 'warm',
+      method: 'POST',
+    })
+    expect(during.body).toMatchObject({
+      server: {
+        installed: true,
+        updating: true,
+      },
+      model: { installed: true },
+    })
+    expect(runningPid()).toBe(earlier)
+    expect(readdirSync(programs)).toContain(asset.sha256)
+    service!.dictations.recorded({
+      lease: 'speaking',
+      discarded: true,
+    })
+    await until({
+      what: 'the updated voice server to take over',
+      check: async () => ((await call()).body as VoiceStatus).server?.updating === undefined,
+    })
+    expect((await call()).body).toMatchObject({ server: { installed: true } })
+    expect(runningPid()).not.toBe(earlier)
+    expect(isAlive({ pid: earlier })).toBe(false)
+    expect(readdirSync(programs)).not.toContain(asset.sha256)
+  },
+)
+
+test(
+  'a process that is not the voice server this home started is neither used nor stopped',
+  async () => {
+    const stranger = spawn(
+      process.execPath,
+      [
+        '--eval',
+        'setInterval(() => {}, 1000)',
+      ],
+      { stdio: 'ignore' },
+    )
+    onTestFinished(() => {
+      stranger.kill()
+    })
+    const start = await processStart({ pid: stranger.pid! })
+    const record = {
+      pid: stranger.pid,
+      start,
+      home: realpathSync(process.env.OTHRYS_HOME!),
+      url: 'http://127.0.0.1:9',
+      program: asset.sha256,
+      apiVersion: VOICE_API_VERSION,
+    }
+
+    for (const changes of [
+      { start: 'Thu Jan  1 00:00:00 2026' },
+      { home: '/another/home' },
+      { url: 'http://192.0.2.1:8080' },
+    ]) {
+      mkdirSync(
+        dirname(runningFile),
+        { recursive: true },
+      )
+      writeFileSync(
+        runningFile,
+        JSON.stringify({
+          ...record,
+          ...changes,
+        }),
+      )
+      await service!.resume()
+      expect((await call()).body).toMatchObject({ server: { installed: false } })
+      await service!.close()
+      expect(isAlive({ pid: stranger.pid! })).toBe(true)
+      service = createVoiceService({
+        programPaths: [],
+        version,
+      })
+    }
   },
 )
 

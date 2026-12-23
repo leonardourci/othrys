@@ -1,4 +1,4 @@
-import { chmodSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { flushLogs, logMode } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -362,7 +362,7 @@ test(
 )
 
 test(
-  'Othrys starts the managed voice program on demand and closes it with the server',
+  'Othrys starts the voice server on demand, finds it again after a restart and stops it when it stops for good',
   async () => {
     const fixture = join(
       import.meta.dirname,
@@ -486,6 +486,14 @@ test(
         provider: 'voice-server',
         pid: process.pid,
       }))
+      rmSync(record)
+      await server.restart()
+      expect(await status()).toMatchObject({ model: { name: 'Fixture voice server' } })
+      expect(existsSync(record)).toBe(false)
+      process.kill(
+        pid,
+        0,
+      )
       await server.stop()
       await until({
         what: 'the managed voice program to exit',
