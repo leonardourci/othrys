@@ -89,6 +89,18 @@ beforeEach(async () => {
   })
 })
 
+const settingsKeptAfter = () => {
+  const kept = savedSettings()
+  onTestFinished(() => {
+    writeFileSync(
+      settingsPath(),
+      JSON.stringify(kept),
+    )
+  })
+
+  return kept
+}
+
 const created = async ({
   key,
   folder,
@@ -449,13 +461,7 @@ test(
     const workRepo = titan.folder({ name: 'work/repo' })
     const other = await othrys.titan()
     const free = await othrys.titan()
-    const kept = savedSettings()
-    onTestFinished(() => {
-      writeFileSync(
-        settingsPath(),
-        JSON.stringify(kept),
-      )
-    })
+    const kept = settingsKeptAfter()
     saveMemory({
       file: 'poleis/clients.md',
       text: 'Clients come first.',
@@ -614,6 +620,88 @@ test(
     })
     const outcome = await titan.owner({ args: limited.args })
     expect(outcome.code).toBe('ACCOUNT_NOT_ALLOWED')
+  },
+)
+
+test(
+  'a use list on a home with no registered account keeps its limit when it becomes a polis',
+  async () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        delete document.poleis
+        delete document.dispatch.main
+        document.accounts = {}
+        document.dispatch.levels = {}
+        Object.assign(
+          document.titans[titan.id]!,
+          { dispatch: { use: ['claude'] } },
+        )
+      },
+    })
+    const folder = titan.folder({ name: 'default-logins' })
+    await created({
+      key: 'default-logins',
+      folder,
+    })
+    const startWith = ({ harness }: { harness: string }) => [
+      'task',
+      'start',
+      'default-logins',
+      '--harness',
+      harness,
+    ]
+    expect((await titan.ownerRefused({ args: startWith({ harness: 'codex' }) })).code).toBe('ACCOUNT_NOT_ALLOWED')
+    await titan.owner({ args: startWith({ harness: 'claude' }) })
+    expect((await titan.agent({ cwd: folder })).provider).toBe('claude')
+  },
+)
+
+test(
+  'restoring an export from before poleis gives a Titan whose polis is renamed the memory of its old one',
+  async () => {
+    const limited = await othrys.titan()
+    const {
+      poleis: _poleis,
+      ...settings
+    } = settingsKeptAfter()
+    void _poleis
+    const older = {
+      ...settings,
+      titans: {
+        ...settings.titans,
+        [titan.id]: {
+          ...settings.titans[titan.id],
+          polis: 'guild',
+        },
+        [limited.id]: {
+          ...settings.titans[limited.id],
+          polis: 'guild',
+          dispatch: { use: ['claude:work'] },
+        },
+      },
+    }
+    const file = join(
+      titan.folder({ name: 'export' }),
+      'export.json',
+    )
+    writeFileSync(
+      file,
+      JSON.stringify({
+        othrys: 'older',
+        settings: older,
+        memory: { 'poleis/guild.md': 'Guild rules.' },
+      }),
+    )
+    await titan.owner({
+      args: [
+        'restore',
+        file,
+        '--apply',
+      ],
+    })
+    expect(savedSettings().titans[limited.id]!.polis).toBe('guild-2')
+    expect(readMemory({ file: 'poleis/guild-2.md' })).toBe('Guild rules.')
   },
 )
 

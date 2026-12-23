@@ -170,10 +170,12 @@ function poleisFromOrders({
   document,
 }: { document: OldSettings }): TitanPoleis | undefined {
   const { dispatch } = document
-  const chooses = dispatch?.workers !== undefined || dispatch?.projects !== undefined
-    || Object.values(document.titans ?? {}).some(titan => titan.dispatch?.use)
+  const hasAccounts = Object.keys(accountsOf({ document })).length > 0
+  const hasOrders = dispatch?.workers !== undefined || dispatch?.projects !== undefined
+  const hasUseLists = Object.values(document.titans ?? {}).some(titan => titan.dispatch?.use)
+  const hasLimits = hasUseLists || (hasOrders && hasAccounts)
 
-  if (!Object.keys(accountsOf({ document })).length || !chooses) {
+  if (!hasLimits) {
     return undefined
   }
 

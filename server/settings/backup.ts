@@ -3,7 +3,8 @@ import { resolve } from 'node:path'
 import { guard, meta, parse, required, WRITE } from '#core/cli-support.ts'
 import { requestCwd } from '#core/request-context.ts'
 import { installedVersion } from '#cli/version.ts'
-import { memoryFiles, readMemory, saveMemory } from '#memory/files.ts'
+import { copyPolisMemory, memoryFiles, readMemory, saveMemory } from '#memory/files.ts'
+import type { OldSettings } from '#poleis/poleis.service.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
 import { TitanError } from '#store/errors.ts'
 import { readSettingsFile, settingsReplacement, updateSettingsFile } from './file.ts'
@@ -201,6 +202,11 @@ export const restoreSettings = guard({
         text,
       })
     }
+
+    copyPolisMemory({
+      before: (bundle.settings as OldSettings).titans,
+      after: document.titans,
+    })
 
     return {
       ...plan,
