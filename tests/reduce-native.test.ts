@@ -326,6 +326,42 @@ test(
     ])
     expect((state.fields as { list: { text: string }[] }).list[0]?.text).toBe('first')
 
+    const changed = reduceNative({
+      state,
+      entry: fact({
+        n: 2,
+        change: [
+          {
+            path: [
+              'fields',
+              'list',
+              0,
+              'text',
+            ],
+            remove: true,
+          },
+          {
+            path: [
+              'fields',
+              'list',
+              1,
+              'text',
+            ],
+            value: 'changed',
+          },
+        ],
+      }),
+      id: 'scope',
+    })
+    expect((changed.fields as { list: unknown[] }).list).toEqual([
+      {},
+      { text: 'changed' },
+    ])
+    expect((state.fields as { list: { text: string }[] }).list).toEqual([
+      { text: 'first' },
+      { text: 'second' },
+    ])
+
     for (const path of [
       [
         0,
