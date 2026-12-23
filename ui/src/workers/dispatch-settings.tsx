@@ -227,11 +227,12 @@ function RuleGroup({
   const rule = fixed ? undefined : draft.rules[at]
   const name = rule?.name ?? 'default'
   const candidates = fixed ? draft.default : rule!.candidates
+  const savedRules = base.rules ?? {}
   const saved = !fixed && Object.hasOwn(
-    base.rules,
+    savedRules,
     name,
-  ) ? base.rules[name] : undefined
-  const savedCandidates = fixed ? base.default : saved?.candidates ?? []
+  ) ? savedRules[name] : undefined
+  const savedCandidates = fixed ? base.default ?? [] : saved?.candidates ?? []
   const segments = ruleSegments({ name })
   const place = fixed ? ['default'] : [
     'rules',

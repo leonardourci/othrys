@@ -27,8 +27,19 @@ export type SharedView = Pick<ViewPreferences, SharedViewKey>
 
 // off keeps Done cards on the Titan; a number of hours hides them after that long in Done, 0 right away.
 export type DoneAfterHours = number | 'off'
-// auto picks a lighter model on Titan's harness; off sends every wake to Titan.
-export type HelperSetting = 'auto' | 'off' | AgentConfig
+export interface HelperModels {
+  effort: string
+  models: Omit<AgentConfig, 'quota'>[]
+}
+
+export type HelperSetting = 'auto' | 'off' | AgentConfig | HelperModels
+
+export const SEND_WAYS = [
+  'now',
+  'queue',
+] as const
+
+export type SendWay = (typeof SEND_WAYS)[number]
 
 export type AgentDefaults = Pick<AgentConfig, 'model' | 'effort' | 'mode'>
 export type TitanDefaults = Partial<Record<AgentConfig['harness'], AgentDefaults>> & {
@@ -54,6 +65,7 @@ export interface Settings extends SharedView {
   titanDefaults: TitanDefaults
   // The Oracle opens with the filters it last had instead of only the current Titan's.
   oracleRememberFilters: boolean
+  enterWhileWorking: SendWay
   // The Titan list's order as Titan ids; the Titan list decides where ids it does not name go.
   titanOrder: string[]
   hiddenTitans: string[]
@@ -84,6 +96,7 @@ export const SETTING_KEYS = [
   'helperTurnMinutes',
   'titanDefaults',
   'oracleRememberFilters',
+  'enterWhileWorking',
   'titanOrder',
   'hiddenTitans',
   'logs',

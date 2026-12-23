@@ -1349,7 +1349,7 @@ test(
         ],
       ] as const) {
       const installed = commands({ config })
-      expect(installed).toContain(`'${program}' ${harness} Stop`)
+      expect(installed.some(command => command.startsWith(`'${program}' ${harness} Stop`))).toBe(true)
       expect(installed.filter(command => !command.startsWith(`'${program}' `))).toEqual([])
     }
 
@@ -1357,8 +1357,9 @@ test(
       configs.otherHome,
       'utf8',
     )).toBe(otherHome)
+    const stop = commands({ config: configs.claude }).find(command => command.includes(' claude Stop '))
     expect(await hook({
-      command: `'${program}' claude Stop`,
+      command: stop,
       event: 'Stop',
       payload: {
         session_id: 'installed-program',
@@ -1372,6 +1373,22 @@ test(
       what: 'the installed program to report',
       check: () => sessionFacts({ session: 'installed-program' }),
     })
+    writeFileSync(
+      program,
+      'if ( then',
+    )
+    expect(await hook({
+      command: stop,
+      event: 'Stop',
+      payload: {
+        session_id: 'damaged-program',
+        cwd: second.claude,
+      },
+    })).toMatchObject({
+      status: 0,
+      stdout: '',
+    })
+    await othrys.restart()
     const check = parsed(await operation({
       env: process.env,
       args: [

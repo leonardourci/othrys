@@ -32,7 +32,7 @@ export const loginClis = () => {
   })
   script({
     name: 'pi',
-    body: 'echo "$*" >> "$PI_CODING_AGENT_DIR/pi-runs"\nif [ -f "$PI_CODING_AGENT_DIR/ready" ]; then exit 0; fi\nexit 1',
+    body: 'echo "$*" >> "$PI_CODING_AGENT_DIR/pi-runs"\nfor arg in "$@"; do [ "$last" = --provider ] && provider="$arg"; last="$arg"; done\nif [ -f "$PI_CODING_AGENT_DIR/ready" ] || [ -f "$PI_CODING_AGENT_DIR/ready-$provider" ]; then exit 0; fi\nexit 1',
   })
   vi.stubEnv(
     'PATH',

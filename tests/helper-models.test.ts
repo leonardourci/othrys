@@ -1,0 +1,283 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { loadTitan } from '#core/store.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
+import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { workerLine } from './setup/worker-log.ts'
+
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys({ keepHelperOff: false })
+})
+
+const helperSessions = ({
+  titan,
+  harness,
+}: {
+  titan: Titan
+  harness: 'claude' | 'codex'
+}) => othrys[harness].sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
+  && session.env.OTHRYS_ACTOR?.startsWith('helper:'))
+
+const routineUpdate = async ({
+  titan,
+  harness,
+}: {
+  titan: Titan
+  harness: 'claude' | 'codex'
+}) => {
+  const session = await titan.chat({ text: 'Keep the checks green.' })
+  await until({
+    what: 'Titan to finish its first turn',
+    check: () => session.answered >= session.received.length
+      && loadTitan({ titanId: titan.id }).state.cards.$titan?.activity !== 'working',
+  })
+  await titan.startTask({ key: 'flaky' })
+  const { id: task } = await titan.task({ key: 'flaky' })
+  othrys[harness].plan({
+    titan: titan.id,
+    match: ({ text }) => text.includes('Granted tasks:'),
+    reply: JSON.stringify({
+      outcomes: [
+        {
+          task,
+          audience: 'routine',
+          silent: true,
+          summary: 'Reran the flaky check.',
+        },
+      ],
+    }),
+  })
+  await workerLine({
+    titan,
+    key: 'flaky',
+    line: 'blocked: A check is flaky',
+  })
+  await until({
+    what: 'the helper to record its outcome',
+    check: () => loadTitan({ titanId: titan.id }).state.helper?.outcomes
+      .some(outcome => outcome.task === task),
+  })
+}
+
+test(
+  'a Titan whose helper setting is off still hands its routine updates to the automatic helper',
+  async () => {
+    const titan = await othrys.titan()
+    expect(savedSettings().titans[titan.id]?.helper).toBe('off')
+
+    await routineUpdate({
+      titan,
+      harness: 'claude',
+    })
+
+    expect(helperSessions({
+      titan,
+      harness: 'claude',
+    })).not.toEqual([])
+  },
+)
+
+test(
+  'a helper with models in order runs the first that can start, skipping one whose login folder is missing',
+  async () => {
+    const titan = await othrys.titan()
+    const root = mkdtempSync(join(
+      tmpdir(),
+      'helper-missing-',
+    ))
+    const missing = join(
+      root,
+      'no-such-helper-login',
+    )
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:gone'] = {
+          provider: 'claude',
+          folder: missing,
+        }
+      },
+    })
+    onTestFinished(() => {
+      editSettings({
+        change: ({ document }) => {
+          delete document.accounts['claude:gone']
+        },
+      })
+      rmSync(
+        root,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({
+          helper: {
+            effort: 'low',
+            models: [
+              {
+                harness: 'claude',
+                model: 'claude-haiku-5-5',
+                account: 'claude:gone',
+              },
+              {
+                harness: 'codex',
+                model: 'gpt-6-luna',
+                account: 'codex:test',
+              },
+              {
+                harness: 'claude',
+                model: 'claude-haiku-5-5',
+                account: 'claude:test',
+              },
+            ],
+          },
+        }),
+      ],
+    })
+
+    await routineUpdate({
+      titan,
+      harness: 'codex',
+    })
+
+    expect(helperSessions({
+      titan,
+      harness: 'codex',
+    }).map(session => session.env.CODEX_HOME)).toContain(savedSettings().accounts['codex:test']!.folder)
+    expect(helperSessions({
+      titan,
+      harness: 'claude',
+    })).toEqual([])
+  },
+)
+
+test(
+  'a helper models list is refused for an unregistered account, an unknown effort or no models',
+  async () => {
+    const titan = await othrys.titan()
+    const set = ({ helper }: { helper: unknown }) => titan.ownerRefused({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ helper }),
+      ],
+    })
+
+    expect(await set({
+      helper: {
+        effort: 'low',
+        models: [
+          {
+            harness: 'codex',
+            account: 'codex:nobody',
+          },
+        ],
+      },
+    })).toMatchObject({ error: expect.stringContaining('account codex:nobody is not registered for codex') })
+    expect(await set({
+      helper: {
+        effort: 'turbo',
+        models: [{ harness: 'claude' }],
+      },
+    })).toMatchObject({ error: expect.stringContaining('helper needs an effort for all its models, one of ') })
+    expect(await set({
+      helper: {
+        effort: 'low',
+        models: [],
+      },
+    })).toMatchObject({ error: expect.stringContaining('helper.models: takes at least 1 item') })
+    expect(savedSettings().titans[titan.id]?.helper).toBe('off')
+  },
+)
+
+test(
+  'a helper model with no named account runs only on the listed worker order, never on another registered login',
+  async () => {
+    const titan = await othrys.titan()
+    const listed = mkdtempSync(join(
+      tmpdir(),
+      'helper-listed-',
+    ))
+    const work = mkdtempSync(join(
+      tmpdir(),
+      'helper-work-',
+    ))
+    const { workers } = savedSettings().dispatch
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:work'] = {
+          provider: 'claude',
+          folder: work,
+        }
+        document.accounts['claude:listed'] = {
+          provider: 'claude',
+          folder: listed,
+        }
+        document.dispatch.workers.claude = ['claude:listed']
+      },
+    })
+    onTestFinished(() => {
+      editSettings({
+        change: ({ document }) => {
+          document.dispatch.workers = workers
+          delete document.accounts['claude:work']
+          delete document.accounts['claude:listed']
+        },
+      })
+
+      for (const folder of [
+        listed,
+        work,
+      ]) {
+        rmSync(
+          folder,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+      }
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({
+          helper: {
+            effort: 'low',
+            models: [
+              {
+                harness: 'claude',
+                model: 'claude-haiku-5-5',
+              },
+            ],
+          },
+        }),
+      ],
+    })
+
+    await routineUpdate({
+      titan,
+      harness: 'claude',
+    })
+
+    const folders = helperSessions({
+      titan,
+      harness: 'claude',
+    }).map(session => session.env.CLAUDE_CONFIG_DIR)
+    expect(folders).toContain(listed)
+    expect(folders).not.toContain(work)
+  },
+)

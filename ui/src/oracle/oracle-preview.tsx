@@ -258,7 +258,7 @@ function SettingResult({
     saveTitan,
     error: dispatchError,
   } = useTitanDispatch({ command: settings.command })
-  const rule = effective?.dispatch.rules.titan?.candidates[0] ?? effective?.dispatch.default[0]
+  const rule = effective?.dispatch.rules?.titan?.candidates[0] ?? effective?.dispatch.default?.[0]
   const shownSettings = {
     ...shared,
     ...live,
