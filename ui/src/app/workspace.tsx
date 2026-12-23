@@ -70,6 +70,7 @@ import { Panel } from './panel.tsx'
 import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
 import { WhatsNew } from '#web-whats-new/whats-new.tsx'
+import { askForUpgradeCheck } from '#web-upgrade/check-upgrade.ts'
 import type { Harness } from '#workers/providers.ts'
 
 const NAV_SHORTCUT_LABEL = shortcutLabel({ id: 'hide-nav' })
@@ -1188,6 +1189,7 @@ export function TitanView({
             <WhatsNew
               status={upgrade}
               upgrade={startUpgrade}
+              checkUpgrade={() => askForUpgradeCheck({ command })}
               seen={shared?.whatsNewSeen}
               markSeen={({ seen }) => void save({ patch: { whatsNewSeen: seen } })}
             />

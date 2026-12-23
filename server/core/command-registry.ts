@@ -41,6 +41,10 @@ const COMMAND_REGISTRY = {
     page: true,
     repeatable: true,
   },
+  'check-upgrade': {
+    page: true,
+    repeatable: true,
+  },
   page: {
     page: true,
     repeatable: true,
