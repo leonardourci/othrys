@@ -513,7 +513,12 @@ export function createCardInputs({
         titanId,
         fn: ({ writer }) => {
           const current = writer.state.cards[id]
-          const batch = current ? nextCardBatch({ card: current }) ?? [] : []
+          const candidates = current ? nextCardBatch({ card: current }) ?? [] : []
+          const differentAgent = current ? candidates.findIndex(reply => agentChange({
+            card: current,
+            agent: reply.worker!.agent,
+          }) !== 'none') : 0
+          const batch = differentAgent < 0 ? candidates : candidates.slice(0, differentAgent)
 
           for (const reply of batch) {
             applyDecision({
