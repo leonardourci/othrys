@@ -332,7 +332,7 @@ function harnessLogins({
   const registered = Object.keys(accounts).filter(name => accounts[name]!.provider === harness)
   const folder = defaultLogin({ provider: harness })
 
-  if (registered.length || !explicit || !existsSync(folder)) {
+  if (registered.length || !explicit || limit.accounts || !existsSync(folder)) {
     const listed = limit.accounts ?? registered
 
     return {
@@ -341,7 +341,6 @@ function harnessLogins({
     }
   }
 
-  // A named harness with no registered account runs on its own login, which no polis can list.
   const name = fallbackAccount({ provider: harness })
 
   return {
@@ -1186,6 +1185,7 @@ export function validateChoice({
   if (!choice || !account || account.provider !== choice.provider
     || account.provider !== choice.candidate?.harness || loginFolder({ account }) !== choice.folder
     || typeof choice.reason !== 'string' || (selectedAccount && selectedAccount !== choice.account)
+    || (choice.once && choice.override?.account !== choice.account)
     || (choice.ownerOverride !== true && !rule?.some(candidate => isDeepStrictEqual(
       candidate,
       choice.candidate,

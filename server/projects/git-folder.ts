@@ -3,11 +3,9 @@ import { basename, dirname, join, resolve } from 'node:path'
 
 export interface GitFolders {
   gitDir: string
-  // The main checkout's git folder, when this one is a worktree of it.
   mainGitDir?: string
 }
 
-// Reads the .git entry itself, so it costs no git process.
 export function gitFolders({ cwd }: { cwd: string }): GitFolders | undefined {
   const dotGit = join(
     cwd,
@@ -60,7 +58,6 @@ export function gitFolders({ cwd }: { cwd: string }): GitFolders | undefined {
   }
 }
 
-// A folder inside a git worktree stands for the repository the worktree was made from.
 export function sourceFolder({ path }: { path: string }): string {
   for (let folder = path; folder !== dirname(folder); folder = dirname(folder)) {
     const found = gitFolders({ cwd: folder })

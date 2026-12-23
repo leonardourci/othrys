@@ -222,6 +222,15 @@ test(
     const copy = copied.agent.folder as string
     expect(copy).not.toBe(app)
     expect(await loginOf({ cwd: copy })).toBe(workLogin)
+
+    const outsideProject = titan.folder({ name: 'another-unlisted-folder' })
+    await titan.owner({
+      args: [
+        'task', 'create', '--title', 'Explicit folder', '--key', 'explicit-folder',
+        '--project', app, '--folder', outsideProject, '--level', 'medium',
+      ],
+    })
+    expect(await loginOf({ cwd: outsideProject })).toBe(personalLogin)
   },
 )
 
@@ -311,5 +320,28 @@ test(
     })
     await titan.owner({ args: startArgs({ key: 'known' }) })
     expect(await loginOf({ cwd: known })).toBe(workLogin)
+  },
+)
+
+test(
+  'task create accepts a one-off account and --once alone is refused',
+  async () => {
+    const folder = titan.folder({ name: 'personal/one-off-create' })
+    await titan.owner({
+      args: [
+        'task', 'create', '--title', 'One-off', '--folder', folder,
+        '--level', 'medium', '--account', 'claude:work', '--once',
+      ],
+    })
+    expect(await loginOf({ cwd: folder })).toBe(workLogin)
+
+    const other = titan.folder({ name: 'personal/once-without-account' })
+    await created({ key: 'once-without-account', folder: other })
+    const refused = await titan.ownerRefused({ args: startArgs({
+      key: 'once-without-account',
+      extra: ['--once'],
+    }) })
+    expect(refused.error).toContain('--once needs the account to use')
+    expect(othrys.claude.sessions.some(session => session.cwd === other)).toBe(false)
   },
 )
