@@ -263,31 +263,25 @@ export function titanMemoryFiles({
 
 type TitanPoleis = Record<string, { polis?: string }>
 
-export function copyPolisMemory({
+export const renamedPolisFiles = ({
   before = {},
   after = {},
 }: {
   before?: TitanPoleis
   after?: TitanPoleis
-}): void {
-  for (const [
-    id,
-    { polis },
-  ] of Object.entries(before)) {
-    const renamed = after[id]?.polis
+}): {
+  from: string
+  to: string
+}[] => Object.entries(before).flatMap(([
+  id,
+  { polis },
+]) => {
+  const renamed = after[id]?.polis
 
-    if (!polis || !renamed || renamed === polis) {
-      continue
-    }
-
-    const text = readMemory({ file: polisFile({ polis }) })
-    const file = polisFile({ polis: renamed })
-
-    if (text && !readMemory({ file })) {
-      saveMemory({
-        file,
-        text,
-      })
-    }
-  }
-}
+  return polis && renamed && renamed !== polis ? [
+    {
+      from: polisFile({ polis }),
+      to: polisFile({ polis: renamed }),
+    },
+  ] : []
+})

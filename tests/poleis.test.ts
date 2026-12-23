@@ -695,6 +695,17 @@ test(
         memory: { 'poleis/guild.md': 'Guild rules.' },
       }),
     )
+    saveMemory({
+      file: 'poleis/guild-2.md',
+      text: 'Another guild.',
+    })
+    const plan = await titan.owner({
+      args: [
+        'restore',
+        file,
+      ],
+    })
+    expect(plan.overwritten).toEqual(['poleis/guild-2.md'])
     await titan.owner({
       args: [
         'restore',

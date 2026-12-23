@@ -10,7 +10,7 @@ import { TitanError } from '#store/errors.ts'
 import { SETTING_KEYS, TITAN_SETTING_KEYS, type Settings } from '#settings/model.ts'
 import { defaultTitanSettings, readSettingsFile, settingsChangesPath, settingsPath, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
-import { copyPolisMemory } from '#memory/files.ts'
+import { readMemory, renamedPolisFiles, saveMemory } from '#memory/files.ts'
 import { withPoleis, type OldSettings } from '#poleis/poleis.service.ts'
 import { canonicalProjectPath, sameProjectPath } from '#projects/identity.ts'
 import { repoProjects } from '#projects/model.ts'
@@ -823,10 +823,23 @@ export function migratePoleis(): string | undefined {
     return undefined
   }
 
-  copyPolisMemory({
-    before: before.titans,
-    after: after.titans,
-  })
+  for (const {
+    from,
+    to,
+  } of renamedPolisFiles({
+      before: before.titans,
+      after: after.titans,
+    })) {
+    const text = readMemory({ file: from })
+
+    if (text && !readMemory({ file: to })) {
+      saveMemory({
+        file: to,
+        text,
+      })
+    }
+  }
+
   replaceFile({
     path: settingsPath(),
     text: `${JSON.stringify(
