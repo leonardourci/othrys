@@ -377,7 +377,6 @@ test(
         }
       },
     })
-    // The server's own order: the Titan's running account or the main account first, then the rest of the polis.
     const listed = await titan.owner({
       args: [
         'rule',
@@ -388,7 +387,7 @@ test(
       polis?: { accounts?: string[] }
     }
     const claudes = (listed.polis?.accounts ?? []).filter(name => listed.accounts[name]?.provider === 'claude')
-    expect(claudes.toSorted()).toEqual([
+    expect(claudes).toEqual([
       'claude:test',
       'claude:work',
     ])
@@ -410,7 +409,7 @@ test(
       .getByRole(
         'button',
         {
-          name: `default model on ${claudes[0]}: account, levels and order. Runs on ${claudes.join(', then ')}`,
+          name: 'default model on claude:test: account, levels and order. Runs on claude:test, then claude:work',
           exact: true,
         },
       )
