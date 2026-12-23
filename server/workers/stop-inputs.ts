@@ -28,7 +28,6 @@ export function stopWorkerInputs({
   })
 }
 
-// Closes messages the agent never read: they are not delivered, and an owner's reply among them fails.
 export function closeSteering({
   writer,
   card,

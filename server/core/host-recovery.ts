@@ -487,6 +487,27 @@ export function createHostRecovery({
     }
 
     for (const card of Object.values(loadTitan({ titanId }).state.cards)) {
+      if (card.id !== TITAN_CARD && card.agent?.host === 'othrys' && taskDone({ card })
+        && pendingSteering({ card }).length) {
+        await note({
+          fn: ({ writer }) => {
+            const current = writer.state.cards[card.id]
+
+            if (!current || !taskDone({ card: current })) {
+              return
+            }
+
+            closeSteering({
+              writer,
+              card: current,
+              messages: pendingSteering({ card: current }),
+              at: at(),
+            })
+          },
+        })
+        continue
+      }
+
       if (!mayRun({
         state: loadTitan({ titanId }).state,
         card,
@@ -501,22 +522,6 @@ export function createHostRecovery({
       const next = pendingSteering({ card })[0]
 
       if (!next) {
-        continue
-      }
-
-      // A finished task's worker has nothing left to read, and its folder may be gone.
-      if (taskDone({ card })) {
-        await note({
-          fn: ({ writer }) => {
-            const current = writer.state.cards[card.id]!
-            closeSteering({
-              writer,
-              card: current,
-              messages: pendingSteering({ card: current }),
-              at: new Date().toISOString(),
-            })
-          },
-        })
         continue
       }
 
