@@ -35,7 +35,7 @@ import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
 import { captureTaskChat } from '#chat/task-chat.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanHidden } from '#settings/store.ts'
-import { clip } from '#titan/digest.ts'
+import { clip } from '#oracle/text.ts'
 import { decidePush } from '#tasks/push.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { TITAN_ACTOR } from './actors.ts'
@@ -49,7 +49,7 @@ import { loadTitan } from './store.ts'
 import { withWriter, type Writer } from './writer.ts'
 import { othrysHome } from '#store/storage.ts'
 import type { Host, Live } from './host-types.ts'
-import { WAKE_MS, STALL_MS, BUSY_MS, IDLE_MS, STALL_REPEAT_MAX_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
+import { WAKE_MS, STALL_MS, BUSY_MS, IDLE_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
 import { isFolder } from '#workers/folders.ts'
 import { createCatalogs } from '#workers/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
@@ -131,7 +131,6 @@ export function createHost({
   stallDelay = STALL_MS,
   busyDelay = BUSY_MS,
   idleDelay = IDLE_MS,
-  stallRepeatMax = STALL_REPEAT_MAX_MS,
   stallNow,
   compactionDelay = COMPACTION_DEADLINE_MS,
   retryDelays = RETRY_MS,
@@ -164,7 +163,6 @@ export function createHost({
   stallDelay?: number
   busyDelay?: number
   idleDelay?: number
-  stallRepeatMax?: number
   stallNow?(): number
   compactionDelay?: number
   retryDelays?: number[]
@@ -382,7 +380,6 @@ export function createHost({
     // Defined below; read when a held message is released.
     send: ({ ...input }) => send(input),
     host: () => host,
-    helperPending: () => helperPending(),
     statusChanged: async ({
       card,
       operation,
@@ -912,21 +909,14 @@ export function createHost({
 
   const {
     mainTasks,
+    readingNotes,
     wakeTasks,
-    wakeMain,
     armWake,
-    routeUpdates,
-    finishReading,
     turnEnded,
-    readThrough,
-    handBack,
-    readWake,
-    startFrom,
-    wakeStart,
+    turnOutcome,
+    startWakes,
     wake,
-    unread,
     queue,
-    queuedSeqs,
     close: stopWake,
   } = createWakeQueue({
     titanId,
@@ -966,12 +956,10 @@ export function createHost({
     takeRecap,
     startFailed,
     mainTasks,
+    readingNotes,
     wakeTasks,
-    readWake,
-    finishReading,
     turnEnded,
-    readThrough,
-    handBack,
+    turnOutcome,
     armWake,
     models: ({
       harness,
@@ -1003,17 +991,10 @@ export function createHost({
     titanId,
     stallDelay,
     busyDelay,
-    stallRepeatMax,
     now: stallNow,
     live,
-    queuedTitan,
     closing,
-    helper,
-    helperOpen,
-    routeUpdates,
-    wakeMain,
-    wakeStart,
-    queuedSeqs,
+    armWake,
   })
   const catalogs = createCatalogs({
     titanId,
@@ -1071,7 +1052,7 @@ export function createHost({
     helper,
     releaseCompact,
     planRetry,
-    startFrom,
+    startWakes,
     host: () => host,
   })
 
@@ -1602,22 +1583,7 @@ export function createHost({
       )
     },
 
-    wake: ({
-      seq,
-      card,
-      reasons,
-      event,
-    }) => {
-      stalls.woke()
-      wake({
-        seq,
-        card,
-        reasons,
-        event,
-      })
-    },
-
-    unread,
+    wake,
 
     queue,
 

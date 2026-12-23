@@ -103,7 +103,7 @@ test(
     })
     await until({
       what: 'the shown Titan to hear the done line that waited',
-      check: () => titanSessions({ titan }).some(session => session.received.some(text => text.includes('declared: done: Report filed'))),
+      check: () => titanSessions({ titan }).some(session => session.received.some(text => text.includes('done: Report filed'))),
     })
 
     await hide({

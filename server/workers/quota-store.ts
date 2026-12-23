@@ -16,7 +16,7 @@ const quotaCachePath = ({ account }: { account: string }) => join(
   othrysHome(),
   'runtime',
   'quota',
-  `${account}.json`,
+  `account-${encodeURIComponent(account)}.json`,
 )
 
 export function keepReading({

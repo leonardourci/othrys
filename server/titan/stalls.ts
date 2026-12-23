@@ -2,25 +2,18 @@ import { mayRun } from '#pauses/gate.ts'
 import { randomUUID } from 'node:crypto'
 import { lstatSync, opendirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { recordContext } from './file-context.ts'
 import { log } from '#core/diagnostics.ts'
 import type { AgentRef } from '#workers/model.ts'
-import { REFUSED_ALARM_PREFIX, type Card, type WorkerLine, type WorkerAlarm } from '#tasks/model.ts'
+import { REFUSED_ALARM_PREFIX, type Card, type WorkerLine } from '#tasks/model.ts'
 import type { TitanState } from '#core/model.ts'
 import { TITAN_CARD } from './identity.ts'
-import { contextReportStatus, isUpdate } from './context-notes.ts'
-import { INTERRUPTED, sessionId } from '#workers/session-attachments.ts'
-import { QUIET_REPLY, hostedTitan } from './titan.ts'
-import { REPLY_RULES, sealed, wakeCursor, ownerWaitingText } from './wakes.ts'
+import { sessionId } from '#workers/session-attachments.ts'
+import { hostedTitan } from './titan.ts'
 import { background } from '#core/background.ts'
-import { helperBatch, helperReason } from '#routine-helper/route.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
-import { reasonLine } from './wake-reasons.ts'
 import { seenAt } from '#workers/presence.ts'
-import { wakeHandled } from '#routine-helper/state.ts'
 import type { Live } from '#core/host-types.ts'
-import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import type { WakeReason } from './wake-reasons.ts'
 import { agentActivity, REFUSED_TURN } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
@@ -28,13 +21,11 @@ import { taskDone } from '#tasks/select.ts'
 import { failedChecks, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
 import { currentWorkerLine, owesReport } from '#workers/final-report.ts'
 import { isParked } from '#tasks/card-status.ts'
-import { WAIT_RECHECK_MS, declaredWaitDeadline } from '#tasks/worker-wait.ts'
+import { WAIT_RECHECK_MS, declaredWaitDeadline, waitingOnOwner, waitClockText } from '#tasks/worker-wait.ts'
 
 const MINUTE_MS = 60_000
-const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
 const PENDING_CHECKS_RECHECK_MS = 20 * MINUTE_MS
 const RUNNING_CHECKS_STALL_MS = 45 * MINUTE_MS
-const FIRST_DEEP_INSPECTION_ALARM = 3
 const MAX_WRITE_SCAN_ENTRIES = 2000
 const UNSCANNED_NAMES = new Set([
   '.git',
@@ -126,198 +117,50 @@ function newestFolderWrite({ folder }: { folder: string }): number {
   return newest
 }
 
-export type StallItem = WakeReason & {
+type StallItem = WakeReason & {
   id: string
   card: string
-  fixedRepeatMs?: number
-  seq?: number
   mainOnly?: boolean
 }
 
-export function heartbeatInterval({
-  base,
-  quiet,
-}: {
-  base: number
-  quiet: number
-}): number {
-  return Math.min(
-    base * 2 ** quiet,
-    Math.max(
-      HEARTBEAT_MAX_MS,
-      base,
-    ),
-  )
-}
-
-// Stalled workers, ended waits and unconfirmed replies: the checks that wake Titan when nothing else would.
 export function createStallChecks({
   titanId,
   stallDelay,
   busyDelay,
-  stallRepeatMax,
-  now: clock = Date.now,
+  now:clock=Date.now,
   live,
-  queuedTitan,
   closing,
-  helper,
-  helperOpen,
-  routeUpdates,
-  wakeMain,
-  wakeStart,
-  queuedSeqs,
+  armWake,
 }: {
-  titanId: string
-  stallDelay: number
-  busyDelay: number
-  stallRepeatMax: number
-  now?(): number
-  live: Map<string, Live>
-  queuedTitan: Set<string>
-  closing(): boolean
-  helper: Pick<ReturnType<typeof createRoutineHelper>, 'busy' | 'offer'>
-  helperOpen({ state }: { state: TitanState }): boolean
-  routeUpdates({
-    state,
-    after,
-  }: {
-    state: TitanState
-    after: number
-  }): { mainOnly: Set<string> }
-  wakeMain({
-    id,
-    text,
-    tasks,
-  }: {
-    id: string
-    text: string
-    tasks: string[]
-  }): unknown
-  // Where Titan's checks start before its first recorded wake.
-  wakeStart(): number | undefined
-  queuedSeqs(): Set<number>
+  titanId:string
+  stallDelay:number
+  busyDelay:number
+  now?():number
+  live:Map<string,Live>
+  closing():boolean
+  armWake():void
 }) {
   let checking = false
-  let beatAt = clock()
-  let quietBeats = 0
-
-  const heartbeat = ({
-    state,
-    now,
-    base,
-  }: {
-    state: TitanState
-    now: number
-    base: number
-  }): StallItem[] => {
-    if (!base || now - beatAt < heartbeatInterval({
-      base,
-      quiet: quietBeats,
-    })) {
-      return []
-    }
-
-    beatAt = now
-    const carried = queuedSeqs()
-    const uncovered = (state.contextNotes ?? []).filter(note => isUpdate({ note })
-      && !carried.has(note.seq) && contextReportStatus({
-      note,
-      state,
-    }) === 'unhandled')
-
-    if (!uncovered.length) {
-      quietBeats++
-    }
-
-    return uncovered.map(note => ({
-      id: `heartbeat:${note.id}:${now}`,
-      card: note.task ?? TITAN_CARD,
-      kind: 'uncovered',
-      detail: `no finished turn has read record ${JSON.stringify(note.id)}`,
-      seq: note.seq,
-      mainOnly: note.mainOnly,
-    }))
-  }
 
   const checkStalls = async () => {
-    if (checking) {
+    if (checking || closing()) {
       return
     }
 
     checking = true
 
     try {
-      return await wakeOnStall()
-    } catch (error) {
+      await observeStalls()
+    } catch(error) {
       log({
-        level: 'error',
-        operation: 'stall check',
+        level:'error',
+        operation:'stall check',
         titanId,
         error,
       })
     } finally {
-      checking = false
+      checking=false
     }
-  }
-
-  const lastDelivery = ({
-    stall,
-    card,
-  }: {
-    stall: StallItem
-    card?: Card
-  }) => {
-    if (stall.kind !== 'stopped' && stall.kind !== 'wait recheck') {
-      return stalled.get(stall.id)
-    }
-
-    const alarm = stall.id.startsWith(REFUSED_ALARM_PREFIX)
-      ? card?.workerRefusalAlarm : card?.workerAlarm
-
-    if (alarm?.alarm === stall.id) {
-      return {
-        at: Date.parse(alarm.at),
-        count: alarm.count,
-      }
-    }
-
-    const legacy = stall.kind === 'wait recheck' ? card?.workerLog?.rechecked : undefined
-
-    return legacy ? {
-      at: Date.parse(legacy.at),
-      count: legacy.count,
-    } : undefined
-  }
-
-  // A stall fired before is due again after the stall delay doubled per earlier alarm, up to stallRepeatMax.
-  const stallDue = ({
-    stall,
-    now,
-    card,
-  }: {
-    stall: StallItem
-    now: number
-    card?: Card
-  }) => {
-    const fired = lastDelivery({
-      stall,
-      card,
-    })
-
-    if (!fired) {
-      return true
-    }
-
-    if (stall.fixedRepeatMs === 0) {
-      return false
-    }
-
-    const repeatAfter = stall.fixedRepeatMs ?? Math.min(
-      stallDelay * 2 ** fired.count,
-      stallRepeatMax,
-    )
-
-    return now - fired.at >= repeatAfter
   }
 
   const workerStalls = ({
@@ -367,8 +210,8 @@ export function createStallChecks({
           id: `pending-checks:${card.id}:${link.url}:${observation}`,
           card: card.id,
           kind: 'checks',
+          pullRequestUrl: link.url,
           detail: `${link.url} ${detail}`,
-          fixedRepeatMs: PENDING_CHECKS_RECHECK_MS,
           mainOnly: true,
         },
       ]
@@ -405,7 +248,6 @@ export function createStallChecks({
           card: card.id,
           kind: 'stopped',
           detail: `the harness refused the turn: ${refusal.text}`,
-          fixedRepeatMs: 0,
         },
       ]
     }
@@ -414,22 +256,26 @@ export function createStallChecks({
     const current = currentWorkerLine({ card })
     const key = sessionId({ agent: card.agent })
     const entry = live.get(key)
-    const working = entry?.activity === 'working' || agentActivity({
-      card,
-      cards: state.cards,
-      sessions: state.sessions,
-    }) === 'working'
 
-    if (current?.code === 'waiting' && !working) {
+    if (waitingOnOwner({
+      card,
+      line:current,
+    })) {
+      return []
+    }
+
+    if (current?.code === 'waiting') {
       const id = `wait:${card.id}:${current.at}:${current.gen}:${current.off}`
 
-      return now >= declaredWaitDeadline({ line: current }) ? [
+      return now >= declaredWaitDeadline({line:current}) ? [
         {
           id,
-          card: card.id,
-          kind: 'wait recheck',
-          detail: `the worker said "waiting: ${current.text}" and has written nothing since. If it is idle, check whether foreground listeners stopped; nudge it to restore any that should still run even when owner feedback is pending.`,
-          fixedRepeatMs: WAIT_RECHECK_MS,
+          card:card.id,
+          kind:'wait recheck',
+          detail:`the worker said "waiting: ${current.text}". Check once whether it can continue. ${waitClockText({
+            line:current,
+            now,
+          })}`,
         },
       ] : []
     }
@@ -510,13 +356,6 @@ export function createStallChecks({
       detail,
     }
 
-    if (!stallDue({
-      stall,
-      now,
-    })) {
-      return []
-    }
-
     const folder = card.agent.cwd ?? card.folder
     const writtenAt = folder ? newestFolderWrite({ folder }) : 0
 
@@ -572,7 +411,6 @@ export function createStallChecks({
         detail: latest
           ? `the worker stopped after "${latest.code}: ${latest.text}" without a done, needs-you, blocked or waiting line`
           : 'the worker stopped without writing to its worker.log',
-        fixedRepeatMs: 10 * MINUTE_MS,
       },
     ]
   }
@@ -615,7 +453,6 @@ export function createStallChecks({
         card: card.id,
         kind: 'no outcome',
         detail: `the worker said "done: ${latest.text}" and the task has no outcome yet`,
-        fixedRepeatMs: recheck,
       },
     ]
   }
@@ -623,262 +460,147 @@ export function createStallChecks({
   // A message the worker never confirmed after its resends wakes Titan once; the server reports it each check.
   const unconfirmedReplies = new Map<string, Omit<StallItem, 'id'>>()
 
-  const missingReplies = ({ state }: { state: TitanState }): StallItem[] => {
-    for (const id of unconfirmedReplies.keys()) {
-      if (wakeHandled({
+  const observeStalls = async () => {
+    const state = loadTitan({titanId}).state
+    const now = clock()
+
+    if (closing() || !hostedTitan({state}) || titanHidden({titanId}) || !mayRun({
+      state,
+      account:null,
+    })) {
+      return
+    }
+
+    const recheck = readSettings({titanId}).settings.reviewMinutes * MINUTE_MS
+    const checked = Object.values(state.cards).filter(card => card.id !== TITAN_CARD && card.agent?.host === 'othrys'
+      && !card.hidden && mayRun({
+      state,
+      card,
+    }))
+    const stalls = checked.flatMap(card => workerStalls({
+      state,
+      card:card as Card & {agent:AgentRef},
+      now,
+      recheck,
+    }))
+
+    const observed = new Map(checked.map(card=>[
+      card.id,
+      card,
+    ]))
+    const unconfirmed = new Map(unconfirmedReplies)
+
+    for (const note of state.contextNotes??[]) {
+      if (note.episode?.startsWith('unconfirmed:') && note.task && note.wake) {
+        unconfirmed.set(
+          note.episode,
+          {
+            card:note.task,
+            kind:note.wake.kind,
+            detail:note.wake.detail,
+          },
+        )
+      }
+    }
+
+    for (const [
+      id,
+      item,
+    ] of unconfirmed) {
+      const card=state.cards[item.card]
+
+      if (!card || card.hidden || taskDone({card}) || !mayRun({
         state,
-        id,
+        card,
+        account:null,
       })) {
+        continue
+      }
+
+      observed.set(
+        card.id,
+        card,
+      )
+      const pending=card.replies?.some(reply=>`unconfirmed:${card.id}:${reply.id}`===id
+        && reply.state==='delivery_unknown')
+
+      if (pending) {
+        stalls.push({
+          ...item,
+          id,
+        })
+      } else {
         unconfirmedReplies.delete(id)
       }
     }
 
-    return [...unconfirmedReplies].map(([
-      id,
-      item,
-    ]) => ({
-      id,
-      ...item,
-    }))
-  }
+    const notes = state.contextNotes ?? []
+    const currentEpisodes = new Set(stalls.map(item => item.id))
+    const checkedIds = new Set(observed.keys())
+    const obsolete = notes.some(note => note.episode && checkedIds.has(note.task ?? '') && !currentEpisodes.has(note.episode))
+    const fresh = stalls.filter(item => !notes.some(note => note.episode === item.id)
+      && !state.processedUpdates?.[`episode:${item.id}`])
 
-  const wakeOnStall = async () => {
-    const state = loadTitan({ titanId }).state
-    const titanCard = state.cards[TITAN_CARD]
-    const session = state.config?.titan.session
+    if (fresh.length || obsolete) {
+      await withWriter({
+        titanId,
+        fn:({writer}) => {
+          const groups = new Map<string,StallItem[]>()
 
-    const now = clock()
-
-    if (!mayRun({ state }) || closing() || !hostedTitan({ state }) || titanHidden({ titanId })) {
-      return
-    }
-
-    const titanUnavailable = state.titanStatus?.state === 'down' || queuedTitan.size > 0
-      || (titanCard?.sessionActivity ?? titanCard?.activity) === 'interrupted'
-      || titanCard?.attention.some(a => a.key === INTERRUPTED)
-      || (session && live.get(session)?.activity === 'working')
-    const recheck = readSettings({ titanId }).settings.reviewMinutes * MINUTE_MS
-    const stalls = Object.values(state.cards).flatMap(card => {
-      if (!mayRun({
-        state,
-        card,
-      })) {
-        return []
-      }
-
-      const pendingOwner = !taskDone({ card }) && card.needsYou?.audience === 'owner' ? card.needsYou : undefined
-
-      const ownerWait: StallItem[] = pendingOwner
-        && now - Date.parse(pendingOwner.at) >= WAIT_RECHECK_MS ? [
-          {
-            id: `owner-wait:${card.id}:${pendingOwner.id}`,
-            card: card.id,
-            kind: 'owner wait',
-            detail: 'its latest message to the owner is unanswered',
-            fixedRepeatMs: WAIT_RECHECK_MS,
-            mainOnly: true,
-          },
-        ] : []
-
-      if (card.id === TITAN_CARD || !card.agent) {
-        return ownerWait
-      }
-
-      const worker = card as Card & { agent: AgentRef }
-
-      if (card.agent.host !== 'othrys') {
-        return ownerWait
-      }
-
-      return [
-        ...ownerWait,
-        ...workerStalls({
-          state,
-          card: worker,
-          now,
-          recheck,
-        }),
-      ]
-    })
-      .filter(stall => stall.kind === 'quiet' || stallDue({
-        stall,
-        now,
-        card: state.cards[stall.card],
-      }))
-    const unconfirmed = missingReplies({ state }).filter(reply => !stalled.has(reply.id))
-
-    if (stalls.length || unconfirmed.length) {
-      quietBeats = 0
-    }
-
-    const uncovered = titanUnavailable ? [] : heartbeat({
-      state,
-      now,
-      base: recheck,
-    })
-    const fired = [
-      ...stalls,
-      ...unconfirmed,
-      ...uncovered,
-    ].map(item => ({
-      ...item,
-      count: (lastDelivery({
-        stall: item,
-        card: state.cards[item.card],
-      })?.count ?? 0) + 1,
-      reset: state.cards[item.card]?.workerAlarmReset ?? '',
-    }))
-
-    if (!fired.length) {
-      return
-    }
-
-    type Delivery = (typeof fired)[number]
-
-    const alarm = ({ stall }: { stall: Delivery }) => {
-      const { count } = stall
-
-      if (count === 1 && stall.kind !== 'stopped') {
-        return stall.detail
-      }
-
-      const deep = (stall.kind === 'quiet' || stall.kind === 'stopped') && count >= FIRST_DEEP_INSPECTION_ALARM
-        ? '; read its transcript and check its processes before nudging it again'
-        : ''
-
-      return `${stall.detail} (alarm ${count}${deep})`
-    }
-
-    const delivered = async ({ items }: { items: Delivery[] }) => {
-      const at = clock()
-
-      for (const item of items) {
-        const { count } = item
-
-        if (item.kind === 'stopped' || item.kind === 'wait recheck') {
-          const kind = item.kind === 'stopped' ? 'stopped' : 'wait-lapsed'
-          const data: Omit<WorkerAlarm, 'at'> = {
-            alarm: item.id,
-            kind,
-            count,
-            detail: item.detail ?? '',
+          for (const item of stalls) {
+            groups.set(
+              item.card,
+              [
+                ...groups.get(item.card) ?? [],
+                item,
+              ],
+            )
           }
 
-          if (item.kind === 'stopped' && !item.id.startsWith(REFUSED_ALARM_PREFIX)) {
-            data.reset = item.reset
-          }
+          for (const card of observed.values()) {
+            const items = groups.get(card.id) ?? []
 
-          // A crash between delivery and this write may repeat the alarm.
-          await withWriter({
-            titanId,
-            fn: ({ writer }) => writer.append({
-              event: {
-                v: 1,
-                seq: writer.state.seq + 1,
-                id: randomUUID(),
-                at: new Date(at).toISOString(),
-                cardId: item.card,
-                actor: 'othrys',
-                type: 'task.worker-alarm',
-                data,
+            const changed = items.some(item => fresh.includes(item))
+            const cleared = notes.some(note => note.episode && note.task === card.id
+              && !currentEpisodes.has(note.episode))
+
+            if (!changed && !cleared) {
+              continue
+            }
+
+            writer.append({
+              event:{
+                v:1,
+                seq:writer.state.seq+1,
+                id:randomUUID(),
+                at:new Date(now).toISOString(),
+                actor:'othrys',
+                cardId:TITAN_CARD,
+                type:'titan.wakes-observed',
+                data:{
+                  checked:[card.id],
+                  items:items.map(item => ({
+                    card:card.id,
+                    episode:item.id,
+                    reason:{
+                      card:card.id,
+                      kind:item.kind,
+                      detail:item.detail,
+                      ...(item.pullRequestUrl ? {pullRequestUrl:item.pullRequestUrl} : {}),
+                    },
+                    checkOnce:item.kind==='wait recheck',
+                    mainOnly:item.mainOnly,
+                  })),
+                },
               },
-            }),
-          })
-        } else {
-          stalled.set(
-            item.id,
-            {
-              count,
-              at,
-            },
-          )
-        }
-      }
+            })
+          }
+        },
+      })
     }
 
-    const after = wakeCursor({
-      state,
-      fallback: wakeStart() ?? 0,
-    })
-    const stallText = ({
-      items,
-    }: {
-      items: Delivery[]
-    }) => `<othrys-wake>Why you are woken:\n${items.map(item => sealed({
-      text: reasonLine({
-        state,
-        card: item.card,
-        kind: item.kind,
-        detail: alarm({ stall: item }),
-      }),
-    })).join('\n')}\n${ownerWaitingText({ state })}\n${recordContext({ titanId })} Its requests and agents show what waits. If it waits on the owner, tell them in one line of reply text unless an earlier reply or its task message already did. Otherwise answer what unambiguously fulfills the owner's accepted ask, escalate an unsettled choice, or nudge the worker. Reply only ${QUIET_REPLY} when it has already cleared or the owner was already told.\n${REPLY_RULES}</othrys-wake>`
-    const mainOnly = new Set([
-      ...routeUpdates({
-        state,
-        after,
-      }).mainOnly,
-      TITAN_CARD,
-      ...fired.filter(item => item.mainOnly || !helperReason({
-        state,
-        task: item.card,
-        kind: item.kind,
-      })).map(item => item.card),
-    ])
-    const routine = fired.filter(item => !mainOnly.has(item.card))
-    const helperAvailable = helperOpen({ state }) && !helper.busy()
-    const batch = helperAvailable ? helperBatch({
-      items: routine.map((
-        item,
-        index,
-      ) => ({
-        task: item.card,
-        seq: index,
-      })),
-      prompt: ({ seqs }) => stallText({
-        items: seqs.map(index => routine[index]!),
-      }),
-    }) : undefined
-    const offered = batch?.seqs.map(index => routine[index]!) ?? []
-
-    const accepted = batch && await helper.offer({
-      tasks: batch.tasks,
-      prompt: batch.text,
-      seqs: offered.flatMap(item => item.seq ?? []),
-      once: offered.filter(item => item.kind === 'not confirmed').map(item => item.id),
-    })
-
-    if (accepted) {
-      await delivered({ items: offered })
-    }
-
-    const rest = fired.filter(item => {
-      if (mainOnly.has(item.card) || !helperOpen({ state })) {
-        return true
-      }
-
-      const workerRecheck = item.kind === 'stopped' || item.kind === 'wait recheck'
-        || item.kind === 'uncovered'
-
-      return workerRecheck && (!helperAvailable || (offered.includes(item) && !accepted))
-    })
-
-    if (titanUnavailable || !rest.length || titanHidden({ titanId })) {
-      return
-    }
-
-    await wakeMain({
-      id: `stall:${randomUUID()}`,
-      text: stallText({ items: rest }),
-      tasks: rest.map(item => item.card),
-    })
-    await delivered({ items: rest })
+    armWake()
   }
-
-  // Each stall or wait fired so far: how many times, and when last.
-  const stalled = new Map<string, {
-    count: number
-    at: number
-  }>()
 
   const stallTimer = setInterval(
     () => background({
@@ -894,10 +616,6 @@ export function createStallChecks({
 
   return {
     unconfirmedReplies,
-    woke: () => {
-      beatAt = clock()
-      quietBeats = 0
-    },
     close: () => clearInterval(stallTimer),
   }
 }
