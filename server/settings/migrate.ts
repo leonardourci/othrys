@@ -701,10 +701,7 @@ function levelFromRule({
 
   const models = rule.candidates.map((candidate): Candidate => {
     const model = { ...candidate }
-
-    if (model.effort === effort) {
-      delete model.effort
-    }
+    delete model.effort
 
     return model
   })

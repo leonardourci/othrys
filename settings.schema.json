@@ -1093,12 +1093,12 @@
               "effort": {
                 "type": "string",
                 "minLength": 1,
-                "description": "The effort of each model that sets none of its own"
+                "description": "The effort every model of the level runs with"
               },
               "models": {
                 "type": "array",
                 "minItems": 1,
-                "description": "Models in order. Each inherits the level effort unless it sets its own.",
+                "description": "Models in order, each with its harness, model and an optional account. A model’s own effort is ignored.",
                 "items": {
                   "type": "object",
                   "required": [

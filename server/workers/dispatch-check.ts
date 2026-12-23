@@ -300,7 +300,8 @@ function checkCandidates({
       'model',
       'effort',
     ] as const) {
-      const inherited = key === 'effort' && candidate.effort === undefined ? defaultEffort : undefined
+      // A level's one effort applies to all its models; an older model's own effort is read but not used.
+      const inherited = key === 'effort' && (defaultEffort || candidate.effort === undefined) ? defaultEffort : undefined
       const field = inherited ? inherited.value : candidate[key]
 
       if (field === undefined) {
@@ -331,7 +332,7 @@ function checkCandidates({
             ...at,
             key,
           ],
-          problem: `${problem}${inherited ? '; give its model an effort of its own' : ''}`,
+          problem: `${problem}${inherited ? '; choose a level effort every model takes, or move this model to another level' : ''}`,
           readable: true,
         })
       }
@@ -612,20 +613,10 @@ export function checkLevels({
 
     const validEffort = typeof effort === 'string' && AGENT_FLAG.test(effort)
 
-    const allOverride = Array.isArray(level.models) && level.models.every(model => {
-      const fields = asRecord({ value: model })
-
-      return fields?.effort !== undefined
-    })
-    const supported = !allOverride || HARNESSES.some(harness => harnessValues({
-      harness,
-      setting: 'effort',
-    }).some(option => option === effort))
-
-    if (!validEffort || !supported) {
+    if (!validEffort) {
       error({
         segments: effortAt,
-        problem: 'needs a default effort',
+        problem: 'needs an effort for all its models',
       })
     }
 

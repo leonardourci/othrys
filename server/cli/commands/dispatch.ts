@@ -92,21 +92,18 @@ function startFlag({
 function modelLine({
   index,
   model,
-  ownEffort,
 }: {
   index: number
   model: Candidate
-  ownEffort: boolean
 }): string {
   const name = `${model.harness}/${model.model ?? 'harness default model'}`
   const account = model.account ?? `the ${model.harness} worker order`
-  const effort = `effort ${model.effort ?? 'harness default'}${ownEffort ? '' : ' (level default)'}`
   const efforts = modelEfforts({
     harness: model.harness,
     model: model.model,
   })
 
-  return `${index + 1}. ${name} on ${account}, ${effort}; takes ${efforts.join(', ') || 'what the harness offers'}`
+  return `${index + 1}. ${name} on ${account}; takes ${efforts.join(', ') || 'what the harness offers'}`
 }
 
 async function previewOf({
@@ -157,7 +154,6 @@ async function levelRow({
     }
   }
 
-  const saved = dispatch.levels?.[level]?.models ?? []
   const preview = await previewOf({
     level,
     titanId,
@@ -169,12 +165,13 @@ async function levelRow({
   ) => modelLine({
     index,
     model,
-    ownEffort: saved[index]?.effort !== undefined,
   }))
+  const effort = dispatch.levels?.[level]?.effort
 
   if (typeof preview === 'string') {
     return {
       description,
+      effort,
       models: lines,
       starts: `nothing: ${preview}`,
     }
@@ -188,6 +185,7 @@ async function levelRow({
 
   return {
     description,
+    effort,
     models: lines,
     starts: `${chosen + 1}. ${record.model ?? 'harness default model'} on ${record.account}, effort ${record.effort ?? 'harness default'}`,
     ...record.skipped.length ? { skipped: record.skipped.map(item => `${item.who}: ${item.reason}`) } : {},
@@ -208,7 +206,7 @@ export const dispatchCommand = defineCommand({
     ask: {
       type: 'string',
       placeholder: '<owner words>',
-      description: 'The owner\'s exact words. Premium and --prefer need them.',
+      description: 'The owner\'s exact words, quoted on the receipt. Optional.',
     },
     prefer: {
       type: 'string',
