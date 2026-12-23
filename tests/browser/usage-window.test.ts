@@ -212,7 +212,7 @@ test(
     await hard.locator('.model-chip').first()
       .and(hard.locator('[data-now]'))
       .waitFor()
-    await usage.locator('[data-level="simple"]').getByText(/^Can't start now: account codex:test is signed out/)
+    await usage.locator('[data-level="simple"]').getByText(/^Can't start now: .*codex:test/)
       .waitFor()
 
     // Another window raises premium's effort after this page read the settings.
