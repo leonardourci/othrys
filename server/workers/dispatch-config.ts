@@ -114,6 +114,8 @@ function committedDocument(): DispatchDocument | undefined {
   const { document } = readSettingsFile()
 
   return document.dispatch ? structuredClone({
+    workers: {},
+    projects: {},
     ...document.dispatch,
     accounts: document.accounts ?? {},
   }) : undefined
@@ -157,6 +159,17 @@ export function saveDispatch({
         accounts,
         ...dispatch
       } = structuredClone(document)
+
+      for (const key of [
+        'workers',
+        'projects',
+      ] as const) {
+        const added = settings.dispatch?.[key] === undefined && !Object.keys(dispatch[key]).length
+
+        if (added) {
+          delete (dispatch as Partial<TitanDispatch>)[key]
+        }
+      }
 
       return {
         ...settings,

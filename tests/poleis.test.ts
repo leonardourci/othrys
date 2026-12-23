@@ -328,6 +328,47 @@ const titanMessages = () => {
 }
 
 test(
+  'settings with poleis and none of the older account orders are read and keep their shape after a save',
+  async () => {
+    const { dispatch } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = dispatch
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        const older = document.dispatch as Partial<typeof dispatch>
+        delete older.workers
+        delete older.projects
+      },
+    })
+    const folder = titan.folder({ name: 'work/orderless' })
+    await created({
+      key: 'orderless',
+      folder,
+    })
+    await titan.owner({ args: startArgs({ key: 'orderless' }) })
+    expect(await loginOf({ cwd: folder })).toBe(workLogin)
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:work',
+        '--provider',
+        'claude',
+        '--folder',
+        workLogin,
+        '--label',
+        'Work',
+      ],
+    })
+    expect(savedSettings().accounts['claude:work']!.label).toBe('Work')
+    expect(Object.keys(savedSettings().dispatch)).not.toEqual(expect.arrayContaining(['workers']))
+  },
+)
+
+test(
   'Titan runs on an account of its polis: a switch outside it is refused, and an account its polis lost moves it with one message',
   async () => {
     const page = await titan.page()
