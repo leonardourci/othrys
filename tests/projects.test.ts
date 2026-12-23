@@ -5467,6 +5467,10 @@ test(
       keys: ['cut'],
     })
     const bin = titan.folder({ name: 'slow-git' })
+    const innerRemoved = join(
+      bin,
+      'inner-removed',
+    )
     const deleting = join(
       bin,
       'deleting',
@@ -5476,16 +5480,21 @@ test(
       copy!.path,
       'draft.txt',
     ))
-    // A detached copy is not kept as a spare, so the next start removes it.
+    // A copy with a worktree inside is removed with it instead of kept as a spare.
     git({
       cwd: copy!.path,
       args: [
-        'switch',
+        'worktree',
+        'add',
         '-q',
         '--detach',
+        join(
+          copy!.path,
+          'inner',
+        ),
       ],
     })
-    // The first removal deletes some files, as Git does, and is still busy when the kill comes.
+    // Git removes the inner worktree, then has begun deleting the copy itself when the kill comes.
     writeFileSync(
       join(
         bin,
@@ -5494,7 +5503,7 @@ test(
       `#!/bin/sh
 case "$*" in
   *'worktree remove'*)
-    if [ ! -d '${deleting}' ]; then
+    if ! mkdir '${innerRemoved}' 2>/dev/null && [ ! -d '${deleting}' ]; then
       for folder; do :; done
       rm "$folder/.git"
       mkdir '${deleting}'
@@ -5576,7 +5585,7 @@ test(
           'HEAD',
         ],
       }),
-    })).toContain('uncommitted changes')
+    })).toContain('could not remove')
     expect(readFileSync(
       join(
         copy!.path,
