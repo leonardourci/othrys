@@ -462,6 +462,15 @@ test(
     const other = await othrys.titan()
     const free = await othrys.titan()
     const kept = settingsKeptAfter()
+    const helper = {
+      effort: 'low',
+      models: [
+        {
+          harness: 'claude',
+          account: 'claude:work',
+        },
+      ],
+    }
     saveMemory({
       file: 'poleis/clients.md',
       text: 'Clients come first.',
@@ -480,6 +489,7 @@ test(
             ...older,
             dispatch: {
               ...older.dispatch,
+              helper,
               workers: {
                 claude: [
                   'claude:test',
@@ -561,6 +571,7 @@ test(
       provider: 'pi',
       folder: process.env.PI_CODING_AGENT_DIR,
     })
+    expect(saved.dispatch.helper).toEqual(helper)
     expect(saved.titans[free.id]!.polis).toBe('clients')
     expect(saved.titans[titan.id]!.polis).toBe('clients-2')
     expect(saved.titans[other.id]!.polis).toBe('clients-3')
