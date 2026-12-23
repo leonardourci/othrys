@@ -1053,6 +1053,8 @@ test(
       .first()
     await sent.waitFor()
     expect(await sent.innerText()).toContain('Keep the old colors')
+    // Each comment is labelled, not given a heading of its own under the summary.
+    expect(await sent.getByRole('heading').count()).toBe(0)
     expect(await conversation.getByText(/Comments on your reply|Message reference/).count()).toBe(0)
   },
 )
