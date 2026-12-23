@@ -11,7 +11,6 @@ import { liveTask } from '#tasks/select.ts'
 import {
   ghAxiErrorCode,
   pullRequestChangeRequests,
-  pullRequestMergeability,
   pullRequestRef,
   pullRequestObservation,
   type PullRequestMergeability,
@@ -295,15 +294,14 @@ export async function followPullRequests({
       }
 
       if (status?.state === 'open') {
-        const url = status.url ?? link.url
-        mergeability = await pullRequestMergeability({ url })
+        mergeability = status.mergeability
         const reviewsDue = link.reviewedReviewCount !== status.reviewCount
           || Boolean(link.changesRequested?.length)
 
         if (reviewsDue) {
           reviewedChangeRequests = await pullRequestChangeRequests({
-            url,
-            author: mergeability.author,
+            url: status.url ?? link.url,
+            author: mergeability?.author,
           })
         }
       }
