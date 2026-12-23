@@ -18,8 +18,7 @@ const PHONE = {
   height: 844,
 }
 
-// The app's --breakpoint-phone: narrower windows get the phone layout.
-const PHONE_SWITCH = 900
+const PHONE_LAYOUT_BELOW = 900
 const composerOf = ({ page }: { page: Page }) => page.locator('[data-titan-workspace][data-active=true]').getByRole(
   'textbox',
   {
@@ -763,8 +762,7 @@ test(
           height: 900,
         })
 
-        // Below the phone switch an open card fills the screen with its chat behind the Chat tab.
-        if (label === 'Message worker' && width < PHONE_SWITCH) {
+        if (label === 'Message worker' && width < PHONE_LAYOUT_BELOW) {
           await page.locator('[data-floating-card]').getByRole(
             'tab',
             {
