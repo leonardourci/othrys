@@ -1,6 +1,3 @@
-//! The hook Othrys installs in Claude Code and Codex. It saves each event as one file in the
-//! Titan's spool and never contacts the server. Whatever fails, it exits 0 so the agent goes on.
-
 mod report;
 mod rules;
 mod summary;
@@ -26,7 +23,6 @@ fn run() -> Option<&'static str> {
         return None;
     }
 
-    // Even an event nobody needs is read, or the harness fails writing it.
     let mut payload = Vec::new();
     std::io::stdin().read_to_end(&mut payload).ok()?;
     let rule = RULES.iter().find(|rule| rule.covers(harness, event))?;

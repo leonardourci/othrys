@@ -71,8 +71,6 @@ pub enum Outcome {
     Block(&'static str),
 }
 
-/// The answer that stops a tool call in Claude Code and Codex. An exit code cannot do it, because
-/// the installed command ignores those so that a broken program never stops the agent.
 pub fn denial(message: &str) -> serde_json::Value {
     serde_json::json!({
         "hookSpecificOutput": {
