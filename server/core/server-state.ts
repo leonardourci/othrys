@@ -176,6 +176,11 @@ export const titanRemoval = {
   finished: undefined as undefined | (({ titanId }: { titanId: string }) => void),
 }
 
+// The running server's upgrade check, which `othrys check-upgrade` asks to run now.
+export const upgradeCheck = {
+  ask: undefined as undefined | (() => { check: string }),
+}
+
 type Ask = ({ body }: { body: Record<string, unknown> }) => Promise<Record<string, unknown>>
 const hosts = new Map<string, Ask>()
 
