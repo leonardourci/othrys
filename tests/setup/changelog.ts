@@ -90,6 +90,17 @@ export function repository() {
     )
   }
 
+  writeFileSync(
+    join(
+      root,
+      'package.json',
+    ),
+    `${JSON.stringify(
+      { version: '0.5.0' },
+      null,
+      2,
+    )}\n`,
+  )
   git({
     cwd: root,
     args: [

@@ -200,6 +200,14 @@ export function createWakeQueue({
     const card = state.cards[TITAN_CARD]
     const session = state.config?.titan.session
 
+    const titanInputWaitingForCompaction = card?.compaction?.inputs.some(input => input.route === 'titan')
+
+    if (titanInputWaitingForCompaction) {
+      armWake()
+
+      return
+    }
+
     if (closing() || titanHidden({titanId}) || !mayRun({
       state,
       inputs:[],
