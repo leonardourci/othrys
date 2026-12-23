@@ -1,5 +1,5 @@
 import { runProcess } from '#core/run-process.ts'
-import { readAccount } from '#usage/service.ts'
+import { readAccount, USAGE_MS } from '#usage/service.ts'
 import { QUOTA_RUN_MS, quotaArgs, unusable, type QuotaState } from '#usage/quota-axi.ts'
 import type { EffectiveQuota } from '#usage/reading.ts'
 import { HARNESSES, knownHarness, providerIdOf } from './providers.ts'
@@ -93,7 +93,6 @@ export function accountEnvironment({
 
 const MINUTE_MS = 60_000
 const MINUTES_PER_HOUR = 60
-const USAGE_MS = 5 * MINUTE_MS
 
 export async function readQuota({ account }: { account: Account }): Promise<QuotaReading> {
   if (!existsSync(loginFolder({ account }))) {

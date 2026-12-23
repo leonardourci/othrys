@@ -1,9 +1,18 @@
 import { log } from '#core/diagnostics.ts'
-import { loginFolder, type Account } from '#workers/dispatch-config.ts'
+import { existsSync } from 'node:fs'
+import { accountLabel } from '#workers/account-choice.ts'
+import { effectiveDispatch, loginFolder, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { readQuotaAxi } from './quota-axi.ts'
 import type { AccountReading } from './reading.ts'
 
 const MINUTE_MS = 60_000
+// How old a reading the composer and the usage window accept.
+export const USAGE_MS = 5 * MINUTE_MS
+// quota-axi reads these harnesses' logins; Pi has no plan to read.
+const READABLE: Harness[] = [
+  'claude',
+  'codex',
+]
 const RETRY_MS = [
   5,
   10,
@@ -92,4 +101,78 @@ export async function readAccount({
   })
 
   return entry.pending
+}
+
+export interface AccountUsage {
+  name: string
+  label: string
+  provider: Harness
+  folder: string
+  // Absent for a harness quota-axi cannot read.
+  reading?: AccountReading
+  // The order dispatch tries the account in: known spend priority first, then the settings order.
+  pick?: number
+}
+
+// Every registered account with its shared reading, for the usage window and `othrys usage`.
+export async function accountsUsage({
+  refresh = false,
+}: { refresh?: boolean } = {}): Promise<AccountUsage[]> {
+  const accounts = await Promise.all(Object.entries(effectiveDispatch().accounts).map(async ([
+    name,
+    account,
+  ]): Promise<AccountUsage> => {
+    const usage: AccountUsage = {
+      name,
+      label: accountLabel({
+        name,
+        account,
+      }),
+      provider: account.provider,
+      folder: account.folder,
+    }
+
+    if (!READABLE.includes(account.provider)) {
+      return usage
+    }
+
+    usage.reading = existsSync(loginFolder({ account })) ? await readAccount({
+      account,
+      maxAgeMs: refresh ? 0 : USAGE_MS,
+    }) : {
+      auth: 'signed-out',
+      windows: [],
+      readAt: Date.now(),
+    }
+
+    return usage
+  }))
+  const priority = ({ usage }: { usage: AccountUsage }) =>
+    usage.reading?.effective?.selection?.spendPriority
+  const pickable = accounts.filter(usage => usage.reading?.auth === 'usable').sort((
+    a,
+    b,
+  ) => {
+    const first = priority({ usage: a })
+    const second = priority({ usage: b })
+
+    if (first === second) {
+      return 0
+    }
+
+    if (first === undefined || second === undefined) {
+      return first === undefined ? 1 : -1
+    }
+
+    return second - first
+  })
+
+  pickable.forEach((
+    usage,
+    index,
+  ) => {
+    usage.pick = index + 1
+  })
+
+  return accounts
 }

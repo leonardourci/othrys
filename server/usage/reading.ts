@@ -4,7 +4,10 @@ import type { Account } from '#workers/dispatch-config.ts'
 export interface EffectiveQuota {
   status?: string
   effectivePercentRemaining?: number
-  runway?: { status?: string }
+  runway?: {
+    status?: string
+    projectedExhaustedAt?: string
+  }
   selection?: {
     status?: string
     spendPriority?: number
