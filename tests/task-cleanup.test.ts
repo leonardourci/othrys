@@ -1,0 +1,499 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { flushLogs } from '#core/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
+import { readSettings } from '#settings/store.ts'
+import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { editSettings } from './setup/settings-file.ts'
+import { WAIT_MS } from './setup/until.ts'
+import { git } from './setup/upgrade.ts'
+
+const HOLD_POLLS = WAIT_MS / 50
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+const cleanAfter = async ({ hours }: { hours: number }) => {
+  editSettings({
+    change: ({ document }) => {
+      document.global.doneAfterHours = hours
+    },
+  })
+  await until({
+    what: `finished tasks to wait ${hours} hours`,
+    check: () => readSettings().settings.doneAfterHours === hours,
+  })
+}
+
+const write = ({
+  root,
+  files,
+}: {
+  root: string
+  files: string[]
+}) => {
+  for (const file of files) {
+    const path = join(
+      root,
+      file,
+    )
+    mkdirSync(
+      dirname(path),
+      { recursive: true },
+    )
+    writeFileSync(
+      path,
+      `${file}\n`,
+    )
+  }
+}
+
+const saveTask = async ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => {
+  await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--title',
+      `Task ${key}`,
+      '--key',
+      key,
+    ],
+  })
+  const { id } = await titan.task({ key })
+  const folder = join(
+    process.env.OTHRYS_HOME!,
+    'runtime/tasks',
+    id,
+  )
+  write({
+    root: folder,
+    files: ['node_modules/pkg/index.js'],
+  })
+
+  return {
+    id: id as string,
+    folder,
+    packages: join(
+      folder,
+      'node_modules/pkg/index.js',
+    ),
+  }
+}
+
+const finish = ({
+  titan,
+  key,
+  state = 'done',
+}: {
+  titan: Titan
+  key: string
+  state?: 'done' | 'cancelled'
+}) => titan.owner({
+  args: [
+    'outcome',
+    key,
+    state,
+  ],
+})
+
+const reopen = ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => titan.owner({
+  args: [
+    'outcome',
+    key,
+    '--clear',
+  ],
+})
+
+const cleanupLines = async ({ task }: { task: string }) => {
+  await flushLogs()
+
+  return logFiles().flatMap(({ path }) => readFileSync(
+    path,
+    'utf8',
+  ).split('\n'))
+    .filter(Boolean)
+    .map(line => JSON.parse(line))
+    .filter(line => line.operation === 'task.cleanup' && line.taskId === task)
+}
+
+const cleanupLine = ({ task }: { task: string }) => until({
+  what: `the cleanup of ${task}`,
+  check: async () => (await cleanupLines({ task })).at(-1),
+})
+
+test(
+  'a finished task loses its packages and builds, and keeps its work, results and linked files',
+  async () => {
+    await cleanAfter({ hours: 0 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'finished',
+    })
+    const app = join(
+      task.folder,
+      'app',
+    )
+    const outside = titan.folder({ name: 'outside' })
+    write({
+      root: outside,
+      files: ['node_modules/pkg/index.js'],
+    })
+    write({
+      root: app,
+      files: [
+        'README.md',
+        'tools/build/run.sh',
+      ],
+    })
+    writeFileSync(
+      join(
+        app,
+        '.gitignore',
+      ),
+      'node_modules\ndist\nbuild\ncoverage\n.cache\n',
+    )
+
+    for (const args of [
+      [
+        'init',
+        '-q',
+      ],
+      [
+        'add',
+        '--force',
+        '.',
+      ],
+      [
+        'commit',
+        '-q',
+        '-m',
+        'init',
+      ],
+    ]) {
+      git({
+        cwd: app,
+        args,
+      })
+    }
+
+    writeFileSync(
+      join(
+        app,
+        'README.md',
+      ),
+      'stashed work\n',
+    )
+    git({
+      cwd: app,
+      args: [
+        'stash',
+        'push',
+        '-q',
+      ],
+    })
+
+    for (const worktree of [
+      '../tree',
+      'build/inner',
+    ]) {
+      git({
+        cwd: app,
+        args: [
+          'worktree',
+          'add',
+          '-q',
+          '--detach',
+          worktree,
+        ],
+      })
+    }
+
+    const removed = [
+      'node_modules/pkg/index.js',
+      'app/node_modules/pkg/dist/index.js',
+      'app/dist/index.js',
+      'app/web/node_modules/pkg/index.js',
+      'tree/node_modules/pkg/index.js',
+    ]
+    const kept = [
+      'app/tools/build/run.sh',
+      'app/target/new-work.rs',
+      'app/.cache/run.log',
+      'app/coverage/Screenshot-1.png',
+      'app/web/dist/report.html',
+      'app/build/inner/README.md',
+      'tree/README.md',
+      'notes/build/plan.md',
+      'outside/node_modules/pkg/index.js',
+    ]
+    write({
+      root: task.folder,
+      files: [
+        ...removed,
+        'app/target/new-work.rs',
+        'app/.cache/run.log',
+        'app/coverage/Screenshot-1.png',
+        'app/web/dist/report.html',
+        'notes/build/plan.md',
+      ],
+    })
+    symlinkSync(
+      outside,
+      join(
+        task.folder,
+        'outside',
+      ),
+      'dir',
+    )
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: ['documents/linked-report.md'],
+    })
+    writeFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'documents/linked-report.md',
+      ),
+      `[Report](${task.folder}/app/web/dist/report.html)\n`,
+    )
+
+    await finish({
+      titan,
+      key: 'finished',
+    })
+    const line = await cleanupLine({ task: task.id })
+
+    const present = [
+      ...removed,
+      ...kept,
+    ].filter(file => existsSync(join(
+      task.folder,
+      file,
+    )))
+    expect(present).toEqual(kept)
+    expect(git({
+      cwd: app,
+      args: [
+        'stash',
+        'show',
+        '-p',
+      ],
+    })).toContain('+stashed work')
+    expect(line).toMatchObject({ count: removed.length })
+    expect(line.bytes).toBeGreaterThan(0)
+  },
+)
+
+test(
+  'open and reopened tasks keep their packages while a cancelled one loses them once its time in Done is up',
+  async () => {
+    await cleanAfter({ hours: 1 })
+    const titan = await othrys.titan()
+    const open = await saveTask({
+      titan,
+      key: 'open',
+    })
+    const reopened = await saveTask({
+      titan,
+      key: 'reopened',
+    })
+    const cancelled = await saveTask({
+      titan,
+      key: 'cancelled',
+    })
+    await finish({
+      titan,
+      key: 'reopened',
+    })
+    await reopen({
+      titan,
+      key: 'reopened',
+    })
+    await finish({
+      titan,
+      key: 'cancelled',
+      state: 'cancelled',
+    })
+    expect(await cleanupLines({ task: cancelled.id })).toEqual([])
+    expect(existsSync(cancelled.packages)).toBe(true)
+
+    await cleanAfter({ hours: 0 })
+    // Any change to the Titan runs its scheduler, which reads the new setting.
+    await saveTask({
+      titan,
+      key: 'later',
+    })
+    await cleanupLine({ task: cancelled.id })
+    expect(existsSync(cancelled.packages)).toBe(false)
+    expect(existsSync(open.packages)).toBe(true)
+    expect(existsSync(reopened.packages)).toBe(true)
+  },
+)
+
+test(
+  'reopening a task while its cleanup runs keeps the packages it had not removed yet',
+  async () => {
+    await cleanAfter({ hours: 0 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'reopened-midway',
+    })
+    const bin = titan.folder({ name: 'held-bin' })
+    const held = join(
+      bin,
+      'held',
+    )
+    const release = join(
+      bin,
+      'release',
+    )
+    // The size is read right before a folder is removed, so holding du holds the cleanup there.
+    writeFileSync(
+      join(
+        bin,
+        'du',
+      ),
+      `#!/bin/sh
+touch '${held}'
+polls=0
+while [ ! -f '${release}' ] && [ $polls -lt ${HOLD_POLLS} ]; do sleep 0.05; polls=$((polls + 1)); done
+exec /usr/bin/du "$@"
+`,
+      { mode: 0o755 },
+    )
+    const path = process.env.PATH
+    process.env.PATH = `${bin}:${path}`
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await finish({
+      titan,
+      key: 'reopened-midway',
+    })
+    await until({
+      what: 'the cleanup to reach the packages',
+      check: () => existsSync(held),
+    })
+    await reopen({
+      titan,
+      key: 'reopened-midway',
+    })
+    writeFileSync(
+      release,
+      '',
+    )
+    const line = await cleanupLine({ task: task.id })
+    expect(line.status).toBe('skipped: the task is active again')
+    expect(existsSync(task.packages)).toBe(true)
+  },
+)
+
+test(
+  'a finished task whose folder a running process uses is skipped with the reason',
+  async () => {
+    await cleanAfter({ hours: 0 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'busy',
+    })
+    const child = spawn(
+      process.execPath,
+      [
+        '--eval',
+        "process.stdin.resume(); process.stdout.write('ready')",
+      ],
+      { cwd: task.folder },
+    )
+    const closed = once(
+      child,
+      'close',
+    )
+    onTestFinished(async () => {
+      child.stdin.end()
+      await closed
+    })
+    await once(
+      child.stdout,
+      'data',
+    )
+    await finish({
+      titan,
+      key: 'busy',
+    })
+    const line = await cleanupLine({ task: task.id })
+    expect(line.status).toBe('skipped: a running process uses its folder')
+    expect(existsSync(task.packages)).toBe(true)
+  },
+)
+
+test(
+  'a cleaned task is left alone after a restart and cleaned again once it is finished again',
+  async () => {
+    await cleanAfter({ hours: 0 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'cleaned',
+    })
+    await finish({
+      titan,
+      key: 'cleaned',
+    })
+    await cleanupLine({ task: task.id })
+    expect(existsSync(task.packages)).toBe(false)
+
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => write({
+        root: task.folder,
+        files: ['node_modules/pkg/index.js'],
+      }),
+    })
+    const next = await saveTask({
+      titan,
+      key: 'next',
+    })
+    await finish({
+      titan,
+      key: 'next',
+    })
+    await cleanupLine({ task: next.id })
+    expect(existsSync(task.packages)).toBe(true)
+    expect(await cleanupLines({ task: task.id })).toHaveLength(1)
+
+    await reopen({
+      titan,
+      key: 'cleaned',
+    })
+    await finish({
+      titan,
+      key: 'cleaned',
+    })
+    await until({
+      what: 'the second cleanup',
+      check: async () => (await cleanupLines({ task: task.id })).length === 2,
+    })
+    expect(existsSync(task.packages)).toBe(false)
+  },
+)
