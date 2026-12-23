@@ -37,7 +37,8 @@ export function quotaArgs({
   env: NodeJS.ProcessEnv
   command?: string
 }): string[] {
-  const profileOnly = !command && Boolean(env[loginVariable({ provider: account.provider })]) && !env.QUOTA_AXI_SNAPSHOT
+  const named = Boolean(env[loginVariable({ provider: account.provider })])
+  const profileOnly = !command && named && !env.QUOTA_AXI_SNAPSHOT
 
   return [
     ...(command ? [command] : []),
@@ -73,7 +74,8 @@ export const readQuotaAxi: ReadAccount = async ({ account }) => {
     timeout: QUOTA_RUN_MS,
   })
   const report = parsed({ stdout: result.stdout }) as { providers?: ProviderQuota[] } | undefined
-  const row = Array.isArray(report?.providers) ? report.providers.find(p => p?.provider === account.provider) : undefined
+  const rows = Array.isArray(report?.providers) ? report.providers : []
+  const row = rows.find(p => p?.provider === account.provider)
 
   if (!row) {
     return {
