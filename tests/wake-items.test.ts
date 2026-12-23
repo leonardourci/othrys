@@ -24,7 +24,6 @@ beforeAll(async () => {
 })
 
 async function watching() {
-  // A clock left ahead by the previous test would make the new Titan's first worker look stalled.
   clock = 0
   const titan = await app.titan()
   onTestFinished(async () => {
