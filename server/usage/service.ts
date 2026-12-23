@@ -77,7 +77,6 @@ export async function readAccount({
 
   const now = Date.now()
   const age = entry.readAt === undefined ? undefined : now - entry.readAt
-  // A reading from a clock that has since moved back is never fresh, so maxAgeMs 0 always reads.
   const fresh = !entry.reading?.failed && age !== undefined && age >= 0 && age < maxAgeMs
   const waiting = maxAgeMs > 0 && entry.retryAt !== undefined && now < entry.retryAt
 
