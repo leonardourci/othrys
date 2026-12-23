@@ -1,3 +1,5 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
@@ -171,5 +173,86 @@ test(
       },
     })).toMatchObject({ error: expect.stringContaining('helper needs an effort for all its models, one of ') })
     expect(savedSettings().titans[titan.id]?.helper).toBe('off')
+  },
+)
+
+test(
+  'a helper model with no named account runs only on the listed worker order, never on another registered login',
+  async () => {
+    const titan = await othrys.titan()
+    const listed = mkdtempSync(join(
+      tmpdir(),
+      'helper-listed-',
+    ))
+    const work = mkdtempSync(join(
+      tmpdir(),
+      'helper-work-',
+    ))
+    const { workers } = savedSettings().dispatch
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:work'] = {
+          provider: 'claude',
+          folder: work,
+        }
+        document.accounts['claude:listed'] = {
+          provider: 'claude',
+          folder: listed,
+        }
+        document.dispatch.workers.claude = ['claude:listed']
+      },
+    })
+    onTestFinished(() => {
+      editSettings({
+        change: ({ document }) => {
+          document.dispatch.workers = workers
+          delete document.accounts['claude:work']
+          delete document.accounts['claude:listed']
+        },
+      })
+
+      for (const folder of [
+        listed,
+        work,
+      ]) {
+        rmSync(
+          folder,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+      }
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({
+          helper: {
+            effort: 'low',
+            models: [
+              {
+                harness: 'claude',
+                model: 'claude-haiku-5-5',
+              },
+            ],
+          },
+        }),
+      ],
+    })
+
+    await routineUpdate({
+      titan,
+      harness: 'claude',
+    })
+
+    const folders = helperSessions({
+      titan,
+      harness: 'claude',
+    }).map(session => session.env.CLAUDE_CONFIG_DIR)
+    expect(folders).toContain(listed)
+    expect(folders).not.toContain(work)
   },
 )
