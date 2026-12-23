@@ -368,7 +368,6 @@ test(
 )
 
 const LEVEL = {
-  when: 'Use only when the owner asks for the best model',
   effort: 'high',
   models: [
     {
@@ -429,7 +428,7 @@ test(
     const refusals = [
       {
         levels: { extreme: LEVEL },
-        reason: 'levels are simple, medium, hard, premium',
+        reason: 'level extreme is not one of simple, medium, hard, premium',
       },
       {
         levels: {
@@ -447,7 +446,7 @@ test(
             effort: 'turbo',
           },
         },
-        reason: 'claude takes effort',
+        reason: 'claude/claude-opus-5-5 has no effort turbo; it takes low, medium, high, xhigh, max',
       },
       {
         levels: {
@@ -463,15 +462,6 @@ test(
           },
         },
         reason: 'needs a default effort',
-      },
-      {
-        levels: {
-          hard: {
-            ...LEVEL,
-            when: '',
-          },
-        },
-        reason: 'needs a plain-language when',
       },
     ]
 
@@ -511,7 +501,7 @@ test(
         {
           models: LEVEL.models,
           effort: 'turbo',
-          reason: 'claude takes effort',
+          reason: 'has no effort turbo; it takes low, medium, high, xhigh, max',
         },
         {
           models: [
@@ -521,7 +511,7 @@ test(
             },
           ],
           effort: 'high',
-          reason: 'claude takes effort',
+          reason: 'has no effort turbo; it takes low, medium, high, xhigh, max',
         },
       ]) {
       editSettings({
