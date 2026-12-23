@@ -208,7 +208,7 @@ test(
         app,
       ],
     })
-    await titan.owner({
+    const copied = await titan.owner({
       args: [
         'task',
         'create',
@@ -222,7 +222,7 @@ test(
         'medium',
       ],
     })
-    const copy = (await titan.task({ key: 'copied' })).folder as string
+    const copy = copied.agent.folder as string
     expect(copy).not.toBe(app)
     expect(await loginOf({ cwd: copy })).toBe(workLogin)
   },

@@ -159,7 +159,19 @@ test(
       scope: chat,
       name: 'Reply to Titan',
     })
-    await chat.getByText(/^⏎ send now · (⌘|Ctrl\+)⏎ queue$/).waitFor()
+    const hint = chat.getByText(/^⏎ send now · (⌘|Ctrl\+)⏎ queue$/)
+    await hint.waitFor()
+    const hintBox = (await hint.boundingBox())!
+    const sendBox = (await button({
+      scope: chat,
+      name: 'Send reply',
+    }).boundingBox())!
+    const statusBox = (await chat.getByRole(
+      'status',
+      { name: 'Titan status' },
+    ).boundingBox())!
+    expect(hintBox.x + hintBox.width).toBeGreaterThan(sendBox.x)
+    expect(statusBox.x + statusBox.width).toBeLessThan(hintBox.x)
 
     await queueByKey({
       page,
@@ -172,6 +184,11 @@ test(
       scope: chat,
       name: 'More ways to send',
     }).click()
+    const chevron = button({
+      scope: chat,
+      name: 'More ways to send',
+    }).locator('[data-open]')
+    await chevron.waitFor()
     await button({
       scope: page.getByRole(
         'menu',
@@ -183,6 +200,7 @@ test(
       scope: chat,
       text: 'Add an empty state',
     }).waitFor()
+    await chevron.waitFor({ state: 'detached' })
 
     for (const text of [
       'Drop the old styles',

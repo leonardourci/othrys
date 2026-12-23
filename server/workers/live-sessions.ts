@@ -363,14 +363,6 @@ export function createLiveSessions({
     }
 
     try {
-      if (card.id !== TITAN_CARD) {
-        requireWorkerInPolis({
-          titanId: currentOwner().titanId,
-          state: initialState,
-          card,
-        })
-      }
-
       const contract = card.id === TITAN_CARD
         ? turns().titanSession({ agent: card.agent }) : {
           allow: WORKER_COMMANDS,
@@ -1499,6 +1491,14 @@ export function createLiveSessions({
     })
 
     const key = sessionId({ agent: card.agent })
+
+    if (!live.has(key)) {
+      requireWorkerInPolis({
+        titanId,
+        state: loadTitan({ titanId }).state,
+        card,
+      })
+    }
 
     for (const [
       previousKey,
