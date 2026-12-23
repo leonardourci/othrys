@@ -1371,7 +1371,10 @@ function countPriorBlocks({
     while (end > 0) {
       const start = Math.max(
         0,
-        end - BLOCK_PREFIX_BYTES,
+        end - Math.max(
+          BLOCK_PREFIX_BYTES,
+          remainder.length,
+        ),
       )
       const chunk = Buffer.alloc(end - start)
       readSync(
