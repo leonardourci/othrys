@@ -98,13 +98,17 @@ export function taskPolis({
     state,
     name: card.project,
   })
-  const source = inCopy && repository ? join(repository, relative(copy, folder)) : folder
+  const source = inCopy && repository ? join(
+    repository,
+    relative(
+      copy,
+      folder,
+    ),
+  ) : folder
 
   return polisFor({
     titanId,
-    folders: [
-      source ?? repository,
-    ],
+    folders: [source ?? repository],
   })
 }
 

@@ -71,7 +71,13 @@ export function sourceFolder({ path }: { path: string }): string {
 
       const repository = basename(main) === '.git' ? dirname(main) : main
 
-      return join(repository, relative(folder, path))
+      return join(
+        repository,
+        relative(
+          folder,
+          path,
+        ),
+      )
     }
   }
 
