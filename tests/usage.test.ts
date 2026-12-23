@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { transcriptPath } from '#workers/claude.ts'
 import { periodStart } from '#usage/spent.ts'
+import { queueSpend } from '#usage/usage.service.ts'
 import { loadTitan } from '#core/store.ts'
 import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
 
@@ -599,70 +600,70 @@ test(
       session: worker.id,
       folder: worker.env.CLAUDE_CONFIG_DIR,
     })
-    const activity = () => Object.values(loadTitan({ titanId: titan.id }).state.sessions ?? {})
-      .find(session => session.taskId === task)
     await until({
       what: 'the first turn to end',
       check: () => {
-        const session = activity()
+        const session = Object.values(loadTitan({ titanId: titan.id }).state.sessions ?? {})
+          .find(candidate => candidate.taskId === task)
 
         return session && (session.sessionActivity ?? session.activity) !== 'working'
       },
     })
-    const held = othrys.claude.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('Count this turn'),
-      hold: true,
-      reply: 'Counted.',
-    })
-    onTestFinished(() => held.release())
-    await titan.owner({
-      args: [
-        'send',
-        '--task',
-        'late-write',
-        '--text',
-        'Count this turn',
-      ],
-    })
-    await until({
-      what: 'the held turn to start',
-      check: () => {
-        const session = activity()
-
-        return session && (session.sessionActivity ?? session.activity) === 'working'
-      },
-    })
-    appendFileSync(
-      transcript,
+    // The ledger takes jobs in order, so a line from a job queued now shows the turn-end read is done.
+    const marker = join(
+      mkdtempSync(join(
+        tmpdir(),
+        'ledger-marker-',
+      )),
+      'marker.jsonl',
+    )
+    writeFileSync(
+      marker,
       `${assistant({
-        id: 'msg_turn',
+        id: 'msg_marker',
         usage: {
           input_tokens: 1,
           output_tokens: 1,
         },
       })}\n`,
     )
-    held.release()
+    queueSpend({
+      jobs: [
+        {
+          titan: 'ledger-marker',
+          session: marker,
+          provider: 'claude-code',
+          transcriptPath: marker,
+        },
+      ],
+    })
     await until({
-      what: 'the turn in the ledger',
-      check: () => spent({ task }).output === 1,
+      what: 'the ledger to finish what was queued before',
+      check: () => ledger().some(line => line.titan === 'ledger-marker'),
+    })
+    const late = assistant({
+      id: 'msg_late',
+      usage: {
+        input_tokens: 1,
+        output_tokens: 4,
+      },
     })
 
     appendFileSync(
       transcript,
-      `${assistant({
-        id: 'msg_late',
-        usage: {
-          input_tokens: 1,
-          output_tokens: 4,
-        },
-      })}\n`,
+      late.slice(
+        0,
+        20,
+      ),
+    )
+    appendFileSync(
+      transcript,
+      `${late.slice(20)}\n`,
     )
 
     await until({
       what: 'the late usage line in the ledger',
-      check: () => spent({ task }).output === 5,
+      check: () => spent({ task }).output === 4,
     })
   },
 )
