@@ -1017,7 +1017,7 @@ test(
 )
 
 test(
-  'a Pi worker started by harness runs on the only Pi account, and several Pi accounts with no worker order must be named',
+  'a Pi worker started by harness runs on the only Pi account, and several Pi accounts with no worker order start none until one is named',
   async () => {
     const titan = await othrys.titan()
     const saved = savedSettings()
@@ -1102,7 +1102,7 @@ test(
         'pi',
       ],
     })
-    expect(refused.error).toContain('pi has no worker order and several accounts (pi:solo, pi:other); name one')
+    expect(refused.code).toBe('ACCOUNT_NOT_ALLOWED')
     expect(othrys.pi.sessions.some(session => session.cwd === folder)).toBe(false)
 
     await titan.owner({
