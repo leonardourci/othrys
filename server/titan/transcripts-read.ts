@@ -61,6 +61,8 @@ export interface ThreadEntry {
   waiting?: string
   // A stopped message the owner already sent again.
   sentAgain?: boolean
+  // The owner queued it to go after the agent's turn.
+  queued?: boolean
   delivery?: {
     agent?: {
       state: ReplyState

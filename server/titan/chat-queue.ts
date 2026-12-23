@@ -7,6 +7,7 @@ import { activeCompaction } from '#workers/compaction/state.ts'
 import { ownerActor } from '#core/actors.ts'
 import { UPGRADE_COMMAND } from '#upgrade/model.ts'
 import { titanInputDispatched } from './received.ts'
+import { queuedTitanMessages } from '#message-queue/state.ts'
 
 const STARTED_RECEIPTS = 32
 
@@ -157,6 +158,11 @@ export function titanChatQueue({ state }: { state: TitanState }) {
     working,
     through: state.seq,
     started,
+    // In the owner's words, chips included, as the composer holds them.
+    queued: queuedTitanMessages({ state }).map(message => ({
+      id: message.id,
+      text: message.enteredText ?? message.text,
+    })),
   }
 }
 
