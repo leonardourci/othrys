@@ -2581,7 +2581,12 @@ test(
   async () => {
     const head = '8'.repeat(40)
     writeFileSync(
-      join(github, 'o', 'shop', '306.json'),
+      join(
+        github,
+        'o',
+        'shop',
+        '306.json',
+      ),
       JSON.stringify({
         state: 'open',
         head: '7'.repeat(40),
@@ -2600,7 +2605,12 @@ test(
   'pending checks without a workflow remain pending after a reread',
   async () => {
     writeFileSync(
-      join(github, 'o', 'shop', '307.json'),
+      join(
+        github,
+        'o',
+        'shop',
+        '307.json',
+      ),
       JSON.stringify({
         state: 'open',
         head: '6'.repeat(40),
