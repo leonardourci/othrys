@@ -1369,9 +1369,13 @@ function countPriorBlocks({
 
   try {
     while (end > 0) {
+      // Reading at least as much as the carried part of a line keeps a long line linear, not quadratic.
       const start = Math.max(
         0,
-        end - BLOCK_PREFIX_BYTES,
+        end - Math.max(
+          BLOCK_PREFIX_BYTES,
+          remainder.length,
+        ),
       )
       const chunk = Buffer.alloc(end - start)
       readSync(
