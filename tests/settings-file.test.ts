@@ -163,6 +163,84 @@ test.each([
 )
 
 test(
+  'setup check asks the default login without naming its folder, and any other folder with it',
+  async () => {
+    const titan = await othrys.titan()
+    const bin = join(
+      process.env.TMPDIR!,
+      'claude-default-login',
+    )
+    mkdirSync(
+      bin,
+      { recursive: true },
+    )
+    // Like Claude Code: naming a folder reads that folder's login, so only a folder marked signed in answers yes.
+    writeFileSync(
+      join(
+        bin,
+        'claude',
+      ),
+      '#!/bin/sh\nif [ -n "$CLAUDE_CONFIG_DIR" ] && [ ! -f "$CLAUDE_CONFIG_DIR/signed-in" ]; then echo \'{"loggedIn":false}\'; exit 1; fi\necho \'{"loggedIn":true}\'\n',
+      { mode: 0o755 },
+    )
+    const home = join(
+      process.env.HOME!,
+      '.claude',
+    )
+    const other = join(
+      process.env.TMPDIR!,
+      'claude-other-login',
+    )
+
+    for (const folder of [
+      home,
+      other,
+    ]) {
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
+    }
+
+    const saved = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = saved.accounts
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:home'] = {
+          provider: 'claude',
+          folder: home,
+        }
+        document.accounts['claude:other'] = {
+          provider: 'claude',
+          folder: other,
+        }
+      },
+    })
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+    }
+    delete env.CLAUDE_CONFIG_DIR
+    const names = (parsed(await operation({
+      env,
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })).missing as { name: string }[]).map(item => item.name)
+
+    expect(names).not.toContain('auth:claude:home')
+    expect(names).toContain('auth:claude:other')
+  },
+)
+
+test(
   'each Titan keeps its own helper, turn limit and recheck interval in settings.json',
   async () => {
     const first = await othrys.titan()
