@@ -46,8 +46,6 @@ function removalTarget({
   }
 
   const state = loadTitan({ titanId: id }).state
-  const hasSurvivor = ids.some(otherId => otherId !== id
-    && !loadTitan({ titanId: otherId }).state.config?.removing)
 
   if (id === caller) {
     inform({
@@ -56,10 +54,14 @@ function removalTarget({
     })
   }
 
-  return {
-    state,
-    last: !state.config?.removing && !hasSurvivor,
-  }
+  return state
+}
+
+function isLast({ id }: { id: string }) {
+  const staying = titanIds().filter(titanId =>
+    !loadTitan({ titanId }).state.config?.removing)
+
+  return staying.length === 1 && staying[0] === id
 }
 
 async function prepareRemoval({
@@ -228,10 +230,7 @@ export async function removeTitanCommand({ args }: { args: string[] }): Promise<
     value: positionals[1],
     what: 'Titan id',
   })
-  const {
-    state,
-    last,
-  } = removalTarget({
+  const state = removalTarget({
     id,
     caller: titanId,
   })
@@ -292,41 +291,46 @@ export async function removeTitanCommand({ args }: { args: string[] }): Promise<
     state,
   })
   requireRemovalIdle()
+  removing.add(id)
 
-  if (last) {
-    await replaceLastTitan({
-      id,
-      state,
-      actor,
-    })
-  }
-
-  await withWriter({
-    titanId: id,
-    removal: true,
-    fn: ({ writer }) => {
-      const pending = titanEvent({
-        state: writer.state,
-        meta: actor,
-        cardId: '$all',
-        change: {
-          type: 'titan.configured',
-          data: {
-            ...titanConfig({
-              state: writer.state,
-              id,
-            }),
-            removing: true,
-            removalWork: recordedWork,
-          },
-        },
+  try {
+    if (isLast({ id })) {
+      await replaceLastTitan({
+        id,
+        state,
+        actor,
       })
+    }
 
-      if ('event' in pending) {
-        writer.append({ event: pending.event })
-      }
-    },
-  })
+    await withWriter({
+      titanId: id,
+      removal: true,
+      fn: ({ writer }) => {
+        const pending = titanEvent({
+          state: writer.state,
+          meta: actor,
+          cardId: '$all',
+          change: {
+            type: 'titan.configured',
+            data: {
+              ...titanConfig({
+                state: writer.state,
+                id,
+              }),
+              removing: true,
+              removalWork: recordedWork,
+            },
+          },
+        })
+
+        if ('event' in pending) {
+          writer.append({ event: pending.event })
+        }
+      },
+    })
+  } finally {
+    removing.delete(id)
+  }
 
   return finishTitanRemoval({ id })
 }
