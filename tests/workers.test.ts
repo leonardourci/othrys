@@ -6425,6 +6425,7 @@ test(
       what: 'the named start to carry the warning',
       check: () => taskStateText({ task: named.task }).includes(warned),
     })
+    expect(taskStateText({ task: named.task })).toContain('account claude:gone, one-off outside polis shared')
 
     await titan.owner({
       args: [
