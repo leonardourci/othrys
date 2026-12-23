@@ -14,6 +14,8 @@ export interface MessageQueueState {
     reason: 'stopped' | 'failed'
     at: string
   }
+  handed?: string[]
+  now?: string[]
 }
 
 export type MessageQueueChange =
@@ -36,6 +38,9 @@ export type MessageQueueChange =
   | {
     change: 'now'
     message: string
+  }
+  | {
+    change: 'returned'
   }
 
 const COMMAND = /^\/[a-zA-Z][\w:-]*(?:\s|$)/
@@ -82,7 +87,7 @@ export function nextBatch({ state }: { state: TitanState }): TitanMessage[] | un
   const queue = queuedTitanMessages({ state })
   const first = queue[0]
 
-  if (titanQueueHeld({ state }) || !first) {
+  if (titanQueueHeld({ state }) || state.messageQueue?.handed?.length || !first) {
     return undefined
   }
 
@@ -110,7 +115,9 @@ export function holdMessageQueue({
   reason: 'stopped' | 'failed'
   at: string
 }) {
-  if (titanQueueHeld({ state: writer.state })) {
+  const { state } = writer
+
+  if (titanQueueHeld({ state }) || !queuedTitanMessages({ state }).length) {
     return
   }
 
@@ -140,6 +147,88 @@ const release = ({ state }: { state: TitanState }) => {
   }
 }
 
+export function handedTitanMessage({
+  state,
+  message,
+}: {
+  state: TitanState
+  message: string
+}) {
+  return state.messageQueue?.handed?.includes(message) ?? false
+}
+
+export function handOver({
+  writer,
+  messages,
+  at,
+}: {
+  writer: Writer
+  messages?: string[]
+  at: string
+}) {
+  const meta = {
+    at,
+    actor: 'othrys',
+  }
+
+  if (!messages) {
+    applyDecision({
+      writer,
+      decision: titanEvent({
+        state: writer.state,
+        cardId: TITAN_CARD,
+        meta,
+        change: {
+          type: 'message.queue',
+          data: { change: 'returned' },
+        },
+      }),
+    })
+
+    return
+  }
+
+  for (const message of messages) {
+    applyDecision({
+      writer,
+      decision: titanEvent({
+        state: writer.state,
+        cardId: TITAN_CARD,
+        meta,
+        change: {
+          type: 'titan.input',
+          data: {
+            message,
+            state: 'sent',
+          },
+        },
+      }),
+    })
+  }
+}
+
+export function settleMessageQueue({ state }: { state: TitanState }) {
+  const queue = state.messageQueue
+
+  if (!queue?.held && !queue?.handed?.length && !queue?.now?.length) {
+    return
+  }
+
+  const waiting = new Set(queuedTitanMessages({ state }).map(message => message.id))
+
+  if (queue.handed?.length) {
+    queue.handed = queue.handed.filter(id => waiting.has(id))
+  }
+
+  if (queue.now?.length) {
+    queue.now = queue.now.filter(id => waiting.has(id))
+  }
+
+  if (queue.held && !waiting.size) {
+    delete queue.held
+  }
+}
+
 export function applyMessageQueue({
   state,
   event,
@@ -159,11 +248,26 @@ export function applyMessageQueue({
   if (event.type === 'titan.input') {
     if (event.data.state === 'retrying') {
       release({ state })
+    } else if (event.data.state === 'sent') {
+      const message = event.data.message
+
+      if (queuedTitanMessages({ state }).some(item => item.id === message)) {
+        state.messageQueue ??= {}
+        state.messageQueue.handed = [
+          ...(state.messageQueue.handed ?? []).filter(id => id !== message),
+          message,
+        ]
+      }
     } else if (event.data.state === 'failed') {
-      state.messageQueue ??= {}
-      state.messageQueue.held ??= {
-        reason: 'failed',
-        at: event.at,
+      delete state.messageQueue?.handed
+      delete state.messageQueue?.now
+
+      if (queuedTitanMessages({ state }).length) {
+        state.messageQueue ??= {}
+        state.messageQueue.held ??= {
+          reason: 'failed',
+          at: event.at,
+        }
       }
     }
 
@@ -190,6 +294,14 @@ export function applyMessageQueue({
       reason: change.reason,
       at: event.at,
     }
+    delete state.messageQueue.handed
+    delete state.messageQueue.now
+
+    return
+  }
+
+  if (change.change === 'returned') {
+    delete state.messageQueue.handed
 
     return
   }
@@ -205,7 +317,10 @@ export function applyMessageQueue({
     message.enteredText = change.enteredText
     message.context = change.context
   } else if (change.change === 'now') {
-    delete message.queued
+    state.messageQueue.now = [
+      ...(state.messageQueue.now ?? []).filter(id => id !== message.id),
+      message.id,
+    ]
     release({ state })
   } else {
     const ids = queuedTitanMessages({ state }).map(item => item.id)

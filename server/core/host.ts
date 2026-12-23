@@ -68,7 +68,7 @@ import { COMPACTION_DEADLINE_MS, createCompactionControl } from '#workers/compac
 import { createSteeringDelivery } from '#workers/steering-delivery.ts'
 import { applyDecision } from './decision.ts'
 import { sessionCommand } from '#workers/session-seam.ts'
-import { createMessageQueue, holdMessageQueue, queuedTitanMessages } from '#message-queue/message-queue.service.ts'
+import { createMessageQueue, handedTitanMessage, holdMessageQueue, queuedTitanMessages } from '#message-queue/message-queue.service.ts'
 
 export type { QueryFn } from '#workers/claude.ts'
 
@@ -424,6 +424,7 @@ export function createHost({
     titanId,
     host: () => host,
     busy: () => closing() || queuedTitan.size > 0 || compaction.settling.has(TITAN_CARD),
+    write,
   })
 
   const record = ({
@@ -1518,6 +1519,16 @@ export function createHost({
         }
 
         const current = loadTitan({ titanId }).state
+
+        if (handedTitanMessage({
+          state: current,
+          message: cancel,
+        })) {
+          throw new TitanError({
+            code: 'CONFLICT',
+            message: 'This message was already sent to Titan',
+          })
+        }
 
         if (queuedTitanMessages({ state: current }).some(message => message.id === cancel)) {
           await write({

@@ -15,7 +15,7 @@ import { applyQueue } from '#workers/queue.ts'
 import { applyReminder, stopReminders } from '#tasks/reminders.ts'
 import { applyHelper } from '#routine-helper/state.ts'
 import { applyTitan } from '#titan/reduce.ts'
-import { applyMessageQueue } from '#message-queue/state.ts'
+import { applyMessageQueue, settleMessageQueue } from '#message-queue/state.ts'
 import { applyProject } from '#projects/reduce.ts'
 import { applyView } from '#preferences/reduce.ts'
 import { applyTask } from '#tasks/reduce.ts'
@@ -208,6 +208,7 @@ export function replayOwned({
         state,
         event,
       })
+      settleMessageQueue({ state })
     }
   }
 

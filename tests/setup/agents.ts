@@ -564,6 +564,7 @@ export function fakeClaude() {
         }
 
         if (plan?.claudeTurnError) {
+          await held
           yield {
             ...stoppedResult({ message }),
             errors: [plan.claudeTurnError],
@@ -1414,7 +1415,13 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
   return {
     spawnCodex,
     sessions,
-    holdStart: ({ task }: { task: string }) => {
+    holdStart: ({
+      task,
+      titan,
+    }: {
+      task?: string
+      titan?: boolean
+    }) => {
       const {
         promise: wait,
         resolve: release,
@@ -1425,7 +1432,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         entered: false,
       }
       starts.set(
-        `worker:${task}`,
+        titan ? 'titan' : `worker:${task}`,
         held,
       )
 
