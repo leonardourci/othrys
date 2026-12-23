@@ -328,6 +328,7 @@ export function withPoleis<Document extends OldSettings>({
         delete titan.dispatch
       }
     }
+
     const polis = found?.titans[id]
 
     if (polis && polis !== (titan.polis ?? DEFAULT_POLIS)) {
