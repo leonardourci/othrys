@@ -587,7 +587,7 @@ function summary({ event }: { event: TitanEvent }): string {
       ? `Deferred ${event.data.ask} until ${event.data.until}` : `Question ${event.data.ask} is active again`
     case 'task.ask.reopened': return `${event.data.reask ? 'Titan re-asked' : 'Reopened'} ${event.data.ask}`
     case 'task.ask.escalated': return `Escalated ${event.data.ask} to the owner${event.data.question ? `: ${event.data.question}` : ''}`
-    case 'task.launched': return `Started through ${event.data.via} in ${event.data.folder ?? 'unknown folder'}`
+    case 'task.launched': return `Started through ${event.data.via} in ${event.data.folder ?? 'unknown folder'}${event.data.record?.warnings?.length ? `; warning: ${event.data.record.warnings.join('; ')}` : ''}`
     case 'titan.dispatch-proposed': return `Proposed dispatch change: ${event.data.summary}`
     case 'titan.dispatch-progress': return `Settings proposal ${event.data.status}${event.data.error ? `: ${event.data.error}` : ''}`
     case 'titan.dispatch-resolved': return `Dispatch proposal ${event.data.action}`

@@ -105,7 +105,7 @@ export const dispatchCommand = defineCommand({
     prefer: {
       type: 'string',
       placeholder: '<json>',
-      description: `Use this agent instead of the level's pick, for example ${PREFER_EXAMPLE}. It skips the quota check and needs --ask.`,
+      description: `Use this agent instead of the level's pick, for example ${PREFER_EXAMPLE}. It skips the quota check.`,
     },
     project: {
       type: 'string',
@@ -115,21 +115,6 @@ export const dispatchCommand = defineCommand({
   },
   check: ({ input }) => {
     preferOf({ prefer: input.prefer })
-    const hasOwnerWords = Boolean(input.ask?.trim())
-
-    if (input.prefer !== undefined && !hasOwnerWords) {
-      throw new UsageError({
-        message: '--prefer needs --ask',
-        fix: 'add --ask "<the owner\'s exact words>"; the quote confirms the owner asked for this agent',
-      })
-    }
-
-    if (input.level === 'premium' && !hasOwnerWords) {
-      throw new UsageError({
-        message: 'premium needs --ask',
-        fix: 'add --ask "<the owner\'s exact words>"; premium is only for what the owner asked for',
-      })
-    }
   },
   run: async ({
     input,
@@ -167,9 +152,8 @@ export const dispatchCommand = defineCommand({
   },
   hints: ({ input }) => {
     const project = input.project === undefined ? '' : ` --project ${input.project}`
-    const ownerWords = input.level === 'premium' ? ' --ask "<the owner\'s exact words>"' : ''
     const prefer = preferOf({ prefer: input.prefer })
-    const chosen = prefer.harness === undefined ? `--level ${input.level}${ownerWords}` : [
+    const chosen = prefer.harness === undefined ? `--level ${input.level}` : [
       `--harness ${prefer.harness}`,
       ...Object.entries(prefer.override ?? {}).map(([
         name,
