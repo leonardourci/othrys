@@ -3,13 +3,47 @@ import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, test } from 'vitest'
-import { buildVersion } from '#cli/version.ts'
+import { buildVersion, releaseLine } from '#cli/version.ts'
+import { versionName } from '#cli/version-name.ts'
 import { git } from './setup/upgrade.ts'
 
 const repository = join(
   import.meta.dirname,
   '..',
 )
+
+const commitAt = ({
+  root,
+  at,
+}: {
+  root: string
+  at: string
+}) => {
+  process.env.GIT_COMMITTER_DATE = at
+
+  try {
+    git({
+      cwd: root,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        `Build at ${at}`,
+      ],
+    })
+  } finally {
+    delete process.env.GIT_COMMITTER_DATE
+  }
+
+  return git({
+    cwd: root,
+    args: [
+      'rev-parse',
+      'HEAD',
+    ],
+  })
+}
 
 function checkout() {
   const root = mkdtempSync(join(
@@ -23,34 +57,21 @@ function checkout() {
       '-q',
     ],
   })
-  git({
-    cwd: root,
-    args: [
-      'commit',
-      '-q',
-      '--allow-empty',
-      '-m',
-      'First build',
-    ],
-  })
 
   return root
 }
 
 test(
-  'build metadata records the full commit with and without a release tag',
+  'a canary is named by its merge minute in UTC, with its short commit only when an earlier commit shares that minute',
   async () => {
     const root = checkout()
-    const commit = git({
-      cwd: root,
-      args: [
-        'rev-parse',
-        'HEAD',
-      ],
+    const first = commitAt({
+      root,
+      at: '2026-12-22T21:09:10Z',
     })
     expect(await buildVersion({ root })).toEqual({
-      label: 'v0.0.1-canary.1',
-      commit,
+      label: 'canary-2026-12-22-2109',
+      commit: first,
     })
     git({
       cwd: root,
@@ -61,28 +82,45 @@ test(
     })
     expect(await buildVersion({ root })).toEqual({
       label: 'v0.3.0',
-      commit,
+      commit: first,
     })
-    git({
-      cwd: root,
-      args: [
-        'commit',
-        '-q',
-        '--allow-empty',
-        '-m',
-        'Next build',
-      ],
+    const second = commitAt({
+      root,
+      at: '2026-12-22T21:09:50Z',
     })
     expect(await buildVersion({ root })).toEqual({
-      label: 'v0.3.1-canary.0',
-      commit: git({
-        cwd: root,
-        args: [
-          'rev-parse',
-          'HEAD',
-        ],
-      }),
+      label: `canary-2026-12-22-2109-${second.slice(
+        0,
+        7,
+      )}`,
+      commit: second,
     })
+    const third = commitAt({
+      root,
+      at: '2026-12-23T03:00:00+03:00',
+    })
+    expect(await buildVersion({ root })).toEqual({
+      label: 'canary-2026-12-23-0000',
+      commit: third,
+    })
+    expect(await releaseLine({
+      root,
+      commit: third,
+    })).toEqual({
+      major: 0,
+      minor: 3,
+      patch: 1,
+      merges: 0,
+    })
+    expect(versionName({ label: 'v0.3.0' })).toBe('v0.3.0')
+    expect(versionName({
+      label: 'canary-2026-12-23-0000',
+      timeZone: 'America/Sao_Paulo',
+    })).toContain('2026')
+    expect(versionName({
+      label: 'canary-2026-12-23-0000',
+      timeZone: 'America/Sao_Paulo',
+    })).toMatch(/^Canary .*22/)
   },
 )
 
@@ -90,12 +128,9 @@ test(
   'an installed short commit recovers its original identity once and keeps display labels short',
   () => {
     const root = checkout()
-    const commit = git({
-      cwd: root,
-      args: [
-        'rev-parse',
-        'HEAD',
-      ],
+    const commit = commitAt({
+      root,
+      at: '2026-12-22T21:09:10Z',
     })
     git({
       cwd: root,
