@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
-import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 
 let othrys: Othrys
@@ -286,5 +286,230 @@ test(
     }).map(session => session.env.CLAUDE_CONFIG_DIR)
     expect(folders).toContain(listed)
     expect(folders).not.toContain(work)
+  },
+)
+
+test(
+  'automatic global helper overrides a Titan\'s chosen helper',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({
+          helper: {
+            effort: 'low',
+            models: [
+              {
+                harness: 'codex',
+                account: 'codex:test',
+              },
+            ],
+          },
+        }),
+      ],
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.helper
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.helper = 'auto'
+      },
+    })
+
+    await routineUpdate({
+      titan,
+      harness: 'claude',
+    })
+    expect(helperSessions({
+      titan,
+      harness: 'claude',
+    })).not.toEqual([])
+    expect(helperSessions({
+      titan,
+      harness: 'codex',
+    })).toEqual([])
+  },
+)
+
+test(
+  'one helper for every Titan in dispatch.helper runs before a Titan\'s own helper setting, and a bad one is refused',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ helper: 'auto' }),
+      ],
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.helper
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.helper = {
+          effort: 'low',
+          models: [
+            {
+              harness: 'codex',
+              model: 'gpt-6-luna',
+              account: 'codex:test',
+            },
+          ],
+        }
+      },
+    })
+
+    await routineUpdate({
+      titan,
+      harness: 'codex',
+    })
+    expect(helperSessions({
+      titan,
+      harness: 'codex',
+    })).not.toEqual([])
+    expect(helperSessions({
+      titan,
+      harness: 'claude',
+    })).toEqual([])
+
+    const { revision } = await titan.owner({
+      args: [
+        'rule',
+        'show',
+      ],
+    })
+    const run = await operation({
+      env: process.env,
+      args: [
+        'rule',
+        'apply',
+        '--json',
+        JSON.stringify({
+          version: 1,
+          expected: { revision },
+          patch: {
+            helper: {
+              effort: 'turbo',
+              models: [{ harness: 'codex' }],
+            },
+          },
+        }),
+        '--titan',
+        titan.id,
+      ],
+    })
+    expect(run.status).not.toBe(0)
+    expect(JSON.stringify(parsed(run).errors)).toContain('needs an effort for all its models')
+
+    for (const helper of [
+      {
+        effort: 'low',
+        models: [],
+      },
+      {
+        effort: 'low',
+        models: [
+          {
+            harness: 'codex',
+            account: 'codex:nobody',
+          },
+        ],
+      },
+    ]) {
+      const result = await operation({
+        env: process.env,
+        args: [
+          'rule',
+          'apply',
+          '--json',
+          JSON.stringify({
+            version: 1,
+            expected: { revision },
+            patch: { helper },
+          }),
+          '--titan',
+          titan.id,
+        ],
+      })
+      expect(result.status).not.toBe(0)
+      expect(JSON.stringify(parsed(result).errors)).toContain(helper.models.length ? 'not a registered account' : 'needs at least one model')
+    }
+  },
+)
+
+test(
+  'the global helper takes its account from the Titan\'s polis, like any other start',
+  async () => {
+    const titan = await othrys.titan()
+    const login = mkdtempSync(join(
+      tmpdir(),
+      'helper-polis-',
+    ))
+    const saved = savedSettings()
+    onTestFinished(() => {
+      editSettings({
+        change: ({ document }) => {
+          document.poleis = saved.poleis
+          document.accounts = saved.accounts
+          delete document.dispatch.helper
+          delete document.titans[titan.id]!.polis
+        },
+      })
+      rmSync(
+        login,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:polis'] = {
+          provider: 'claude',
+          folder: login,
+        }
+        document.poleis = {
+          ...document.poleis,
+          helper: {
+            folders: [titan.folder({ name: 'helper-polis' })],
+            accounts: [
+              'claude:polis',
+              'codex:test',
+            ],
+          },
+        }
+        document.titans[titan.id]!.polis = 'helper'
+        document.dispatch.helper = {
+          effort: 'low',
+          models: [
+            {
+              harness: 'claude',
+              model: 'claude-haiku-5-5',
+            },
+          ],
+        }
+      },
+    })
+
+    await routineUpdate({
+      titan,
+      harness: 'claude',
+    })
+
+    expect(helperSessions({
+      titan,
+      harness: 'claude',
+    }).map(session => session.env.CLAUDE_CONFIG_DIR)).toEqual([login])
   },
 )
