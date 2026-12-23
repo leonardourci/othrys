@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent as KeyEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent } from 'react'
 import {
   DndContext,
   KeyboardSensor,
@@ -15,6 +15,8 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
+import type { SendWay } from '#settings/model.ts'
+import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import type { Command } from '#web-app/connection.ts'
@@ -24,9 +26,10 @@ import { useTouch } from '#web-shared/screen.ts'
 import { matchesShortcut, shortcutLabel } from '#web-shared/shortcuts.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
-import { ContextMenu, menuPoint } from '#web-shared/ui/menu.tsx'
+import { ContextMenu } from '#web-shared/ui/menu.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
+import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { focusAtEnd } from './composer-editable.ts'
 import { ComposerField, type ComposerFieldHandle } from './composer-field.tsx'
 
@@ -38,18 +41,50 @@ const HELD = {
 
 export const QUEUE_UNAVAILABLE = 'Only for agents Othrys runs'
 
-type SendWay = 'now' | 'queue'
+const ENTER_KEY = '⏎'
 
-export const SEND_KEYS: Record<SendWay, string> = {
-  now: '⏎',
-  queue: shortcutLabel({ id: 'queue-message' }),
+export const OTHER_WAY: Record<SendWay, SendWay> = {
+  now: 'queue',
+  queue: 'now',
 }
 
-export const keySendWay = ({ event }: { event: KeyboardEvent }): SendWay =>
+export const SEND_WAY: Record<SendWay, {
+  name: string
+  hint: string
+}> = {
+  now: {
+    name: 'Send now',
+    hint: 'joins the running turn',
+  },
+  queue: {
+    name: 'Queue',
+    hint: 'sends when this turn ends',
+  },
+}
+
+export function useEnterWay(): SendWay {
+  return useSharedSettings()?.enterWhileWorking ?? DEFAULT_SETTINGS.enterWhileWorking
+}
+
+export const sendKey = ({
+  way,
+  enter,
+}: {
+  way: SendWay
+  enter: SendWay
+}) => way === enter ? ENTER_KEY : shortcutLabel({ id: 'other-send' })
+
+export const keySendWay = ({
+  event,
+  enter,
+}: {
+  event: KeyboardEvent
+  enter: SendWay
+}): SendWay =>
   matchesShortcut({
-    id: 'queue-message',
+    id: 'other-send',
     event,
-  }) ? 'queue' : 'now'
+  }) ? OTHER_WAY[enter] : enter
 
 export const waitsInQueue = ({
   entry,
@@ -121,19 +156,19 @@ function queueCommand({
   }
 }
 
-function SendWayItem({
-  name,
-  hint,
+export function SendWayItem({
+  way,
+  hint = SEND_WAY[way].hint,
   shortcut,
 }: {
-  name: string
-  hint: string
+  way: SendWay
+  hint?: string
   shortcut?: string
 }) {
   return (
     <>
       <span className="flex min-w-0 flex-col">
-        <span>{name}</span>
+        <span>{SEND_WAY[way].name}</span>
         <span className="text-meta text-muted">{hint}</span>
       </span>
       {shortcut && <span className="ml-auto pl-3 text-meta text-muted">{shortcut}</span>}
@@ -155,17 +190,19 @@ export function SendControl({
   send({ queue }: { queue: boolean }): void
 }) {
   const touch = useTouch()
+  const enter = useEnterWay()
+  const control = useRef<HTMLDivElement>(null)
   const [
     menu,
     setMenu,
-  ] = useState<{
-    x: number
-    y: number
-  } | null>(null)
-  const keyOf = ({ way }: { way: SendWay }) => touch ? undefined : SEND_KEYS[way]
+  ] = useState(false)
+  const keyOf = ({ way }: { way: SendWay }) => touch ? undefined : sendKey({
+    way,
+    enter,
+  })
 
   return (
-    <div className="composer-send ml-auto inline-flex shrink-0">
+    <div ref={control} className="composer-send ml-auto inline-flex shrink-0">
       <Button
         type="submit"
         variant="primary"
@@ -180,22 +217,22 @@ export function SendControl({
         variant="primary"
         aria-label="More ways to send"
         aria-haspopup="menu"
-        aria-expanded={!!menu}
+        aria-expanded={menu}
         disabled={disabled}
         className="h-(--spacing-composer-control) min-h-(--spacing-composer-control) rounded-l-none rounded-r-full border-l-gold-ink/20 px-1.5"
-        onClick={event => setMenu(menuPoint({ event }))}
+        onClick={() => setMenu(true)}
       >
         <Icon name="chevron_down" size={ICON_SIZE.inline} />
       </Button>
       {menu && (
-        <ContextMenu label="Ways to send" at={menu} close={() => setMenu(null)}>
+        <ContextMenu label="Ways to send" anchor={control} close={() => setMenu(false)}>
           <Button onClick={() => send({ queue: false })}>
-            <SendWayItem name="Send now" hint="joins the running turn" shortcut={keyOf({ way: 'now' })} />
+            <SendWayItem way="now" shortcut={keyOf({ way: 'now' })} />
           </Button>
           <Button disabled={!!unavailable} onClick={() => send({ queue: true })}>
             <SendWayItem
-              name="Queue"
-              hint={unavailable ?? 'sends when this turn ends'}
+              way="queue"
+              hint={unavailable}
               shortcut={unavailable ? undefined : keyOf({ way: 'queue' })}
             />
           </Button>
@@ -365,6 +402,56 @@ function QueueRow({
   )
 }
 
+// Whether rows sit below the list's visible part, so its bottom edge can fade.
+function useRowsBelow({
+  list,
+  messages,
+}: {
+  list: HTMLOListElement | null
+  messages: QueuedMessage[]
+}) {
+  const [
+    below,
+    setBelow,
+  ] = useState(false)
+
+  useLayoutEffect(
+    () => {
+      if (!list) {
+        return
+      }
+
+      const measure = () => setBelow(list.scrollHeight - list.clientHeight - list.scrollTop > 1)
+      measure()
+      const observer = new ResizeObserver(measure)
+      observer.observe(list)
+
+      for (const row of list.children) {
+        observer.observe(row)
+      }
+
+      list.addEventListener(
+        'scroll',
+        measure,
+      )
+
+      return () => {
+        observer.disconnect()
+        list.removeEventListener(
+          'scroll',
+          measure,
+        )
+      }
+    },
+    [
+      list,
+      messages,
+    ],
+  )
+
+  return below
+}
+
 export function ComposerQueue({
   card,
   messages,
@@ -386,6 +473,14 @@ export function ComposerQueue({
     editing,
     setEditing,
   ] = useState<string | null>(null)
+  const [
+    list,
+    setList,
+  ] = useState<HTMLOListElement | null>(null)
+  const below = useRowsBelow({
+    list,
+    messages,
+  })
   const sensors = useSensors(
     useSensor(
       PointerSensor,
@@ -468,9 +563,11 @@ export function ComposerQueue({
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dropped}>
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             <ol
-              className="flex max-h-40 min-w-0 flex-col gap-0.5 overflow-y-auto data-editing:max-h-none"
+              ref={setList}
+              className="flex max-h-40 min-w-0 flex-col gap-0.5 overflow-y-auto data-editing:max-h-none data-more:mask-b-from-75%"
               aria-label="Queued messages"
               data-editing={editing !== null || undefined}
+              data-more={below || undefined}
             >
               {messages.map(message => (
                 <QueueRow

@@ -1,6 +1,6 @@
 const APPLE_PLATFORM = /Mac|iPhone|iPad/.test(navigator.platform)
 
-type ShortcutId = 'hide-nav' | 'focus-composer' | 'queue-message'
+type ShortcutId = 'hide-nav' | 'focus-composer' | 'other-send'
 
 const SHORTCUTS: Record<ShortcutId, {
   key: string
@@ -15,7 +15,7 @@ const SHORTCUTS: Record<ShortcutId, {
     key: 'l',
     acceptCommandOrControl: false,
   },
-  'queue-message': {
+  'other-send': {
     key: 'enter',
     acceptCommandOrControl: false,
     symbol: '⏎',
