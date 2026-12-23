@@ -679,11 +679,34 @@ test(
   () => {
     const root = repository()
     const file = '2026-12-20-901-boards.md'
-    write({ root, file, text: note({}) })
-    git({ cwd: root, args: ['add', NOTES] })
-    rmSync(join(root, NOTES, file))
+    write({
+      root,
+      file,
+      text: note({}),
+    })
+    git({
+      cwd: root,
+      args: [
+        'add',
+        NOTES,
+      ],
+    })
+    rmSync(join(
+      root,
+      NOTES,
+      file,
+    ))
 
-    const result = changelog({ root, args: ['check', '--pr', '901', '--base', 'main'] })
+    const result = changelog({
+      root,
+      args: [
+        'check',
+        '--pr',
+        '901',
+        '--base',
+        'main',
+      ],
+    })
 
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('This pull request has no note')
