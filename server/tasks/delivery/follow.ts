@@ -7,7 +7,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { failedChecks, newChangeRequests, newlyConflicting, type Link } from './model.ts'
-import { liveTask } from '#tasks/select.ts'
+import { liveTask, taskDone } from '#tasks/select.ts'
 import {
   ghAxiErrorCode,
   pullRequestChangeRequests,
@@ -66,7 +66,7 @@ function workerNews({
   status: PullRequestObservation
   base?: string
 }): string | undefined {
-  if (status.state !== 'open') {
+  if (status.state !== 'open' || taskDone({ card })) {
     return undefined
   }
 
