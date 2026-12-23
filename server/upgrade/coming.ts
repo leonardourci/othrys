@@ -3,37 +3,84 @@ import { git } from './runner.ts'
 
 const CHANGELOG_FOLDER = 'changelog'
 
-async function changelogAt({
+const TREE_LINE = /^\d+ blob ([0-9a-f]+)\t(.+\.md)$/
+const BATCH_HEADER = /^([0-9a-f]+) blob (\d+)$/
+
+// Each note costs no process of its own: one ls-tree per commit, then one cat-file for every blob.
+async function changelogFiles({
   root,
-  commit,
+  commits,
 }: {
   root: string
-  commit: string
-}): Promise<Changelog> {
-  const paths = (await git({
+  commits: string[]
+}): Promise<Record<string, string>[]> {
+  const trees = await Promise.all(commits.map(async commit => (await git({
     root,
     args: [
       'ls-tree',
       '-r',
-      '--name-only',
       commit,
       '--',
       CHANGELOG_FOLDER,
     ],
   })).split('\n')
-    .filter(path => path.endsWith('.md'))
-  const files = await Promise.all(paths.map(async path => [
-    path,
-    await git({
-      root,
-      args: [
-        'show',
-        `${commit}:${path}`,
-      ],
-    }),
-  ]))
+    .flatMap(line => {
+      const found = TREE_LINE.exec(line)
 
-  return changelogOf({ files: Object.fromEntries(files) })
+      return found ? [
+        {
+          blob: found[1],
+          path: found[2],
+        },
+      ] : []
+    })))
+  const blobs = [...new Set(trees.flat().map(entry => entry.blob))]
+  const texts = new Map<string, string>()
+
+  if (blobs.length) {
+    const output = Buffer.from(
+      await git({
+        root,
+        args: [
+          'cat-file',
+          '--batch',
+        ],
+        input: `${blobs.join('\n')}\n`,
+      }),
+      'utf8',
+    )
+    let offset = 0
+
+    while (offset < output.length) {
+      const lineEnd = output.indexOf(
+        '\n',
+        offset,
+      )
+      const header = BATCH_HEADER.exec(output.subarray(
+        offset,
+        lineEnd < 0 ? output.length : lineEnd,
+      ).toString('utf8'))
+
+      if (!header || lineEnd < 0) {
+        throw new Error('git cat-file returned an unexpected object')
+      }
+
+      const size = Number(header[2])
+      texts.set(
+        header[1],
+        output.subarray(
+          lineEnd + 1,
+          lineEnd + 1 + size,
+        ).toString('utf8'),
+      )
+      offset = lineEnd + 1 + size + 1
+    }
+  }
+
+  return trees.map(entries => Object.fromEntries(entries.map(entry => [
+    entry.path,
+    texts.get(entry.blob) ?? '',
+  ])))
 }
 
 async function fetchCommit({
@@ -80,19 +127,17 @@ export async function comingChanges({
       commit: target,
     })
     const [
-      coming,
-      installed,
-    ] = await Promise.all([
-      changelogAt({
-        root,
-        commit: target,
-      }),
-      changelogAt({
-        root,
-        commit: 'HEAD',
-      }),
-    ])
-    const have = new Set(installed.items.map(item => item.key))
+      targetFiles = {},
+      headFiles = {},
+    ] = await changelogFiles({
+      root,
+      commits: [
+        target,
+        'HEAD',
+      ],
+    })
+    const coming = changelogOf({ files: targetFiles })
+    const have = new Set(changelogOf({ files: headFiles }).items.map(item => item.key))
 
     return {
       ...coming,

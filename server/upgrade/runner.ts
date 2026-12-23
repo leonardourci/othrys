@@ -39,6 +39,7 @@ async function run({
   timeout = NETWORK_MS,
   env,
   signal,
+  input,
 }: {
   root: string
   command: string
@@ -46,11 +47,13 @@ async function run({
   timeout?: number
   env?: Record<string, string>
   signal?: AbortSignal
+  input?: string
 }): Promise<string> {
   try {
     const { stdout } = await runFile({
       command,
       args,
+      input,
       options: {
         cwd: root,
         timeout,
@@ -84,15 +87,18 @@ export const git = ({
   root,
   args,
   signal,
+  input,
 }: {
   root: string
   args: string[]
   signal?: AbortSignal
+  input?: string
 }) => run({
   root,
   command: 'git',
   args,
   signal,
+  input,
 })
 
 const rewriteCheckout = ({
