@@ -77,6 +77,10 @@ const CONFIG_FILES: Record<HookHarness, string> = {
   codex: 'hooks.json',
 }
 
+// A missing or damaged program ends like a hook with nothing to say. Without this, the shell can end
+// with code 2, which tells the harness to stop the agent.
+const GO_ON = ' 2>/dev/null || true'
+
 const INSTALLATION_FOLDER = join(
   import.meta.dirname,
   '..',
@@ -191,7 +195,7 @@ function merged({
       }) => {
         const handler: Handler = {
           type: 'command',
-          command: `${runtime}${quote({ value: hookProgramPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: INSTALLATION_FOLDER })}` : ''}`,
+          command: `${runtime}${quote({ value: hookProgramPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: INSTALLATION_FOLDER })}` : ''}${GO_ON}`,
           timeout: TIMEOUT_SECONDS,
         }
 
