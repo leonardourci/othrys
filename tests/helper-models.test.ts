@@ -419,7 +419,8 @@ test(
         ],
       },
     ]) {
-      const result = await titan.ownerRefused({
+      const result = await operation({
+        env: process.env,
         args: [
           'rule',
           'apply',
@@ -429,9 +430,12 @@ test(
             expected: { revision },
             patch: { helper },
           }),
+          '--titan',
+          titan.id,
         ],
       })
-      expect(JSON.stringify(result)).toContain(helper.models.length ? 'not a registered account' : 'needs at least one model')
+      expect(result.status).not.toBe(0)
+      expect(JSON.stringify(parsed(result).errors)).toContain(helper.models.length ? 'not a registered account' : 'needs at least one model')
     }
   },
 )
