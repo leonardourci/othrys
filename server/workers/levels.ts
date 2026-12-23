@@ -84,7 +84,10 @@ export function requireLevel({ name }: { name: string }): LevelName {
     throw new TitanError({
       message: unknownLevelProblem({ name }),
       code: 'NOT_FOUND',
-      help: [LEVELS_COMMAND],
+      help: [
+        `Use --level ${LEVELS.join(', ')}`,
+        LEVELS_COMMAND,
+      ],
     })
   }
 
