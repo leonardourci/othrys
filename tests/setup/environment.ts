@@ -111,6 +111,10 @@ Object.assign(
       'pi',
     ),
     OTHRYS_GH_AXI: 'false',
+    OTHRYS_GH: join(
+      import.meta.dirname,
+      'fixtures/gh.mjs',
+    ),
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: join(
       root,

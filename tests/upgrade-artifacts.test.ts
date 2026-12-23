@@ -428,6 +428,7 @@ test.each([
         root,
         'missing-gh-axi',
       )
+      process.env.OTHRYS_GH = process.env.OTHRYS_GH_AXI
     }
 
     const operation = await upgrade({ state: 'waiting' })
