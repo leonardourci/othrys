@@ -180,6 +180,35 @@ test(
 )
 
 test(
+  'a stale reading without an auth status does not make an account usable',
+  async () => {
+    const titan = await othrys.titan()
+    mark({
+      harness: 'claude',
+      name: 'stale',
+    })
+    mark({
+      harness: 'claude',
+      name: 'percent',
+      text: '40',
+    })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+
+    const answer = await page.send({
+      name: 'usage',
+      args: ['--refresh'],
+    }) as unknown as {
+      accounts: {
+        name: string
+        state: string
+      }[]
+    }
+    expect(answer.accounts.find(account => account.name === 'claude:test')).toMatchObject({ state: 'unknown' })
+  },
+)
+
+test(
   'a worker reads the accounts with othrys usage',
   async () => {
     const titan = await othrys.titan()
@@ -884,6 +913,67 @@ test(
     await until({
       what: 'the late usage line in the ledger',
       check: () => spent({ task }).output === 4,
+    })
+  },
+)
+
+test(
+  'spent keeps cached re-reads apart from new tokens',
+  async () => {
+    const at = new Date(
+      2026,
+      11,
+      23,
+      12,
+    ).toISOString()
+    useFakeClock({
+      now: at,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const dir = join(
+      process.env.OTHRYS_HOME!,
+      'usage',
+    )
+    mkdirSync(
+      dir,
+      { recursive: true },
+    )
+    appendFileSync(
+      join(
+        dir,
+        'spend-2026-12.jsonl',
+      ),
+      `${JSON.stringify({
+        at,
+        titan: titan.id,
+        session: 'cached-fixture',
+        harness: 'claude',
+        account: 'claude:cached-fixture',
+        model: 'claude-test',
+        tokens: {
+          input: 60,
+          output: 40,
+          cacheRead: 1000,
+          cacheWrite: 10,
+        },
+        transcript: '/fixture/cached.jsonl',
+      })}\n`,
+    )
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+
+    const answer = await page.send({
+      name: 'usage',
+      args: [
+        '--period',
+        'today',
+      ],
+    }) as unknown as { spent: { accounts: { name: string }[] } }
+
+    expect(answer.spent.accounts.find(account => account.name === 'claude:cached-fixture')).toMatchObject({
+      tokens: 1110,
+      cached: 1000,
     })
   },
 )
