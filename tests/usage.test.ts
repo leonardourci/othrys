@@ -177,6 +177,22 @@ test(
 )
 
 test(
+  'a stale reading without an auth status does not make an account usable',
+  async () => {
+    const titan = await othrys.titan()
+    mark({ harness: 'claude', name: 'stale' })
+    mark({ harness: 'claude', name: 'percent', text: '40' })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+
+    const answer = await page.send({ name: 'usage', args: ['--refresh'] }) as unknown as {
+      accounts: { name: string, state: string }[]
+    }
+    expect(answer.accounts.find(account => account.name === 'claude:test')).toMatchObject({ state: 'unknown' })
+  },
+)
+
+test(
   'a worker reads the accounts with othrys usage',
   async () => {
     const titan = await othrys.titan()
@@ -591,7 +607,7 @@ test(
 test(
   'spent keeps cached re-reads apart from new tokens',
   async () => {
-    const at = '2026-12-23T12:00:00.000Z'
+    const at = new Date(2026, 11, 23, 12).toISOString()
     useFakeClock({
       now: at,
       dateOnly: true,
