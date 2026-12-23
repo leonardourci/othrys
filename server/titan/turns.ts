@@ -704,6 +704,33 @@ export function createTitanTurns({
               }),
             })
           }
+
+          for (const message of writer.state.titanMessages ?? []) {
+            if (message.quotaWaiting && [
+              id,
+              ...carried,
+              ...ownerBatch?.carried ?? [],
+            ].includes(message.id)) {
+              applyDecision({
+                writer,
+                decision: titanEvent({
+                  state: writer.state,
+                  cardId: TITAN_CARD,
+                  meta: {
+                    at: at(),
+                    actor: 'othrys',
+                  },
+                  change: {
+                    type: 'titan.input',
+                    data: {
+                      message: message.id,
+                      state: 'sent',
+                    },
+                  },
+                }),
+              })
+            }
+          }
         },
       })
       let prepared: HostedSession | undefined
