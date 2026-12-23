@@ -3,7 +3,6 @@ import type { PlanWindow } from '#workers/provider.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { bindingWindow, when } from '#web-usage/plan-windows.tsx'
 
-// An account as `othrys usage` reads it.
 export interface AccountView {
   name: string
   label: string
@@ -17,7 +16,6 @@ export interface AccountView {
 
 export type QuotaTone = 'out' | 'low' | 'normal'
 
-// Out when nothing is left, low at or under the owner's quota warning, normal above it.
 export const quotaTone = ({
   left,
   warnAt,
@@ -48,7 +46,6 @@ export function useQuotaWarning() {
   return useSharedSettings()?.quotaWarningPercent ?? 0
 }
 
-// The account's next reset: the soonest reset of the window that is most used.
 const nextReset = ({ account }: { account: AccountView }) => {
   const resetsAt = bindingWindow({ windows: account.windows })?.resetsAt
 
@@ -62,7 +59,6 @@ const STATE_TEXT: Record<Exclude<AccountView['state'], 'usable'>, string> = {
   'not read': 'No plan to read',
 }
 
-// Pi bills per use, so a Pi login that works has no plan to read and is simply ready.
 const readyWithoutPlan = ({ account }: { account: AccountView }) => account.provider === 'pi' && (account.state === 'usable' || account.state === 'not read')
 
 export function AccountStatus({ account }: { account: AccountView }) {
