@@ -1225,7 +1225,10 @@ test(
         [
           35,
           {
-            notes: ['2026-12-21-35-cart.md', '2026-12-23-35-cart.md'],
+            notes: [
+              '2026-12-21-35-cart.md',
+              '2026-12-23-35-cart.md',
+            ],
           },
         ],
       ] as const) {
@@ -1314,7 +1317,10 @@ test(
     })
     expect(fake({ number: 35 })).toMatchObject({
       state: 'open',
-      notes: ['2026-12-21-35-cart.md', '2026-12-23-35-cart.md'],
+      notes: [
+        '2026-12-21-35-cart.md',
+        '2026-12-23-35-cart.md',
+      ],
     })
     expect(merges({ number: 35 })).toBe(0)
     expect(await mergeAttempt({ number: 35 })).toBeNull()
