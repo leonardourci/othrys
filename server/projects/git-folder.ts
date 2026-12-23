@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 
 export interface GitFolders {
   gitDir: string
@@ -69,7 +69,9 @@ export function sourceFolder({ path }: { path: string }): string {
         return path
       }
 
-      return basename(main) === '.git' ? dirname(main) : main
+      const repository = basename(main) === '.git' ? dirname(main) : main
+
+      return join(repository, relative(folder, path))
     }
   }
 
