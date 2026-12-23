@@ -68,7 +68,6 @@ export function createMessageQueue({
 
     releasing = true
 
-    // A batch still handed over once Titan is idle again was never taken, so it goes back to the queue.
     if (state.messageQueue?.handed?.length) {
       background({
         name: 'message queue return',

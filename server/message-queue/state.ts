@@ -14,7 +14,6 @@ export interface MessageQueueState {
     reason: 'stopped' | 'failed'
     at: string
   }
-  // Handed to Titan and not taken yet: too late to edit, move or cancel until it comes back.
   handed?: string[]
 }
 
@@ -161,7 +160,6 @@ export function handedTitanMessage({
   return state.messageQueue?.handed?.includes(message) ?? false
 }
 
-// messages names the batch handed to Titan; none gives a batch Titan never took back to the queue.
 export function handOver({
   writer,
   messages,
@@ -191,7 +189,6 @@ export function handOver({
   })
 }
 
-// After every change: a batch Titan took leaves the hand-over, and a hold ends with the last queued message.
 export function settleMessageQueue({ state }: { state: TitanState }) {
   const queue = state.messageQueue
 
@@ -230,7 +227,6 @@ export function applyMessageQueue({
     if (event.data.state === 'retrying') {
       release({ state })
     } else if (event.data.state === 'failed') {
-      // A failed hand-over gives the batch back to the owner to edit or send again.
       delete state.messageQueue?.handed
 
       if (queuedTitanMessages({ state }).length) {
