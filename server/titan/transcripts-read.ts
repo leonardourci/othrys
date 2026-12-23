@@ -29,7 +29,7 @@ import { isManagedTask } from '#tasks/select.ts'
 import type { TurnActions } from './conversation.ts'
 import type { TurnTiming } from './chat-messages.ts'
 import { threadEntryOrder } from './thread-order.ts'
-import { messageEntry, ownMessage, titanMessages } from './chat-messages.ts'
+import { messageEntry, messageText, ownMessage, titanMessages, withoutQueuedCopies } from './chat-messages.ts'
 import { MESSAGE_WINDOW, messageIndex, windowMessages } from './message-index.ts'
 import { deliveredInputs, replyEchoes } from './task-messages.ts'
 import type { TitanMessage } from './model.ts'
@@ -1200,31 +1200,36 @@ function readThreadPage(
     const messages: TitanMessage[] = []
     result.logged = true
 
-    const removed = ({ id }: { id: string }) => {
-      const position = index.positions.get(id)
+    const current = new Map((state.titanMessages ?? []).map(message => [
+      message.id,
+      message,
+    ]))
 
-      return position !== undefined && index.oldestFirst[position]?.removed === true
-    }
+    result.entries = withoutQueuedCopies({
+      messages: state.titanMessages ?? [],
+      entries: logged.lines.map(line => {
+        const row = chatRow({ line })
+        const position = index.positions.get(line.id)
+        const message = position === undefined
+          ? undefined
+          : current.get(line.id) ?? index.oldestFirst[position]
 
-    result.entries = logged.lines.filter(line => !removed({ id: line.id })).map(line => {
-      const row = chatRow({ line })
-      const position = index.positions.get(line.id)
-      const message = position === undefined ? undefined : index.oldestFirst[position]
+        if (!message) {
+          return row
+        }
 
-      if (!message) {
-        return row
-      }
+        messages.push(message)
 
-      messages.push(message)
-
-      return {
-        ...row,
-        ...messageEntry({
-          message,
-          boundaries: true,
-        }),
-        text: row.text,
-      }
+        return {
+          ...row,
+          ...messageEntry({
+            message,
+            boundaries: true,
+          }),
+          // The log keeps the words as first sent; a queued message may have been edited since.
+          text: message.queued ? messageText({ message }) : row.text,
+        }
+      }),
     })
 
     const firstAt = logged.lines[0]?.at

@@ -140,6 +140,24 @@ export function messageText({ message }: { message: TitanMessage }) {
   return message.details ? `${entered}\n\n${message.details}` : entered
 }
 
+// A removed message never shows, and the one input a queued batch reached Titan as repeats messages that show on their own.
+export function withoutQueuedCopies({
+  messages,
+  entries,
+}: {
+  messages: TitanMessage[]
+  entries: ThreadEntry[]
+}) {
+  const ids = new Set(messages.map(message => message.id))
+  const removed = new Set(messages.filter(message => message.removed).map(message => message.id))
+  const queued = new Set(messages.filter(message => message.queued && !message.removed)
+    .map(message => messageText({ message }).trim()))
+  const batchCopy = ({ entry }: { entry: ThreadEntry }) => queued.size > 0 && ownMessage({ entry })
+    && !ids.has(entry.id) && entry.text.split('\n\n').every(part => queued.has(part.trim()))
+
+  return entries.filter(entry => !removed.has(entry.id) && !batchCopy({ entry }))
+}
+
 export function messageEntry({
   message,
   boundaries = false,
@@ -327,13 +345,16 @@ export function titanMessages({
   waiting?: string
   receipts?: boolean
 }): ThreadEntry[] {
-  transcript = transcript.filter(entry => {
-    const visible = boundaries || !quietReply({ entry })
+  transcript = withoutQueuedCopies({
+    messages,
+    entries: transcript.filter(entry => {
+      const visible = boundaries || !quietReply({ entry })
 
-    return visible && !injectedInstructions({
-      entry,
-      provider,
-    })
+      return visible && !injectedInstructions({
+        entry,
+        provider,
+      })
+    }),
   })
   const recorded: ThreadEntry[] = []
   const owned: Owned[] = []
