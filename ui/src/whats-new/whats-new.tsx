@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Changelog, ChangelogItem, ChangelogRelease } from '#changelog/notes.ts'
+import { isNew, sameSeen, seenAfter, type SeenChanges } from '#changelog/seen.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { upgradeStatus } from '#web-app/about.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
@@ -185,8 +186,8 @@ export function WhatsNew({
 }: {
   status?: UpgradeStatus
   upgrade(): void
-  seen?: string
-  markSeen({ key }: { key: string }): void
+  seen?: SeenChanges
+  markSeen({ seen }: { seen: SeenChanges }): void
 }) {
   const changelog = useChangelog()
   const [
@@ -196,29 +197,35 @@ export function WhatsNew({
   const [
     boundary,
     setBoundary,
-  ] = useState<string>()
+  ] = useState<SeenChanges>()
   const [
     tab,
     setTab,
   ] = useState('new')
-  const [
-    answeredCheck,
-    setAnsweredCheck,
-  ] = useState<string>()
   const marked = useRef('')
   const items = changelog?.items ?? []
   const releases = changelog?.releases ?? []
   const sections = changelog?.sections ?? []
-  const newest = items[0]?.key ?? ''
-  const fresh = seen !== undefined && newest > seen
-  const dot = (!!status?.available && answeredCheck !== status.checkedAt) || fresh
+  const available = !!status?.available
+  const coming = available ? status?.coming : undefined
+  const target = available ? status?.target ?? '' : undefined
+  const dot = seen !== undefined && (items.some(item => isNew({
+    item,
+    seen,
+  })) || (available && (coming ? coming.items.some(item => isNew({
+    item,
+    seen,
+  })) : target !== seen.upgrade)))
 
   if (opened && boundary === undefined && seen !== undefined) {
     setBoundary(seen)
   }
 
   const unseen = groups({
-    items: boundary === undefined ? [] : items.filter(item => item.key > boundary),
+    items: boundary === undefined ? [] : items.filter(item => isNew({
+      item,
+      seen: boundary,
+    })),
     releases,
   })
   const history = groups({
@@ -228,15 +235,32 @@ export function WhatsNew({
 
   useEffect(
     () => {
-      if (boundary !== undefined && fresh && marked.current !== newest) {
-        marked.current = newest
-        markSeen({ key: newest })
+      if (boundary === undefined || seen === undefined || !changelog) {
+        return
+      }
+
+      const next = seenAfter({
+        seen,
+        installed: changelog,
+        coming,
+        target,
+      })
+      const sent = JSON.stringify(next)
+
+      if (!sameSeen({
+        first: next,
+        second: seen,
+      }) && marked.current !== sent) {
+        marked.current = sent
+        markSeen({ seen: next })
       }
     },
     [
       boundary,
-      fresh,
-      newest,
+      seen,
+      changelog,
+      coming,
+      target,
       markSeen,
     ],
   )
@@ -244,7 +268,6 @@ export function WhatsNew({
   const open = () => {
     setOpened(true)
     setBoundary(seen)
-    setAnsweredCheck(status?.checkedAt)
     setTab('new')
   }
 

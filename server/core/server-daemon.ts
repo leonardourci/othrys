@@ -77,17 +77,17 @@ const parseJson = ({ text }: { text: string | null }): unknown => {
   }
 }
 
-function newestBuiltChange() {
+function builtChangelog() {
   try {
-    return (JSON.parse(readFileSync(
+    return JSON.parse(readFileSync(
       join(
         WEB_ROOT,
         'changelog.json',
       ),
       'utf8',
-    )) as Changelog).items[0]?.key ?? ''
+    )) as Changelog
   } catch {
-    return ''
+    return undefined
   }
 }
 
@@ -134,7 +134,7 @@ export async function startServer({
     const moved = await moveSettingsFile()
     const focusMigration = migrateFocusModeDefault()
     const levelsMigration = migrateDispatchLevels()
-    const seenMigration = markInstalledChangesSeen({ newest: newestBuiltChange() })
+    const seenMigration = markInstalledChangesSeen({ installed: builtChangelog() })
     const { settings } = readSettings()
     settingsLoaded()
     logs = startServerLogs({
@@ -1301,6 +1301,7 @@ export async function startServer({
       upgradeStatus = {
         available: checked.available,
         checkedAt: new Date().toISOString(),
+        target,
         coming: target && coming?.target === target ? coming.changes : undefined,
       }
       publishHome()

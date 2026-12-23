@@ -1188,7 +1188,7 @@ export function TitanView({
               status={upgrade}
               upgrade={startUpgrade}
               seen={shared?.whatsNewSeen}
-              markSeen={({ key }) => void save({ patch: { whatsNewSeen: key } })}
+              markSeen={({ seen }) => void save({ patch: { whatsNewSeen: seen } })}
             />
           )}
           page={page}

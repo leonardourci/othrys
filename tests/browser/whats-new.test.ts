@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { changelogData, type Changelog } from '#changelog/notes.ts'
+import { NOTHING_SEEN, seenAfter, type SeenChanges } from '#changelog/seen.ts'
 import { changelog, note, repository, write } from '../setup/changelog.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { git, upgradeFolder } from '../setup/upgrade.ts'
@@ -12,7 +13,11 @@ const PHONE = {
   width: 390,
   height: 844,
 }
-const NEWEST = '2026-12-22-00000910'
+const SEEN_AFTER_PAYLOAD: SeenChanges = {
+  release: '0.6.0',
+  notes: ['2026-12-22-00000910'],
+  upgrade: '',
+}
 const REPOSITORY = join(
   import.meta.dirname,
   '..',
@@ -23,7 +28,7 @@ let othrys: Othrys
 let owner: Titan
 let folder: ReturnType<typeof upgradeFolder>
 let payload: Changelog
-let seenAtStart: string
+let seenAtStart: SeenChanges
 
 function releasedChangelog() {
   const root = repository()
@@ -132,14 +137,17 @@ test(
       'utf8',
     )) as Changelog
 
-    expect(seenAtStart).toBe(built.items[0]?.key ?? '')
+    expect(seenAtStart).toEqual(built.items.length ? seenAfter({
+      seen: NOTHING_SEEN,
+      installed: built,
+    }) : NOTHING_SEEN)
   },
 )
 
 test(
   'the gift shows a dot for unseen changes, New for you lists them once on every Titan, and History groups every change by release or day',
   async () => {
-    await setSettings({ patch: { whatsNewSeen: '' } })
+    await setSettings({ patch: { whatsNewSeen: NOTHING_SEEN } })
     const titan = await othrys.titan()
     const page = await open({ titanId: titan.id })
 
@@ -166,8 +174,12 @@ test(
     await page.keyboard.press('Escape')
     await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
     await until({
-      what: 'the install to keep the newest change shown',
-      check: async () => (await settings()).whatsNewSeen === NEWEST,
+      what: 'the install to keep the changes shown',
+      check: async () => {
+        const seen = (await settings()).whatsNewSeen
+
+        return JSON.stringify(seen) === JSON.stringify(SEEN_AFTER_PAYLOAD)
+      },
     })
 
     await page.reload()
@@ -179,6 +191,45 @@ test(
 
     const other = await open({ titanId: (await othrys.titan()).id })
     await expect.poll(() => gift({ page: other }).getAttribute('aria-label')).toBe('What\'s new')
+  },
+)
+
+test(
+  'a change that lands later with an older date and a lower number still shows as new, once',
+  async () => {
+    await setSettings({ patch: { whatsNewSeen: SEEN_AFTER_PAYLOAD } })
+    const late: Changelog = {
+      ...payload,
+      items: [
+        ...payload.items,
+        {
+          key: '2026-12-21-00000828',
+          date: '2026-12-21',
+          pr: 828,
+          section: 'Fixed',
+          fold: false,
+          text: 'A change that merged late.',
+        },
+      ],
+    }
+    const page = await open({
+      titanId: owner.id,
+      shown: late,
+    })
+
+    await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new: something new')
+    await gift({ page }).click()
+    const window = page.locator('.whats-new-window')
+    await window.getByText('A change that merged late.').waitFor()
+    expect(await window.getByText('A gift shows what changed.').count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await until({
+      what: 'the late change to count as shown',
+      check: async () => (await settings()).whatsNewSeen.notes.includes('2026-12-21-00000828'),
+    })
+
+    await page.reload()
+    await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
   },
 )
 
@@ -227,6 +278,33 @@ test(
     ).getByText('The server keeps answering.')
       .waitFor()
     expect(await offer.getByText('Already installed.').count()).toBe(0)
+
+    await page.keyboard.press('Escape')
+    await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
+
+    const recheck = async () => {
+      const before = othrys.home().upgrade?.checkedAt
+      await setSettings({ patch: { upgradeChannel: 'stable' } })
+      await setSettings({ patch: { upgradeChannel: 'canary' } })
+      await until({
+        what: 'a new upgrade check with its changes',
+        check: () => {
+          const status = othrys.home().upgrade
+
+          return status?.coming && status.checkedAt !== before
+        },
+      })
+    }
+
+    await recheck()
+    expect(await gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
+
+    folder.publish({
+      files: { 'changelog/next/2026-12-19-830-late.md': note({ fixed: '- **Late fix.** Merged after the others.' }) },
+      message: 'a later note',
+    })
+    await recheck()
+    await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new: something new')
   },
 )
 
