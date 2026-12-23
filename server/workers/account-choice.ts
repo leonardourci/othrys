@@ -103,7 +103,6 @@ export function harnessAccount({
   return order.find(name => ours({ name }))
 }
 
-// The accounts a harness runs on when none is named: its worker order; with no order, its only registered account; several with no order must be named.
 export function harnessOrder({
   effective,
   harness,

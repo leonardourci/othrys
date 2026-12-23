@@ -692,13 +692,15 @@ test(
         process.env.PI_CODING_AGENT_DIR!,
       ],
     })
-    onTestFinished(() => titan.owner({
-      args: [
-        'account',
-        'remove',
-        'pi:level',
-      ],
-    }))
+    onTestFinished(async () => {
+      await titan.owner({
+        args: [
+          'account',
+          'remove',
+          'pi:level',
+        ],
+      })
+    })
     editSettings({
       change: ({ document }) => {
         document.dispatch.levels = {
