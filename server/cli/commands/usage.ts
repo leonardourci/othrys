@@ -13,7 +13,7 @@ export const usageCommand = defineCommand({
     },
     refresh: {
       type: 'boolean',
-      description: 'Read every account now instead of using a reading up to 5 minutes old.',
+      description: 'Read every account now instead of using a reading up to 5 minutes old, except one the vendor asked to wait.',
     },
   },
   run: async ({ input }) => ({
@@ -26,6 +26,7 @@ export const usageCommand = defineCommand({
     }) => {
       const runway = reading?.effective?.runway
       const left = reading?.effective?.effectivePercentRemaining
+      const waits = Date.parse(reading?.retryAfter ?? '') > Date.now()
 
       return {
         name,
@@ -39,6 +40,7 @@ export const usageCommand = defineCommand({
         windows: reading?.windows ?? [],
         ...(runway?.status === 'projected_exhaustion' && runway.projectedExhaustedAt ? { runsOutAt: runway.projectedExhaustedAt } : {}),
         ...(reading ? { readAt: new Date(reading.readAt).toISOString() } : {}),
+        ...(waits ? { nextReadAt: reading?.retryAfter } : {}),
       }
     }),
     ...(input.period ? { spent: spentUsage({ period: input.period }) } : {}),
