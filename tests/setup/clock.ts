@@ -9,13 +9,11 @@ export function useFakeClock({
 } = {}) {
   vi.useFakeTimers({
     now: now === undefined ? undefined : new Date(now),
-    ...dateOnly ? { toFake: ['Date'] } : {},
+    ...(dateOnly ? { toFake: ['Date'] } : {}),
   })
   onTestFinished(() => {
     vi.useRealTimers()
   })
-}
 
-export function moveClock({ to }: { to: string }) {
-  vi.setSystemTime(new Date(to))
+  return { set: ({ at }: { at: string }) => vi.setSystemTime(new Date(at)) }
 }
