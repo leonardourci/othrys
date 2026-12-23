@@ -95,7 +95,8 @@ export function useVoiceShortcut({
   hasPassage?(): boolean
   scope: RefObject<HTMLElement | null>
 }) {
-  const enabled = allowed && !useCovered()
+  const covered = useCovered()
+  const enabled = allowed && !covered
   const control = useRef<Control>({
     scope,
     enabled,
