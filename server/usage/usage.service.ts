@@ -246,7 +246,6 @@ function store({
   entry: Kept
   retryAfter?: string
 }): void {
-  // A reading still never refuses a start, so a store that cannot be written only loses what a restart would remember.
   try {
     keepUsage({
       account: storeName({ account }),
@@ -265,10 +264,8 @@ function store({
   }
 }
 
-// A default login dispatch makes up has no registered name, so it is kept under its harness's default name.
 const storeName = ({ account }: { account: Account }) => nameOf({ account }) ?? `${account.provider}:default`
 
-// A server starts with no readings in memory, as a fresh process does, so a restart goes by what the store kept.
 export function forgetReadings(): void {
   for (const watcher of followed.values()) {
     watcher.close()
