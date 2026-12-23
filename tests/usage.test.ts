@@ -1151,7 +1151,7 @@ const accountState = async ({
 }[]).find(account => account.name === name)?.state
 
 test(
-  'an account the quota tool cannot read is signed out only when its own CLI says so',
+  'an account the quota tool cannot read is signed out only when its own CLI says so, not when the CLI fails',
   async () => {
     const titan = await othrys.titan()
     loginClis()
@@ -1173,6 +1173,19 @@ test(
       titan,
       name: 'claude:test',
     })).toBe('signed-out')
+
+    mark({
+      harness: 'codex',
+      name: 'unreadable',
+    })
+    mark({
+      harness: 'codex',
+      name: 'cli-broken',
+    })
+    expect(await accountState({
+      titan,
+      name: 'codex:test',
+    })).toBe('unreadable')
   },
 )
 
