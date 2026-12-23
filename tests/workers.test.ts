@@ -802,7 +802,7 @@ test(
     expect(pending.information).toContain('existing session')
     expect(pending.help).toEqual(expect.arrayContaining([expect.stringContaining('Retry the same start request')]))
     expect((await titan.task({ key: 'original-worker' })).worker).toBe(`codex:${worker.id}`)
-    expect((await titan.task({ key: task })).worker).toBe('none: not started, no reason given')
+    expect((await titan.task({ key: task })).worker).toBe('none: not started')
     expect(worker.closed).toBe(false)
     await titan.owner({ args })
     const next = await until({
