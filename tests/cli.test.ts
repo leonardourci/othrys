@@ -518,13 +518,12 @@ describe(
         expect(plain.stdout).toContain('starts: 2. claude-opus-5-5 on claude:test, effort max')
         expect(plain.stdout).toContain('Run `othrys dispatch --level <level>` for one level\'s pick and why')
 
-        const now = parsed(await run({
+        const now = await titan.owner({
           args: [
             'rule',
             'now',
-            '--json',
           ],
-        })) as {
+        }) as {
           levels: {
             level: string
             efforts: (string | null)[]
@@ -671,28 +670,14 @@ describe(
         expect(parsed(created)).toMatchObject({ launch: 'started' })
         await titan.agent({ cwd: titan.folder({ name: 'no-rules' }) })
 
-        const id = `${titan.id}-no-rules`
-        await titan.owner({
-          args: [
-            'titan',
-            'create',
-            id,
-            '--helper',
-            'off',
-          ],
-        })
-        const shown = await othrys({
+        const fresh = await app.titan()
+        const shown = await fresh.owner({
           args: [
             'titan',
             'show',
-            '--titan',
-            id,
-            '--json',
           ],
-          env: env(),
         })
-        expect(shown.status).toBe(0)
-        expect(parsed(shown).titan.titan.agent).toMatchObject({ harness: 'claude' })
+        expect(shown.titan.titan.agent).toMatchObject({ harness: 'claude' })
       },
     )
 

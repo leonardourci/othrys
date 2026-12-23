@@ -431,8 +431,14 @@ test(
     })
     const expected = {
       ...original?.levels,
-      premium: LEVEL,
-      hard: beyondCodex,
+      premium: {
+        ...original?.levels?.premium,
+        ...LEVEL,
+      },
+      hard: {
+        ...original?.levels?.hard,
+        ...beyondCodex,
+      },
     }
     expect(savedSettings().dispatch.levels).toEqual(expected)
 
