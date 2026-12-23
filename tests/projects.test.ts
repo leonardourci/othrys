@@ -1974,7 +1974,17 @@ test(
       ],
     })).task.links[0]
 
-    const refreshed = async ({ what }: { what: (current: Link) => boolean }) => {
+    const refreshed = async ({
+      checks,
+      state = 'open',
+    }: {
+      checks: string
+      state?: string
+    }) => {
+      publish({
+        checks,
+        state,
+      })
       await titan.owner({
         args: [
           'task',
@@ -1984,11 +1994,15 @@ test(
       })
       await until({
         what: 'the pull request change to be read',
-        check: async () => what(await link()),
+        check: async () => {
+          const current = await link()
+
+          return current?.checks === checks && current.state === state
+        },
       })
     }
 
-    const outcome = (args: string[]) => titan.owner({
+    const outcome = ({ args }: { args: string[] }) => titan.owner({
       args: [
         'outcome',
         'finished',
@@ -2034,18 +2048,18 @@ test(
       check: async () => (await link())?.checks === '1 passed, 0 failed, 1 total',
     })
 
-    await outcome([
-      'done',
-      '--actor',
-      'titan',
-    ])
-    publish({ checks: '0 passed, 1 failed, 1 total' })
-    await refreshed({ what: current => current.checks === '0 passed, 1 failed, 1 total' })
+    await outcome({
+      args: [
+        'done',
+        '--actor',
+        'titan',
+      ],
+    })
+    await refreshed({ checks: '0 passed, 1 failed, 1 total' })
     expect(items()).toEqual([])
 
-    await outcome(['--clear'])
-    publish({ checks: '0 passed, 2 failed, 2 total' })
-    await refreshed({ what: current => current.checks === '0 passed, 2 failed, 2 total' })
+    await outcome({ args: ['--clear'] })
+    await refreshed({ checks: '0 passed, 2 failed, 2 total' })
     await until({
       what: 'the reopened card to hear about its failing checks',
       check: () => notices().length > 0,
@@ -2054,16 +2068,17 @@ test(
     expect(notices()[0]).toContain('0 passed, 2 failed, 2 total')
     expect(items().map(note => note.wake?.kind)).toEqual(['checks'])
 
-    await outcome([
-      'cancelled',
-      '--actor',
-      'titan',
-    ])
-    publish({
+    await outcome({
+      args: [
+        'cancelled',
+        '--actor',
+        'titan',
+      ],
+    })
+    await refreshed({
       checks: '0 passed, 2 failed, 2 total',
       state: 'closed',
     })
-    await refreshed({ what: current => current.state === 'closed' })
     expect(items()).toEqual([])
   },
 )
