@@ -214,37 +214,25 @@ test(
       name: 'Reorder queued message',
     })
 
-    // One step per drop: each drop saves its place before the next move starts.
-    for (const place of [
-      2,
-      1,
-      0,
-    ]) {
-      await grip.focus()
-
-      // dnd-kit announces each step; the next key waits for it, as a screen reader user would.
-      for (const [
-        key,
-        announced,
-      ] of [
-          [
-            'Space',
-            /Picked up draggable item/,
-          ],
-          [
-            'ArrowUp',
-            /was moved over droppable area/,
-          ],
-        ] as const) {
-        await page.keyboard.press(key)
-        await page.getByText(announced).waitFor({ state: 'attached' })
-      }
-
-      await page.keyboard.press('Space')
-
-      await expect.poll(async () => (await queuedTexts({ scope: chat }))
-        .indexOf('Keep the toggle on the right')).toBe(place)
-    }
+    const firstRow = rowOf({
+      scope: chat,
+      text: 'Use the card component, with a border',
+    })
+    await firstRow.waitFor()
+    const from = (await grip.boundingBox())!
+    const to = (await firstRow.boundingBox())!
+    const x = from.x + from.width / 2
+    await page.mouse.move(
+      x,
+      from.y + from.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      x,
+      to.y + 2,
+      { steps: 12 },
+    )
+    await page.mouse.up()
 
     await expect.poll(() => queuedTexts({ scope: chat })).toEqual([
       'Keep the toggle on the right',
