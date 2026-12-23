@@ -369,6 +369,7 @@ const MessageRow = memo(function MessageRow({
               Retry
             </InlineButton>
           )}
+          {entry.queued && entry.received && <span className="px-1">queued</span>}
           {sentAt && (
             <Tooltip
               asChild

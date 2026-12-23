@@ -3,6 +3,34 @@ import type { AgentConfig } from '#workers/model.ts'
 import { DEFAULT_HARNESS } from '#workers/providers.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 
+const QUEUE_FLAG = '--queue'
+
+// The composer's reply command, which each chat takes over to send through its own route.
+export const replyArgs = ({
+  card,
+  text,
+  id,
+  queue,
+}: {
+  card: string
+  text: string
+  id: string
+  queue?: boolean
+}) => {
+  const args = [
+    card,
+    text,
+    id,
+  ]
+
+  return queue ? [
+    ...args,
+    QUEUE_FLAG,
+  ] : args
+}
+
+export const repliesQueued = ({ args }: { args: string[] }) => args[3] === QUEUE_FLAG
+
 export function sendChatMessage({
   command,
   card,
@@ -11,6 +39,7 @@ export function sendChatMessage({
   agent = { harness: DEFAULT_HARNESS },
   outside = false,
   toTitan = false,
+  queue = false,
   onChecking,
 }: {
   command: Command
@@ -20,8 +49,12 @@ export function sendChatMessage({
   agent?: AgentConfig
   outside?: boolean
   toTitan?: boolean
+  // Waits for the agent to finish its work; a card hosted outside Othrys can't queue.
+  queue?: boolean
   onChecking?(): void
 }) {
+  const queued = queue ? [QUEUE_FLAG] : []
+
   if (card === TITAN_CARD) {
     return command({
       name: 'titan',
@@ -30,6 +63,7 @@ export function sendChatMessage({
         `--text=${text}`,
         '--event-id',
         id,
+        ...queued,
       ],
       onChecking,
     })
@@ -45,6 +79,7 @@ export function sendChatMessage({
         `--text=${text}`,
         '--event-id',
         id,
+        ...queued,
       ],
       onChecking,
     })
@@ -56,12 +91,15 @@ export function sendChatMessage({
       card,
       text,
       id,
-    ] : cardSendArgs({
-      card,
-      text,
-      id,
-      agent,
-    }),
+    ] : [
+      ...cardSendArgs({
+        card,
+        text,
+        id,
+        agent,
+      }),
+      ...queued,
+    ],
     onChecking,
   })
 }

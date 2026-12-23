@@ -14,7 +14,11 @@ import type { ViewPreferences } from '#preferences/model.ts'
 import { traces } from '#preferences/view.ts'
 import { stored, save as saveLocal } from '#web-app/connection-storage.ts'
 import type { Command } from '#web-app/connection.ts'
-import { sendChatMessage } from '#web-titan/chat-send.ts'
+import { repliesQueued, sendChatMessage } from '#web-titan/chat-send.ts'
+import { ComposerQueue, QUEUE_UNAVAILABLE, waitsInQueue } from '#web-titan/composer-queue.tsx'
+import { QueueKeysHint } from '#web-titan/queue-keys-hint.tsx'
+import { queuedCardReplies } from '#message-queue/order.ts'
+import { useTouch } from '#web-shared/screen.ts'
 import { TraceTexts, useTraceReader } from '#web-titan/trace-texts.ts'
 import { Messages, type ChatEntry } from '#web-titan/messages.tsx'
 import { ActionBubble } from '#web-titan/action-bubble.tsx'
@@ -50,6 +54,46 @@ function taskChatKey({
   const installation = document.querySelector<HTMLMetaElement>('meta[name=othrys-installation]')?.content
 
   return `${location.origin}:${installation}:${titanId}:${card}`
+}
+
+// What the composer offers for queueing: the worker's queue, or why its agent can't take one. Messages to Titan go at once.
+function workerQueue({
+  card,
+  outside,
+  answeringTitan,
+  command,
+  notify,
+}: {
+  card: Card
+  outside: boolean
+  answeringTitan: boolean
+  command: Command
+  notify({ text }: { text: string }): void
+}) {
+  if (answeringTitan) {
+    return undefined
+  }
+
+  if (outside) {
+    return { unavailable: QUEUE_UNAVAILABLE }
+  }
+
+  const messages = queuedCardReplies({ card }).map(reply => ({
+    id: reply.id,
+    text: reply.text ?? '',
+  }))
+
+  return {
+    list: (
+      <ComposerQueue
+        card={card.id}
+        messages={messages}
+        held={card.messageQueue?.held?.reason}
+        command={command}
+        notify={notify}
+      />
+    ),
+  }
 }
 
 export function TaskChat({
@@ -141,6 +185,7 @@ export function TaskChat({
       text: string
       targetAgent?: AgentConfig
       toTitan?: boolean
+      queued?: boolean
       error?: string
     }[]>({
       key: `${key}:pending`,
@@ -160,6 +205,7 @@ export function TaskChat({
           text: message.text,
           targetAgent: message.targetAgent,
           toTitan: message.toTitan,
+          queued: message.queued,
           sending: true,
         },
       })
@@ -191,6 +237,7 @@ export function TaskChat({
           text: intent.patch.text,
           targetAgent: intent.patch.targetAgent,
           toTitan: intent.patch.toTitan,
+          queued: intent.patch.queued,
           error: intent.stage === 'refused' ? intent.error?.message : undefined,
         })),
     }))
@@ -247,7 +294,7 @@ export function TaskChat({
       unsent: intent.error?.message,
     }))
   const entries = [
-    ...snapshot.view.map(entry => {
+    ...snapshot.view.filter(entry => !waitsInQueue({ entry })).map(entry => {
       const intent = snapshot.intents.find(intent => intent.id === entry.id)
 
       return {
@@ -269,13 +316,16 @@ export function TaskChat({
     id,
     text,
     targetAgent = agent,
+    queue = false,
   }: {
     id: string
     text: string
     targetAgent?: AgentConfig
+    queue?: boolean
   }) => {
     const existing = resource.snapshot().intents.find(intent => intent.id === id)
     const toTitan = existing ? existing.patch.toTitan === true : answeringTitan
+    const queued = existing ? existing.patch.queued === true : queue
 
     if (existing && existing.stage !== 'confirmed') {
       resource.retry({ id })
@@ -293,6 +343,7 @@ export function TaskChat({
           receipt: 'queued',
           targetAgent: toTitan ? undefined : targetAgent,
           toTitan,
+          queued,
           at: new Date().toISOString(),
           sending: true,
         },
@@ -309,6 +360,7 @@ export function TaskChat({
         agent: targetAgent,
         outside,
         toTitan,
+        queue: queued,
         onChecking: () => resource.unknown({
           id,
           error: new CommandFailure({
@@ -374,6 +426,14 @@ export function TaskChat({
     card: card.id,
   }).tools
   const since = card.workingSince ?? null
+  const touch = useTouch()
+  const queue = workerQueue({
+    card,
+    outside,
+    answeringTitan,
+    command,
+    notify,
+  })
   const status = liveStatusLabel({
     status: liveStatus,
   })
@@ -388,6 +448,7 @@ export function TaskChat({
       state={state}
     >
       {working && showsTools && <ActionBubble action={action} since={since} lookup={lookup} />}
+      {working && queue?.list && !touch && <QueueKeysHint />}
     </Running>
   )
 
@@ -495,6 +556,7 @@ export function TaskChat({
           })
         } : undefined}
         stopLabel="Stop worker"
+        queue={queue}
         stopTitle="Stop worker’s turn"
         fieldLabel={answeringTitan ? 'Message Titan' : 'Message worker'}
         placeholder={answeringTitan ? 'Message Titan…' : neverStarted({ card }) ? 'What should the agent do first?' : 'Message worker…'}
@@ -514,10 +576,16 @@ export function TaskChat({
             })
           }
 
-          scroll.toEnd()
+          const queued = repliesQueued({ args })
+
+          if (!queued) {
+            scroll.toEnd()
+          }
+
           await send({
             id: args[2] ?? crypto.randomUUID(),
             text: args[1] ?? '',
+            queue: queued,
           })
 
           return {}
