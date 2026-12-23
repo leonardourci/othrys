@@ -9,6 +9,8 @@
 
 ## Fixed
 
+- **Keep native logins alongside command agents.** Adding a settings-defined command keeps the implicit Claude Code, Codex and Pi accounts available in Settings and model pickers, including after you add a named account.
+- **Show each native failure once.** A failed Pi Titan turn keeps its native error in chat without adding a second copy, and the conversation can continue on another model.
 - **Switching to Pi gets a reply.** Pi can read the conversation carried from another agent instead of crashing before its first answer.
 - **Pi's thinking choices match its model.** The picker shows the levels the model supports, labels off as No thinking, and keeps the chosen level through model changes and restarts.
 - **Listed worker models stay available offline.** A running worker can use a model already offered by its controls even when its account's model catalog cannot be read.
