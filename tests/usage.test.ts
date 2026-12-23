@@ -252,6 +252,7 @@ const ledger = () => {
         helper?: boolean
         model: string
         tokens: Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number>
+        transcript: string
       })) : []
 }
 
@@ -884,6 +885,86 @@ test(
     await until({
       what: 'the late usage line in the ledger',
       check: () => spent({ task }).output === 4,
+    })
+  },
+)
+
+test(
+  'a Claude worker\'s sub-agent usage is counted once under its task, across restarts',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'subagents' })
+    const task = (await titan.task({ key: 'subagents' })).id as string
+    const subagents = join(
+      transcriptPath({
+        cwd: worker.cwd,
+        session: worker.id,
+        folder: worker.env.CLAUDE_CONFIG_DIR,
+      }).replace(
+        /\.jsonl$/,
+        '',
+      ),
+      'subagents',
+    )
+    mkdirSync(
+      subagents,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        subagents,
+        'agent-a1.jsonl',
+      ),
+      `${assistant({
+        id: 'msg_subagent',
+        usage: {
+          input_tokens: 2,
+          output_tokens: 3,
+        },
+      })}\n`,
+    )
+
+    await othrys.restart()
+    await until({
+      what: 'the sub-agent usage in the ledger',
+      check: () => spent({ task }).output === 3,
+    })
+
+    await othrys.restart()
+    const marker = join(
+      mkdtempSync(join(
+        tmpdir(),
+        'ledger-marker-',
+      )),
+      'marker.jsonl',
+    )
+    writeFileSync(
+      marker,
+      `${assistant({
+        id: 'msg_marker',
+        usage: {
+          input_tokens: 1,
+          output_tokens: 1,
+        },
+      })}\n`,
+    )
+    queueSpend({
+      jobs: [
+        {
+          titan: 'ledger-marker',
+          session: marker,
+          provider: 'claude-code',
+          transcriptPath: marker,
+        },
+      ],
+    })
+    await until({
+      what: 'the ledger to finish the startup catch-up',
+      check: () => ledger().some(line => line.transcript === marker),
+    })
+    expect(spent({ task })).toMatchObject({
+      input: 2,
+      output: 3,
     })
   },
 )

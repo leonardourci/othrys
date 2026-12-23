@@ -1,5 +1,5 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync, watch, type FSWatcher } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { isMainThread, parentPort, Worker } from 'node:worker_threads'
 import { log } from '#core/diagnostics.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -85,6 +85,7 @@ export function readLedger({ from = '' }: { from?: string } = {}): SpendLine[] {
 let cursors: {
   byTranscript: Map<string, SpendCursor>
   bySession: Map<string, SpendCursor>
+  bySubagent: Map<string, SpendCursor>
 } | undefined
 
 const savedCursors = () => {
@@ -96,6 +97,7 @@ const savedCursors = () => {
     cursors = {
       byTranscript: new Map(),
       bySession: new Map(),
+      bySubagent: new Map(),
     }
 
     for (const line of readLedger()) {
@@ -104,10 +106,21 @@ const savedCursors = () => {
           line.transcript,
           line.cursor,
         )
-        cursors.bySession.set(
-          line.session,
-          line.cursor,
-        )
+
+        if (line.transcript.includes('/subagents/')) {
+          cursors.bySubagent.set(
+            subagentKey({
+              session: line.session,
+              path: line.transcript,
+            }),
+            line.cursor,
+          )
+        } else {
+          cursors.bySession.set(
+            line.session,
+            line.cursor,
+          )
+        }
       }
     }
   }
@@ -273,6 +286,89 @@ function followLateWrites({
   }
 }
 
+// Claude Code keeps each sub-agent's conversation beside the session's transcript, in <session>/subagents/agent-<id>.jsonl.
+const subagentFiles = ({ job }: { job: SpendJob }) => {
+  if (harnessOf({ provider: job.provider }) !== 'claude') {
+    return []
+  }
+
+  const dir = join(
+    job.transcriptPath.replace(
+      /\.jsonl$/,
+      '',
+    ),
+    'subagents',
+  )
+
+  return existsSync(dir) ? readdirSync(dir).filter(name => /^agent-.+\.jsonl$/.test(name))
+    .map(name => join(
+      dir,
+      name,
+    )) : []
+}
+
+const subagentKey = ({
+  session,
+  path,
+}: {
+  session: string
+  path: string
+}) => `${session}/${basename(path)}`
+
+function countFile({
+  job,
+  cursor,
+}: {
+  job: SpendJob
+  cursor?: SpendCursor
+}): SpendCursor | undefined {
+  const read = readSpend({
+    provider: job.provider,
+    path: job.transcriptPath,
+    cursor,
+  })
+
+  if (!read?.rows.length) {
+    return undefined
+  }
+
+  const lines = linesOf({
+    job,
+    rows: read.rows,
+    cursor: read.cursor,
+    now: new Date().toISOString(),
+  })
+  const byFile = new Map<string, SpendLine[]>()
+
+  for (const line of lines) {
+    const path = fileOf({ at: line.at })
+    byFile.set(
+      path,
+      [
+        ...byFile.get(path) ?? [],
+        line,
+      ],
+    )
+  }
+
+  for (const [
+    path,
+    fileLines,
+  ] of byFile) {
+    append({
+      path,
+      lines: fileLines,
+    })
+  }
+
+  savedCursors().byTranscript.set(
+    job.transcriptPath,
+    read.cursor,
+  )
+
+  return read.cursor
+}
+
 function countSpend({
   jobs,
   watch: readLateWrites = true,
@@ -289,59 +385,47 @@ function countSpend({
     }
 
     const copiedTranscriptCursor = saved.bySession.get(job.session)
-    const cursor = saved.byTranscript.get(job.transcriptPath) ?? (copiedTranscriptCursor && {
-      ...copiedTranscriptCursor,
-      identity: '',
-    })
-    const read = readSpend({
-      provider: job.provider,
-      path: job.transcriptPath,
-      cursor,
-    })
-
-    if (!read?.rows.length) {
-      continue
-    }
-
-    counted = true
-
-    const lines = linesOf({
+    const main = countFile({
       job,
-      rows: read.rows,
-      cursor: read.cursor,
-      now: new Date().toISOString(),
+      cursor: saved.byTranscript.get(job.transcriptPath) ?? (copiedTranscriptCursor && {
+        ...copiedTranscriptCursor,
+        identity: '',
+      }),
     })
-    const byFile = new Map<string, SpendLine[]>()
 
-    for (const line of lines) {
-      const path = fileOf({ at: line.at })
-      byFile.set(
-        path,
-        [
-          ...byFile.get(path) ?? [],
-          line,
-        ],
+    if (main) {
+      counted = true
+      saved.bySession.set(
+        job.session,
+        main,
       )
     }
 
-    for (const [
-      path,
-      fileLines,
-    ] of byFile) {
-      append({
+    for (const path of subagentFiles({ job })) {
+      const key = subagentKey({
+        session: job.session,
         path,
-        lines: fileLines,
       })
-    }
+      const copiedSubagentCursor = saved.bySubagent.get(key)
+      const subagent = countFile({
+        job: {
+          ...job,
+          transcriptPath: path,
+        },
+        cursor: saved.byTranscript.get(path) ?? (copiedSubagentCursor && {
+          ...copiedSubagentCursor,
+          identity: '',
+        }),
+      })
 
-    saved.byTranscript.set(
-      job.transcriptPath,
-      read.cursor,
-    )
-    saved.bySession.set(
-      job.session,
-      read.cursor,
-    )
+      if (subagent) {
+        counted = true
+        saved.bySubagent.set(
+          key,
+          subagent,
+        )
+      }
+    }
   }
 
   return counted
