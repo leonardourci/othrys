@@ -168,7 +168,11 @@ export function fakeClaude() {
   const models: {
     list: ModelInfo[]
     failure?: string
-  } = { list: claudeRecording.models }
+    reads: number
+  } = {
+    list: claudeRecording.models,
+    reads: 0,
+  }
 
   const query = (({
     prompt,
@@ -181,6 +185,8 @@ export function fakeClaude() {
     if (options.persistSession === false) {
       return {
         supportedModels: async () => {
+          models.reads++
+
           if (models.failure) {
             throw new Error(models.failure)
           }

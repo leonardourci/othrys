@@ -66,26 +66,28 @@ export function createLiveSettings({
         ref,
       }),
     })
-    const offered = setting === 'model' ? await models({
-      harness: harnessOf({ provider: target.agent.provider }),
-      account: target.agent.account,
-    }) : []
-    const modelAllowed = offered.some(model => model.value === value
-      || model.resolvedModel === value)
+    const controls = harnessControls({
+      provider: target.agent.provider,
+      hosted: true,
+    })
+    const control = controls?.controls.find(candidate => candidate.setting === setting)
+    let allowed = control?.options.some(option => option.value === value) ?? false
+
+    if (!allowed && setting === 'model') {
+      const offered = await models({
+        harness: harnessOf({ provider: target.agent.provider }),
+        account: target.agent.account,
+      }).catch((): ModelOption[] => [])
+      allowed = offered.some(model => model.value === value
+        || model.resolvedModel === value)
+    }
+
     const card = await write({
       fn: ({ writer }) => {
         const card = hosted({
           writer,
           ref,
         })
-        const controls = harnessControls({
-          provider: card.agent.provider,
-          hosted: true,
-        })
-        const control = controls?.controls.find(c => c.setting === setting)
-
-        const allowed = setting === 'model' ? modelAllowed : control?.options.some(o => o.value === value)
-
         const sameAccount = card.agent.provider === target.agent.provider
           && card.agent.account === target.agent.account
 
