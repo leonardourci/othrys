@@ -1,5 +1,5 @@
 import { TitanError } from '#store/errors.ts'
-import type { Candidate, Level, TitanDispatch } from './dispatch-config.ts'
+import type { Candidate, Level } from './dispatch-config.ts'
 
 export const LEVELS = [
   'simple',
@@ -45,11 +45,3 @@ export function orderedModels({ list }: { list?: Pick<Level, 'effort' | 'models'
     effort: list.effort,
   })) ?? []
 }
-
-export const levelModels = ({
-  dispatch,
-  level,
-}: {
-  dispatch: Pick<TitanDispatch, 'levels'>
-  level: LevelName
-}): Candidate[] => orderedModels({ list: dispatch.levels?.[level] })

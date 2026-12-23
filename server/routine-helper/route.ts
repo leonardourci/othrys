@@ -3,7 +3,7 @@ import { titanCandidate } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
 import { accountFor } from '#workers/account-choice.ts'
 import { effectiveDispatch, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
-import { orderedModels } from '#workers/levels.ts'
+import { fittedModels } from '#workers/dispatch.ts'
 import { accountWait } from '#workers/quota-state.ts'
 import type { TitanState } from '#core/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
@@ -72,7 +72,7 @@ function firstModel({
   state: TitanState
   effective: EffectiveDispatch
 }): AgentConfig | undefined {
-  const ready = orderedModels({ list: helper }).flatMap(model => {
+  const ready = fittedModels({ list: helper }).flatMap(model => {
     const registered = model.account === undefined
       || effective.accounts[model.account]?.provider === model.harness
 
