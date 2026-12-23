@@ -197,12 +197,22 @@ function seed({
   entry: Kept
 }): void {
   entry.seeded = true
-  const name = nameOf({ account })
-  const stored = name ? keptUsage({
-    account: name,
-    folder: loginFolder({ account }),
-    provider: account.provider,
-  }) : undefined
+  let stored: ReturnType<typeof keptUsage> | undefined
+
+  try {
+    stored = keptUsage({
+      account: storeName({ account }),
+      folder: loginFolder({ account }),
+      provider: account.provider,
+    })
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'usage.store',
+      name: nameOf({ account }),
+      error,
+    })
+  }
 
   if (!stored) {
     return
@@ -236,17 +246,36 @@ function store({
   entry: Kept
   retryAfter?: string
 }): void {
-  const name = nameOf({ account })
-
-  if (name) {
+  // A reading still never refuses a start, so a store that cannot be written only loses what a restart would remember.
+  try {
     keepUsage({
-      account: name,
+      account: storeName({ account }),
       folder: loginFolder({ account }),
       provider: account.provider,
       ...(entry.good ? { good: entry.good } : {}),
       ...(retryAfter ? { retryAfter } : {}),
     })
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'usage.store',
+      name: nameOf({ account }),
+      error,
+    })
   }
+}
+
+// A default login dispatch makes up has no registered name, so it is kept under its harness's default name.
+const storeName = ({ account }: { account: Account }) => nameOf({ account }) ?? `${account.provider}:default`
+
+// A server starts with no readings in memory, as a fresh process does, so a restart goes by what the store kept.
+export function forgetReadings(): void {
+  for (const watcher of followed.values()) {
+    watcher.close()
+  }
+
+  followed.clear()
+  kept.clear()
 }
 
 const keyOf = ({ account }: { account: Account }) =>
