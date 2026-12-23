@@ -281,3 +281,67 @@ test(
     expect(folders).not.toContain(work)
   },
 )
+
+test(
+  'one helper for every Titan in dispatch.helper runs before a Titan\'s own helper setting, and a bad one is refused',
+  async () => {
+    const titan = await othrys.titan()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.helper
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.helper = {
+          effort: 'low',
+          models: [
+            {
+              harness: 'codex',
+              model: 'gpt-6-luna',
+              account: 'codex:test',
+            },
+          ],
+        }
+      },
+    })
+
+    await routineUpdate({
+      titan,
+      harness: 'codex',
+    })
+    expect(helperSessions({
+      titan,
+      harness: 'codex',
+    })).not.toEqual([])
+    expect(helperSessions({
+      titan,
+      harness: 'claude',
+    })).toEqual([])
+
+    const { revision } = await titan.owner({
+      args: [
+        'rule',
+        'show',
+      ],
+    })
+    const refused = await titan.ownerRefused({
+      args: [
+        'rule',
+        'apply',
+        '--json',
+        JSON.stringify({
+          version: 1,
+          expected: { revision },
+          patch: {
+            helper: {
+              effort: 'turbo',
+              models: [{ harness: 'codex' }],
+            },
+          },
+        }),
+      ],
+    })
+    expect(JSON.stringify(refused)).toContain('needs an effort for all its models')
+  },
+)
