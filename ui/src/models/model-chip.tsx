@@ -20,40 +20,22 @@ const PROVIDER_SHORT: Record<Harness, string> = {
 const CHIP = 'model-chip inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-line bg-raised py-0.5 pr-0.5 pl-2 text-meta data-now:border-green'
 
 // Model ids lose the provider name the icon already shows: claude-opus-5-5 reads opus-5-5.
-export const shortModel = ({ model }: { model?: string }) => model?.replace(
+const shortModel = ({ model }: { model?: string }) => model?.replace(
   /^claude-/,
   '',
 ) ?? 'default model'
 
-// The accounts a chip can run on, in the order dispatch tries them: its fixed account, or the provider's
-// accounts in dispatch.workers. An account missing from that order is never picked on its own.
-export const chipAccounts = ({
-  candidate,
+// The labels of the accounts a chip can run on, in the order given; the first is the one it shows.
+const accountLabels = ({
+  order,
   effective,
 }: {
-  candidate: Pick<Candidate, 'harness' | 'account'>
+  order: string[]
   effective?: EffectiveDispatch
-}) => {
-  const order = effective?.dispatch.workers[candidate.harness] ?? []
-  const names = candidate.account ? [candidate.account] : order
-
-  return names.map(name => accountLabel({
-    name,
-    account: effective?.accounts[name],
-  }))
-}
-
-// The account a chip runs on first: its fixed account, or the first in the worker order.
-export const chipAccount = ({
-  candidate,
-  effective,
-}: {
-  candidate: Pick<Candidate, 'harness' | 'account'>
-  effective?: EffectiveDispatch
-}) => chipAccounts({
-  candidate,
-  effective,
-})[0] ?? `no ${PROVIDER_SHORT[candidate.harness]} account`
+}) => order.map(name => accountLabel({
+  name,
+  account: effective?.accounts[name],
+}))
 
 export interface ChipActions {
   setAccount({ account }: { account?: string }): void
@@ -140,6 +122,7 @@ function ChipMenu({
 
 export function ModelChip({
   candidate,
+  order,
   effective,
   startsNow,
   effort,
@@ -150,6 +133,8 @@ export function ModelChip({
   ...drag
 }: {
   candidate: Candidate
+  // The accounts it can run on, in order, as runOrder answers for where the work runs.
+  order: string[]
   effective?: EffectiveDispatch
   startsNow: boolean
   // The effort this model really runs with, shown only when it differs from its level's.
@@ -164,14 +149,11 @@ export function ModelChip({
 } & Pick<ComponentProps<'span'>, 'draggable' | 'onDragStart' | 'onDragEnd'>) {
   const provider = providerFor({ harness: candidate.harness })
   const model = shortModel({ model: candidate.model })
-  const account = chipAccount({
-    candidate,
+  const usable = accountLabels({
+    order,
     effective,
   })
-  const usable = chipAccounts({
-    candidate,
-    effective,
-  })
+  const account = usable[0] ?? `no ${PROVIDER_SHORT[candidate.harness]} account`
   const uses = usable.length ? `Runs on ${usable.join(', then ')}` : `No ${PROVIDER_SHORT[candidate.harness]} account in the worker order`
 
   return (

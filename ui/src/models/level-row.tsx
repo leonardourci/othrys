@@ -10,6 +10,7 @@ import { LEVEL_TEXT, LevelBars } from './level-bars.tsx'
 import { LevelEffortPicker } from './effort-picker.tsx'
 import { ModelChip, type ChipActions } from './model-chip.tsx'
 import { levelIn, type Levels } from './use-levels.ts'
+import { runOrder } from './run-order.ts'
 
 interface Pair {
   a: Candidate
@@ -30,7 +31,7 @@ const sameEntry = ({
 }) && (a.account ?? '') === (b.account ?? '')
 
 // A level's model line holds only what dispatch reads: harness, model and an optional account.
-export const modelLine = ({ candidate }: { candidate: Candidate }): Candidate => ({
+const modelLine = ({ candidate }: { candidate: Candidate }): Candidate => ({
   harness: candidate.harness,
   ...candidate.model ? { model: candidate.model } : {},
   ...candidate.account ? { account: candidate.account } : {},
@@ -167,7 +168,7 @@ function Description({ level }: { level: LevelName }) {
   )
 }
 
-export function AddModelChip({
+function AddModelChip({
   levels,
   command,
   connected,
@@ -268,6 +269,10 @@ export function LevelRow({
           <ModelChip
             key={`${candidate.harness}:${candidate.model}:${candidate.account ?? ''}`}
             candidate={candidate}
+            order={runOrder({
+              effective: levels.effective,
+              candidate,
+            })}
             effective={levels.effective}
             startsNow={now?.candidate === index}
             effort={fittedEffort({
