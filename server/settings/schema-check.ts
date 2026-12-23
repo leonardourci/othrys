@@ -111,10 +111,6 @@ export function firstSchemaIssue({
   }
 
   if (Array.isArray(value)) {
-    if (schema.minItems !== undefined && value.length < schema.minItems) {
-      return `${path || 'settings.json'}: takes at least ${schema.minItems} item(s)`
-    }
-
     for (const [
       index,
       item,
