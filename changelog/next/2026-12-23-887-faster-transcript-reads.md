@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Faster transcript reads after big tool outputs.** Replies after a large tool result are read in about a third of the time, so catching up chats after a restart is quicker.
+- **Faster transcript reads after big tool outputs.** On real transcripts, reading replies after large tool results took about a third of the time, speeding up chat catch-up after a restart.
 
 ## Fixed
 

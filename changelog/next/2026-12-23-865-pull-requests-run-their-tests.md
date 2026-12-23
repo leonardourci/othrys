@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Pull requests run only their own tests.** CI runs the tests a pull request changes or maps in `tests/scope.json`, and lint fails when a folder or test file has no entry.
+- **Pull requests run only their own tests.** CI selects tests from `tests/scope.json`, and lint requires entries for server and UI source folders and test files.
