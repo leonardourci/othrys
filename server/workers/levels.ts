@@ -111,7 +111,6 @@ export function levelSetting({
   }
 }
 
-// A list's models in order, each at the list's one effort.
 export function orderedModels({ list }: { list?: Pick<Level, 'effort' | 'models'> }): Candidate[] {
   return list?.models.map(model => ({
     ...model,

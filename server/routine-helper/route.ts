@@ -71,7 +71,6 @@ function firstModel({
   effective: EffectiveDispatch
 }): AgentConfig | undefined {
   const ready = fittedModels({ list: helper }).flatMap(model => {
-    // An unnamed account follows the one rule: the worker order, else the harness's only account; several with no order are skipped.
     const listedWorkerAccounts = model.account === undefined ? harnessOrder({
       effective,
       harness: model.harness,

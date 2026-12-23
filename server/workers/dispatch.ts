@@ -187,7 +187,6 @@ function fittedEffort({
   })
 }
 
-// One list's models in order, each at the list's effort fitted to what it takes: a level's and the helper's alike.
 export function fittedModels({ list }: { list?: Pick<Level, 'effort' | 'models'> }): Candidate[] {
   return orderedModels({ list }).map(model => {
     const { effort } = fittedEffort({
