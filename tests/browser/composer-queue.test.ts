@@ -316,6 +316,10 @@ test(
       .first()
       .waitFor()
     expect(await conversation.getByText('Drop the old styles').count()).toBe(0)
+    // Each queued message shows once, as its own row, not again inside the batch Titan received.
+    expect(await conversation.locator('.message-row')
+      .filter({ hasText: 'Keep the toggle on the right' })
+      .count()).toBe(1)
 
     await page.reload()
     await conversation.locator('.message-row')
