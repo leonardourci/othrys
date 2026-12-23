@@ -172,6 +172,7 @@ export function UsageWindow({ command }: { command: Command }) {
           name: 'usage',
           args: refresh ? ['--refresh'] : [],
         })
+
         if (loadId === latestLoad.current) {
           setAccounts(receipt.accounts as AccountView[])
           setError(undefined)
