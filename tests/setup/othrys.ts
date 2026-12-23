@@ -263,7 +263,6 @@ const reading = { scope: 'all_models', status: 'known', effectivePercentRemainin
 if (existsSync(join(folder, 'priority'))) reading.selection = { status: 'known', spendPriority: Number(readFileSync(join(folder, 'priority'), 'utf8')) }
 const effectiveAvailability = remaining === undefined ? [] : [reading]
 if (existsSync(join(folder, 'unknown'))) effectiveAvailability.push({ scope: 'all_models', status: 'unknown' })
-// Shaped like quota-axi 5, which sends no authStatus for an account it read fresh.
 if (process.argv.includes('models')) console.log('{}')
 else console.log(JSON.stringify({ schemaVersion: 5, providers: [{ provider, state: { status: 'fresh', stale: false }, quotaSemantics: { status: 'known', effectiveAvailability }, windows }] }))
 `,

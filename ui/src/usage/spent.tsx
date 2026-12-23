@@ -110,7 +110,7 @@ export function SpentLists({ spent }: { spent: Spent }) {
           </Disclosure>
         )
       })}
-      <p className="usage-spent-partial text-meta text-muted">Counts include cached re-reads, which are most of them. Claude sub-agents are not counted yet.</p>
+      <p className="usage-spent-partial text-meta text-muted">Counts include cached re-reads. Claude sub-agents are not counted yet.</p>
     </>
   )
 }

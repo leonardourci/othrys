@@ -86,8 +86,7 @@ export const readQuotaAxi: ReadAccount = async ({ account }) => {
   if (row.notSetUp || unusable({ state })) {
     auth = 'signed-out'
   } else if (state?.authStatus === 'usable' || state?.authStatus === 'expired_refreshable'
-    || (!state?.authStatus && state?.status === 'fresh')) {
-    // quota-axi 5 leaves authStatus out when it read the account fresh.
+    || (!state?.authStatus && state?.status === 'fresh' && !state.stale)) {
     auth = 'usable'
   }
 
