@@ -474,6 +474,7 @@ async function readQuotaWithFallback({
     folder: loginFolder({ account }),
     provider: account.provider,
   }
+
   if (live.lastGoodReadAt) {
     try {
       const kept = keptReading(login)
