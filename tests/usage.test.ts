@@ -371,3 +371,56 @@ test(
     })
   },
 )
+
+test(
+  'the usage window lists what each Titan spent this week, split by project and account',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'spent-week',
+      harness: 'pi',
+    })
+    const task = (await titan.task({ key: 'spent-week' })).id as string
+    await until({
+      what: 'the turn in the ledger',
+      check: () => spent({ task }).input === 10,
+    })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+
+    const answer = await page.send({
+      name: 'usage',
+      args: [
+        '--period',
+        'week',
+      ],
+    }) as unknown as {
+      spent: {
+        titans: {
+          name: string
+          tokens: number
+          within: { accounts: { tokens: number }[] }
+        }[]
+      }
+    }
+    const own = ledger().filter(line => line.titan === titan.id)
+      .flatMap(line => Object.values(line.tokens))
+      .reduce(
+        (
+          sum,
+          value,
+        ) => sum + value,
+        0,
+      )
+    const row = answer.spent.titans.find(item => item.name === titan.id)
+
+    expect(row?.tokens).toBe(own)
+    expect(row?.within.accounts.reduce(
+      (
+        sum,
+        item,
+      ) => sum + item.tokens,
+      0,
+    )).toBe(own)
+  },
+)
