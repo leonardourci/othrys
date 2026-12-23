@@ -230,7 +230,6 @@ function followLateWrites({
         watcher.close()
         watched.delete(job.transcriptPath)
 
-        // A change without a whole usage line, such as a partial line, keeps the transcript followed.
         if (!countLogged({
           jobs: [job],
           watch: false,
