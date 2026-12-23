@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // gh-axi for tests: reads each pull request from $OTHRYS_FAKE_GITHUB/<owner>/<repo>/<n>.json and logs every call.
-import { appendFileSync, existsSync, readFileSync, readdirSync, watch, unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, watch, unlinkSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { writeRecord } from './write-record.ts'
 
 const args = process.argv.slice(2)
@@ -107,6 +108,150 @@ const waitForGate = async ({
   })
 })
 
+const NOTES = 'changelog/next/'
+const sha = ({ value }) => createHash('sha1').update(JSON.stringify(value))
+  .digest('hex')
+
+// The Git Data and contents calls that date a changelog note: a pull request's `notes` are the file names in
+// changelog/next at its head, `refUpdateError` fails the branch update, and `checksAfterPush` become the
+// new head's check runs.
+function gitData({
+  repo,
+  ref,
+  kind,
+  sha: object,
+  branch,
+}) {
+  const folder = join(
+    root,
+    repo,
+  )
+  const objects = join(
+    folder,
+    'git',
+  )
+  const requests = readdirSync(folder).filter(file => /^\d+\.json$/.test(file))
+    .map(file => ({
+      file: join(
+        folder,
+        file,
+      ),
+      pr: read({
+        file: join(
+          folder,
+          file,
+        ),
+      }),
+    }))
+  const body = args.includes('--input') ? JSON.parse(readFileSync(
+    0,
+    'utf8',
+  )) : undefined
+
+  if (ref) {
+    const notes = requests.find(({ pr }) => (pr.head ?? HEAD) === ref)?.pr.notes
+
+    if (!notes) {
+      console.log('error: HTTP 404: Not Found\ncode: NOT_FOUND')
+      process.exit(1)
+    }
+
+    payload({
+      value: notes.map(name => ({
+        name,
+        path: `${NOTES}${name}`,
+        sha: sha({ value: name }),
+        type: 'file',
+      })),
+    })
+
+    return
+  }
+
+  if (kind === 'commits' && object) {
+    payload({
+      value: {
+        sha: object,
+        tree: { sha: sha({ value: `tree ${object}` }) },
+      },
+    })
+
+    return
+  }
+
+  if (kind) {
+    const created = sha({ value: body })
+    mkdirSync(
+      objects,
+      { recursive: true },
+    )
+    writeRecord({
+      file: join(
+        objects,
+        `${created}.json`,
+      ),
+      content: JSON.stringify(body),
+    })
+    payload({ value: { sha: created } })
+
+    return
+  }
+
+  const request = requests.find(({ pr }) => (pr.branch ?? 'feature') === branch)
+
+  if (!request) {
+    console.log('error: HTTP 404: Not Found\ncode: NOT_FOUND')
+    process.exit(1)
+  }
+
+  const {
+    file,
+    pr,
+  } = request
+
+  if (pr.refUpdateError) {
+    console.log(pr.refUpdateError)
+    process.exit(1)
+  }
+
+  const commit = read({
+    file: join(
+      objects,
+      `${body.sha}.json`,
+    ),
+  })
+
+  if (body.force !== false || commit.parents[0] !== (pr.head ?? HEAD)) {
+    console.log('error: HTTP 422: Update is not a fast forward\ncode: VALIDATION_ERROR')
+    process.exit(1)
+  }
+
+  const { tree } = read({
+    file: join(
+      objects,
+      `${commit.tree}.json`,
+    ),
+  })
+  const removed = tree.filter(entry => entry.sha === null).map(entry => entry.path)
+  const added = tree.filter(entry => entry.sha !== null).map(entry => basename(entry.path))
+  writeRecord({
+    file,
+    content: JSON.stringify({
+      ...pr,
+      head: body.sha,
+      notes: [
+        ...pr.notes.filter(name => !removed.includes(`${NOTES}${name}`)),
+        ...added,
+      ],
+      timingChecks: (pr.checksAfterPush ?? []).map(run => ({
+        ...run,
+        head_sha: body.sha,
+      })),
+    }),
+  })
+  payload({ value: { object: { sha: body.sha } } })
+}
+
 if (args[0] === 'api') {
   const query = args.find(arg => arg.startsWith('query=')) ?? ''
   const route = args.find(arg => arg.startsWith('/'))
@@ -146,6 +291,19 @@ if (args[0] === 'api') {
     }
 
     payload({ value: release })
+    process.exit(0)
+  }
+
+  const git = /^\/repos\/[^/]+\/[^/]+\/(?:contents\/changelog\/next\?ref=(\w+)|git\/(commits|trees)(?:\/(\w+))?|git\/refs\/heads\/(.+))$/.exec(route ?? '')
+
+  if (git) {
+    gitData({
+      repo,
+      ref: git[1],
+      kind: git[2],
+      sha: git[3],
+      branch: git[4],
+    })
     process.exit(0)
   }
 
