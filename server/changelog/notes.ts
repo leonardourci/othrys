@@ -5,6 +5,7 @@ interface Section {
   name: string
   fold: boolean
   titled: boolean
+  max?: number
 }
 
 interface Note {
@@ -25,6 +26,7 @@ const NOTHING = 'Nothing.'
 export const NOTES_FOLDER = 'changelog/next'
 const CHANGELOG_FOLDER = 'changelog'
 const TEMPLATE = 'changelog/template.md'
+const PULL_REQUEST_URL = 'https://github.com/leonardourci/othrys/pull/'
 export const PLACEHOLDERS = [
   '{title}',
   '{text}',
@@ -32,12 +34,16 @@ export const PLACEHOLDERS = [
 const NOTE_NAME = /^(\d{4}-\d{2}-\d{2})-(\d+)-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/
 const HEADING = /^## (.+?)\s*(?:<!--(.*)-->)?\s*$/
 const TITLED_ITEM = /^- \*\*\S[^*]*\.\*\* \S/
+const TITLE = /^- \*\*([^*]*)\*\* /
+const MAX_MARK = /^max (\d+)$/
+const MEDIA_LINE = /^\s+(?:!\[|<(?:video|img)\b)/i
 const BULLET = /^[-*] /
 const SHORT_DATE = 10
 const KEY_NUMBER_WIDTH = 8
 const VERSION_FILE = /^(\d+\.\d+\.\d+)\.md$/
 const FOLDED_HEADING = /^<details><summary>(.+)<\/summary>$/
-const ITEM_DATE = /\s\((\d{4}-\d{2}-\d{2}), #(\d+)(?:, #\d+)*\)(?=\n|$)/
+// A released item ends with its day and pull request, linked since 0.6.0 and plain before.
+const ITEM_DATE = /\s\((\d{4}-\d{2}-\d{2}), (?:#(\d+)|\[#(\d+)\]\([^)\s]+\))(?:, #\d+)*\)(?=\n|$)/
 const RELEASE_TITLE = /^# Othrys [^:]+:\s*(.*)$/
 
 export const dayUtc = ({ date }: { date: Date }) => date.toISOString().slice(
@@ -56,12 +62,14 @@ const sectionsOf = ({ text }: { text: string }): Section[] => text.split('\n')
     }
 
     const marks = (heading[2] ?? '').split(',').map(mark => mark.trim())
+    const max = marks.map(mark => MAX_MARK.exec(mark)?.[1]).find(Boolean)
 
     return [
       {
         name: heading[1],
         fold: marks.includes('fold'),
         titled: marks.includes('titled'),
+        max: max === undefined ? undefined : Number(max),
       },
     ]
   })
@@ -203,10 +211,67 @@ export function problems({
       found.push(`${section.name} must be ${NOTHING} or a list of items`)
     } else if (rule.titled && bullets.some(item => !TITLED_ITEM.test(item))) {
       found.push(`each item in ${section.name} starts with a bold title: - **Title.** What changed.`)
+    } else if (rule.max !== undefined) {
+      found.push(...tooLong({
+        bullets,
+        rule,
+        max: rule.max,
+      }))
     }
   }
 
   return found
+}
+
+// The words an item spends on its change: its first paragraph, less the bold title.
+function itemLength({
+  item,
+  titled,
+}: {
+  item: string
+  titled: boolean
+}) {
+  const lines = item.split('\n')
+  const end = lines.findIndex(line => !line.trim() || MEDIA_LINE.test(line))
+  const text = lines.slice(
+    0,
+    end === -1 ? lines.length : end,
+  ).map(line => line.trim())
+    .join(' ')
+
+  return (titled ? text.replace(
+    TITLE,
+    '',
+  ) : text.slice(2)).length
+}
+
+function tooLong({
+  bullets,
+  rule,
+  max,
+}: {
+  bullets: string[]
+  rule: Section
+  max: number
+}) {
+  return bullets.flatMap(item => {
+    const length = itemLength({
+      item,
+      titled: rule.titled,
+    })
+
+    if (length <= max) {
+      return []
+    }
+
+    const name = TITLE.exec(item)?.[1] ?? `${item.slice(
+      2,
+      42,
+    )}…`
+    const counted = rule.titled ? ' after its title' : ''
+
+    return [`${rule.name}: "${name}" has ${length} characters${counted}; keep it to ${max}, one short sentence, and leave the rest in the pull request`]
+  })
 }
 
 export function format({
@@ -259,9 +324,9 @@ const dated = ({
   note: Note
 }) => {
   const lines = item.split('\n')
-  const end = lines.findIndex(line => !line.trim() || /^\s+(?:!\[|<(?:video|img)\b)/i.test(line))
+  const end = lines.findIndex(line => !line.trim() || MEDIA_LINE.test(line))
   const last = end === -1 ? lines.length - 1 : end - 1
-  lines[last] = `${lines[last]} (${note.date}, #${note.pr})`
+  lines[last] = `${lines[last]} (${note.date}, [#${note.pr}](${PULL_REQUEST_URL}${note.pr}))`
 
   return lines.join('\n')
 }
@@ -445,7 +510,7 @@ function releaseItems({
         return []
       }
 
-      const pr = Number(dated[2])
+      const pr = Number(dated[2] ?? dated[3])
 
       return [
         {
