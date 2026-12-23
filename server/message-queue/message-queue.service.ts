@@ -2,7 +2,6 @@ import { background } from '#core/background.ts'
 import { commit, meta as commandMeta, required, type Output } from '#core/cli-support.ts'
 import type { Host } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
-import { askHost, readServer } from '#core/server-state.ts'
 import { loadTitan } from '#core/store.ts'
 import type { Writer } from '#core/writer.ts'
 import { requireStopAuthority } from '#core/stop-authority.ts'
@@ -61,8 +60,43 @@ export function createMessageQueue({
     }),
   })
 
+  // A message the owner sends now goes on its own, joining a running turn as any message the owner sends.
+  const sendNow = ({ state }: { state: TitanState }) => {
+    const queue = queuedTitanMessages({ state })
+    const message = state.messageQueue?.now
+      ?.map(id => queue.find(item => item.id === id))
+      .find(Boolean)
+
+    if (!message || state.messageQueue?.handed?.length || !othrysRunsTitan({ state }) || !mayRun({
+      state,
+      account: null,
+    })) {
+      return false
+    }
+
+    releasing = true
+    background({
+      name: 'message queue send now',
+      run: async () => {
+        try {
+          await hand({ messages: [message.id] })
+          await host().titan({
+            id: message.id,
+            actor: message.actor,
+            text: titanDelivery({ message }),
+          })
+        } finally {
+          releasing = false
+        }
+      },
+    })
+
+    return true
+  }
+
   const reconcile = ({ state }: { state: TitanState }) => {
-    if (releasing || busy() || titanWorking({ state }) || !nothingPending({ state })) {
+    if (releasing || sendNow({ state }) || busy() || titanWorking({ state })
+      || !nothingPending({ state })) {
       return
     }
 
@@ -273,26 +307,5 @@ export async function titanQueueCommand({
     },
   })
 
-  if (change.change !== 'now' || !await readServer({ titanId })) {
-    return result
-  }
-
-  const sent = loadTitan({ titanId }).state.titanMessages?.find(message => message.id === id)
-
-  if (!sent) {
-    return result
-  }
-
-  return {
-    ...result,
-    ...await askHost({
-      titanId,
-      body: {
-        action: 'titan',
-        id,
-        text: titanDelivery({ message: sent }),
-        actor: m.actor,
-      },
-    }),
-  }
+  return result
 }

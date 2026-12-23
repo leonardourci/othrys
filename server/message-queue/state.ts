@@ -15,6 +15,8 @@ export interface MessageQueueState {
     at: string
   }
   handed?: string[]
+  // Sent now by the owner: goes ahead of the queue, into a running turn if there is one.
+  now?: string[]
 }
 
 export type MessageQueueChange =
@@ -192,7 +194,7 @@ export function handOver({
 export function settleMessageQueue({ state }: { state: TitanState }) {
   const queue = state.messageQueue
 
-  if (!queue?.held && !queue?.handed?.length) {
+  if (!queue?.held && !queue?.handed?.length && !queue?.now?.length) {
     return
   }
 
@@ -200,6 +202,10 @@ export function settleMessageQueue({ state }: { state: TitanState }) {
 
   if (queue.handed?.length) {
     queue.handed = queue.handed.filter(id => waiting.has(id))
+  }
+
+  if (queue.now?.length) {
+    queue.now = queue.now.filter(id => waiting.has(id))
   }
 
   if (queue.held && !waiting.size) {
@@ -228,6 +234,7 @@ export function applyMessageQueue({
       release({ state })
     } else if (event.data.state === 'failed') {
       delete state.messageQueue?.handed
+      delete state.messageQueue?.now
 
       if (queuedTitanMessages({ state }).length) {
         state.messageQueue ??= {}
@@ -262,6 +269,7 @@ export function applyMessageQueue({
       at: event.at,
     }
     delete state.messageQueue.handed
+    delete state.messageQueue.now
 
     return
   }
@@ -289,7 +297,10 @@ export function applyMessageQueue({
     message.enteredText = change.enteredText
     message.context = change.context
   } else if (change.change === 'now') {
-    delete message.queued
+    state.messageQueue.now = [
+      ...(state.messageQueue.now ?? []).filter(id => id !== message.id),
+      message.id,
+    ]
     release({ state })
   } else {
     const ids = queuedTitanMessages({ state }).map(item => item.id)
