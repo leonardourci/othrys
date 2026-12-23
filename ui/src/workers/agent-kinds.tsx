@@ -25,7 +25,7 @@ export function AgentKinds({ command }: {
           {Object.entries({
             default: {
               when: 'Tasks without a named rule',
-              candidates: effective.dispatch.default,
+              candidates: effective.dispatch.default ?? [],
             },
             ...effective.dispatch.rules,
           }).map(([
