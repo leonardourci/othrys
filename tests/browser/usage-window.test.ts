@@ -59,6 +59,11 @@ test(
     )
     await form.getByLabel('Display name').fill('Spare')
     await form.getByLabel('Existing home folder').fill(folder)
+    await form.getByLabel('Existing home folder').blur()
+    await form.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
+    await form.getByLabel('Existing home folder').fill(`${folder}/other`)
+    await form.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor({ state: 'detached' })
+    await form.getByLabel('Existing home folder').fill(folder)
     await form.getByRole(
       'button',
       { name: 'Add' },

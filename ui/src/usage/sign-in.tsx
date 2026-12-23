@@ -1,6 +1,5 @@
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 
-// Othrys runs no sign-in itself: it shows the command the server builds for the account's login folder.
 export function SignInCommand({ command }: { command?: string }) {
   if (!command) {
     return null

@@ -240,7 +240,7 @@ export function AddAccount({
     setSignIn,
   ] = useState<string>()
 
-  // The server decides the command, since only it knows which folder is the default login.
+  const signInRequest = useRef(0)
   const askSignIn = ({
     provider,
     folder,
@@ -248,9 +248,10 @@ export function AddAccount({
     provider: Harness
     folder: string
   }) => {
-    if (!homeFolderValid({ folder })) {
-      setSignIn(undefined)
+    const request = ++signInRequest.current
+    setSignIn(undefined)
 
+    if (!homeFolderValid({ folder })) {
       return
     }
 
@@ -264,8 +265,16 @@ export function AddAccount({
         folder,
       ],
     }).then(
-      receipt => setSignIn((receipt.command as string | null) ?? undefined),
-      () => setSignIn(undefined),
+      receipt => {
+        if (request === signInRequest.current) {
+          setSignIn((receipt.command as string | null) ?? undefined)
+        }
+      },
+      (error: unknown) => {
+        if (request === signInRequest.current) {
+          setProblem(failureText({ error }))
+        }
+      },
     )
   }
 
@@ -348,10 +357,14 @@ export function AddAccount({
         aria-label="Existing home folder"
         placeholder={FOLDER_EXAMPLES[account.provider]}
         value={account.folder}
-        onChange={event => setAccount({
-          ...account,
-          folder: event.target.value,
-        })}
+        onChange={event => {
+          signInRequest.current++
+          setSignIn(undefined)
+          setAccount({
+            ...account,
+            folder: event.target.value,
+          })
+        }}
         onBlur={() => askSignIn({
           provider: account.provider,
           folder: account.folder.trim(),

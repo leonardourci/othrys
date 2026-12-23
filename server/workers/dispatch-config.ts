@@ -252,7 +252,6 @@ export function effectiveDispatch({
   }
 }
 
-// The variable each harness reads its login folder from.
 const LOGIN_VARIABLES: Record<Harness, string> = {
   claude: 'CLAUDE_CONFIG_DIR',
   codex: 'CODEX_HOME',
@@ -291,7 +290,6 @@ export function loginFolder({ account }: { account: Account }): string {
   ) : account.folder)
 }
 
-// Naming the default folder explicitly is not the default login: Claude Code then looks for other credentials.
 export function isDefaultLogin({
   account,
   env = process.env,
