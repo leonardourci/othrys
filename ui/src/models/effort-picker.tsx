@@ -5,6 +5,9 @@ import type { ModelOption } from '#workers/provider.ts'
 import { hasIcon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { PickerField } from '#web-workers/agent-picker.tsx'
 
+// The composer's compact look: the value and its icon, the label kept for screen readers only.
+const QUIET_PICKER = 'level-effort inline-flex [&_.picker-field]:block [&_.picker-field>span]:hidden [&_.select]:relative [&_.select-menu]:absolute [&_.select-menu]:top-field-menu [&_.select-menu]:z-2 [&_.select>.button]:min-h-6 [&_.select>.button]:gap-1 [&_.select>.button]:border-0 [&_.select>.button]:bg-transparent [&_.select>.button]:px-1 [&_.select>.button]:py-0.5 [&_.select>.button]:text-meta [&_.select>.button]:text-muted'
+
 // The order efforts read in, lowest first; an effort a harness adds later goes at the end.
 const EFFORT_ORDER = [
   'minimal',
@@ -133,16 +136,18 @@ export function LevelEffortPicker({
   })
 
   return (
-    <PickerField
-      label={label}
-      value={effort}
-      options={options}
-      iconSize={ICON_SIZE.inline}
-      onChange={({ value }) => {
-        if (value !== effort) {
-          change({ effort: value })
-        }
-      }}
-    />
+    <span className={QUIET_PICKER}>
+      <PickerField
+        label={label}
+        value={effort}
+        options={options}
+        iconSize={ICON_SIZE.inline}
+        onChange={({ value }) => {
+          if (value !== effort) {
+            change({ effort: value })
+          }
+        }}
+      />
+    </span>
   )
 }
