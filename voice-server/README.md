@@ -81,7 +81,7 @@ An empty `serverUrl` selects the managed server. Custom addresses are base URLs,
 | `GET /voice/status` | Model information (including Apache-2.0 license), installed flag, phase and download byte progress. Othrys sends the saved policy in the `X-Othrys-Idle-Unload` header to its managed server; ordinary status reads never change it. A policy change applies to the loaded model without a recording lease. |
 | `POST /voice/warm` | `{}` starts loading in the background and returns a recording lease with status. Renew with `{ "lease": "..." }` while recording. |
 | `POST /voice/warm` | `{ "lease": "...", "release": true }` ends recording; add `discard: true` for cancellation. |
-| `POST /voice/events` | Stays open and sends one JSON event per line: model loads and unloads, transcription times and errors, never audio or text. Blank lines keep a quiet connection open. |
+| `POST /voice/events` | Stays open and sends one JSON event per line: model loads and unloads, transcription times and errors, never audio or text. Blank lines keep a quiet connection open. A client that falls behind is disconnected instead of missing events unnoticed. |
 | `POST /voice/download` | Starts or resumes the pinned model download, verifies its size/SHA256 and loads it; status reaches `ready` on success. |
 | `DELETE /voice/model` | Cancels a download and deletes the selected cached model. Active recording/transcription refuses deletion. |
 
