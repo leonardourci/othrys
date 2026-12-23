@@ -83,7 +83,6 @@ pub fn made_of(value: &str, others: &str) -> bool {
         .all(|character| character.is_ascii_alphanumeric() || others.contains(character))
 }
 
-/// `2026-12-23T18:51:47` in UTC, by Howard Hinnant's days-to-civil algorithm.
 fn date_time(seconds: u64) -> String {
     let (days, clock) = (seconds / 86_400 + 719_468, seconds % 86_400);
     let era = days / 146_097;

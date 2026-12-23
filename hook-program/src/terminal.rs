@@ -69,7 +69,6 @@ fn process(pid: u32) -> Option<Process> {
 
     const NO_DEVICE: u32 = u32::MAX;
     let size = size_of::<libc::proc_bsdinfo>() as i32;
-    // SAFETY: proc_bsdinfo is plain data, and the kernel writes at most `size` bytes into it.
     let info = unsafe {
         let mut info: libc::proc_bsdinfo = zeroed();
         let read = libc::proc_pidinfo(
@@ -81,10 +80,8 @@ fn process(pid: u32) -> Option<Process> {
         );
         (read == size).then_some(info)
     }?;
-    // SAFETY: the kernel ends pbi_comm with a zero byte.
     let name = unsafe { CStr::from_ptr(info.pbi_comm.as_ptr()) };
     let tty = (info.e_tdev != NO_DEVICE).then(|| {
-        // SAFETY: this program has one thread, and a name found ends with a zero byte.
         unsafe {
             let name = libc::devname(info.e_tdev as libc::dev_t, libc::S_IFCHR);
             (!name.is_null()).then(|| CStr::from_ptr(name).to_string_lossy().into_owned())
