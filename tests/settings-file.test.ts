@@ -6,7 +6,7 @@ import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsF
 import { schemaText } from '#settings/schema-file.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
-import { appendOldCardProject, appendOldProject } from './setup/old-home.ts'
+import { appendOldCardProject, appendOldProject, appendOldView } from './setup/old-home.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 let othrys: Othrys
@@ -962,7 +962,7 @@ test(
         'view',
         'set',
         '--json',
-        JSON.stringify({ workspace: { projectWidths: { [folder]: 411 } } }),
+        JSON.stringify({ workspace: { foldedProjects: { [folder]: true } } }),
       ],
     })
     const home = othrysHome()
@@ -1107,7 +1107,7 @@ test(
         'view',
         'show',
       ],
-    })).view.workspace.projectWidths).toMatchObject({ 'old-app': 411 })
+    })).view.workspace.foldedProjects).toEqual(['old-app'])
     expect((await titan.owner({
       args: [
         'project',
@@ -1681,5 +1681,46 @@ test(
 
     await othrys.restart()
     expect(savedSettings()).toMatchObject({ futureSection })
+  },
+)
+
+test(
+  'a saved view from before project rows, still holding column widths, loads and saves without them',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { foldedProjects: { ideas: true } } }),
+      ],
+    })
+    await appendOldView({
+      titanId: titan.id,
+      widths: { ideas: 411 },
+    })
+    await othrys.restart()
+    const shown = async () => (await titan.owner({
+      args: [
+        'view',
+        'show',
+      ],
+    })).view.workspace
+    expect(await shown()).toEqual({
+      collapsed: false,
+      chatCollapsed: false,
+      foldedProjects: ['ideas'],
+      projectOrder: [],
+    })
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { foldedProjects: { ideas: false } } }),
+      ],
+    })
+    expect((await shown()).foldedProjects).toEqual([])
   },
 )
