@@ -601,6 +601,7 @@ async function chooseCandidate({
 
   for (const candidate of candidates) {
     const warnings: string[] = []
+
     if (harness && candidate.harness !== harness) {
       continue
     }
