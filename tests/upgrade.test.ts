@@ -160,6 +160,52 @@ test(
 )
 
 test(
+  'canary follows the main commit whose tests passed, and main itself while origin has no such ref',
+  async () => {
+    const tested = folder.publish({
+      files: { 'build.sh': building({ version: 'tested' }) },
+      message: 'tested',
+    })
+    folder.publish({
+      files: { 'build.sh': building({ version: 'untested' }) },
+      message: 'untested',
+    })
+    folder.canary({ commit: folder.first })
+    expect(await upgradeAvailable({
+      root: folder.install,
+      channel: 'canary',
+    })).toBe(false)
+
+    folder.canary({})
+    expect(await upgradeAvailable({
+      root: folder.install,
+      channel: 'canary',
+    })).toBe(true)
+
+    folder.canary({ commit: tested })
+    const titan = await othrys.titan()
+    await upgrade({ titan })
+    await until({
+      what: 'the upgrade to finish pulling and building',
+      check: () => upgrades({ titan }).find(operation =>
+        operation.state === 'restarting' || operation.state === 'failed'),
+    })
+    expect(upgrades({ titan }).at(-1)).toMatchObject({
+      state: 'restarting',
+      to: tested,
+    })
+    expect(folder.head()).toBe(tested)
+    expect(folder.built()).toBe('tested')
+
+    folder.canary({ commit: folder.first })
+    expect(await upgradeAvailable({
+      root: folder.install,
+      channel: 'canary',
+    })).toBe(false)
+  },
+)
+
+test(
   'a failed install or build goes back to the previous commit and its build, while Titan keeps working',
   async () => {
     const titan = await othrys.titan()

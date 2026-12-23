@@ -24,6 +24,7 @@ import { TitanChat } from '#web-titan/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { storageKey } from '#web-titan/outbox.ts'
 import { Oracle } from '#web-oracle/oracle.tsx'
+import { PauseControl } from '#web-pauses/pause-control.tsx'
 import { workspaceSearch } from '#web-oracle/workspaces.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
 import { useSaveView } from '#web-preferences/save-view.ts'
@@ -179,7 +180,7 @@ export function TitanView({
   } | null>({
     key: sessionViewKey({
       scope: 'titan',
-      id: titan.storageTitan,
+      id: `${titan.storageTitan}:${navigation.titanId}`,
       field: 'creatingTask',
     }),
     initial: null,
@@ -1071,6 +1072,7 @@ export function TitanView({
         key={item.key}
         card={item}
         titanId={navigation.titanId}
+        storageIdentity={titan.storageTitan}
         sortScope={`${navigation.titanId}:${column.id}:${item.parentId ?? 'root'}`}
         rootColumn={rootColumn}
         rootScope={rootColumn && `${navigation.titanId}:${rootColumn}:root`}
@@ -1195,6 +1197,17 @@ export function TitanView({
           navigate={({ page }) => {
             setSettingsQuery(''); setPage({ page })
           }}
+          stop={showWorkspace && (
+            <PauseControl
+              scope={{ titan: true }}
+              paused={Boolean(state.pause)}
+              command={command}
+              connected={connected}
+              notify={notify}
+              compact
+              cards={state.cards}
+            />
+          )}
           oracle={(
             <ProfileSurface name="oracle" titanId={navigation.titanId}>
               <Oracle
@@ -1417,6 +1430,11 @@ export function TitanView({
                                         connected={connected}
                                         notify={notify}
                                         close={() => setCreatingTask(null)}
+                                        savedCard={({ attempt }) => {
+                                          const card = state.cards[state.keys[`task:${attempt}`] ?? '']
+
+                                          return card?.updatedAt ? card : undefined
+                                        }}
                                         reopen={({ attempt }) => {
                                           const current = taskFormVersion.current
                                                 === creatingTask.version

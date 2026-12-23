@@ -7,7 +7,7 @@ import { TEXT_MAX, type LogLine } from '#core/log-line.ts'
 const FREEZE_MS = 200
 const STACK_EVERY_MS = 500
 const PAUSE_TIMEOUT_MS = 2000
-const MAX_STACKS = 10
+const MAX_STACKS = 2
 const MAX_FRAMES = 12
 const PATH_SEGMENTS = 3
 
@@ -28,23 +28,61 @@ const {
   pollMs,
 } = workerData as FreezeWorkerData
 
-async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
-  const session = new Session()
-  const scriptUrls = new Map<string, string>()
-  const startedAt = performance.now()
-  let timer: NodeJS.Timeout | undefined
+const scriptUrls = new Map<string, string>()
+let session: Session | undefined
+let debuggerEnabled: Promise<unknown> | undefined
+let awaitingPause: (({ frames }: { frames: Debugger.CallFrame[] }) => void) | undefined
 
-  session.connectToMainThread()
-  session.on(
+function openSession(): Session {
+  if (session) {
+    return session
+  }
+
+  const opened = new Session()
+  session = opened
+  opened.connectToMainThread()
+  opened.on(
     'Debugger.scriptParsed',
     ({ params }) => scriptUrls.set(
       params.scriptId,
       params.url,
     ),
   )
+  opened.on(
+    'Debugger.paused',
+    ({ params }) => {
+      const waiting = awaitingPause
+      awaitingPause = undefined
+
+      if (waiting) {
+        waiting({ frames: params.callFrames })
+
+        return
+      }
+
+      opened.post('Debugger.resume').catch(() => {})
+    },
+  )
+  debuggerEnabled = opened.post('Debugger.enable')
+
+  return opened
+}
+
+function closeSession() {
+  session?.disconnect()
+  session = undefined
+  debuggerEnabled = undefined
+  awaitingPause = undefined
+  scriptUrls.clear()
+}
+
+async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
+  const active = openSession()
+  const startedAt = performance.now()
+  let timer: NodeJS.Timeout | undefined
 
   const capture = async () => {
-    await session.post('Debugger.enable')
+    await debuggerEnabled
     const currentBeat = Atomics.load(
       beat,
       0,
@@ -54,22 +92,14 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
       return
     }
 
-    const paused = new Promise<{
-      frames: Debugger.CallFrame[]
-      waitedMs: number
-    }>(resolve => {
-      session.once(
-        'Debugger.paused',
-        ({ params }) => resolve({
-          frames: params.callFrames,
-          waitedMs: Math.round(performance.now() - startedAt),
-        }),
-      )
+    const paused = new Promise<Debugger.CallFrame[]>(resolve => {
+      awaitingPause = ({ frames }) => resolve(frames)
     })
-    await session.post('Debugger.pause')
-    const stopped = await paused
-    await session.post('Debugger.resume')
-    const frames = stopped.frames.slice(
+    await active.post('Debugger.pause')
+    const callFrames = await paused
+    const waitedMs = Math.round(performance.now() - startedAt)
+    await active.post('Debugger.resume')
+    const frames = callFrames.slice(
       0,
       MAX_FRAMES,
     )
@@ -87,7 +117,7 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
 
     return {
       stack,
-      waitedMs: stopped.waitedMs,
+      waitedMs,
     }
   }
 
@@ -99,13 +129,19 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
       )
     })
 
-    return await Promise.race([
+    const sample = await Promise.race([
       capture(),
       timeout,
     ])
+
+    if (!sample) {
+      closeSession()
+    }
+
+    return sample
   } finally {
     clearTimeout(timer)
-    session.disconnect()
+    awaitingPause = undefined
   }
 }
 
@@ -137,6 +173,8 @@ setInterval(
     }
 
     if (current !== lastBeat) {
+      closeSession()
+
       if (sampledAt > changedAt) {
         parentPort?.postMessage({
           blockedMs: Math.round((recoveredAt ?? now) - changedAt),
@@ -155,7 +193,13 @@ setInterval(
 
     const interval = sampledAt > changedAt ? STACK_EVERY_MS : FREEZE_MS
 
-    if (now - sampledAt < interval || stacks.length >= MAX_STACKS) {
+    if (stacks.length >= MAX_STACKS) {
+      closeSession()
+
+      return
+    }
+
+    if (now - sampledAt < interval) {
       return
     }
 
@@ -172,6 +216,7 @@ setInterval(
         })
       }
     } catch (error) {
+      closeSession()
       parentPort?.postMessage({ error } satisfies FreezeMessage)
     } finally {
       sampling = false

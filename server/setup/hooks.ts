@@ -85,11 +85,10 @@ function configPath({ harness }: { harness: HookHarness }): string {
   )
 }
 
-const CONTEXT_ENTRY = join(
+const INSTALLATION_FOLDER = join(
   import.meta.dirname,
   '..',
-  'setup',
-  import.meta.url.endsWith('.ts') ? 'hook-context.ts' : 'hook-context.js',
+  '..',
 )
 
 function scriptPath(): string {
@@ -145,20 +144,38 @@ function readConfig({ path }: { path: string }): Config {
   return config as Config
 }
 
+function installedCommand({
+  config,
+  script,
+}: {
+  config: Config
+  script: string
+}): string | undefined {
+  return Object.values(config.hooks ?? {})
+    .flatMap(groups => Array.isArray(groups) ? groups : [])
+    .flatMap(group => Array.isArray(group?.hooks) ? group.hooks : [])
+    .map(handler => handler.command)
+    .find((command): command is string => typeof command === 'string' && command.includes(script))
+}
+
 // The config with each event's first Othrys handler updated in place and any other Othrys
 // handler taken out; Othrys entries still missing are appended. Removing takes them all out.
 function merged({
   config,
   harness,
   remove,
+  runtime,
+  installedScript,
 }: {
   config: Config
   harness: HookHarness
   remove: boolean
+  runtime: string
+  installedScript?: string
 }): Config {
-  const runtime = process.env.ELECTRON_RUN_AS_NODE === '1'
-    ? `ELECTRON_RUN_AS_NODE=1 OTHRYS_NODE=${quote({ value: process.execPath })} `
-    : ''
+  const matches = ({ handler }: { handler: Handler }) => isOthrys({ handler }) && (
+    installedScript === undefined || (handler.command as string).includes(installedScript)
+  )
   const wanted = new Map(
     remove
       ? []
@@ -166,7 +183,7 @@ function merged({
         event,
         {
           type: 'command',
-          command: `${runtime}${quote({ value: scriptPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: CONTEXT_ENTRY })}` : ''}`,
+          command: `${runtime}${quote({ value: scriptPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: INSTALLATION_FOLDER })}` : ''}`,
           timeout: TIMEOUT_SECONDS,
         },
       ]),
@@ -183,12 +200,12 @@ function merged({
     }
 
     const kept = groups.flatMap(group => {
-      if (!Array.isArray(group?.hooks) || !group.hooks.some(handler => isOthrys({ handler }))) {
+      if (!Array.isArray(group?.hooks) || !group.hooks.some(handler => matches({ handler }))) {
         return [group]
       }
 
       const handlers = group.hooks.flatMap(h => {
-        if (!isOthrys({ handler: h })) {
+        if (!matches({ handler: h })) {
           return [h]
         }
 
@@ -262,20 +279,35 @@ export function setupHooks(
   {
     harness,
     opts,
+    thisHome = false,
   }: {
     harness: HookHarness
     opts: {
       remove: boolean
       preview: boolean
     }
+    thisHome?: boolean
   },
 ): SetupResult {
   const path = configPath({ harness })
   const config = readConfig({ path })
+  const script = quote({ value: scriptPath() })
+  const installed = thisHome ? installedCommand({
+    config,
+    script,
+  }) : undefined
+  const runtime = installed?.slice(
+    0,
+    installed.indexOf(script),
+  ) ?? (process.env.ELECTRON_RUN_AS_NODE === '1'
+    ? `ELECTRON_RUN_AS_NODE=1 OTHRYS_NODE=${quote({ value: process.execPath })} `
+    : '')
   const next = merged({
     config,
     harness,
     remove: opts.remove,
+    runtime,
+    installedScript: thisHome ? script : undefined,
   })
   const changed = JSON.stringify(next) !== JSON.stringify(config)
 
@@ -324,4 +356,26 @@ export function setupHooks(
 
 export function detectedHarnesses(): HookHarness[] {
   return HOOK_HARNESSES.filter(h => existsSync(dirname(configPath({ harness: h }))))
+}
+
+export function refreshInstalledHooks() {
+  const script = quote({ value: scriptPath() })
+
+  for (const harness of HOOK_HARNESSES) {
+    const config = readConfig({ path: configPath({ harness }) })
+
+    if (installedCommand({
+      config,
+      script,
+    })) {
+      setupHooks({
+        harness,
+        opts: {
+          remove: false,
+          preview: false,
+        },
+        thisHome: true,
+      })
+    }
+  }
 }

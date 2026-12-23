@@ -38,8 +38,10 @@ function createTitanResource({
         intent,
       }) => {
         const seq = receipts.get(intent.id)
+        const createdCardIsConfirmed = intent.patch.name === 'task' && intent.patch.args[0] === 'create'
+          && editTargets({ edit: intent.patch }).some(key => state.keys[key])
 
-        if (seq === undefined || state.seq < seq) {
+        if (!createdCardIsConfirmed && (seq === undefined || state.seq < seq)) {
           return false
         }
 
@@ -69,13 +71,12 @@ function createTitanResource({
           id,
           seq,
         )
-        resource.accept({ id })
-      } else {
-        resource.accept({
-          id,
-          complete: event === 'none: unchanged',
-        })
       }
+
+      resource.accept({
+        id,
+        complete: typeof seq !== 'number',
+      })
     },
   }
 }

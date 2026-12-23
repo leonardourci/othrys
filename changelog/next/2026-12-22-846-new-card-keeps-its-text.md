@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **A new card keeps what you typed.** Saving a new card while the connection drops or the form reloads no longer loses its text, and the card reaches the server once when the connection is back.
+- **A new card keeps what you typed.** A dropped connection or a reload while saving a new card no longer eats your text, and the card reaches the server once when the connection is back. We put the form on a diet.
 
 ## Upgrade notes
 

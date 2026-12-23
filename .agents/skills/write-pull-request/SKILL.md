@@ -7,7 +7,7 @@ description: Write or update an Othrys pull request description, including Inten
 
 Use the [PR template](../../../.github/pull_request_template.md) and the checks in [CONTRIBUTING.md](../../../CONTRIBUTING.md#pull-requests-and-checks). Write for a reviewer who has not seen the conversation.
 
-- [ ] **Changelog note:** the branch adds its note with `pnpm changelog new <words>` after the draft opens, every section filled or `Nothing.`, every number and every "no longer" matching what Validation shows; see [Changelog notes](../../../docs/development.md#changelog-notes).
+- [ ] **Changelog note:** the branch adds its note with `pnpm changelog new <words>` after the draft opens, every section filled or `Nothing.`, every number and every "no longer" matching what Validation shows, written by you in the voice of [changelog/voice.md](../../../changelog/voice.md); see [Changelog notes](../../../docs/development.md#changelog-notes).
 - [ ] **Intent:** follow the template's Intent guidance before describing the problem.
 - [ ] **Problem:** explain what is wrong or missing and who it affects. Include discovery context only when it helps explain the failure.
 - [ ] **Fix:** describe the resulting behavior and material limits. Cover the whole diff against the PR's base; a stacked PR describes only its own change. Link any agreed design or issue needed to judge it.

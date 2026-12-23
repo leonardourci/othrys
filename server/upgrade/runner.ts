@@ -20,6 +20,7 @@ export const OTHRYS_ROOT = join(
 const NETWORK_MS = 60_000
 const BUILD_MS = 15 * 60_000
 const MAIN = 'refs/heads/main'
+const CANARY = 'refs/othrys/canary'
 const CANARY_REF = 'refs/othrys/upgrade/main'
 const RELEASE_TAG = new RegExp(`^refs/tags/${RELEASE_VERSION_TAG.source.slice(1)}`)
 const SHOWN_PATHS = 10
@@ -504,7 +505,43 @@ async function remoteTarget({
     })
   }
 
-  const commit = (await git({
+  const listed = new Map((await git({
+    root,
+    signal,
+    args: [
+      'ls-remote',
+      'origin',
+      CANARY,
+      MAIN,
+    ],
+  })).split('\n').map(line => {
+    const [
+      commit,
+      ref,
+    ] = line.split('\t')
+
+    return [
+      ref,
+      commit,
+    ]
+  }))
+  const ref = listed.has(CANARY) ? CANARY : MAIN
+  const commit = listed.get(ref)
+
+  return commit ? {
+    ref,
+    commit,
+  } : undefined
+}
+
+async function mainCommit({
+  root,
+  signal,
+}: {
+  root: string
+  signal?: AbortSignal
+}) {
+  return (await git({
     root,
     signal,
     args: [
@@ -512,12 +549,7 @@ async function remoteTarget({
       'origin',
       MAIN,
     ],
-  })).split(/\s/)[0]
-
-  return commit ? {
-    ref: MAIN,
-    commit,
-  } : undefined
+  })).split(/\s/)[0] || undefined
 }
 
 export async function upgradeAvailable({
@@ -613,11 +645,10 @@ async function checkStableReturn({
   to: string
   signal?: AbortSignal
 }) {
-  const published = (await remoteTarget({
+  const published = await mainCommit({
     root,
-    channel: 'canary',
     signal,
-  }))?.commit
+  })
 
   if (!published) {
     throw new Error('origin has no main branch to verify the checkout against.')
@@ -1100,17 +1131,18 @@ async function upgrade({
           return
         }
 
-        const stableTarget = channel === 'stable' ? await remoteTarget({
+        const target = await remoteTarget({
           root,
           channel,
           signal,
-        }) : undefined
+        })
 
-        if (channel === 'stable' && !stableTarget) {
+        if (channel === 'stable' && !target) {
           throw new Error(NO_RELEASE)
         }
 
-        targetRef = stableTarget?.ref ?? MAIN
+        const stable = channel === 'stable' ? target : undefined
+        targetRef = target?.ref ?? MAIN
         await git({
           root,
           args: [
@@ -1118,7 +1150,7 @@ async function upgrade({
             '--tags',
             '--no-write-fetch-head',
             'origin',
-            stableTarget?.ref ?? `+${MAIN}:${CANARY_REF}`,
+            stable?.ref ?? `+${targetRef}:${CANARY_REF}`,
           ],
           signal,
         })
@@ -1126,7 +1158,7 @@ async function upgrade({
           root,
           args: [
             'rev-parse',
-            `${stableTarget?.commit ?? CANARY_REF}^{commit}`,
+            `${stable?.commit ?? CANARY_REF}^{commit}`,
           ],
         })
 
