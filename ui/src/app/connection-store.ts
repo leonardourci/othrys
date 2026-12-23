@@ -1431,7 +1431,7 @@ export function createTitanConnection() {
     }
 
     const opensSettings = SETTINGS_PATH.test(next.pathname)
-    const openedOver = leaving === 'settings' ? settingsOrigin() : location.pathname
+    const openedOver = leaving === 'settings' ? settingsOrigin() : `${location.pathname}${location.search}${location.hash}`
     const entry = opensSettings ? { settingsOrigin: openedOver } : null
     selected = titanInPath({ pathname: next.pathname }) ?? selected
     const scope = selection()
