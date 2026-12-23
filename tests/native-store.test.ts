@@ -1070,6 +1070,9 @@ test(
     ).slice(prefix.length)
     expect(suffix).toContain('SECOND-NATIVE-WORDS-TO-KEEP')
     expect(suffix).not.toContain('FIRST-NATIVE-WORDS-TO-KEEP')
+    expect(prefix.split('\n').filter(line => line.includes('"titan.received"'))
+      .join('\n'))
+      .not.toContain('NATIVE-WORDS-TO-KEEP')
     await othrys.restart()
     const saved = (await titan.owner({
       args: [
@@ -1081,6 +1084,8 @@ test(
       'FIRST-NATIVE-WORDS-TO-KEEP',
       'SECOND-NATIVE-WORDS-TO-KEEP',
     ]))
+    const reloaded = loadTitan({ titanId: titan.id }).state.titanMessages ?? []
+    expect(reloaded.find(message => message.id === first.id)?.received).toEqual(expect.any(String))
   },
 )
 
