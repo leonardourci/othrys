@@ -25,7 +25,7 @@ const SHORTCUTS = {
     key: 't',
     modifier: 'option',
   },
-  'queue-message': {
+  'other-send': {
     key: 'enter',
     modifier: 'command',
     label: '⏎',

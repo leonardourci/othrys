@@ -24,7 +24,7 @@ import { ComposerShortcutHint } from './composer-shortcut-hint.tsx'
 import { useFieldVoice } from './composer-voice.ts'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
 import { replyArgs } from './chat-send.ts'
-import { keySendWay, SendControl } from './composer-queue.tsx'
+import { keySendWay, SEND_WAY, SendControl, useEnterWay } from './composer-queue.tsx'
 
 export function Composer({
   titanId,
@@ -96,6 +96,7 @@ export function Composer({
     setTall,
   ] = useState(false)
   const touch = useTouch()
+  const enter = useEnterWay()
   const field = useRef<ComposerFieldHandle>(null)
   const form = useRef<HTMLFormElement>(null), files = useRef<HTMLInputElement>(null)
   const voice = useFieldVoice({
@@ -326,12 +327,19 @@ export function Composer({
       e.preventDefault()
 
       if (!e.repeat) {
-        void send({ queued: canQueue && keySendWay({ event: e.nativeEvent }) === 'queue' })
+        void send({
+          queued: canQueue && keySendWay({
+            event: e.nativeEvent,
+            enter,
+          }) === 'queue',
+        })
       }
     }
   }
 
-  const sendHint = touch ? 'Send' : 'Send · Enter'
+  const enterQueues = canQueue && enter === 'queue'
+  const mainWay = enterQueues ? SEND_WAY.queue.name : 'Send'
+  const sendHint = touch ? mainWay : `${mainWay} · Enter`
   const expanded = touch && tall
   const touchPadding = touch ? '[&_.composer-text]:pr-7' : ''
   const showShortcutHint = showFocusShortcut && !touch
@@ -347,7 +355,7 @@ export function Composer({
       aria-busy={sending}
       // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
       onSubmit={e => {
-        e.preventDefault(); void send()
+        e.preventDefault(); void send({ queued: enterQueues })
       }}
       // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
       onDragOver={event => {
