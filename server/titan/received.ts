@@ -7,7 +7,6 @@ import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import { accountWait } from '#workers/quota-state.ts'
-import { holdMessageQueue, queueBatchInput } from '#message-queue/message-queue.service.ts'
 
 export function titanDeliveryId({
   message,
@@ -21,6 +20,17 @@ export function titanDeliveryId({
 
   return `${message.id}${attempt}${compact}:hosted`
 }
+
+// The owner's queued messages go to Titan together under one input of their own.
+const QUEUE_BATCH = 'queue:'
+
+export const queueBatchId = ({
+  first,
+  seq,
+}: {
+  first: string
+  seq: number
+}) => `${QUEUE_BATCH}${first}:${seq}`
 
 export function titanInputDispatched({
   state,
@@ -63,19 +73,10 @@ export function failTitanInput({
     return
   }
 
-  if (!message && queueBatchInput({ id: input })) {
-    holdMessageQueue({
-      writer,
-      reason: 'failed',
-      at,
-    })
-
-    return
-  }
-
   const owner = message && !message.toOwner && ownerActor({ actor: message.actor })
+  const batch = !message && input.startsWith(QUEUE_BATCH)
 
-  if (!message || message.received || message.stopped || message.failure || !owner) {
+  if (!batch && (!message || message.received || message.stopped || message.failure || !owner)) {
     return
   }
 
@@ -97,11 +98,6 @@ export function failTitanInput({
         },
       },
     }),
-  })
-  holdMessageQueue({
-    writer,
-    reason: 'failed',
-    at,
   })
 }
 
