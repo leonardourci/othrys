@@ -563,7 +563,6 @@ export function createCardInputs({
         })
           .catch(() => ({ deferred: true }))
 
-        // A message the worker never got goes back to the queue with the ones behind it, and the queue holds.
         if (sent?.deferred) {
           await withWriter({
             titanId,
