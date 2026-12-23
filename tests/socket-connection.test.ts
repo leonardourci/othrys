@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { localToken } from '#core/server-state.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { connectPage } from './setup/connection-page.ts'
 import { emptyTitan } from '#core/reducer.ts'
@@ -573,5 +574,35 @@ test(
     expect(settled?.stage).toBe('confirmed')
     answer({ index: 1 })
     await second
+  },
+)
+
+test(
+  'the page socket deflates the home snapshot it sends',
+  async () => {
+    const titan = await othrys.titan()
+    const socket = new WebSocket(`ws://127.0.0.1:${othrys.port()}/ws?home=1&token=${localToken()}`)
+    onTestFinished(() => socket.close())
+    const snapshot = await new Promise<string>((
+      resolve,
+      reject,
+    ) => {
+      socket.on(
+        'message',
+        (data: unknown) => {
+          const text = String(data)
+
+          if ((JSON.parse(text) as { type: string }).type === 'home.snapshot') {
+            resolve(text)
+          }
+        },
+      )
+      socket.on(
+        'error',
+        reject,
+      )
+    })
+    expect(socket.extensions).toContain('permessage-deflate')
+    expect(snapshot).toContain(titan.id)
   },
 )
