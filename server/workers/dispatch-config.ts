@@ -110,12 +110,17 @@ export const templateDocument = (): DispatchDocument => ({
   ...templateAccounts(),
 })
 
+// A settings.json that has poleis no longer has these.
+const NO_ORDERS: Pick<TitanDispatch, 'workers' | 'projects'> = {
+  workers: {},
+  projects: {},
+}
+
 function committedDocument(): DispatchDocument | undefined {
   const { document } = readSettingsFile()
 
   return document.dispatch ? structuredClone({
-    workers: {},
-    projects: {},
+    ...NO_ORDERS,
     ...document.dispatch,
     accounts: document.accounts ?? {},
   }) : undefined
