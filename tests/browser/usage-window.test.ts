@@ -1,9 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { loginClis } from '../setup/login-clis.ts'
 import { openTitan } from './page.ts'
 
 let app: Othrys
@@ -176,19 +175,16 @@ test(
         'list',
       ],
     }) as { accounts: Record<string, { folder: string }> }
-    loginClis()
+    // A signed-out account still starts with a warning; only a missing login folder stops a level.
     const codexFolder = accounts['codex:test']!.folder
-    const signedOut = join(
+    const away = `${codexFolder}-away`
+    renameSync(
       codexFolder,
-      'signed-out',
+      away,
     )
-    writeFileSync(
-      signedOut,
-      '',
-    )
-    onTestFinished(() => rmSync(
-      signedOut,
-      { force: true },
+    onTestFinished(() => renameSync(
+      away,
+      codexFolder,
     ))
     const page = await openTitan({
       port: app.port(),
@@ -244,11 +240,11 @@ test(
       .click()
     await page.getByRole(
       'button',
-      { name: 'premium' },
+      { name: /^Level simple/ },
     ).click()
     await until({
-      what: 'the model added to premium from its menu',
-      check: async () => (await levelsDocument({ titan })).document.levels.premium!.models.some(model => model.account === 'claude:test'),
+      what: 'the model added to simple from its menu',
+      check: async () => (await levelsDocument({ titan })).document.levels.simple?.models.some(model => model.account === 'claude:test') === true,
     })
 
     const medium = usage.locator('[data-level="medium"]')
