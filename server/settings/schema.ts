@@ -11,7 +11,7 @@ import { ACCOUNT_LABEL_MAX } from '#workers/account-choice.ts'
 import { LEVELS, NAME } from '#workers/dispatch-check.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
 import { HARNESSES } from '#workers/providers.ts'
-import type { Settings } from './model.ts'
+import { SEND_WAYS, type Settings } from './model.ts'
 import { ACCOUNTS_DESCRIPTION, noted, PAGE_WIDGETS, SETTINGS_SECTIONS, type PageNote } from './page-notes.ts'
 import { DEFAULT_SETTINGS, HOST_HEADER, MAX_LOG_DAYS, MAX_LOG_MB, MAX_TIMER_MINUTES, MAX_QUOTA_WARNING_PERCENT } from './settings.ts'
 
@@ -331,6 +331,11 @@ const RAW_GLOBAL_SCHEMA = {
   oracleRememberFilters: bool({
     description: 'The Oracle opens with the filters it last had instead of only the current Titan’s.',
     default: DEFAULT_SETTINGS.oracleRememberFilters,
+  }),
+  enterWhileWorking: choice({
+    description: 'Send now joins the agent’s running turn; Queue sends when the turn ends. Cmd or Ctrl+Enter and the send menu do the other. An idle agent gets the message at once either way.',
+    values: SEND_WAYS,
+    default: DEFAULT_SETTINGS.enterWhileWorking,
   }),
   quotaWarningPercent: whole({
     description: 'Warn once when an account has this percent left in a limit window; 0 turns warnings off.',
