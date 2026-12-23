@@ -1,6 +1,12 @@
 const APPLE_PLATFORM = /Mac|iPhone|iPad/.test(navigator.platform)
 
-const SHORTCUTS = {
+type ShortcutId = 'hide-nav' | 'focus-composer' | 'queue-message'
+
+const SHORTCUTS: Record<ShortcutId, {
+  key: string
+  acceptCommandOrControl: boolean
+  symbol?: string
+}> = {
   'hide-nav': {
     key: 's',
     acceptCommandOrControl: true,
@@ -9,14 +15,22 @@ const SHORTCUTS = {
     key: 'l',
     acceptCommandOrControl: false,
   },
+  'queue-message': {
+    key: 'enter',
+    acceptCommandOrControl: false,
+    symbol: '⏎',
+  },
 }
-
-type ShortcutId = keyof typeof SHORTCUTS
 
 export function shortcutLabel({ id }: { id: ShortcutId }) {
   const command = APPLE_PLATFORM ? '⌘' : 'Ctrl+'
 
-  return `${command}${SHORTCUTS[id].key.toUpperCase()}`
+  const {
+    key,
+    symbol,
+  } = SHORTCUTS[id]
+
+  return `${command}${symbol ?? key.toUpperCase()}`
 }
 
 export function matchesShortcut({
