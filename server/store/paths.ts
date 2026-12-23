@@ -29,6 +29,23 @@ export function within({
   return !isAbsolute(part) && part !== '..' && !part.startsWith(`..${sep}`)
 }
 
+export function expandHome({
+  path,
+  home = homedir(),
+}: {
+  path: string
+  home?: string
+}): string {
+  if (path === '~') {
+    return home
+  }
+
+  return path.startsWith('~/') ? resolve(
+    home,
+    path.slice(2),
+  ) : path
+}
+
 export function canonical({ path }: { path: unknown }): string | undefined {
   if (typeof path !== 'string' || !path.startsWith('/')) {
     return undefined
