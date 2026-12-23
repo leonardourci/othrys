@@ -145,6 +145,25 @@ test(
     })
     expect(chatWidth({ id: opened.id })).toBe(560)
     expect(chatWidth({ id: other.id })).toBe(700)
+
+    await other.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { chatCollapsed: true } }),
+      ],
+    })
+    expect(chatWidth({ id: other.id })).toBe(700)
+    await opened.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ titanWidth: null }),
+      ],
+    })
+    expect(chatWidth({ id: opened.id })).toBe(700)
   },
 )
 

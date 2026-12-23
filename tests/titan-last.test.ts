@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from 'vitest'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
-import { startOthrys, type Othrys } from './setup/othrys.ts'
+import { startOthrys, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
 
@@ -9,13 +9,34 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
+const remove = ({ titan }: { titan: Titan }) => titan.owner({
+  args: [
+    'titan',
+    'remove',
+    titan.id,
+  ],
+})
+
+async function onlyTitan() {
+  const [
+    kept,
+    ...others
+  ] = await Promise.all(titanIds().map(id => othrys.titan({
+    id,
+    create: false,
+  })))
+
+  for (const titan of others) {
+    await remove({ titan })
+  }
+
+  return kept!
+}
+
 test(
   'removing the last Titan leaves a fresh one with its polis and agent, which still answers after a restart',
   async () => {
-    const last = await othrys.titan({
-      id: 'default',
-      create: false,
-    })
+    const last = await onlyTitan()
     await last.owner({
       args: [
         'titan',
@@ -50,13 +71,7 @@ test(
       effort: 'high',
     })
 
-    const removal = await last.owner({
-      args: [
-        'titan',
-        'remove',
-        last.id,
-      ],
-    })
+    const removal = await remove({ titan: last })
     expect(removal.removed).toBe(last.id)
 
     const [
@@ -78,5 +93,19 @@ test(
       create: false,
     })
     await answering.chat({ text: 'Are you there?' })
+  },
+)
+
+test(
+  'removing every Titan at the same time still leaves one',
+  async () => {
+    const titans = [
+      await onlyTitan(),
+      await othrys.titan(),
+    ]
+    await Promise.allSettled(titans.map(titan => remove({ titan })))
+
+    expect(titanIds().filter(titanId =>
+      !loadTitan({ titanId }).state.config?.removing)).not.toEqual([])
   },
 )

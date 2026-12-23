@@ -1218,7 +1218,7 @@ test(
 )
 
 test(
-  'Settings opened over a task modal can be used, and closing it returns to the workspace',
+  'Settings opened over a task modal can be used, and closing it returns to that modal',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -1256,7 +1256,6 @@ test(
     ).waitFor()
     await page.keyboard.press('ControlOrMeta+Comma')
     await sections.waitFor({ state: 'detached' })
-    await page.locator(`[data-titan-workspace="${titan.id}"] [data-task="${task.id}"]`).waitFor()
-    expect(await modal.count()).toBe(0)
+    await modal.waitFor()
   },
 )
