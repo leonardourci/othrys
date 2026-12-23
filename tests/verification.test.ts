@@ -223,6 +223,7 @@ test(
     const cases = [
       {
         path: 'server/core/server.ts',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -233,6 +234,7 @@ test(
       },
       {
         path: 'docs/testing.md',
+        commands: [],
         instructions: [
           'kill-ai-slop',
           'project',
@@ -241,6 +243,7 @@ test(
       },
       {
         path: 'skills/othrys-use-cli/SKILL.md',
+        commands: [],
         instructions: [
           'kill-ai-slop',
           'project',
@@ -249,6 +252,7 @@ test(
       },
       {
         path: 'tests/access.test.ts',
+        commands: ['format'],
         instructions: [
           'audit-tests',
           'project',
@@ -257,6 +261,7 @@ test(
       },
       {
         path: 'ui/src/titan/titan-chat.tsx',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -268,6 +273,7 @@ test(
       },
       {
         path: 'src/example/fixtures/input.md',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -278,6 +284,7 @@ test(
       },
       {
         path: '.github/workflows/tests.yml',
+        commands: [],
         instructions: [
           'review-code',
           'audit-tests',
@@ -291,6 +298,7 @@ test(
 
     for (const {
       path,
+      commands,
       instructions,
     } of cases) {
       const selected = select({
@@ -300,7 +308,7 @@ test(
       expect(
         selected.commands,
         path,
-      ).toEqual([])
+      ).toEqual(commands)
       expect(
         selected.instructions,
         path,
@@ -320,7 +328,7 @@ test(
         '.github/workflows/tests.yml',
       ],
     })
-    expect(selected.commands).toEqual([])
+    expect(selected.commands).toEqual(['format'])
     expect(selected.checks).toEqual(expect.arrayContaining([
       'Test scope',
       'Lint, build and tests',
@@ -451,7 +459,7 @@ test.each([
       'docs/testing.md',
       '.github/workflows/README.md',
     ],
-    output: 'tests=none\nvoice=false\n',
+    output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -461,25 +469,25 @@ test.each([
       'docs/line\nbreak.md',
       'docs/"quoted".md',
     ],
-    output: 'tests=none\nvoice=false\n',
+    output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'source',
     paths: ['src/new.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'test-only changes',
     paths: ['tests/access.test.ts'],
-    output: 'tests=tests/access.test.ts tests/basics.test.ts\nvoice=false\n',
+    output: 'tests=tests/access.test.ts tests/basics.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'a test filename with whitespace',
     paths: ['tests/access policy.test.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -489,7 +497,7 @@ test.each([
       'docs/tasks.md',
       'README.md',
     ],
-    output: 'tests=tests/basics.test.ts tests/browser/tasks-board.test.ts tests/cards.test.ts tests/tasks.test.ts\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/browser/tasks-board.test.ts tests/cards.test.ts tests/tasks.test.ts\nvoice=false\nhooks=false\n',
     summary: [
       '| `tests/basics.test.ts` | always runs |',
       '| `tests/cards.test.ts` | `server/tasks/model.ts` |',
@@ -503,7 +511,7 @@ test.each([
       'server/tasks/model.ts',
       'server/core/store.ts',
     ],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     summary: [
       '`server/core/store.ts` is shared code (`server/core`)',
       '- `tests/cards.test.ts`',
@@ -516,32 +524,32 @@ test.each([
       'server/tasks/README.md',
       'tests/cards.test.ts',
     ],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'a push to main',
     paths: ['server/tasks/model.ts'],
     push: true,
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'shared test setup',
     paths: ['tests/setup/othrys.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'test configuration',
     paths: ['vitest.config.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'hidden configuration',
     paths: ['.coderabbit.yaml'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -550,39 +558,39 @@ test.each([
       'docs/testing.md',
       'src/new.ts',
     ],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'workflow',
     paths: ['.github/workflows/example.yml'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'shipped skills',
     paths: ['skills/othrys-use-cli/SKILL.md'],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'fixture Markdown',
     paths: ['skills/othrys-use-cli/fixtures/input.md'],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'check requirement without local commands or ciRequired',
     paths: ['docs/testing.md'],
     checkOnly: true,
-    output: 'tests=tests/basics.test.ts\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'code renamed into docs',
     paths: [],
     rename: true,
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -608,19 +616,19 @@ test.each([
   {
     name: 'native voice source',
     paths: ['voice-server/src/service.rs'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
     name: 'native voice lockfile',
     paths: ['voice-server/Cargo.lock'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
     name: 'voice build options',
     paths: ['scripts/voice/portable.env'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
@@ -629,19 +637,31 @@ test.each([
       'voice-server/README.md',
       'scripts/voice/README.md',
     ],
-    output: 'tests=none\nvoice=false\n',
+    output: 'tests=none\nvoice=false\nhooks=false\n',
+    status: 0,
+  },
+  {
+    name: 'hook program source',
+    paths: ['hook-program/src/main.rs'],
+    output: 'tests=all\nvoice=false\nhooks=true\n',
+    status: 0,
+  },
+  {
+    name: 'hook program workflow',
+    paths: ['.github/workflows/hook-program.yml'],
+    output: 'tests=all\nvoice=false\nhooks=true\n',
     status: 0,
   },
   {
     name: 'native voice workflow',
     paths: ['.github/workflows/tests.yml'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
     name: 'native release workflow',
     paths: ['.github/workflows/release.yml'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
 ])(

@@ -142,17 +142,17 @@ HTTP starts before native-home recovery. During recovery the page reads the last
 
 Run `pnpm deslop` on clean, committed work. Pushed runs need an open pull request: on a branch, `Tests` runs only for pull requests, and deslop waits for its checks. The review reads the PR description as the intent, including its folded Intentional slop section, and lists the code comments the diff adds (every comment in JavaScript and TypeScript; elsewhere only comments that start a line, not trailing ones); see [deslop's README](https://github.com/leonardourci/deslop#readme) for tool usage and proof details.
 
-`deslop.config.json` selects the first matching kind for each path and combines their requirements. The local code commands below are `pnpm lint:fix`, `pnpm typecheck`, `pnpm lint:css` and `pnpm build`. The full test suite runs in CI. `checkFixAttempts` is 1: deslop gets one attempt to repair a failing check, such as its own edit that broke the build, before the failure returns to the caller. `agentTimeoutMinutes` is 45 here: a reviewer call that runs longer fails the run, unless `--agent-timeout` or the machine's `~/.deslop/settings.json` overrides it. `reviewers.pi` adds [Pi](https://github.com/earendil-works/pi) as a reviewer: `pnpm deslop --reviewer pi` (or `pi` in the machine's `reviewer` list) runs `pi -p` with Pi's own login, Sonnet at medium thinking, and no session, extensions, MCP, skills or context files, since deslop's prompt carries the instructions. Use it when the Codex and Claude logins are out of quota.
+`deslop.config.json` selects the first matching kind for each path and combines their requirements. The one local command is `pnpm lint:changed`, which runs `eslint --fix` on the files the branch changed, about a second of work: deslop commits what it formats before it pushes, so its own fixes reach CI formatted. `pnpm deslop` runs it at once instead of queueing it in `heavy-run`. Everything else runs in CI. `checkFixAttempts` is 1: deslop gets one attempt to repair a failing check, such as its own edit that broke the build, before the failure returns to the caller. `agentTimeoutMinutes` is 45 here: a reviewer call that runs longer fails the run, unless `--agent-timeout` or the machine's `~/.deslop/settings.json` overrides it. `reviewers.pi` adds [Pi](https://github.com/earendil-works/pi) as a reviewer: `pnpm deslop --reviewer pi` (or `pi` in the machine's `reviewer` list) runs `pi -p` with Pi's own login, Sonnet at medium thinking, and no session, extensions, MCP, skills or context files, since deslop's prompt carries the instructions. Use it when the Codex and Claude logins are out of quota.
 
 | Kind | Local commands | CI check | Review instructions |
 |---|---|---|---|
-| Workflow | Code commands | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop, write-ci-workflow |
-| Fixture | Code commands | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop |
+| Workflow | None | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop, write-ci-workflow |
+| Fixture | `pnpm lint:changed` | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop |
 | Shipped skill text | None | Lint, build and tests | Project, conventions, kill-ai-slop |
 | Docs | None | Test scope | Project, conventions, kill-ai-slop |
-| Tests | Code commands | Lint, build and tests | Project, conventions, audit-tests |
-| UI | Code commands | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop, write-front-end |
-| Back-end | Code commands | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop |
+| Tests | `pnpm lint:changed` | Lint, build and tests | Project, conventions, audit-tests |
+| UI | `pnpm lint:changed` | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop, write-front-end |
+| Back-end | `pnpm lint:changed` | Lint, build and tests | Project, conventions, review-code, audit-tests, kill-ai-slop |
 
 Project means `AGENTS.md`; conventions means `follow-conventions`. `review-code`, `audit-tests` and `kill-ai-slop` are deslop's shipped skills; the instruction map adds Othrys's `follow-conventions`, `write-front-end` and `write-ci-workflow`.
 
@@ -246,9 +246,15 @@ Each pull request read is one GitHub GraphQL request through `gh-axi api` that r
 
 Branch discovery requires the task's active copy to be a Git worktree root. It searches the task's Othrys branch and the copy's checked-out branch in the copy's GitHub repository, and keeps only pull requests whose head is in that repository, never a fork's branch of the same name. Other links come from the worker's `link:` lines, the owner, and the pull request URL a hooked `gh pr create` prints. Discovery runs on worker launch, task-copy changes, worker-log entries, relevant ref changes and explicit refreshes. Its periodic checks use a separate one-minute cadence, backing off to fifteen minutes for idle tasks.
 
-Installed hooks stream each event into a hidden temporary file and atomically rename the completed file into the Titan’s spool. Hooks never send event bodies over the socket or wait for the server. Only the server removes a published event, after its write commits; a slow or stopped server leaves it queued.
+The hook program in `hook-program/` writes each event into a hidden temporary file and atomically renames the completed file into the Titan’s spool. Hooks never send event bodies over the socket or wait for the server. Only the server removes a published event, after its write commits; a slow or stopped server leaves it queued.
 
 The scheduler drains the spool at startup, in the tick a hook socket line starts and after the spool folder's watcher fires; unrelated ticks do not list it. A failed drain retains the dirty flag and retries after one second. `debug cpu-profile --out <file>` samples the server's main thread without an inspector listener. Profile with an isolated daemon and private fixture data during development.
+
+## Hook program
+
+`hook-program/` is the hook Othrys installs, in Rust because the agent waits for it on every event and starting Node takes longer than the hook's whole work. `pnpm build` puts it in `dist/hook-program/<platform>-<architecture>/`: the copies in `hook-program/built/` when CI prepared them, otherwise one compiled with the local `cargo`, otherwise the copies of the last build. A checkout that never had Rust or a downloaded build has none, and `othrys setup hooks` says so. Setup installs only the copy of the computer it runs on.
+
+The `Hook program` workflow gives the server build and releases all five copies: Mac arm64 and x64, static Linux x64 and arm64, and Windows x64. It compiles them only when the program, `rust-toolchain.toml` or the workflow changed and takes them from the CI cache otherwise, and it fails when the copies pass 5 MiB together. A pull request that changes the program also runs its formatting, Clippy and tests on Mac, Linux and Windows, after `ci` approval, and builds all the copies. Run `cargo test` in `hook-program/` for the same tests locally.
 
 ## Settings schema
 
