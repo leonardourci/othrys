@@ -166,7 +166,8 @@ export function createTaskCleanup({
         hours: readSettings().settings.doneAfterHours,
       })
 
-      return !stopped.signal.aborted && card?.doneAt === doneAt && deadline !== undefined && deadline <= Date.now()
+      return !stopped.signal.aborted && card?.doneAt === doneAt
+        && deadline !== undefined && deadline <= Date.now()
     }
 
     try {
