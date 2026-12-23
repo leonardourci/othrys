@@ -47,8 +47,6 @@ export function levelModels({
 }): Candidate[] {
   const found = dispatch.levels?.[level]
 
-  // One effort for every model of a level; a model's own effort in an older file is ignored.
-
   return found?.models.map(model => ({
     ...model,
     effort: found.effort,

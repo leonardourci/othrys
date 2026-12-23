@@ -169,7 +169,6 @@ export async function readUsage({
   }
 }
 
-// The level's effort on one model: the nearest it takes, with a note when that differs.
 export function levelEffort({
   dispatch,
   level,
@@ -191,7 +190,6 @@ export function levelEffort({
   })
 }
 
-// A level's models, each at the effort it runs with.
 export function levelCandidates({
   dispatch,
   level,
@@ -324,7 +322,6 @@ function overrideAccounts({
   const key = `${harness}:default`
   const folder = defaultLogin({ provider: harness })
 
-  // An unnamed account comes only from the listed order: a registered login outside it, such as a work account, is never picked on its own.
   if (registered || !existsSync(folder)) {
     return {
       accounts: config.accounts,
@@ -989,11 +986,9 @@ export async function startsNow({
 
 export interface LevelNow {
   level: LevelName
-  // The list position of the model that would start; absent when none can.
   candidate?: number
   account?: string
   reason: string
-  // The effort each model runs with, in list order; null for a model that takes none.
   efforts: (string | null)[]
   notes: string[]
 }
