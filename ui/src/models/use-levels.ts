@@ -1,31 +1,24 @@
 import type { Command } from '#web-app/connection.ts'
-import type { Candidate, Level } from '#workers/dispatch-config.ts'
+import type { Candidate } from '#workers/dispatch-config.ts'
 import type { DispatchDocument } from '#workers/dispatch-check.ts'
-import type { LevelName } from '#workers/levels.ts'
+import { levelSetting, type LevelName } from '#workers/levels.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { useStartsNow } from '#web-workers/dispatch-settings.tsx'
 import { DISPATCH_CHANGED, showingAfter, useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 
-// A level the settings file does not have yet starts at the effort its name suggests.
-const NEW_LEVEL_EFFORT: Record<LevelName, string> = {
-  simple: 'low',
-  medium: 'high',
-  hard: 'xhigh',
-  premium: 'max',
-}
-
-const REVISION_CONFLICT = 'REVISION_CONFLICT'
-
+// The level as it runs: its own models, or Othrys's defaults until a change writes them into settings.
 export const levelIn = ({
   document,
   level,
 }: {
   document: DispatchDocument
   level: LevelName
-}): Level => document.levels?.[level] ?? {
-  effort: NEW_LEVEL_EFFORT[level],
-  models: [],
-}
+}) => levelSetting({
+  dispatch: document,
+  level,
+})
+
+const REVISION_CONFLICT = 'REVISION_CONFLICT'
 
 type BuildPatch = ({ document }: { document: DispatchDocument }) => Record<string, unknown>
 
@@ -144,10 +137,10 @@ export function useLevels({
     build: ({ document }) => ({
       levels: {
         [level]: {
-          ...levelIn({
+          models: levelIn({
             document,
             level,
-          }),
+          }).models,
           effort,
         },
       },

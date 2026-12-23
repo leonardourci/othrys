@@ -225,6 +225,7 @@ export function LevelRow({
   const {
     effort,
     models,
+    defaults,
   } = levelIn({
     document,
     level,
@@ -286,7 +287,7 @@ export function LevelRow({
             {...chipDrag?.({ index })}
           />
         ))}
-        {models.length === 0 && <span className="level-defaults text-meta text-muted">Uses the defaults</span>}
+        {defaults && <span className="level-defaults text-meta text-muted">Othrys defaults</span>}
         <AddModelChip
           levels={levels}
           command={command}
