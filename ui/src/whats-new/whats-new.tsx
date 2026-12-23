@@ -213,7 +213,6 @@ export function WhatsNew({
   const fresh = seen !== undefined && newest > seen
   const dot = (!!status?.available && answeredCheck !== status.checkedAt) || fresh
 
-  // The seen mark when the window opened, taken once the install's settings have arrived.
   if (opened && boundary === undefined && seen !== undefined) {
     setBoundary(seen)
   }
