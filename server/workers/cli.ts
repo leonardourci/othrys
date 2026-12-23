@@ -61,6 +61,7 @@ export const START_FLAGS = [
   'tool',
   'in-place',
   'command',
+  'once',
 ]
 
 export const flagGiven = ({ value }: { value: unknown }) =>
@@ -73,6 +74,7 @@ export function startFlags({ values }: { values: Record<string, unknown> }) {
     ask: values.ask as string | undefined,
     harness: values.harness as string | undefined,
     override: startOverride({ values }),
+    once: Boolean(values.once),
     tools: values.tool as string[] | undefined,
     prompt: values.prompt as string | undefined,
     inPlace: Boolean(values['in-place']),

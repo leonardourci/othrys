@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { loadTitan } from '#core/store.ts'
+import { polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
 import { projectRepo } from '#projects/read.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
@@ -99,7 +100,7 @@ function modelLine({
   note?: string
 }): string {
   const name = `${model.harness}/${model.model ?? 'harness default model'}`
-  const account = model.account ?? `the ${model.harness} worker order`
+  const account = model.account ?? 'the polis\'s account with the most quota'
   const efforts = modelEfforts({
     harness: model.harness,
     model: model.model,
@@ -108,20 +109,22 @@ function modelLine({
   return `${index + 1}. ${name} on ${account}; takes ${efforts.join(', ') || 'no effort'}${note ? `; ${note}` : ''}`
 }
 
+const polisLines = ({ limit }: { limit: PolisLimit }) => ({
+  polis: `${limit.polis}, ${limit.folder ? `the polis of ${limit.folder}` : 'this Titan\'s own'}`,
+  accounts: limit.accounts?.join(', ') ?? 'every registered account',
+})
+
 async function previewOf({
   level,
-  titanId,
-  project,
+  limit,
 }: {
   level: LevelName
-  titanId: string
-  project?: ReturnType<typeof projectRepo>
+  limit: PolisLimit
 }): Promise<DispatchChoice | string> {
   try {
     return await dispatchTask({
       level,
-      titanId,
-      project,
+      limit,
     })
   } catch (error) {
     if (error instanceof TitanError) {
@@ -134,12 +137,10 @@ async function previewOf({
 
 async function levelRow({
   level,
-  titanId,
-  project,
+  limit,
 }: {
   level: LevelName
-  titanId: string
-  project?: ReturnType<typeof projectRepo>
+  limit: PolisLimit
 }): Promise<Record<string, unknown>> {
   const { dispatch } = effectiveDispatch()
   const description = LEVEL_DESCRIPTIONS[level]
@@ -155,8 +156,7 @@ async function levelRow({
 
   const preview = await previewOf({
     level,
-    titanId,
-    project,
+    limit,
   })
   const lines = models.map((
     model,
@@ -225,7 +225,7 @@ export const dispatchCommand = defineCommand({
     project: {
       type: 'string',
       placeholder: '<name>',
-      description: 'The project whose account order applies.',
+      description: 'The project whose polis applies. Without it, this Titan\'s own polis does.',
     },
   },
   check: ({ input }) => {
@@ -241,24 +241,29 @@ export const dispatchCommand = defineCommand({
     if (input.project !== undefined && !columns.includes(input.project)) {
       throw new UsageError({
         message: `no project named ${input.project}`,
-        fix: `use --project with ${columns.join(', ') || 'a project name once one exists'}, or leave it out for the global account order`,
+        fix: `use --project with ${columns.join(', ') || 'a project name once one exists'}, or leave it out for this Titan's own polis`,
       })
     }
 
-    const project = input.project === undefined ? undefined : projectRepo({
-      state: loadTitan({ titanId }).state,
-      name: input.project,
+    const limit = polisFor({
+      titanId,
+      folders: input.project === undefined ? [] : [
+        projectRepo({
+          state: loadTitan({ titanId }).state,
+          name: input.project,
+        }),
+      ],
     })
 
     if (input.level === undefined && prefer.harness === undefined) {
       const rows = await Promise.all(LEVELS.map(level => levelRow({
         level,
-        titanId,
-        project,
+        limit,
       })))
 
       return {
         titan: titanId,
+        ...polisLines({ limit }),
         levels: Object.fromEntries(LEVELS.map((
           level,
           index,
@@ -272,8 +277,7 @@ export const dispatchCommand = defineCommand({
     const choice = await dispatchTask({
       level: input.level,
       ask: input.ask,
-      titanId,
-      project,
+      limit,
       harness: prefer.harness,
       override: prefer.override,
     })
@@ -281,6 +285,7 @@ export const dispatchCommand = defineCommand({
 
     return {
       dispatch: `${input.level ?? 'preferred agent'} for Titan ${titanId}`,
+      ...polisLines({ limit }),
       pick: `${record.account} ${record.model ?? 'harness default model'} effort ${record.effort ?? 'harness default'}`,
       why: choice.reason,
       skipped: record.skipped.map(item => `${item.who}: ${item.reason}`),

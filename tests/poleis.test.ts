@@ -1,0 +1,564 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { loadTitan } from '#core/store.ts'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
+import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
+import { taskStateText } from './setup/task-folder.ts'
+import { git } from './setup/upgrade.ts'
+
+let othrys: Othrys
+let titan: Titan
+let personal: string
+let work: string
+
+const login = ({ name }: { name: string }) => join(
+  process.env.TMPDIR!,
+  'othrys-run',
+  name,
+)
+const personalLogin = login({ name: 'claude-login' })
+const workLogin = login({ name: 'claude-work' })
+
+const setPriority = ({
+  folder,
+  value,
+}: {
+  folder: string
+  value: number
+}) => {
+  const path = join(
+    folder,
+    'priority',
+  )
+  writeFileSync(
+    path,
+    String(value),
+  )
+  writeFileSync(
+    join(
+      folder,
+      'percent',
+    ),
+    '50',
+  )
+  onTestFinished(() => {
+    rmSync(path)
+    rmSync(join(
+      folder,
+      'percent',
+    ))
+  })
+}
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+  mkdirSync(
+    workLogin,
+    { recursive: true },
+  )
+})
+
+beforeEach(async () => {
+  titan = await othrys.titan()
+  personal = titan.folder({ name: 'personal' })
+  work = titan.folder({ name: 'work' })
+  editSettings({
+    change: ({ document }) => {
+      document.accounts['claude:work'] = {
+        provider: 'claude',
+        folder: workLogin,
+      }
+      document.poleis = {
+        personal: {
+          folders: [personal],
+          accounts: [
+            'claude:test',
+            'codex:test',
+          ],
+        },
+        work: {
+          folders: [work],
+          accounts: ['claude:work'],
+        },
+      }
+      document.titans[titan.id]!.polis = 'personal'
+    },
+  })
+})
+
+const created = async ({
+  key,
+  folder,
+}: {
+  key: string
+  folder: string
+}): Promise<string> => {
+  const { card } = await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--title',
+      key,
+      '--key',
+      key,
+      '--folder',
+      folder,
+    ],
+  })
+
+  return card.id as string
+}
+
+const startArgs = ({
+  key,
+  extra = [],
+}: {
+  key: string
+  extra?: string[]
+}) => [
+  'task',
+  'start',
+  key,
+  '--level',
+  'medium',
+  ...extra,
+]
+
+const loginOf = async ({ cwd }: { cwd: string }) => {
+  const agent = await titan.agent({ cwd })
+
+  return agent.env.CLAUDE_CONFIG_DIR
+}
+
+test(
+  'the folder of a task decides its accounts, for a folder inside the polis, a worktree and an Othrys copy, and a folder no polis lists uses its Titan\'s polis',
+  async () => {
+    const app = titan.folder({ name: 'work/app' })
+    git({
+      cwd: app,
+      args: [
+        'init',
+        '-b',
+        'main',
+      ],
+    })
+    git({
+      cwd: app,
+      args: [
+        'commit',
+        '--allow-empty',
+        '-m',
+        'initial',
+      ],
+    })
+    const worktree = join(
+      dirname(titan.folder({ name: 'elsewhere/keep' })),
+      'worktree',
+    )
+    git({
+      cwd: app,
+      args: [
+        'worktree',
+        'add',
+        '-b',
+        'side',
+        worktree,
+      ],
+    })
+    const unlisted = titan.folder({ name: 'unlisted' })
+
+    for (const [
+      folder,
+      expected,
+    ] of [
+        [
+          titan.folder({ name: 'work/notes' }),
+          workLogin,
+        ],
+        [
+          worktree,
+          workLogin,
+        ],
+        [
+          titan.folder({ name: 'personal/site' }),
+          personalLogin,
+        ],
+        [
+          unlisted,
+          personalLogin,
+        ],
+      ] as const) {
+      const key = folder.split('/').at(-1)!
+      await created({
+        key,
+        folder,
+      })
+      await titan.owner({ args: startArgs({ key }) })
+      expect(await loginOf({ cwd: folder })).toBe(expected)
+    }
+
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        app,
+      ],
+    })
+    const copied = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Copied',
+        '--key',
+        'copied',
+        '--project',
+        app,
+        '--level',
+        'medium',
+      ],
+    })
+    const copy = copied.agent.folder as string
+    expect(copy).not.toBe(app)
+    expect(await loginOf({ cwd: copy })).toBe(workLogin)
+
+    const outsideProject = titan.folder({ name: 'another-unlisted-folder' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Explicit folder',
+        '--key',
+        'explicit-folder',
+        '--project',
+        app,
+      ],
+    })
+    await titan.owner({
+      args: startArgs({
+        key: 'explicit-folder',
+        extra: [
+          '--folder',
+          outsideProject,
+        ],
+      }),
+    })
+    expect(await loginOf({ cwd: outsideProject })).toBe(personalLogin)
+
+    const savedFolder = titan.folder({ name: 'saved-unlisted-folder' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Saved folder',
+        '--key',
+        'saved-folder',
+        '--project',
+        app,
+        '--folder',
+        savedFolder,
+      ],
+    })
+    const inProject = await titan.owner({ args: startArgs({ key: 'saved-folder' }) })
+    expect(inProject.agent.folder).not.toBe(savedFolder)
+    expect(await loginOf({ cwd: inProject.agent.folder as string })).toBe(workLogin)
+  },
+)
+
+test(
+  'a start outside the polis does not happen and says what fits, and --once starts that one task without changing any setting',
+  async () => {
+    setPriority({
+      folder: personalLogin,
+      value: 1,
+    })
+    setPriority({
+      folder: workLogin,
+      value: 90,
+    })
+    const unnamed = titan.folder({ name: 'personal/unnamed' })
+    await created({
+      key: 'unnamed',
+      folder: unnamed,
+    })
+    await titan.owner({ args: startArgs({ key: 'unnamed' }) })
+    expect(await loginOf({ cwd: unnamed })).toBe(personalLogin)
+
+    const folder = titan.folder({ name: 'personal/named' })
+    const task = await created({
+      key: 'named',
+      folder,
+    })
+    const outside = startArgs({
+      key: 'named',
+      extra: [
+        '--account',
+        'claude:work',
+      ],
+    })
+    const refused = await titan.ownerRefused({ args: outside })
+    expect(refused.code).toBe('ACCOUNT_NOT_ALLOWED')
+    expect(refused.error).toContain('account claude:work is outside polis personal')
+    const help = JSON.stringify(refused.help)
+    expect(help).toContain('claude:test, codex:test')
+    expect(help).toContain('--once')
+    expect(othrys.claude.sessions.some(session => session.cwd === folder)).toBe(false)
+
+    const before = savedSettings()
+    await titan.owner({
+      args: [
+        ...outside,
+        '--once',
+      ],
+    })
+    expect(await loginOf({ cwd: folder })).toBe(workLogin)
+    expect(savedSettings()).toEqual(before)
+    await until({
+      what: 'the card to note the one-off',
+      check: () => taskStateText({ task }).includes('account claude:work, level medium, one-off outside polis personal'),
+    })
+  },
+)
+
+test(
+  'among the accounts of the polis a start takes the one with the most quota to spare, and unknown quota still starts',
+  async () => {
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.personal!.accounts.push('claude:work')
+      },
+    })
+    const unknown = titan.folder({ name: 'personal/unknown' })
+    await created({
+      key: 'unknown',
+      folder: unknown,
+    })
+    await titan.owner({ args: startArgs({ key: 'unknown' }) })
+    expect(await loginOf({ cwd: unknown })).toBe(personalLogin)
+
+    setPriority({
+      folder: personalLogin,
+      value: 1,
+    })
+    setPriority({
+      folder: workLogin,
+      value: 90,
+    })
+    const known = titan.folder({ name: 'personal/known' })
+    await created({
+      key: 'known',
+      folder: known,
+    })
+    await titan.owner({ args: startArgs({ key: 'known' }) })
+    expect(await loginOf({ cwd: known })).toBe(workLogin)
+  },
+)
+
+test(
+  'task create accepts a one-off account and --once alone is refused',
+  async () => {
+    const folder = titan.folder({ name: 'personal/one-off-create' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'One-off',
+        '--folder',
+        folder,
+        '--level',
+        'medium',
+        '--account',
+        'claude:work',
+        '--once',
+      ],
+    })
+    expect(await loginOf({ cwd: folder })).toBe(workLogin)
+
+    const other = titan.folder({ name: 'personal/once-without-account' })
+    await created({
+      key: 'once-without-account',
+      folder: other,
+    })
+    const refused = await titan.ownerRefused({
+      args: startArgs({
+        key: 'once-without-account',
+        extra: ['--once'],
+      }),
+    })
+    expect(refused.error).toContain('--once needs the account to use')
+    expect(othrys.claude.sessions.some(session => session.cwd === other)).toBe(false)
+  },
+)
+
+const move = ({ polis }: { polis: string }) => editSettings({
+  change: ({ document }) => {
+    document.titans[titan.id]!.polis = polis
+  },
+})
+
+const titanMessages = () => {
+  const { state } = loadTitan({ titanId: titan.id })
+
+  return (state.titanMessages ?? []).map(({ text }) => text)
+}
+
+test(
+  'settings with poleis and none of the older account orders are read and keep their shape after a save',
+  async () => {
+    const { dispatch } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = dispatch
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        const older = document.dispatch as Partial<typeof dispatch>
+        delete older.workers
+        delete older.projects
+      },
+    })
+    const folder = titan.folder({ name: 'work/orderless' })
+    await created({
+      key: 'orderless',
+      folder,
+    })
+    await titan.owner({ args: startArgs({ key: 'orderless' }) })
+    expect(await loginOf({ cwd: folder })).toBe(workLogin)
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:work',
+        '--provider',
+        'claude',
+        '--folder',
+        workLogin,
+        '--label',
+        'Work',
+      ],
+    })
+    expect(savedSettings().accounts['claude:work']!.label).toBe('Work')
+    expect(Object.keys(savedSettings().dispatch)).not.toEqual(expect.arrayContaining(['workers']))
+  },
+)
+
+test(
+  'Titan runs on an account of its polis: a switch outside it is refused, and an account its polis lost moves it with one message',
+  async () => {
+    const page = await titan.page()
+    const choose = ({ account }: { account: string }) => page.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'claude',
+          account,
+        }),
+      ],
+    })
+    const refused = await choose({ account: 'claude:work' })
+    expect(refused.type).toBe('error')
+    expect(JSON.stringify(refused)).toContain('account claude:work is outside polis personal')
+    expect((await choose({ account: 'claude:test' })).type).toBe('receipt')
+    page.close()
+    expect((await titan.chat({ text: 'start at home' })).env.CLAUDE_CONFIG_DIR).toBe(personalLogin)
+
+    move({ polis: 'work' })
+    expect((await titan.chat({ text: 'now at work' })).env.CLAUDE_CONFIG_DIR).toBe(workLogin)
+    await titan.chat({ text: 'still at work' })
+    expect(titanMessages().filter(text => text.startsWith('Titan runs on')))
+      .toEqual(['Titan runs on claude:work, because claude:test is outside polis work'])
+  },
+)
+
+test(
+  'a worker whose account left its polis does not start again after a restart, while a one-off keeps working',
+  async () => {
+    const start = async ({
+      key,
+      extra,
+    }: {
+      key: string
+      extra: string[]
+    }) => {
+      const folder = titan.folder({ name: `personal/${key}` })
+      await created({
+        key,
+        folder,
+      })
+      await titan.owner({
+        args: startArgs({
+          key,
+          extra,
+        }),
+      })
+      const session = await titan.agent({ cwd: folder })
+      await until({
+        what: `${key} to finish its first turn`,
+        check: () => session.answered === 1,
+      })
+
+      return folder
+    }
+
+    const listed = await start({
+      key: 'listed',
+      extra: [],
+    })
+    const oneOff = await start({
+      key: 'one-off',
+      extra: [
+        '--account',
+        'claude:work',
+        '--once',
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.personal!.accounts = ['codex:test']
+      },
+    })
+    const started = ({ cwd }: { cwd: string }) => othrys.claude.sessions
+      .filter(session => session.cwd === cwd)
+    const before = started({ cwd: listed }).length
+
+    for (const key of [
+      'one-off',
+      'listed',
+    ]) {
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          key,
+          '--text',
+          'one more thing',
+        ],
+      })
+    }
+
+    await until({
+      what: 'the one-off to hear the follow-up on its account',
+      check: () => started({ cwd: oneOff }).some(({
+        env,
+        received,
+      }) => env.CLAUDE_CONFIG_DIR === workLogin
+        && received.some(text => text.includes('one more thing'))),
+    })
+    const { id } = await titan.task({ key: 'listed' })
+    await until({
+      what: 'the refused follow-up to say why',
+      check: () => JSON.stringify(loadTitan({ titanId: titan.id }).state.cards[id]?.replies)
+        .includes('account claude:test of this worker is outside polis personal'),
+    })
+    expect(started({ cwd: listed })).toHaveLength(before)
+  },
+)

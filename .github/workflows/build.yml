@@ -13,8 +13,13 @@ permissions:
   contents: read
 
 jobs:
+  hook-program:
+    name: Hook program
+    uses: ./.github/workflows/hook-program.yml
+
   build:
     name: Build server and UI
+    needs: hook-program
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -43,8 +48,15 @@ jobs:
         if: steps.publisher.outputs.available == 'true'
       - run: pnpm install --frozen-lockfile
         if: steps.publisher.outputs.available == 'true'
+      - uses: actions/download-artifact@v4
+        if: steps.publisher.outputs.available == 'true'
+        with:
+          name: hook-program
+          path: hook-program/built
       - run: pnpm run build
         if: steps.publisher.outputs.available == 'true'
+        env:
+          OTHRYS_REQUIRE_HOOKS: '1'
       - name: Package server and checksum
         if: steps.publisher.outputs.available == 'true'
         id: package
@@ -56,6 +68,9 @@ jobs:
           else
             node --conditions=source scripts/build/package-artifact.ts
           fi
+      - name: Set up the hooks from the finished package
+        if: steps.publisher.outputs.available == 'true'
+        run: node --conditions=source scripts/hook-program/check-package.ts server-build/*.tar.gz
       - uses: actions/upload-artifact@v4
         if: steps.publisher.outputs.available == 'true'
         with:

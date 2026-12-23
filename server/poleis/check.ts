@@ -5,6 +5,7 @@ import type { Account } from '#workers/dispatch-config.ts'
 import { realFolder } from './folders.ts'
 import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
 import type { Polis } from './schema.ts'
+import { DEFAULT_POLIS } from './today.ts'
 
 type Poleis = Record<string, Polis>
 
@@ -91,30 +92,52 @@ const lookProblem = ({
   ? []
   : [`${field} ${value} is not one the page has; use ${known.join(', ') || 'none yet'}`]
 
-export const poleisWarnings = ({ poleis }: { poleis: Poleis }): {
+export const poleisWarnings = ({
+  poleis,
+  titans,
+}: {
+  poleis: Poleis
+  titans: Record<string, { polis?: string }>
+}): {
   polis: string
   problem: string
-}[] => Object.entries(poleis).flatMap(([
-  name,
-  {
-    folders,
-    icon,
-    color,
-  },
-]) => [
-  ...folders.filter(folder => !existsSync(expandHome({ path: folder })))
-    .map(folder => `folder ${folder} does not exist`),
-  ...lookProblem({
-    field: 'icon',
-    value: icon,
-    known: POLIS_ICONS,
-  }),
-  ...lookProblem({
-    field: 'color',
-    value: color,
-    known: POLIS_COLORS,
-  }),
-].map(problem => ({
-  polis: name,
-  problem,
-})))
+}[] => {
+  const entries = Object.entries(poleis).flatMap(([
+    name,
+    {
+      folders,
+      icon,
+      color,
+    },
+  ]) => [
+    ...folders.filter(folder => !existsSync(expandHome({ path: folder })))
+      .map(folder => `folder ${folder} does not exist`),
+    ...lookProblem({
+      field: 'icon',
+      value: icon,
+      known: POLIS_ICONS,
+    }),
+    ...lookProblem({
+      field: 'color',
+      value: color,
+      known: POLIS_COLORS,
+    }),
+  ].map(problem => ({
+    polis: name,
+    problem,
+  })))
+  const missing = Object.entries(titans).flatMap(([
+    id,
+    { polis = DEFAULT_POLIS },
+  ]) => poleis[polis] ? [] : [
+    {
+      polis,
+      problem: `Titan ${id} is in polis ${polis}, which poleis does not have, so its tasks outside every polis start nothing`,
+    },
+  ])
+
+  return [
+    ...entries,
+    ...missing,
+  ]
+}
