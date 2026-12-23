@@ -394,7 +394,7 @@ test(
       text: 'Drop the old styles',
     })).toEqual([])
 
-    await page.getByRole(
+    await chat.getByRole(
       'region',
       { name: 'Message queue' },
     ).waitFor({ state: 'hidden' })
@@ -1088,10 +1088,10 @@ test(
     await line.filter({ hasText: '3 queued · next: Rename the export button' }).waitFor()
     const list = queueOf({ scope: chat })
     expect(await list.count()).toBe(0)
-    const box = chat.locator(
-      'form',
-      { has: regionOf({ scope: chat }) },
-    )
+    const box = fieldOf({
+      scope: chat,
+      name: 'Reply to Titan',
+    })
     const before = await box.boundingBox()
 
     await line.focus()
@@ -1200,9 +1200,11 @@ test(
       }),
       name: 'Remove queued message',
     }).click()
-    await rowOf({
+    const held = rowOf({
       scope: chat,
-      text: 'Held · Add an empty state',
-    }).waitFor()
+      text: 'Add an empty state',
+    })
+    await held.waitFor()
+    expect(await held.innerText()).toMatch(/^Held ·\s*Add an empty state/)
   },
 )
