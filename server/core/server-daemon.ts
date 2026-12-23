@@ -21,14 +21,14 @@ import { recoverOwnerCommands } from './confirmations.ts'
 import { withLogRequest } from '#diagnostics/context.ts'
 import { type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
-import { basename, dirname } from 'node:path'
-import { mkdirSync, rmSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { WebSocketServer } from 'ws'
 import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
 import { agentsMidTurn, reserveIdleRestart } from './host.ts'
-import { allowedRequest, pageRoute, requestUrl, TITAN_PATH, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
+import { allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_ROOT, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
 import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
@@ -47,9 +47,11 @@ import { watchPath } from './watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
 import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
-import { finishSettingsMove, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, moveSettingsFile } from '#settings/migrate.ts'
+import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
+import { comingChanges } from '#upgrade/coming.ts'
+import type { Changelog } from '#changelog/notes.ts'
 import { logPageLines } from '#diagnostics/page-lines.ts'
 import { startServerLogs } from '#diagnostics/server-logs.ts'
 import { flushLogs, log } from './diagnostics.ts'
@@ -72,6 +74,20 @@ const parseJson = ({ text }: { text: string | null }): unknown => {
     return JSON.parse(text)
   } catch {
     // An unreadable value is the same as none: the page sends its cards again as a page command.
+    return undefined
+  }
+}
+
+function builtChangelog() {
+  try {
+    return JSON.parse(readFileSync(
+      join(
+        WEB_ROOT,
+        'changelog.json',
+      ),
+      'utf8',
+    )) as Changelog
+  } catch {
     return undefined
   }
 }
@@ -129,6 +145,7 @@ export async function startServer({
     const moved = await moveSettingsFile()
     const focusMigration = migrateFocusModeDefault()
     const levelsMigration = migrateDispatchLevels()
+    const seenMigration = markInstalledChangesSeen({ installed: builtChangelog() })
     const { settings } = readSettings()
     settingsLoaded()
     logs = startServerLogs({
@@ -165,6 +182,7 @@ export async function startServer({
       moved,
       focusMigration,
       levelsMigration,
+      seenMigration,
       finished,
     ]) {
       if (name) {
@@ -1254,23 +1272,48 @@ export async function startServer({
   })
   let upgradeChannel = readSettings().settings.upgradeChannel
   let upgradeCheckId = 0
+  let coming: {
+    target: string
+    changes: Changelog
+  } | undefined
   const checkUpgrade = () => options.upgradeRoot && background({
     name: 'upgrade check',
     run: async () => {
       const checkId = ++upgradeCheckId
-      const available = await upgradeAvailable({
-        root: options.upgradeRoot,
+      const root = options.upgradeRoot!
+      const checked = await upgradeAvailable({
+        root,
         channel: upgradeChannel,
       })
+      const target = checked?.available ? checked.target : undefined
+
+      if (target && coming?.target !== target) {
+        const changes = await comingChanges({
+          root,
+          target,
+        })
+
+        if (closed || checkId !== upgradeCheckId) {
+          return
+        }
+
+        coming = changes && {
+          target,
+          changes,
+        }
+      }
+
       const superseded = checkId !== upgradeCheckId
 
-      if (closed || superseded || available === undefined) {
+      if (closed || superseded || checked === undefined) {
         return
       }
 
       upgradeStatus = {
-        available,
+        available: checked.available,
         checkedAt: new Date().toISOString(),
+        target,
+        coming: target && coming?.target === target ? coming.changes : undefined,
       }
       publishHome()
     },
