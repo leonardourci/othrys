@@ -37,7 +37,10 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'integration',
-          include: ['tests/inscribe.test.ts', 'tests/upgrade.test.ts'],
+          include: [
+            'tests/inscribe.test.ts',
+            'tests/upgrade.test.ts',
+          ],
           sequence: { groupOrder: 1 },
         },
       },
