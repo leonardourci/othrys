@@ -143,6 +143,63 @@ export function effortProblem({
   return `${model ? `${harness}/${model}` : harness} has no effort ${effort}; it takes ${efforts.join(', ')}`
 }
 
+// Every effort an agent knows, lowest first.
+const EFFORT_ORDER = [
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+]
+
+export const knownEfforts = (): string[] => {
+  const offered = HARNESSES.flatMap(harness => harnessValues({
+    harness,
+    setting: 'effort',
+  }))
+
+  return EFFORT_ORDER.filter(effort => offered.includes(effort))
+}
+
+// A level's effort on one of its models: the same when the model takes it, else its nearest lower one, else its lowest; none when it takes no effort.
+export function fitEffort({
+  efforts,
+  effort,
+  name,
+}: {
+  efforts: string[]
+  effort: string
+  name: string
+}): {
+  effort?: string
+  note?: string
+} {
+  if (!efforts.length) {
+    return {}
+  }
+
+  if (efforts.includes(effort)) {
+    return { effort }
+  }
+
+  const below = EFFORT_ORDER.slice(
+    0,
+    Math.max(
+      EFFORT_ORDER.indexOf(effort),
+      0,
+    ),
+  )
+  const used = below.filter(value => efforts.includes(value)).at(-1)
+    ?? EFFORT_ORDER.find(value => efforts.includes(value)) ?? efforts[0]!
+
+  return {
+    effort: used,
+    note: `${name}: ${effort} not offered, uses ${used}`,
+  }
+}
+
 function fieldsOf({
   value,
   allowed,
@@ -188,7 +245,6 @@ function checkCandidates({
   accounts,
   values = true,
   noun = 'candidate',
-  defaultEffort,
   error,
   warn,
 }: {
@@ -198,10 +254,6 @@ function checkCandidates({
   accounts?: Fields
   values?: boolean
   noun?: 'candidate' | 'model'
-  defaultEffort?: {
-    value: string
-    segments: string[]
-  }
   error: Report
   warn: Report
 }): void {
@@ -300,9 +352,8 @@ function checkCandidates({
       'model',
       'effort',
     ] as const) {
-      // A level's one effort applies to all its models; an older model's own effort is read but not used.
-      const inherited = key === 'effort' && (defaultEffort || candidate.effort === undefined) ? defaultEffort : undefined
-      const field = inherited ? inherited.value : candidate[key]
+      // A level's models run at the level's effort, so a model's own effort in an older file is not checked.
+      const field = key === 'effort' && noun === 'model' ? undefined : candidate[key]
 
       if (field === undefined) {
         continue
@@ -328,11 +379,11 @@ function checkCandidates({
 
       if (problem) {
         error({
-          segments: inherited?.segments ?? [
+          segments: [
             ...at,
             key,
           ],
-          problem: `${problem}${inherited ? '; choose a level effort every model takes, or move this model to another level' : ''}`,
+          problem,
           readable: true,
         })
       }
@@ -611,12 +662,12 @@ export function checkLevels({
     ]
     const effort = level.effort
 
-    const validEffort = typeof effort === 'string' && AGENT_FLAG.test(effort)
+    const known = knownEfforts()
 
-    if (!validEffort) {
+    if (typeof effort !== 'string' || !known.includes(effort)) {
       error({
         segments: effortAt,
-        problem: 'needs an effort for all its models',
+        problem: `needs an effort for all its models, one of ${known.join(', ')}`,
       })
     }
 
@@ -629,10 +680,6 @@ export function checkLevels({
       catalog,
       accounts,
       noun: 'model',
-      defaultEffort: validEffort ? {
-        value: effort,
-        segments: effortAt,
-      } : undefined,
       error,
       warn: warn ?? (() => {}),
     })
