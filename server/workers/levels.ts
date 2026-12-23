@@ -17,7 +17,6 @@ export const LEVEL_DESCRIPTIONS: Record<LevelName, string> = {
   premium: 'Only when you ask for it. The strongest models, for work where a mistake costs the most.',
 }
 
-// What a level runs when settings.json gives it no models. Claude's aliases follow its newest models; Codex names are pinned here.
 export const LEVEL_DEFAULTS: Record<LevelName, Level> = {
   simple: {
     effort: 'low',
@@ -92,7 +91,6 @@ export function requireLevel({ name }: { name: string }): LevelName {
   return name as LevelName
 }
 
-// The level as it runs: its settings when they list models, else the Othrys defaults.
 export function levelSetting({
   dispatch,
   level,

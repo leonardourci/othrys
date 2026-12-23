@@ -680,20 +680,20 @@ async function chooseCandidate({
       harness: candidate.harness,
       project,
     }) : undefined
-    const allowed = harnessOrder({
+    const unnamed = harnessOrder({
       effective: config,
       harness: candidate.harness,
       project,
     })
-    const order = selectedAccount ? [selectedAccount] : explicit?.order ?? allowed.order
+    const order = selectedAccount ? [selectedAccount] : explicit?.order ?? unnamed.order
     const logins = explicit?.accounts ?? accounts
 
     if (!order.length) {
       skip({
         who: candidate.harness,
-        reason: allowed.choose ? unnamedAccountProblem({
+        reason: unnamed.choose ? unnamedAccountProblem({
           harness: candidate.harness,
-          choose: allowed.choose,
+          choose: unnamed.choose,
         }) : 'no worker accounts listed',
       })
     }
