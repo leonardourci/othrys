@@ -66,7 +66,6 @@ export async function loginStatus({
     return 'signed-in'
   }
 
-  // Only the CLI's own answer counts: a crash or a missing command is a read that failed, not a sign-out.
   return /not logged in/i.test(`${result.stdout}${result.stderr}`) ? 'signed-out' : undefined
 }
 
@@ -90,7 +89,6 @@ export async function piReady({
     ],
   })))
 
-  // pi auth check exits 0 when ready and 1 when not; any other ending is no answer.
   if (checks.some(result => result.error || result.status !== 0 && result.status !== 1)) {
     return undefined
   }
