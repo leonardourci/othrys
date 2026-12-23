@@ -49,7 +49,7 @@ When in doubt the run takes everything. A change to shared code (`server/core`, 
 
 CI shares the test files over parts, one GitHub machine each, so that every part takes about the same time. `Lint, build and tests` is part 1: it also runs lint and the unused-code check, waits for the `Tests part` jobs, fails unless each of them passed, and checks from their reports that every chosen file ran in exactly one part. Its summary lists each part's files, tests and minutes. A failing part turns red at once while the others finish.
 
-`scripts/ci/test-parts.ts` plans one part per 5 minutes of tests, so a small choice stays on one machine. The times come from `tests/durations.json`, in seconds per file; a file missing there counts as average. A stale list only makes the parts uneven. When they drift apart, refresh it from a full green run on `main`:
+`scripts/ci/test-parts.ts` plans one part per 6 minutes of tests, so a small choice stays on one machine. The times come from `tests/durations.json`, in seconds per file; a file missing there counts as average. A stale list only makes the parts uneven. When they drift apart, refresh it from a full green run on `main`:
 
 ```sh
 gh run download <run-id> --pattern 'test-report-*' --dir <empty folder>

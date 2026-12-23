@@ -1316,9 +1316,9 @@ test(
         'tests/small.test.ts',
       ],
       durations: {
-        'tests/browser/slow.test.ts': 290,
+        'tests/browser/slow.test.ts': 350,
         'tests/quick.test.ts': 20,
-        'tests/slow.test.ts': 560,
+        'tests/slow.test.ts': 700,
         'tests/small.test.ts': 10,
       },
     })
