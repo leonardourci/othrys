@@ -62,9 +62,7 @@ export interface ThreadEntry {
   waiting?: string
   // A stopped message the owner already sent again.
   sentAgain?: boolean
-  // The owner queued it to go after the agent's turn.
   queued?: boolean
-  // The owner removed it from the queue before it went, so the chat hides it.
   removed?: boolean
   delivery?: {
     agent?: {
@@ -1228,7 +1226,6 @@ function readThreadPage(
             message,
             boundaries: true,
           }),
-          // The log keeps the words as first sent; a queued message may have been edited since.
           text: message.queued ? messageText({ message }) : row.text,
         }
       }),

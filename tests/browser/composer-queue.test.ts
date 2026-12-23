@@ -80,7 +80,6 @@ const inputsWith = ({
   text: string
 }) => titanInputs({ titan }).filter(input => input.includes(text))
 
-// A Titan in the middle of a turn that lasts until the test releases it.
 const busyTitan = async () => {
   const titan = await othrys.titan()
   await titan.chat({ text: 'Begin' })
@@ -101,7 +100,6 @@ const busyTitan = async () => {
   }
 }
 
-// Waits for the row, since the composer takes no new send while one is on its way.
 const queueByKey = async ({
   page,
   scope,
@@ -256,7 +254,6 @@ test(
       }),
       name: 'Send queued message now',
     }).click()
-    // Handed to the running turn, it stays locked in the list until Titan takes it.
     await expect.poll(() => button({
       scope: rowOf({
         scope: chat,
@@ -285,7 +282,6 @@ test(
       titan,
       text: 'Keep the toggle on the right',
     })).toEqual([batch])
-    // The fake agent reads input between turns, so the message sent now shows as its own input ahead of the batch.
     const [sentNow] = inputsWith({
       titan,
       text: 'Add an empty state',
@@ -316,7 +312,6 @@ test(
       .first()
       .waitFor()
     expect(await conversation.getByText('Drop the old styles').count()).toBe(0)
-    // Each queued message shows once, as its own row, not again inside the batch Titan received.
     expect(await conversation.locator('.message-row')
       .filter({ hasText: 'Keep the toggle on the right' })
       .count()).toBe(1)
@@ -432,7 +427,6 @@ test(
       what: 'the worker\'s turn to be held',
       check: () => worker.received.some(input => input.includes('Draw the atlas index')),
     })
-    // The worker takes the queued message and never confirms it before Othrys restarts.
     const taking = othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Label the rivers'),

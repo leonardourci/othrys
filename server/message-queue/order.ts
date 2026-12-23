@@ -1,7 +1,6 @@
 import type { Card } from '#tasks/model.ts'
 import { waitingCardInput, type Reply } from '#workers/model.ts'
 
-// The page reads a task's queue through this file, so it imports nothing that only runs in Node.
 const ranked =<T extends { id: string }>({
   items,
   order,
@@ -31,7 +30,6 @@ const ranked =<T extends { id: string }>({
 
 export const QUEUE_REMOVED = 'removed from the queue'
 
-// The owner took it out of the queue; nothing else that ends a queued message hides it.
 export const removedFromQueue = ({ reply }: { reply?: Reply }) =>
   reply?.state === 'failed' && reply.detail === QUEUE_REMOVED
 

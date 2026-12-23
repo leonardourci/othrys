@@ -77,10 +77,8 @@ export function Composer({
   // An Add project request to write into the draft; projectRequested clears it once written.
   projectRequest?: boolean
   projectRequested?(): void
-  // Offers Queue beside Send now, with the queued messages shown above the field.
   queue?: {
     list?: ReactNode
-    // Why this agent can't take queued messages; Queue then shows it, turned off.
     unavailable?: string
   }
 }) {

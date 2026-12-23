@@ -158,7 +158,6 @@ export function titanChatQueue({ state }: { state: TitanState }) {
     working,
     through: state.seq,
     started,
-    // In the owner's words, chips included, as the composer holds them.
     queued: queuedTitanMessages({ state }).map(message => ({
       id: message.id,
       text: message.enteredText ?? message.text,

@@ -5,7 +5,6 @@ type ShortcutId = 'hide-nav' | 'focus-composer' | 'queue-message'
 const SHORTCUTS: Record<ShortcutId, {
   key: string
   acceptCommandOrControl: boolean
-  // Shown instead of the key's letter.
   symbol?: string
 }> = {
   'hide-nav': {

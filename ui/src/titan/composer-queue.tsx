@@ -40,7 +40,6 @@ export const QUEUE_UNAVAILABLE = 'Only for agents Othrys runs'
 
 type SendWay = 'now' | 'queue'
 
-// Which key sends which way, in one place for the setting that will swap them.
 export const SEND_KEYS: Record<SendWay, string> = {
   now: '⏎',
   queue: shortcutLabel({ id: 'queue-message' }),
@@ -52,7 +51,6 @@ export const keySendWay = ({ event }: { event: KeyboardEvent }): SendWay =>
     event,
   }) ? 'queue' : 'now'
 
-// A message shows in the queue list while it waits there, and in the chat once it left it for any reason.
 export const waitsInQueue = ({
   entry,
   queued,
@@ -64,7 +62,6 @@ export const waitsInQueue = ({
 interface QueuedMessage {
   id: string
   text: string
-  // Already handed to the agent, so it can no longer change.
   handed?: boolean
 }
 
@@ -144,7 +141,6 @@ function SendWayItem({
   )
 }
 
-// The composer's send button with a menu that also offers Queue; the button does what Enter does.
 export function SendControl({
   label,
   title,
@@ -155,7 +151,6 @@ export function SendControl({
   label: string
   title: string
   disabled: boolean
-  // Why Queue is off for this agent.
   unavailable?: string
   send({ queue }: { queue: boolean }): void
 }) {
@@ -370,7 +365,6 @@ function QueueRow({
   )
 }
 
-// The messages waiting for the agent's turn to end, at the top of the composer.
 export function ComposerQueue({
   card,
   messages,

@@ -56,7 +56,6 @@ function taskChatKey({
   return `${location.origin}:${installation}:${titanId}:${card}`
 }
 
-// What the composer offers for queueing: the worker's queue, or why its agent can't take one. Messages to Titan go at once.
 function workerQueue({
   card,
   outside,
@@ -81,6 +80,7 @@ function workerQueue({
   const messages = queuedCardReplies({ card }).map(reply => ({
     id: reply.id,
     text: reply.text ?? '',
+    handed: !!reply.worker?.session,
   }))
 
   return {

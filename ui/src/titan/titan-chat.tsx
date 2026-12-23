@@ -71,7 +71,6 @@ interface Sending {
   confirmed: boolean
   // Why the send failed; the message stays, marked not sent, until a retry.
   failed?: string
-  // Waits in the queue above the composer instead of the chat.
   queued?: boolean
 }
 
@@ -499,7 +498,6 @@ export const TitanChat = memo(function TitanChat({
         })
       }
 
-      // A queued message waits above the composer, so its reply is not this send's.
       if (!queued) {
         scroll.toEnd()
         streamingAtSend.current = new Set(previousEntries.current.filter(entry => entry.streaming)

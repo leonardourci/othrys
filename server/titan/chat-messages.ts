@@ -140,8 +140,6 @@ export function messageText({ message }: { message: TitanMessage }) {
   return message.details ? `${entered}\n\n${message.details}` : entered
 }
 
-// A removed message is marked so a page drops the copy it already has; the one input a queued batch reached Titan as
-// repeats messages that show on their own.
 export function withoutQueuedCopies({
   messages,
   entries,

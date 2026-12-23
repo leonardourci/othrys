@@ -52,7 +52,6 @@ export interface MessageAttempt {
   text: string
   id: string
   pending: boolean
-  // A resend after a reload queues it again.
   queue?: boolean
 }
 

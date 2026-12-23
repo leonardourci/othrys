@@ -5,7 +5,6 @@ import { TITAN_CARD } from '#titan/identity.ts'
 
 const QUEUE_FLAG = '--queue'
 
-// The composer's reply command, which each chat takes over to send through its own route.
 export const replyArgs = ({
   card,
   text,
@@ -49,7 +48,6 @@ export function sendChatMessage({
   agent?: AgentConfig
   outside?: boolean
   toTitan?: boolean
-  // Waits for the agent to finish its work; a card hosted outside Othrys can't queue.
   queue?: boolean
   onChecking?(): void
 }) {
