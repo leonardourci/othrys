@@ -18,6 +18,7 @@ export interface QuotaState {
   status?: string
   authStatus?: string
   stale?: boolean
+  retryAfter?: string
 }
 
 export interface ModelQuota {
@@ -35,6 +36,14 @@ export interface AccountReading {
   effective?: EffectiveQuota
   readAt: number
   failed?: true
+  // When the vendor limits reads, the time quota-axi says the next read may be asked.
+  retryAfter?: string
 }
 
-export type ReadAccount = ({ account }: { account: Account }) => Promise<AccountReading>
+export type ReadAccount = ({
+  account,
+  reuse,
+}: {
+  account: Account
+  reuse?: boolean
+}) => Promise<AccountReading>

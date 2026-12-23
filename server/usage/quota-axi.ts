@@ -36,10 +36,12 @@ function quotaArgs({
   account,
   env,
   command,
+  maxAge = '0',
 }: {
   account: Account
   env: NodeJS.ProcessEnv
   command?: string
+  maxAge?: string
 }): string[] {
   const named = Boolean(env[loginVariable({ provider: account.provider })])
   const profileOnly = !command && named && account.provider === 'codex' && !env.QUOTA_AXI_SNAPSHOT
@@ -51,7 +53,7 @@ function quotaArgs({
     ...(profileOnly ? ['--profile-only'] : []),
     '--no-credential-refresh',
     '--max-age',
-    '0',
+    maxAge,
     '--full',
     '--json',
   ]
@@ -65,7 +67,13 @@ function parsed({ stdout }: { stdout: string }): unknown {
   }
 }
 
-export const readQuotaAxi: ReadAccount = async ({ account }) => {
+// A read that accepts a reading up to this old lets quota-axi reuse its own instead of asking the vendor.
+const REUSE_AGE = '5m'
+
+export const readQuotaAxi: ReadAccount = async ({
+  account,
+  reuse = false,
+}) => {
   const readAt = Date.now()
   const env = accountEnvironment({ account })
   const result = await runProcess({
@@ -73,6 +81,7 @@ export const readQuotaAxi: ReadAccount = async ({ account }) => {
     args: quotaArgs({
       account,
       env,
+      maxAge: reuse ? REUSE_AGE : '0',
     }),
     env,
     timeout: QUOTA_RUN_MS,
@@ -92,6 +101,19 @@ export const readQuotaAxi: ReadAccount = async ({ account }) => {
 
   const state = row.state
   let auth: AccountReading['auth'] = 'unknown'
+  const after = state?.retryAfter
+  const retryAfter = after && Number.isFinite(Date.parse(after)) ? { retryAfter: after } : {}
+
+  if (state?.status === 'rate_limited') {
+    return {
+      auth,
+      ...(row.plan ? { plan: row.plan } : {}),
+      windows: [],
+      readAt,
+      failed: true,
+      ...retryAfter,
+    }
+  }
 
   if (unreadable(row)) {
     return {
@@ -124,6 +146,7 @@ export const readQuotaAxi: ReadAccount = async ({ account }) => {
       ] : []
     }),
     ...(!state?.stale ? { effective: row.quotaSemantics?.effectiveAvailability?.find(scope => scope.scope === 'all_models') } : {}),
+    ...retryAfter,
   }
 }
 

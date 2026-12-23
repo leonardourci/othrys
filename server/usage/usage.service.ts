@@ -6,6 +6,7 @@ import { effectiveDispatch, loginFolder, namedCandidates, type Account, type Har
 import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
 import { loginStatus, piReady } from './login-status.ts'
 import { storedLoginModels } from '#workers/model-catalog.ts'
+import { keepUsage, keptUsage } from '#workers/quota-store.ts'
 import type { AccountReading } from './reading.ts'
 import { queueSpend, type SpendJob } from './spend-ledger.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
@@ -37,6 +38,10 @@ interface Kept {
   retryAt?: number
   pending?: Promise<AccountReading>
   loginVersion?: number
+  // The last reading with numbers, and the time the vendor allows the next read; both survive a restart.
+  good?: AccountReading
+  until?: number
+  seeded?: true
 }
 
 const kept = new Map<string, Kept>()
@@ -185,18 +190,84 @@ async function readPi({ account }: { account: Account }): Promise<AccountReading
   }
 }
 
+// What the store kept for this account before a restart: its last numbers, and no read before the vendor allows one.
+function seed({
+  account,
+  entry,
+}: {
+  account: Account
+  entry: Kept
+}): void {
+  entry.seeded = true
+  const name = nameOf({ account })
+  const stored = name ? keptUsage({
+    account: name,
+    folder: loginFolder({ account }),
+    provider: account.provider,
+  }) : undefined
+
+  if (!stored) {
+    return
+  }
+
+  entry.good = stored.good
+  const until = stored.retryAfter ? Date.parse(stored.retryAfter) : Number.NaN
+
+  if (until > Date.now()) {
+    entry.until = until
+    entry.reading = {
+      ...stored.good ?? {
+        auth: 'unknown',
+        windows: [],
+        readAt: Date.now(),
+      },
+      retryAfter: stored.retryAfter,
+    }
+  } else if (stored.good) {
+    entry.reading = stored.good
+    entry.readAt = stored.good.readAt
+  }
+}
+
+function store({
+  account,
+  entry,
+  retryAfter,
+}: {
+  account: Account
+  entry: Kept
+  retryAfter?: string
+}): void {
+  const name = nameOf({ account })
+
+  if (name) {
+    keepUsage({
+      account: name,
+      folder: loginFolder({ account }),
+      provider: account.provider,
+      ...(entry.good ? { good: entry.good } : {}),
+      ...(retryAfter ? { retryAfter } : {}),
+    })
+  }
+}
+
 const keyOf = ({ account }: { account: Account }) =>
   `${account.provider}\n${loginFolder({ account })}\n${process.env.QUOTA_AXI_SNAPSHOT ?? ''}`
 
 async function read({
   account,
   entry,
+  reuse,
 }: {
   account: Account
   entry: Kept
+  reuse: boolean
 }): Promise<AccountReading> {
   const loginVersion = entry.loginVersion
-  const reading = account.provider === 'pi' ? await readPi({ account }) : await readQuotaAxi({ account })
+  const reading = account.provider === 'pi' ? await readPi({ account }) : await readQuotaAxi({
+    account,
+    reuse,
+  })
 
   if (reading.failed && account.provider !== 'pi' && await loginStatus({ account }) === 'signed-out') {
     reading.auth = 'signed-out'
@@ -207,12 +278,40 @@ async function read({
   }
 
   const now = Date.now()
+  const until = reading.retryAfter ? Date.parse(reading.retryAfter) : Number.NaN
+
+  if (until > now) {
+    entry.until = until
+    entry.reading = reading.failed && entry.good ? {
+      ...entry.good,
+      retryAfter: reading.retryAfter,
+    } : reading
+    store({
+      account,
+      entry,
+      retryAfter: reading.retryAfter,
+    })
+    log({
+      level: 'warn',
+      operation: 'usage.read',
+      name: nameOf({ account }),
+      error: new Error(`${account.provider} login ${loginFolder({ account })} is rate limited; next read after ${reading.retryAfter}`),
+    })
+
+    return entry.reading
+  }
+
   entry.reading = reading
 
   if (!reading.failed && reading.auth !== 'signed-out') {
     entry.readAt = now
     entry.failures = 0
     entry.retryAt = undefined
+    entry.good = reading
+    store({
+      account,
+      entry,
+    })
 
     return reading
   }
@@ -252,11 +351,24 @@ export async function readAccount({
     entry,
   )
 
+  if (!entry.seeded) {
+    seed({
+      account,
+      entry,
+    })
+  }
+
   if (entry.pending) {
     return entry.pending
   }
 
   const now = Date.now()
+
+  // No path asks before the vendor allows it: not the timer, a worker start, Refresh or the CLI.
+  if (entry.until !== undefined && now < entry.until && entry.reading) {
+    return entry.reading
+  }
+
   const age = entry.readAt === undefined ? undefined : now - entry.readAt
   const fresh = entry.retryAt === undefined && age !== undefined && age >= 0 && age < maxAgeMs
   const waiting = maxAgeMs > 0 && entry.retryAt !== undefined && entry.reading !== undefined
@@ -269,6 +381,7 @@ export async function readAccount({
   entry.pending = read({
     account,
     entry,
+    reuse: maxAgeMs > 0,
   }).finally(() => {
     entry.pending = undefined
   })

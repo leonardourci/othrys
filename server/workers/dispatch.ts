@@ -112,7 +112,8 @@ export async function readQuota({ account }: { account: Account }): Promise<Quot
     effective: reading.effective,
   }
 
-  if (quota.auth === 'signed-out') {
+  // While the vendor limits reads, the models read waits too; the kept numbers order the choice.
+  if (quota.auth === 'signed-out' || Date.parse(reading.retryAfter ?? '') > Date.now()) {
     return quota
   }
 
