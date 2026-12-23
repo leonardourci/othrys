@@ -166,6 +166,7 @@ test(
           ],
         },
         simple: { models: [{ harness: 'codex' }] },
+        medium: { models: [] },
       },
     })
     const { accounts } = await titan.owner({
@@ -219,10 +220,12 @@ test(
       titan,
       levels: { premium: { effort: 'high' } },
     })
+    // A chip with no fixed account names the first account in the worker order, so both chips read the same.
     await hard.getByRole(
       'button',
-      { name: 'Remove default model on any Claude' },
-    ).click()
+      { name: 'Remove default model on claude:test' },
+    ).nth(1)
+      .click()
     await until({
       what: 'hard saved with one model while premium kept the other window\'s effort',
       check: async () => {
@@ -235,7 +238,8 @@ test(
     await hard.getByRole(
       'button',
       { name: /^default model on claude:test: account, levels and order/ },
-    ).click()
+    ).first()
+      .click()
     await page.getByRole(
       'button',
       { name: 'premium' },
@@ -243,6 +247,21 @@ test(
     await until({
       what: 'the model added to premium from its menu',
       check: async () => (await levelsDocument({ titan })).document.levels.premium!.models.some(model => model.account === 'claude:test'),
+    })
+
+    const medium = usage.locator('[data-level="medium"]')
+    await medium.getByText('Othrys defaults').waitFor()
+    await medium.getByRole(
+      'button',
+      { name: /^Remove opus on claude:test/ },
+    ).click()
+    await until({
+      what: 'medium written into settings without the removed default',
+      check: async () => {
+        const models = (await levelsDocument({ titan })).document.levels.medium!.models
+
+        return models.length === 1 && models[0]!.harness === 'codex'
+      },
     })
   },
 )
