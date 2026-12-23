@@ -36,7 +36,6 @@ export interface AccountReading {
   effective?: EffectiveQuota
   readAt: number
   failed?: true
-  // When the vendor limits reads, the time quota-axi says the next read may be asked.
   retryAfter?: string
 }
 

@@ -38,7 +38,6 @@ interface Kept {
   retryAt?: number
   pending?: Promise<AccountReading>
   loginVersion?: number
-  // The last reading with numbers, and the time the vendor allows the next read; both survive a restart.
   good?: AccountReading
   until?: number
   seeded?: true
@@ -190,7 +189,6 @@ async function readPi({ account }: { account: Account }): Promise<AccountReading
   }
 }
 
-// What the store kept for this account before a restart: its last numbers, and no read before the vendor allows one.
 function seed({
   account,
   entry,
@@ -273,16 +271,13 @@ async function read({
     reading.auth = 'signed-out'
   }
 
-  if (entry.loginVersion !== loginVersion) {
-    return reading
-  }
-
   const now = Date.now()
   const until = reading.retryAfter ? Date.parse(reading.retryAfter) : Number.NaN
 
   if (until > now) {
     entry.until = until
-    entry.reading = reading.failed && entry.good ? {
+    entry.readAt = undefined
+    entry.reading = entry.good ? {
       ...entry.good,
       retryAfter: reading.retryAfter,
     } : reading
@@ -301,13 +296,19 @@ async function read({
     return entry.reading
   }
 
+  if (entry.loginVersion !== loginVersion) {
+    return reading
+  }
+
   entry.reading = reading
 
   if (!reading.failed && reading.auth !== 'signed-out') {
     entry.readAt = now
     entry.failures = 0
     entry.retryAt = undefined
-    entry.good = reading
+    if (reading.windows.length || reading.effective?.effectivePercentRemaining !== undefined) {
+      entry.good = reading
+    }
     store({
       account,
       entry,
@@ -364,7 +365,6 @@ export async function readAccount({
 
   const now = Date.now()
 
-  // No path asks before the vendor allows it: not the timer, a worker start, Refresh or the CLI.
   if (entry.until !== undefined && now < entry.until && entry.reading) {
     return entry.reading
   }

@@ -67,7 +67,6 @@ function parsed({ stdout }: { stdout: string }): unknown {
   }
 }
 
-// A read that accepts a reading up to this old lets quota-axi reuse its own instead of asking the vendor.
 const REUSE_AGE = '5m'
 
 export const readQuotaAxi: ReadAccount = async ({

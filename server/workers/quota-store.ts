@@ -90,7 +90,6 @@ export function keptReading({
 interface KeptUsage {
   folder: string
   provider: string
-  // The last reading that had numbers, shown while the vendor limits reads.
   good?: AccountReading
   retryAfter?: string
 }

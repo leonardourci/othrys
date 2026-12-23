@@ -1573,7 +1573,12 @@ test(
       ),
       { force: true },
     )
-    const after = await claude()
+    const after = ((await titan.owner({ args: ['usage'] })).accounts as {
+      name: string
+      state: string
+      left?: number
+      nextReadAt?: string
+    }[]).find(account => account.name === 'claude:test')
     expect(after).toMatchObject({
       state: 'usable',
       left: 40,
