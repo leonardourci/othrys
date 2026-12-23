@@ -929,7 +929,6 @@ export async function startsNow({
   }))
 }
 
-// An Othrys-hosted agent takes only the efforts its own setting pickers offer.
 function checkEffort({ choice }: { choice: Pick<DispatchChoice, 'candidate' | 'override'> }): void {
   const effort = choice.override?.effort ?? choice.candidate.effort
   const problem = effort === undefined ? undefined : effortProblem({

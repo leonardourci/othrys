@@ -51,7 +51,6 @@ export function storedOffers(): Partial<Record<Harness, string[]>> {
   return offers
 }
 
-// The efforts a model takes: its own list in a stored catalog, or else every effort its harness takes.
 export function modelEfforts({
   harness,
   model,

@@ -18,7 +18,6 @@ export interface Rule {
 }
 export type { LevelName } from './levels.ts'
 export interface Level {
-  // Read only from older files; each level's description lives in levels.ts.
   when?: string
   effort: string
   models: Candidate[]
@@ -32,7 +31,6 @@ export interface TitanDispatch {
   workers: AccountOrder
   projects: Record<string, AccountOrder>
 }
-// Every candidate any level, rule or the default list names.
 export const namedCandidates = ({ dispatch }: { dispatch: TitanDispatch }): Candidate[] => [
   ...Object.values(dispatch.levels ?? {}).flatMap(level => level?.models ?? []),
   ...Object.values(dispatch.rules ?? {}).flatMap(rule => rule.candidates),

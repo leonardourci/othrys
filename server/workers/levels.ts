@@ -1,7 +1,6 @@
 import { TitanError } from '#store/errors.ts'
 import type { Candidate, TitanDispatch } from './dispatch-config.ts'
 
-// The four levels a task names, fixed in Othrys; settings.json gives each only its models and effort.
 export const LEVELS = [
   'simple',
   'medium',
@@ -39,7 +38,6 @@ export function requireLevel({ name }: { name: string }): LevelName {
 
 export const emptyLevelHelp = ({ level }: { level: LevelName }) => `Add a model to dispatch.levels.${level}.models in settings.json, or name --harness, --account or --model`
 
-// The models a task of this level tries, in order, each with the level effort unless it sets its own; a rule may later reorder them here.
 export function levelModels({
   dispatch,
   level,

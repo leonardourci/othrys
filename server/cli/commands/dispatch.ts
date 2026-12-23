@@ -109,18 +109,20 @@ function modelLine({
   return `${index + 1}. ${name} on ${account}, ${effort}; takes ${efforts.join(', ') || 'what the harness offers'}`
 }
 
-// Runs the same choice a start makes, without starting anything; a refusal is shown as the reason nothing starts.
 async function previewOf({
   level,
   titanId,
+  project,
 }: {
   level: LevelName
   titanId: string
+  project?: ReturnType<typeof projectRepo>
 }): Promise<DispatchChoice | string> {
   try {
     return await dispatchTask({
       level,
       titanId,
+      project,
     })
   } catch (error) {
     if (error instanceof TitanError) {
@@ -134,9 +136,11 @@ async function previewOf({
 async function levelRow({
   level,
   titanId,
+  project,
 }: {
   level: LevelName
   titanId: string
+  project?: ReturnType<typeof projectRepo>
 }): Promise<Record<string, unknown>> {
   const { dispatch } = effectiveDispatch()
   const description = LEVEL_DESCRIPTIONS[level]
@@ -157,6 +161,7 @@ async function levelRow({
   const preview = await previewOf({
     level,
     titanId,
+    project,
   })
   const lines = models.map((
     model,
@@ -224,11 +229,25 @@ export const dispatchCommand = defineCommand({
     titanId,
   }) => {
     const prefer = preferOf({ prefer: input.prefer })
+    const columns = Object.keys(readSettingsFile().document.projects)
+
+    if (input.project !== undefined && !columns.includes(input.project)) {
+      throw new UsageError({
+        message: `no project named ${input.project}`,
+        fix: `use --project with ${columns.join(', ') || 'a project name once one exists'}, or leave it out for the global account order`,
+      })
+    }
+
+    const project = input.project === undefined ? undefined : projectRepo({
+      state: loadTitan({ titanId }).state,
+      name: input.project,
+    })
 
     if (input.level === undefined && prefer.harness === undefined) {
       const rows = await Promise.all(LEVELS.map(level => levelRow({
         level,
         titanId,
+        project,
       })))
 
       return {
@@ -243,23 +262,11 @@ export const dispatchCommand = defineCommand({
       }
     }
 
-    const columns = Object.keys(readSettingsFile().document.projects)
-
-    if (input.project !== undefined && !columns.includes(input.project)) {
-      throw new UsageError({
-        message: `no project named ${input.project}`,
-        fix: `use --project with ${columns.join(', ') || 'a project name once one exists'}, or leave it out for the global account order`,
-      })
-    }
-
     const choice = await dispatchTask({
       level: input.level,
       ask: input.ask,
       titanId,
-      project: input.project === undefined ? undefined : projectRepo({
-        state: loadTitan({ titanId }).state,
-        name: input.project,
-      }),
+      project,
       harness: prefer.harness,
       override: prefer.override,
     })

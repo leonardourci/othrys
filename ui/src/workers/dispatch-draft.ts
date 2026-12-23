@@ -60,7 +60,6 @@ export function toDraft({ document }: { document: unknown }): Draft | undefined 
   } as unknown as Draft
 }
 
-// The default list is optional, so the table never adds an empty one to a file without it.
 export function documentOf({ draft }: { draft: Draft }): DispatchDocument {
   const {
     default: listed,

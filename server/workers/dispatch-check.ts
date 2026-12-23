@@ -61,7 +61,6 @@ const CANDIDATE_FIELDS = [
   'fast',
 ]
 export { LEVELS } from './levels.ts'
-// An old when is still accepted so older files read, but the description lives in Othrys.
 const LEVEL_FIELDS = [
   'when',
   'effort',
@@ -123,7 +122,6 @@ export function harnessValues({
     .map(option => option.value) ?? []
 }
 
-// The one refusal of an effort a model lacks, for a start, a dry run and a settings edit alike.
 export function effortProblem({
   harness,
   model,
@@ -797,7 +795,6 @@ export function checkDispatch({
     return issues
   }
 
-  // workers, projects and accounts are required; a null patch would otherwise remove a section readers need. rules and default are optional.
   const accounts = checkAccounts({
     value: fields.accounts,
     exists,
