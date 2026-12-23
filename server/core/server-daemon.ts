@@ -1328,7 +1328,7 @@ export async function startServer({
 
     upgradeStatus = {
       available: checked.available,
-      checkedAt: new Date(upgradeCheckNow()).toISOString(),
+      checkedAt: new Date().toISOString(),
       target,
       coming: target && coming?.target === target ? coming.changes : undefined,
     }
