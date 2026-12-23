@@ -1,12 +1,7 @@
 #[cfg(feature = "engine")]
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    use std::{
-        future::IntoFuture,
-        io::{Read, Write},
-        num::NonZeroU64,
-        time::Duration,
-    };
+    use std::{future::IntoFuture, io::Write, num::NonZeroU64, time::Duration};
     let args: Vec<String> = std::env::args().collect();
     if args
         .iter()
@@ -24,17 +19,6 @@ async fn main() -> anyhow::Result<()> {
             args.get(2)
                 .ok_or_else(|| anyhow::anyhow!("model path required"))?,
         ));
-    }
-    if args.iter().any(|value| value == "--parent-stdin") {
-        std::thread::spawn(|| {
-            let mut buffer = [0; 1];
-            loop {
-                match std::io::stdin().read(&mut buffer) {
-                    Ok(0) | Err(_) => std::process::exit(0),
-                    Ok(_) => {}
-                }
-            }
-        });
     }
     let value = |name: &str| {
         args.windows(2)
