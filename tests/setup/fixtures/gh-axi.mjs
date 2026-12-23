@@ -329,23 +329,26 @@ if (args[0] === 'api') {
     const graphql = args.includes('graphql')
     const head = args.find(arg => arg.startsWith('head='))?.slice(5)
     const owner = head?.split(':')[0]
-    const branch = graphql ? args.find(arg => arg.startsWith('branch='))?.slice(7) : head?.split(':').slice(1)
-      .join(':')
-    const discoveryPayload = ({ value }) => payload({
-      value: graphql ? { data: { repository: { pullRequests: { nodes: value } } } } : value,
-    })
+    // A GraphQL request asks about each branch in its own aliased field, b0, b1 and so on.
+    const asked = graphql
+      ? args.filter(arg => /^b\d+=/.test(arg)).map(arg => ({
+        alias: arg.slice(
+          0,
+          arg.indexOf('='),
+        ),
+        branch: arg.slice(arg.indexOf('=') + 1),
+      }))
+      : [
+        {
+          alias: '',
+          branch: head?.split(':').slice(1)
+            .join(':'),
+        },
+      ]
     const gate = join(
       root,
       'discovery-gate.json',
     )
-
-    if (existsSync(gate) && read({ file: gate }).branch === branch) {
-      await waitForGate({
-        gate,
-        value: branch,
-      })
-    }
-
     const folder = join(
       root,
       repo,
@@ -354,49 +357,70 @@ if (args[0] === 'api') {
       root,
       'malformed-discovery',
     )
-
-    if (existsSync(malformed) && read({ file: malformed }).branch === branch) {
-      writeRecord({
-        file: `${malformed}.read`,
-        content: branch,
-      })
-      discoveryPayload({ value: [null] })
-      process.exit(0)
-    }
-
     const [
       repositoryOwner,
       repositoryName,
     ] = repo.split('/')
-    const requests = existsSync(folder) ? readdirSync(folder).filter(name => /^\d+\.json$/.test(name))
-      .flatMap(name => {
-        const request = read({
-          file: join(
-            folder,
-            name,
-          ),
+
+    const branchRequests = async ({ branch }) => {
+      if (existsSync(gate) && read({ file: gate }).branch === branch) {
+        await waitForGate({
+          gate,
+          value: branch,
         })
-        const sourceOwner = request.sourceOwner ?? repositoryOwner
+      }
 
-        if (request.branch !== branch || (owner && sourceOwner !== owner)) {
-          return []
-        }
+      if (existsSync(malformed) && read({ file: malformed }).branch === branch) {
+        writeRecord({
+          file: `${malformed}.read`,
+          content: branch,
+        })
 
-        const number = name.slice(
-          0,
-          -5,
-        )
-        const url = `https://github.com/${repo}/pull/${number}`
-        const headRepository = { nameWithOwner: `${sourceOwner}/${repositoryName}` }
+        return [null]
+      }
 
-        return [
-          graphql ? {
-            url,
-            headRepository,
-          } : { html_url: url },
-        ]
-      }) : []
-    discoveryPayload({ value: requests })
+      return existsSync(folder) ? readdirSync(folder).filter(name => /^\d+\.json$/.test(name))
+        .flatMap(name => {
+          const request = read({
+            file: join(
+              folder,
+              name,
+            ),
+          })
+          const sourceOwner = request.sourceOwner ?? repositoryOwner
+
+          if (request.branch !== branch || (owner && sourceOwner !== owner)) {
+            return []
+          }
+
+          const number = name.slice(
+            0,
+            -5,
+          )
+          const url = `https://github.com/${repo}/pull/${number}`
+          const headRepository = { nameWithOwner: `${sourceOwner}/${repositoryName}` }
+
+          return [
+            graphql ? {
+              url,
+              headRepository,
+            } : { html_url: url },
+          ]
+        }) : []
+    }
+
+    const answers = {}
+
+    for (const {
+      alias,
+      branch,
+    } of asked) {
+      answers[alias] = { nodes: await branchRequests({ branch }) }
+    }
+
+    payload({
+      value: graphql ? { data: { repository: answers } } : answers[''].nodes,
+    })
   } else {
     console.log('error: unsupported fake GitHub request\ncode: NOT_FOUND')
     process.exit(1)

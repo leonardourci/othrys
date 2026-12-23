@@ -23,6 +23,7 @@ import { loadTitan } from '#core/store.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import type { TaskCopy } from '#projects/model.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
+import { discoverPullRequests } from '#tasks/delivery/discover.ts'
 import { githubApi } from '#integrations/github/pull-request.ts'
 import { pullRequestMergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { flushLogs } from '#core/diagnostics.ts'
@@ -4659,5 +4660,138 @@ test(
     })
     expect(existsSync(inner)).toBe(false)
     expect(existsSync(copy)).toBe(false)
+  },
+)
+
+test(
+  'branch discovery asks GitHub once for every due copy of a repository and still sees a copy change branch',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+    })
+    const copies: {
+      id: string
+      cwd: string
+      branch: string
+      url: string
+    }[] = []
+
+    for (const [
+      key,
+      number,
+    ] of [
+        [
+          'discover-first',
+          301,
+        ],
+        [
+          'discover-second',
+          302,
+        ],
+      ] as const) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Find the pull request of ${key}`,
+          '--key',
+          key,
+          '--project',
+          'shop',
+          '--ask',
+          'Work',
+        ],
+      })
+      const started = await titan.owner({
+        args: [
+          'task',
+          'start',
+          key,
+        ],
+      })
+      const cwd = started.agent.folder as string
+      git({
+        cwd,
+        args: [
+          'config',
+          'remote.origin.url',
+          'https://github.com/o/shop.git',
+        ],
+      })
+      const branch = git({
+        cwd,
+        args: [
+          'symbolic-ref',
+          '--quiet',
+          '--short',
+          'HEAD',
+        ],
+      })
+      writeRecord({
+        file: join(
+          github,
+          'o',
+          'shop',
+          `${number}.json`,
+        ),
+        content: JSON.stringify({
+          state: 'open',
+          branch,
+        }),
+      })
+      copies.push({
+        id: (await titan.task({ key })).id as string,
+        cwd,
+        branch,
+        url: `https://github.com/o/shop/pull/${number}`,
+      })
+    }
+
+    const discover = () => discoverPullRequests({
+      titanId: titan.id,
+      interval: 60_000,
+      checked: new Map(),
+      active: () => true,
+    })
+    const calls = () => readFileSync(
+      join(
+        github,
+        'calls.jsonl',
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line) as string[])
+    const before = calls().length
+    await discover()
+    const card = ({ id }: { id: string }) => loadTitan({ titanId: titan.id }).state.cards[id]!
+
+    for (const copy of copies) {
+      expect(card(copy).links.map(link => link.url)).toContain(copy.url)
+    }
+
+    expect(calls().slice(before)
+      .some(args => copies.every(({ branch }) => args.some(arg => /^b\d+=/.test(arg) && arg.endsWith(`=${branch}`)))))
+      .toBe(true)
+
+    const [first] = copies
+    git({
+      cwd: first!.cwd,
+      args: [
+        'checkout',
+        '-q',
+        '-b',
+        'discover-renamed',
+      ],
+    })
+    await discover()
+    expect(card(first!).branches).toContainEqual({
+      repository: 'o/shop',
+      branch: 'discover-renamed',
+    })
   },
 )
