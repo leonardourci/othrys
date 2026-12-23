@@ -82,7 +82,7 @@ export function TaskCreate({
   close(): void
   notify({ text }: { text: string }): void
 }) {
-  const formId = `${group}:${parent ?? ''}`
+  const formId = `${storageIdentity}:${titanId}:${group}:${parent ?? ''}`
   const viewKey = ({ field }: { field: string }) => sessionViewKey({
     scope: 'create',
     id: formId,
@@ -117,7 +117,7 @@ export function TaskCreate({
   ] = useSessionView({
     key: sessionViewKey({
       scope: 'create-project',
-      id: group,
+      id: `${storageIdentity}:${titanId}:${group}`,
       field: 'project',
     }),
     initial: '',
@@ -258,6 +258,8 @@ export function TaskCreate({
       chooseProject(repository)
     }
 
+    // A reload must find the card this attempt saved, so the id is stored before it is sent.
+    attemptView.flush()
     const saving = command({
       name: 'task',
       args,

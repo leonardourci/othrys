@@ -147,6 +147,7 @@ const DOM_STYLE_RESTRICTION = {
 }
 
 const RUNTIME_STYLE = 'ui/src/shared/ui/runtime-style.ts'
+const CLIPBOARD = 'ui/src/shared/clipboard.ts'
 
 export default tseslint.config(
   {
@@ -517,6 +518,20 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...STYLE_RESTRICTIONS,
         HOVER_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: ['ui/**'],
+    ignores: [CLIPBOARD],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'navigator',
+          property: 'clipboard',
+          message: `Copy with CopyButton from #web-shared/ui/copy-button.tsx, which shows the check mark or the failure; anything else writes through writeClipboard in ${CLIPBOARD}.`,
+        },
       ],
     },
   },
