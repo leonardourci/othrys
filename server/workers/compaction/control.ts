@@ -38,7 +38,6 @@ export function createCompactionControl({
   write,
   send,
   host,
-  helperPending,
   statusChanged,
   released,
 }: {
@@ -66,7 +65,6 @@ export function createCompactionControl({
     inputId?: string
   }): unknown
   host(): Host
-  helperPending(): boolean
   // A compaction's status changed; for Titan's own it starts or ends the operation that stops Titan.
   statusChanged({
     card,
@@ -373,8 +371,7 @@ export function createCompactionControl({
                 release: input.accepted,
               })
               const settled = message?.stopped || message?.failure
-              const noOp = reportActor({ actor: input.actor })
-                || (input.id.startsWith('helper-outcomes:') && !helperPending()) || settled
+              const noOp = reportActor({ actor: input.actor }) || settled
 
               if (!allowed() || (!noOp && !(marker in state.eventIds))) {
                 return

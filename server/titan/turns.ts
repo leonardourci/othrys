@@ -612,10 +612,6 @@ export function createTitanTurns({
         return { state: 'cancelled' }
       }
 
-      if (id.startsWith('helper-outcomes:') && !helperPending()) {
-        return { state: 'queued' }
-      }
-
       const config = titanConfig({
         state,
         id: titanId,
@@ -627,7 +623,7 @@ export function createTitanTurns({
 
       const ownerFirst = actor === 'othrys' ? messageQueue.forWake({ state }) : undefined
 
-      if (ownerFirst === 'yield' && /^(wake|helper-outcomes):/.test(id)) {
+      if (ownerFirst === 'yield' && wake) {
         armWake()
         messageQueue.releaseSoon()
 

@@ -380,7 +380,6 @@ export function createHost({
     // Defined below; read when a held message is released.
     send: ({ ...input }) => send(input),
     host: () => host,
-    helperPending: () => helperPending(),
     statusChanged: async ({
       card,
       operation,
