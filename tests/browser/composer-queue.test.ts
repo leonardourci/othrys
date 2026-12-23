@@ -222,13 +222,25 @@ test(
     ]) {
       await grip.focus()
 
-      for (const key of [
-        'Space',
-        'ArrowUp',
-        'Space',
-      ]) {
+      // dnd-kit announces each step; the next key waits for it, as a screen reader user would.
+      for (const [
+        key,
+        announced,
+      ] of [
+          [
+            'Space',
+            /Picked up draggable item/,
+          ],
+          [
+            'ArrowUp',
+            /was moved over droppable area/,
+          ],
+        ] as const) {
         await page.keyboard.press(key)
+        await page.getByText(announced).waitFor({ state: 'attached' })
       }
+
+      await page.keyboard.press('Space')
 
       await expect.poll(async () => (await queuedTexts({ scope: chat }))
         .indexOf('Keep the toggle on the right')).toBe(place)
