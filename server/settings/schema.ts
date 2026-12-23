@@ -11,7 +11,7 @@ import { ACCOUNT_LABEL_MAX } from '#workers/account-choice.ts'
 import { LEVELS, NAME } from '#workers/dispatch-check.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
 import { HARNESSES } from '#workers/providers.ts'
-import type { Settings } from './model.ts'
+import { SEND_WAYS, type Settings } from './model.ts'
 import { ACCOUNTS_DESCRIPTION, noted, PAGE_WIDGETS, SETTINGS_SECTIONS, type PageNote } from './page-notes.ts'
 import { DEFAULT_SETTINGS, HOST_HEADER, MAX_LOG_DAYS, MAX_LOG_MB, MAX_TIMER_MINUTES, MAX_QUOTA_WARNING_PERCENT } from './settings.ts'
 
@@ -332,6 +332,11 @@ const RAW_GLOBAL_SCHEMA = {
     description: 'The Oracle opens with the filters it last had instead of only the current Titan’s.',
     default: DEFAULT_SETTINGS.oracleRememberFilters,
   }),
+  enterWhileWorking: choice({
+    description: 'Send now joins the agent’s running turn; Queue sends when the turn ends. Cmd or Ctrl+Enter does the other, and the send menu offers both. An idle agent gets the message at once either way.',
+    values: SEND_WAYS,
+    default: DEFAULT_SETTINGS.enterWhileWorking,
+  }),
   quotaWarningPercent: whole({
     description: 'Warn once when an account has this percent left in a limit window; 0 turns warnings off.',
     minimum: 0,
@@ -473,6 +478,46 @@ const HELPER_AGENT: SettingSchema = {
   },
 }
 
+const HELPER_MODELS_LIST: SettingSchema = {
+  type: 'object',
+  description: 'Helper models in order, shaped as a level: the first that can start runs',
+  additionalProperties: false,
+  required: [
+    'effort',
+    'models',
+  ],
+  properties: {
+    effort: text({
+      description: 'The effort every helper model runs with',
+      pattern: AGENT_FLAG,
+    }),
+    models: {
+      type: 'array',
+      minItems: 1,
+      description: 'Models in order, each with its harness, model and an optional account',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['harness'],
+        properties: {
+          harness: choice({
+            description: 'The harness the model runs on',
+            values: HARNESSES,
+          }),
+          account: text({
+            description: 'A registered account of that harness, under accounts',
+            pattern: NAME,
+          }),
+          model: text({
+            description: 'The model the harness runs; leave it out for the harness default',
+            pattern: AGENT_FLAG,
+          }),
+        },
+      },
+    },
+  },
+}
+
 const NON_BLANK = /\S/
 
 const RAW_TITAN_SCHEMA = {
@@ -519,7 +564,7 @@ const RAW_TITAN_SCHEMA = {
     requires: ['accounts.<account> registered, for an entry that names an account'],
   },
   helper: {
-    description: 'A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness, off sends every wake to Titan.',
+    description: 'A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness; one agent runs that agent; an effort with models in order runs the first model that can start. It cannot be turned off: off, kept from older files, reads as auto.',
     default: DEFAULT_SETTINGS.helper,
     oneOf: [
       {
@@ -530,8 +575,9 @@ const RAW_TITAN_SCHEMA = {
         ],
       },
       HELPER_AGENT,
+      HELPER_MODELS_LIST,
     ],
-    requires: ['accounts.<account> registered for its harness, when it names one'],
+    requires: ['accounts.<account> registered for its harness, when a model names one'],
   },
   helperTurnMinutes: whole({
     description: 'Maximum duration of each routine helper turn for this Titan, in minutes. Read at the start of each turn; a turn that reaches the limit stops and hands its batch back to Titan.',
@@ -674,11 +720,11 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
       schema: {
         dispatch: {
           type: 'object',
-          description: 'Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates. Worker starts still use rules and ignore levels.',
+          description: 'Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Workers start by level; run `othrys dispatch` to list each level and which agent it starts now. rules and default are optional.',
           properties: {
             levels: {
               type: 'object',
-              description: 'Optional dispatch levels. There is no default level.',
+              description: 'What each level runs. Names and descriptions are fixed in Othrys; there is no default level.',
               propertyNames: {
                 type: 'string',
                 enum: LEVELS,
@@ -686,23 +732,23 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
               additionalProperties: {
                 type: 'object',
                 required: [
-                  'when',
                   'effort',
                   'models',
                 ],
                 properties: {
                   when: {
                     type: 'string',
-                    pattern: NON_BLANK.source,
+                    description: 'Ignored; kept so older files stay valid. Each level’s description lives in Othrys.',
                   },
                   effort: {
                     type: 'string',
                     minLength: 1,
+                    description: 'The effort all of the level’s models run with',
                   },
                   models: {
                     type: 'array',
                     minItems: 1,
-                    description: 'Models in order. Each inherits the level effort unless it sets its own.',
+                    description: 'Models in order, each with its harness and an optional account; an effort set on one of them is ignored.',
                     items: {
                       type: 'object',
                       required: ['harness'],

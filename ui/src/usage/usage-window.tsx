@@ -157,9 +157,9 @@ function Rules({ command }: { command: Command }) {
   const rules = [
     [
       'default',
-      dispatch.default,
+      dispatch.default ?? [],
     ] as const,
-    ...Object.entries(dispatch.rules).map(([
+    ...Object.entries(dispatch.rules ?? {}).map(([
       name,
       rule,
     ]) => [

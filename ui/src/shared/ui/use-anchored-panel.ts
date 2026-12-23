@@ -6,17 +6,19 @@ export function useAnchoredPanel({
   panel,
   open = true,
   below = false,
+  align = 'start',
 }: {
-  anchor: RefObject<HTMLElement | null>
+  anchor?: RefObject<HTMLElement | null>
   panel: RefObject<HTMLDivElement | null>
   open?: boolean
   below?: boolean
+  align?: 'start' | 'end'
 }) {
   useLayoutEffect(
     () => {
       const element = panel.current
 
-      if (!open || !element) {
+      if (!open || !element || !anchor) {
         return
       }
 
@@ -26,13 +28,14 @@ export function useAnchoredPanel({
         const bounds = anchor.current?.getBoundingClientRect()
 
         if (bounds) {
+          const left = align === 'end' ? bounds.right - element.offsetWidth : bounds.left
           applyRuntimeStyle({
             element,
             values: {
               left: Math.max(
                 8,
                 Math.min(
-                  bounds.left,
+                  left,
                   innerWidth - element.offsetWidth - 8,
                 ),
               ),
@@ -88,6 +91,7 @@ export function useAnchoredPanel({
       panel,
       open,
       below,
+      align,
     ],
   )
 }

@@ -6213,6 +6213,107 @@ test(
 )
 
 test(
+  'a model with no named account starts only on the listed worker order, and with no order and several logins it asks for one by name',
+  async () => {
+    const titan = await othrys.titan()
+    const work = mkdtempSync(join(
+      tmpdir(),
+      'claude-work-',
+    ))
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:work',
+        '--provider',
+        'claude',
+        '--folder',
+        work,
+      ],
+    })
+    const own = join(
+      process.env.TMPDIR!,
+      'othrys-run',
+      'claude-login',
+    )
+    const spent = join(
+      own,
+      'exhausted',
+    )
+    writeFileSync(
+      spent,
+      '',
+    )
+    const { workers } = savedSettings().dispatch
+    onTestFinished(async () => {
+      rmSync(
+        spent,
+        { force: true },
+      )
+      editSettings({
+        change: ({ document }) => {
+          document.dispatch.workers = workers
+        },
+      })
+      await titan.owner({
+        args: [
+          'account',
+          'remove',
+          'claude:work',
+        ],
+      })
+      rmSync(
+        work,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+    const onWork = () => othrys.claude.sessions
+      .filter(session => session.env.CLAUDE_CONFIG_DIR === work)
+
+    const listed = await createdTask({
+      titan,
+      key: 'listed-spent',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'listed-spent',
+        '--level',
+        'medium',
+      ],
+    })
+    expect((await titan.agent({ cwd: listed.folder })).env.CLAUDE_CONFIG_DIR).toBe(own)
+
+    editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.workers.claude
+      },
+    })
+    const unlisted = await createdTask({
+      titan,
+      key: 'unlisted',
+    })
+    const refused = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'unlisted',
+        '--harness',
+        'claude',
+      ],
+    })
+    expect(refused.error).toContain('claude has no worker order and several accounts (')
+    expect(refused.error).toContain('claude:work')
+    expect(othrys.claude.sessions.some(session => session.cwd === unlisted.folder)).toBe(false)
+    expect(onWork()).toEqual([])
+  },
+)
+
+test(
   'an account that reads as signed out still starts with a warning, and a real sign-in failure reaches the card once',
   async () => {
     const titan = await othrys.titan()

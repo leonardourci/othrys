@@ -5,11 +5,12 @@ import type { TitanState } from '#core/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import { logDay, logged, type LogLine, type LogMode } from '#core/log-line.ts'
 import { keptDays } from '#diagnostics/retention.ts'
-import { HELPER_MODELS, type DoneAfterHours, type HelperSetting } from '#settings/model.ts'
+import { HELPER_MODELS, type DoneAfterHours, type HelperSetting, type SendWay } from '#settings/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { projectWidth } from '#web-tasks/project-layout.ts'
 import { columnsFor } from '#web-tasks/view.ts'
+import { SendWayItem, sendKey, sendWays } from '#web-titan/composer-queue.tsx'
 
 // The Titan preview draws a 1440 px screen this many times smaller.
 const TITAN_SCALE = 0.175
@@ -142,6 +143,26 @@ export function ThemePreview({
           >
             <span><Icon name={tile.icon} size={ICON_SIZE.inline} />{tile.label}</span>
           </button>
+        ))}
+      </div>
+    </Preview>
+  )
+}
+
+export function SendMenuPreview({ enter }: { enter: SendWay }) {
+  return (
+    <Preview>
+      <div className="preview-send-menu flex max-w-80 flex-col rounded-lg border border-line bg-raised p-1 shadow-menu">
+        {sendWays({ enter }).map(way => (
+          <div key={way} className="flex px-2.5 py-1.75 text-ui">
+            <SendWayItem
+              way={way}
+              shortcut={sendKey({
+                way,
+                enter,
+              })}
+            />
+          </div>
         ))}
       </div>
     </Preview>
@@ -643,11 +664,12 @@ export function HelperPreview({
   titan: Partial<AgentConfig>
 }) {
   const main = <Pill icon={providerIdOf({ harness: titan.harness ?? 'claude' })} label={`Titan · ${modelName({ agent: titan })}`} />
-  const routine = helper === 'off' ? main : (
+  const chosen = typeof helper === 'object' && 'models' in helper ? helper.models[0] : helper
+  const routine = (
     <Pill
       helper
       icon="helper"
-      label={`Helper · ${helper === 'auto' ? HELPER_MODELS[titan.harness ?? 'claude'] : modelName({ agent: helper })}`}
+      label={`Helper · ${typeof chosen === 'object' ? modelName({ agent: chosen }) : HELPER_MODELS[titan.harness ?? 'claude']}`}
     />
   )
   const rows: [string, ReactNode][] = [

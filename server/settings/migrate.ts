@@ -16,6 +16,7 @@ import { withWriter } from '#core/writer.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { decideView } from '#preferences/decisions.ts'
 import { viewFor } from '#preferences/view.ts'
+import { LEVEL_DEFAULTS } from '#workers/levels.ts'
 import { templateDocument, type Candidate, type Level, type LevelName, type Rule } from '#workers/dispatch-config.ts'
 import { checkLevels } from '#workers/dispatch-check.ts'
 import type { Changelog } from '#changelog/notes.ts'
@@ -692,19 +693,11 @@ function levelFromRule({
 }: {
   rule: Rule
   level: LevelName
-}): Level | undefined {
-  const effort = rule.candidates[0]?.effort ?? templateDocument().levels?.[level]?.effort
-
-  if (!effort) {
-    return undefined
-  }
-
+}): Level {
+  const effort = rule.candidates[0]?.effort ?? LEVEL_DEFAULTS[level].effort
   const models = rule.candidates.map((candidate): Candidate => {
     const model = { ...candidate }
-
-    if (model.effort === effort) {
-      delete model.effort
-    }
+    delete model.effort
 
     return model
   })
@@ -754,7 +747,7 @@ export function migrateDispatchLevels(): string | undefined {
           name,
           level,
         ] of Object.entries(RULE_LEVELS)) {
-          const rule = dispatch.rules[name]
+          const rule = dispatch.rules?.[name]
 
           if (!rule || levels[level]) {
             continue
@@ -764,11 +757,6 @@ export function migrateDispatchLevels(): string | undefined {
             rule,
             level,
           })
-
-          if (!migrated) {
-            skipped.push(`${name} has no effort and the shipped ${level} level has none`)
-            continue
-          }
 
           const problems: string[] = []
           checkLevels({

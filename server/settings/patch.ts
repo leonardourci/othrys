@@ -15,7 +15,7 @@ const PATCH_SCHEMA: SettingSchema = {
 }
 
 export function normalizeHelper({ helper }: { helper: HelperSetting }): HelperSetting {
-  if (typeof helper === 'object' && helper.fast === false) {
+  if (typeof helper === 'object' && !('models' in helper) && helper.fast === false) {
     const normalized = { ...helper }
     delete normalized.fast
 

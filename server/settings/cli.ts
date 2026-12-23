@@ -136,7 +136,7 @@ export function sharedSettingFlags({
 
   if (HELPER_FLAGS.some(flag => values[flag] !== undefined)) {
     const current = readSettings({ titanId }).settings.helper
-    const agent = typeof current === 'object' ? current : undefined
+    const agent = typeof current === 'object' && !('models' in current) ? current : undefined
     const harness = values.helper ?? agent?.harness ?? titanConfig({ state: loadTitan({ titanId }).state }).titan.agent?.harness ?? 'claude'
     const helperHarness = knownHarness({ name: harness })
 
@@ -178,7 +178,7 @@ export function sharedSettingFlags({
       patch.helper = helper
     } else {
       throw new TitanError({
-        message: '--helper takes auto, off, claude or codex',
+        message: '--helper takes auto, claude or codex',
         code: 'VALIDATION_ERROR',
       })
     }
