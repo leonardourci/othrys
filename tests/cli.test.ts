@@ -479,7 +479,13 @@ describe(
         expect(plain.stdout).toContain('starts: 2. claude-opus-5-5 on claude:test, effort high')
         expect(plain.stdout).toContain('Run `othrys dispatch --level <level>` for one level\'s pick and why')
 
-        const unknownProject = await run({ args: ['dispatch', '--project', 'missing-project'] })
+        const unknownProject = await run({
+          args: [
+            'dispatch',
+            '--project',
+            'missing-project',
+          ],
+        })
         expect(unknownProject.status).toBe(2)
         expect(unknownProject.stderr).toContain('no project named missing-project')
       },

@@ -348,14 +348,14 @@ test(
         }),
       ],
     })
-    expect(savedSettings().dispatch.rules.docs).toEqual({
+    expect(savedSettings().dispatch.rules!.docs).toEqual({
       when: 'Use for docs work',
       candidates: [{ harness: 'claude' }],
     })
     expect(Object.keys(savedSettings().accounts)).toContain('claude:test')
     editSettings({
       change: ({ document }) => {
-        delete document.dispatch.rules.docs
+        delete document.dispatch.rules!.docs
       },
     })
     expect((await titan.owner({
@@ -795,7 +795,7 @@ test(
         ],
       },
     })
-    expect(Object.keys(dispatch.rules)).toEqual([
+    expect(Object.keys(dispatch.rules!)).toEqual([
       'mechanical',
       'build',
       'investigate',
@@ -1072,7 +1072,7 @@ test(
       helper: 'off',
       reviewMinutes: 25,
     })
-    expect(document.dispatch.rules.review).toEqual({
+    expect(document.dispatch.rules!.review).toEqual({
       when: 'Use for reviews',
       candidates: [{ harness: 'codex' }],
     })
@@ -1433,7 +1433,7 @@ test(
             provider: 'claude',
             folder: login.folder,
           }
-          document.dispatch.rules.titan = {
+          document.dispatch.rules!.titan = {
             when: 'Titan',
             candidates: [
               {
