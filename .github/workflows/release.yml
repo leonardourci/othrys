@@ -42,6 +42,17 @@ jobs:
             exit 1
           fi
 
+          # The Canary workflow moves refs/othrys/canary only after main's Tests passed for a commit.
+          if ! git fetch --quiet --no-tags origin +refs/othrys/canary:refs/othrys/canary; then
+            echo "::error::Could not fetch refs/othrys/canary, so $TAG cannot be checked against main's Tests."
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor "$commit" refs/othrys/canary; then
+            echo "::error::main's Tests have not passed for $commit yet. Wait for the Tests run on main to finish green and the Canary workflow to move refs/othrys/canary, then re-run this workflow."
+            exit 1
+          fi
+
           notes="changelog/$version.md"
           if [ ! -f "$notes" ]; then
             echo "::error::$notes is missing. Run pnpm changelog release $version and merge the release pull request before tagging."
