@@ -558,6 +558,7 @@ test(
       'desktopUpdateChannel',
       'desktopStopOnQuit',
       'upgradeChannel',
+      'enterWhileWorking',
     ]))
     expect(new Set(ids).size).toBe(ids.length)
 

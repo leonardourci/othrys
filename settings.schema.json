@@ -569,6 +569,30 @@
           "description": "The Oracle opens with the filters it last had instead of only the current Titan’s.",
           "default": false
         },
+        "enterWhileWorking": {
+          "type": "string",
+          "description": "Send now joins the agent’s running turn; Queue sends when the turn ends. Cmd or Ctrl+Enter does the other, and the send menu offers both. An idle agent gets the message at once either way.",
+          "enum": [
+            "now",
+            "queue"
+          ],
+          "default": "now",
+          "title": "Enter while an agent works",
+          "x-page": {
+            "section": "cards",
+            "order": 30,
+            "icon": "send",
+            "keywords": [
+              "keyboard",
+              "shortcut",
+              "return",
+              "queue",
+              "steer",
+              "composer",
+              "message"
+            ]
+          }
+        },
         "quotaWarningPercent": {
           "type": "integer",
           "description": "Warn once when an account has this percent left in a limit window; 0 turns warnings off.",
@@ -1040,11 +1064,11 @@
     },
     "dispatch": {
       "type": "object",
-      "description": "Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Workers start by level; run `othrys dispatch` to list each level, its models and which one starts now. rules and default are optional.",
+      "description": "Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Workers start by level; run `othrys dispatch` to list each level and which agent it starts now. rules and default are optional.",
       "properties": {
         "levels": {
           "type": "object",
-          "description": "The models of each level. Names and descriptions are fixed in Othrys; there is no default level.",
+          "description": "What each level runs. Names and descriptions are fixed in Othrys; there is no default level.",
           "propertyNames": {
             "type": "string",
             "enum": [

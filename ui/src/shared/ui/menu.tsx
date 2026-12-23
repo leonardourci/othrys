@@ -1,22 +1,72 @@
 import { applyRuntimeStyle } from './runtime-style.ts'
 import { FloatingPanel } from './floating-panel.tsx'
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useAnchoredPanel } from './use-anchored-panel.ts'
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+
+interface Point {
+  x: number
+  y: number
+}
+
+type MenuPlace = {
+  at: Point
+  anchor?: undefined
+} | {
+  anchor: RefObject<HTMLElement | null>
+  at?: undefined
+}
+
+const placeAt = ({
+  element,
+  at,
+}: {
+  element: HTMLDivElement
+  at: Point
+}) => {
+  element.showPopover()
+  applyRuntimeStyle({
+    element,
+    values: {
+      left: Math.max(
+        8,
+        Math.min(
+          at.x,
+          innerWidth - element.offsetWidth - 8,
+        ),
+      ),
+    },
+  })
+  applyRuntimeStyle({
+    element,
+    values: {
+      top: Math.max(
+        8,
+        Math.min(
+          at.y,
+          innerHeight - element.offsetHeight - 8,
+        ),
+      ),
+    },
+  })
+}
 
 export function ContextMenu({
   label,
   at,
+  anchor,
   close,
   children,
-}: {
+}: MenuPlace & {
   label: string
-  at: {
-    x: number
-    y: number
-  }
   close(): void
   children: ReactNode
 }) {
   const menu = useRef<HTMLDivElement>(null)
+  useAnchoredPanel({
+    anchor,
+    panel: menu,
+    align: 'end',
+  })
   useLayoutEffect(
     () => {
       const element = menu.current
@@ -25,31 +75,13 @@ export function ContextMenu({
         return
       }
 
-      element.showPopover()
-      applyRuntimeStyle({
-        element,
-        values: {
-          left: Math.max(
-            8,
-            Math.min(
-              at.x,
-              innerWidth - element.offsetWidth - 8,
-            ),
-          ),
-        },
-      })
-      applyRuntimeStyle({
-        element,
-        values: {
-          top: Math.max(
-            8,
-            Math.min(
-              at.y,
-              innerHeight - element.offsetHeight - 8,
-            ),
-          ),
-        },
-      })
+      if (at) {
+        placeAt({
+          element,
+          at,
+        })
+      }
+
       element.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
     },
     [at],

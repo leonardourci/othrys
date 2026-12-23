@@ -201,6 +201,12 @@ const PAGE_TEXT: Record<string, PageText> = {
     icon: 'upgrade',
     keywords: 'update',
   },
+  enterWhileWorking: {
+    title: 'Enter while an agent works',
+    section: 'cards',
+    icon: 'send',
+    keywords: 'keyboard shortcut return queue steer composer message',
+  },
 }
 
 const PAGE_IDS = Object.keys(PAGE_TEXT)
