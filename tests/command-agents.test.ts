@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { existsSync } from 'node:fs'
 import { agentSession, type AgentEnd } from '#workers/agent/session.ts'
 import { inbox } from '#titan/update-queue.ts'
 import type { HostedEvent } from '#workers/provider.ts'
@@ -466,5 +468,55 @@ test(
     } finally {
       input.end(); session.close(); await reading
     }
+  },
+)
+
+test(
+  'a command agent whose folder is not there yet still starts',
+  async () => {
+    const titan = await othrys.titan()
+    editSettings({
+      change: ({ document }) => {
+        document.global.agents = {
+          ...document.global.agents,
+          fresh: {
+            label: 'Fresh CLI',
+            models: ['tiny'],
+            command: [
+              process.execPath,
+              '-e',
+              'process.stdin.resume(); process.stdin.on(\'end\', () => console.log(\'ready\'))',
+            ],
+          },
+        }
+      },
+    })
+    const folder = join(
+      process.env.OTHRYS_HOME!,
+      'agents',
+      'fresh',
+    )
+    expect(existsSync(folder)).toBe(false)
+
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Fresh command agent',
+        '--key',
+        'fresh-agent',
+        '--folder',
+        titan.folder({ name: 'fresh-agent' }),
+        '--account',
+        'agent:fresh',
+        '--model',
+        'tiny',
+      ],
+    })
+    await until({
+      what: 'the command agent to start in its new folder',
+      check: () => existsSync(folder),
+    })
   },
 )

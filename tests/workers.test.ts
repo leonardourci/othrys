@@ -6355,3 +6355,44 @@ test(
     expect(othrys.claude.sessions.filter(session => session.cwd === only.folder)).toHaveLength(1)
   },
 )
+
+test(
+  'a model no catalog lists starts with a warning on a named harness, and is refused only when no agent is named',
+  async () => {
+    const titan = await othrys.titan()
+    const task = await createdTask({
+      titan,
+      key: 'unlisted-model',
+    })
+    const refused = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'unlisted-model',
+        '--model',
+        'claude-made-up-model',
+      ],
+    })
+    expect(refused.code).toBe('VALIDATION_ERROR')
+    expect(refused.error).toContain('cannot tell which agent runs it')
+    expect(othrys.claude.sessions.some(session => session.cwd === task.folder)).toBe(false)
+
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'unlisted-model',
+        '--harness',
+        'claude',
+        '--model',
+        'claude-made-up-model',
+      ],
+    })
+    await titan.agent({ cwd: task.folder })
+    await until({
+      what: 'the card to warn about the unlisted model',
+      check: () => taskStateText({ task: task.task })
+        .includes('warnings: claude/claude-made-up-model is not in the model catalog; started anyway'),
+    })
+  },
+)
