@@ -205,8 +205,11 @@ test(
       check: () => heard({ titan }).find(input => input.includes('Synthetic export fact one')
         && input.includes('Synthetic import fact two')),
     })
-    expect(wake.split('Synthetic export fact one')).toHaveLength(2)
-    expect(wake.indexOf('Synthetic export fact one')).toBeLessThan(wake.indexOf('Synthetic import fact two'))
+    expect(wake).toContain(`- record ${JSON.stringify(replies()[0]!.id)}`)
+    expect(replies()[0]!.text.split('\n')).toEqual([
+      'reply: Synthetic export fact one',
+      'reply: Synthetic import fact two',
+    ])
     await titan.owner({
       args: [
         'titan',
