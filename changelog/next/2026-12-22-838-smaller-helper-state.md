@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Smaller helper state.** Routine helper outcomes and handled updates that Titan can no longer be offered leave the Titan state; the log keeps every record. On a copy of a busy Titan the helper state went from 1.50 MB to 0.56 MB.
+- **Smaller helper state.** Routine helper records Titan can no longer be offered leave the Titan state but stay in the log, taking a busy Titan's helper state from 1.50 MB to 0.56 MB.

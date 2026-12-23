@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Quieter pull request discovery.** Looking for pull requests from your tasks' copies now groups branches by repository, with up to 20 branches per GitHub request, and reuses git results until a copy's git files change.
+- **Quieter pull request discovery.** Finding pull requests from your tasks' copies asks GitHub about up to 20 branches at once and reuses git results until a copy changes.
 
 ## Fixed
 

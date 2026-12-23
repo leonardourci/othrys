@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Quicker session updates on homes with long histories.** Finding a session's subagents no longer reads every session in the Titan, reducing the work needed to replay session changes after a restart.
+- **Quicker session updates on homes with long histories.** Replaying session changes after a restart no longer reads every session in the Titan.
 
 ## Fixed
 

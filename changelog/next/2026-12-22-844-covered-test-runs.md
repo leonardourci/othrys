@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Tests run once per change.** After a merge of main, a pull request whose own changes already passed the tests passes that check in seconds, without waiting for approval.
+- **Tests run once per change.** After a merge of main, a pull request whose own changes already passed the tests passes that check in seconds, without approval.
