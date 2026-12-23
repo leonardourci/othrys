@@ -54,7 +54,7 @@ jobs:
           fi
 
           heading=$(head -n 1 "$notes")
-          if [[ "$heading" != "# Othrys $version: "?* ]]; then
+          if [[ "$heading" != "# Othrys $version: "* ]] || [[ ! "${heading#"# Othrys $version: "}" =~ [^[:space:]] ]]; then
             echo "::error::$notes must start with '# Othrys $version: <title>'."
             exit 1
           fi
