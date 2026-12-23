@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Account, Harness } from '#workers/dispatch-config.ts'
-import { ACCOUNT_LABEL_MAX, accountLabel, accountRegistration, homeFolderValid, LINE_BREAK } from '#workers/account-choice.ts'
+import { ACCOUNT_LABEL_MAX, accountLabel, accountRegistration, hasNativeAccounts, homeFolderValid, LINE_BREAK } from '#workers/account-choice.ts'
 import type { Command } from '#web-app/connection.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { Button, Input, Select } from '#web-shared/ui/controls.tsx'
@@ -71,7 +71,7 @@ export function AccountSettings({
   )
   const base = snapshot.view
   const registeredAccounts = base?.document.accounts
-  const hasRegistered = registeredAccounts && Object.keys(registeredAccounts).length > 0
+  const hasRegistered = registeredAccounts && hasNativeAccounts({ accounts: registeredAccounts })
   const accounts = hasRegistered ? registeredAccounts : effective?.accounts ?? {}
 
   const reject = ({

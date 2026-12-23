@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { editSettings } from '../setup/settings-file.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
 
 let othrys: Othrys
@@ -882,6 +882,9 @@ test(
     const titan = await othrys.titan()
     editSettings({
       change: ({ document }) => {
+        document.accounts = {}
+        document.dispatch.main = undefined
+        document.dispatch.workers = {}
         document.global.agents = {
           settingscli: {
             label: 'Settings-defined CLI',
@@ -906,6 +909,18 @@ test(
     ).waitFor()
     await page.getByText(
       'Configured in settings.json',
+      { exact: true },
+    ).waitFor()
+    await page.getByText(
+      'claude:default',
+      { exact: true },
+    ).waitFor()
+    await page.getByText(
+      'codex:default',
+      { exact: true },
+    ).waitFor()
+    await page.getByText(
+      'pi:default',
       { exact: true },
     ).waitFor()
     expect(await page.getByRole(
@@ -936,5 +951,76 @@ test(
         exact: true,
       },
     ).count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await page.getByRole(
+      'textbox',
+      {
+        name: 'Display name',
+        exact: true,
+      },
+    ).fill('Named native login')
+    await page.getByRole(
+      'textbox',
+      {
+        name: 'Existing home folder',
+        exact: true,
+      },
+    ).fill(process.env.CLAUDE_CONFIG_DIR!)
+    await page.getByRole(
+      'textbox',
+      {
+        name: 'Existing home folder',
+        exact: true,
+      },
+    ).press('Tab')
+    await until({
+      what: 'the named login saves alongside the implicit native logins',
+      check: () => Object.values(savedSettings().accounts).some(account => account.label === 'Named native login'),
+    })
+    expect(savedSettings().accounts).toMatchObject({
+      'claude:default': { provider: 'claude' },
+      'codex:default': { provider: 'codex' },
+      'pi:default': { provider: 'pi' },
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Close Settings',
+        exact: true,
+      },
+    ).click()
+    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'button',
+      { name: /^Model: / },
+    )
+      .click()
+    const providers = page.getByRole(
+      'listbox',
+      {
+        name: 'Providers',
+        exact: true,
+      },
+    )
+    await providers.getByRole(
+      'button',
+      {
+        name: 'Claude Code',
+        exact: true,
+      },
+    ).waitFor()
+    await providers.getByRole(
+      'button',
+      {
+        name: 'Codex',
+        exact: true,
+      },
+    ).waitFor()
+    await providers.getByRole(
+      'button',
+      {
+        name: 'Pi',
+        exact: true,
+      },
+    ).waitFor()
   },
 )
