@@ -63,7 +63,7 @@ import { useTitanEdits } from './titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
 import { TitanChips, MenuTitle, titanWaiting } from './titan-chips.tsx'
 import { useNavHidden } from './nav-visibility.ts'
-import { shortcutLabel } from '#web-shared/shortcuts.ts'
+import { shortcutLabel, useShortcut } from '#web-shared/shortcuts.ts'
 import { Chip } from '#web-shared/ui/chip.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
@@ -196,6 +196,25 @@ export function TitanView({
     settingsQuery,
     setSettingsQuery,
   ] = useState('')
+
+  const openPage = ({ page }: { page: string }) => {
+    setSettingsQuery(''); setPage({ page })
+  }
+
+  // The shortcut that closes Settings goes back to the page it was opened from.
+  const beforeSettings = useRef('titan')
+
+  useShortcut({
+    id: 'settings',
+    enabled: active,
+    run: () => {
+      if (page !== 'settings') {
+        beforeSettings.current = page
+      }
+
+      openPage({ page: page === 'settings' ? beforeSettings.current : 'settings' })
+    },
+  })
   const [
     accountSetup,
     setAccountSetup,
@@ -1195,9 +1214,7 @@ export function TitanView({
             />
           )}
           page={page}
-          navigate={({ page }) => {
-            setSettingsQuery(''); setPage({ page })
-          }}
+          navigate={openPage}
           stop={showWorkspace && (
             <PauseControl
               scope={{ titan: true }}
