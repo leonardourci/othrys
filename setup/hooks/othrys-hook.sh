@@ -69,8 +69,9 @@ run_node() { "${OTHRYS_NODE:-node}" "$@"; }
 
 # A date without %N, as on macOS before 15, answers something other than digits.
 hook_clock=$(date -u '+%s %Y-%m-%dT%H:%M:%S %N')
+# shellcheck disable=SC2016
 case ${hook_clock##* } in
-'' | *[!0-9]*) hook_clock=$(run_node -e 'const now = Date.now(); console.log(Math.floor(now / 1000), new Date(now).toISOString().slice(0, 19), String(now % 1000).padStart(3, "0"))') || hook_clock=$(date -u '+%s %Y-%m-%dT%H:%M:%S 000') ;;
+'' | *[!0-9]*) hook_clock=$(run_node -e 'const now = Date.now(); console.log(`${Math.floor(now / 1000)} ${new Date(now).toISOString().slice(0, 19)} ${String(now % 1000).padStart(3, "0")}`)') || hook_clock=$(date -u '+%s %Y-%m-%dT%H:%M:%S 000') ;;
 esac
 read -r hook_seconds hook_at hook_fraction <<EOF
 $hook_clock
