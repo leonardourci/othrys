@@ -88,6 +88,15 @@ const setSettings = ({ patch }: { patch: Record<string, unknown> }) => owner.own
   ],
 })
 
+// Tests run in a shuffled order, and the upgrade test leaves canary on with an upgrade out.
+const noUpgradeOut = async () => {
+  await setSettings({ patch: { upgradeChannel: 'stable' } })
+  await until({
+    what: 'the stable channel to clear the upgrade status',
+    check: () => !othrys.home().upgrade,
+  })
+}
+
 beforeAll(async () => {
   const root = join(
     process.env.TMPDIR!,
@@ -147,6 +156,7 @@ test(
 test(
   'the gift shows a dot for unseen changes, New for you lists them once on every Titan, and History groups every change by release or day',
   async () => {
+    await noUpgradeOut()
     await setSettings({ patch: { whatsNewSeen: NOTHING_SEEN } })
     const titan = await othrys.titan()
     const page = await open({ titanId: titan.id })
@@ -190,6 +200,7 @@ test(
 test(
   'a change that lands later with an older date and a lower number still shows as new, once',
   async () => {
+    await noUpgradeOut()
     await setSettings({ patch: { whatsNewSeen: SEEN_AFTER_PAYLOAD } })
     const late: Changelog = {
       ...payload,
