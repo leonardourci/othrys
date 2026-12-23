@@ -206,14 +206,17 @@ test(
       check: () => session.arrivedPrompts?.some(text => text.split('\n').at(-1) === question) === true,
     })
     wake.release()
+    // The quiet wake left the report unprocessed, so it gets its one reminder once the question is answered.
     await until({
-      what: 'Titan to answer the owner\'s question and go idle',
-      check: () => session.answered >= 3 && queue({ titanId: titan.id })?.working === false,
+      what: 'Titan to answer the owner\'s question, take the report\'s one reminder and go idle',
+      check: () => session.answered >= 4 && queue({ titanId: titan.id })?.working === false,
     })
 
-    expect(session.received).toHaveLength(3)
-    expect(session.received.at(-1)?.split('\n')
+    expect(session.received).toHaveLength(4)
+    expect(session.received[2]?.split('\n')
       .at(-1)).toBe(question)
+    expect(session.received.filter(text => text.split('\n').at(-1) === question)).toHaveLength(1)
+    expect(session.received[3]).toContain('Invoices sent')
   },
 )
 
