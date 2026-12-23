@@ -10,6 +10,29 @@ export const when = ({ at }: { at: string }) => new Date(at).toLocaleString(
   },
 )
 
+export const bindingWindow = ({ windows }: { windows: PlanWindow[] }) =>
+  windows.reduce<PlanWindow | undefined>(
+    (
+      worst,
+      window,
+    ) => !worst || window.used > worst.used ? window : worst,
+    undefined,
+  )
+
+export function runsOutBefore({
+  windows,
+  runsOutAt,
+}: {
+  windows: PlanWindow[]
+  runsOutAt?: string
+}) {
+  const binding = bindingWindow({ windows })
+  const resetsFirst = binding?.resetsAt && runsOutAt
+    && Date.parse(binding.resetsAt) <= Date.parse(runsOutAt)
+
+  return resetsFirst ? undefined : runsOutAt
+}
+
 export function Bar({
   used,
   label,

@@ -11,7 +11,7 @@ import { modelEfforts } from './model-catalog.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { keepReading, keptReading } from './quota-store.ts'
 import { observeAvailableUsage } from './account-waits.ts'
-import { candidates as parseCandidates, defaultLogin, effectiveDispatch, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
+import { candidates as parseCandidates, defaultLogin, effectiveDispatch, isDefaultLogin, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
 
 export interface QuotaReading {
   auth: 'usable' | 'signed-out' | 'unknown'
@@ -76,9 +76,8 @@ export function accountEnvironment({
     }
   }
 
-  // Naming the default folder explicitly is not the default login: Claude Code then looks for other credentials.
-  if (!env[variable] && loginFolder({ account }) === defaultLogin({
-    provider,
+  if (isDefaultLogin({
+    account,
     env,
   })) {
     return env

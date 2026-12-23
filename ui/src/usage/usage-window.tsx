@@ -8,14 +8,16 @@ import { Tooltip, TooltipPanel } from '#web-shared/ui/tooltip.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { PROVIDERS } from '#web-workers/account-model-picker.tsx'
-import { DISPATCH_CHANGED, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
+import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
 import { closeUsage, useUsageOpen } from './usage-open.ts'
 import { SpentLists, type Spent } from './spent.tsx'
 import { HelperSpentBlock } from './helper-spent.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
-import { Bar, PlanWindowList, when } from './plan-windows.tsx'
+import { Bar, bindingWindow, PlanWindowList, runsOutBefore, when } from './plan-windows.tsx'
 import { TouchPlanWindows } from './plan-windows-touch.tsx'
 import { AccountName, AccountRemove, AddAccount, useAccountWrites } from './account-edit.tsx'
+import { SignInCommand } from './sign-in.tsx'
+import { Rules } from './rules-edit.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 
 interface AccountView {
@@ -23,6 +25,7 @@ interface AccountView {
   label: string
   provider: Harness
   folder: string
+  signIn?: string
   state: 'usable' | 'signed-out' | 'unknown' | 'unreadable' | 'not read'
   left?: number
   windows: PlanWindow[]
@@ -76,16 +79,8 @@ function AccountRow({
   notify({ text }: { text: string }): void
 }) {
   const editable = writes.ready && account.provider !== 'agent'
-  const binding = account.windows.reduce<PlanWindow | undefined>(
-    (
-      worst,
-      window,
-    ) => !worst || window.used > worst.used ? window : worst,
-    undefined,
-  )
-  const resetsFirst = binding?.resetsAt && account.runsOutAt
-    && Date.parse(binding.resetsAt) <= Date.parse(account.runsOutAt)
-  const runsOut = resetsFirst ? undefined : account.runsOutAt
+  const binding = bindingWindow({ windows: account.windows })
+  const runsOut = runsOutBefore(account)
   const tone = runsOut ? 'usage-critical' : toneOf({ used: binding?.used ?? 0 })
   const pi = account.provider === 'pi'
   const states: Record<AccountView['state'], string> = {
@@ -131,6 +126,7 @@ function AccountRow({
           </Tooltip>
         ))}
         {meta && <span className={`usage-reset text-meta ${runsOut ? 'font-bold text-red' : 'text-muted'}`}>{meta}</span>}
+        {account.state === 'signed-out' && <SignInCommand command={account.signIn} />}
       </span>
       {editable && (
         <span className="usage-account-remove self-start opacity-0 group-hover/account:opacity-100 focus-within:opacity-100 has-[[data-open]]:opacity-100 [@media(hover:none)]:opacity-100">
@@ -142,63 +138,6 @@ function AccountRow({
         </span>
       )}
     </li>
-  )
-}
-
-function Rules({ command }: { command: Command }) {
-  const { effective } = useTitanDispatch({ command })
-  const dispatch = effective?.dispatch
-  const accounts = effective?.accounts ?? {}
-
-  if (!dispatch) {
-    return null
-  }
-
-  const rules = [
-    [
-      'default',
-      dispatch.default ?? [],
-    ] as const,
-    ...Object.entries(dispatch.rules ?? {}).map(([
-      name,
-      rule,
-    ]) => [
-      name,
-      rule.candidates,
-    ] as const),
-  ]
-
-  return (
-    <section className="usage-rules flex flex-col" aria-label="Dispatch rules">
-      <h3 className="eyebrow">Dispatch rules</h3>
-      <ul className="flex flex-col">
-        {rules.map(([
-          name,
-          candidates,
-        ]) => (
-          <li key={name} className="usage-rule grid grid-cols-content-action items-start gap-2 border-t border-subtle py-2 first:border-t-0 max-phone:grid-cols-1">
-            <b className="font-mono">{name}</b>
-            <span className="flex flex-wrap gap-1.5">
-              {candidates.map((
-                candidate,
-                index,
-              ) => {
-                const account = candidate.account ? accounts[candidate.account] : undefined
-                const accountName = account?.label ?? candidate.account ?? candidate.harness
-
-                return (
-                  <span key={index} className="usage-candidate inline-flex items-center gap-1 rounded-md bg-raised px-2 py-0.5 text-meta">
-                    <Icon name={iconOf({ provider: candidate.harness })} size={ICON_SIZE.badge} />
-                    <span className="font-mono">{accountName}</span>
-                    {candidate.model && <span className="text-muted">{candidate.model}</span>}
-                  </span>
-                )
-              })}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }
 
@@ -253,6 +192,7 @@ function AccountsSection({
       )}
       {adding && (
         <AddAccount
+          command={command}
           save={({ account }) => writes.save({
             key: `${account.provider}:${crypto.randomUUID()}`,
             account,
@@ -391,7 +331,11 @@ export function UsageWindow({ command }: { command: Command }) {
           error={error}
           notify={({ text }) => setError(text)}
         />
-        <Rules command={command} />
+        <Rules
+          command={command}
+          accounts={accounts}
+          notify={({ text }) => setError(text)}
+        />
         {spent && <HelperSpentBlock helper={spent.helper} />}
         {spent && (
           <section className="usage-spent flex flex-col" aria-label="Spent">

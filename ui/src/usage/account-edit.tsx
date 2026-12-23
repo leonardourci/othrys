@@ -8,6 +8,7 @@ import { PROVIDERS } from '#web-workers/account-model-picker.tsx'
 import { accountLabelProblem, FOLDER_EXAMPLES, writeAccount } from '#web-workers/account-settings.tsx'
 import { ConfirmRemove } from '#web-workers/dispatch-settings.tsx'
 import { DISPATCH_CHANGED, useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
+import { SignInCommand } from './sign-in.tsx'
 
 interface AccountFields {
   provider: Harness
@@ -214,9 +215,11 @@ export function AccountRemove({
 }
 
 export function AddAccount({
+  command,
   save,
   close,
 }: {
+  command: Command
   save({ account }: { account: AccountFields }): Promise<void>
   close(): void
 }) {
@@ -232,6 +235,49 @@ export function AddAccount({
     problem,
     setProblem,
   ] = useState<string>()
+  const [
+    signIn,
+    setSignIn,
+  ] = useState<string>()
+
+  const signInRequest = useRef(0)
+
+  const askSignIn = ({
+    provider,
+    folder,
+  }: {
+    provider: Harness
+    folder: string
+  }) => {
+    const request = ++signInRequest.current
+    setSignIn(undefined)
+
+    if (!homeFolderValid({ folder })) {
+      return
+    }
+
+    command({
+      name: 'account',
+      args: [
+        'sign-in',
+        '--provider',
+        provider,
+        '--folder',
+        folder,
+      ],
+    }).then(
+      receipt => {
+        if (request === signInRequest.current) {
+          setSignIn((receipt.command as string | null) ?? undefined)
+        }
+      },
+      (error: unknown) => {
+        if (request === signInRequest.current) {
+          setProblem(failureText({ error }))
+        }
+      },
+    )
+  }
 
   const submit = async () => {
     const label = account.label.trim()
@@ -286,10 +332,16 @@ export function AddAccount({
             label: item.label,
             icon: item.icon,
           }))}
-          onChange={({ value }) => setAccount({
-            ...account,
-            provider: value as Harness,
-          })}
+          onChange={({ value }) => {
+            setAccount({
+              ...account,
+              provider: value as Harness,
+            })
+            askSignIn({
+              provider: value as Harness,
+              folder: account.folder.trim(),
+            })
+          }}
         />
         <Input
           autoFocus
@@ -306,11 +358,20 @@ export function AddAccount({
         aria-label="Existing home folder"
         placeholder={FOLDER_EXAMPLES[account.provider]}
         value={account.folder}
-        onChange={event => setAccount({
-          ...account,
-          folder: event.target.value,
+        onChange={event => {
+          signInRequest.current++
+          setSignIn(undefined)
+          setAccount({
+            ...account,
+            folder: event.target.value,
+          })
+        }}
+        onBlur={() => askSignIn({
+          provider: account.provider,
+          folder: account.folder.trim(),
         })}
       />
+      <SignInCommand command={signIn} />
       {problem && <span className="usage-account-problem text-meta text-red" role="alert">{problem}</span>}
       <span className="flex justify-end gap-2">
         <Button onClick={close}>Cancel</Button>

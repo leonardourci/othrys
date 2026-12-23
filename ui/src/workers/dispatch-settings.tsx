@@ -72,7 +72,7 @@ interface Starts {
 
 const errorsIn = ({ issues }: { issues: DispatchIssue[] }) => issues.filter(issue => issue.level === 'error')
 
-function useStartsNow({
+export function useStartsNow({
   command,
   document,
   ready,

@@ -11,6 +11,7 @@ import { candidates, effectiveDispatch, initConfig, invalid, lockedDocument, onT
 import { levelsNow, startsNow } from './dispatch.ts'
 import { storedOffers } from './model-catalog.ts'
 import { accountRegistration } from './account-choice.ts'
+import { signInFor } from './login-command.ts'
 
 const OPTIONS = {
   ...WRITE,
@@ -504,6 +505,13 @@ async function accountCommand({ args }: { args: string[] }): Promise<Output> {
     }
   }
 
+  if (action === 'sign-in') {
+    return {
+      titanId,
+      command: signInFor({ account: accountFlags({ values }) }) ?? null,
+    }
+  }
+
   requireTitan({ titanId })
   const key = checkedName({
     value: required({
@@ -513,7 +521,7 @@ async function accountCommand({ args }: { args: string[] }): Promise<Output> {
   })
 
   if (action !== 'set' && action !== 'remove') {
-    return invalid({ message: 'Use account list, set or remove' })
+    return invalid({ message: 'Use account list, sign-in, set or remove' })
   }
 
   const patch: Record<string, unknown> = action === 'remove' ? withoutAccount({
