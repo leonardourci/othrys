@@ -1266,14 +1266,19 @@ test(
           expected: { revision: shown.revision },
           patch: {
             rules: {
-              'pi-work': {
-                when: 'Work for the Pi account',
+              'pi-anthropic': {
+                when: 'Anthropic work for the Pi account',
                 candidates: [
                   {
                     harness: 'pi',
                     account: 'pi:test',
                     model: 'anthropic/claude-test',
                   },
+                ],
+              },
+              'pi-openai': {
+                when: 'OpenAI work for the Pi account',
+                candidates: [
                   {
                     harness: 'pi',
                     account: 'pi:test',
@@ -1301,7 +1306,12 @@ test(
           JSON.stringify({
             version: 1,
             expected: { revision: current.revision },
-            patch: { rules: { 'pi-work': null } },
+            patch: {
+              rules: {
+                'pi-anthropic': null,
+                'pi-openai': null,
+              },
+            },
           }),
         ],
       })
