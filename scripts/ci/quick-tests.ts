@@ -1,0 +1,105 @@
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+
+const WORKFLOW = 'quick-tests.yml'
+const TEST_FILE = /^tests\/(?:browser\/)?[^/\s]+\.test\.ts$/
+const RUN_URL = /\/actions\/runs\/(\d+)/
+
+const fail = ({ message }: { message: string }): never => {
+  console.error(message)
+  process.exit(1)
+}
+
+const output = ({
+  command,
+  args,
+}: {
+  command: string
+  args: string[]
+}) => execFileSync(
+  command,
+  args,
+  { encoding: 'utf8' },
+).trim()
+
+const git = ({ args }: { args: string[] }) => output({
+  command: 'git',
+  args,
+})
+
+const files = process.argv.slice(2)
+const unknown = files.filter(file => !TEST_FILE.test(file) || !existsSync(file))
+
+if (files.length === 0 || unknown.length > 0) {
+  fail({ message: `Name test files, such as tests/chat.test.ts. Not a test file: ${unknown.join(', ') || 'none given'}` })
+}
+
+const branch = git({
+  args: [
+    'branch',
+    '--show-current',
+  ],
+})
+const head = git({
+  args: [
+    'rev-parse',
+    'HEAD',
+  ],
+})
+const [pushed] = git({
+  args: [
+    'ls-remote',
+    'origin',
+    `refs/heads/${branch}`,
+  ],
+}).split('\t')
+
+if (pushed !== head) {
+  fail({ message: `Push ${branch} first: GitHub tests the pushed commit, and yours is ${head}.` })
+}
+
+const started = output({
+  command: 'gh',
+  args: [
+    'workflow',
+    'run',
+    WORKFLOW,
+    '--ref',
+    branch,
+    '--raw-field',
+    `files=${files.join(' ')}`,
+  ],
+})
+const run = RUN_URL.exec(started)?.[1]
+
+if (!run) {
+  throw new Error(`gh did not name the run it started: ${started}`)
+}
+
+console.log(started)
+const watched = spawnSync(
+  'gh',
+  [
+    'run',
+    'watch',
+    run,
+    '--exit-status',
+  ],
+  { stdio: 'ignore' },
+)
+
+if (watched.status === 0) {
+  console.log('Passed. This does not replace the full run.')
+} else {
+  spawnSync(
+    'gh',
+    [
+      'run',
+      'view',
+      run,
+      '--log-failed',
+    ],
+    { stdio: 'inherit' },
+  )
+  process.exitCode = 1
+}
