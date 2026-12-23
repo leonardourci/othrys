@@ -1431,6 +1431,36 @@ test(
   },
 )
 
+test(
+  'refreshing durations saves repository-relative test paths',
+  () => {
+    const root = partsRepository({
+      files: ['tests/a.test.ts'],
+      durations: {},
+    })
+    const folder = join(root, 'reports/test-report-1')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(
+      join(folder, 'first.json'),
+      JSON.stringify({
+        startTime: 0,
+        testResults: [{
+          name: '/home/runner/work/othrys/othrys/tests/a.test.ts',
+          startTime: 1000,
+          endTime: 3500,
+          assertionResults: [],
+        }],
+      }),
+    )
+
+    const result = testParts({ root, args: ['durations', 'reports'] })
+    expect(result.status, result.stderr).toBe(0)
+    expect(JSON.parse(readFileSync(join(root, 'tests/durations.json'), 'utf8'))).toEqual({
+      'tests/a.test.ts': 3,
+    })
+  },
+)
+
 test.each([
   {
     name: 'each file in one part',
