@@ -17,7 +17,7 @@ export interface SpendJob {
   transcriptPath: string
 }
 
-interface SpendLine {
+export interface SpendLine {
   at: string
   titan: string
   task?: string
@@ -53,12 +53,13 @@ const fileOf = ({ at }: { at: string }) => join(
   )}.jsonl`,
 )
 
-function readLedger(): SpendLine[] {
+// The ledger's lines, oldest first; from a month (YYYY-MM) reads only that month's file and later ones.
+export function readLedger({ from = '' }: { from?: string } = {}): SpendLine[] {
   if (!existsSync(folder())) {
     return []
   }
 
-  return readdirSync(folder()).filter(name => LEDGER.test(name))
+  return readdirSync(folder()).filter(name => LEDGER.test(name) && name >= `spend-${from}`)
     .sort()
     .flatMap(name => readFileSync(
       join(
