@@ -858,12 +858,13 @@ export function Messages({
     }
   }
 
-  const copySelected = () => {
-    if (selection) {
-      void navigator.clipboard.writeText(selection.quote).catch(() => undefined)
+  const copySelected = ownSelection && toolbarPassage ? {
+    passage: toolbarPassage.quote,
+    afterCopied: () => {
       clearSelections()
-    }
-  }
+      setSelection(null)
+    },
+  } : undefined
 
   const quoteSelected = () => {
     if (selection) {
@@ -999,7 +1000,7 @@ export function Messages({
             ref={pill}
             comment={commentSelected}
             quote={quoteSelected}
-            copy={ownSelection ? copySelected : undefined}
+            copy={copySelected}
             voice={selectionVoice}
           />
         )}
@@ -1018,7 +1019,7 @@ export function Messages({
             passage={toolbarPassage.quote}
             comment={commentSelected}
             quote={quoteSelected}
-            copy={ownSelection ? copySelected : undefined}
+            copy={copySelected}
             voice={selectionVoice}
           />
         )}

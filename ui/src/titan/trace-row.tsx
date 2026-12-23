@@ -58,44 +58,30 @@ export function ProgressTrace({
     texts: loaded.texts,
   }) : {}
   const readTraceTexts = useContext(TraceTexts)
-  const copyContent = row.kind === 'tool' ? {
-    write: async () => {
-      const clipboard = navigator.clipboard
+  const fallback = tool?.call?.tool ?? 'Tool output'
 
-      if (!clipboard) {
-        throw new Error('Clipboard is unavailable.')
-      }
+  const toolText = ({ texts }: { texts: Record<string, string> }) => {
+    const {
+      input,
+      output,
+    } = tool ? openedTool({
+      row: tool,
+      texts,
+    }) : {}
 
-      const fallback = row.call?.tool ?? 'Tool output'
+    return input ?? output ?? fallback
+  }
 
-      if (loaded.texts || !readTraceTexts) {
-        await clipboard.writeText(shown.input ?? shown.output ?? fallback)
+  const copyText = () => {
+    if (!tool) {
+      return row.entry.text
+    }
 
-        return
-      }
+    return loaded.texts || !readTraceTexts
+      ? toolText({ texts: loaded.texts ?? {} })
+      : readTraceTexts({ ids: tool.texts }).then(texts => texts ? toolText({ texts }) : fallback)
+  }
 
-      const pendingText = Promise.resolve().then(async () => {
-        const texts = await readTraceTexts({ ids: row.texts })
-        const {
-          input,
-          output,
-        } = texts ? openedTool({
-          row,
-          texts,
-        }) : {}
-
-        return new Blob(
-          [input ?? output ?? fallback],
-          { type: 'text/plain' },
-        )
-      })
-      const writeDuringClick = async () => clipboard.write([new ClipboardItem({ 'text/plain': pendingText })])
-      await Promise.all([
-        pendingText,
-        writeDuringClick(),
-      ])
-    },
-  } : { text: () => row.entry.text }
   const words = label.sentence.map((
     part,
     index,
@@ -113,7 +99,7 @@ export function ProgressTrace({
       <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 px-0 py-1 [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:opacity-80 [&_strong]:shrink-0 [&_strong]:font-medium [&::-webkit-details-marker]:hidden [&:focus-within_.trace-copy]:opacity-100 [&:hover_.trace-copy]:opacity-100 [&>svg]:size-5 [&>svg]:rounded-full [&>svg]:bg-raised [&>svg]:p-0.75">
         <Icon name={label.icon} size={ICON_SIZE.inline} />
         <span className="trace-label">{words}</span>
-        <CopyButton className="trace-copy ml-auto opacity-0 [@media(hover:none)]:opacity-100" label="Copy" {...copyContent} />
+        <CopyButton className="trace-copy ml-auto opacity-0 [@media(hover:none)]:opacity-100" label="Copy" text={copyText} />
       </summary>
       {tool ? (
         <>
