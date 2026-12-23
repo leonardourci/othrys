@@ -191,6 +191,7 @@ export function UsageWindow({ command }: { command: Command }) {
   const load = useCallback(
     async ({ refresh = false }: { refresh?: boolean } = {}) => {
       const current = ++request.current
+
       try {
         const receipt = await command({
           name: 'usage',
@@ -200,9 +201,11 @@ export function UsageWindow({ command }: { command: Command }) {
             ...refresh ? ['--refresh'] : [],
           ],
         })
+
         if (current !== request.current) {
           return
         }
+
         setAccounts(receipt.accounts as AccountView[])
         setSpent(receipt.spent as Spent)
         setError(undefined)
@@ -210,6 +213,7 @@ export function UsageWindow({ command }: { command: Command }) {
         if (current !== request.current) {
           return
         }
+
         setError(failure instanceof Error ? failure.message : String(failure))
       }
     },
@@ -252,6 +256,7 @@ export function UsageWindow({ command }: { command: Command }) {
               if (value === period) {
                 return
               }
+
               request.current++
               setSpent(undefined)
               setPeriod(value)
