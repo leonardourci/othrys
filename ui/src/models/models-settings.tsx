@@ -217,6 +217,7 @@ function AccountsGroup({
             nameChip={({ chip }) => (
               <DraggableChip
                 id={`account:${account.name}`}
+                disabled={account.provider === 'agent'}
                 source={{
                   kind: 'account',
                   name: account.name,
@@ -288,7 +289,7 @@ export function ModelsSettings({
 
     const harness = levels.effective?.accounts[source.name]?.provider
 
-    if (harness && harness !== 'agent') {
+    if (harness) {
       setAccountDrop({
         level: target.level,
         account: source.name,
