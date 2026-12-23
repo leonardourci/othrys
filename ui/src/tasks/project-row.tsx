@@ -9,7 +9,6 @@ import { ProjectRowHeader } from './project-row-header.tsx'
 import { SortablePanel } from '#web-shared/ui/sortable-panel.tsx'
 import { IDEAS_COLUMN, taskSortScope, type ProjectColumnData } from './project-view.ts'
 
-// The one vertical list of a Titan's project rows; it alone scrolls, and open cards float over it.
 export function ProjectRows({
   titanId,
   listRef,
@@ -68,7 +67,6 @@ export function ProjectRow({
   titanId: string
   view: ViewPreferences
   save({ patch }: { patch: Record<string, unknown> }): Promise<boolean>
-  // The attached project an Ideas card dropped on this row moves to.
   dropProject?: string
   children(): ReactNode
   create(): void

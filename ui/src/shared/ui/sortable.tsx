@@ -926,7 +926,6 @@ export function SortableWorkspace({
     }
 
     const sorted = document.querySelector<HTMLElement>(`[data-sort-key="${CSS.escape(String(active.id))}"]`)
-    // A lifted project row is only its header line, however many cards it shows.
     const node = item.kind === 'project' ? sorted?.querySelector<HTMLElement>('[data-row-header]') ?? sorted : sorted
 
     if (node && (item.kind !== 'task' || item.open)) {

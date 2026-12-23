@@ -63,7 +63,6 @@
   --color-shadow: #00000018;
   --color-control: #808080;
   --color-composer: #ffffff;
-  /* Keep the needs-you color stable when the page and app accent change. */
   --color-column-needs-you: #72500e;
   --color-card-label-base: #ffffff;
   --card-surface-opacity: 100%;

@@ -509,7 +509,6 @@ export function TitanView({
           return
         }
 
-        // On a phone the rows are a screen of their own beside the chat.
         if (phone) {
           rowList.scrollIntoView({
             inline: 'start',
