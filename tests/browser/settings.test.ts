@@ -1211,7 +1211,7 @@ test(
 )
 
 test(
-  'Settings opened over a task modal can be used, and closing it returns to the workspace',
+  'Settings opened over a floating card can be used, and closing it brings the card back with its unsent text',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -1219,26 +1219,41 @@ test(
         'task',
         'create',
         '--key',
-        'open-in-modal',
+        'floating-under-settings',
         '--title',
-        'Open in modal',
+        'Floating under Settings',
         '--no-start',
       ],
     })
-    const task = await titan.task({ key: 'open-in-modal' })
+    const task = await titan.task({ key: 'floating-under-settings' })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
     })
-    const workspaceUrl = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`
-    await page.goto(`${workspaceUrl}?task=${task.id}`)
-    const modal = page.locator('dialog.task-modal')
-    await modal.waitFor()
+    await page.locator(`[data-column] [data-card="${task.id}"]`).click()
+    const card = page.getByRole(
+      'dialog',
+      {
+        name: 'Floating under Settings',
+        exact: true,
+      },
+    )
+    const message = card.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    )
+    await message.fill('Not sent before Settings')
     await page.keyboard.press('ControlOrMeta+Comma')
     const sections = page.getByRole(
       'navigation',
       { name: 'Settings sections' },
     )
+    await sections.waitFor()
+    expect(await card.isVisible()).toBe(false)
+    await page.keyboard.press('Escape')
     await sections.getByText(
       'About',
       { exact: true },
@@ -1249,7 +1264,7 @@ test(
     ).waitFor()
     await page.keyboard.press('ControlOrMeta+Comma')
     await sections.waitFor({ state: 'detached' })
-    await page.locator(`[data-titan-workspace="${titan.id}"] [data-task="${task.id}"]`).waitFor()
-    expect(await modal.count()).toBe(0)
+    await card.waitFor()
+    expect(await message.innerText()).toBe('Not sent before Settings')
   },
 )

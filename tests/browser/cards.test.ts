@@ -32,7 +32,6 @@ const PROJECTS = 8
 const HISTORY_EDITS = 65
 const REVEAL_PROJECTS = 4
 const REVEAL_FRAMES = 120
-const SCROLL_INPUT_FRAMES = 90
 
 let othrys: Othrys
 
@@ -859,7 +858,7 @@ test(
 )
 
 test(
-  'an open task spans its row, fills the height of the rows list and follows a viewport resize',
+  'an open task floats beside the chat at the height of the rows and follows a viewport resize',
   async () => {
     const titan = await othrys.titan()
     const created = await titan.owner({
@@ -890,38 +889,34 @@ test(
         exact: true,
       },
     ).click()
-    const card = page.locator('[data-task].selected')
+    const card = page.locator('[data-floating-card]')
     await card.waitFor()
 
-    const fillsColumn = () => card.evaluate(element => {
-      const column = element.closest<HTMLElement>('.project-rows')
-      const grid = element.closest<HTMLElement>('.project-card-grid')
+    const fillsPlace = () => card.evaluate(element => {
+      const main = element.closest<HTMLElement>('.titan-main')
+      const chat = document.querySelector<HTMLElement>('.workspace-chat')
 
-      if (!column || !grid) {
-        throw new Error('The open card is outside the project rows')
+      if (!main || !chat) {
+        throw new Error('The floating card is outside the rows beside the chat')
       }
 
-      const spacing = getComputedStyle(column)
-      const padding = parseFloat(spacing.paddingTop) + parseFloat(spacing.paddingBottom)
-      const available = column.clientHeight - padding
+      const bounds = element.getBoundingClientRect()
+      const area = main.getBoundingClientRect()
 
       return {
-        available,
-        height: element.getBoundingClientRect().height,
-        spans: Math.abs(element.getBoundingClientRect().width
-          - grid.getBoundingClientRect().width) <= 1,
+        // The layer's inset: the card leaves a small margin above and below.
+        inset: area.height - bounds.height,
+        height: bounds.height,
+        width: bounds.width,
+        clearOfChat: bounds.left >= chat.getBoundingClientRect().right,
       }
     })
-    const columnHeight = await until({
-      what: 'the open card to span its row and fill the list height',
+    const placeHeight = await until({
+      what: 'the open card to float at the height of the rows',
       check: async () => {
-        const {
-          available,
-          height,
-          spans,
-        } = await fillsColumn()
+        const place = await fillsPlace()
 
-        return spans && Math.abs(height - available) <= 1 ? available : false
+        return Math.round(place.width) === 380 && place.clearOfChat && place.inset <= 17 ? place.height : false
       },
     })
     await page.setViewportSize({
@@ -929,15 +924,11 @@ test(
       height: 1100,
     })
     await until({
-      what: 'the open card to fill the resized column',
+      what: 'the floating card to follow the taller window',
       check: async () => {
-        const {
-          available,
-          height,
-        } = await fillsColumn()
+        const place = await fillsPlace()
 
-        return height > columnHeight + 1 && available > columnHeight
-          && Math.abs(height - available) <= 1
+        return place.height > placeHeight + 1 && place.inset <= 17
       },
     })
   },
@@ -1067,7 +1058,7 @@ test(
 )
 
 test(
-  'closing a task keeps wheel scrolling of the project rows available',
+  'closing a floating task keeps wheel scrolling of the project rows available',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -1095,40 +1086,14 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    const card = page.locator(`[data-titan-workspace="${titan.id}"] .card`).first()
+    const card = page.locator(`[data-titan-workspace="${titan.id}"] [data-column] .card`).first()
     await card.locator('.card-open').click()
-    await page.locator(`[data-titan-workspace="${titan.id}"] .card.selected`).waitFor()
-    const scrollBeforeWheel = await card.evaluate(
-      async (
-        element,
-        frames,
-      ) => {
-        const list = element.closest<HTMLElement>('.project-rows')
-        const close = element.querySelector<HTMLElement>('.card-open')
-
-        if (!list || !close) {
-          throw new Error('Could not find the card controls or the project rows')
-        }
-
-        const openHeight = element.getBoundingClientRect().height
-        let previousHeight = openHeight
-        close.click()
-
-        for (let frame = 0; frame < frames; frame++) {
-          await new Promise(requestAnimationFrame)
-          const height = element.getBoundingClientRect().height
-
-          if (height < openHeight && height === previousHeight) {
-            return list.scrollTop
-          }
-
-          previousHeight = height
-        }
-
-        throw new Error('the closing card never settled')
-      },
-      SCROLL_INPUT_FRAMES,
-    )
+    const floatingCard = page.locator('[data-floating-card]')
+    await floatingCard.waitFor()
+    const scrollBeforeWheel = await card.evaluate(element =>
+      element.closest<HTMLElement>('.project-rows')!.scrollTop)
+    await floatingCard.locator('.card-open').click()
+    await floatingCard.waitFor({ state: 'detached' })
     const shown = await card.boundingBox()
 
     if (!shown) {
@@ -1372,12 +1337,12 @@ test(
     const initialDescription = await chrome({
       script: `
     await page.click('[data-titan-workspace="${titan.id}"] .card-open');
-    await page.wait('dialog.task-modal .card.selected');
-    await page.click('dialog.task-modal .card.selected [role="tab"][id$="-tab-activity"]');
-    await page.click('dialog.task-modal .card.selected [role="tab"][id$="-tab-chat"]');
-    await page.eval(() => document.querySelector('dialog.task-modal .card.selected').dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
-    await page.wait('dialog.task-modal [aria-label="Edit task"]');
-    await page.click('dialog.task-modal [aria-label="Edit task"]');
+    await page.wait('[data-floating-card] .card.selected');
+    await page.click('[data-floating-card] .card.selected [role="tab"][id$="-tab-activity"]');
+    await page.click('[data-floating-card] .card.selected [role="tab"][id$="-tab-chat"]');
+    await page.eval(() => document.querySelector('[data-floating-card] .card.selected').dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
+    await page.wait('[data-floating-card] [aria-label="Edit task"]');
+    await page.click('[data-floating-card] [aria-label="Edit task"]');
     await page.wait('.task-editor [aria-label="Description"]');
     console.log(await page.eval(() => JSON.stringify(document.querySelector('.task-editor [aria-label="Description"]').textContent)));
   `,
@@ -1391,14 +1356,14 @@ test(
       text: 'A'.repeat(MAX_BRIEF_LENGTH + 1),
     })}
     await page.wait('.task-editor p.muted');
-    await page.eval(() => document.querySelector('dialog.task-modal .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    await page.eval(() => document.querySelector('[data-floating-card] .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     if (!await page.eval(() => !!document.querySelector('.task-editor'))) throw new Error('Leaving closed an edit that cannot be saved');
     ${fillComposer({
       selector: '.task-editor [aria-label="Description"]',
       text: editedDescription,
     })}
-    await page.eval(() => document.querySelector('dialog.task-modal .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
-    await page.wait('dialog.task-modal .card.selected .card-panel');
+    await page.eval(() => document.querySelector('[data-floating-card] .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    await page.wait('[data-floating-card] .card.selected .card-panel');
   `,
     })
     await until({
@@ -1414,9 +1379,9 @@ test(
     })
     expect(await chrome({
       script: `
-    await page.click('dialog.task-modal [role="tab"][id$="-tab-context"]');
-    console.log(await page.eval(() => document.querySelector('dialog.task-modal [aria-label="Description"].card-section')?.textContent));
-    await page.click('dialog.task-modal [aria-label="Close"]');
+    await page.click('[data-floating-card] [role="tab"][id$="-tab-context"]');
+    console.log(await page.eval(() => document.querySelector('[data-floating-card] [aria-label="Description"].card-section')?.textContent));
+    await page.click('[data-floating-card] [aria-label="Close"]');
   `,
     })).toContain('Explain the empty state and its next action.')
     const repositories = await addRevealProjects({ titan })
