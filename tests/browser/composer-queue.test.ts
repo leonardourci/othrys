@@ -314,11 +314,15 @@ test(
       id: row.querySelector('[data-entry-id]')?.getAttribute('data-entry-id'),
       text: (row as HTMLElement).innerText.slice(0, 300),
     })))))
+    console.log('DIAG removed-step', JSON.stringify(loadTitan({ titanId: titan.id }).state.titanMessages?.find(message => message.text.includes('Drop the old styles'))))
     console.log('DIAG messages', JSON.stringify(loadTitan({ titanId: titan.id }).state.titanMessages?.slice(-8)
       .map(message => ({
         id: message.id,
         queued: message.queued,
         received: message.received,
+        stopped: message.stopped,
+        removed: message.removed,
+        entered: message.enteredText,
         text: message.text.slice(0, 80),
       }))))
     await conversation.locator('.message-row')
