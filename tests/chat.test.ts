@@ -206,7 +206,6 @@ test(
       check: () => session.arrivedPrompts?.some(text => text.split('\n').at(-1) === question) === true,
     })
     wake.release()
-    // The quiet wake left the report unprocessed, so it gets its one reminder once the question is answered.
     await until({
       what: 'Titan to answer the owner\'s question, take the report\'s one reminder and go idle',
       check: () => session.answered >= 4 && queue({ titanId: titan.id })?.working === false,

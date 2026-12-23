@@ -301,7 +301,6 @@ test(
       key: task.id,
       line: `waiting: Provider review until ${new Date(clock + 24 * HOUR).toISOString()}`,
     })
-    // A failed turn ends its Claude session, so each attempt reaches Titan in a new one.
     const attempts = () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
       && !session.env.OTHRYS_TASK && !session.env.OTHRYS_ACTOR?.startsWith('helper:'))
       .flatMap(session => session.received)
