@@ -200,8 +200,9 @@ export function createWakeQueue({
     const card = state.cards[TITAN_CARD]
     const session = state.config?.titan.session
 
-    // Input held for Titan behind a compaction, such as the owner's /inscribe-compact after its pass, goes before a wake.
-    if (card?.compaction?.inputs.some(input => input.route === 'titan')) {
+    const titanInputWaitingForCompaction = card?.compaction?.inputs.some(input => input.route === 'titan')
+
+    if (titanInputWaitingForCompaction) {
       armWake()
 
       return
