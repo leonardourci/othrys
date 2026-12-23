@@ -1,6 +1,6 @@
 # Othrys voice server
 
-A separate local speech-to-text program using the same `transcribe-cpp` engine as Handy. Othrys starts it when voice input is used; a custom transcription server can replace it through `global.voice.serverUrl` in `settings.json`. The HTTP supervisor stays running while an isolated engine process loads and unloads the model.
+A separate local speech-to-text program using the same `transcribe-cpp` engine as Handy. Othrys starts it when voice input is used, as a process of its own that keeps running through Othrys restarts; a custom transcription server can replace it through `global.voice.serverUrl` in `settings.json`. The HTTP supervisor stays running while an isolated engine process loads and unloads the model.
 
 Cohere Transcribe 2 Q8 is the only bundled catalog entry. Its 2,352,361,856-byte GGUF downloads from Hugging Face on demand, after confirmation in the UI. Weights stay in the standard shared Hugging Face cache, honoring `HF_HUB_CACHE` and `HF_HOME`; the default is `~/.cache/huggingface/hub`. An existing Handy download is reused. Neither builds nor app bundles contain model weights.
 
@@ -45,7 +45,7 @@ pnpm voice:build
 voice-server/target/release/othrys-voice-server --port 8080
 ```
 
-The program binds to loopback and prints its listener URL as one JSON line. Othrys uses an ephemeral loopback port and forwards recordings through its authenticated address. For a remote program, expose its loopback listener through a reverse proxy restricted to the Othrys host at the network level, for example through Tailscale access controls. Set `global.voice.serverUrl` in `settings.json` to that private base URL. Othrys sends no upstream authorization header. Phones connect only to Othrys.
+The program binds to loopback and prints its listener URL as one JSON line. Othrys starts it on an ephemeral loopback port and forwards recordings through its authenticated address. For a remote program, expose its loopback listener through a reverse proxy restricted to the Othrys host at the network level, for example through Tailscale access controls. Set `global.voice.serverUrl` in `settings.json` to that private base URL. Othrys sends no upstream authorization header. Phones connect only to Othrys.
 
 Run `pnpm voice:test` for native tests. After building the native program, `pnpm build` copies it into the Othrys distribution; release app builds require it. Use an isolated `HF_HUB_CACHE` for experiments that change or delete models. Model deletion removes the shared copy, including the copy Handy uses; the UI asks for confirmation.
 

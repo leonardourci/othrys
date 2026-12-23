@@ -76,7 +76,7 @@ Select the installation's home before removing its login service or hooks. For a
 
 ```sh
 othrys setup --remove  # if the login service was installed
-# Stop a foreground server with Ctrl+C.
+# Stop a foreground server with Ctrl+C. Either way the voice server stops with it.
 othrys setup hooks --remove
 othrys setup skills --remove
 pnpm remove -g othrys
