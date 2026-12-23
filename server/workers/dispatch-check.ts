@@ -478,7 +478,7 @@ function checkOrder({
   }
 }
 
-function accountProblem({
+export function accountProblem({
   name,
   harness,
   accounts,
@@ -498,7 +498,7 @@ function accountProblem({
   ) ? asRecord({ value: registered[name] }) : undefined
 
   if (!account) {
-    return `${name} is not a registered account`
+    return `${name} is not a registered account; use ${Object.keys(registered).join(', ')}`
   }
 
   return harness && account.provider !== harness ? `${name} is a ${String(account.provider)} account` : undefined

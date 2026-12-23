@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import type { QuotaReading } from './dispatch.ts'
+import type { AccountReading } from '#usage/reading.ts'
 
 interface KeptReading {
   folder: string
@@ -77,6 +78,57 @@ export function keptReading({
     }
 
     return reading
+  } catch (error) {
+    if (error instanceof SyntaxError || (error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      return undefined
+    }
+
+    throw error
+  }
+}
+
+interface KeptUsage {
+  folder: string
+  provider: string
+  good?: AccountReading
+  retryAfter?: string
+}
+
+const usagePath = ({ account }: { account: string }) => join(
+  othrysHome(),
+  'runtime',
+  'quota',
+  `usage-${encodeURIComponent(account)}.json`,
+)
+
+export function keepUsage({
+  account,
+  ...kept
+}: KeptUsage & { account: string }): void {
+  const path = usagePath({ account })
+  privateDir({ dir: dirname(path) })
+  replaceFile({
+    path,
+    text: `${JSON.stringify(kept)}\n`,
+  })
+}
+
+export function keptUsage({
+  account,
+  folder,
+  provider,
+}: {
+  account: string
+  folder: string
+  provider: string
+}): KeptUsage | undefined {
+  try {
+    const kept = JSON.parse(readFileSync(
+      usagePath({ account }),
+      'utf8',
+    )) as KeptUsage | null
+
+    return kept?.folder === folder && kept.provider === provider ? kept : undefined
   } catch (error) {
     if (error instanceof SyntaxError || (error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
       return undefined

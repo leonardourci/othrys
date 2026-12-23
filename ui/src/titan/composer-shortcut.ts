@@ -36,7 +36,7 @@ export function useComposerShortcut({ titanId }: { titanId: string }) {
         const focusedChatComposer = chatComposer({ from: document.activeElement })
         const composer = focusedChatComposer ?? shownTitanComposer({ titanId })
 
-        if (!composer) {
+        if (!composer?.checkVisibility()) {
           return
         }
 

@@ -5,6 +5,9 @@ import type { ModelOption } from '#workers/provider.ts'
 import { hasIcon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { PickerField } from '#web-workers/agent-picker.tsx'
 
+// An unreadable model list leaves the picker with the level's own effort, which still works.
+const keepLevelEffort = () => undefined
+
 const QUIET_PICKER = 'level-effort inline-flex [&_.picker-field]:block [&_.picker-field>span]:hidden [&_.select]:relative [&_.select-menu]:absolute [&_.select-menu]:top-field-menu [&_.select-menu]:z-2 [&_.select>.button]:min-h-6 [&_.select>.button]:gap-1 [&_.select>.button]:border-0 [&_.select>.button]:bg-transparent [&_.select>.button]:px-1 [&_.select>.button]:py-0.5 [&_.select>.button]:text-meta [&_.select>.button]:text-muted'
 
 const EFFORT_ORDER = [
@@ -71,7 +74,7 @@ function useOfferedEfforts({
               }))
             }
           },
-          () => {},
+          keepLevelEffort,
         )
       }
 

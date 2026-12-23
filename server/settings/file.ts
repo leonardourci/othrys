@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#core/command-meta.ts'
 import { log } from '#core/diagnostics.ts'
+import { poleisIssue, type Polis } from '#poleis/poleis.service.ts'
 import { canonicalProjectPath } from '#projects/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import { appendJournal } from '#store/journal.ts'
@@ -52,6 +53,7 @@ export interface SettingsDocument {
   titans: Record<string, TitanSettings>
   dispatch?: TitanDispatch
   accounts?: Record<string, Account>
+  poleis?: Record<string, Polis>
   projects: Record<string, ProjectSettings>
 }
 
@@ -70,6 +72,7 @@ const SECTIONS = [
   'titans',
   'dispatch',
   'accounts',
+  'poleis',
   'projects',
 ]
 
@@ -126,7 +129,7 @@ const globalDefaults = (): GlobalSettings => {
   return global as GlobalSettings
 }
 
-function checkProjectConflictsAndDispatch({ document }: { document: SettingsDocument }) {
+function checkAcrossSections({ document }: { document: SettingsDocument }) {
   const repos = new Map<string, string>()
 
   for (const [
@@ -164,6 +167,19 @@ function checkProjectConflictsAndDispatch({ document }: { document: SettingsDocu
     }
   }
 
+  const accounts = {
+    ...document.accounts,
+    ...agentAccounts({ document }),
+  }
+  const poleis = document.poleis && poleisIssue({
+    poleis: document.poleis,
+    accounts,
+  })
+
+  if (poleis) {
+    invalid({ issue: poleis })
+  }
+
   for (const [
     id,
     titan,
@@ -177,10 +193,7 @@ function checkProjectConflictsAndDispatch({ document }: { document: SettingsDocu
     const issue = titanUseIssue({
       id,
       use,
-      accounts: {
-        ...document.accounts,
-        ...agentAccounts({ document }),
-      },
+      accounts,
     })
 
     if (issue) {
@@ -192,10 +205,7 @@ function checkProjectConflictsAndDispatch({ document }: { document: SettingsDocu
     const errors = checkDispatch({
       document: {
         ...document.dispatch,
-        accounts: {
-          ...document.accounts,
-          ...agentAccounts({ document }),
-        },
+        accounts,
       },
     }).filter(found => found.level === 'error' && !found.readable)
 
@@ -262,7 +272,7 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
     document.accounts = input.accounts ?? {}
   }
 
-  checkProjectConflictsAndDispatch({ document })
+  checkAcrossSections({ document })
 
   return document
 }
@@ -403,7 +413,11 @@ function changes({
         next,
         section,
       ) ? next[section] : undefined,
-      depth: section === 'titans' || section === 'projects' ? 2 : Number(SECTIONS.includes(section)),
+      depth: [
+        'titans',
+        'poleis',
+        'projects',
+      ].includes(section) ? 2 : Number(SECTIONS.includes(section)),
     })
   }
 
