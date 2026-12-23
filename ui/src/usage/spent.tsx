@@ -1,6 +1,7 @@
 import { Disclosure } from '#web-shared/ui/disclosure-control.tsx'
 import { tokens } from '#web-workers/usage.tsx'
 import { Bar } from './plan-windows.tsx'
+import type { HelperSpent } from './helper-spent.tsx'
 
 type Cut = 'titans' | 'projects' | 'accounts'
 
@@ -15,7 +16,10 @@ interface SpentItem extends SpentEntry {
   within: Partial<Record<Cut, SpentEntry[]>>
 }
 
-export type Spent = Record<Cut, SpentItem[]> & { tokens: number }
+export type Spent = Record<Cut, SpentItem[]> & {
+  tokens: number
+  helper: HelperSpent
+}
 
 const TITLES: Record<Cut, string> = {
   titans: 'Titans',
@@ -26,6 +30,10 @@ const TITLES: Record<Cut, string> = {
 const labelOf = ({ entry }: { entry: SpentEntry }) => {
   if (entry.name === '$titan') {
     return "Titan's own turns"
+  }
+
+  if (entry.name === '$helper') {
+    return 'Routine helper'
   }
 
   return entry.label || 'Not recorded'

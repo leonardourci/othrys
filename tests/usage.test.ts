@@ -2,7 +2,8 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { transcriptPath } from '#workers/claude.ts'
+import { claudeProvider, transcriptPath } from '#workers/claude.ts'
+import { createRoutineHelper } from '#routine-helper/runner.ts'
 import { periodStart } from '#usage/spent.ts'
 import { queueSpend } from '#usage/usage.service.ts'
 import { loadTitan } from '#core/store.ts'
@@ -277,6 +278,7 @@ const ledger = () => {
         task?: string
         harness: string
         account?: string
+        helper?: boolean
         model: string
         tokens: Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number>
       })) : []
@@ -620,19 +622,40 @@ test(
 )
 
 test(
-  'spent keeps cached re-reads apart from new tokens',
+  'the routine helper counts as its own line per account and model, with cost only where reported',
   async () => {
-    const at = new Date(
-      2026,
-      11,
-      23,
-      12,
-    ).toISOString()
     useFakeClock({
-      now: at,
+      now: '2026-12-23T12:00:00Z',
       dateOnly: true,
     })
     const titan = await othrys.titan()
+    const line = ({
+      model,
+      input,
+      cost,
+      helper = true,
+    }: {
+      model: string
+      input: number
+      cost?: number
+      helper?: boolean
+    }) => JSON.stringify({
+      at: '2026-12-23T12:00:00.000Z',
+      titan: 'ledger-fixture',
+      session: `fixture-${model}`,
+      harness: 'claude',
+      account: 'claude:fixture',
+      model,
+      tokens: {
+        input,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
+      transcript: `/fixture/${model}.jsonl`,
+      ...helper ? { helper: true } : {},
+      ...cost === undefined ? {} : { cost },
+    })
     const dir = join(
       process.env.OTHRYS_HOME!,
       'usage',
@@ -646,21 +669,22 @@ test(
         dir,
         'spend-2026-12.jsonl',
       ),
-      `${JSON.stringify({
-        at,
-        titan: titan.id,
-        session: 'cached-fixture',
-        harness: 'claude',
-        account: 'claude:cached-fixture',
-        model: 'claude-test',
-        tokens: {
-          input: 60,
-          output: 40,
-          cacheRead: 1000,
-          cacheWrite: 10,
-        },
-        transcript: '/fixture/cached.jsonl',
-      })}\n`,
+      `${[
+        line({
+          model: 'haiku',
+          input: 300,
+          cost: 0.5,
+        }),
+        line({
+          model: 'sonnet',
+          input: 100,
+        }),
+        line({
+          model: 'opus',
+          input: 1000,
+          helper: false,
+        }),
+      ].join('\n')}\n`,
     )
     const page = await titan.page()
     onTestFinished(() => page.close())
@@ -671,11 +695,145 @@ test(
         '--period',
         'today',
       ],
-    }) as unknown as { spent: { accounts: { name: string }[] } }
+    }) as unknown as {
+      spent: {
+        titans: {
+          name: string
+          within: {
+            projects: {
+              name: string
+              tokens: number
+            }[]
+          }
+        }[]
+        helper: {
+          accounts: {
+            name: string
+            cost?: number
+            models: {
+              name: string
+              tokens: number
+            }[]
+          }[]
+        }
+      }
+    }
 
-    expect(answer.spent.accounts.find(account => account.name === 'claude:cached-fixture')).toMatchObject({
-      tokens: 1110,
-      cached: 1000,
+    expect(answer.spent.helper.accounts.find(account => account.name === 'claude:fixture')).toEqual({
+      name: 'claude:fixture',
+      tokens: 400,
+      cost: 0.5,
+      models: [
+        {
+          name: 'haiku',
+          tokens: 300,
+        },
+        {
+          name: 'sonnet',
+          tokens: 100,
+        },
+      ],
+    })
+    expect(answer.spent.titans.find(item => item.name === 'ledger-fixture')?.within.projects).toContainEqual(expect.objectContaining({
+      name: '$helper',
+      tokens: 400,
+    }))
+  },
+)
+
+test(
+  'a finished routine helper turn adds its usage to the ledger as a helper line',
+  async () => {
+    const titan = await othrys.titan()
+    const { card: task } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Helper spend',
+      ],
+    })
+    const plan = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Granted tasks:'),
+      reply: JSON.stringify({
+        outcomes: [
+          {
+            task: task.id,
+            audience: 'routine',
+            silent: false,
+            summary: 'Counted the helper.',
+          },
+        ],
+      }),
+      hold: true,
+    })
+    const before = othrys.claude.sessions.length
+    const helper = createRoutineHelper({
+      titanId: titan.id,
+      provider: () => claudeProvider({
+        query: ({
+          prompt,
+          options,
+        }) => othrys.claude.query({
+          prompt,
+          options,
+        }),
+      }),
+      environment: () => ({
+        ...process.env,
+        OTHRYS_TITAN: titan.id,
+      }),
+      context: async () => '',
+      changed: () => {},
+      outcomesReady: () => {},
+      agentFor: () => ({
+        harness: 'claude',
+        model: 'sonnet',
+      }),
+    })
+    onTestFinished(() => {
+      helper.close()
+      plan.release()
+    })
+
+    expect(await helper.offer({
+      tasks: [task.id],
+      prompt: 'Count the helper',
+      seqs: [],
+    })).toBe(true)
+    const session = await until({
+      what: 'the helper session to start',
+      check: () => othrys.claude.sessions[before],
+    })
+    appendFileSync(
+      transcriptPath({
+        cwd: session.cwd,
+        session: session.id,
+        folder: session.env.CLAUDE_CONFIG_DIR,
+      }),
+      `${assistant({
+        id: 'msg_helper',
+        usage: {
+          input_tokens: 6,
+          output_tokens: 2,
+        },
+      })}\n`,
+    )
+    plan.release()
+
+    const counted = await until({
+      what: 'the helper turn in the ledger',
+      check: () => ledger().find(line => line.titan === titan.id && line.helper),
+    })
+    expect(counted).toMatchObject({
+      account: 'claude:test',
+      model: 'claude-test',
+      tokens: {
+        input: 6,
+        output: 2,
+      },
     })
   },
 )
@@ -755,6 +913,67 @@ test(
     await until({
       what: 'the late usage line in the ledger',
       check: () => spent({ task }).output === 4,
+    })
+  },
+)
+
+test(
+  'spent keeps cached re-reads apart from new tokens',
+  async () => {
+    const at = new Date(
+      2026,
+      11,
+      23,
+      12,
+    ).toISOString()
+    useFakeClock({
+      now: at,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const dir = join(
+      process.env.OTHRYS_HOME!,
+      'usage',
+    )
+    mkdirSync(
+      dir,
+      { recursive: true },
+    )
+    appendFileSync(
+      join(
+        dir,
+        'spend-2026-12.jsonl',
+      ),
+      `${JSON.stringify({
+        at,
+        titan: titan.id,
+        session: 'cached-fixture',
+        harness: 'claude',
+        account: 'claude:cached-fixture',
+        model: 'claude-test',
+        tokens: {
+          input: 60,
+          output: 40,
+          cacheRead: 1000,
+          cacheWrite: 10,
+        },
+        transcript: '/fixture/cached.jsonl',
+      })}\n`,
+    )
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+
+    const answer = await page.send({
+      name: 'usage',
+      args: [
+        '--period',
+        'today',
+      ],
+    }) as unknown as { spent: { accounts: { name: string }[] } }
+
+    expect(answer.spent.accounts.find(account => account.name === 'claude:cached-fixture')).toMatchObject({
+      tokens: 1110,
+      cached: 1000,
     })
   },
 )

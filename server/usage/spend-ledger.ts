@@ -16,6 +16,8 @@ export interface SpendJob {
   account?: string
   transcriptPath: string
   turnEnd?: true
+  helper?: true
+  cost?: number
 }
 
 export interface SpendLine {
@@ -29,6 +31,8 @@ export interface SpendLine {
   model: string
   tokens: Tokens
   transcript: string
+  helper?: true
+  cost?: number
   cursor?: SpendCursor
 }
 
@@ -181,6 +185,7 @@ function linesOf({
         cacheWrite: 0,
       },
       transcript: job.transcriptPath,
+      ...job.helper ? { helper: true as const } : {},
     }
     line.at = at > line.at ? at : line.at
 
@@ -202,6 +207,10 @@ function linesOf({
 
   if (last) {
     last.cursor = cursor
+
+    if (job.cost !== undefined) {
+      last.cost = job.cost
+    }
   }
 
   return lines
