@@ -38,7 +38,6 @@ export function AgentPickers({
 }: {
   agent: AgentConfig
   lastUsed?: AgentConfig
-  // Values the agent falls back to when it names none, such as its rule's.
   command: Command
   connected: boolean
   // Locks the pickers while still reading the catalogs, so the model keeps its display name.

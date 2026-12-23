@@ -152,7 +152,6 @@ export function saveDispatch({
         ...dispatch
       } = structuredClone(document)
 
-      // A removed account leaves its poleis too, so removing it is one step.
       for (const polis of Object.values(settings.poleis ?? {})) {
         polis.accounts = polis.accounts.filter(name => !settings.accounts?.[name] || accounts[name])
       }

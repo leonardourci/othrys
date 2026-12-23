@@ -806,7 +806,6 @@ export function migrateDispatchLevels(): string | undefined {
   return messages.join('. ') || undefined
 }
 
-// The reader already sees older settings as poleis; this writes them down and removes the keys they replace.
 export function migratePoleis(): string | undefined {
   const read = readSettingsFile()
 
@@ -830,11 +829,13 @@ export function migratePoleis(): string | undefined {
   ] of Object.entries(before.titans ?? {})) {
     const moved = after.titans?.[id]?.polis
 
-    if (!polis || !moved || moved === polis) {
+    const original = polis ?? 'shared'
+
+    if (!moved || moved === original) {
       continue
     }
 
-    const text = readMemory({ file: polisFile({ polis }) })
+    const text = readMemory({ file: polisFile({ polis: original }) })
     const file = polisFile({ polis: moved })
 
     if (text && !readMemory({ file })) {
@@ -859,6 +860,7 @@ export function migratePoleis(): string | undefined {
     'dispatch',
     'titans',
     'poleis',
+    'accounts',
   ] as const) {
     if (!isDeepStrictEqual(
       before[key],

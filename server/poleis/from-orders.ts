@@ -11,7 +11,6 @@ import { DEFAULT_POLIS, type Polis } from './schema.ts'
 
 type AccountOrder = Partial<Record<Harness, string[]>>
 
-// The keys that chose accounts before poleis, as an older settings.json may still have them.
 export interface OldSettings {
   global?: Pick<Partial<SettingsDocument['global']>, 'agents'>
   accounts?: SettingsDocument['accounts']
@@ -167,7 +166,6 @@ function withoutOverlaps({ poleis }: { poleis: Record<string, Polis> }): Record<
   ]))
 }
 
-// The poleis that keep what dispatch.workers, dispatch.projects and the use lists allowed.
 function poleisFromOrders({
   document,
 }: { document: OldSettings }): TitanPoleis | undefined {
@@ -181,7 +179,6 @@ function poleisFromOrders({
 
   const poleis: Record<string, Polis> = {}
   const titans: Record<string, string> = {}
-  // New Titans join the polis named shared, so a limited Titan takes that name only when no other Titan has it.
   const unlimitedFirst = Object.entries(document.titans ?? {})
     .toSorted((
       [
@@ -279,7 +276,6 @@ function poleisFromOrders({
   }
 }
 
-// A default login the old settings let run without registering it stays usable as a registered account.
 function registerOwnLogins({
   accounts,
   poleis,
@@ -310,7 +306,6 @@ function registerOwnLogins({
   }
 }
 
-// Settings from before poleis, with the poleis that keep their limits in place of the old keys.
 export function withPoleis<Document extends OldSettings>({
   document,
 }: { document: Document }): Document {

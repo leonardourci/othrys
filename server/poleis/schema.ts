@@ -16,7 +16,6 @@ type FromSchema<S> = S extends {
     : S extends { type: 'string' } ? string
       : never
 
-// The polis of a Titan that names none.
 export const DEFAULT_POLIS = 'shared'
 
 const HOME_OR_ABSOLUTE = /^(\/|~$|~\/)/
