@@ -18,7 +18,6 @@ const BUILDS = [
   '.cache',
   'DerivedData',
 ]
-// Where documents and cards live in the home, and the files there that can link to a task's file.
 const LINKING_FOLDERS = [
   'documents',
   'memory',
@@ -49,7 +48,6 @@ interface Cleaned {
   kept: string[]
 }
 
-// Outer folders come before the ones inside them. find never follows a symbolic link.
 async function removableFolders({
   root,
   runQuietly,
@@ -139,11 +137,10 @@ function linked({
     path,
   )}`)
 
-  if (linksInside || basename(path) === PACKAGES) {
-    return linksInside
+  if (linksInside) {
+    return true
   }
 
-  // A linked folder, such as a trial page, still needs the build inside it.
   const links = lines.matchAll(new RegExp(
     `/${task}/([^\\s"'\`<>()\\[\\]]+)`,
     'g',
@@ -177,7 +174,6 @@ async function reasonToKeep({
   runQuietly: RunQuietly
 }): Promise<string | undefined> {
   const packages = basename(path) === PACKAGES
-  // Lists what git tracks and what it neither tracks nor ignores, so nothing listed means git can spare the folder.
   const work = await git({
     cwd: dirname(path),
     args: [
@@ -188,7 +184,6 @@ async function reasonToKeep({
       '--',
       basename(path),
     ],
-    // A repository around the Othrys home says nothing about the task's own files.
     env: { GIT_CEILING_DIRECTORIES: dirname(root) },
   })
   const outsideGit = !work.ok && work.err.startsWith(OUTSIDE_GIT)
@@ -203,6 +198,22 @@ async function reasonToKeep({
 
   if (work.out) {
     return 'git does not ignore it'
+  }
+
+  if (!packages) {
+    const ignored = await git({
+      cwd: dirname(path),
+      args: [
+        'check-ignore',
+        '--',
+        basename(path),
+      ],
+      env: { GIT_CEILING_DIRECTORIES: dirname(root) },
+    })
+
+    if (!ignored.ok) {
+      return 'git does not ignore it'
+    }
   }
 
   if (linked({
@@ -273,7 +284,6 @@ async function finishCutOffRemovals({
   }
 }
 
-// Removes the packages and builds in a task's runtime folder that nothing still needs.
 export async function cleanFolder({
   titanId,
   task,
@@ -290,22 +300,10 @@ export async function cleanFolder({
   const kept: string[] = []
   const removed: string[] = []
   let bytes = 0
-  await finishCutOffRemovals({
-    root,
-    runQuietly,
-  })
   const folders = await removableFolders({
     root,
     runQuietly,
   })
-
-  if (!folders.length) {
-    return {
-      count: 0,
-      bytes,
-      kept,
-    }
-  }
 
   if (anotherTaskUsesCopy({
     titanId,
@@ -321,8 +319,25 @@ export async function cleanFolder({
     task,
   )
 
-  if ((await processPaths()).some(path => path.includes(runtimeFolder))) {
+  if ((await processPaths()).some(path => path.includes(runtimeFolder) || path.includes(root))) {
     return { skipped: 'a running process uses its folder' }
+  }
+
+  if (!due()) {
+    return { skipped: 'the task is active again' }
+  }
+
+  await finishCutOffRemovals({
+    root,
+    runQuietly,
+  })
+
+  if (!folders.length) {
+    return {
+      count: 0,
+      bytes,
+      kept,
+    }
   }
 
   const lines = await linesLinkingTo({
@@ -368,7 +383,6 @@ export async function cleanFolder({
       return { skipped: 'the task is active again' }
     }
 
-    // A stop can cut the deletion off, and a half-deleted folder would look installed to a reopened task.
     const removing = join(
       root,
       `${basename(path)}.${randomUUID()}.removing`,

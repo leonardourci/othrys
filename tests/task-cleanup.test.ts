@@ -241,6 +241,7 @@ test(
       'app/.cache/run.log',
       'app/coverage/Screenshot-1.png',
       'app/web/dist/report.html',
+      'app/linked/node_modules/pkg/index.js',
       'app/build/inner/README.md',
       'tree/README.md',
       'notes/build/plan.md',
@@ -255,6 +256,7 @@ test(
         'app/.cache/run.log',
         'app/coverage/Screenshot-1.png',
         'app/web/dist/report.html',
+        'app/linked/node_modules/pkg/index.js',
         'notes/build/plan.md',
       ],
     })
@@ -275,7 +277,7 @@ test(
         process.env.OTHRYS_HOME!,
         'documents/linked-report.md',
       ),
-      `[Report](${task.folder}/app/web/dist/report.html)\n`,
+      `[Report](${task.folder}/app/web/dist/report.html)\n[App](${task.folder}/app/linked/)\n`,
     )
 
     await finish({
@@ -340,7 +342,6 @@ test(
     expect(existsSync(cancelled.packages)).toBe(true)
 
     await cleanAfter({ hours: 0 })
-    // Any change to the Titan runs its scheduler, which reads the new setting.
     await saveTask({
       titan,
       key: 'later',
@@ -370,7 +371,6 @@ test(
       bin,
       'release',
     )
-    // The size is read right before a folder is removed, so holding du holds the cleanup there.
     writeFileSync(
       join(
         bin,

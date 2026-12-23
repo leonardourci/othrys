@@ -12,7 +12,6 @@ import { cleanFolder, type RunQuietly } from './cleanup-folder.ts'
 import type { Card } from './model.ts'
 import { finishedDeadline, HOUR_MS } from './retention-rules.ts'
 
-// Holds the done time the folder was cleaned for, so a restart skips it and a task finished again is cleaned again.
 const CLEANED_FILE = 'cleaned.json'
 const RETRY_MS = HOUR_MS
 const LOWEST_PRIORITY = '19'
@@ -34,7 +33,6 @@ async function cleanedFor({ folder }: { folder: string }): Promise<string | unde
   }
 }
 
-// A reply can set a finished task's worker running again, and its folder waits until that turn ends.
 function cleanupDeadline({
   card,
   hours,
@@ -52,10 +50,8 @@ function cleanupDeadline({
   })
 }
 
-// Shared by every Titan, so one task's folder is cleaned at a time.
 let lastTurn: Promise<void> = Promise.resolve()
 
-// Clears packages and builds out of a finished task's runtime folder once the setting that hides finished cards is up.
 export function createTaskCleanup({
   titanId,
   state,
@@ -165,10 +161,12 @@ export function createTaskCleanup({
     const due = () => {
       const card = state().cards[task]
 
-      return !stopped.signal.aborted && card?.doneAt === doneAt && cleanupDeadline({
+      const deadline = card && cleanupDeadline({
         card,
         hours: readSettings().settings.doneAfterHours,
-      }) !== undefined
+      })
+
+      return !stopped.signal.aborted && card?.doneAt === doneAt && deadline !== undefined && deadline <= Date.now()
     }
 
     try {
@@ -275,7 +273,6 @@ export function createTaskCleanup({
         changed()
       })
     },
-    // Stops the command in hand; the next server start cleans the rest.
     async close(): Promise<void> {
       stopped.abort()
       await current

@@ -7,7 +7,6 @@ export const DEFAULT_DONE_HOURS = 1
 export const MAX_DONE_HOURS = 876000
 export const HOUR_MS = 60 * 60 * 1000
 
-// When a finished card has been in Done long enough: it is then hidden, and its runtime folder cleaned.
 export function finishedDeadline({
   card,
   hours,

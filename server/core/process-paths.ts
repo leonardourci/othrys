@@ -1,7 +1,6 @@
 import { readlinkSync } from 'node:fs'
 import { runFile } from './run-process.ts'
 
-// The process ended, or it belongs to another user, whose processes lsof leaves out as well.
 const UNREADABLE = new Set([
   'ENOENT',
   'ESRCH',
@@ -14,7 +13,6 @@ const PROCESS_SCAN_OPTIONS = {
   maxBuffer: 16 * 1024 * 1024,
 }
 
-// Every running process's command line and working folder, to tell whether a folder is in use before deleting it.
 export async function processPaths(): Promise<string[]> {
   const { stdout: commands } = await runFile({
     command: '/bin/ps',
