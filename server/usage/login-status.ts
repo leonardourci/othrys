@@ -51,6 +51,10 @@ export async function loginStatus({
     ],
   })
 
+  if (result.error || result.status === null) {
+    return undefined
+  }
+
   if (account.provider === 'claude') {
     const answer = parsed({ stdout: result.stdout }) as { loggedIn?: unknown } | undefined
     const loggedIn = answer?.loggedIn
@@ -66,7 +70,7 @@ export async function loginStatus({
     return 'signed-in'
   }
 
-  return /not logged in/i.test(`${result.stdout}${result.stderr}`) ? 'signed-out' : undefined
+  return 'signed-out'
 }
 
 export async function piReady({
