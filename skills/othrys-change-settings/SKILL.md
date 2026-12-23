@@ -31,6 +31,7 @@ The column `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 - Use the names already in `titans.<id>.polis` and `memory/poleis/<polis>.md`.
 - Register an account under `accounts` before naming it in a polis. A name that is not registered is refused with the valid ones.
 - A folder is absolute or under `~` and covers everything inside it. The same folder in two poleis, or one inside another polis's folder, is refused. `othrys setup check` lists a folder that does not exist.
+- `icon` and `color` are optional and only for the page. `othrys setup check` lists one the page does not have, with the ones it has.
 
 ## Dispatch levels and a Titan's accounts
 

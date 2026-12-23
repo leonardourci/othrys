@@ -57,7 +57,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `server/documents/` | the shared `documents/` folder, its header template and the migration from `research/` |
 | `server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
-| `server/poleis/` | poleis: the folders and accounts of each, their settings definition and checks; other features import `poleis.service.ts` |
+| `server/poleis/` | poleis: the folders, accounts, icon and color of each, their settings definition and checks; other features import `poleis.service.ts` |
 | `server/preferences/` | view and layout preferences and their commands |
 | `server/settings/` | `settings.json`, the one file every setting lives in: its JSON Schema (written out as `settings.schema.json`), reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
 | `server/oracle/` | on-demand Oracle search over tasks, events and notes |
