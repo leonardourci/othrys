@@ -69,24 +69,26 @@ function requireSwitchInPolis({
     return
   }
 
-  const effective = cardDispatch({
-    titanId,
-    state,
-    card,
-  })
-  const limit = effective.polis!
-
   if (agent.account) {
     requireInPolis({
-      limit,
+      limit: taskPolis({
+        titanId,
+        state,
+        card,
+      }),
       account: agent.account,
     })
+
+    return
   }
 
   requireAccount({
-    effective,
+    effective: cardDispatch({
+      titanId,
+      state,
+      card,
+    }),
     harness: agent.harness,
-    prefer: agent.account,
   })
 }
 
