@@ -228,9 +228,11 @@ function landingFromDetails({ details }: {
 export async function githubApi({
   args,
   fresh = false,
+  body,
 }: {
   args: string[]
   fresh?: boolean
+  body?: unknown
 }): Promise<unknown> {
   const readOnly = args.length === 1 && args[0]?.startsWith('/')
   const { stdout } = await runFile({
@@ -238,10 +240,15 @@ export async function githubApi({
     args: [
       'api',
       ...args,
+      ...body === undefined ? [] : [
+        '--input',
+        '-',
+      ],
       '--jq',
       '{payload: tojson}',
       '--full',
     ],
+    input: body === undefined ? undefined : JSON.stringify(body),
     cacheMs: readOnly && !fresh ? 0 : undefined,
     options: { timeout: VIEW_TIMEOUT_MS },
   })
@@ -292,6 +299,7 @@ export async function githubApiPages({
 export interface PullRequestDetails {
   head: string
   branch?: string
+  headRepo?: string
   base: string
   merged: boolean
   mergedAt?: string
@@ -320,6 +328,7 @@ function parsePullRequestDetails({ input }: { input: unknown }): PullRequestDeta
     head?: {
       sha?: unknown
       ref?: unknown
+      repo?: { full_name?: unknown } | null
     }
     base?: { ref?: unknown }
     merged_at?: unknown
@@ -348,6 +357,7 @@ function parsePullRequestDetails({ input }: { input: unknown }): PullRequestDeta
   return {
     head,
     branch: typeof value.head?.ref === 'string' ? value.head.ref : undefined,
+    headRepo: typeof value.head?.repo?.full_name === 'string' ? value.head.repo.full_name : undefined,
     base,
     merged: value.merged,
     mergedAt: typeof value.merged_at === 'string' ? value.merged_at : undefined,

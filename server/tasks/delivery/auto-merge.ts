@@ -45,6 +45,7 @@ export async function mergeGreenPullRequests({ titanId }: { titanId: string }): 
             actor: OTHRYS_ACTOR,
           },
           readEvidence: async () => evidence,
+          checksLimit: 0,
         })
       } catch (error) {
         log({
