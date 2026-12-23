@@ -189,7 +189,7 @@ export function ProjectRow({
         open={open}
         ref={outdentZone.setNodeRef}
         data-sort-surface={`tasks:${titanId}:${column.id}`}
-        className="project-row-cards block min-w-0 px-1 pt-1 pb-2"
+        className="project-row-cards block min-w-0 px-2 pt-1 pb-2"
       >
         <div className="project-card-grid relative w-full">
           {children()}
