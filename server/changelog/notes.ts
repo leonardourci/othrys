@@ -223,7 +223,7 @@ export function problems({
   return found
 }
 
-// The words an item spends on its change: its first paragraph, less the bold title.
+// The words an item spends on its change: all its text but image and video lines, less the bold title.
 function itemLength({
   item,
   titled,
@@ -231,12 +231,9 @@ function itemLength({
   item: string
   titled: boolean
 }) {
-  const lines = item.split('\n')
-  const end = lines.findIndex(line => !line.trim() || MEDIA_LINE.test(line))
-  const text = lines.slice(
-    0,
-    end === -1 ? lines.length : end,
-  ).map(line => line.trim())
+  const text = item.split('\n')
+    .filter(line => line.trim() && !MEDIA_LINE.test(line))
+    .map(line => line.trim())
     .join(' ')
 
   return (titled ? text.replace(
