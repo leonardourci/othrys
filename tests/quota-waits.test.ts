@@ -4,6 +4,7 @@ import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
+import { useFakeClock } from './setup/clock.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { workerLine } from './setup/worker-log.ts'
@@ -467,6 +468,103 @@ test(
       'ordered-card-second',
       'ordered-card-third',
     ])
+    expect((loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
+      .filter(message => message.text.startsWith('ordered-titan-') && message.received && !message.quotaWaiting)).toHaveLength(3)
+  },
+)
+
+test(
+  'quota messages handed to Titan but cut by a restart before it takes them come back once, in the restart notice',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-22T10:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for handover-limit'),
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'five_hour',
+        resetsAt: Date.parse('2026-12-22T11:00:00Z') / 1000,
+      },
+    })
+    await startWorker({
+      titan,
+      key: 'handover-limit',
+    })
+    await until({
+      what: 'the usage limit before the owner messages',
+      check: () => app.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
+    })
+    const texts = [
+      'handover-first',
+      '/synthetic-handover-command',
+      'handover-second',
+    ]
+
+    for (const text of texts) {
+      await titan.owner({
+        args: [
+          'send',
+          '--text',
+          text,
+        ],
+      })
+    }
+
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('handover-first'),
+      hold: true,
+    })
+    await titan.owner({ args: ['pause'] })
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: async () => {
+        clock.set({ at: '2026-12-22T12:00:00Z' })
+      },
+    })
+    await until({
+      what: 'the offline reset to pass',
+      check: () => !waits()['claude:test'],
+    })
+    await titan.owner({ args: ['resume'] })
+    const titanReceived = () => received({
+      harness: 'claude',
+      titan: titan.id,
+    })
+    await until({
+      what: 'the later messages handed to Titan behind its held turn',
+      check: () => app.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.arrivedPrompts?.some(text => text.endsWith('handover-second'))),
+    })
+    expect(titanReceived().filter(text => text.includes('handover-second'))).toEqual([])
+
+    await app.restart({ restored: { id: titan.id } })
+    const notice = await until({
+      what: 'the restart notice for the cut turn',
+      check: () => titanReceived().find(text => text.includes('restart cut your last turn')),
+    })
+    const second = loadTitan({ titanId: titan.id }).state.titanMessages?.find(message => message.text === 'handover-second')
+    expect(notice).toContain(`Read owner message ${JSON.stringify(second?.id)}`)
+
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'handover-after-restart',
+      ],
+    })
+    await until({
+      what: 'Titan to answer a later message after the restart',
+      check: () => app.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(text => text.endsWith('handover-after-restart'))
+        && session.answered === session.received.length),
+    })
+    expect(titanReceived().flatMap(text => texts.filter(sent => text.includes(sent)))).toEqual(['handover-first'])
   },
 )
 
@@ -1690,5 +1788,97 @@ test(
         JSON.stringify({ helper: 'off' }),
       ],
     })
+  },
+)
+
+test(
+  'the composer keeps a signed-out answer and reads a failing login again only after a growing wait',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-22T10:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const { worker } = await startWorker({
+      titan,
+      key: 'quiet-reads',
+    })
+    const login = worker.env.CLAUDE_CONFIG_DIR!
+    const reads = join(
+      login,
+      'quota-reads',
+    )
+    const mark = ({
+      name,
+      on = false,
+    }: {
+      name: string
+      on?: boolean
+    }) => on ? writeFileSync(
+      join(
+        login,
+        name,
+      ),
+      '',
+    ) : rmSync(
+      join(
+        login,
+        name,
+      ),
+      { force: true },
+    )
+    onTestFinished(() => {
+      for (const name of [
+        'signed-out',
+        'unreadable',
+        'quota-reads',
+      ]) {
+        mark({ name })
+      }
+    })
+    const refresh = ({ force = false }: { force?: boolean } = {}) => titan.owner({
+      args: [
+        'titan',
+        'usage',
+        'refresh',
+        '--task',
+        'quiet-reads',
+        ...force ? ['--force'] : [],
+      ],
+    })
+
+    const readsAt = async ({ at }: { at: string }) => {
+      clock.set({ at })
+      await refresh()
+
+      return existsSync(reads) ? readFileSync(
+        reads,
+        'utf8',
+      ).trim()
+        .split('\n').length : 0
+    }
+
+    mark({
+      name: 'signed-out',
+      on: true,
+    })
+    mark({ name: 'quota-reads' })
+    await refresh({ force: true })
+    expect(await readsAt({ at: '2026-12-22T10:01:00Z' })).toBe(1)
+    expect(await readsAt({ at: '2026-12-22T10:04:59Z' })).toBe(1)
+
+    mark({ name: 'signed-out' })
+    mark({
+      name: 'unreadable',
+      on: true,
+    })
+    expect(await readsAt({ at: '2026-12-22T10:06:00Z' })).toBe(2)
+    expect(await readsAt({ at: '2026-12-22T10:10:59Z' })).toBe(2)
+    expect(await readsAt({ at: '2026-12-22T10:11:00Z' })).toBe(3)
+    expect(await readsAt({ at: '2026-12-22T10:20:59Z' })).toBe(3)
+
+    mark({ name: 'unreadable' })
+    expect(await readsAt({ at: '2026-12-22T10:21:00Z' })).toBe(4)
+    expect(await readsAt({ at: '2026-12-22T10:25:59Z' })).toBe(4)
   },
 )

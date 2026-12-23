@@ -687,8 +687,8 @@ test(
       },
     })
     expect(merged.doneAt).toBeUndefined()
-    expect((await titan.task({ key: 'cart' })).status).toBe('not started, no reason given')
-    expect((await titan.task({ key: 'notes' })).status).toBe('not started, no reason given')
+    expect((await titan.task({ key: 'cart' })).status).toBe('not started')
+    expect((await titan.task({ key: 'notes' })).status).toBe('not started')
     expect(merges({ number: 7 })).toBe(0)
 
     await titan.owner({

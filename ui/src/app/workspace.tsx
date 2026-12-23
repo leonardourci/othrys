@@ -179,7 +179,7 @@ export function TitanView({
   } | null>({
     key: sessionViewKey({
       scope: 'titan',
-      id: `${titan.storageTitan}:${navigation.titanId}`,
+      id: titan.storageTitan,
       field: 'creatingTask',
     }),
     initial: null,
@@ -1071,7 +1071,6 @@ export function TitanView({
         key={item.key}
         card={item}
         titanId={navigation.titanId}
-        storageIdentity={titan.storageTitan}
         sortScope={`${navigation.titanId}:${column.id}:${item.parentId ?? 'root'}`}
         rootColumn={rootColumn}
         rootScope={rootColumn && `${navigation.titanId}:${rootColumn}:root`}
@@ -1444,8 +1443,12 @@ export function TitanView({
                                             expanded: view.expanded.filter(id => id !== key),
                                           }))
                                         }}
-                                        submitted={() => {
-                                          focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
+                                        submitted={({ away }) => {
+                                          // A save from a click elsewhere leaves focus where the owner clicked.
+                                          if (!away) {
+                                            focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
+                                          }
+
                                           setCreatingTask(null)
                                         }}
                                       />
