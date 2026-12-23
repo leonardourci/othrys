@@ -11,6 +11,7 @@ import {
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
+  dayUtc,
   emptyNote,
   format,
   hasChanges,
@@ -28,6 +29,8 @@ import {
 const root = process.cwd()
 const VERSION_FILE = /^\d+\.\d+\.\d+\.md$/
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const PULL_REQUEST_MERGE = /^(\d+) Merge pull request #(\d+)(?:\s|$)/
+const MILLISECONDS_PER_SECOND = 1000
 
 const git = ({ args }: { args: string[] }) => execFileSync(
   'git',
@@ -286,13 +289,47 @@ function check({
   }
 }
 
+function mergeDays() {
+  const days = new Map<number, string>()
+  const merges = lines({
+    text: git({
+      args: [
+        'log',
+        '--first-parent',
+        '--merges',
+        '--format=%ct %s',
+      ],
+    }),
+  })
+
+  for (const line of merges) {
+    const merge = PULL_REQUEST_MERGE.exec(line)
+
+    if (!merge) {
+      continue
+    }
+
+    const pr = Number(merge[2])
+    const mergedAt = new Date(Number(merge[1]) * MILLISECONDS_PER_SECOND)
+
+    if (!days.has(pr)) {
+      days.set(
+        pr,
+        dayUtc({ date: mergedAt }),
+      )
+    }
+  }
+
+  return days
+}
+
 function release({ version }: { version?: string }) {
   if (version !== undefined && !/^\d+\.\d+\.\d+$/.test(version)) {
     fail({ message: 'Version must be in the form <major>.<minor>.<patch>.' })
   }
 
   const sections = readSections({ root })
-  const notes = noteFiles().map(file => ({
+  const found = noteFiles().map(file => ({
     note: noteName({ file }) ?? fail({ message: `${NOTES_FOLDER}/${file}: run pnpm changelog check first` }),
     text: readFileSync(
       notePath({ file }),
@@ -301,11 +338,11 @@ function release({ version }: { version?: string }) {
     file,
   }))
 
-  if (!notes.length) {
+  if (!found.length) {
     fail({ message: `No notes in ${NOTES_FOLDER}/ to release.` })
   }
 
-  const invalid = notes.flatMap(({
+  const invalid = found.flatMap(({
     file,
     text,
   }) => problems({
@@ -317,6 +354,34 @@ function release({ version }: { version?: string }) {
   if (invalid.length) {
     fail({ message: invalid.join('\n') })
   }
+
+  const merged = mergeDays()
+  const changes: string[] = []
+  const notes = found.map(entry => {
+    const day = merged.get(entry.note.pr)
+
+    if (!day || day === entry.note.date) {
+      return entry
+    }
+
+    changes.push(`${NOTES_FOLDER}/${entry.file}: dated ${day}, the day #${entry.note.pr} merged`)
+
+    return {
+      ...entry,
+      note: {
+        ...entry.note,
+        date: day,
+      },
+    }
+  })
+  const packageFile = join(
+    root,
+    'package.json',
+  )
+  const packageJson = JSON.parse(readFileSync(
+    packageFile,
+    'utf8',
+  ))
 
   const last = version === undefined ? git({
     args: [
@@ -374,11 +439,27 @@ function release({ version }: { version?: string }) {
     { flag: 'wx' },
   )
 
+  writeFileSync(
+    packageFile,
+    `${JSON.stringify(
+      {
+        ...packageJson,
+        version: target,
+      },
+      null,
+      2,
+    )}\n`,
+  )
+
   for (const note of notes) {
     rmSync(notePath({ file: note.file }))
   }
 
-  console.log(`Wrote changelog/${target}.md from ${notes.length} notes; write its title and text.`)
+  console.log([
+    ...changes,
+    `package.json: version ${packageJson.version} -> ${target}`,
+    `Wrote changelog/${target}.md from ${notes.length} notes; write its title and text.`,
+  ].join('\n'))
 }
 
 const {

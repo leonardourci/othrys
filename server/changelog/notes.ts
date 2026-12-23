@@ -40,11 +40,12 @@ const FOLDED_HEADING = /^<details><summary>(.+)<\/summary>$/
 const ITEM_DATE = /\s\((\d{4}-\d{2}-\d{2}), #(\d+)\)(?=\n|$)/
 const RELEASE_TITLE = /^# Othrys [^:]+:\s*(.*)$/
 
-export const todayUtc = () => new Date().toISOString()
-  .slice(
-    0,
-    SHORT_DATE,
-  )
+export const dayUtc = ({ date }: { date: Date }) => date.toISOString().slice(
+  0,
+  SHORT_DATE,
+)
+
+export const todayUtc = () => dayUtc({ date: new Date() })
 
 const sectionsOf = ({ text }: { text: string }): Section[] => text.split('\n')
   .flatMap(line => {
