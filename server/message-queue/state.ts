@@ -7,6 +7,8 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import { titanInputDispatched } from '#titan/received.ts'
 import { titanEvent } from '#titan/titan.ts'
+import type { Card } from '#tasks/model.ts'
+import { waitingCardInput, type Reply } from '#workers/model.ts'
 
 export interface MessageQueueState {
   order?: string[]
@@ -45,8 +47,154 @@ export type MessageQueueChange =
 
 const COMMAND = /^\/[a-zA-Z][\w:-]*(?:\s|$)/
 
-export const isCommand = ({ message }: { message: TitanMessage }) =>
+export const isCommand = ({ message }: { message: Pick<TitanMessage, 'text'> }) =>
   COMMAND.test(message.text.trimStart())
+
+const ranked = <T extends { id: string }>({
+  items,
+  order,
+}: {
+  items: T[]
+  order: string[]
+}) => items.map((
+  item,
+  index,
+) => ({
+  item,
+  index,
+}))
+  .sort((
+    a,
+    b,
+  ) => {
+    const at = ({ id }: { id: string }) => {
+      const index = order.indexOf(id)
+
+      return index < 0 ? order.length : index
+    }
+
+    return at(a.item) - at(b.item) || a.index - b.index
+  })
+  .map(({ item }) => item)
+
+// A card's queued replies wait for its worker to finish; one handed to the worker has its session set.
+export function queuedCardReplies({ card }: { card: Card }): Reply[] {
+  return ranked({
+    items: (card.replies ?? [])
+      .filter(reply => reply.worker?.afterTurn && waitingCardInput({ reply })),
+    order: card.messageQueue?.order ?? [],
+  })
+}
+
+export function nextCardBatch({ card }: { card: Card }): Reply[] | undefined {
+  const queue = queuedCardReplies({ card })
+  const first = queue[0]
+
+  if (card.messageQueue?.held || !first) {
+    return undefined
+  }
+
+  const command = ({ reply }: { reply: Reply }) => isCommand({ message: { text: reply.text ?? '' } })
+
+  if (command({ reply: first })) {
+    return [first]
+  }
+
+  const end = queue.findIndex((
+    reply,
+    index,
+  ) => index > 0 && command({ reply }))
+
+  return end < 0 ? queue : queue.slice(
+    0,
+    end,
+  )
+}
+
+export function holdCardQueue({
+  writer,
+  card,
+  reason,
+  at,
+}: {
+  writer: Writer
+  card: string
+  reason: 'stopped' | 'failed'
+  at: string
+}) {
+  const current = writer.state.cards[card]
+
+  if (!current || current.messageQueue?.held || !queuedCardReplies({ card: current }).length) {
+    return
+  }
+
+  applyDecision({
+    writer,
+    decision: titanEvent({
+      state: writer.state,
+      cardId: card,
+      meta: {
+        at,
+        actor: 'othrys',
+      },
+      change: {
+        type: 'message.queue',
+        data: {
+          change: 'hold',
+          reason,
+        },
+      },
+    }),
+  })
+}
+
+function applyCardQueue({
+  card,
+  change,
+  at,
+}: {
+  card: Card
+  change: MessageQueueChange
+  at: string
+}) {
+  card.messageQueue ??= {}
+
+  if (change.change === 'hold') {
+    card.messageQueue.held ??= {
+      reason: change.reason,
+      at,
+    }
+
+    return
+  }
+
+  if (change.change === 'returned') {
+    return
+  }
+
+  const reply = card.replies?.find(item => item.id === change.message)
+
+  if (!reply?.worker) {
+    return
+  }
+
+  if (change.change === 'edit') {
+    reply.text = change.text
+  } else if (change.change === 'now') {
+    delete reply.worker.afterTurn
+    delete card.messageQueue.held
+  } else {
+    const ids = queuedCardReplies({ card }).map(item => item.id)
+      .filter(id => id !== change.message)
+    const index = change.before === undefined ? -1 : ids.indexOf(change.before)
+    ids.splice(
+      index < 0 ? ids.length : index,
+      0,
+      change.message,
+    )
+    card.messageQueue.order = ids
+  }
+}
 
 export function queuedTitanMessages({ state }: { state: TitanState }): TitanMessage[] {
   const titan = titanConfig({ state }).titan.id
@@ -207,7 +355,19 @@ export function handOver({
   }
 }
 
-export function settleMessageQueue({ state }: { state: TitanState }) {
+export function settleMessageQueue({
+  state,
+  event,
+}: {
+  state: TitanState
+  event: TitanEvent
+}) {
+  const card = event.cardId === TITAN_CARD ? undefined : state.cards[event.cardId]
+
+  if (card?.messageQueue?.held && !queuedCardReplies({ card }).length) {
+    delete card.messageQueue.held
+  }
+
   const queue = state.messageQueue
 
   if (!queue?.held && !queue?.handed?.length && !queue?.now?.length) {
@@ -279,10 +439,40 @@ export function applyMessageQueue({
       release({ state })
     }
 
+    if ('task' in event.data.scope && !event.data.pause) {
+      delete state.cards[event.data.scope.task]?.messageQueue?.held
+    }
+
+    return
+  }
+
+  // The owner writing to a card again lets its queue go.
+  if (event.type === 'card.replied') {
+    const { data } = event
+
+    if (data.state === 'queued' && data.text && data.worker && !data.worker.afterTurn && !data.worker.session
+      && ownerActor({ actor: event.actor }) && !event.actor.startsWith('agent:')) {
+      delete state.cards[event.cardId]?.messageQueue?.held
+    }
+
     return
   }
 
   if (event.type !== 'message.queue') {
+    return
+  }
+
+  if (event.cardId !== TITAN_CARD) {
+    const card = state.cards[event.cardId]
+
+    if (card) {
+      applyCardQueue({
+        card,
+        change: event.data,
+        at: event.at,
+      })
+    }
+
     return
   }
 

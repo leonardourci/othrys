@@ -18,9 +18,21 @@ import { resolveSkillReferences } from '#titan/skill-invocation.ts'
 import { othrysRunsTitan, titanDelivery, titanEvent } from '#titan/titan.ts'
 import { activeCompaction } from '#workers/compaction/state.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
-import { handedTitanMessage, handOver, isCommand, nextBatch, queuedTitanMessages, type MessageQueueChange } from './state.ts'
+import { decideReply } from '#workers/reply-rules.ts'
+import { findCard } from '#tasks/push-rules.ts'
+import type { Card } from '#tasks/model.ts'
+import {
+  handedTitanMessage,
+  handOver,
+  isCommand,
+  nextBatch,
+  nextCardBatch,
+  queuedCardReplies,
+  queuedTitanMessages,
+  type MessageQueueChange,
+} from './state.ts'
 
-export { handedTitanMessage, holdMessageQueue, queuedTitanMessages } from './state.ts'
+export { handedTitanMessage, holdCardQueue, holdMessageQueue, nextCardBatch, queuedTitanMessages } from './state.ts'
 
 function nothingPending({ state }: { state: TitanState }) {
   const card = state.cards[TITAN_CARD]
@@ -34,6 +46,29 @@ function nothingPending({ state }: { state: TitanState }) {
     state,
     account: null,
   })
+}
+
+// A card's queue goes once its worker has finished everything: no turn, no compaction, nothing pausing it.
+export function readyCardBatch({
+  state,
+  card,
+  account,
+}: {
+  state: TitanState
+  card: Card
+  account?: string
+}) {
+  const working = (card.sessionActivity ?? card.activity) === 'working'
+
+  if (working || activeCompaction({ card }) || card.compaction?.inputs.length || !mayRun({
+    state,
+    card,
+    account,
+  })) {
+    return undefined
+  }
+
+  return nextCardBatch({ card })
 }
 
 const batchText = ({ batch }: { batch: TitanMessage[] }) =>
@@ -348,4 +383,128 @@ export async function titanQueueCommand({
   })
 
   return result
+}
+
+export async function taskQueueCommand({
+  values,
+  task,
+  message: ref,
+  titanId,
+}: {
+  values: Record<string, string | boolean | undefined>
+  task: string | undefined
+  message: string | undefined
+  titanId: string
+}): Promise<Output> {
+  const cardRef = required({
+    value: task,
+    what: 'task id',
+  })
+  const id = required({
+    value: ref,
+    what: 'message id',
+  })
+  const chosen = [
+    values.text !== undefined,
+    values.before !== undefined,
+    values.last === true,
+    values.now === true,
+    values.remove === true,
+  ].filter(Boolean).length
+
+  if (chosen !== 1) {
+    throw new TitanError({
+      message: 'give one of --text, --before, --last, --now or --remove',
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
+  const m = commandMeta({ values })
+  requireStopAuthority({ meta: m })
+
+  return await commit({
+    titanId,
+    meta: m,
+    intent: {
+      type: values.remove ? 'card.replied' : 'message.queue',
+      card: cardRef,
+    },
+    decide: ({ state }) => {
+      const card = findCard({
+        state,
+        ref: cardRef,
+      })
+      const queue = queuedCardReplies({ card })
+      const reply = card.replies?.find(item => item.id === id)
+
+      if (reply?.worker?.session) {
+        throw new TitanError({
+          message: 'This message was already sent to the worker',
+          code: 'CONFLICT',
+        })
+      }
+
+      if (!queue.some(item => item.id === id)) {
+        throw new TitanError({
+          message: 'This message is no longer queued for this task',
+          code: 'NO_ROUTE',
+        })
+      }
+
+      if (values.remove) {
+        return decideReply({
+          state,
+          ref: card.id,
+          data: {
+            reply: id,
+            state: 'failed',
+            route: 'othrys',
+            detail: 'removed from the queue',
+          },
+          meta: m,
+        })
+      }
+
+      if (values.before !== undefined && !queue.some(item => item.id === values.before)) {
+        throw new TitanError({
+          message: '--before must name another queued message',
+          code: 'VALIDATION_ERROR',
+        })
+      }
+
+      let change: MessageQueueChange
+
+      if (values.text !== undefined) {
+        change = {
+          change: 'edit',
+          message: id,
+          text: required({
+            value: values.text as string,
+            what: '--text',
+          }),
+        }
+      } else if (values.now) {
+        change = {
+          change: 'now',
+          message: id,
+        }
+      } else {
+        change = {
+          change: 'move',
+          message: id,
+          ...(values.before === undefined ? {} : { before: String(values.before) }),
+        }
+      }
+
+      return titanEvent({
+        state,
+        meta: m,
+        cardId: card.id,
+        change: {
+          type: 'message.queue',
+          data: change,
+        },
+      })
+    },
+  })
 }

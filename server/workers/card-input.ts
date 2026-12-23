@@ -27,6 +27,7 @@ import { probeAccountQuota } from './account-waits.ts'
 import { recordQuotaWaitingInput } from './quota-observation.ts'
 import { harnessAccount } from './account-choice.ts'
 import { effectiveDispatch } from './dispatch-config.ts'
+import { nextCardBatch, readyCardBatch } from '#message-queue/message-queue.service.ts'
 
 function inputAccount({
   agent,
@@ -81,12 +82,14 @@ export async function queueCardInput({
   text,
   agent,
   meta,
+  afterTurn = false,
 }: {
   titanId: string
   task: string
   text: string
   agent: AgentConfig
   meta: Meta
+  afterTurn?: boolean
 }) {
   validateCardInput({
     text,
@@ -124,7 +127,7 @@ export async function queueCardInput({
 
       requireCardInputTarget({ card })
 
-      if (card.pause && !agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
+      if (card.pause && !afterTurn && !agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
         changePause({
           writer,
           scope: { task: card.id },
@@ -147,7 +150,10 @@ export async function queueCardInput({
             state: 'queued',
             route: 'othrys',
             text,
-            worker: { agent: selectedAgent },
+            worker: {
+              agent: selectedAgent,
+              ...(afterTurn ? { afterTurn } : {}),
+            },
           },
           meta: {
             ...meta,
@@ -302,7 +308,7 @@ export function createCardInputs({
             route: 'othrys',
             detail,
             worker: {
-              agent: reply.worker!.agent,
+              ...reply.worker!,
               session,
             },
           },
@@ -481,9 +487,102 @@ export function createCardInputs({
     }
   }
 
+  // The card's queued messages go together: claimed in one write, then handed to the worker in order.
+  const deliverBatch = async ({ card: id }: { card: string }) => {
+    try {
+      const card = loadTitan({ titanId }).state.cards[id]
+      const first = card && nextCardBatch({ card })?.[0]
+
+      if (!card || !first) {
+        return
+      }
+
+      if (!card.agent || agentChange({
+        card,
+        agent: first.worker!.agent,
+      }) !== 'none') {
+        await deliver({
+          card,
+          reply: first,
+        })
+
+        return
+      }
+
+      const session = sessionId({ agent: card.agent })
+      const claimed = await withWriter({
+        titanId,
+        fn: ({ writer }) => {
+          const current = writer.state.cards[id]
+          const batch = current ? nextCardBatch({ card: current }) ?? [] : []
+
+          for (const reply of batch) {
+            applyDecision({
+              writer,
+              decision: decideReply({
+                state: writer.state,
+                ref: id,
+                data: {
+                  reply: reply.id,
+                  state: 'queued',
+                  route: 'othrys',
+                  worker: {
+                    ...reply.worker!,
+                    session,
+                  },
+                },
+                meta: {
+                  actor: 'othrys',
+                  at: new Date().toISOString(),
+                },
+              }),
+            })
+          }
+
+          return batch
+        },
+      })
+
+      for (const reply of claimed) {
+        await host().send({
+          card: id,
+          text: reply.text!,
+          actor: 'web',
+          direct: true,
+          inputId: reply.id,
+        })
+      }
+    } finally {
+      sending.delete(id)
+    }
+  }
+
   const reconcile = ({ state }: { state: TitanState }) => {
     for (const card of Object.values(state.cards)) {
-      const reply = card.replies?.find(saved => waitingCardInput({ reply: saved }))
+      const waiting = card.replies?.filter(saved => waitingCardInput({ reply: saved })) ?? []
+      const reply = waiting.find(saved => !saved.worker?.afterTurn)
+      const queued = waiting[0]
+
+      if (!reply && queued && !sending.has(card.id) && readyCardBatch({
+        state,
+        card,
+        account: inputAccount({
+          agent: queued.worker!.agent,
+          card,
+        }),
+      })) {
+        sending.add(card.id)
+        setImmediate(() => background({
+          name: 'card.queue',
+          context: {
+            titanId,
+            taskId: card.id,
+          },
+          run: () => deliverBatch({ card: card.id }),
+        }))
+
+        continue
+      }
 
       if (!reply || sending.has(card.id) || !mayRun({
         state,
