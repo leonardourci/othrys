@@ -4813,6 +4813,14 @@ test(
         'https://github.com/o/other.git',
       ],
     })
+    mkdirSync(
+      join(
+        github,
+        'o',
+        'other',
+      ),
+      { recursive: true },
+    )
     writeRecord({
       file: join(
         github,
