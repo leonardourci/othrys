@@ -636,6 +636,9 @@ test(
       { exact: true },
     )
       .waitFor({ state: 'visible' })
+
+    // "card" names the Cards and chat section and matches a setting in Titans.
+    await search.fill('card')
     await page.getByRole(
       'region',
       {
@@ -643,7 +646,7 @@ test(
         exact: true,
       },
     ).getByText(
-      'Model and effort',
+      'Hide Done cards',
       { exact: true },
     )
       .waitFor({ state: 'visible' })
@@ -902,7 +905,7 @@ test(
     ).click()
     await page.getByRole(
       'button',
-      { name: 'premium' },
+      { name: /^Level premium/ },
     ).click()
     await until({
       what: 'the hard model added to premium from its menu',
