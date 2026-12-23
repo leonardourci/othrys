@@ -20,7 +20,6 @@ import { changedIds, resetPatch } from '#web-settings/changed.ts'
 import type { SettingsMatch } from '#web-settings/entries.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
-import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { SETTING_PREVIEWS, SettingControl, SettingPreview } from '#web-settings/settings-page.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -253,12 +252,6 @@ function SettingResult({
     setLive,
   ] = useState<Record<string, unknown>>({})
   const shared = useSharedSettings() ?? DEFAULT_SETTINGS
-  const {
-    effective,
-    saveTitan,
-    error: dispatchError,
-  } = useTitanDispatch({ command: settings.command })
-  const rule = effective?.dispatch.rules?.titan?.candidates[0] ?? effective?.dispatch.default?.[0]
   const shownSettings = {
     ...shared,
     ...live,
@@ -309,7 +302,6 @@ function SettingResult({
           view={shownView}
           save={settings.save}
           settings={shownSettings}
-          rule={rule}
         />
       )}
     >
@@ -319,10 +311,6 @@ function SettingResult({
         {...settings}
         slide={slide}
         settings={shared}
-        rule={rule}
-        saveTitan={saveTitan}
-        effective={effective}
-        dispatchError={dispatchError}
       />
     </SettingRow>
   )
