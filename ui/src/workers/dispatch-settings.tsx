@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
 import type { Candidate } from '#workers/dispatch-config.ts'
 import { canonical, checkDispatch, pointer, type DispatchDocument, type DispatchIssue } from '#workers/dispatch-check.ts'
-import type { RuleNow } from '#workers/dispatch.ts'
+import type { LevelNow, RuleNow } from '#workers/dispatch.ts'
 import type { Command } from '#web-app/connection.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { Button, Input, Textarea } from '#web-shared/ui/controls.tsx'
@@ -67,6 +67,7 @@ type Edit = ({ next }: { next: Draft }) => void
 
 interface Starts {
   now?: RuleNow[]
+  levels?: LevelNow[]
   error?: string
 }
 
@@ -109,6 +110,7 @@ export function useStartsNow({
                 setFound({
                   key,
                   now: receipt.now as RuleNow[],
+                  levels: receipt.levels as LevelNow[],
                 })
               }
             },
