@@ -640,7 +640,6 @@ test(
     )
       .waitFor({ state: 'visible' })
 
-    // "card" names the Cards and chat section and matches a setting in Titans.
     await search.fill('card')
     await page.getByRole(
       'region',
@@ -1034,7 +1033,6 @@ test(
   'Settings Models shows a routine helper list as its models, and removing one keeps the list and its effort for every Titan',
   async () => {
     const titan = await othrys.titan()
-    // Another Titan starts on a different helper; the row shows this Titan's and the next change makes them equal.
     const other = await othrys.titan()
     await titan.owner({
       args: [

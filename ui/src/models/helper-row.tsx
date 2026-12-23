@@ -11,7 +11,6 @@ import { runOrder } from './run-order.ts'
 
 const CHIP = 'inline-flex min-w-0 items-center gap-1 rounded-full border border-line bg-raised py-0.5 pr-0.5 pl-2 text-meta'
 
-// One agent or a list of models both read as a list; a list keeps its own effort.
 const helperModels = ({ helper }: { helper: HelperSetting }): Candidate[] => {
   if (typeof helper !== 'object') {
     return []

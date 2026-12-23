@@ -283,7 +283,6 @@ export function SettingControl({
   accountSetup,
   saveHelper,
 }: Saving & Titan & {
-  // Settings saves the helper to every Titan; the Oracle's preview has only its own Titan's save.
   saveHelper?({ helper }: { helper: HelperSetting }): void
   entry: SettingEntry
   state: TitanState
@@ -538,7 +537,6 @@ export function SettingsPage({
   ] = useState<Record<string, unknown>>({})
   const settings = useSharedSettings({ titanId: state.config?.id }) ?? DEFAULT_SETTINGS
 
-  // The routine helper is one for the app but still saved per Titan, so a change goes to every Titan.
   const saveHelper = ({ helper }: { helper: HelperSetting }) => {
     Promise.all(titans.map(titan => saveSharedSettings({
       command: commandFor({ id: titan.id }),
