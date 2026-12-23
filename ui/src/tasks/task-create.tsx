@@ -76,7 +76,7 @@ export function TaskCreate({
   }
   command: Command
   connected: boolean
-  submitted(): void
+  submitted({ away }: { away: boolean }): void
   reopen({ attempt }: { attempt: string }): void
   savedCard({ attempt }: { attempt: string }): Card | undefined
   close(): void
@@ -213,9 +213,11 @@ export function TaskCreate({
   const submit = async ({
     start = false,
     text = '',
+    away = false,
   }: {
     start?: boolean
     text?: string
+    away?: boolean
   } = {}) => {
     const savedDescription = taskDescription({ text: description })
     const name = cardTitle({
@@ -265,7 +267,7 @@ export function TaskCreate({
       args,
     })
     const submittedDraft = drafts.read()
-    submitted()
+    submitted({ away })
 
     try {
       await saving
@@ -298,7 +300,7 @@ export function TaskCreate({
 
   const leave = () => {
     if (written) {
-      void submit()
+      void submit({ away: true })
     } else {
       forgetForm()
       close()
