@@ -23,15 +23,10 @@ import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SettingRow, SettingStack, SettingsRows } from '#web-shared/ui/setting-row.tsx'
 import { useSharedSettings } from './shared-settings.ts'
-import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
-import { AccountSettings } from '#web-workers/account-settings.tsx'
-import { DispatchSettings } from '#web-workers/dispatch-settings.tsx'
-import { UsageLink } from '#web-usage/usage-link.tsx'
-import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, HelperPreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, ReviewPreview, ThemePreview } from './previews.tsx'
-import { StartingAccount, DispatchStatus, Help, HideDone, ReviewCadence, RoutineHelper } from './titan-settings.tsx'
+import { ModelsSettings } from '#web-models/models-settings.tsx'
+import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, ReviewPreview, ThemePreview } from './previews.tsx'
+import { Help, HideDone, ReviewCadence } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
-import { TitanDefaultsFields } from './titan-defaults.tsx'
-import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
 import { SETTINGS_SECTIONS, searchSettings, type SettingEntry } from './entries.ts'
 
@@ -101,6 +96,12 @@ const CAPTIONS: Record<Toggle, string> = {
   thinkingDetails: 'Expanded',
 }
 
+// Sections folded into Models; their old links and remembered choices open Models.
+const MOVED_SECTIONS: Record<string, string> = {
+  accounts: 'models',
+  routine: 'models',
+}
+
 interface Saving {
   view: ViewPreferences
   save({ patch }: { patch: Record<string, unknown> }): Promise<boolean>
@@ -108,9 +109,6 @@ interface Saving {
 
 interface Titan {
   settings: Settings
-  rule?: AgentConfig
-  effective?: EffectiveDispatch
-  dispatchError?: string
   accountSetup?: AgentConfig['harness']
 }
 
@@ -143,7 +141,6 @@ export function SettingPreview({
   view,
   save,
   settings,
-  rule,
 }: Saving & Titan & {
   entry: SettingEntry
   state: TitanState
@@ -178,8 +175,6 @@ export function SettingPreview({
       return <LogDaysPreview days={settings.logDays} maxMB={settings.logMaxMB} />
     case 'logMaxMB':
       return <LogSizePreview days={settings.logDays} maxMB={settings.logMaxMB} />
-    case 'helper':
-      return rule && <HelperPreview helper={settings.helper} titan={rule} />
     default:
       return undefined
   }
@@ -276,11 +271,7 @@ export function SettingControl({
   upgrade,
   startUpgrade,
   settings,
-  rule,
   connected,
-  saveTitan,
-  effective,
-  dispatchError,
   accountSetup,
 }: Saving & Titan & {
   entry: SettingEntry
@@ -291,14 +282,7 @@ export function SettingControl({
   upgrade?: UpgradeStatus
   startUpgrade(): void
   connected: boolean
-  saveTitan({ patch }: { patch: Partial<AgentConfig> }): Promise<unknown>
 }): ReactNode {
-  const needsDispatch = entry.id === 'helper' || entry.id === 'titanAgent' || entry.id === 'titanDefaults'
-
-  if (needsDispatch && (!rule || !effective)) {
-    return <DispatchStatus error={dispatchError} />
-  }
-
   // Focus mode hides tool calls and thinking, so their own switches wait for it to turn off.
   const hidden = view.focusMode && (entry.id === 'toolDetails' || entry.id === 'thinkingDetails')
   const toggle = ({ key }: { key: Toggle }) => (
@@ -446,50 +430,16 @@ export function SettingControl({
       )
     case 'allowedHosts':
       return <AllowedHosts settings={settings} save={save} />
-    case 'helper':
+    case 'models':
       return (
-        rule && (
-          <RoutineHelper
-            helper={settings.helper}
-            titan={rule}
-            command={command}
-            connected={connected}
-            save={save}
-          />
-        )
-      )
-    case 'titanAgent':
-      return (
-        rule && effective && (
-          <StartingAccount
-            rule={rule}
-            effective={effective}
-            connected={connected}
-            saveTitan={({ patch }) => saveTitan({ patch })
-              .catch((error: Error) => notify({ text: error.message }))}
-          />
-        )
-      )
-    case 'titanDefaults':
-      return (
-        effective && (
-          <TitanDefaultsFields
-            defaults={settings.titanDefaults}
-            effective={effective}
-            command={command}
-            connected={connected}
-            save={save}
-          />
-        )
-      )
-    case 'accounts':
-      return <AccountSettings command={command} initialProvider={accountSetup} notify={notify} />
-    case 'dispatch':
-      return (
-        <>
-          <UsageLink />
-          <DispatchSettings command={command} notify={notify} />
-        </>
+        <ModelsSettings
+          command={command}
+          connected={connected}
+          settings={settings}
+          save={save}
+          notify={notify}
+          addProvider={accountSetup}
+        />
       )
     case 'version':
       return <About upgrade={upgrade} startUpgrade={startUpgrade} />
@@ -567,12 +517,6 @@ export function SettingsPage({
     setLive,
   ] = useState<Record<string, unknown>>({})
   const settings = useSharedSettings({ titanId: state.config?.id }) ?? DEFAULT_SETTINGS
-  const {
-    effective,
-    saveTitan,
-    error: dispatchError,
-  } = useTitanDispatch({ command })
-  const rule = effective?.dispatch.rules?.titan?.candidates[0] ?? effective?.dispatch.default?.[0]
   // Previews draw what a slider shows while it moves, before the value saves.
   const shownView = patchView({
     state,
@@ -607,7 +551,8 @@ export function SettingsPage({
     }
   })
 
-  const linkedSection = SETTINGS_SECTIONS.find(item => item.id === section)
+  const sectionId = MOVED_SECTIONS[section] ?? section
+  const linkedSection = SETTINGS_SECTIONS.find(item => item.id === sectionId)
   const [current] = useState(() => linkedSection?.id ?? rememberedSection())
   useLayoutEffect(
     () => {
@@ -739,21 +684,16 @@ export function SettingsPage({
                   upgrade={upgrade}
                   startUpgrade={startUpgrade}
                   settings={settings}
-                  rule={rule}
                   connected={connected}
-                  saveTitan={saveTitan}
-                  effective={effective}
-                  dispatchError={dispatchError}
                   accountSetup={accountSetup}
                 />
               )
 
               if ([
-                'dispatch',
-                'accounts',
+                'models',
                 'voice',
               ].includes(match.entry.id)) {
-                return <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4 has-[>.account-settings]:p-0 has-[>.voice-settings]:p-0">{control}</div>
+                return <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4 has-[>.models-settings]:p-0 has-[>.voice-settings]:p-0">{control}</div>
               }
 
               return (
@@ -779,7 +719,6 @@ export function SettingsPage({
                       view={shownView}
                       save={save}
                       settings={shownSettings}
-                      rule={rule}
                     />
                   )}
                 >
@@ -824,9 +763,9 @@ export function SettingsPage({
 }
 
 function rememberedSection() {
-  const saved = lastSection()
+  const saved = lastSection() ?? ''
 
-  return SETTINGS_SECTIONS.find(item => item.id === saved)?.id ?? 'titans'
+  return SETTINGS_SECTIONS.find(item => item.id === (MOVED_SECTIONS[saved] ?? saved))?.id ?? 'titans'
 }
 
 function SidebarItem({

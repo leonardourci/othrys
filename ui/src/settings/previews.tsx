@@ -1,12 +1,10 @@
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import type { ComponentProps, ReactNode } from 'react'
-import { PROVIDERS, providerIdOf } from '#workers/providers.ts'
 import type { TitanState } from '#core/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import { logDay, logged, type LogLine, type LogMode } from '#core/log-line.ts'
 import { keptDays } from '#diagnostics/retention.ts'
-import { HELPER_MODELS, type DoneAfterHours, type HelperSetting } from '#settings/model.ts'
-import type { AgentConfig } from '#workers/model.ts'
+import { type DoneAfterHours } from '#settings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { projectWidth } from '#web-tasks/project-layout.ts'
 import { columnsFor } from '#web-tasks/view.ts'
@@ -614,71 +612,6 @@ export function LogSizePreview({
         ))}
       </div>
       <p className="preview-meter-label text-meta text-muted">{`${used} of ${maxMB} MB`}</p>
-    </Preview>
-  )
-}
-
-const harnessName = ({ agent }: { agent: Partial<AgentConfig> }) => PROVIDERS[agent.harness ?? 'claude'].name
-// The pills name only the model, since their icon already shows the harness.
-const modelName = ({ agent }: { agent: Partial<AgentConfig> }) =>
-  agent.model ?? harnessName({ agent })
-
-function Pill({
-  icon,
-  label,
-  helper = false,
-}: {
-  icon: string
-  label: string
-  helper?: boolean
-}) {
-  return <span className="preview-pill inline-flex max-w-full min-w-0 items-center gap-1 justify-self-start rounded-full border border-line bg-surface px-2 py-px wrap-anywhere whitespace-normal data-helper:border-gold/50 data-helper:text-gold" data-helper={helper || undefined}><Icon name={icon} size={ICON_SIZE.badge} />{label}</span>
-}
-
-export function HelperPreview({
-  helper,
-  titan,
-}: {
-  helper: HelperSetting
-  titan: Partial<AgentConfig>
-}) {
-  const main = <Pill icon={providerIdOf({ harness: titan.harness ?? 'claude' })} label={`Titan · ${modelName({ agent: titan })}`} />
-  const routine = helper === 'off' ? main : (
-    <Pill
-      helper
-      icon="helper"
-      label={`Helper · ${helper === 'auto' ? HELPER_MODELS[titan.harness ?? 'claude'] : modelName({ agent: helper })}`}
-    />
-  )
-  const rows: [string, ReactNode][] = [
-    [
-      'Routine wakes',
-      routine,
-    ],
-    [
-      'Your messages',
-      main,
-    ],
-    [
-      'Reviews',
-      main,
-    ],
-  ]
-
-  return (
-    <Preview>
-      <div className="preview-route grid gap-2.5 text-meta">
-        {rows.map(([
-          what,
-          who,
-        ]) => (
-          <div key={what} className="preview-route-row grid grid-cols-icon-content items-center gap-x-1.5 gap-y-1 [&>span:first-child]:col-span-full [&>span:first-child]:text-muted [&>svg]:text-muted">
-            <span>{what}</span>
-            <Icon name="arrow_right" size={ICON_SIZE.badge} />
-            {who}
-          </div>
-        ))}
-      </div>
     </Preview>
   )
 }

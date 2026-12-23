@@ -9,7 +9,12 @@
       "id": "titans",
       "label": "Titans",
       "icon": "titan",
-      "note": "Which Titans show, what a new Titan starts with and which agent and login each worker gets. Titan can update the dispatch rules and records each change in chat."
+      "note": "Which Titans show and when finished cards hide."
+    },
+    {
+      "id": "models",
+      "label": "Models",
+      "icon": "model"
     },
     {
       "id": "voice",
@@ -32,17 +37,6 @@
       "id": "cards",
       "label": "Cards and chat",
       "icon": "cards"
-    },
-    {
-      "id": "accounts",
-      "label": "Accounts",
-      "icon": "you",
-      "note": "Agent logins from homes you already use. Titan can also add one for you."
-    },
-    {
-      "id": "routine",
-      "label": "Routine helper",
-      "icon": "helper"
     },
     {
       "id": "rechecks",
@@ -106,25 +100,40 @@
         ]
       }
     },
-    "titanAgent": {
+    "models": {
       "type": "object",
-      "description": "The provider and named account a new Titan starts on.",
-      "title": "Starting account",
+      "description": "Your accounts, the four dispatch levels and the routine helper.",
+      "title": "Models",
       "x-page": {
-        "section": "titans",
-        "order": 15,
-        "icon": "agent",
-        "widget": "starting-account",
+        "section": "models",
+        "order": 14,
+        "icon": "model",
+        "widget": "models",
         "keywords": [
-          "defaults",
+          "accounts",
           "login",
           "provider",
-          "orchestrator",
-          "opus",
-          "sonnet",
-          "codex",
+          "home",
+          "folder",
+          "register",
           "claude",
-          "fast"
+          "codex",
+          "pi",
+          "dispatch",
+          "levels",
+          "simple",
+          "medium",
+          "hard",
+          "premium",
+          "models",
+          "effort",
+          "workers",
+          "agents",
+          "routing",
+          "routine",
+          "helper",
+          "cheaper",
+          "wakes"
         ]
       }
     },
@@ -134,7 +143,7 @@
       "title": "Version and upgrade",
       "x-page": {
         "section": "about",
-        "order": 24,
+        "order": 20,
         "icon": "about",
         "widget": "about",
         "keywords": [
@@ -519,22 +528,7 @@
           },
           "affects": [
             "the model and effort of Titans created from now on"
-          ],
-          "title": "Model and effort",
-          "x-page": {
-            "section": "titans",
-            "order": 16,
-            "icon": "model",
-            "widget": "titan-defaults",
-            "keywords": [
-              "defaults",
-              "orchestrator",
-              "opus",
-              "sonnet",
-              "codex",
-              "claude"
-            ]
-          }
+          ]
         },
         "doneAfterHours": {
           "description": "Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle.",
@@ -583,8 +577,8 @@
           "default": 10,
           "title": "Quota warning",
           "x-page": {
-            "section": "accounts",
-            "order": 18,
+            "section": "models",
+            "order": 15,
             "icon": "warning",
             "keywords": [
               "account",
@@ -633,7 +627,7 @@
           "title": "Logging",
           "x-page": {
             "section": "debugging",
-            "order": 20,
+            "order": 16,
             "icon": "logs",
             "widget": "log-level",
             "keywords": [
@@ -656,7 +650,7 @@
           "title": "Keep logs for",
           "x-page": {
             "section": "debugging",
-            "order": 21,
+            "order": 17,
             "icon": "log-days",
             "widget": "log-days",
             "keywords": [
@@ -677,7 +671,7 @@
           "title": "Log size limit",
           "x-page": {
             "section": "debugging",
-            "order": 22,
+            "order": 18,
             "icon": "log-size",
             "widget": "log-size",
             "keywords": [
@@ -703,7 +697,7 @@
           "title": "Allowed host names",
           "x-page": {
             "section": "access",
-            "order": 23,
+            "order": 19,
             "icon": "world",
             "widget": "allowed-hosts",
             "keywords": [
@@ -736,7 +730,7 @@
           "title": "Refresh Mac app after source upgrades",
           "x-page": {
             "section": "about",
-            "order": 25,
+            "order": 21,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -752,7 +746,7 @@
           "title": "Automatic Mac app updates",
           "x-page": {
             "section": "about",
-            "order": 26,
+            "order": 22,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -772,7 +766,7 @@
           "title": "Mac app update channel",
           "x-page": {
             "section": "about",
-            "order": 27,
+            "order": 23,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -788,7 +782,7 @@
           "title": "Stop Othrys when quitting the app",
           "x-page": {
             "section": "about",
-            "order": 28,
+            "order": 24,
             "icon": "about",
             "keywords": [
               "mac",
@@ -809,7 +803,7 @@
           "title": "Upgrade channel",
           "x-page": {
             "section": "about",
-            "order": 29,
+            "order": 25,
             "icon": "upgrade",
             "keywords": [
               "update"
@@ -1008,26 +1002,7 @@
             ],
             "requires": [
               "accounts.<account> registered for its harness, when it names one"
-            ],
-            "title": "Routine helper",
-            "examples": [
-              "Automatic",
-              "Off",
-              "Choose"
-            ],
-            "x-page": {
-              "section": "routine",
-              "order": 14,
-              "icon": "helper",
-              "widget": "helper",
-              "keywords": [
-                "cheaper",
-                "quota",
-                "sonnet",
-                "luna",
-                "wakes"
-              ]
-            }
+            ]
           },
           "helperTurnMinutes": {
             "type": "integer",
@@ -1123,26 +1098,7 @@
       },
       "affects": [
         "which harness, model and account new workers start on, and which harness and account new Titans start on"
-      ],
-      "title": "Titan dispatch",
-      "x-page": {
-        "section": "titans",
-        "order": 19,
-        "icon": "dispatch",
-        "widget": "dispatch",
-        "keywords": [
-          "rules",
-          "workers",
-          "agents",
-          "models",
-          "effort",
-          "candidates",
-          "accounts",
-          "logins",
-          "quota",
-          "routing"
-        ]
-      }
+      ]
     },
     "accounts": {
       "type": "object",
@@ -1184,22 +1140,6 @@
             "maxLength": 80
           }
         }
-      },
-      "title": "Accounts",
-      "x-page": {
-        "section": "accounts",
-        "order": 17,
-        "icon": "you",
-        "widget": "accounts",
-        "keywords": [
-          "login",
-          "provider",
-          "home",
-          "folder",
-          "register",
-          "claude",
-          "codex"
-        ]
       }
     },
     "projects": {
