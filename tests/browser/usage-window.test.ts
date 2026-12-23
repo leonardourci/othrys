@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { loginClis } from '../setup/login-clis.ts'
 import { openTitan } from './page.ts'
 
 let app: Othrys
@@ -175,6 +176,7 @@ test(
         'list',
       ],
     }) as { accounts: Record<string, { folder: string }> }
+    loginClis()
     const codexFolder = accounts['codex:test']!.folder
     const signedOut = join(
       codexFolder,
