@@ -1138,6 +1138,12 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         if (plan?.refuse) {
+          await plan.wait
+
+          if (exited) {
+            return
+          }
+
           send({
             message: {
               id: message.id,
