@@ -75,7 +75,17 @@ const wait = setInterval(() => {
     command,
     release,
     calls,
-    stuck: () => existsSync(calls) && !existsSync(ended),
+    stuck: () => !existsSync(ended) && readdirSync(folder).some(file => {
+      if (!file.endsWith('.started')) return false
+
+      try {
+        process.kill(Number(file.slice(0, -'.started'.length)), 0)
+        return true
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false
+        throw error
+      }
+    }),
   }
 }
 
