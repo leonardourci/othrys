@@ -152,7 +152,17 @@ export async function startServer({
     const seenMigration = markInstalledChangesSeen({ installed: changelog })
     const { settings } = readSettings()
     settingsLoaded()
-    refreshInstalledHooks()
+
+    try {
+      refreshInstalledHooks()
+    } catch (error) {
+      log({
+        level: 'warn',
+        operation: 'hooks.refresh',
+        error: String(error),
+      })
+    }
+
     logs = startServerLogs({
       settings,
       processLineMs: options.processLineMs,

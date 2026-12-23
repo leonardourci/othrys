@@ -186,6 +186,8 @@ mod tests {
             let tabbed = br#"{"command":"gh pr\tcreate"}"#;
             assert_eq!(rule.outcome(tabbed), Outcome::Report);
             assert_eq!(rule.outcome(b"prcreate"), Outcome::Nothing);
+            let words_apart = b"print the previous list, then create";
+            assert_eq!(rule.outcome(words_apart), Outcome::Nothing);
             assert_eq!(rule.outcome(b"pr "), Outcome::Nothing);
         }
     }
