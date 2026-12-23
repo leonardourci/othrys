@@ -28,8 +28,7 @@ export interface AgentDriver {
 }
 
 export function agentSession({ driver }: { driver: AgentDriver }): HostedSession {
-  // The host clears unread input on Stop; only the prefetched input is owned here.
-  const pending = new Map<string, HostedInput>()
+  const prefetched = new Map<string, HostedInput>()
   const cancelled = new Set<string>()
   let stopGeneration = 0
   let closeLoop = () => {}
@@ -69,7 +68,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
         stopGeneration++
 
         if (cancelQueued) {
-          for (const input of pending.values()) {
+          for (const input of prefetched.values()) {
             cancelled.add(input.id)
             receipt({
               input,
@@ -78,7 +77,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
             })
           }
 
-          pending.clear()
+          prefetched.clear()
         }
 
         await driver.interrupt({ cancelQueued })
@@ -117,7 +116,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
             continue
           }
 
-          pending.delete(message.id)
+          prefetched.delete(message.id)
           const generation = stopGeneration
           const turn = randomUUID()
           const inputIds: string[] = []
@@ -142,7 +141,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
               turn,
               inputIds,
               status: 'interrupted',
-              queued: pending.size,
+              queued: prefetched.size,
             }
             yield 'finished'
             continue
@@ -217,7 +216,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
               continue
             }
 
-            pending.delete(message.id)
+            prefetched.delete(message.id)
             receipt({
               input: message,
               phase: 'taken',
@@ -255,7 +254,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
             turn,
             inputIds,
             ...end,
-            queued: pending.size,
+            queued: prefetched.size,
           }
           yield 'finished'
         }
@@ -271,7 +270,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
     }) {
       const tracked = async function* () {
         for await (const message of input) {
-          pending.set(
+          prefetched.set(
             message.id,
             message,
           )
