@@ -34,6 +34,7 @@ import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { closeNativeHomes, nativeHome } from '#core/native-home.ts'
 import { settleDone } from '#projects/copies.ts'
+import { removeCopy } from '#projects/copy-check.ts'
 import { useFakeClock } from './setup/clock.ts'
 
 let othrys: Othrys
@@ -5192,6 +5193,10 @@ const loggedLines = () => logFiles().flatMap(file => readFileSync(
   .map(line => JSON.parse(line)))
 
 const UNCOMMITTED = 'it has uncommitted changes'
+const CLI = join(
+  import.meta.dirname,
+  '../dist/cli/othrys.js',
+)
 
 const keptCopies = async ({
   titan,
@@ -5284,10 +5289,7 @@ test(
     const server = spawn(
       process.execPath,
       [
-        join(
-          import.meta.dirname,
-          '../dist/cli/othrys.js',
-        ),
+        CLI,
         'serve',
         '--port',
         '0',
@@ -5436,22 +5438,27 @@ test(
       }
     }
 
-    let checks = 0
+    const unchecked = () => {
+      const { cards } = loadTitan({ titanId: titan.id }).state
+
+      return copies.filter(({ id }) => cards[id]?.copy?.reason === UNCOMMITTED)
+    }
+
+    // The server starts closing while the first copy is being checked.
     await settleDone({
       titanId: titan.id,
       recheckKeptCopies: true,
-      active: () => ++checks === 1,
+      active: () => unchecked().length === copies.length,
     })
-    const { cards } = loadTitan({ titanId: titan.id }).state
-    expect(copies.filter(({ id }) => cards[id]?.copy?.reason === UNCOMMITTED)).toHaveLength(1)
+    expect(unchecked()).toHaveLength(1)
   },
 )
 
 test(
-  'a copy whose removal is killed is gone at once, and the next start clears what the kill left but keeps unsaved work',
+  'a server killed while it removes a copy leaves the copy gone, and the next start deletes the rest',
   async () => {
     const titan = await othrys.titan()
-    const project = await createProject({
+    await createProject({
       titan,
       landing: 'branch',
     })
@@ -5459,11 +5466,26 @@ test(
       titan,
       keys: ['cut'],
     })
-    const bin = titan.folder({ name: 'killed-git' })
-    const claim = join(
+    const bin = titan.folder({ name: 'slow-git' })
+    const deleting = join(
       bin,
-      'claim',
+      'deleting',
     )
+    await othrys.stop()
+    rmSync(join(
+      copy!.path,
+      'draft.txt',
+    ))
+    // A detached copy is not kept as a spare, so the next start removes it.
+    git({
+      cwd: copy!.path,
+      args: [
+        'switch',
+        '-q',
+        '--detach',
+      ],
+    })
+    // The first removal deletes some files, as Git does, and is still busy when the kill comes.
     writeFileSync(
       join(
         bin,
@@ -5472,10 +5494,11 @@ test(
       `#!/bin/sh
 case "$*" in
   *'worktree remove'*)
-    if mkdir '${claim}' 2>/dev/null; then
+    if [ ! -d '${deleting}' ]; then
       for folder; do :; done
-      rm "$folder/.git" "$folder/README.md"
-      kill -9 $$
+      rm "$folder/.git"
+      mkdir '${deleting}'
+      sleep 60
     fi
     ;;
 esac
@@ -5484,76 +5507,82 @@ PATH='${process.env.PATH}' exec git "$@"
       { mode: 0o755 },
     )
     process.env.PATH = `${bin}:${process.env.PATH}`
-    await titan.owner({
-      args: [
-        'task',
-        'copy',
-        'cut',
-        'remove',
-        '--discard',
+    const server = spawn(
+      process.execPath,
+      [
+        CLI,
+        'serve',
+        '--port',
+        '0',
       ],
-    })
-    const folder = dirname(copy!.path)
-    const leftovers = () => readdirSync(folder).filter(name => name.endsWith('.removing'))
+      {
+        env: { ...process.env },
+        detached: true,
+        stdio: 'ignore',
+      },
+    )
+    const exited = once(
+      server,
+      'exit',
+    )
+
+    try {
+      await until({
+        what: 'Git to be deleting the copy',
+        check: () => existsSync(deleting),
+      })
+    } finally {
+      // launchd kills the whole process group of a stopped service.
+      process.kill(
+        -server.pid!,
+        'SIGKILL',
+      )
+      await exited
+    }
+
+    const leftovers = () => readdirSync(dirname(copy!.path)).filter(name => name.endsWith('.removing'))
     expect(existsSync(copy!.path)).toBe(false)
     expect(leftovers()).toHaveLength(1)
 
-    const partlyDeleted = join(
-      folder,
-      'shop-8.partly-deleted.removing',
-    )
-    const unsaved = join(
-      folder,
-      'shop-9.unsaved.removing',
-    )
-
-    for (const path of [
-      partlyDeleted,
-      unsaved,
-    ]) {
-      git({
-        cwd: project,
-        args: [
-          'worktree',
-          'add',
-          '-q',
-          '--detach',
-          path,
-        ],
-      })
-    }
-
-    rmSync(join(
-      partlyDeleted,
-      'README.md',
-    ))
-    writeFileSync(
-      join(
-        unsaved,
-        'idea.txt',
-      ),
-      'idea\n',
-    )
-    await othrys.restart()
+    await othrys.start()
     await until({
-      what: 'the next start to clear the killed removals and report the one it keeps',
-      check: async () => {
-        await flushLogs()
-
-        return leftovers().length === 1 && loggedLines().some(line =>
-          line.operation === 'finishing copy removal' && line.file === unsaved)
-      },
+      what: 'the next start to delete the rest and show the copy as removed',
+      check: () => leftovers().length === 0
+        && loadTitan({ titanId: titan.id }).state.cards[copy!.id]?.copy?.state === 'removed',
     })
+  },
+)
+
+test(
+  'a copy that gets unsaved work after its landing check is not removed',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['late-work'],
+    })
+    const { cards } = loadTitan({ titanId: titan.id }).state
+    expect(await removeCopy({
+      copy: cards[copy!.id]!.copy!,
+      force: false,
+      checkedHead: git({
+        cwd: copy!.path,
+        args: [
+          'rev-parse',
+          'HEAD',
+        ],
+      }),
+    })).toContain('uncommitted changes')
     expect(readFileSync(
       join(
-        unsaved,
-        'idea.txt',
+        copy!.path,
+        'draft.txt',
       ),
       'utf8',
-    )).toBe('idea\n')
-    await until({
-      what: 'the card to show its copy as removed',
-      check: () => loadTitan({ titanId: titan.id }).state.cards[copy!.id]?.copy?.state === 'removed',
-    })
+    )).toBe('draft\n')
   },
 )

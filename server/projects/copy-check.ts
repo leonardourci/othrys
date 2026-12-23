@@ -5,14 +5,7 @@ import type { Card } from '#tasks/model.ts'
 import { runProcess } from '#core/run-process.ts'
 import { isFolder } from '#workers/folders.ts'
 import { canonical, within } from '#store/paths.ts'
-import { join, relative } from 'node:path'
-import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, readdirSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
-import { log } from '#core/diagnostics.ts'
-
-const REMOVING_SUFFIX = '.removing'
-const removing = new Set<string>()
+import { relative } from 'node:path'
 
 type UnsafeCopy = {
   gone?: undefined
@@ -367,195 +360,22 @@ export async function removeCopy({
       return 'the copy is no longer available for removal'
     }
 
-    const failure = await removeWorktree({
-      common,
-      path,
-      aside: `${copy.path}.${randomUUID()}${REMOVING_SUFFIX}`,
-      force,
+    const run = await runProcess({
+      command: 'git',
+      args: [
+        `--git-dir=${common}`,
+        'worktree',
+        'remove',
+        ...(force ? ['--force'] : []),
+        path,
+      ],
+      timeout: COPY_TIMEOUT_MS,
     })
 
-    if (failure) {
-      return `git could not remove ${path}: ${failure}`
+    if (run.status !== 0) {
+      return `git could not remove ${path}: ${run.stderr.trim().slice(-300)}`
     }
   }
 
   return undefined
-}
-
-const worktreeCommand = ({
-  common,
-  args,
-}: {
-  common: string
-  args: string[]
-}) => runProcess({
-  command: 'git',
-  args: [
-    `--git-dir=${common}`,
-    'worktree',
-    ...args,
-  ],
-  timeout: COPY_TIMEOUT_MS,
-})
-
-async function removeWorktree({
-  common,
-  path,
-  aside,
-  force,
-}: {
-  common: string
-  path: string
-  aside: string
-  force: boolean
-}): Promise<string | undefined> {
-  removing.add(aside)
-
-  try {
-    const move = await worktreeCommand({
-      common,
-      args: [
-        'move',
-        path,
-        aside,
-      ],
-    })
-    const moved = move.status === 0
-
-    if (!moved) {
-      return move.stderr.trim().slice(-300) || 'git could not move the copy before removal'
-    }
-
-    const removal = await worktreeCommand({
-      common,
-      args: [
-        'remove',
-        ...(force ? ['--force'] : []),
-        aside,
-      ],
-    })
-
-    if (removal.status === 0) {
-      return undefined
-    }
-
-    if (moved) {
-      await worktreeCommand({
-        common,
-        args: [
-          'move',
-          aside,
-          path,
-        ],
-      })
-    }
-
-    const reason = removal.stderr.trim().replaceAll(
-      aside,
-      path,
-    )
-      .slice(-300)
-
-    return reason || 'git was stopped before it finished'
-  } finally {
-    removing.delete(aside)
-  }
-}
-
-export async function finishRemovals({
-  folder,
-  active,
-}: {
-  folder: string
-  active(): boolean
-}): Promise<void> {
-  const found = lstatSync(
-    folder,
-    { throwIfNoEntry: false },
-  )
-
-  if (!found?.isDirectory()) {
-    return
-  }
-
-  const leftovers = readdirSync(
-    folder,
-    { withFileTypes: true },
-  )
-    .filter(entry => entry.isDirectory() && entry.name.endsWith(REMOVING_SUFFIX))
-    .map(entry => join(
-      folder,
-      entry.name,
-    ))
-
-  for (const path of leftovers) {
-    if (!active()) {
-      return
-    }
-
-    if (removing.has(path)) {
-      continue
-    }
-
-    removing.add(path)
-
-    try {
-      await finishRemoval({ path })
-    } catch (error) {
-      log({
-        level: 'error',
-        operation: 'finishing copy removal',
-        file: path,
-        error,
-      })
-    } finally {
-      removing.delete(path)
-    }
-  }
-}
-
-async function finishRemoval({ path }: { path: string }): Promise<void> {
-  const deletionStarted = !existsSync(join(
-    path,
-    '.git',
-  ))
-
-  if (deletionStarted) {
-    await rm(
-      path,
-      {
-        recursive: true,
-        force: true,
-      },
-    )
-
-    return
-  }
-
-  const status = await git({
-    cwd: path,
-    args: [
-      'status',
-      '--porcelain',
-    ],
-  })
-  const common = await commonDir({ cwd: path })
-  const onlyDeletions = status.out.split('\n').every(line => line === '' || /^ ?D /.test(line))
-
-  if (!status.ok || !common || !onlyDeletions) {
-    throw new Error(`${path} holds work Othrys did not check; it was kept`)
-  }
-
-  const removal = await worktreeCommand({
-    common,
-    args: [
-      'remove',
-      '--force',
-      path,
-    ],
-  })
-
-  if (removal.status !== 0) {
-    throw new Error(removal.stderr.trim().slice(-300))
-  }
 }
