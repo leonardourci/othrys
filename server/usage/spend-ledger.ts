@@ -210,10 +210,9 @@ function countSpend({ jobs }: { jobs: SpendJob[] }): void {
   const saved = savedCursors()
 
   for (const job of jobs) {
-    const sessionCursor = saved.bySession.get(job.session)
-    // A session moved to another account goes on in a copy of its transcript, read on from the same byte.
-    const cursor = saved.byTranscript.get(job.transcriptPath) ?? (sessionCursor && {
-      ...sessionCursor,
+    const copiedTranscriptCursor = saved.bySession.get(job.session)
+    const cursor = saved.byTranscript.get(job.transcriptPath) ?? (copiedTranscriptCursor && {
+      ...copiedTranscriptCursor,
       identity: '',
     })
     const read = readSpend({
