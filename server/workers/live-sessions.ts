@@ -10,7 +10,7 @@ import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
 import { agentInput } from '#core/agent-input.ts'
 import { applyDecision } from '#core/decision.ts'
 import { stopTitanInputs } from '#titan/stop-inputs.ts'
-import { holdMessageQueue } from '#message-queue/message-queue.service.ts'
+import { holdCardQueue, holdMessageQueue } from '#message-queue/message-queue.service.ts'
 import { stopWorkerInputs } from './stop-inputs.ts'
 import { background } from '#core/background.ts'
 import { log } from '#core/diagnostics.ts'
@@ -22,6 +22,8 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { ownerActor } from '#core/actors.ts'
 import type { TitanState } from '#core/model.ts'
 import { failTitanInput, receivedWith } from '#titan/received.ts'
+import { titanNotice } from '#titan/settings-notice.ts'
+import { accountWait } from './quota-state.ts'
 import type { createTitanTurns } from '#titan/turns.ts'
 import { loadTitan } from '#core/store.ts'
 import type { Writer } from '#core/writer.ts'
@@ -1036,6 +1038,13 @@ export function createLiveSessions({
                   reason: 'failed',
                   at: at(),
                 })
+              } else if (outcome.status === 'failed') {
+                holdCardQueue({
+                  writer,
+                  card: card.id,
+                  reason: 'failed',
+                  at: at(),
+                })
               }
 
               record({
@@ -1050,6 +1059,25 @@ export function createLiveSessions({
               })
             },
           })
+
+          if (card.id === TITAN_CARD && outcome.status === 'failed' && outcome.error
+            && !outcome.errorShown && !entry.replaced && !entry.stopping) {
+            const owner = currentOwner()
+            const state = loadTitan({ titanId: owner.titanId }).state
+
+            if (!accountWait({
+              waits: state.accountWaits,
+              account: card.agent.account,
+            })) {
+              await titanNotice({
+                titanId: owner.titanId,
+                id: `turn-error:${key}:${outcome.turn}`,
+                at: outcome.at,
+                text: `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`,
+                multiline: true,
+              })
+            }
+          }
 
           for (const text of outcome.assistant) {
             entry.replies.update(text)

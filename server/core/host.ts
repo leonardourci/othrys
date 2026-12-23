@@ -25,6 +25,7 @@ import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
 import { randomUUID } from 'node:crypto'
 import { claudeProvider, type QueryFn } from '#workers/claude.ts'
 import { codexProvider, type SpawnCodex } from '#workers/codex.ts'
+import { commandProvider } from '#workers/agent/command.ts'
 import { piProvider, type SpawnPi } from '#workers/pi.ts'
 import type { Provider } from '#workers/provider.ts'
 import { createUsageTracker } from '#workers/usage-tracker.ts'
@@ -68,7 +69,7 @@ import { COMPACTION_DEADLINE_MS, createCompactionControl } from '#workers/compac
 import { createSteeringDelivery } from '#workers/steering-delivery.ts'
 import { applyDecision } from './decision.ts'
 import { sessionCommand } from '#workers/session-seam.ts'
-import { createMessageQueue, handedTitanMessage, holdMessageQueue, queuedTitanMessages } from '#message-queue/message-queue.service.ts'
+import { createMessageQueue, handedTitanMessage, holdCardQueue, holdMessageQueue, queuedTitanMessages } from '#message-queue/message-queue.service.ts'
 
 export type { QueryFn } from '#workers/claude.ts'
 
@@ -174,6 +175,7 @@ export function createHost({
   const providers = {
     [PROVIDERS.claude.provider]: claudeProvider({ query }),
     [PROVIDERS.codex.provider]: codexProvider({ spawnCodex }),
+    [PROVIDERS.agent.provider]: commandProvider(),
     [PROVIDERS.pi.provider]: piProvider({ spawnPi }),
   }
   const children = trackChildren({ titanId })
@@ -397,6 +399,10 @@ export function createHost({
     },
     // Titan is back once its compactions settle, including one that followed straight after.
     released: async ({ card }) => {
+      if (card === TITAN_CARD) {
+        messageQueue.releaseSoon()
+      }
+
       const state = loadTitan({ titanId }).state
       const running = state.titanOperation
       const last = state.cards[TITAN_CARD]?.compaction?.operations.at(-1)
@@ -749,6 +755,7 @@ export function createHost({
   const helperProviders = {
     [PROVIDERS.claude.provider]: providerOf({ provider: PROVIDERS.claude.provider }),
     [PROVIDERS.codex.provider]: providerOf({ provider: PROVIDERS.codex.provider }),
+    [PROVIDERS.agent.provider]: commandProvider(),
     [PROVIDERS.pi.provider]: providerOf({ provider: PROVIDERS.pi.provider }),
   }
 
@@ -848,6 +855,13 @@ export function createHost({
   })
 
   const { set } = createLiveSettings({
+    models: ({
+      harness,
+      account,
+    }) => catalogs.models({
+      harness,
+      account,
+    }),
     live,
     write,
     hosted,
@@ -1219,7 +1233,8 @@ export function createHost({
       .filter(id => !handed.has(id))
     const running = turnRunning({ entry })
 
-    const queued = card.replies?.filter(reply => waitingCardInput({ reply })) ?? []
+    const queued = card.replies
+      ?.filter(reply => waitingCardInput({ reply }) && !reply.worker?.afterTurn) ?? []
 
     if (!running && !unread.length && !entry?.input.pending() && !queued.length) {
       return { stopped: 'none: this task’s agent is not working on a turn' }
@@ -1246,6 +1261,12 @@ export function createHost({
             ...unread,
             ...clearedSteering,
           ],
+          at: at(),
+        })
+        holdCardQueue({
+          writer,
+          card: card.id,
+          reason: 'stopped',
           at: at(),
         })
 

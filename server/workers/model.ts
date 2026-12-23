@@ -47,6 +47,7 @@ export interface Attention {
 
 export interface CardWorkerInput {
   agent: AgentConfig
+  afterTurn?: boolean
   // Set atomically when the message is handed to this session.
   session?: string
 }

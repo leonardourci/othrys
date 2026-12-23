@@ -641,3 +641,251 @@ test(
     expect(compact).toBeLessThan(reportWake())
   },
 )
+
+const sendToTask = async ({
+  titan,
+  key,
+  text,
+  queue = false,
+}: {
+  titan: Titan
+  key: string
+  text: string
+  queue?: boolean
+}) => (await titan.owner({
+  args: [
+    'task',
+    'send',
+    key,
+    '--harness',
+    'claude',
+    '--text',
+    text,
+    ...queue ? ['--queue'] : [],
+  ],
+})).reply as string
+
+const heardBy = ({
+  worker,
+  text,
+}: {
+  worker: { received: string[] }
+  text: string
+}) => worker.received.filter(input => input.includes(text))
+
+test(
+  'a task\'s queued messages wait for its worker\'s turn, then go once, in the owner\'s order, edited and without the removed one',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'shelf' })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    await sendToTask({
+      titan,
+      key: 'shelf',
+      text: 'Build the shelf view',
+    })
+    await until({
+      what: 'the worker\'s turn to be held',
+      check: () => heardBy({
+        worker,
+        text: 'Build the shelf view',
+      }).length === 1,
+    })
+
+    const first = await sendToTask({
+      titan,
+      key: 'shelf',
+      text: 'Group books by author',
+      queue: true,
+    })
+    const dropped = await sendToTask({
+      titan,
+      key: 'shelf',
+      text: 'Add a dark cover style',
+      queue: true,
+    })
+    const last = await sendToTask({
+      titan,
+      key: 'shelf',
+      text: 'Keep it under 200 lines',
+      queue: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        'shelf',
+        last,
+        '--before',
+        first,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        'shelf',
+        first,
+        '--text',
+        'Group books by author, then title',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        'shelf',
+        dropped,
+        '--remove',
+      ],
+    })
+    expect(heardBy({
+      worker,
+      text: 'Group books by author',
+    })).toEqual([])
+
+    busy.release()
+    await until({
+      what: 'the queued messages to reach the worker',
+      check: () => heardBy({
+        worker,
+        text: 'Group books by author, then title',
+      }).length === 1,
+    })
+    const order = [
+      'Keep it under 200 lines',
+      'Group books by author, then title',
+    ].map(text => worker.received.findIndex(input => input.includes(text)))
+    expect(order[0]).toBeGreaterThan(worker.received.findIndex(input => input.includes('Build the shelf view')))
+    expect(order[0]).toBeLessThan(order[1]!)
+    expect(heardBy({
+      worker,
+      text: 'Add a dark cover style',
+    })).toEqual([])
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'queued',
+        'shelf',
+        first,
+        '--text',
+        'Too late',
+      ],
+    })).code).toBe('CONFLICT')
+  },
+)
+
+test(
+  'Stop holds a task\'s queue until the owner writes to it again, and a message sent now goes ahead of the queue',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'till' })
+    othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    await sendToTask({
+      titan,
+      key: 'till',
+      text: 'Count the coins',
+    })
+    await until({
+      what: 'the worker\'s turn to be held',
+      check: () => heardBy({
+        worker,
+        text: 'Count the coins',
+      }).length === 1,
+    })
+    const waiting = await sendToTask({
+      titan,
+      key: 'till',
+      text: 'Then count the notes',
+      queue: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'stop',
+        'till',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        'till',
+        waiting,
+        '--last',
+      ],
+    })
+    expect(heardBy({
+      worker,
+      text: 'Then count the notes',
+    })).toEqual([])
+
+    await sendToTask({
+      titan,
+      key: 'till',
+      text: 'Start again',
+    })
+    await until({
+      what: 'the queued message to follow the owner\'s new one',
+      check: () => heardBy({
+        worker,
+        text: 'Then count the notes',
+      }).length === 1,
+    })
+
+    const closing = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    await sendToTask({
+      titan,
+      key: 'till',
+      text: 'Close the till',
+    })
+    await until({
+      what: 'the next turn to be held',
+      check: () => heardBy({
+        worker,
+        text: 'Close the till',
+      }).length === 1,
+    })
+    await sendToTask({
+      titan,
+      key: 'till',
+      text: 'Then sweep the floor',
+      queue: true,
+    })
+    const urgent = await sendToTask({
+      titan,
+      key: 'till',
+      text: 'Lock the drawer first',
+      queue: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        'till',
+        urgent,
+        '--now',
+      ],
+    })
+    closing.release()
+    await until({
+      what: 'both messages to reach the worker',
+      check: () => heardBy({
+        worker,
+        text: 'Then sweep the floor',
+      }).length === 1,
+    })
+    const sentNow = worker.received.findIndex(input => input.includes('Lock the drawer first'))
+    expect(sentNow).toBeGreaterThanOrEqual(0)
+    expect(sentNow).toBeLessThan(worker.received.findIndex(input => input.includes('Then sweep the floor')))
+  },
+)

@@ -5,7 +5,8 @@ import { TitanError } from '#store/errors.ts'
 import type { AgentConfig } from './model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
-import { readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
+import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
+import { hasNativeAccounts } from './account-choice.ts'
 import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument, type LEVELS } from './dispatch-check.ts'
 
 export type Harness = AgentConfig['harness']
@@ -149,7 +150,10 @@ export function saveDispatch({
       return {
         ...settings,
         dispatch,
-        accounts,
+        accounts: Object.fromEntries(Object.entries(accounts).filter(([name]) => !Object.hasOwn(
+          agentAccounts({ document: settings }),
+          name,
+        ))),
       }
     },
   })
@@ -186,7 +190,13 @@ function checked({ document }: { document: unknown }): DispatchDocument {
 
 // The saved document with any errors it holds, so a patch can still repair it; readers take effectiveDispatch.
 export function lockedDocument(): DispatchDocument {
-  return committedDocument() ?? templateDocument()
+  const document = committedDocument() ?? templateDocument()
+  document.accounts = {
+    ...document.accounts,
+    ...agentAccounts({ document: readSettingsFile().document }),
+  }
+
+  return document
 }
 
 export function effectiveDispatch({
@@ -197,7 +207,7 @@ export function effectiveDispatch({
     ...dispatch
   } = checked({ document })
 
-  if (Object.keys(registered).length) {
+  if (hasNativeAccounts({ accounts: registered })) {
     return {
       dispatch,
       accounts: registered,
@@ -205,15 +215,18 @@ export function effectiveDispatch({
   }
 
   // With no registered accounts, Titan and workers run on each harness's own login, as an unconfigured harness does.
-  const accounts: Record<string, Account> = Object.fromEntries(HARNESSES
-    .filter(provider => existsSync(defaultLogin({ provider })))
-    .map(provider => [
-      fallbackAccount({ provider }),
-      {
-        provider,
-        folder: defaultLogin({ provider }),
-      },
-    ]))
+  const accounts: Record<string, Account> = {
+    ...Object.fromEntries(HARNESSES
+      .filter(provider => provider !== 'agent' && existsSync(defaultLogin({ provider })))
+      .map(provider => [
+        fallbackAccount({ provider }),
+        {
+          provider,
+          folder: defaultLogin({ provider }),
+        },
+      ])),
+    ...registered,
+  }
   const names = Object.keys(accounts)
   const main = dispatch.main ?? names[0]
   const workers = Object.fromEntries(names.map(key => [
@@ -250,6 +263,10 @@ const DEFAULT_LOGINS: Record<Harness, {
   codex: {
     variable: 'CODEX_HOME',
     folder: '.codex',
+  },
+  agent: {
+    variable: 'OTHRYS_AGENT_HOME',
+    folder: '.othrys/agents',
   },
   pi: {
     variable: 'PI_CODING_AGENT_DIR',

@@ -208,7 +208,10 @@ export function replayOwned({
         state,
         event,
       })
-      settleMessageQueue({ state })
+      settleMessageQueue({
+        state,
+        event,
+      })
     }
   }
 
