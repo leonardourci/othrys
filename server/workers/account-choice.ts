@@ -70,7 +70,12 @@ export function harnessAccount({
     return undefined
   }
 
-  if (prefer && !ours({ name: prefer })) {
+  const keepsPrefer = prefer !== undefined && inPolis({
+    limit: effective.polis,
+    account: prefer,
+  })
+
+  if (prefer && keepsPrefer && !ours({ name: prefer })) {
     throw new TitanError({
       code: 'NO_ACCOUNTS',
       message: `account ${prefer} is not registered for ${harness}`,
@@ -80,11 +85,6 @@ export function harnessAccount({
   const names = harnessAccounts({
     effective,
     harness,
-  })
-
-  const keepsPrefer = prefer !== undefined && inPolis({
-    limit: effective.polis,
-    account: prefer,
   })
 
   return keepsPrefer ? prefer : names[0]
