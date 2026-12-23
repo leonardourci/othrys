@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
@@ -320,5 +321,81 @@ test(
       { name: 'Read accounts again' },
     ).click()
     await claude.getByText(/^Checks again \S+ at \d/).waitFor()
+  },
+)
+
+test(
+  'a model chip with no fixed account names the first account of its provider in the polis, as a start picks it, with the old worker orders gone',
+  async () => {
+    const titan = await app.titan()
+    const previous = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = previous.accounts
+        document.dispatch = previous.dispatch
+        document.poleis = previous.poleis
+        document.titans = previous.titans
+      },
+    }))
+    const workLogin = mkdtempSync(join(
+      tmpdir(),
+      'usage-window-work-',
+    ))
+    onTestFinished(() => rmSync(
+      workLogin,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:work'] = {
+          provider: 'claude',
+          folder: workLogin,
+        }
+        document.poleis = {
+          personal: {
+            folders: [titan.folder({ name: 'personal' })],
+            accounts: [
+              'claude:work',
+              'claude:test',
+              'codex:test',
+            ],
+          },
+        }
+        document.titans[titan.id]!.polis = 'personal'
+        const older = document.dispatch as Partial<typeof document.dispatch>
+        delete older.workers
+        delete older.projects
+        document.dispatch.levels = {
+          ...document.dispatch.levels,
+          hard: {
+            effort: 'medium',
+            models: [{ harness: 'claude' }],
+          },
+        }
+      },
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    ).locator('[data-level="hard"]')
+      .getByRole(
+        'button',
+        { name: /^default model on claude:work: .*Runs on claude:work, then claude:test$/ },
+      )
+      .waitFor()
   },
 )
