@@ -1053,14 +1053,16 @@ test(
         }),
       ],
     })
-    onTestFinished(() => titan.owner({
-      args: [
-        'settings',
-        'set',
-        '--json',
-        JSON.stringify({ helper: 'auto' }),
-      ],
-    }))
+    onTestFinished(async () => {
+      await titan.owner({
+        args: [
+          'settings',
+          'set',
+          '--json',
+          JSON.stringify({ helper: 'auto' }),
+        ],
+      })
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
