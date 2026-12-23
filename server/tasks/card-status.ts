@@ -100,7 +100,7 @@ function noWorkerText({ card }: { card: Card }): string {
     return 'no worker assigned'
   }
 
-  return card.unstarted ? `not started: ${card.unstarted}` : 'not started, no reason given'
+  return card.unstarted ? `not started: ${card.unstarted}` : 'not started'
 }
 
 export function workerGap({ card }: { card: Card }): string {
