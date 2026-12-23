@@ -4,6 +4,12 @@ import { accountLabel } from '#workers/account-choice.ts'
 import { effectiveDispatch, loginFolder, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
 import type { AccountReading } from './reading.ts'
+import { queueSpend, type SpendJob } from './spend-ledger.ts'
+import type { TitanEvent, TitanState } from '#core/model.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { memoryOnlySession } from '#workers/session-attachments.ts'
+import type { AgentSession } from '#workers/model.ts'
+import type { Card } from '#tasks/model.ts'
 
 export type { AccountReading, EffectiveQuota, ModelQuota } from './reading.ts'
 
@@ -147,4 +153,78 @@ export async function accountsUsage({
 
     return usage
   }))
+}
+
+const TURN_ENDS = new Set([
+  'finished',
+  'interrupted',
+])
+
+// The ledger job for a turn record that ends a turn; the Titan's own turns have no card.
+export function spendJob({
+  event,
+  session,
+  titan,
+  card,
+}: {
+  event: TitanEvent
+  session: AgentSession
+  titan: string
+  card?: Card
+}): SpendJob | undefined {
+  const transcriptPath = session.agent.transcriptPath
+
+  if (event.type !== 'session.observed' || !TURN_ENDS.has(String(event.data.fields.activity)) || !transcriptPath) {
+    return undefined
+  }
+
+  return {
+    titan,
+    ...(card ? { task: card.id } : {}),
+    ...(card?.project ? { project: card.project } : {}),
+    session: session.id,
+    provider: session.agent.provider,
+    ...(session.agent.account ? { account: session.agent.account } : {}),
+    transcriptPath,
+  }
+}
+
+export { queueSpend, readLedger, type SpendLine } from './spend-ledger.ts'
+
+// At startup, counts what every saved session spent since its last ledger line: turns that
+// ended while the server was off, and on a home without a ledger every transcript once.
+export function catchUpSpend({
+  titan,
+  state,
+}: {
+  titan: string
+  state: TitanState
+}): void {
+  const jobs = Object.values(state.sessions ?? {}).flatMap(session => {
+    const transcriptPath = session.agent.transcriptPath
+
+    if (!transcriptPath || memoryOnlySession({
+      state,
+      session,
+    })) {
+      return []
+    }
+
+    const card = state.cards[session.taskId ?? session.originCardId]
+    const task = card && card.id !== TITAN_CARD ? card : undefined
+
+    return [
+      {
+        titan,
+        ...(task ? { task: task.id } : {}),
+        ...(task?.project ? { project: task.project } : {}),
+        session: session.id,
+        provider: session.agent.provider,
+        ...(session.agent.account ? { account: session.agent.account } : {}),
+        transcriptPath,
+      },
+    ]
+  })
+
+  queueSpend({ jobs })
 }
