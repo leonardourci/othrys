@@ -1,5 +1,7 @@
 {
-  "commands": {},
+  "commands": {
+    "format": "pnpm lint:changed"
+  },
   "kinds": [
     {
       "name": "workflow",
@@ -26,7 +28,9 @@
       "match": [
         "**/fixtures/**"
       ],
-      "commands": [],
+      "commands": [
+        "format"
+      ],
       "checks": [
         "Lint, build and tests"
       ],
@@ -76,7 +80,9 @@
       "match": [
         "**/*.test.ts"
       ],
-      "commands": [],
+      "commands": [
+        "format"
+      ],
       "checks": [
         "Lint, build and tests"
       ],
@@ -92,7 +98,9 @@
       "match": [
         "ui/**"
       ],
-      "commands": [],
+      "commands": [
+        "format"
+      ],
       "checks": [
         "Lint, build and tests"
       ],
@@ -111,7 +119,9 @@
       "match": [
         "**"
       ],
-      "commands": [],
+      "commands": [
+        "format"
+      ],
       "checks": [
         "Lint, build and tests"
       ],

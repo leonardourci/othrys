@@ -12,6 +12,7 @@ import type { SavedLabelColor } from '#tasks/model.ts'
 import { isEditing } from '#web-shared/ui/focus.ts'
 import { kept } from '#web-shared/stable.ts'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
+import { CollapsibleText } from '#web-shared/ui/disclosure.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -24,7 +25,7 @@ import {
 } from 'react'
 import { useTouch } from '#web-shared/screen.ts'
 import { ChatTokensContext } from './chat-token-text.tsx'
-import { clock,copiedText,orderedComments,type ChatComment } from './chat.ts'
+import { clock,commentReplySummary,copiedText,orderedComments,type ChatComment } from './chat.ts'
 import { leadingTask, ownMessage, type TurnTiming } from '#titan/chat-messages.ts'
 import { copyMessageChips } from './clipboard.ts'
 import { CommentAnnotations } from './comment-annotations.tsx'
@@ -187,6 +188,17 @@ interface MessageActions {
 }
 const NO_COMMENTS: RowComment[] = []
 
+type CommentReplySummary = NonNullable<ReturnType<typeof commentReplySummary>>
+
+function SentCommentReply({ reply }: { reply: CommentReplySummary }) {
+  return (
+    <>
+      <p className="m-0">{reply.line}</p>
+      <CollapsibleText text={reply.body} />
+    </>
+  )
+}
+
 const MessageRow = memo(function MessageRow({
   entry,
   fold,
@@ -239,6 +251,7 @@ const MessageRow = memo(function MessageRow({
   const replyMessage = entry.kind === 'message' && !ownMessage({ entry }) && !entry.continued
   const outsideUseList = entry.role === 'Othrys' && isUseWarning({ text: entry.text })
   const [toolRow] = entry.kind === 'tool' ? progressRows({ notes: [entry] }) : []
+  const sentComments = ownMessage({ entry }) ? commentReplySummary({ text: entry.text }) : undefined
 
   if (toolRow && toolRow.kind !== 'message') {
     return (
@@ -296,7 +309,7 @@ const MessageRow = memo(function MessageRow({
         {outsideUseList && (
           <span className="float-left mt-0.5 mr-1.5"><Icon name={USE_WARNING_ICON} size={ICON_SIZE.inline} /></span>
         )}
-        {inline ?? (
+        {inline ?? (sentComments ? <SentCommentReply reply={sentComments} /> : (
           <ChatMessageText
             catalog={ownMessage({ entry }) ? catalog : undefined}
             colors={labelColors}
@@ -353,7 +366,7 @@ const MessageRow = memo(function MessageRow({
               )
             }}
           />
-        )}
+        ))}
       </MessageBubble>
       {ownMessage({ entry }) && !entry.continued && (
         <MessageFooter variant="owner">
