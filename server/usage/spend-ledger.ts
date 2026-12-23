@@ -1,0 +1,307 @@
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { isMainThread, parentPort, Worker } from 'node:worker_threads'
+import { log } from '#core/diagnostics.ts'
+import { othrysHome } from '#store/paths.ts'
+import { privateDir, writeDurably } from '#store/storage.ts'
+import { harnessOf } from '#workers/providers.ts'
+import { readSpend, type SpendCursor, type SpendRow, type Tokens } from './spend-read.ts'
+
+export interface SpendJob {
+  titan: string
+  task?: string
+  project?: string
+  session: string
+  provider: string
+  account?: string
+  transcriptPath: string
+}
+
+interface SpendLine {
+  at: string
+  titan: string
+  task?: string
+  project?: string
+  session: string
+  harness: string
+  account?: string
+  model: string
+  tokens: Tokens
+  transcript: string
+  cursor?: SpendCursor
+}
+
+const LEDGER = /^spend-\d{4}-\d{2}\.jsonl$/
+
+const folder = () => join(
+  othrysHome(),
+  'usage',
+)
+
+const pad = ({ value }: { value: number }) => String(value).padStart(
+  2,
+  '0',
+)
+
+const dayOf = ({ at }: { at: Date }) => `${at.getFullYear()}-${pad({ value: at.getMonth() + 1 })}-${pad({ value: at.getDate() })}`
+
+const fileOf = ({ at }: { at: string }) => join(
+  folder(),
+  `spend-${dayOf({ at: new Date(at) }).slice(
+    0,
+    7,
+  )}.jsonl`,
+)
+
+function readLedger(): SpendLine[] {
+  if (!existsSync(folder())) {
+    return []
+  }
+
+  return readdirSync(folder()).filter(name => LEDGER.test(name))
+    .sort()
+    .flatMap(name => readFileSync(
+      join(
+        folder(),
+        name,
+      ),
+      'utf8',
+    ).split('\n')
+      .flatMap(line => {
+        try {
+          return line ? [JSON.parse(line) as SpendLine] : []
+        } catch {
+          return []
+        }
+      }))
+}
+
+// ponytail: rebuilt from every ledger line once per server; keep a cursor file beside the ledger if startup slows.
+let cursors: Map<string, SpendCursor> | undefined
+
+const savedCursors = () => {
+  if (!existsSync(folder())) {
+    cursors = undefined
+  }
+
+  cursors ??= new Map(readLedger().flatMap(line => line.cursor ? [
+    [
+      line.transcript,
+      line.cursor,
+    ] as const,
+  ] : []))
+
+  return cursors
+}
+
+function append({
+  path,
+  lines,
+}: {
+  path: string
+  lines: SpendLine[]
+}) {
+  privateDir({ dir: folder() })
+  let torn = false
+
+  if (existsSync(path) && statSync(path).size > 0) {
+    const fd = openSync(
+      path,
+      'r',
+    )
+    const last = Buffer.alloc(1)
+
+    try {
+      readSync(
+        fd,
+        last,
+        0,
+        1,
+        statSync(path).size - 1,
+      )
+      torn = last[0] !== 10
+    } finally {
+      closeSync(fd)
+    }
+  }
+
+  writeDurably({
+    path,
+    data: `${torn ? '\n' : ''}${lines.map(line => JSON.stringify(line)).join('\n')}\n`,
+    flag: 'a',
+  })
+}
+
+function linesOf({
+  job,
+  rows,
+  cursor,
+  now,
+}: {
+  job: SpendJob
+  rows: SpendRow[]
+  cursor: SpendCursor
+  now: string
+}): SpendLine[] {
+  const groups = new Map<string, SpendLine>()
+
+  for (const row of rows) {
+    const at = row.at && Number.isFinite(Date.parse(row.at)) ? row.at : now
+    const key = `${dayOf({ at: new Date(at) })}\n${row.model}`
+    const line = groups.get(key) ?? {
+      at,
+      titan: job.titan,
+      ...(job.task ? { task: job.task } : {}),
+      ...(job.project ? { project: job.project } : {}),
+      session: job.session,
+      harness: harnessOf({ provider: job.provider }),
+      ...(job.account ? { account: job.account } : {}),
+      model: row.model,
+      tokens: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
+      transcript: job.transcriptPath,
+    }
+    line.at = at > line.at ? at : line.at
+
+    for (const kind of Object.keys(line.tokens) as (keyof Tokens)[]) {
+      line.tokens[kind] += row.tokens[kind]
+    }
+
+    groups.set(
+      key,
+      line,
+    )
+  }
+
+  const lines = [...groups.values()].sort((
+    a,
+    b,
+  ) => a.at.localeCompare(b.at))
+  const last = lines.at(-1)
+
+  if (last) {
+    last.cursor = cursor
+  }
+
+  return lines
+}
+
+function countSpend({ jobs }: { jobs: SpendJob[] }): void {
+  const saved = savedCursors()
+
+  for (const job of jobs) {
+    const read = readSpend({
+      provider: job.provider,
+      path: job.transcriptPath,
+      cursor: saved.get(job.transcriptPath),
+    })
+
+    if (!read?.rows.length) {
+      continue
+    }
+
+    const lines = linesOf({
+      job,
+      rows: read.rows,
+      cursor: read.cursor,
+      now: new Date().toISOString(),
+    })
+    const byFile = new Map<string, SpendLine[]>()
+
+    for (const line of lines) {
+      const path = fileOf({ at: line.at })
+      byFile.set(
+        path,
+        [
+          ...byFile.get(path) ?? [],
+          line,
+        ],
+      )
+    }
+
+    for (const [
+      path,
+      fileLines,
+    ] of byFile) {
+      append({
+        path,
+        lines: fileLines,
+      })
+    }
+
+    saved.set(
+      job.transcriptPath,
+      read.cursor,
+    )
+  }
+}
+
+if (!isMainThread && process.env.OTHRYS_SPEND_LEDGER_WORKER === '1') {
+  parentPort!.on(
+    'message',
+    (jobs: SpendJob[]) => {
+      try {
+        countSpend({ jobs })
+      } catch (error) {
+        log({
+          level: 'error',
+          operation: 'spend.ledger',
+          error,
+        })
+      }
+
+      parentPort!.postMessage('done')
+    },
+  )
+}
+
+let worker: Worker | undefined
+let busy = false
+const queued: SpendJob[] = []
+
+function next() {
+  if (busy || !queued.length) {
+    return
+  }
+
+  busy = true
+  worker ??= new Worker(
+    new URL(import.meta.url),
+    {
+      env: {
+        ...process.env,
+        OTHRYS_SPEND_LEDGER_WORKER: '1',
+      },
+    },
+  ).on(
+    'message',
+    () => {
+      busy = false
+      next()
+    },
+  )
+    .on(
+      'error',
+      error => {
+        log({
+          level: 'error',
+          operation: 'spend.ledger',
+          error,
+        })
+        worker = undefined
+        busy = false
+        next()
+      },
+    )
+  worker.unref()
+  worker.postMessage(queued.splice(0))
+}
+
+export function queueSpend({ jobs }: { jobs: SpendJob[] }): void {
+  queued.push(...jobs)
+  next()
+}

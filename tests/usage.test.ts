@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { agentCli, startOthrys, type Othrys } from './setup/othrys.ts'
+import { transcriptPath } from '#workers/claude.ts'
+import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
 
@@ -166,6 +167,207 @@ test(
         { name: 'claude:test' },
         { name: 'codex:test' },
       ],
+    })
+  },
+)
+
+const ledger = () => {
+  const dir = join(
+    process.env.OTHRYS_HOME!,
+    'usage',
+  )
+
+  return existsSync(dir) ? readdirSync(dir).filter(name => /^spend-.*\.jsonl$/.test(name))
+    .flatMap(name => readFileSync(
+      join(
+        dir,
+        name,
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .filter(Boolean)
+      .map(line => JSON.parse(line) as {
+        titan: string
+        task?: string
+        harness: string
+        model: string
+        tokens: Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number>
+      })) : []
+}
+
+const spent = ({ task }: { task: string }) => ledger().filter(line => line.task === task)
+  .reduce(
+    (
+      total,
+      line,
+    ) => ({
+      input: total.input + line.tokens.input,
+      output: total.output + line.tokens.output,
+      cacheRead: total.cacheRead + line.tokens.cacheRead,
+      cacheWrite: total.cacheWrite + line.tokens.cacheWrite,
+    }),
+    {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+    },
+  )
+
+test(
+  'each finished turn is counted once in the spend ledger, across a restart and a rebuild from the transcripts',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'ledger-pi',
+      harness: 'pi',
+    })
+    const task = (await titan.task({ key: 'ledger-pi' })).id as string
+
+    const send = ({ turn }: { turn: number }) => titan.owner({
+      args: [
+        'send',
+        '--task',
+        'ledger-pi',
+        '--text',
+        `Turn ${turn}`,
+      ],
+    })
+
+    await until({
+      what: 'the first turn in the ledger',
+      check: () => spent({ task }).input === 10,
+    })
+    expect(ledger().find(line => line.task === task)).toMatchObject({
+      titan: titan.id,
+      harness: 'pi',
+      tokens: {
+        input: 10,
+        output: 5,
+      },
+    })
+
+    await send({ turn: 2 })
+    await until({
+      what: 'the second turn in the ledger',
+      check: () => spent({ task }).input === 20,
+    })
+
+    await othrys.restart()
+    await send({ turn: 3 })
+    await until({
+      what: 'the third turn in the ledger',
+      check: () => spent({ task }).input >= 30,
+    })
+    expect(spent({ task })).toMatchObject({
+      input: 30,
+      output: 15,
+    })
+
+    await othrys.restart({
+      whileStopped: () => rmSync(
+        join(
+          process.env.OTHRYS_HOME!,
+          'usage',
+        ),
+        {
+          recursive: true,
+          force: true,
+        },
+      ),
+    })
+    await until({
+      what: 'the ledger rebuilt from the transcript',
+      check: () => spent({ task }).input >= 30,
+    })
+    expect(spent({ task })).toMatchObject({
+      input: 30,
+      output: 15,
+    })
+  },
+)
+
+test(
+  'a Claude message whose usage repeats across a restart is counted once at its largest',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'ledger-claude' })
+    const task = (await titan.task({ key: 'ledger-claude' })).id as string
+    const transcript = transcriptPath({
+      cwd: worker.cwd,
+      session: worker.id,
+      folder: worker.env.CLAUDE_CONFIG_DIR,
+    })
+    const assistant = ({
+      id,
+      usage,
+    }: {
+      id: string
+      usage: Record<string, number>
+    }) => JSON.stringify({
+      type: 'assistant',
+      timestamp: '2026-12-23T10:00:00.000Z',
+      message: {
+        id,
+        model: 'claude-test',
+        role: 'assistant',
+        content: [],
+        usage,
+      },
+    })
+
+    appendFileSync(
+      transcript,
+      `${assistant({
+        id: 'msg_a',
+        usage: {
+          input_tokens: 3,
+          output_tokens: 1,
+          cache_read_input_tokens: 100,
+          cache_creation_input_tokens: 20,
+        },
+      })}\n`,
+    )
+    await othrys.restart()
+    await until({
+      what: 'the first block in the ledger',
+      check: () => spent({ task }).output === 1,
+    })
+
+    appendFileSync(
+      transcript,
+      `${[
+        assistant({
+          id: 'msg_a',
+          usage: {
+            input_tokens: 3,
+            output_tokens: 7,
+            cache_read_input_tokens: 100,
+            cache_creation_input_tokens: 20,
+          },
+        }),
+        assistant({
+          id: 'msg_b',
+          usage: {
+            input_tokens: 2,
+            output_tokens: 4,
+            cache_read_input_tokens: 50,
+            cache_creation_input_tokens: 0,
+          },
+        }),
+      ].join('\n')}\n`,
+    )
+    await othrys.restart()
+    await until({
+      what: 'the rest of the message in the ledger',
+      check: () => spent({ task }).output >= 11,
+    })
+    expect(spent({ task })).toEqual({
+      input: 5,
+      output: 11,
+      cacheRead: 150,
+      cacheWrite: 20,
     })
   },
 )
