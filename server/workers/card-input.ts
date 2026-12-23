@@ -27,7 +27,7 @@ import { probeAccountQuota } from './account-waits.ts'
 import { recordQuotaWaitingInput } from './quota-observation.ts'
 import { harnessAccount } from './account-choice.ts'
 import { effectiveDispatch } from './dispatch-config.ts'
-import { nextCardBatch, readyCardBatch } from '#message-queue/message-queue.service.ts'
+import { holdCardQueue, nextCardBatch, readyCardBatch } from '#message-queue/message-queue.service.ts'
 
 function inputAccount({
   agent,
@@ -518,7 +518,10 @@ export function createCardInputs({
             card: current,
             agent: reply.worker!.agent,
           }) !== 'none') : 0
-          const batch = differentAgent < 0 ? candidates : candidates.slice(0, differentAgent)
+          const batch = differentAgent < 0 ? candidates : candidates.slice(
+            0,
+            differentAgent,
+          )
 
           for (const reply of batch) {
             applyDecision({
@@ -547,14 +550,58 @@ export function createCardInputs({
         },
       })
 
-      for (const reply of claimed) {
-        await host().send({
+      for (const [
+        index,
+        reply,
+      ] of claimed.entries()) {
+        const sent = await host().send({
           card: id,
           text: reply.text!,
           actor: 'web',
           direct: true,
           inputId: reply.id,
         })
+          .catch(() => ({ deferred: true }))
+
+        // A message the worker never got goes back to the queue with the ones behind it, and the queue holds.
+        if (sent?.deferred) {
+          await withWriter({
+            titanId,
+            fn: ({ writer }) => {
+              for (const unsent of claimed.slice(index)) {
+                applyDecision({
+                  writer,
+                  decision: decideReply({
+                    state: writer.state,
+                    ref: id,
+                    data: {
+                      reply: unsent.id,
+                      state: 'queued',
+                      route: 'othrys',
+                      worker: {
+                        ...unsent.worker!,
+                        session: undefined,
+                      },
+                    },
+                    meta: {
+                      actor: 'othrys',
+                      at: new Date().toISOString(),
+                    },
+                  }),
+                })
+              }
+
+              holdCardQueue({
+                writer,
+                card: id,
+                reason: 'failed',
+                at: new Date().toISOString(),
+              })
+            },
+          })
+
+          return
+        }
       }
     } finally {
       sending.delete(id)
