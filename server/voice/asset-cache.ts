@@ -10,7 +10,6 @@ import { downloadCanaryArtifact } from '#upgrade/artifacts.ts'
 const DOWNLOAD_TIMEOUT_MS = 60 * 60_000
 const CHUNK_TIMEOUT_MS = 45_000
 const RECORD_LIMIT = 16 * 1024
-// Each downloaded program, or the part of it that arrived, is named after its checksum.
 const DOWNLOADED = /^([a-f0-9]{64})(?:\.partial)?$/
 class VoiceProgramIntegrityError extends Error {}
 
@@ -114,7 +113,6 @@ export function voiceAssetCache({
     }
   }
 
-  // The program last installed in this home, and whether this Othrys can use it.
   const recorded = async () => {
     let text: string
 
@@ -170,7 +168,6 @@ export function voiceAssetCache({
   }
 
   return {
-    // An earlier Othrys installed its program here, so the owner of this home already agreed to one.
     async outdated() {
       return (await recorded())?.usable === false
     },
@@ -414,7 +411,6 @@ export function voiceAssetCache({
 
       return binary
     },
-    // Removes the programs earlier versions downloaded, and nothing else that is in the folder.
     async removeOlder() {
       if (!verified) {
         return
@@ -434,6 +430,22 @@ export function voiceAssetCache({
           older.partial,
           { force: true },
         )
+        let folder
+
+        try {
+          folder = await lstat(dirname(older.binary))
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+            continue
+          }
+
+          throw error
+        }
+
+        if (!folder.isDirectory()) {
+          continue
+        }
+
         await rm(
           older.binary,
           { force: true },

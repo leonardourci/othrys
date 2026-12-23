@@ -50,7 +50,6 @@ const PERMANENT_SCOPE_ERRORS = new Set([
 const RELOAD_RETRY_MS = 1000
 let reloadTimer: ReturnType<typeof setInterval> | undefined
 
-// Loads the server's new build. A dictation under way first finishes on this page, since a reload would lose it.
 const reloadForBuild = () => {
   if (!hasUnfinishedDictation()) {
     clearInterval(reloadTimer)

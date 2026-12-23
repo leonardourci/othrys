@@ -1,8 +1,5 @@
-// The voice server drops a recording that was not renewed for this long.
 const LEASE_MS = 60_000
-// A finished recording still has to travel from the page before its transcription starts.
 const UPLOAD_MS = 10_000
-// Longer recordings can't be transcribed, so none holds a restart past this.
 const RECORDING_LIMIT_MS = 10 * 60_000
 
 export function trackDictations() {

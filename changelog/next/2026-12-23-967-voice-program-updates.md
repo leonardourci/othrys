@@ -5,7 +5,7 @@ Nothing.
 ## Improved
 
 - **Voice survives an upgrade.** When an upgrade needs a new voice program, Othrys installs it by itself, and Settings > Voice shows it happening.
-- **Upgrades wait for you to finish talking.** A restart holds until your dictation is done, for up to ten minutes. Even Othrys knows not to interrupt.
+- **Upgrades wait for you to finish talking.** A restart waits for your recording and transcription, subject to the upgrade's fifteen-minute limit.
 
 ## Fixed
 

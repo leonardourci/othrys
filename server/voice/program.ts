@@ -9,9 +9,7 @@ import { readVoiceAsset, VoiceAssetUnavailable, type VoiceAsset } from './asset-
 import type { VoiceServerStatus } from './model.ts'
 
 const METADATA_RECHECK_MS = 5 * 60_000
-// How long after a failed update a voice request tries it again.
 const UPDATE_RETRY_MS = 5 * 60_000
-// How long a dictation waits for an update before the page offers the download itself.
 const UPDATE_WAIT_MS = 20_000
 
 type Ready = ({
@@ -258,7 +256,6 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
         begin({ ready })
       }
     },
-    // Installs the program this Othrys needs in a home that already installed an earlier one.
     async update({ ready }: { ready: Ready }) {
       if (installation || local() || Date.now() - updateTriedAt < UPDATE_RETRY_MS) {
         return

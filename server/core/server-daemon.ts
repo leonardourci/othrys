@@ -636,7 +636,6 @@ export async function startServer({
         version: installedVersion(),
         titans,
         skipped,
-        // Whether an agent on any Titan is mid-turn or a dictation is under way; an upgrade run from a terminal waits for none to be.
         midTurn: agentsMidTurn(),
       }
 

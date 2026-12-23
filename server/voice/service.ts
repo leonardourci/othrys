@@ -270,7 +270,6 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
     }
   }
 
-  // Older programs go only once the updated one has answered.
   const updateProgram = () => program.update({
     ready: async ({ signal }) => {
       try {
