@@ -15,7 +15,6 @@ export interface SpendJob {
   provider: string
   account?: string
   transcriptPath: string
-  // A turn just ended: what the agent writes to the transcript next is read once more.
   turnEnd?: true
 }
 
