@@ -19,7 +19,7 @@ export const NOTHING_SEEN: SeenChanges = {
 const versionParts = ({ version }: { version: string }) => version.split('.').map(Number)
 
 // Compares X.Y.Z versions; an empty version is older than any.
-export function compareVersions({
+function compareVersions({
   first,
   second,
 }: {
