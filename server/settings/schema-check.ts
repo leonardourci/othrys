@@ -46,10 +46,17 @@ export function firstSchemaIssue({
   path: string
 }): string | undefined {
   if (schema.oneOf) {
-    const matchingTypes = schema.oneOf.filter(option => !option.type || matchesType({
+    const typed = schema.oneOf.filter(option => !option.type || matchesType({
       type: option.type,
       value,
     }))
+    // Among object forms, the one whose required keys the value has is the form it meant, so its issue names the failing key.
+    const keyed = typed.filter(option => option.required?.every(key => typeof value === 'object' && value !== null
+      && Object.hasOwn(
+        value,
+        key,
+      )))
+    const matchingTypes = keyed.length ? keyed : typed
     const issues = matchingTypes.map(option => firstSchemaIssue({
       schema: option,
       value,
