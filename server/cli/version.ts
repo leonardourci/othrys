@@ -39,7 +39,6 @@ const git = async ({
   return stdout.trim()
 }
 
-// The release line a canary counts in: the patch after the last release tag and the first-parent merges since it.
 export interface ReleaseLine {
   major: number
   minor: number
@@ -142,7 +141,6 @@ export async function releaseLine({
   }
 }
 
-// Rebuilds of a commit agree on its name, because it comes from the commit's own time and its ancestors.
 async function canaryLabel({
   root,
   commit,
@@ -166,7 +164,8 @@ async function canaryLabel({
       'rev-list',
       '--count',
       '--first-parent',
-      `--max-age=${minuteStart}`,
+      `--since-as-filter=@${minuteStart}`,
+      `--min-age=${minuteStart + 59}`,
       commit,
     ],
   }))
@@ -395,7 +394,6 @@ export function installedVersion(): string {
   )}` : label
 }
 
-// What `othrys --version` prints: a dated canary's local time first, then the exact version.
 export function shownVersion(): string {
   const exact = installedVersion()
   const name = versionName({ label: runningVersion.label })

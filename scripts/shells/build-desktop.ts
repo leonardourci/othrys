@@ -75,7 +75,6 @@ const version = JSON.parse(await readFile(
   label: string
   commit?: string
 }
-// A dated canary keeps its line's next stable number as the app version, so it never looks newer than that release.
 const buildNumber = canaryBuildNumber({ label: version.label })
 const line = buildNumber ? await releaseLine({
   root: process.cwd(),

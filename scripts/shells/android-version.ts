@@ -2,7 +2,6 @@ import type { ReleaseLine } from '#cli/version.ts'
 
 const STABLE = 9999
 
-// A canary counts first-parent merges within its release line, below that line's stable; the dated label is only its name.
 export function androidVersionCode({
   major,
   minor,

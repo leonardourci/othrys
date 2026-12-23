@@ -28,9 +28,10 @@ function versionText({ version }: { version?: string }) {
     return <>Version <code>unknown</code>.</>
   }
 
-  const name = versionName({ label: version })
+  const label = version.split('+')[0] ?? version
+  const name = versionName({ label })
 
-  if (name === version) {
+  if (name === label) {
     return <>Version <code>{version}</code>.</>
   }
 

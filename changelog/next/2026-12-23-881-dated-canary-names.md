@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Canaries say when they're from.** A canary build is named by when it merged and shows that time in your own time zone in Settings › About, the upgrade line in Titan's chat and `othrys --version`, instead of a count. Your Mac and Android apps keep updating in order. No more counting canaries.
+- **Canaries say when they're from.** A canary build is named by when it merged and shows that time in your own time zone in Settings › About, the upgrade line in Titan's chat and `othrys --version`, instead of a count. Your Mac and Android apps keep updating in order.
 
 ## Fixed
 
