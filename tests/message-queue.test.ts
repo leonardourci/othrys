@@ -1,5 +1,6 @@
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 
@@ -887,5 +888,56 @@ test(
     const sentNow = worker.received.findIndex(input => input.includes('Lock the drawer first'))
     expect(sentNow).toBeGreaterThanOrEqual(0)
     expect(sentNow).toBeLessThan(worker.received.findIndex(input => input.includes('Then sweep the floor')))
+  },
+)
+
+test(
+  'a compaction that ends while Titan is paused ends its stop on Resume, so a message queued behind it reaches Titan',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Tidy the changelog' })
+    await idle({ titan })
+    const state = () => loadTitan({ titanId: titan.id }).state
+
+    const compact = othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      hold: true,
+    })
+    onTestFinished(() => compact.release())
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        '/compact',
+      ],
+    })
+    await until({
+      what: 'the compaction to stop Titan',
+      check: () => state().titanOperation?.kind === 'compaction',
+    })
+
+    await titan.owner({ args: ['pause'] })
+    await until({
+      what: 'the compaction to end while Titan is paused',
+      check: () => state().cards[TITAN_CARD]?.compaction?.operations
+        .every(operation => operation.state !== 'running'),
+    })
+    expect(state().titanOperation?.kind).toBe('compaction')
+
+    await queueMessage({
+      titan,
+      text: 'Then sort the entries by date',
+    })
+    await titan.owner({ args: ['resume'] })
+    await until({
+      what: 'the queued message to reach Titan after Resume',
+      check: () => inputsWith({
+        titan,
+        text: 'Then sort the entries by date',
+      }).length === 1,
+    })
+    expect(state().titanOperation).toBeUndefined()
   },
 )

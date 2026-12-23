@@ -24,6 +24,7 @@ import {
   releaseText,
   todayUtc,
 } from '#changelog/notes.ts'
+import { dateMergeNote } from '#changelog/merge-date.ts'
 
 const root = process.cwd()
 const VERSION_FILE = /^\d+\.\d+\.\d+\.md$/
@@ -381,6 +382,45 @@ function release({ version }: { version?: string }) {
   console.log(`Wrote changelog/${target}.md from ${notes.length} notes; write its title and text.`)
 }
 
+async function dateNote({
+  pr,
+  today,
+}: {
+  pr?: string
+  today: string
+}) {
+  const repo = execFileSync(
+    'gh',
+    [
+      'repo',
+      'view',
+      '--json',
+      'nameWithOwner',
+      '--jq',
+      '.nameWithOwner',
+    ],
+    {
+      cwd: root,
+      encoding: 'utf8',
+    },
+  ).trim()
+  const number = pullRequestNumber({ pr })
+  const dated = await dateMergeNote({
+    url: `https://github.com/${repo}/pull/${number}`,
+    today,
+  })
+
+  if (!dated) {
+    console.log(`#${number} has no note to move to ${today}.`)
+
+    return
+  }
+
+  for (const note of dated.moved) {
+    console.log(`Moved ${note.from} to ${note.to} in ${dated.commit}.`)
+  }
+}
+
 const {
   values,
   positionals,
@@ -414,6 +454,11 @@ if (command === 'new') {
   })
 } else if (command === 'release') {
   release({ version: argument })
+} else if (command === 'date') {
+  await dateNote({
+    pr: argument ?? values.pr,
+    today: date,
+  })
 } else {
-  fail({ message: 'Usage: pnpm changelog new <name> [--pr <number>] | check [--fix] [--pr <number> [--base <ref>]] | release [<version>]' })
+  fail({ message: 'Usage: pnpm changelog new <name> [--pr <number>] | check [--fix] [--pr <number> [--base <ref>]] | date [<number>] | release [<version>]' })
 }

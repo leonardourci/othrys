@@ -29,6 +29,7 @@ import { watchPath, type PathWatch } from './watch.ts'
 import { reduce } from './reducer.ts'
 import { titanDir } from './home-migration.ts'
 import { heldTitan, holdTitan, loadTitan } from './store.ts'
+import { catchUpSpend } from '#usage/usage.service.ts'
 import { readChanges } from './event-log.ts'
 import { createDiagnosticRecovery } from '#diagnostics/recovery.ts'
 import { background } from './background.ts'
@@ -425,6 +426,10 @@ export async function mountOwnedTitan({
       queued: kick,
       streamed,
       usageChanged: () => spend.count(),
+    })
+    catchUpSpend({
+      titan: titanId,
+      state: loadTitan({ titanId }).state,
     })
 
     const recovery = createDiagnosticRecovery({

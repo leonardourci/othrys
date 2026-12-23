@@ -6,7 +6,7 @@ import { decideLink } from './links.ts'
 import { OTHRYS_ACTOR, TITAN_ACTOR, ownerActor } from '#core/actors.ts'
 import { TitanError } from '#store/errors.ts'
 import { completedOutcome, type Link } from './model.ts'
-import { pullRequestMergeEvidence, pullRequestMergeOutcome } from '#integrations/github/merge-evidence.ts'
+import { pullRequestMergeEvidence, pullRequestMergeOutcome, type MergeEvidence } from '#integrations/github/merge-evidence.ts'
 import { MergeRejectedError, mergePullRequest, pullRequestStatus, type PullRequestStatus } from '#integrations/github/pull-request.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
@@ -14,9 +14,31 @@ import { mergeObservation } from './merge-observation.ts'
 import { refreshConfirmedProject } from '#projects/refresh-confirmed.ts'
 import { taskLanding } from './rule.ts'
 import { mergeBranch } from './branch-merge.ts'
+import { dateMergeNote, type DatedNote } from '#changelog/merge-date.ts'
+import { todayUtc } from '#changelog/notes.ts'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 // gh-axi's last lines say why a merge failed; the rest is its usage noise.
 const MERGE_ERROR_TAIL_CHARS = 300
+const SHORT_SHA = 7
+const STILL_RUNNING = /^(?:check still running|missing required check)/
+let checksTiming = {
+  delay: 10_000,
+  limit: 5 * 60_000,
+}
+
+export function setMergeChecksTiming({
+  delay,
+  limit,
+}: {
+  delay: number
+  limit: number
+}): void {
+  checksTiming = {
+    delay,
+    limit,
+  }
+}
 
 function refuse({
   message,
@@ -55,6 +77,86 @@ function pullRequest({
   return chosen[0]!
 }
 
+function failureReason({ error }: { error: unknown }): string {
+  const stdout = (error as { stdout?: unknown }).stdout
+
+  return /^error: (.+)$/m.exec(typeof stdout === 'string' ? stdout : '')?.[1] ?? (error as Error).message
+}
+
+async function dateNote({
+  url,
+  today,
+}: {
+  url: string
+  today: string
+}): Promise<DatedNote | undefined> {
+  try {
+    return await dateMergeNote({
+      url,
+      today,
+    })
+  } catch (error) {
+    refuse({
+      message: `could not date the note: ${failureReason({ error })}; the pull request is still open`,
+      code: 'MERGE_FAILED',
+    })
+  }
+}
+
+async function datedHeadEvidence({
+  url,
+  commit,
+  delay,
+  limit,
+}: {
+  url: string
+  commit: string
+  delay: number
+  limit: number
+}): Promise<MergeEvidence> {
+  const dated = `dated the note in ${commit.slice(
+    0,
+    SHORT_SHA,
+  )}`
+  const deadline = performance.now() + limit
+
+  for (;;) {
+    let evidence: MergeEvidence
+
+    try {
+      evidence = await pullRequestMergeEvidence({ url })
+    } catch (error) {
+      refuse({
+        message: `${dated}; its checks are unreadable: ${failureReason({ error })}; the pull request is still open`,
+        code: 'UNAVAILABLE',
+      })
+    }
+
+    const pushed = evidence.head === commit
+    const running = !pushed || evidence.problems.some(problem => STILL_RUNNING.test(problem))
+
+    if (!running && !evidence.problems.length) {
+      return evidence
+    }
+
+    if (!running) {
+      refuse({
+        message: `${dated}; its checks did not pass (${evidence.problems.join('; ')}); the pull request is still open`,
+        code: 'MERGE_FAILED',
+      })
+    }
+
+    if (performance.now() >= deadline) {
+      refuse({
+        message: `${dated}; its checks are still running, run task merge again`,
+        code: 'MERGE_FAILED',
+      })
+    }
+
+    await sleep(delay)
+  }
+}
+
 function mergeNotices({ status }: { status: PullRequestStatus }): void {
   const reasons: string[] = []
 
@@ -91,6 +193,9 @@ export async function mergeCommand({
   merge = mergePullRequest,
   readEvidence = pullRequestMergeEvidence,
   readOutcome = pullRequestMergeOutcome,
+  checksDelay = checksTiming.delay,
+  checksLimit = checksTiming.limit,
+  today = todayUtc,
 }: {
   titanId: string
   ref?: string
@@ -100,6 +205,9 @@ export async function mergeCommand({
   merge?: typeof mergePullRequest
   readEvidence?: typeof pullRequestMergeEvidence
   readOutcome?: typeof pullRequestMergeOutcome
+  checksDelay?: number
+  checksLimit?: number
+  today?: () => string
 }): Promise<Output> {
   const state = loadTitan({ titanId }).state
   const card = findCard({
@@ -150,15 +258,46 @@ export async function mergeCommand({
 
   if (status.state !== 'merged' && !attempt) {
     mergeNotices({ status })
+    const day = today()
+    const dated = await dateNote({
+      url: link.url,
+      today: day,
+    })
     let evidence
 
-    try {
-      evidence = await readEvidence({ url: link.url })
-    } catch (error) {
-      refuse({
-        message: `merge evidence unreadable: ${(error as Error).message}`,
-        code: 'UNAVAILABLE',
+    if (dated) {
+      evidence = await datedHeadEvidence({
+        url: link.url,
+        commit: dated.commit,
+        delay: checksDelay,
+        limit: checksLimit,
       })
+      const mergeDay = today()
+
+      if (mergeDay !== day) {
+        const redated = await dateNote({
+          url: link.url,
+          today: mergeDay,
+        })
+
+        if (redated) {
+          evidence = await datedHeadEvidence({
+            url: link.url,
+            commit: redated.commit,
+            delay: checksDelay,
+            limit: checksLimit,
+          })
+        }
+      }
+    } else {
+      try {
+        evidence = await readEvidence({ url: link.url })
+      } catch (error) {
+        refuse({
+          message: `merge evidence unreadable: ${(error as Error).message}`,
+          code: 'UNAVAILABLE',
+        })
+      }
     }
 
     if (evidence.problems.length) {

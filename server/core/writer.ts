@@ -28,6 +28,7 @@ import { appendActivity, isTurnRecord, turnFact, turnSession } from './activity-
 import type { LogFact } from '#store/log.ts'
 import { enqueueSteering } from '#workers/inbox.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { queueSpend, spendJob } from '#usage/usage.service.ts'
 import { sessionFields } from '#workers/session-facts.ts'
 import { memoryOnlySession, sessionId } from '#workers/session-attachments.ts'
 import { requireHandoffAvailable } from '#workers/handoff-checkout.ts'
@@ -274,6 +275,17 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
               if (session) {
                 const owner = session.taskId ?? session.originCardId
                 const scope = after.cards[owner] ? owner : TITAN_CARD
+                const job = spendJob({
+                  event,
+                  session,
+                  titan: id,
+                  card: scope === TITAN_CARD ? undefined : after.cards[scope],
+                })
+
+                if (job) {
+                  stage.committed.push(() => queueSpend({ jobs: [job] }))
+                }
+
                 stage.turns.set(
                   scope,
                   [
