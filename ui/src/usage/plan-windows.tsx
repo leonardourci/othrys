@@ -10,6 +10,31 @@ export const when = ({ at }: { at: string }) => new Date(at).toLocaleString(
   },
 )
 
+// The window closest to its limit binds the account.
+export const bindingWindow = ({ windows }: { windows: PlanWindow[] }) =>
+  windows.reduce<PlanWindow | undefined>(
+    (
+      worst,
+      window,
+    ) => !worst || window.used > worst.used ? window : worst,
+    undefined,
+  )
+
+// When the account runs out before its binding window resets; undefined when the window resets first.
+export function runsOutBefore({
+  windows,
+  runsOutAt,
+}: {
+  windows: PlanWindow[]
+  runsOutAt?: string
+}) {
+  const binding = bindingWindow({ windows })
+  const resetsFirst = binding?.resetsAt && runsOutAt
+    && Date.parse(binding.resetsAt) <= Date.parse(runsOutAt)
+
+  return resetsFirst ? undefined : runsOutAt
+}
+
 export function Bar({
   used,
   label,
