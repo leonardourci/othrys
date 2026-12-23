@@ -2,19 +2,27 @@
 
 Notes are read by the person running Othrys, in the app, on GitHub and in the release text. The author of each pull request writes its note alone; nobody asks the owner for wording.
 
-- The bold line and the first sentence say what changed for the reader, in plain words.
-- After that, a light joke is welcome, in the voice of the releases so far (0.4.0: "You'll be surprised how fast it is. Say goodbye to your keyboard.").
-- The note is complete with the joke removed: the joke adds nothing the reader needs.
-- Joke about the software or about us, never about the reader.
-- Not every note needs one. A flat joke is worse than none.
-- No jokes under For agents or Internal, and none about lost data, security or steps the reader must follow.
+## The form
+
+- Each item is a bold title and one short sentence: what changed for the reader, in plain words.
+- Keep what the reader needs: what they will see, what they must do, a number they will feel. How it works, why, edge cases and tests stay in the pull request.
+- The check counts characters after the bold title: at most 160 in New, Improved, Fixed and Internal. For agents has no title and up to 240, since agents act on it. Upgrade notes take up to 400, for the command to run and whether to stop the server first.
+- Never type the pull request number: it comes from the note's file name and links to the pull request.
 
 Good:
 
-> **Copy shows a check mark.** A copy button changes to a check mark when it succeeds. The button finally admits it did the job.
+> **Copy shows a check mark.** A copy button turns into a check mark when it works, finally admitting it did the job.
 
 Bad:
 
-> **Fewer lost cards.** If your connection drops, maybe stop typing on the train. We fixed it anyway.
+> **Copy shows a check mark.** Copy buttons in the chat, on cards, on task pages and in settings now use the shared CopyButton and change to a check mark when the copy succeeds; when the clipboard refuses, they say so. The button finally admits it did the job.
 
-It opens with a joke instead of the change, the joke is about the reader, and the note never says what was lost or what happens now.
+It runs to three clauses and a joke past the limit, names a component the reader never sees, and lists places where one word ("A copy button") says the same.
+
+## Jokes
+
+- A light joke is welcome when the item is still one short sentence within its limit, in the voice of the releases so far (0.4.0: "Say goodbye to your keyboard.").
+- The item is complete with the joke removed: the joke adds nothing the reader needs.
+- Joke about the software or about us, never about the reader.
+- Not every note needs one. A flat joke is worse than none.
+- No jokes under For agents, Internal or Upgrade notes, and none about lost data, security or steps the reader must follow.
