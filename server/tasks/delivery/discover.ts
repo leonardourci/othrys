@@ -217,7 +217,10 @@ function gitFiles({ cwd }: { cwd: string }): string | undefined {
 
     let commonDir = gitDir
 
-    const commonDirFile = join(gitDir, 'commondir')
+    const commonDirFile = join(
+      gitDir,
+      'commondir',
+    )
 
     if (existsSync(commonDirFile)) {
       commonDir = resolve(
