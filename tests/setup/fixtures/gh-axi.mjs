@@ -444,6 +444,27 @@ if (args[0] === 'api') {
     }
 
     const runs = requests.flatMap(pr => (pr.runs ?? []).filter(run => run.head_sha === sha))
+
+    // A run that finishes right after this read: the next read sees the pull request's `afterRuns` fields.
+    for (const name of readdirSync(folder).filter(entry => /^\d+\.json$/.test(entry))) {
+      const file = join(
+        folder,
+        name,
+      )
+      const pr = read({ file })
+
+      if (pr.head === sha && pr.afterRuns) {
+        writeRecord({
+          file,
+          content: JSON.stringify({
+            ...pr,
+            ...pr.afterRuns,
+            afterRuns: undefined,
+          }),
+        })
+      }
+    }
+
     payload({
       value: {
         workflow_runs: apiPage({

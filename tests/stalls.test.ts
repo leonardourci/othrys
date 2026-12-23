@@ -2534,3 +2534,44 @@ test(
     expect(readyForReview({ link: recovered })).toBe(true)
   },
 )
+
+test(
+  'a run that finishes between the checks read and the runs read leaves no pending checks without a workflow',
+  async () => {
+    const head = '9'.repeat(40)
+    writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        '305.json',
+      ),
+      JSON.stringify({
+        state: 'open',
+        head,
+        checks: '1 passed, 0 failed, 2 total',
+        runs: [
+          {
+            id: 305,
+            check_suite_id: 305,
+            head_branch: 'feature',
+            head_repository: { full_name: 'o/shop' },
+            pull_requests: [{ number: 305 }],
+            run_attempt: 1,
+            head_sha: head,
+            status: 'completed',
+            created_at: '2026-01-05T10:00:00Z',
+            run_started_at: '2026-01-05T10:00:00Z',
+          },
+        ],
+        afterRuns: { checks: '2 passed, 0 failed, 2 total' },
+      }),
+    )
+    const status = await pullRequestStatus({ url: 'https://github.com/o/shop/pull/305' })
+    expect(status?.checks).toMatchObject({
+      summary: '2 passed, 0 failed, 2 total',
+      pending: 0,
+    })
+    expect(status?.pendingWorkflows).toBeUndefined()
+  },
+)
