@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
@@ -40,6 +40,39 @@ function matches({ built }: { built: string }): boolean {
   return existsSync(installed) && readFileSync(installed).equals(readFileSync(built))
 }
 
+interface HookRule {
+  event: string
+  matcher?: string
+  only?: string[]
+}
+
+const noProgram = () => new TitanError({
+  message: `this build has no hook program for ${process.platform} ${process.arch}`,
+  code: 'NOT_FOUND',
+  help: ['Install Rust from https://rustup.rs, run `pnpm build`, then rerun'],
+})
+
+// The program holds the list of rules; setup only registers what it names.
+export function hookRules({ harness }: { harness: string }): HookRule[] {
+  const program = builtProgram() ?? hookProgramPath()
+
+  if (!existsSync(program)) {
+    throw noProgram()
+  }
+
+  return JSON.parse(execFileSync(
+    program,
+    [
+      'rules',
+      harness,
+    ],
+    {
+      encoding: 'utf8',
+      timeout: CHECK_TIMEOUT_MS,
+    },
+  )) as HookRule[]
+}
+
 export function hookStatus(): 'current' | 'outdated' | 'missing' {
   if (!existsSync(hookProgramPath())) {
     return 'missing'
@@ -59,11 +92,7 @@ export function installHookProgram(): void {
       return
     }
 
-    throw new TitanError({
-      message: `this build has no hook program for ${process.platform} ${process.arch}`,
-      code: 'NOT_FOUND',
-      help: ['Install Rust from https://rustup.rs, run `pnpm build`, then rerun'],
-    })
+    throw noProgram()
   }
 
   if (matches({ built })) {

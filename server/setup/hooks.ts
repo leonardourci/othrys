@@ -6,7 +6,7 @@ import { TitanError } from '#store/errors.ts'
 import { othrysHome } from '#store/storage.ts'
 import { defaultLogin, loginFolder } from '#workers/dispatch-config.ts'
 import type { Harness } from '#integrations/hooks/observe.ts'
-import { hookProgramPath, installHookProgram } from './hook-program.ts'
+import { hookProgramPath, hookRules, installHookProgram } from './hook-program.ts'
 
 // KEEP: Worktree hooks would replace Claude Code's built-in worktree handling.
 export const HOOK_HARNESSES = [
@@ -14,48 +14,6 @@ export const HOOK_HARNESSES = [
   'codex',
 ] as const
 export type HookHarness = (typeof HOOK_HARNESSES)[number]
-interface Registration {
-  event: string
-  matcher?: string
-  only?: string[]
-}
-
-const REGISTRATIONS: Record<HookHarness, Registration[]> = {
-  claude: [
-    { event: 'SessionStart' },
-    { event: 'UserPromptSubmit' },
-    {
-      event: 'PostToolUse',
-      matcher: 'Bash',
-      only: [
-        'Bash(gh pr create *)',
-        'Bash(gh-axi pr create *)',
-      ],
-    },
-    { event: 'PostToolUseFailure' },
-    {
-      event: 'Notification',
-      matcher: 'permission_prompt|agent_needs_input|elicitation_dialog|elicitation_url_dialog|idle_prompt',
-    },
-    { event: 'PostCompact' },
-    { event: 'Stop' },
-    { event: 'StopFailure' },
-    { event: 'SessionEnd' },
-    { event: 'PostModelSwitch' },
-  ],
-  codex: [
-    { event: 'SessionStart' },
-    { event: 'UserPromptSubmit' },
-    {
-      event: 'PostToolUse',
-      matcher: 'Bash',
-    },
-    { event: 'PostCompact' },
-    { event: 'Stop' },
-    { event: 'Interrupt' },
-    { event: 'SessionEnd' },
-  ],
-}
 // Codex caps SessionEnd and Interrupt hooks at 3 seconds; the script takes milliseconds, and
 // the session-start summary well under a second.
 const TIMEOUT_SECONDS = 3
@@ -186,7 +144,7 @@ function merged({
   const wanted = new Map<string, Group & { hooks: Handler[] }>(
     remove
       ? []
-      : REGISTRATIONS[harness].map(({
+      : hookRules({ harness }).map(({
         event,
         matcher,
         only,
