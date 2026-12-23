@@ -140,6 +140,27 @@ export function messageText({ message }: { message: TitanMessage }) {
   return message.details ? `${entered}\n\n${message.details}` : entered
 }
 
+export function withoutQueuedCopies({
+  messages,
+  entries,
+}: {
+  messages: TitanMessage[]
+  entries: ThreadEntry[]
+}) {
+  const ids = new Set(messages.map(message => message.id))
+  const removed = new Set(messages.filter(message => message.removed).map(message => message.id))
+  const queued = new Set(messages.filter(message => message.queued && !message.removed)
+    .map(message => messageText({ message }).trim()))
+  const batchCopy = ({ entry }: { entry: ThreadEntry }) => queued.size > 0 && ownMessage({ entry })
+    && !ids.has(entry.id) && entry.text.split('\n\n').every(part => queued.has(part.trim()))
+
+  return entries.filter(entry => !batchCopy({ entry }))
+    .map(entry => removed.has(entry.id) ? {
+      ...entry,
+      removed: true,
+    } : entry)
+}
+
 export function messageEntry({
   message,
   boundaries = false,
@@ -165,6 +186,7 @@ export function messageEntry({
       && (message.actor === 'othrys' || message.id.endsWith(':line')),
     task: message.task || undefined,
     commit: message.commit,
+    queued: message.queued,
   }
 }
 
@@ -326,13 +348,16 @@ export function titanMessages({
   waiting?: string
   receipts?: boolean
 }): ThreadEntry[] {
-  transcript = transcript.filter(entry => {
-    const visible = boundaries || !quietReply({ entry })
+  transcript = withoutQueuedCopies({
+    messages,
+    entries: transcript.filter(entry => {
+      const visible = boundaries || !quietReply({ entry })
 
-    return visible && !injectedInstructions({
-      entry,
-      provider,
-    })
+      return visible && !injectedInstructions({
+        entry,
+        provider,
+      })
+    }),
   })
   const recorded: ThreadEntry[] = []
   const owned: Owned[] = []
@@ -347,6 +372,18 @@ export function titanMessages({
   })
 
   for (const message of messages) {
+    if (message.removed) {
+      recorded.push({
+        ...messageEntry({
+          message,
+          boundaries,
+          titanRole,
+        }),
+        removed: true,
+      })
+      continue
+    }
+
     const report = !message.toOwner && reportActor({ actor: message.actor })
     const copies = deliveredWords({ message })
     const entry = claims.get(message)
@@ -372,6 +409,10 @@ export function titanMessages({
 
         if (message.task) {
           copy.task = message.task
+        }
+
+        if (message.queued) {
+          copy.queued = true
         }
 
         if (ownerActor({ actor: message.actor })) {

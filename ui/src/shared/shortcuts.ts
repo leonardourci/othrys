@@ -5,6 +5,8 @@ const APPLE_PLATFORM = /Mac|iPhone|iPad/.test(navigator.platform)
 type Shortcut = {
   key: string
   modifier: 'command' | 'command-or-control' | 'option'
+  // Shown instead of the key's letter.
+  symbol?: string
 }
 
 const SHORTCUTS = {
@@ -24,19 +26,27 @@ const SHORTCUTS = {
     key: 't',
     modifier: 'option',
   },
+  'queue-message': {
+    key: 'enter',
+    modifier: 'command',
+    symbol: '⏎',
+  },
 } satisfies Record<string, Shortcut>
 
 type ShortcutId = keyof typeof SHORTCUTS
 
 export function shortcutLabel({ id }: { id: ShortcutId }) {
+  const shortcut = SHORTCUTS[id]
   const {
     key,
     modifier,
-  } = SHORTCUTS[id]
+  } = shortcut
   const command = APPLE_PLATFORM ? '⌘' : 'Ctrl+'
   const option = APPLE_PLATFORM ? '⌥' : 'Alt+'
 
-  return `${modifier === 'option' ? option : command}${key.toUpperCase()}`
+  const shown = 'symbol' in shortcut ? shortcut.symbol : key.toUpperCase()
+
+  return `${modifier === 'option' ? option : command}${shown}`
 }
 
 function modifierHeld({

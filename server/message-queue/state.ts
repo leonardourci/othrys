@@ -8,7 +8,8 @@ import type { TitanMessage } from '#titan/model.ts'
 import { titanInputDispatched } from '#titan/received.ts'
 import { titanEvent } from '#titan/titan.ts'
 import type { Card } from '#tasks/model.ts'
-import { waitingCardInput, type Reply } from '#workers/model.ts'
+import type { Reply } from '#workers/model.ts'
+import { queuedCardReplies } from './order.ts'
 
 export interface MessageQueueState {
   order?: string[]
@@ -49,41 +50,6 @@ const COMMAND = /^\/[a-zA-Z][\w:-]*(?:\s|$)/
 
 export const isCommand = ({ message }: { message: Pick<TitanMessage, 'text'> }) =>
   COMMAND.test(message.text.trimStart())
-
-const ranked = <T extends { id: string }>({
-  items,
-  order,
-}: {
-  items: T[]
-  order: string[]
-}) => items.map((
-  item,
-  index,
-) => ({
-  item,
-  index,
-}))
-  .sort((
-    a,
-    b,
-  ) => {
-    const at = ({ id }: { id: string }) => {
-      const index = order.indexOf(id)
-
-      return index < 0 ? order.length : index
-    }
-
-    return at(a.item) - at(b.item) || a.index - b.index
-  })
-  .map(({ item }) => item)
-
-export function queuedCardReplies({ card }: { card: Card }): Reply[] {
-  return ranked({
-    items: (card.replies ?? [])
-      .filter(reply => reply.worker?.afterTurn && waitingCardInput({ reply })),
-    order: card.messageQueue?.order ?? [],
-  })
-}
 
 export function nextCardBatch({ card }: { card: Card }): Reply[] | undefined {
   const queue = queuedCardReplies({ card })
