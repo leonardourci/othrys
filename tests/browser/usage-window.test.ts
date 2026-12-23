@@ -53,34 +53,41 @@ test(
       'button',
       { name: 'Add account' },
     ).click()
-    const form = usage.getByRole(
-      'form',
+    const row = usage.getByRole(
+      'group',
       { name: 'New account' },
     )
-    await form.getByLabel('Display name').fill('Spare')
-    await form.getByLabel('Existing home folder').fill(folder)
-    await form.getByLabel('Existing home folder').blur()
-    await form.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
-    await form.getByLabel('Existing home folder').fill(`${folder}/other`)
-    await form.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor({ state: 'detached' })
-    await form.getByLabel('Existing home folder').fill(folder)
-    await form.getByRole(
-      'button',
-      { name: 'Add' },
-    ).click()
+    await row.getByLabel('Account name').fill('Spare')
+    await row.getByLabel('Home folder').fill(folder)
+    await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
+    await row.getByLabel('Home folder').fill(`${folder}/other`)
+    await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor({ state: 'detached' })
+    await row.getByLabel('Home folder').fill(folder)
+    await row.getByLabel('Home folder').press('Enter')
 
     await usage.getByRole(
       'button',
-      { name: 'Rename Spare' },
+      { name: 'Edit Spare' },
     ).click()
     const name = usage.getByLabel('Account name')
     await name.fill('Backup')
     await name.press('Enter')
     await usage.getByRole(
       'button',
-      { name: 'Rename Backup' },
+      { name: 'Edit Backup' },
     ).waitFor()
     expect(await labels()).toContain('Backup')
+
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Backup' },
+    ).click()
+    await usage.getByLabel('Account name').fill('Discarded')
+    await usage.getByLabel('Account name').press('Escape')
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Backup' },
+    ).waitFor()
 
     await usage.getByRole(
       'button',
@@ -96,49 +103,70 @@ test(
       .click()
     await usage.getByRole(
       'button',
-      { name: 'Rename Backup' },
+      { name: 'Edit Backup' },
     ).waitFor({ state: 'detached' })
     expect(await labels()).not.toContain('Backup')
   },
 )
 
+const levelsDocument = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>> }) => (await titan.owner({
+  args: [
+    'rule',
+    'show',
+  ],
+})) as {
+  revision: number
+  document: {
+    levels: Record<string, {
+      effort: string
+      models: {
+        harness: string
+        account?: string
+      }[]
+    }>
+  }
+}
+
+const applyLevels = async ({
+  titan,
+  levels,
+}: {
+  titan: Awaited<ReturnType<Othrys['titan']>>
+  levels: Record<string, unknown>
+}) => {
+  const shown = await levelsDocument({ titan })
+  await titan.owner({
+    args: [
+      'rule',
+      'apply',
+      '--json',
+      JSON.stringify({
+        version: 1,
+        expected: { revision: shown.revision },
+        patch: { levels },
+      }),
+    ],
+  })
+}
+
 test(
-  'the usage window marks what each rule picks now or why it cannot start, removes a candidate in place and shows how to sign in',
+  'the usage window checks the model each level starts now, says why a level cannot start, and edits a level in place without undoing another window',
   async () => {
     const titan = await app.titan()
-    const shown = await titan.owner({
-      args: [
-        'rule',
-        'show',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'rule',
-        'apply',
-        '--json',
-        JSON.stringify({
-          version: 1,
-          expected: { revision: shown.revision },
-          patch: {
-            default: [
-              {
-                harness: 'claude',
-                account: 'claude:test',
-              },
-              {
-                harness: 'claude',
-              },
-            ],
-            rules: {
-              offline: {
-                when: 'Only the signed-out Codex account',
-                candidates: [{ harness: 'codex' }],
-              },
+    await applyLevels({
+      titan,
+      levels: {
+        hard: {
+          models: [
+            {
+              harness: 'claude',
+              account: 'claude:test',
             },
-          },
-        }),
-      ],
+            { harness: 'claude' },
+          ],
+        },
+        simple: { models: [{ harness: 'codex' }] },
+      },
     })
     const { accounts } = await titan.owner({
       args: [
@@ -177,33 +205,44 @@ test(
       'dialog',
       { name: 'Usage' },
     )
+    const hard = usage.locator('[data-level="hard"]')
     await usage.locator('[data-account="codex:test"]').getByText(`CODEX_HOME=${codexFolder} codex login`)
       .waitFor()
-    await usage.locator('[data-rule="default"] [data-picked]').waitFor()
-    await usage.locator('[data-rule="offline"]').getByText(/^Cannot start now: account codex:test is signed out/)
+    await hard.locator('.model-chip').first()
+      .and(hard.locator('[data-now]'))
+      .waitFor()
+    await usage.locator('[data-level="simple"]').getByText(/^Can't start now: account codex:test is signed out/)
       .waitFor()
 
-    await usage.getByRole(
+    // Another window raises premium's effort after this page read the settings.
+    await applyLevels({
+      titan,
+      levels: { premium: { effort: 'high' } },
+    })
+    await hard.getByRole(
       'button',
-      { name: 'Remove default candidate 2' },
+      { name: 'Remove default model on any Claude' },
     ).click()
-    await usage.getByRole(
-      'group',
-      { name: 'Remove default candidate 2' },
-    ).getByRole(
-      'button',
-      { name: 'Remove' },
-    )
-      .click()
-
     await until({
-      what: 'the default rule saved with one candidate',
-      check: async () => (await titan.owner({
-        args: [
-          'rule',
-          'show',
-        ],
-      })).document.default.length === 1,
+      what: 'hard saved with one model while premium kept the other window\'s effort',
+      check: async () => {
+        const { document } = await levelsDocument({ titan })
+
+        return document.levels.hard!.models.length === 1 && document.levels.premium!.effort === 'high'
+      },
+    })
+
+    await hard.getByRole(
+      'button',
+      { name: /^default model on claude:test: account, levels and order/ },
+    ).click()
+    await page.getByRole(
+      'button',
+      { name: 'premium' },
+    ).click()
+    await until({
+      what: 'the model added to premium from its menu',
+      check: async () => (await levelsDocument({ titan })).document.levels.premium!.models.some(model => model.account === 'claude:test'),
     })
   },
 )
