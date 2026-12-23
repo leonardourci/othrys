@@ -1372,6 +1372,10 @@ test(
       files: { 'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n' },
       parts: 'fewer',
     })).not.toBe(tested)
+
+    const spacedText = fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) => <p>{name} left</p>\n' } })
+    expect(fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) =>  <p>{name} left</p> // shown\n' } })).toBe(spacedText)
+    expect(fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) => <p>{name}left</p>\n' } })).not.toBe(spacedText)
   },
 )
 
