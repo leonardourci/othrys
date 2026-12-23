@@ -694,7 +694,10 @@ test(
           polis: 'guild',
           dispatch: { use: ['claude:work'] },
         },
-        [shared.id]: { ...settings.titans[shared.id], polis: undefined },
+        [shared.id]: {
+          ...settings.titans[shared.id],
+          polis: undefined,
+        },
         [sharedLimited.id]: {
           ...settings.titans[sharedLimited.id],
           polis: undefined,
