@@ -620,6 +620,9 @@ test(
       'routine helper',
       'routing',
       'levels',
+      'orchestrator',
+      'opus',
+      'starting account',
     ]) {
       expect(
         labels({ query }),

@@ -133,7 +133,14 @@
           "routine",
           "helper",
           "cheaper",
-          "wakes"
+          "wakes",
+          "defaults",
+          "orchestrator",
+          "opus",
+          "sonnet",
+          "fast",
+          "starting",
+          "account"
         ]
       }
     },
