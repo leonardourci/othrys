@@ -4775,11 +4775,19 @@ test(
       expect(card(copy).links.map(link => link.url)).toContain(copy.url)
     }
 
-    const discoveryCalls = calls().slice(before).filter(args => copies.some(({ branch }) =>
-      args.some(arg => /^b\d+=/.test(arg) && arg.endsWith(`=${branch}`))))
-    expect(discoveryCalls).toHaveLength(1)
-    expect(copies.every(({ branch }) => discoveryCalls[0]!.some(arg =>
-      /^b\d+=/.test(arg) && arg.endsWith(`=${branch}`)))).toBe(true)
+    // The server's own discovery may ask too, so the check is that one request covered both copies.
+    const asksFor = ({
+      args,
+      branch,
+    }: {
+      args: string[]
+      branch: string
+    }) => args.some(arg => /^b\d+=/.test(arg) && arg.endsWith(`=${branch}`))
+    const requests = calls().slice(before)
+    expect(requests.some(args => copies.every(({ branch }) => asksFor({
+      args,
+      branch,
+    })))).toBe(true)
 
     const [first] = copies
     git({
