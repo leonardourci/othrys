@@ -40,7 +40,6 @@ export interface DispatchChoice {
   provider: Harness
   folder: string
   reason: string
-  // What the readings said against the chosen account; they order the choice and never stop it.
   warnings?: string[]
 }
 
@@ -584,7 +583,6 @@ async function chooseCandidate({
     choice: Omit<DispatchChoice, 'reason'>
     priority?: number
   }[] = []
-  // Accounts a reading puts last: used only when nothing else is left, with the reading as a warning.
   const fallbacks: {
     choice: Omit<DispatchChoice, 'reason'>
     warning: string

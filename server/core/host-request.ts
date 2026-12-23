@@ -240,7 +240,6 @@ async function hostRequestUnlocked({
             '',
           ) : settings.model
 
-          // The catalog can be older than the harness, so a model it does not list still starts.
           if (!models.includes(model)) {
             dispatch = warned({
               dispatch,
@@ -249,7 +248,6 @@ async function hostRequestUnlocked({
           }
         }
 
-        // A reading can be wrong (a login in the Keychain, say); the agent's own error reports a real sign-in failure.
         if ((await readQuota({
           account: {
             provider: dispatch.provider,

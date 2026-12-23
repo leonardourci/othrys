@@ -2909,7 +2909,6 @@ test(
         'Account cache filenames must be portable',
       ).toEqual([])
 
-      // An account that reads as signed out goes after the others; the reading never stops the start.
       await order({
         accounts: [
           'claude:signedout',
@@ -2920,7 +2919,6 @@ test(
       await titan.owner({ args: signedOut.args })
       expect((await titan.agent({ cwd: signedOut.folder })).env.CLAUDE_CONFIG_DIR).toBe(usable)
 
-      // With only an out-of-quota account left, the start uses it and says so, never an unlisted one.
       await order({ accounts: ['claude:spent'] })
       const none = await start({ key: 'none' })
       await titan.owner({ args: none.args })
