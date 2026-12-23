@@ -7,7 +7,6 @@ import { COMPONENT, projectFolderName } from '#store/task-index.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { ownerPolis } from './owner-polis.ts'
 import { OWNER_FILE } from './names.ts'
-import { DEFAULT_POLIS } from '#poleis/schema.ts'
 
 export const memoryDir = () => join(
   othrysHome(),
@@ -278,11 +277,10 @@ export const renamedPolisFiles = ({
   { polis },
 ]) => {
   const renamed = after[id]?.polis
-  const previous = polis ?? DEFAULT_POLIS
 
-  return renamed && renamed !== previous ? [
+  return polis && renamed && renamed !== polis ? [
     {
-      from: polisFile({ polis: previous }),
+      from: polisFile({ polis }),
       to: polisFile({ polis: renamed }),
     },
   ] : []

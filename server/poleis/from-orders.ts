@@ -239,10 +239,15 @@ function poleisFromOrders({
       left: repo,
       right: path,
     })) ?? []
-    const accounts = pickedAccounts({
+    const allowedToItsTitans = pickedAccounts({
       document,
       order,
       uses: (project?.titans ?? []).map(id => document.titans?.[id]?.dispatch?.use),
+    })
+    const accounts = allowedToItsTitans.length ? allowedToItsTitans : pickedAccounts({
+      document,
+      order,
+      uses: [],
     })
     const name = freeName({
       base: slug({ name: column ?? basename(path) }),
