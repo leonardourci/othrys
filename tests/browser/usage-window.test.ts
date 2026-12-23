@@ -78,6 +78,18 @@ test(
     ).waitFor()
     expect(await labels()).toContain('Backup')
 
+    // A folder the server refuses keeps the editor open with its reason and the typed folder.
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Backup' },
+    ).click()
+    const editedFolder = usage.getByLabel('Home folder')
+    await editedFolder.fill(`${folder}-missing`)
+    await editedFolder.press('Enter')
+    await usage.getByText(`login folder ${folder}-missing does not exist`).waitFor()
+    expect(await editedFolder.inputValue()).toBe(`${folder}-missing`)
+    await editedFolder.press('Escape')
+
     await usage.getByRole(
       'button',
       { name: 'Edit Backup' },
