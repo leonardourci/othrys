@@ -69,6 +69,7 @@ import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
 import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
+import { WhatsNew } from '#web-whats-new/whats-new.tsx'
 import type { Harness } from '#workers/providers.ts'
 
 const NAV_SHORTCUT_LABEL = shortcutLabel({ id: 'hide-nav' })
@@ -179,7 +180,7 @@ export function TitanView({
   } | null>({
     key: sessionViewKey({
       scope: 'titan',
-      id: `${titan.storageTitan}:${navigation.titanId}`,
+      id: titan.storageTitan,
       field: 'creatingTask',
     }),
     initial: null,
@@ -1071,7 +1072,6 @@ export function TitanView({
         key={item.key}
         card={item}
         titanId={navigation.titanId}
-        storageIdentity={titan.storageTitan}
         sortScope={`${navigation.titanId}:${column.id}:${item.parentId ?? 'root'}`}
         rootColumn={rootColumn}
         rootScope={rootColumn && `${navigation.titanId}:${rootColumn}:root`}
@@ -1184,8 +1184,14 @@ export function TitanView({
           sheet={navSheet}
           connected={connected}
           offline={offline}
-          upgrade={upgrade}
-          startUpgrade={startUpgrade}
+          news={(
+            <WhatsNew
+              status={upgrade}
+              upgrade={startUpgrade}
+              seen={shared?.whatsNewSeen}
+              markSeen={({ seen }) => void save({ patch: { whatsNewSeen: seen } })}
+            />
+          )}
           page={page}
           navigate={({ page }) => {
             setSettingsQuery(''); setPage({ page })
@@ -1444,8 +1450,12 @@ export function TitanView({
                                             expanded: view.expanded.filter(id => id !== key),
                                           }))
                                         }}
-                                        submitted={() => {
-                                          focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
+                                        submitted={({ away }) => {
+                                          // A save from a click elsewhere leaves focus where the owner clicked.
+                                          if (!away) {
+                                            focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
+                                          }
+
                                           setCreatingTask(null)
                                         }}
                                       />

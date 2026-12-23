@@ -687,8 +687,8 @@ test(
       },
     })
     expect(merged.doneAt).toBeUndefined()
-    expect((await titan.task({ key: 'cart' })).status).toBe('not started, no reason given')
-    expect((await titan.task({ key: 'notes' })).status).toBe('not started, no reason given')
+    expect(merged.agent).toBeUndefined()
+    expect(merged.outcome).toBeUndefined()
     expect(merges({ number: 7 })).toBe(0)
 
     await titan.owner({
@@ -1508,7 +1508,9 @@ test(
 
     for (const scenario of scenarios) {
       const detail = `merged: https://github.com/o/shop/pull/${scenario.number}`
-      expect(session.received.filter(text => text.includes(detail))).toHaveLength(scenario.wakes)
+      const items=(loadTitan({titanId:titan.id}).state.contextNotes??[])
+        .filter(note=>note.wake?.kind==='merged' && note.text.includes(detail))
+      expect(items).toHaveLength(scenario.wakes)
     }
   },
 )

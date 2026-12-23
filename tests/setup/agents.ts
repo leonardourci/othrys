@@ -402,7 +402,7 @@ export function fakeClaude() {
 
     async function* run(): AsyncGenerator<SDKMessage> {
       for (;;) {
-        const message = waiting.shift()
+        const message = session.closed ? undefined : waiting.shift()
 
         if (!message) {
           if (ended || session.closed) {

@@ -1,7 +1,8 @@
+import { mayRun } from '#pauses/gate.ts'
+import { waitingOnOwner } from '#tasks/worker-wait.ts'
+import { taskDone } from '#tasks/select.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { taskMention } from '#titan/mentions.ts'
-import { handledWakesThrough } from '#titan/wake-ids.ts'
-import { taskDone } from '#tasks/select.ts'
 import type { AgentConfig, AgentRef } from '#workers/model.ts'
 
 export type HelperAgent = AgentConfig & Pick<AgentRef, 'loginFolder'>
@@ -11,7 +12,6 @@ export interface HelperBatch {
   tasks: string[]
   prompt: string
   seqs: number[]
-  once?: string[]
   error?: string
   startedAt?: string
   agent?: HelperAgent
@@ -73,8 +73,6 @@ export interface HelperState {
     seq: number
     record?: string
   })[]
-  handled: number[]
-  wakes: string[]
   delivered?: number
   carried?: boolean
   usage?: HelperUsageTotal
@@ -112,8 +110,6 @@ export function applyHelper({
   state.helper ??= {
     runs: {},
     outcomes: [],
-    handled: [],
-    wakes: [],
     carried: true,
   }
   const helper = state.helper
@@ -154,8 +150,6 @@ export function applyHelper({
       }
 
       helper.usage = total
-      helper.handled.push(...batch?.seqs ?? [])
-      helper.wakes.push(...batch?.once ?? [])
 
       if (event.data.agentFailed) {
         helper.failures = (helper.failures ?? 0) + 1
@@ -187,6 +181,27 @@ export function applyHelper({
       seq: event.seq,
       record: `${event.id}:${outcome.task}`,
     })))
+
+    if (!event.data.error) {
+      const completed = new Set(event.data.outcomes.map(outcome => outcome.task))
+
+      for (const [
+        id,
+        failed,
+      ] of Object.entries(helper.runs)) {
+        if (!failed.error) {
+          continue
+        }
+
+        const remaining = failed.tasks.filter(task => !completed.has(task))
+
+        if (remaining.length) {
+          failed.tasks = remaining
+        } else {
+          delete helper.runs[id]
+        }
+      }
+    }
   } else {
     if (event.data.through !== undefined) {
       helper.delivered = Math.max(
@@ -215,7 +230,6 @@ function pruneHelper({
   state: TitanState
   helper: HelperState
 }): void {
-  const handledThrough = handledWakesThrough({ state })
   const delivered = helper.delivered ?? 0
   const processed = state.processedUpdates ?? {}
   let finishedIdsBySeq: Map<number, string> | undefined
@@ -242,7 +256,6 @@ function pruneHelper({
     return finishedId ? `${finishedId}:${outcome.task}` : undefined
   }
 
-  helper.handled = helper.handled.filter(seq => seq > handledThrough)
   helper.outcomes = helper.outcomes.filter(outcome => {
     const card = state.cards[outcome.task]
 
@@ -257,21 +270,32 @@ function pruneHelper({
   })
 }
 
-export const handbackId = ({ id }: { id: string }) => `helper-handback:${id}`
-
 // Batches the helper handed back with an error; their tasks are main's until it has seen them.
-export function failedBatches({ state }: { state: TitanState }): HelperBatch[] {
+function failedBatches({ state }: { state: TitanState }): HelperBatch[] {
   return Object.values(state.helper?.runs ?? {}).filter(batch => batch.error)
 }
 
-export const wakeHandled = ({
-  state,
-  id,
-}: {
-  state: TitanState
-  id: string
-}) =>
-  `${id}:hosted` in state.eventIds || (state.helper?.wakes ?? []).includes(id)
+export function pendingHelperBatches({state}: {state:TitanState}): HelperBatch[] {
+  return failedBatches({state}).flatMap(batch => {
+    const tasks = batch.tasks.filter(task => {
+      const card = state.cards[task]
+
+      return card && !card.hidden && !taskDone({card}) && !waitingOnOwner({card})
+        && mayRun({
+          state,
+          card,
+          account:null,
+        })
+    })
+
+    return tasks.length ? [
+      {
+        ...batch,
+        tasks,
+      },
+    ] : []
+  })
+}
 
 export const coolingDown = ({
   state,

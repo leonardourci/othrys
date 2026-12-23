@@ -3088,7 +3088,7 @@ test(
 )
 
 test(
-  'a new card keeps its text in its own Titan when another Titan opens the same column',
+  'pressing + in another Titan opens its empty new card form and saves the open one in the Titan it was typed in',
   async () => {
     const titan = await othrys.titan()
     const other = await othrys.titan()
@@ -3096,50 +3096,44 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
+    const ideas = ({ id }: { id: string }) => page.locator(`[data-titan-workspace="${id}"]`).getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    )
+    const title = ({ id }: { id: string }) => page.locator(`[data-titan-workspace="${id}"] .task-create`).getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    )
+    const titles = ({ id }: { id: string }) => Object.values(loadTitan({ titanId: id }).state.cards)
+      .map(card => card.title)
 
     try {
-      const workspace = page.locator('[data-titan-workspace][data-active=true]')
-      const form = workspace.locator('.task-create')
-      const title = form.getByRole(
-        'textbox',
-        {
-          name: 'Task title',
-          exact: true,
-        },
-      )
-
-      const openIdeas = async () => {
-        const button = workspace.getByRole(
-          'button',
-          {
-            name: 'New task in Ideas',
-            exact: true,
-          },
-        )
-        await button.waitFor()
-
-        if (!await form.count()) {
-          await button.click()
-        }
-      }
-
-      await openIdeas()
-      await title.fill('Only in the first Titan')
-      await form.getByRole(
-        'button',
-        {
-          name: 'Close',
-          exact: true,
-        },
-      ).click()
+      await ideas({ id: titan.id }).click()
+      await title({ id: titan.id }).fill('Typed before opening another Titan')
       await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${other.id}/`)
-      await openIdeas()
-      expect(await title.inputValue()).toBe('')
-      expect(await page.locator(`[data-titan-workspace="${titan.id}"] .task-create`).count()).toBe(0)
+      await ideas({ id: other.id }).click()
+      expect(await title({ id: other.id }).inputValue()).toBe('')
+      await until({
+        what: 'the first Titan to save its open form',
+        check: () => titles({ id: titan.id }).includes('Typed before opening another Titan'),
+      })
+      expect(titles({ id: other.id })).not.toContain('Typed before opening another Titan')
 
-      await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)
-      await openIdeas()
-      await expect.poll(() => title.inputValue()).toBe('Only in the first Titan')
+      await title({ id: other.id }).fill('Typed before switching back')
+      await page.locator(`button[data-sort-kind="titan"][data-sort-id="${titan.id}"]`).click()
+      await ideas({ id: titan.id }).click()
+      expect(await title({ id: titan.id }).inputValue()).toBe('')
+      await until({
+        what: 'the second Titan to save its open form',
+        check: () => titles({ id: other.id }).includes('Typed before switching back'),
+      })
+      expect(titles({ id: titan.id })).not.toContain('Typed before switching back')
     } finally {
       await page.context().close()
     }
@@ -3147,7 +3141,7 @@ test(
 )
 
 test(
-  'a saved card edits in place, saves on leaving and starts with the agent its menu names',
+  'a saved card edits in place and starts from its hover tip or from a message in the open card',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'Shelf' })
@@ -3187,39 +3181,9 @@ test(
       title: 'Add a shelf',
       brief: 'Group saved books by shelf.',
     })
-    let refuseStart = true
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
-      beforeLoad: async ({ page }) => {
-        await page.routeWebSocket(
-          /\/ws(\?|$)/,
-          socket => {
-            const server = socket.connectToServer()
-            socket.onMessage(message => {
-              const sent = JSON.parse(String(message))
-              const promptStart = sent.name === 'task' && sent.args?.[0] === 'send'
-                && sent.args.includes('--text=Start with the list page.')
-
-              if (promptStart && refuseStart) {
-                refuseStart = false
-                socket.send(JSON.stringify({
-                  type: 'error',
-                  scope: sent.scope,
-                  id: sent.id,
-                  code: 'CONFLICT',
-                  error: 'Synthetic start refused',
-                  saved: false,
-                }))
-
-                return
-              }
-
-              server.send(message)
-            })
-          },
-        )
-      },
     })
 
     try {
@@ -3241,9 +3205,10 @@ test(
       const promptedCard = cardOf({ id: prompted.id })
       expect(await promptedCard.innerText()).toContain('Let readers save books.')
 
+      await promptedCard.hover()
       await button({
         within: promptedCard,
-        name: 'Edit title and description',
+        name: 'Edit task',
       }).click()
       await promptedCard.getByRole(
         'textbox',
@@ -3262,72 +3227,7 @@ test(
         actor: 'web',
       }))
 
-      await button({
-        within: promptedCard,
-        name: 'More start options',
-      }).click()
-      await page.getByRole(
-        'menu',
-        { name: 'Start options' },
-      ).getByRole(
-        'button',
-        { name: 'Start with a prompt' },
-      )
-        .click()
-      expect(await promptedCard.getByLabel('Start context').innerText()).toBe(`Let readers save books. · ${columnOf({ path: folder })} memory`)
-      await promptedCard.getByRole(
-        'textbox',
-        {
-          name: 'Initial prompt',
-          exact: true,
-        },
-      ).fill('Start with the list page.')
-      const promptField = promptedCard.getByRole(
-        'textbox',
-        {
-          name: 'Initial prompt',
-          exact: true,
-        },
-      )
-      await button({
-        within: promptedCard,
-        name: 'Start agent',
-      }).click()
-      await expect.poll(() => promptField.innerText()).toBe('Start with the list page.')
-      expect(refuseStart).toBe(false)
-      await button({
-        within: promptedCard,
-        name: 'Start agent',
-      }).click()
-
-      const plainCard = cardOf({ id: plain.id })
-      await button({
-        within: plainCard,
-        name: 'More start options',
-      }).click()
-      const startItem = page.getByRole(
-        'menu',
-        { name: 'Start options' },
-      ).getByRole('button')
-        .first()
-      expect(await startItem.innerText()).toMatch(/^Start · \S/)
-      await startItem.click()
-
-      for (const {
-        id,
-        brief,
-        prompt,
-      } of [
-          {
-            id: prompted.id,
-            brief: 'Let readers save books.',
-            prompt: 'Start with the list page.',
-          },
-          {
-            id: plain.id,
-            brief: 'Group saved books by shelf.',
-          },
-        ]) {
+      const opening = async ({ id }: { id: string }) => {
         const started = await until({
           what: 'the saved card to start',
           check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.agent,
@@ -3337,13 +3237,36 @@ test(
           what: 'the first message to reach the worker',
           check: () => worker.answered === 1,
         })
-        const opening = worker.received[0] ?? ''
-        expect(opening.split(brief)).toHaveLength(2)
 
-        if (prompt) {
-          expect(opening.indexOf(brief)).toBeLessThan(opening.indexOf(prompt))
-        }
+        return worker.received[0] ?? ''
       }
+
+      const plainCard = cardOf({ id: plain.id })
+      await plainCard.hover()
+      await button({
+        within: plainCard,
+        name: 'Start',
+      }).dblclick()
+      const plainOpening = await opening({ id: plain.id })
+      expect(plainOpening).toContain('Group saved books by shelf.')
+      expect(plainOpening.split('Group saved books by shelf.')).toHaveLength(2)
+      expect(loadTitan({ titanId: titan.id }).state.cards[plain.id]?.sessionIds).toHaveLength(1)
+
+      await promptedCard.locator('.card-open').click()
+      await promptedCard.getByRole(
+        'textbox',
+        {
+          name: 'Message worker',
+          exact: true,
+        },
+      ).fill('Start with the list page.')
+      await button({
+        within: promptedCard,
+        name: 'Send to worker',
+      }).click()
+      const promptedOpening = await opening({ id: prompted.id })
+      expect(promptedOpening).toContain('Let readers save books.')
+      expect(promptedOpening.indexOf('Let readers save books.')).toBeLessThan(promptedOpening.indexOf('Start with the list page.'))
     } finally {
       await page.context().close()
     }

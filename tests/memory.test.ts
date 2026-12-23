@@ -1,3 +1,4 @@
+import { loadTitan } from '#core/store.ts'
 import { memoryFilePath } from './setup/memory-path.ts'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -168,6 +169,21 @@ test(
     await until({
       what: 'the wake to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
+    })
+
+    const report=(loadTitan({titanId:titan.id}).state.contextNotes??[]).find(note=>note.text.includes('Need the deploy key'))!
+    await titan.owner({
+      args:[
+        'titan',
+        'processed',
+        report.id,
+      ],
+    })
+    await titan.chat({text:'Acknowledge the deploy-key report.'})
+    await until({
+      what:'the acknowledgement to finish before changing checkpoint storage',
+      check:()=>session.answered===session.received.length
+      && !othrys.home().scopes[titan.id]?.queue?.chat?.working,
     })
 
     const checkpoints = join(

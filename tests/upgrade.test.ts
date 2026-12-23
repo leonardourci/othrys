@@ -174,13 +174,13 @@ test(
     expect(await upgradeAvailable({
       root: folder.install,
       channel: 'canary',
-    })).toBe(false)
+    })).toMatchObject({ available: false })
 
     folder.canary({})
     expect(await upgradeAvailable({
       root: folder.install,
       channel: 'canary',
-    })).toBe(true)
+    })).toMatchObject({ available: true })
 
     folder.canary({ commit: tested })
     const titan = await othrys.titan()
@@ -201,7 +201,7 @@ test(
     expect(await upgradeAvailable({
       root: folder.install,
       channel: 'canary',
-    })).toBe(false)
+    })).toMatchObject({ available: false })
   },
 )
 
@@ -1859,7 +1859,7 @@ test(
     expect(await upgradeAvailable({
       root: folder.install,
       channel: 'stable',
-    })).toBe(true)
+    })).toMatchObject({ available: true })
     await until({
       what: 'the stable hint to offer the older stable release',
       check: () => upgradeNotice()?.available === true,

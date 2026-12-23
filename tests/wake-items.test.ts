@@ -1,0 +1,915 @@
+import { appendFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { loadTitan } from '#core/store.ts'
+import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { workerLine } from './setup/worker-log.ts'
+import { titanFiles } from '#store/file-home.ts'
+import { taskFolder } from './setup/task-folder.ts'
+
+const HOUR = 60 * 60_000
+let app: Othrys
+let clock = 0
+let polls = 0
+
+beforeAll(async () => {
+  app = await startOthrys({
+    stallDelay: 1000,
+    stallNow: () => {
+      polls++
+
+      return clock
+    },
+  })
+})
+
+async function watching() {
+  clock = 0
+  const titan = await app.titan()
+  onTestFinished(async () => {
+    await titan.owner({
+      args: [
+        'titan',
+        'remove',
+        titan.id,
+      ],
+    })
+  })
+  const main = await titan.chat({ text: 'Watch the synthetic work.' })
+  await until({
+    what: 'the opening turn to finish',
+    check: () => main.answered === main.received.length,
+  })
+  const { worker } = await titan.startTask({ key: 'source' })
+  const task = await titan.task({ key: 'source' })
+  clock = Date.parse(loadTitan({ titanId: titan.id }).state.cards[task.id]!.createdAt!)
+
+  return {
+    titan,
+    main,
+    worker,
+    task,
+  }
+}
+
+async function observePolls() {
+  const before = polls
+  await until({
+    what: 'two stall observations',
+    check: () => polls >= before + 2,
+  })
+}
+
+const reports = ({
+  titan,
+  task,
+}: {
+  titan: Titan
+  task: string
+}) =>
+  (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+    .filter(note => note.report && note.task === task)
+
+const heard = ({ titan }: { titan: Titan }) =>
+  app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
+    && !session.env.OTHRYS_TASK && !session.env.OTHRYS_ACTOR?.startsWith('helper:'))
+    .flatMap(session => session.received)
+
+const waitChecks = ({
+  titan,
+  text,
+}: {
+  titan: Titan
+  text: string
+}) =>
+  heard({ titan }).filter(input => input.includes('wait recheck:') && input.includes(text))
+
+test(
+  'repeated reports update one open item for the same card and topic while paused',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    await titan.owner({
+      args: ['pause'],
+    })
+
+    for (let revision = 0; revision < 12; revision++) {
+      await workerLine({
+        titan,
+        key: task.id,
+        line: `blocked: Synthetic build needs a compiler update ${revision}`,
+      })
+    }
+
+    expect(reports({
+      titan,
+      task: task.id,
+    })).toHaveLength(1)
+    expect(reports({
+      titan,
+      task: task.id,
+    })[0]?.text).toContain('compiler update 11')
+    await workerLine({
+      titan,
+      key:task.id,
+      line:'reply: A separate synthetic audit result',
+    })
+    expect(reports({
+      titan,
+      task:task.id,
+    })).toHaveLength(2)
+    await app.restart({ restored: { id: titan.id } })
+    expect(reports({
+      titan,
+      task: task.id,
+    })).toHaveLength(2)
+    const held=app.claude.plan({
+      titan:titan.id,
+      match:({text})=>text.includes('compiler update 11'),
+      hold:true,
+    })
+    onTestFinished(()=>held.release())
+    const resuming=titan.owner({args:['resume']})
+    await until({
+      what:'the older report to enter a held turn',
+      check:()=>heard({titan}).some(input=>input.includes('compiler update 11')),
+    })
+    const older = reports({
+      titan,
+      task: task.id,
+    }).find(note => note.topic === 'report:blocked')!
+    await workerLine({
+      titan,
+      key:task.id,
+      line:'blocked: Synthetic build needs a compiler update 12',
+    })
+    held.release()
+    await resuming
+    await until({
+      what:'the newer revision to survive the older turn',
+      check: () => heard({ titan }).some(input => input.includes('compiler update 12'))
+        && reports({
+          titan,
+          task: task.id,
+        }).some(note => note.topic === 'report:blocked' && note.presented),
+    })
+    await titan.ownerRefused({
+      args: [
+        'titan',
+        'processed',
+        older.id,
+      ],
+    })
+    expect(reports({
+      titan,
+      task:task.id,
+    }).find(note=>note.topic==='report:blocked')?.text).toContain('compiler update 12')
+  },
+)
+
+test(
+  'two different replies from one worker reach Titan in one wake and one processed call closes both',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    await titan.owner({
+      args: ['pause'],
+    })
+
+    for (const line of [
+      'reply: Synthetic export fact one',
+      'reply: Synthetic import fact two',
+      'reply: Synthetic export fact one',
+    ]) {
+      await workerLine({
+        titan,
+        key: task.id,
+        line,
+      })
+    }
+
+    const replies = () => reports({
+      titan,
+      task: task.id,
+    }).filter(note => note.topic === 'report:reply')
+    expect(replies()).toHaveLength(1)
+    await titan.owner({
+      args: ['resume'],
+    })
+    const wake = await until({
+      what: 'one wake carrying both replies',
+      check: () => heard({ titan }).find(input => input.includes('Synthetic export fact one')
+        && input.includes('Synthetic import fact two')),
+    })
+    expect(wake).toContain(`- record ${JSON.stringify(replies()[0]!.id)}`)
+    expect(replies()[0]!.text.split('\n')).toEqual([
+      'reply: Synthetic export fact one',
+      'reply: Synthetic import fact two',
+    ])
+    await titan.owner({
+      args: [
+        'titan',
+        'processed',
+        replies()[0]!.id,
+      ],
+    })
+    expect(replies()).toHaveLength(0)
+  },
+)
+
+test(
+  'an item shown to a failed turn survives restart until it is explicitly processed',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Result survives a provider failure'),
+      claudeTurnError: 'synthetic provider failure',
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'reply: Result survives a provider failure',
+    })
+    const pending = await until({
+      what: 'the open result',
+      check: () => reports({
+        titan,
+        task: task.id,
+      }).find(note => note.text.includes('Result survives')),
+    })
+    await until({
+      what: 'the failed wake to be attempted',
+      check: () => heard({ titan }).some(input => input.includes('Result survives a provider failure')),
+    })
+    await until({
+      what:'the provider failure to be recorded before restart',
+      check:()=>readFileSync(
+        join(
+          titanFiles({
+            home:process.env.OTHRYS_HOME!,
+            titan:titan.id,
+          }),
+          'activity.log',
+        ),
+        'utf8',
+      )
+        .trim()
+        .split('\n')
+        .map(text=>JSON.parse(text))
+        .some(entry=>entry.event?.type==='session.observed' && entry.id.endsWith(':failed')),
+    })
+    await app.restart({ restored: { id: titan.id } })
+    expect(reports({
+      titan,
+      task: task.id,
+    }).map(note => note.id)).toContain(pending.id)
+    const main = await titan.chat({ text: 'Show the result after the restart.' })
+    await until({
+      what: 'the owner turn to retain the unprocessed result',
+      check: () => main.received.some(input => input.includes('Show the result after the restart.')
+      && input.includes('Result survives a provider failure')),
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'processed',
+        pending.id,
+      ],
+    })
+    expect(reports({
+      titan,
+      task: task.id,
+    }).some(note => note.id === pending.id)).toBe(false)
+  },
+)
+
+test(
+  'an item missed twice gets one reminder then remains on its card without further automatic wakes',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'reply: An export result still needs handling',
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: `waiting: Export review until ${new Date(clock + 24 * HOUR).toISOString()}`,
+    })
+    const attempts = () => heard({ titan }).filter(input => input.includes('<othrys-wake>')
+    && input.includes('An export result still needs handling'))
+    await until({
+      what: 'the initial wake and one reminder',
+      check: () => attempts().length === 2,
+    })
+    await until({
+      what: 'the missed result to appear on the card',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.attention
+        .some(item => item.kind === 'unhandled-update' && item.text?.includes('An export result still needs handling')),
+    })
+    clock += 5 * HOUR
+    await observePolls()
+    expect(attempts()).toHaveLength(2)
+    await app.restart({ restored: { id: titan.id } })
+    await observePolls()
+    expect(attempts()).toHaveLength(2)
+  },
+)
+
+test(
+  'an item shown to failing turns keeps its reminder until the provider is back, then wakes Titan once',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('A result behind a failing provider'),
+        claudeTurnError: 'synthetic provider failure',
+      })
+    }
+
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'reply: A result behind a failing provider',
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: `waiting: Provider review until ${new Date(clock + 24 * HOUR).toISOString()}`,
+    })
+    const attempts = () => app.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id
+      && !session.env.OTHRYS_TASK && !session.env.OTHRYS_ACTOR?.startsWith('helper:'))
+      .flatMap(session => session.received)
+      .filter(input => input.includes('A result behind a failing provider'))
+    const delivered = () => reports({
+      titan,
+      task: task.id,
+    }).find(note => note.text.includes('A result behind a failing provider'))?.deliveries
+    await until({
+      what: 'three failed attempts, then one delivery once the provider is back',
+      check: () => attempts().length === 4 && delivered() === 2,
+    })
+    await observePolls()
+    expect(attempts()).toHaveLength(4)
+    const [item] = reports({
+      titan,
+      task: task.id,
+    }).filter(note => note.text.includes('A result behind a failing provider'))
+    await titan.owner({
+      args: [
+        'titan',
+        'processed',
+        item!.id,
+      ],
+    })
+    clock += 5 * HOUR
+    await observePolls()
+    expect(attempts()).toHaveLength(4)
+  },
+)
+
+test(
+  'a legacy free-text wait gets one check after its time and restart does not repeat it',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'waiting: Synthetic CI review until 2000-01-01T00:00:00Z',
+    })
+    await until({
+      what: 'one overdue legacy wait check',
+      check: () => waitChecks({
+        titan,
+        text: 'Synthetic CI review',
+      }).length === 1,
+    })
+    clock += 5 * HOUR
+    await observePolls()
+    expect(waitChecks({
+      titan,
+      text: 'Synthetic CI review',
+    })).toHaveLength(1)
+    await app.restart({ restored: { id: titan.id } })
+    await observePolls()
+    expect(waitChecks({
+      titan,
+      text: 'Synthetic CI review',
+    })).toHaveLength(1)
+    const main = await titan.chat({ text: 'Read the current pending work.' })
+    await until({
+      what: 'the delivered wait to ride the next real message',
+      check: () => main.received.some(input => input.includes('Read the current pending work.')
+      && input.includes('Synthetic CI review')),
+    })
+  },
+)
+
+test(
+  'an explicit owner wait stays quiet past its time and is listed with the next owner message',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    const question=await titan.owner({
+      args:[
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'owner-question',
+        '--title',
+        'Choose a format',
+      ],
+    })
+    const attention=await titan.owner({
+      args:[
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'owner-attention',
+        '--title',
+        'Approve an example',
+      ],
+    })
+    const before=heard({titan}).length
+    await workerLine({
+      titan,
+      key:task.id,
+      line:'waiting: owner: Feedback on the synthetic export until 2000-01-01T00:00:00Z',
+    })
+    await workerLine({
+      titan,
+      key:attention.card.id,
+      line:'needs-you: Approve the synthetic example',
+    })
+    await titan.owner({
+      args:[
+        'send',
+        '--task',
+        question.card.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Choose the synthetic export format',
+      ],
+    })
+    clock += 5 * HOUR
+    await observePolls()
+    expect(heard({ titan })).toHaveLength(before)
+    await app.restart({ restored: { id: titan.id } })
+    await observePolls()
+    expect(heard({ titan })).toHaveLength(before)
+    const main = await titan.chat({ text: 'Show what is waiting for my feedback.' })
+    await until({
+      what: 'the owner wait to join the owner turn',
+      check: () => main.received.some(input => input.includes('Show what is waiting for my feedback.')
+      && input.includes('Waiting on the owner') && input.includes('Feedback on the synthetic export')),
+    })
+    const ownerInput=main.received.find(input=>input.includes('Show what is waiting for my feedback.'))!
+    expect(ownerInput).toContain('Approve the synthetic example')
+    expect(ownerInput).toContain('Choose the synthetic export format')
+    await titan.owner({
+      args:[
+        'titan',
+        'send',
+        '--task',
+        question.card.id,
+        '--text',
+        'Use CSV',
+      ],
+    })
+    await workerLine({
+      titan,
+      key:task.id,
+      line:'waiting: Export approved until 2099-01-01T00:00:00Z',
+    })
+    await workerLine({
+      titan,
+      key:attention.card.id,
+      line:'waiting: Example approved until 2099-01-01T00:00:00Z',
+    })
+    await titan.chat({text:'Read the cleared owner decisions.'})
+    const cleared=main.received.find(input=>input.includes('Read the cleared owner decisions.'))!
+    expect(cleared).not.toContain('Waiting on the owner')
+  },
+)
+
+test(
+  'a foreground listener with a future declared wait causes no quiet alarm or helper turn',
+  async () => {
+    const {
+      titan,
+      task,
+      worker,
+    } = await watching()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"helper":"auto"}',
+      ],
+    })
+    const held = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Listen for review feedback'),
+      hold: true,
+      partial: 'The synthetic listener is active.',
+      tool: {
+        id: 'review-listener',
+        name: 'Bash',
+        input: { command: 'synthetic foreground listener' },
+      },
+    })
+    onTestFinished(() => held.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        task.id,
+        '--harness',
+        'claude',
+        '--text',
+        'Listen for review feedback',
+      ],
+    })
+    await until({
+      what: 'the listener input to start',
+      check: () => worker.received.some(text => text.includes('Listen for review feedback')),
+    })
+    const untilAt = new Date(clock + 24 * HOUR).toISOString()
+    await workerLine({
+      titan,
+      key: task.id,
+      line: `waiting: Review page feedback until ${untilAt}`,
+    })
+    const before = heard({ titan }).length
+    clock += 5 * HOUR
+    await observePolls()
+    expect(heard({ titan })).toHaveLength(before)
+    expect(app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
+    && session.env.OTHRYS_ACTOR?.startsWith('helper:'))).toHaveLength(0)
+    expect(worker.received.filter(text => text.includes('Listen for review feedback'))).toHaveLength(1)
+    held.release()
+  },
+)
+
+test(
+  'first start coalesces hundreds of legacy alarms on one card and persists its one wait delivery',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    await titan.owner({
+      args: ['pause'],
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'waiting: Synthetic legacy alarm pile-up until 2000-01-01T00:00:00Z',
+    })
+    const line = await until({
+      what: 'the legacy waiting line to be recorded',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.workerLog?.latest,
+    })
+    const alarm = `wait:${task.id}:${line.at}:${line.gen}:${line.off}`
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: async () => {
+        const path = join(
+          taskFolder({ task: task.id }),
+          'task.log',
+        )
+        const entries = readFileSync(
+          path,
+          'utf8',
+        ).trim()
+          .split('\n')
+          .map(text => JSON.parse(text))
+        let n = entries.at(-1).n as number
+        const at = new Date(clock - 8 * HOUR).toISOString()
+        const legacy = Array.from(
+          { length: 300 },
+          (
+            _,
+            index,
+          ) => {
+            const data = {
+              alarm,
+              kind: 'wait-lapsed',
+              count: index + 1,
+              detail: 'Synthetic legacy alarm pile-up',
+            }
+
+            return JSON.stringify({
+              n: ++n,
+              v: 1,
+              at,
+              by: 'daemon',
+              t: 'worker-alarm',
+              id: `legacy-alarm-${index}`,
+              event: {
+                v: 1,
+                cardId: task.id,
+                actor: 'othrys',
+                type: 'task.worker-alarm',
+                data,
+              },
+              change: [
+                {
+                  path: [
+                    'card',
+                    'workerAlarm',
+                  ],
+                  value: {
+                    ...data,
+                    at,
+                  },
+                },
+              ],
+            })
+          },
+        )
+        appendFileSync(
+          path,
+          `${legacy.join('\n')}\n`,
+        )
+        appendFileSync(
+          path,
+          `${JSON.stringify({
+            n:++n,
+            v:1,
+            at,
+            by:'daemon',
+            t:'legacy-fixture',
+            id:'fixture-unconfirmed',
+            change:[
+              {
+                path:[
+                  'card',
+                  'replies',
+                ],
+                value:[
+                  {
+                    id:'missed-reply',
+                    state:'delivery_unknown',
+                    route:'command',
+                  },
+                ],
+              },
+            ],
+          })}\n`,
+        )
+        const titanLog = join(
+          titanFiles({
+            home:process.env.OTHRYS_HOME!,
+            titan:titan.id,
+          }),
+          'titan.log',
+        )
+        const last = JSON.parse(readFileSync(
+          titanLog,
+          'utf8',
+        ).trim()
+          .split('\n')
+          .at(-1)!)
+        appendFileSync(
+          titanLog,
+          `${JSON.stringify({
+            n:last.n+1,
+            v:1,
+            at,
+            by:'daemon',
+            t:'legacy-fixture',
+            id:'fixture-pre-upgrade',
+            change:[
+              {
+                path:[
+                  'fields',
+                  'contextNotes',
+                ],
+                value:[
+                  ...Array.from(
+                    {length:300},
+                    (
+                      _,
+                      index,
+                    )=>({
+                      id:`legacy-report-${index}`,
+                      seq:{native:`${task.id}\0legacy-alarm-${index}`},
+                      task:task.id,
+                      text:`reply: Synthetic pending result revision ${index}`,
+                      from:`worker:${task.id}`,
+                      report:true,
+                    }),
+                  ),
+                  {
+                    id:'fixture-unconfirmed',
+                    seq:{native:`${task.id}\0fixture-unconfirmed`},
+                    task:task.id,
+                    episode:`unconfirmed:${task.id}:missed-reply`,
+                    wake:{
+                      kind:'not confirmed',
+                      card:task.id,
+                      detail:'Synthetic terminal reply was not confirmed',
+                    },
+                    text:'Synthetic terminal reply was not confirmed',
+                    report:true,
+                  },
+                ],
+              },
+              {
+                path:[
+                  'fields',
+                  'wakeItemsVersion',
+                ],
+                remove:true,
+              },
+            ],
+          })}\n`,
+        )
+      },
+    })
+    const pending = reports({
+      titan,
+      task:task.id,
+    })
+      .filter(note=>note.text.includes('Synthetic pending result'))
+    expect(pending).toHaveLength(1)
+    expect(pending[0]?.text).toContain('revision 299')
+    await titan.owner({
+      args: ['resume'],
+    })
+    await until({
+      what: 'one check for the legacy pile-up',
+      check: () => waitChecks({
+        titan,
+        text: 'Synthetic legacy alarm pile-up',
+      }).length === 1,
+    })
+    clock += 5 * HOUR
+    await observePolls()
+    await app.restart({ restored: { id: titan.id } })
+    await observePolls()
+    expect(reports({
+      titan,
+      task:task.id,
+    }).some(note=>note.wake?.kind==='not confirmed'
+      && note.text.includes('Synthetic terminal reply was not confirmed'))).toBe(true)
+    expect(waitChecks({
+      titan,
+      text: 'Synthetic legacy alarm pile-up',
+    })).toHaveLength(1)
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'note: Synthetic progress while the reply is unconfirmed',
+    })
+    await observePolls()
+    expect(reports({
+      titan,
+      task: task.id,
+    }).filter(note => note.wake?.kind === 'not confirmed')).toHaveLength(1)
+  },
+)
+
+test(
+  'a large pending batch delivers each item and its reminder without starving later cards',
+  async()=>{
+    const {
+      titan,
+      task,
+    }=await watching()
+    await workerLine({
+      titan,
+      key: task.id,
+      line: `waiting: Source review until ${new Date(clock + 24 * HOUR).toISOString()}`,
+    })
+    await titan.owner({args:['pause']})
+    const tasks:string[]=[]
+
+    for(let index=0;index<12;index++) {
+      const created=await titan.owner({
+        args:[
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Synthetic result ${index}`,
+        ],
+      })
+      tasks.push(created.card.id)
+      await workerLine({
+        titan,
+        key:created.card.id,
+        line:`reply: Result ${index}: ${'Synthetic export detail. '.repeat(16)}`,
+      })
+    }
+
+    await titan.owner({args:['resume']})
+    await until({
+      what:'all items to receive their finite reminder',
+      check:()=>tasks.every(task=>reports({
+        titan,
+        task,
+      }).some(note=>note.deliveries===2)),
+    })
+    const count=heard({titan}).length
+    clock+=5*HOUR
+    await observePolls()
+    expect(heard({titan})).toHaveLength(count)
+  },
+)
+
+test(
+  'a helper outcome for a card now waiting on the owner does not cause empty wakes',
+  async()=>{
+    const {
+      titan,
+      task,
+    }=await watching()
+    const held=app.claude.plan({
+      titan:titan.id,
+      match:({text})=>text.includes('Hold the main turn'),
+      hold:true,
+    })
+    onTestFinished(()=>held.release())
+    const main=await titan.chat({text:'Hold the main turn while the helper checks.'})
+    await titan.owner({
+      args:[
+        'settings',
+        'set',
+        '--json',
+        '{"helper":"auto"}',
+      ],
+    })
+    app.claude.plan({
+      titan:titan.id,
+      match:({text})=>text.includes('Granted tasks:'),
+      reply:JSON.stringify({
+        outcomes:[
+          {
+            task:task.id,
+            audience:'owner',
+            silent:false,
+            summary:'The synthetic helper result needs a decision.',
+          },
+        ],
+      }),
+    })
+    await workerLine({
+      titan,
+      key:task.id,
+      line:'blocked: The helper should inspect this synthetic result',
+    })
+    await until({
+      what:'the helper outcome to be saved behind the busy main turn',
+      check:()=>(loadTitan({titanId:titan.id}).state.contextNotes??[])
+        .some(note=>note.task===task.id && note.helper && !note.shown),
+    })
+    await workerLine({
+      titan,
+      key:task.id,
+      line:'waiting: owner: Decide on the synthetic helper result until 2000-01-01T00:00:00Z',
+    })
+    const before=heard({titan}).length
+    held.release()
+    await until({
+      what:'the main turn to finish',
+      check:()=>main.answered===main.received.length
+    && loadTitan({titanId:titan.id}).state.cards.$titan?.sessionActivity!=='working',
+    })
+    clock+=5*HOUR
+    await observePolls()
+    expect(heard({titan})).toHaveLength(before)
+    await app.restart({restored:{id:titan.id}})
+    await observePolls()
+    expect(heard({titan})).toHaveLength(before)
+  },
+)

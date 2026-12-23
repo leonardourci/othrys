@@ -9,7 +9,6 @@ import { touch } from '#tasks/touch.ts'
 import { checkRevision } from '#tasks/push-rules.ts'
 import { sessionId, rootSessionId, projectSession, sessionTask, memoryOnlySession } from './session-attachments.ts'
 import type { AgentSession } from './model.ts'
-import { WAKE_TURN, WAKE_HANDLED } from '#titan/wake-ids.ts'
 import { ownerInputUuid } from './input.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
 
@@ -28,10 +27,6 @@ export function recordTitanTurn({
   session: AgentSession
   event: TitanEvent
 }): void {
-  if (WAKE_TURN.test(event.id)) {
-    session.wakeStarted = event.id
-  }
-
   session.titanTurn = {
     id: event.id,
     seq: event.seq,
@@ -70,10 +65,6 @@ function recordTurn({
 
   if (activity === 'finished' && (wasWorking || session.turnFinishedSeq === undefined)) {
     session.turnFinishedSeq = event.seq
-  }
-
-  if (activity === 'finished' && WAKE_HANDLED.test(event.id)) {
-    session.wakeHandled = event.id
   }
 }
 

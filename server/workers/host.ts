@@ -25,9 +25,6 @@ export const STALL_MS = 240_000
 // A worker inside one tool call, such as a long test run, is busy rather than quiet for up to this long.
 export const BUSY_MS = 60 * 60 * 1000
 
-// A stall still there after Titan's turn wakes it again, each time after twice the last wait, up to this.
-export const STALL_REPEAT_MAX_MS = 60 * 60 * 1000
-
 // How much of a message Titan's Not confirmed wake quotes.
 export const UNCONFIRMED_QUOTE_CHARS = 80
 

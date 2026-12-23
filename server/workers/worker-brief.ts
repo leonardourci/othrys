@@ -55,7 +55,7 @@ function workerHeader({
       titanId,
       task: id,
     })}/worker.log" using needs-you: <message>, blocked: <why>, done: <summary>, waiting: <what> [until <ISO time or minutes>], link: <url> <label>, note: <progress>, or reply: <plain text> to wake Titan with a message.`,
-    'End every turn on a done, needs-you, blocked or waiting line. Use waiting: for a review, the owner or a set time. Always wait for CI in the foreground because nothing wakes you when it finishes. Othrys observes running and idle automatically.',
+    'End every turn on a done, needs-you, blocked or waiting line. Use waiting: owner: <what> for an owner decision and waiting: <what> for other waits; ordinary waits get one check at until, or after four hours without it. Always wait for CI in the foreground because nothing wakes you when it finishes. Othrys observes running and idle automatically.',
     "Start deslop directly after pushing, never under heavy-run. It waits for the repository's CI checks. Use deslop answer for routine questions, including those tagged [blocker], even if the project instructions leave the procedure open. Ask Titan about unsettled product or design choices.",
     recordContext({
       titanId,

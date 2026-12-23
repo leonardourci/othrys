@@ -1,5 +1,5 @@
 import type { TitanState } from '#core/model.ts'
-import { clip } from '#titan/digest.ts'
+import { clip } from '#oracle/text.ts'
 import { base } from '#core/command-meta.ts'
 import { withWriter } from '#core/writer.ts'
 import { activeHelperBatches } from '#routine-helper/state.ts'

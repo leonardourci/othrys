@@ -4,9 +4,16 @@ import { versionName } from '#cli/version-name.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { IdentityCredits } from '#web-shared/ui/icons/identity-credits.tsx'
-import { checkedDay } from '#web-upgrade/upgrade-hint.tsx'
 
-function upgradeStatus({ upgrade }: { upgrade?: UpgradeStatus }): string {
+const checkedDay = ({ at }: { at: string }) => {
+  const day = new Date(at).toDateString()
+
+  return day === new Date().toDateString() ? 'today'
+    : day === new Date(Date.now() - 86_400_000).toDateString() ? 'yesterday'
+      : `on ${new Date(at).toLocaleDateString()}`
+}
+
+export function upgradeStatus({ upgrade }: { upgrade?: UpgradeStatus }): string {
   if (!upgrade) {
     return 'Not checked for upgrades yet.'
   }

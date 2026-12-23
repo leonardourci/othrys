@@ -66,7 +66,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `server/routine-helper/` | the routine helper: its state, leases, runner and commands |
 | `server/setup/` | setup checks, the hook and skill installers, skill names and the login service |
 | `server/upgrade/` | `/upgrade`: the queue, runner and restart |
-| `server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, and joining notes into a release |
+| `server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
 | `server/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `server/integrations/cli.ts` |
 | `ui/` | the React + Vite + Tailwind Titan: its page shell in `ui/src/app/`, shared UI primitives in `ui/src/shared/ui/`, and one folder per feature beside them |
 | `shells/` | Electron desktop and Capacitor Android hosts; UI stays in `ui/` |

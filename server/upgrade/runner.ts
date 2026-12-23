@@ -40,6 +40,7 @@ async function run({
   timeout = NETWORK_MS,
   env,
   signal,
+  input,
 }: {
   root: string
   command: string
@@ -47,11 +48,13 @@ async function run({
   timeout?: number
   env?: Record<string, string>
   signal?: AbortSignal
+  input?: string
 }): Promise<string> {
   try {
     const { stdout } = await runFile({
       command,
       args,
+      input,
       options: {
         cwd: root,
         timeout,
@@ -81,19 +84,22 @@ async function run({
   }
 }
 
-const git = ({
+export const git = ({
   root,
   args,
   signal,
+  input,
 }: {
   root: string
   args: string[]
   signal?: AbortSignal
+  input?: string
 }) => run({
   root,
   command: 'git',
   args,
   signal,
+  input,
 })
 
 const rewriteCheckout = ({
@@ -552,7 +558,10 @@ export async function upgradeAvailable({
 }: {
   root?: string
   channel: UpgradeChannel
-}) {
+}): Promise<{
+  available: boolean
+  target?: string
+} | undefined> {
   try {
     const head = await git({
       root,
@@ -565,7 +574,7 @@ export async function upgradeAvailable({
 
     // A cut upgrade that already pulled leaves origin with nothing newer, yet the build is still the old one.
     if (began !== undefined && began !== head) {
-      return true
+      return { available: true }
     }
 
     const remote = (await remoteTarget({
@@ -578,11 +587,16 @@ export async function upgradeAvailable({
     }
 
     if (remote === head) {
-      return false
+      return { available: false }
+    }
+
+    const found = {
+      available: true,
+      target: remote,
     }
 
     if (channel === 'stable') {
-      return true
+      return found
     }
 
     const knownRemote = await unknownOnFailure({
@@ -597,14 +611,14 @@ export async function upgradeAvailable({
     })
 
     if (knownRemote === undefined) {
-      return true
+      return found
     }
 
-    return !await isAncestor({
+    return await isAncestor({
       root,
       commit: 'HEAD',
       ancestor: remote,
-    })
+    }) ? { available: false } : found
   } catch {
     // Offline or no origin: no answer, so the page shows no hint.
     return undefined
