@@ -88,7 +88,12 @@ function followLogin({
     watcher.on(
       'error',
       error => {
-        log({ level: 'warn', operation: 'usage.watch', name: nameOf({ account }), error })
+        log({
+          level: 'warn',
+          operation: 'usage.watch',
+          name: nameOf({ account }),
+          error,
+        })
         watcher.close()
         followed.delete(key)
       },
@@ -99,7 +104,12 @@ function followLogin({
       watcher,
     )
   } catch (error) {
-    log({ level: 'warn', operation: 'usage.watch', name: nameOf({ account }), error })
+    log({
+      level: 'warn',
+      operation: 'usage.watch',
+      name: nameOf({ account }),
+      error,
+    })
   }
 }
 
