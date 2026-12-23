@@ -20,33 +20,49 @@ export const HOOK_HARNESSES = [
   'codex',
 ] as const
 export type HookHarness = (typeof HOOK_HARNESSES)[number]
-const EVENTS: Record<HookHarness, string[]> = {
+interface Registration {
+  event: string
+  matcher?: string
+  // Claude Code checks these permission rules itself and starts the hook only on a match.
+  only?: string[]
+}
+
+// Each event is here because the server uses it for a session started outside Othrys;
+// docs/hooks-and-sessions.md says for what.
+const REGISTRATIONS: Record<HookHarness, Registration[]> = {
   claude: [
-    'SessionStart',
-    'UserPromptSubmit',
-    'PreToolUse',
-    'PostToolUse',
-    'PostToolUseFailure',
-    'Notification',
-    'SubagentStart',
-    'SubagentStop',
-    'PostCompact',
-    'Stop',
-    'StopFailure',
-    'SessionEnd',
-    'PostModelSwitch',
+    { event: 'SessionStart' },
+    { event: 'UserPromptSubmit' },
+    {
+      event: 'PostToolUse',
+      matcher: 'Bash',
+      only: [
+        'Bash(gh pr create *)',
+        'Bash(gh-axi pr create *)',
+      ],
+    },
+    { event: 'PostToolUseFailure' },
+    {
+      event: 'Notification',
+      matcher: 'permission_prompt|agent_needs_input|elicitation_dialog|elicitation_url_dialog|idle_prompt',
+    },
+    { event: 'PostCompact' },
+    { event: 'Stop' },
+    { event: 'StopFailure' },
+    { event: 'SessionEnd' },
+    { event: 'PostModelSwitch' },
   ],
   codex: [
-    'SessionStart',
-    'UserPromptSubmit',
-    'PreToolUse',
-    'PostToolUse',
-    'SubagentStart',
-    'SubagentStop',
-    'PostCompact',
-    'Stop',
-    'Interrupt',
-    'SessionEnd',
+    { event: 'SessionStart' },
+    { event: 'UserPromptSubmit' },
+    {
+      event: 'PostToolUse',
+      matcher: 'Bash',
+    },
+    { event: 'PostCompact' },
+    { event: 'Stop' },
+    { event: 'Interrupt' },
+    { event: 'SessionEnd' },
   ],
 }
 // Codex caps SessionEnd and Interrupt hooks at 3 seconds; the script takes milliseconds, and
@@ -176,17 +192,31 @@ function merged({
   const matches = ({ handler }: { handler: Handler }) => isOthrys({ handler }) && (
     installedScript === undefined || (handler.command as string).includes(installedScript)
   )
-  const wanted = new Map(
+  const wanted = new Map<string, Group & { hooks: Handler[] }>(
     remove
       ? []
-      : EVENTS[harness].map(event => [
+      : REGISTRATIONS[harness].map(({
         event,
-        {
+        matcher,
+        only,
+      }) => {
+        const handler: Handler = {
           type: 'command',
           command: `${runtime}${quote({ value: scriptPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: INSTALLATION_FOLDER })}` : ''}`,
           timeout: TIMEOUT_SECONDS,
-        },
-      ]),
+        }
+
+        return [
+          event,
+          {
+            ...(matcher ? { matcher } : {}),
+            hooks: only ? only.map(rule => ({
+              ...handler,
+              if: rule,
+            })) : [handler],
+          },
+        ]
+      }),
   )
   const hooks: Record<string, Group[]> = {}
 
@@ -211,19 +241,17 @@ function merged({
 
         const want = wanted.get(event)
 
-        // Othrys groups match every tool, so one left from a version with a matcher is replaced.
-        if (!want || group.matcher !== undefined) {
+        // A group left from a version with another matcher is replaced.
+        if (!want || group.matcher !== want.matcher) {
           return []
         }
 
         wanted.delete(event)
 
-        return [
-          {
-            ...h,
-            ...want,
-          },
-        ]
+        return want.hooks.map(handler => ({
+          ...h,
+          ...handler,
+        }))
       })
 
       return handlers.length ? [
@@ -241,11 +269,11 @@ function merged({
 
   for (const [
     event,
-    handler,
+    group,
   ] of wanted) {
     hooks[event] = [
       ...(hooks[event] ?? []),
-      { hooks: [handler] },
+      group,
     ]
   }
 
