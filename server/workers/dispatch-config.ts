@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { expandHome } from '#store/paths.ts'
-import type { Polis, PolisLimit } from '#poleis/poleis.service.ts'
+import type { PolisLimit } from '#poleis/poleis.service.ts'
 import type { AgentConfig } from './model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
@@ -135,28 +135,6 @@ export function candidates({ value }: { value: unknown }): Candidate[] {
   return value as Candidate[]
 }
 
-// A removed account leaves its poleis too, so removing it is one step.
-function withoutRemoved({
-  poleis,
-  before,
-  after,
-}: {
-  poleis?: Record<string, Polis>
-  before: Record<string, Account>
-  after: Record<string, Account>
-}): Record<string, Polis> | undefined {
-  return poleis && Object.fromEntries(Object.entries(poleis).map(([
-    name,
-    polis,
-  ]) => [
-    name,
-    {
-      ...polis,
-      accounts: polis.accounts.filter(account => !before[account] || after[account]),
-    },
-  ]))
-}
-
 export function saveDispatch({
   document,
   meta,
@@ -175,13 +153,13 @@ export function saveDispatch({
         ...dispatch
       } = structuredClone(document)
 
+      // A removed account leaves its poleis too, so removing it is one step.
+      for (const polis of Object.values(settings.poleis ?? {})) {
+        polis.accounts = polis.accounts.filter(name => !settings.accounts?.[name] || accounts[name])
+      }
+
       return {
         ...settings,
-        poleis: withoutRemoved({
-          poleis: settings.poleis,
-          before: settings.accounts ?? {},
-          after: accounts,
-        }),
         dispatch,
         accounts: Object.fromEntries(Object.entries(accounts).filter(([name]) => !Object.hasOwn(
           agentAccounts({ document: settings }),
