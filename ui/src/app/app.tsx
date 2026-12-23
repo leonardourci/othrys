@@ -12,6 +12,7 @@ import { afterSteadyLayout } from '#web-tasks/scroll-task.ts'
 import { projectColumns } from '#web-tasks/project-view.ts'
 import { compareTasks, taskProjectGroup } from '#tasks/order.ts'
 import { useTitan } from './connection.ts'
+import { AppSettings, useSettingsPage } from '#web-settings/app-settings.tsx'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { useTitanEdits } from './titan-edits.ts'
 import { placements } from './titan-order.ts'
@@ -98,6 +99,17 @@ export function App() {
     ({ text }: { text: string }) => setRootError(text),
     [],
   )
+  const settingsPage = useSettingsPage({
+    titan,
+    notify: rootNotify,
+  })
+  const settings = useStableActions({
+    actions: {
+      open: settingsPage.open,
+      close: settingsPage.close,
+      search: settingsPage.search,
+    },
+  })
   const hiddenTitans = useSharedSettings()?.hiddenTitans
   const visibleOrCurrent = useCallback(
     ({ id }: { id: string }) => id === current || !hiddenTitans?.includes(id),
@@ -634,14 +646,6 @@ export function App() {
               aria-label="Titans"
             >
               <div ref={track} data-sort-surface="titan-axis" className={`workspace-track relative flex h-full w-max shrink-0 items-stretch gap-3 keep-last-size ${covered ? 'content-kept' : ''}`}>
-                {rootError && (
-                  <StatusNotice role="alert">{rootError}<IconButton
-                    label="Dismiss"
-                    onClick={() => setRootError('')}
-                    icon="close"
-                  />
-                  </StatusNotice>
-                )}
                 <SortGroup id="titan-axis" items={visibleWorkspaceIds}>
                   {workspaces.map(workspace => (
                     <ProfileSurface key={workspace.viewKey} name="workspace" titanId={workspace.navigation.titanId}>
@@ -651,6 +655,7 @@ export function App() {
                         navigatePage={titan.navigate}
                         navigate={navigate}
                         edits={shownEdits}
+                        settings={settings}
                         preview={preview?.titan === workspace.navigation.titanId ? preview : null}
                         titan={workspaceConnection}
                         workspace={workspace}
@@ -663,6 +668,17 @@ export function App() {
           </WorkspaceViewport>
         </SortableWorkspace>
       </ProfileSurface>
+      {settingsPage.shown && (
+        <AppSettings titan={titan} page={settingsPage} notify={rootNotify} />
+      )}
+      {rootError && (
+        <StatusNotice role="alert">{rootError}<IconButton
+          label="Dismiss"
+          onClick={() => setRootError('')}
+          icon="close"
+        />
+        </StatusNotice>
+      )}
       <UsageWindow command={titan.command} />
       {setup && (
         <DesktopSetup
