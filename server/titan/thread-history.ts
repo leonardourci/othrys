@@ -34,16 +34,17 @@ export function mergeThreadPages({
     return latest
   }
 
-  const retained = withoutOtherSource({
-    entries: before.entries.filter(entry => olderPage || entry.streaming === undefined),
-    latest: latest.entries,
-  })
+  const held = before.entries.filter(entry => olderPage || entry.streaming === undefined)
+  const retained = olderPage ? held : withoutOtherSource({ entries: held, latest: latest.entries })
+  const incoming = olderPage
+    ? withoutOtherSource({ entries: latest.entries, latest: retained })
+    : latest.entries
   const orderedPages = olderPage ? [
-    latest.entries,
+    incoming,
     retained,
   ] : [
     retained,
-    latest.entries,
+    incoming,
   ]
   const combined = orderedPages.flat()
   const savedMessages = new Set(combined.filter(entry => entry.streaming === undefined)
