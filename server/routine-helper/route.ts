@@ -70,11 +70,10 @@ function firstModel({
   effective: EffectiveDispatch
 }): AgentConfig | undefined {
   const ready = fittedModels({ list: helper }).flatMap(model => {
-    // An unnamed account comes only from the listed worker order, never from every registered login.
-    const names = model.account === undefined
+    const listedWorkerAccounts = model.account === undefined
       ? effective.dispatch.workers[model.harness] ?? [] : [model.account]
 
-    return names.flatMap(name => {
+    return listedWorkerAccounts.flatMap(name => {
       const account = effective.accounts[name]
       const present = account?.provider === model.harness
         && (model.harness === 'agent' || existsSync(loginFolder({ account })))
