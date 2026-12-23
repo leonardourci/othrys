@@ -56,7 +56,7 @@
     "ui/src/index.css": ["browser/*", "ui-standards-lint"],
     "ui/src/main.tsx": ["browser/*"],
     "ui/src/memory": [],
-    "ui/src/models": ["browser/usage-window"],
+    "ui/src/models": ["browser/settings", "browser/usage-window", "settings"],
     "ui/src/oracle": ["browser/nav", "browser/status"],
     "ui/src/pauses": ["browser/cards", "browser/chat", "browser/phone"],
     "ui/src/preferences": ["browser/nav", "browser/settings"],

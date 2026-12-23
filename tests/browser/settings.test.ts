@@ -125,54 +125,6 @@ test(
 )
 
 test(
-  'a default for new Titans saves from Settings and clears back to the built-in one',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
-    await page.getByRole(
-      'textbox',
-      { name: 'Search settings' },
-    ).fill('titan defaults')
-    const effort = page.getByRole(
-      'group',
-      {
-        name: 'Claude Code',
-        exact: true,
-      },
-    ).getByRole(
-      'combobox',
-      { name: 'Effort' },
-    )
-
-    const choose = async ({ name }: { name: string }) => {
-      await effort.click()
-      await page.getByRole(
-        'option',
-        {
-          name,
-          exact: true,
-        },
-      ).click()
-    }
-
-    await choose({ name: 'high' })
-    await until({
-      what: 'the default effort to save',
-      check: () => othrys.home().settings.settings.titanDefaults.claude?.effort === 'high',
-    })
-    await choose({ name: 'Model’s effort' })
-    await until({
-      what: 'the default effort to clear',
-      check: () => othrys.home().settings.settings.titanDefaults.claude === undefined,
-    })
-  },
-)
-
-test(
   'pinning a model saves it as that account’s default for new Titans and marks it',
   async () => {
     const titan = await othrys.titan()
@@ -877,7 +829,7 @@ test(
 )
 
 test(
-  'settings-defined command accounts show their source without offering discarded account edits',
+  'Settings Models edits accounts and levels in place, moves models by menu and by mouse, and sends old links to Models',
   async () => {
     const titan = await othrys.titan()
     const previous = savedSettings()
@@ -885,150 +837,128 @@ test(
       change: ({ document }) => {
         document.accounts = previous.accounts
         document.dispatch = previous.dispatch
-        document.global.agents = previous.global.agents
       },
     }))
     editSettings({
       change: ({ document }) => {
-        document.accounts = {}
-        document.dispatch.main = undefined
-        document.dispatch.workers = {}
-        document.global.agents = {
-          settingscli: {
-            label: 'Settings-defined CLI',
-            command: [
-              'printf',
-              'synthetic',
+        document.dispatch.levels = {
+          ...document.dispatch.levels,
+          hard: {
+            effort: 'medium',
+            models: [
+              { harness: 'claude' },
+              { harness: 'codex' },
             ],
-            models: ['tiny'],
+          },
+          simple: {
+            effort: 'medium',
+            models: [{ harness: 'codex' }],
+          },
+          premium: {
+            effort: 'medium',
+            models: [{ harness: 'codex' }],
           },
         }
       },
     })
+    const levels = () => savedSettings().dispatch.levels ?? {}
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
-      engine: 'chromium',
+      viewport: {
+        width: 1280,
+        height: 1000,
+      },
+      reducedMotion: true,
     })
+    onTestFinished(() => page.close())
+
+    // The old Accounts link opens Models.
     await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/accounts/`)
-    await page.getByText(
-      'Settings-defined CLI',
-      { exact: true },
+    const models = page.locator('#settings-models')
+    await models.getByRole(
+      'heading',
+      { name: 'Models' },
     ).waitFor()
-    await page.getByText(
-      'Configured in settings.json',
-      { exact: true },
-    ).waitFor()
-    await page.getByText(
-      'claude:default',
-      { exact: true },
-    ).waitFor()
-    await page.getByText(
-      'codex:default',
-      { exact: true },
-    ).waitFor()
-    await page.getByText(
-      'pi:default',
-      { exact: true },
-    ).waitFor()
-    expect(await page.getByRole(
+
+    await models.getByRole(
       'button',
-      {
-        name: 'Edit Settings-defined CLI',
-        exact: true,
-      },
-    ).count()).toBe(0)
-    await page.getByRole(
-      'button',
-      {
-        name: 'Add account',
-        exact: true,
-      },
+      { name: 'Edit claude:test' },
     ).click()
-    await page.getByRole(
-      'combobox',
-      {
-        name: 'Account provider',
-        exact: true,
-      },
-    ).click()
-    expect(await page.getByRole(
-      'option',
-      {
-        name: 'Command agent',
-        exact: true,
-      },
-    ).count()).toBe(0)
-    await page.keyboard.press('Escape')
-    await page.getByRole(
-      'textbox',
-      {
-        name: 'Display name',
-        exact: true,
-      },
-    ).fill('Named native login')
-    await page.getByRole(
-      'textbox',
-      {
-        name: 'Existing home folder',
-        exact: true,
-      },
-    ).fill(process.env.CLAUDE_CONFIG_DIR!)
-    await page.getByRole(
-      'textbox',
-      {
-        name: 'Existing home folder',
-        exact: true,
-      },
-    ).press('Tab')
+    await models.getByLabel('Account name').fill('claude:main')
+    await models.getByLabel('Account name').press('Enter')
     await until({
-      what: 'the named login saves alongside the implicit native logins',
-      check: () => Object.values(savedSettings().accounts).some(account => account.label === 'Named native login'),
+      what: 'the account renamed in place',
+      check: () => savedSettings().accounts['claude:test']?.label === 'claude:main',
     })
-    expect(savedSettings().accounts).toMatchObject({
-      'claude:default': { provider: 'claude' },
-      'codex:default': { provider: 'codex' },
-      'pi:default': { provider: 'pi' },
-    })
+
+    const hard = models.locator('.level-row[data-level="hard"]')
+    const simple = models.locator('.level-row[data-level="simple"]')
+    await hard.locator('.model-chip').first()
+      .waitFor()
+
+    // A chip's menu moves it to another level without a mouse.
+    await hard.getByRole(
+      'button',
+      { name: /^default model on claude:main: account, levels and order/ },
+    ).click()
     await page.getByRole(
       'button',
-      {
-        name: 'Close Settings',
-        exact: true,
-      },
+      { name: 'premium' },
     ).click()
-    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
-      'button',
-      { name: /^Model: / },
+    await until({
+      what: 'the hard model added to premium from its menu',
+      check: () => levels().premium?.models.length === 2,
+    })
+
+    // Dragging a chip with the mouse moves it to another level.
+    const chip = hard.locator('[data-drag-chip]').first()
+    const from = await chip.boundingBox()
+    const to = await simple.boundingBox()
+    await page.mouse.move(
+      from!.x + 8,
+      from!.y + from!.height / 2,
     )
-      .click()
-    const providers = page.getByRole(
-      'listbox',
-      {
-        name: 'Providers',
-        exact: true,
-      },
+    await page.mouse.down()
+    await page.mouse.move(
+      from!.x + 30,
+      from!.y + 20,
+      { steps: 5 },
     )
-    await providers.getByRole(
-      'button',
-      {
-        name: 'Claude Code',
-        exact: true,
-      },
-    ).waitFor()
-    await providers.getByRole(
-      'button',
-      {
-        name: 'Codex',
-        exact: true,
-      },
-    ).waitFor()
-    await providers.getByRole(
-      'button',
-      {
-        name: 'Pi',
-        exact: true,
-      },
+    await page.mouse.move(
+      to!.x + to!.width - 20,
+      to!.y + to!.height - 10,
+      { steps: 10 },
+    )
+    await page.mouse.up()
+    await until({
+      what: 'the dragged model saved in simple and gone from hard',
+      check: () => levels().simple?.models.length === 2 && levels().hard?.models.length === 1,
+    })
+
+    // An account dropped on a level asks only which of its models to add.
+    const account = models.locator('[data-account="codex:test"] [data-drag-chip]')
+    const accountBox = await account.boundingBox()
+    const medium = await models.locator('.level-row[data-level="medium"]').boundingBox()
+    await page.mouse.move(
+      accountBox!.x + 8,
+      accountBox!.y + accountBox!.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      accountBox!.x + 30,
+      accountBox!.y + 20,
+      { steps: 5 },
+    )
+    await page.mouse.move(
+      medium!.x + medium!.width - 20,
+      medium!.y + medium!.height - 10,
+      { steps: 10 },
+    )
+    await page.mouse.up()
+    await models.getByRole(
+      'group',
+      { name: 'Which model on codex:test?' },
     ).waitFor()
   },
 )
