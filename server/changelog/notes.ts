@@ -252,8 +252,7 @@ export function emptyNote({ sections }: { sections: Section[] }) {
   })
 }
 
-// A suffix goes at the end of an item's first paragraph, above a blank line or an image under it.
-const appended = ({
+const appendToFirstParagraph = ({
   item,
   suffix,
 }: {
@@ -274,7 +273,7 @@ const dated = ({
 }: {
   item: string
   note: Note
-}) => appended({
+}) => appendToFirstParagraph({
   item,
   suffix: ` (${note.date}, #${note.pr})`,
 })
@@ -380,7 +379,7 @@ export interface ChangelogItem {
   release?: string
 }
 
-export const linkedText = ({ item }: { item: ChangelogItem }) => appended({
+export const linkedText = ({ item }: { item: ChangelogItem }) => appendToFirstParagraph({
   item: item.text,
   suffix: ` ([#${item.pr}](${PULL_REQUEST_URL}${item.pr}))`,
 })
