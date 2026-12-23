@@ -446,3 +446,70 @@ test(
     }
   },
 )
+
+test(
+  'the global helper takes its account from the Titan\'s polis, like any other start',
+  async () => {
+    const titan = await othrys.titan()
+    const login = mkdtempSync(join(
+      tmpdir(),
+      'helper-polis-',
+    ))
+    const saved = savedSettings()
+    onTestFinished(() => {
+      editSettings({
+        change: ({ document }) => {
+          document.poleis = saved.poleis
+          document.accounts = saved.accounts
+          delete document.dispatch.helper
+          delete document.titans[titan.id]!.polis
+        },
+      })
+      rmSync(
+        login,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:polis'] = {
+          provider: 'claude',
+          folder: login,
+        }
+        document.poleis = {
+          ...document.poleis,
+          helper: {
+            folders: [titan.folder({ name: 'helper-polis' })],
+            accounts: [
+              'claude:polis',
+              'codex:test',
+            ],
+          },
+        }
+        document.titans[titan.id]!.polis = 'helper'
+        document.dispatch.helper = {
+          effort: 'low',
+          models: [
+            {
+              harness: 'claude',
+              model: 'claude-haiku-5-5',
+            },
+          ],
+        }
+      },
+    })
+
+    await routineUpdate({
+      titan,
+      harness: 'claude',
+    })
+
+    expect(helperSessions({
+      titan,
+      harness: 'claude',
+    }).map(session => session.env.CLAUDE_CONFIG_DIR)).toEqual([login])
+  },
+)
