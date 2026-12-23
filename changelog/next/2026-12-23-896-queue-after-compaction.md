@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Queued messages go right after a compaction.** Messages queued behind `/inscribe-compact` waited until something unrelated changed once the compaction had settled; the queue now looks again the moment it settles.
+- **Queued messages go right after a compaction.** Messages queued behind `/inscribe-compact` now go the moment the compaction settles.

@@ -29,10 +29,11 @@ import { isManagedTask } from '#tasks/select.ts'
 import type { TurnActions } from './conversation.ts'
 import type { TurnTiming } from './chat-messages.ts'
 import { threadEntryOrder } from './thread-order.ts'
-import { messageEntry, ownMessage, titanMessages } from './chat-messages.ts'
+import { messageEntry, messageText, ownMessage, titanMessages, withoutQueuedCopies } from './chat-messages.ts'
 import { MESSAGE_WINDOW, messageIndex, windowMessages } from './message-index.ts'
 import { deliveredInputs, replyEchoes } from './task-messages.ts'
 import type { TitanMessage } from './model.ts'
+import { removedFromQueue } from '#message-queue/order.ts'
 
 export interface ThreadEntry {
   sender?: string
@@ -61,6 +62,8 @@ export interface ThreadEntry {
   waiting?: string
   // A stopped message the owner already sent again.
   sentAgain?: boolean
+  queued?: boolean
+  removed?: boolean
   delivery?: {
     agent?: {
       state: ReplyState
@@ -1196,25 +1199,36 @@ function readThreadPage(
     const index = messageIndex({ state })
     const messages: TitanMessage[] = []
     result.logged = true
-    result.entries = logged.lines.map(line => {
-      const row = chatRow({ line })
-      const position = index.positions.get(line.id)
-      const message = position === undefined ? undefined : index.oldestFirst[position]
 
-      if (!message) {
-        return row
-      }
+    const current = new Map((state.titanMessages ?? []).map(message => [
+      message.id,
+      message,
+    ]))
 
-      messages.push(message)
+    result.entries = withoutQueuedCopies({
+      messages: state.titanMessages ?? [],
+      entries: logged.lines.map(line => {
+        const row = chatRow({ line })
+        const position = index.positions.get(line.id)
+        const message = position === undefined
+          ? undefined
+          : current.get(line.id) ?? index.oldestFirst[position]
 
-      return {
-        ...row,
-        ...messageEntry({
-          message,
-          boundaries: true,
-        }),
-        text: row.text,
-      }
+        if (!message) {
+          return row
+        }
+
+        messages.push(message)
+
+        return {
+          ...row,
+          ...messageEntry({
+            message,
+            boundaries: true,
+          }),
+          text: message.queued ? messageText({ message }) : row.text,
+        }
+      }),
     })
 
     const firstAt = logged.lines[0]?.at
@@ -1510,6 +1524,13 @@ function readThreadPage(
     }
 
     seenReplies.add(e.data.reply)
+
+    const reply = (state.cards[card.id] ?? card).replies?.find(saved => saved.id === e.data.reply)
+
+    if (removedFromQueue({ reply })) {
+      continue
+    }
+
     const receipt = taskReceipt({
       card: state.cards[card.id] ?? card,
       reply: e.data.reply,

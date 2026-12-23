@@ -28,7 +28,7 @@ export const loginClis = () => {
   })
   script({
     name: 'codex',
-    body: 'if [ -f "$CODEX_HOME/signed-out" ]; then echo "Not logged in"; exit 1; fi\necho "Logged in"',
+    body: 'if [ -f "$CODEX_HOME/cli-broken" ]; then echo "panic" >&2; exit 2; fi\nif [ -f "$CODEX_HOME/signed-out" ]; then echo "Not logged in"; exit 1; fi\necho "Logged in"',
   })
   script({
     name: 'pi',

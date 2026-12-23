@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Upgrades restart with their own changes.** An upgrade now restarts with the new build's own restart code, so a fix to how Othrys restarts works in that same upgrade instead of the next one. No more upgrading twice to get one upgrade.
+- **Upgrades restart with their own changes.** An upgrade restarts with the new build's restart code, so a fix to restarting works in that same upgrade, not the next one.
 
 ## Upgrade notes
 

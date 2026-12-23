@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Hooks survive upgrades.** The session-start hook keeps working after every upgrade, existing installs repair their hooks on their own, and setup check says an account needs its CLI or sign-in only when the login is really gone. Fewer false alarms, more sleep.
+- **Hooks survive upgrades.** The session-start hook keeps working after upgrades, old installs repair their hooks, and setup check flags an account only when its login is really gone.
 
 ## Upgrade notes
 

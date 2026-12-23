@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **A release tag waits for main's Tests.** The Release workflow refuses a tag whose commit is not yet on `refs/othrys/canary`, so a tag pushed before main's Tests passed cannot publish an untested build.
+- **A release tag waits for main's Tests.** The Release workflow refuses a tag whose commit is not yet on `refs/othrys/canary`, so it cannot publish an untested build.

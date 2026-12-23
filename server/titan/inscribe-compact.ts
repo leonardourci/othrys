@@ -14,10 +14,14 @@ const NO_PASS_ERROR = 'Titan ended its turn without finishing an inscribe pass, 
 export const inscribeCompactCommand = ({ text }: { text: string }) =>
   text.trim() === INSCRIBE_COMPACT_COMMAND
 
+const ASK_PREFIX = 'inscribe:compact:'
+
+export const inscribeAskInput = ({ id }: { id: string }) => id.startsWith(ASK_PREFIX)
+
 export function inscribeAskId({ message }: { message: Pick<TitanMessage, 'id' | 'attempt'> }) {
   const attempt = message.attempt ? `:retry:${message.attempt}` : ''
 
-  return `inscribe:compact:${message.id}${attempt}`
+  return `${ASK_PREFIX}${message.id}${attempt}`
 }
 
 export function heldInscribeCompact({ state }: { state: TitanState }) {
@@ -66,7 +70,9 @@ export function inscribeOutcome({
     }
   }
 
-  return titanWorking({ state }) ? { state: 'running' } : {
+  const askTurnReceived = `${ask}:received` in state.eventIds
+
+  return titanWorking({ state }) || !askTurnReceived ? { state: 'running' } : {
     state: 'failed',
     error: NO_PASS_ERROR,
   }

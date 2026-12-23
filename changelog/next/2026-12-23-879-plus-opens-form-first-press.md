@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **+ opens the new card form on the first press.** With a new card open in one Titan, pressing + in another Titan now opens that Titan's form at once, and the other card stays saved where you typed it.
+- **+ opens the new card form on the first press.** With a new card open in one Titan, + in another Titan now opens its form at once and keeps the other card saved.
 
 ## Upgrade notes
 

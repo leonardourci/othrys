@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Waiting updates appear during a restart.** The saved board now lists updates waiting for Titan, so their waiting line is already visible before the server comes back online.
+- **Waiting updates appear during a restart.** Updates waiting for Titan now show their waiting line before the server comes back online.
 
 ## Upgrade notes
 

@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Quota reads after a clock change.** When the system clock had moved back since an account was last read, a forced refresh or a dispatch read could use the kept reading instead of reading again. It now reads.
+- **Quota reads after a clock change.** A forced refresh or dispatch read now reads again even when the system clock moved back since the last read.
