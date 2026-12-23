@@ -29,6 +29,13 @@ const routineUpdate = async ({
   titan: Titan
   harness: 'claude' | 'codex'
 }) => {
+  // As in the other helper tests, Titan has answered once before a worker's routine update arrives.
+  const session = await titan.chat({ text: 'Keep the checks green.' })
+  await until({
+    what: 'Titan to finish its first turn',
+    check: () => session.answered >= session.received.length
+      && loadTitan({ titanId: titan.id }).state.cards.$titan?.activity !== 'working',
+  })
   await titan.startTask({ key: 'flaky' })
   const { id: task } = await titan.task({ key: 'flaky' })
   othrys[harness].plan({
