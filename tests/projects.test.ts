@@ -2835,6 +2835,16 @@ test.each([
     after: '2026-12-23T10:30:01Z',
   },
   {
+    name: 'the hourly limit has no reset time',
+    refusal: {
+      status: 403,
+      headers: { 'X-Ratelimit-Remaining': '0' },
+      message: 'Access denied.',
+    },
+    answersAt: '10:01 UTC',
+    after: '2026-12-23T10:01:01Z',
+  },
+  {
     name: 'GitHub names a wait',
     refusal: {
       status: 429,
@@ -2843,6 +2853,16 @@ test.each([
     },
     answersAt: '10:10 UTC',
     after: '2026-12-23T10:10:01Z',
+  },
+  {
+    name: 'GitHub names a wait ending between minutes',
+    refusal: {
+      status: 429,
+      headers: { 'Retry-After': '630' },
+      message: 'Too many requests.',
+    },
+    answersAt: '10:11 UTC',
+    after: '2026-12-23T10:10:31Z',
   },
   {
     name: 'GitHub reports its secondary limit without a time',

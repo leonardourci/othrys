@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// `gh api -i` for tests: takes each answer from the test's fake gh-axi and prints it as GitHub sends it.
-// $OTHRYS_FAKE_GITHUB/refusal.json holds a refusal for the paths it names; rest-calls.jsonl logs every call.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'

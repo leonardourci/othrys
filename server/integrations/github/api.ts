@@ -6,7 +6,6 @@ const CALL_TIMEOUT_MS = 30_000
 const API_PAGE_SIZE = 100
 const KEPT_ANSWERS = 500
 const MS_PER_SECOND = 1000
-// GitHub asks for at least a minute when it refuses without naming a time.
 const UNNAMED_WAIT_MS = 60_000
 const GH_NOT_LOGGED_IN = 4
 const REFUSED = 'RATE_LIMITED'
@@ -93,7 +92,7 @@ export function githubErrorCode({ error }: { error: unknown }): string | undefin
 }
 
 function refusal({ until }: { until: number }): GithubError {
-  const time = new Date(until).toISOString()
+  const time = new Date(Math.ceil(until / 60_000) * 60_000).toISOString()
     .slice(
       11,
       16,
@@ -112,18 +111,22 @@ function refuse({
   allowance: Allowance
   until: number
 }): never {
+  const waitUntil = Math.max(
+    refusedUntil.get(allowance) ?? 0,
+    until,
+  )
   refusedUntil.set(
     allowance,
-    until,
+    waitUntil,
   )
   log({
     level: 'warn',
     operation: 'github.refused',
     name: allowance,
-    ms: until - Date.now(),
+    ms: waitUntil - Date.now(),
   })
 
-  throw refusal({ until })
+  throw refusal({ until: waitUntil })
 }
 
 function assertAnswering({ allowance }: { allowance: Allowance }): void {
@@ -206,7 +209,11 @@ function refusedUntilTime({
     )
   }
 
-  return /rate limit/i.test(message) ? Date.now() + UNNAMED_WAIT_MS : undefined
+  if (answer.headers.get('x-ratelimit-remaining') === '0' || /rate limit/i.test(message)) {
+    return Date.now() + UNNAMED_WAIT_MS
+  }
+
+  return undefined
 }
 
 async function runGh({
@@ -238,7 +245,6 @@ async function runGh({
     })
     output = result.stdout
   } catch (error) {
-    // gh exits with an error for every answer but a success, an unchanged one included.
     const { stdout } = error as { stdout?: unknown }
     output = typeof stdout === 'string' ? stdout : ''
     failure = error
