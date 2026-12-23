@@ -388,15 +388,17 @@ function RuleGroup({
 }
 
 // A remove button that asks in its own spot: the question covers the button instead of adding a line.
-function ConfirmRemove({
+export function ConfirmRemove({
   label,
   question,
+  icon = 'close',
   disabled = false,
   then,
   remove,
 }: {
   label: string
   question: string
+  icon?: string
   disabled?: boolean
   // Where focus lands once the row is gone: the nearest element matching this selector.
   then: string
@@ -439,7 +441,7 @@ function ConfirmRemove({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen(true)}
-      ><Icon name="close" size={ICON_SIZE.inline} />
+      ><Icon name={icon} size={ICON_SIZE.inline} />
       </Button>
       <div
         className="dispatch-confirm invisible absolute top-1/2 right-0 z-2 flex -translate-y-1/2 items-center gap-1.5 bg-surface py-0.5 pr-0 pl-2.5 text-meta whitespace-nowrap shadow-dispatch clip-dispatch-closed transition-dispatch-closed data-open:visible data-open:clip-dispatch-open data-open:transition-dispatch-open motion-reduce:transition-none motion-reduce:data-open:transition-none [&_.button]:min-h-6.5 [&_.button]:px-2.5 [&_.button]:py-0.5 [&_.button]:text-meta"
