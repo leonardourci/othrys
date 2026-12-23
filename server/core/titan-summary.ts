@@ -15,15 +15,13 @@ import { nativeHome } from './native-home.ts'
 import type { NativeFact } from './native-state.ts'
 
 export const CREATION_PREFIX = 'titan-create:'
-// Lines read from the head of titan.log for its first decision before falling back to the event index.
-const FIRST_EVENT_LINES = 64
+const FIRST_DECISION_SEARCH_LINES = 64
 
 type FirstEvent = Pick<TitanEvent, 'id' | 'at'>
 
 // A Titan's first event never changes, so each is read once it exists.
 const firstEvents = new Map<string, FirstEvent>()
 
-// A Titan is created by the first decision in its titan.log; reading that line spares building the index of every log it has.
 function firstLoggedEvent({ titanId }: { titanId: string }): FirstEvent | null {
   let first: FirstEvent | null = null
   readLog({
@@ -35,7 +33,7 @@ function firstLoggedEvent({ titanId }: { titanId: string }): FirstEvent | null {
       'titan.log',
     ),
     readOnly: true,
-    limit: FIRST_EVENT_LINES,
+    limit: FIRST_DECISION_SEARCH_LINES,
     accept: ({ entry }) => {
       if (!first && (entry as NativeFact).event) {
         first = {
