@@ -462,6 +462,7 @@ test(
     const contestedRepo = titan.folder({ name: 'contested' })
     const other = await othrys.titan()
     const free = await othrys.titan()
+    const codexOnly = await othrys.titan()
     const kept = settingsKeptAfter()
     const helper = {
       effort: 'low',
@@ -525,6 +526,11 @@ test(
                 ...titanOf(free),
                 polis: 'clients',
               },
+              [codexOnly.id]: {
+                ...titanOf(codexOnly),
+                polis: 'clients',
+                dispatch: { use: ['codex:test'] },
+              },
             },
             projects: {
               personalRepo: {
@@ -569,6 +575,10 @@ test(
           'codex:test',
         ],
       },
+      'clients-4': {
+        folders: [],
+        accounts: ['codex:test'],
+      },
       'contested': {
         folders: [contestedRepo],
         accounts: [
@@ -596,8 +606,10 @@ test(
     expect(saved.titans[free.id]!.polis).toBe('clients')
     expect(saved.titans[other.id]!.polis).toBe('clients-2')
     expect(saved.titans[titan.id]!.polis).toBe('clients-3')
+    expect(saved.titans[codexOnly.id]!.polis).toBe('clients-4')
     expect(readMemory({ file: 'poleis/clients-2.md' })).toBe('The other clients.')
     expect(readMemory({ file: 'poleis/clients-3.md' })).toBe('Clients come first.')
+    expect(readMemory({ file: 'poleis/clients-4.md' })).toBe('Clients come first.')
     expect(JSON.stringify(saved)).not.toMatch(/"(?:workers|use)":/)
     expect(JSON.stringify(saved)).toContain('"futureSetting":"preserved"')
 
