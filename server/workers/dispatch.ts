@@ -1200,12 +1200,7 @@ export function validateChoice({
     })
   }
 
-  const registered = Object.hasOwn(
-    config.accounts,
-    choice.account,
-  )
-
-  if (registered && !choice.once && !inPolis({
+  if (!choice.once && !inPolis({
     limit,
     account: choice.account,
   })) {

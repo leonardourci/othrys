@@ -42,7 +42,6 @@ function pickedAccounts({
       ]) => provider === harness ? [name] : [])
 
     if (!registered.length) {
-      // Without a registered account, naming the harness runs its own login.
       const ownLogin = fallbackAccount({ provider: harness })
       const allowed = uses.every(use => allowedBy({
         use,
@@ -162,11 +161,11 @@ export function poleisFromOrders({
       document,
       uses: [use],
     })
-    const name = use ? freeName({
+    const name = freeName({
       base,
       accounts,
       poleis,
-    }) : base
+    })
     poleis[name] ??= {
       folders: [],
       accounts,
