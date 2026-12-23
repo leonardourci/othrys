@@ -11,6 +11,18 @@ event=$2
 context=${3:-}
 case $harness in claude | codex) ;; *) exit 0 ;; esac
 case $event in '' | *[!A-Za-z]*) exit 0 ;; esac
+if [ -n "${OTHRYS_HOSTED:-}" ] && [ "$event" != PostToolUse ]; then
+  drain_hook_input() { cat; }
+  drain_hook_input
+  exit 0
+fi
+
+flatten() { tr '\n\r' '  '; }
+payload() { flatten; }
+if [ "$event" = PostToolUse ]; then
+  created=$(flatten | grep -E 'pr.*create') || exit 0
+  payload() { printf '%s' "$created"; }
+fi
 
 home=${0%/*}
 home=${home%/hooks}
@@ -58,10 +70,15 @@ esac
 
 run_node() { "${OTHRYS_NODE:-node}" "$@"; }
 
-hook_clock=$(run_node -e 'const now = new Date(); const iso = now.toISOString(); console.log(Math.floor(now.getTime() / 1000), iso, iso.slice(-4, -1))') || hook_clock=$(date -u '+%s %Y-%m-%dT%H:%M:%SZ 000')
-read -r hook_seconds hook_at hook_milliseconds <<EOF
+hook_clock=$(date -u '+%s %Y-%m-%dT%H:%M:%S %N')
+case ${hook_clock##* } in
+'' | *[!0-9]*) hook_clock=$(run_node -e 'const now = Date.now(); console.log(`${Math.floor(now / 1000)} ${new Date(now).toISOString().slice(0, 19)} ${String(now % 1000).padStart(3, "0")}`)') || hook_clock=$(date -u '+%s %Y-%m-%dT%H:%M:%S 000') ;;
+esac
+read -r hook_seconds hook_at hook_fraction <<EOF
 $hook_clock
 EOF
+hook_milliseconds=$(printf '%.3s' "$hook_fraction")
+hook_at=$hook_at.${hook_milliseconds}Z
 id="hook-$hook_seconds$hook_milliseconds-$$"
 titan_dir=$home/titans/$titan_name
 # An unknown Titan id is dropped instead of starting a new Titan; only the default one is made on first use.
@@ -72,12 +89,9 @@ spool=$titan_dir/spool
 name=$(printf '%012d%s-%010d' "$hook_seconds" "$hook_milliseconds" $$)-$id.json
 tmp=$spool/.tmp-$name
 
-# The payload streams through tr into the line without the shell holding it, so a
-# large tool output costs little. JSON strings cannot hold raw newlines, so
-# flattening keeps the payload valid on one line.
 {
   printf '{"v":1,"id":"%s","at":"%s","harness":"%s","event":"%s",%s%s"payload":' "$id" "$hook_at" "$harness" "$event" "$terminal" "$task"
-  tr '\n\r' '  '
+  payload
   printf '}\n'
 } >"$tmp" || exit 0
 
@@ -85,21 +99,28 @@ if ! grep -q '"payload": *[^ }]' "$tmp"; then
   printf '{"v":1,"id":"%s","at":"%s","harness":"%s","event":"%s",%s%s"payload":null}\n' "$id" "$hook_at" "$harness" "$event" "$terminal" "$task" >"$tmp" || exit 0
 fi
 
-summary_context=
+summary=
 if [ "$event" = SessionStart ] && [ -z "$task" ] && [ -e "$context" ]; then
-  source=$(run_node -e 'const report = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(report.payload?.source === "resume" ? "resume" : "")' <"$tmp")
-  if [ "$source" != resume ]; then
-    summary_context=$context
-  fi
+  summary=yes
+  exec 4<"$tmp"
 fi
 
 mv "$tmp" "$spool/$name" || exit 0
 
-if [ -n "$summary_context" ]; then
+if [ -n "$summary" ]; then
   set --
-  case $summary_context in *.ts) set -- --conditions=source ;; esac
-  [ ! -d "$summary_context" ] || set -- -e 'const { join } = require("node:path"); const root = process.argv[1]; let build = "dist"; try { build = JSON.parse(require("node:fs").readFileSync(join(root, "dist/active-build.json"), "utf8")).directory } catch {} import(require("node:url").pathToFileURL(join(root, build, "setup/hook-context.js")).href)'
-  summary=$(OTHRYS_HOME=$home run_node "$@" "$summary_context" "$titan_name" 2>/dev/null) || summary=
+  case $context in *.ts) set -- --conditions=source ;; esac
+  summary=$(OTHRYS_HOME=$home run_node "$@" -e '
+    const { readFileSync, statSync } = require("node:fs")
+    const { join } = require("node:path")
+    const [context] = process.argv.slice(1)
+    const activeBuild = () => {
+      try { return JSON.parse(readFileSync(join(context, "dist/active-build.json"), "utf8")).directory } catch { return "dist" }
+    }
+    if (JSON.parse(readFileSync(0, "utf8")).payload?.source !== "resume") {
+      const script = statSync(context).isDirectory() ? join(context, activeBuild(), "setup/hook-context.js") : context
+      import(require("node:url").pathToFileURL(script).href)
+    }' "$context" "$titan_name" <&4 2>/dev/null) || summary=
   [ -z "$summary" ] || printf '%s\n' "$summary" >&3
 fi
 exit 0
