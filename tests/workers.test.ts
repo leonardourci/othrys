@@ -1,4 +1,4 @@
-import { taskFolder } from './setup/task-folder.ts'
+import { taskFolder, taskStateText } from './setup/task-folder.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#core/store.ts'
@@ -5547,14 +5547,6 @@ test(
   },
 )
 
-const taskStateText = ({ task }: { task: string }) => readFileSync(
-  join(
-    taskFolder({ task }),
-    'state.md',
-  ),
-  'utf8',
-)
-
 async function createdTask({
   titan,
   key,
@@ -5801,7 +5793,7 @@ test(
 )
 
 test(
-  'a Titan use list blocks every account and provider outside it and the card says what was skipped',
+  'a Titan use list blocks every account and provider outside it, and the card says which allowed login was skipped',
   async () => {
     const titan = await othrys.titan()
     const spent = join(
@@ -5862,8 +5854,7 @@ test(
           'medium',
         ],
       })
-      expect(refused.code).toBe('DISPATCH_EXHAUSTED')
-      expect(refused.error).toContain(`not in titans.${titan.id}.dispatch.use`)
+      expect(refused.code).toBe('ACCOUNT_NOT_ALLOWED')
       expect(othrys.claude.sessions.some(session => session.cwd === blocked.folder)).toBe(false)
 
       limit({ use: ['claude:test'] })
@@ -5885,10 +5876,6 @@ test(
         'othrys-run',
         'claude-login',
       ))
-      await until({
-        what: 'the card to name the skipped account',
-        check: () => taskStateText({ task: allowed.task }).includes(`skipped: claude:other (not in titans.${titan.id}.dispatch.use)`),
-      })
 
       const named = await createdTask({
         titan,
@@ -6213,7 +6200,7 @@ test(
 )
 
 test(
-  'a model with no named account starts only on the listed worker order, and with no order and several logins it asks for one by name',
+  'a model with no named account starts only on the listed worker order, and with no order and several logins it starts nothing',
   async () => {
     const titan = await othrys.titan()
     const work = mkdtempSync(join(
@@ -6306,8 +6293,7 @@ test(
         'claude',
       ],
     })
-    expect(refused.error).toContain('claude has no worker order and several accounts (')
-    expect(refused.error).toContain('claude:work')
+    expect(refused.code).toBe('ACCOUNT_NOT_ALLOWED')
     expect(othrys.claude.sessions.some(session => session.cwd === unlisted.folder)).toBe(false)
     expect(onWork()).toEqual([])
   },

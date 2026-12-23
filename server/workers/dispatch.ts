@@ -5,10 +5,10 @@ import { existsSync } from 'node:fs'
 import type { PlanWindow } from './provider.ts'
 import { TitanError } from '#store/errors.ts'
 import type { DispatchRecord, StartOverride } from './model.ts'
-import { effortProblem, fitEffort, offered, ONE_MILLION } from './dispatch-check.ts'
+import { inPolis, outsidePolis, type PolisLimit } from '#poleis/poleis.service.ts'
+import { effortProblem, fallbackAccount, fitEffort, offered, ONE_MILLION } from './dispatch-check.ts'
 import { LEVELS, LEVELS_COMMAND, levelSetting, orderedModels, requireLevel, type LevelName } from './levels.ts'
 import { modelEfforts } from './model-catalog.ts'
-import { harnessOrder, unnamedAccountError, unnamedAccountProblem } from './account-choice.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { keepReading, keptReading } from './quota-store.ts'
 import { observeAvailableUsage } from './account-waits.ts'
@@ -38,6 +38,8 @@ export interface DispatchChoice {
   candidate: Candidate
   override?: Override
   ownerOverride?: true
+  polis: string
+  once?: true
   account: string
   provider: Harness
   folder: string
@@ -312,53 +314,45 @@ export function startCandidates({
   }))
 }
 
-function overrideAccounts({
+function harnessLogins({
   config,
   harness,
-  project,
+  limit,
+  explicit,
 }: {
   config: EffectiveDispatch
   harness: Harness
-  project?: string
+  limit: PolisLimit
+  explicit: boolean
 }): {
   accounts: Record<string, Account>
-  order: string[]
+  names: string[]
 } {
-  const {
-    order,
-    choose,
-  } = harnessOrder({
-    effective: config,
-    harness,
-    project,
-  })
-
-  if (choose) {
-    throw unnamedAccountError({
-      harness,
-      choose,
-    })
-  }
-
-  const key = `${harness}:default`
+  const { accounts } = config
+  const registered = Object.keys(accounts).filter(name => accounts[name]!.provider === harness)
   const folder = defaultLogin({ provider: harness })
 
-  if (order.length || !existsSync(folder)) {
+  if (registered.length || !explicit || !existsSync(folder)) {
+    const listed = limit.accounts ?? registered
+
     return {
-      accounts: config.accounts,
-      order,
+      accounts,
+      names: listed.filter(name => registered.includes(name)),
     }
   }
 
+  // A named harness with no registered account runs on its own login, which no polis can list.
+  const name = fallbackAccount({ provider: harness })
+
   return {
     accounts: {
-      ...config.accounts,
-      [key]: {
+      ...accounts,
+      [name]: {
         provider: harness,
         folder,
       },
     },
-    order: [key],
+    names: [name],
   }
 }
 
@@ -494,8 +488,8 @@ async function chooseCandidate({
   rule,
   level,
   ask,
-  titanId,
-  project,
+  limit: polisLimit,
+  once = false,
   harness,
   override,
   quota = readQuota,
@@ -505,8 +499,8 @@ async function chooseCandidate({
   rule?: string
   level?: string
   ask?: string
-  titanId?: string
-  project?: string
+  limit: PolisLimit
+  once?: boolean
   harness?: string
   override?: Override
   quota?: ReadQuota
@@ -549,21 +543,24 @@ async function chooseCandidate({
 
   harness = harness ?? requested?.provider
   const label = level ?? rule ?? 'default'
+  const limit = once ? { polis: polisLimit.polis } : polisLimit
   const takesFirstUsable = level !== undefined && !ownerOverride
-  const use = titanUse({ titanId })
 
-  if (override?.account && requested && !allowed({
-    use,
-    name: override.account,
-    provider: requested.provider,
-  })) {
+  if (once && !override?.account) {
     throw new TitanError({
-      code: 'ACCOUNT_NOT_ALLOWED',
-      message: `account ${override.account} is not in titans.${titanId}.dispatch.use`,
-      help: [
-        `This Titan may use: ${use?.join(', ')}`,
-        'Ask the owner to add it to this Titan’s use list in settings.json',
-      ],
+      message: '--once needs the account to use',
+      code: 'VALIDATION_ERROR',
+      help: ['Add --account <name>'],
+    })
+  }
+
+  if (override?.account && !inPolis({
+    limit,
+    account: override.account,
+  })) {
+    throw outsidePolis({
+      limit,
+      what: `account ${override.account}`,
     })
   }
 
@@ -618,9 +615,31 @@ async function chooseCandidate({
     })
   }
 
-  const readings = new Map<string, QuotaReading>()
+  const readings = new Map<string, Promise<QuotaReading>>()
+
+  const readingOf = ({
+    name,
+    account,
+  }: {
+    name: string
+    account: Account
+  }): Promise<QuotaReading> => {
+    const started = readings.get(name) ?? (rule === undefined ? readQuotaWithFallback({
+      name,
+      account,
+      quota,
+    }) : Promise.resolve(quota({ account })))
+    readings.set(
+      name,
+      started,
+    )
+
+    return started
+  }
+
   const evidence = new Set<string>()
   const skipped: Skipped[] = []
+  const outside: string[] = []
   const lastGood: DispatchRecord['lastGood'] = []
 
   const skip = ({
@@ -676,28 +695,37 @@ async function chooseCandidate({
       warnings.push(`${candidate.harness}/${model} is not in the model catalog; started anyway`)
     }
 
-    const explicit = ownerOverride && !selectedAccount ? overrideAccounts({
+    const {
+      accounts: logins,
+      names,
+    } = harnessLogins({
       config,
       harness: candidate.harness,
-      project,
-    }) : undefined
-    const unnamed = harnessOrder({
-      effective: config,
-      harness: candidate.harness,
-      project,
+      limit,
+      explicit: ownerOverride,
     })
-    const order = selectedAccount ? [selectedAccount] : explicit?.order ?? unnamed.order
-    const logins = explicit?.accounts ?? accounts
+    const order = selectedAccount ? [selectedAccount] : names
 
     if (!order.length) {
       skip({
         who: candidate.harness,
-        reason: unnamed.choose ? unnamedAccountProblem({
-          harness: candidate.harness,
-          choose: unnamed.choose,
-        }) : 'no worker accounts listed',
+        reason: `no account in polis ${limit.polis}`,
       })
+      outside.push(candidate.harness)
     }
+
+    const usable = order.filter(name => {
+      const account = logins[name]
+
+      return account && inPolis({
+        limit,
+        account: name,
+      }) && (account.provider === 'agent' || existsSync(loginFolder({ account })))
+    })
+    await Promise.all(usable.map(name => readingOf({
+      name,
+      account: logins[name]!,
+    })))
 
     for (const key of order) {
       const account = Object.hasOwn(
@@ -712,15 +740,15 @@ async function chooseCandidate({
         })
       }
 
-      if (!allowed({
-        use,
-        name: key,
-        provider: account.provider,
+      if (selectedAccount && !inPolis({
+        limit,
+        account: key,
       })) {
         skip({
           who: key,
-          reason: `not in titans.${titanId}.dispatch.use`,
+          reason: `not in polis ${limit.polis}`,
         })
+        outside.push(key)
         continue
       }
 
@@ -740,19 +768,10 @@ async function chooseCandidate({
         continue
       }
 
-      let reading = readings.get(key)
-
-      if (!reading) {
-        reading = rule === undefined ? await readQuotaWithFallback({
-          name: key,
-          account,
-          quota,
-        }) : await quota({ account })
-        readings.set(
-          key,
-          reading,
-        )
-      }
+      const reading = await readingOf({
+        name: key,
+        account,
+      })
 
       const choice = {
         rule: label,
@@ -761,6 +780,8 @@ async function chooseCandidate({
         candidate,
         ...(ownerOverride ? { ownerOverride: true as const } : {}),
         ...(override && Object.keys(override).length ? { override } : {}),
+        polis: limit.polis,
+        ...(once ? { once: true as const } : {}),
         account: key,
         provider: account.provider,
         folder: loginFolder({ account }),
@@ -807,7 +828,7 @@ async function chooseCandidate({
         })
       }
 
-      if (!ownerOverride && rows.some(scope => exhausted({ effective: scope }))) {
+      if (!override?.account && rows.some(scope => exhausted({ effective: scope }))) {
         fallbacks.push({
           choice,
           warning: `${model ? `${key}/${model}` : key} reads as out of quota; started anyway`,
@@ -821,9 +842,8 @@ async function chooseCandidate({
 
       choices.push({
         choice,
-        priority: ownerOverride && candidates.length === 1 ? undefined : priority,
+        priority: override?.account ? undefined : priority,
       })
-      break
     }
 
     if (takesFirstUsable && choices.length) {
@@ -851,6 +871,13 @@ async function chooseCandidate({
     skipped.push(unused.skipped)
   }
 
+  if (!choices.length && !fallback && outside.length === skipped.length) {
+    throw outsidePolis({
+      limit,
+      what: level === undefined ? `every ${outside.join(' and ')} account` : `every agent of level ${level} (${outside.join(', ')})`,
+    })
+  }
+
   if (!choices.length && !fallback) {
     throw new TitanError({
       message: `no usable candidates for ${level === undefined ? 'rule' : 'level'} ${label}; start stopped: ${[...evidence].join('; ')}`,
@@ -860,7 +887,8 @@ async function chooseCandidate({
   }
 
   const chosen = fallback?.choice ?? (best ?? tied[0]!).choice
-  const how = fallback ? 'nothing else left' : takesFirstUsable ? 'first usable model' : howChosen({
+  const firstUsable = tied.length === choices.length ? 'first usable model' : 'first usable model, on the account with the most quota to spare'
+  const how = fallback ? 'nothing else left' : takesFirstUsable ? firstUsable : howChosen({
     ownerOverride,
     tied: tied.length,
     best: best?.priority,
@@ -887,23 +915,23 @@ async function chooseCandidate({
       ],
     } : {}),
     ...(ownerQuote && quoteConfirmsChoice ? { ownerQuote } : {}),
-    reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${chosen.account}; ${[...evidence].sort().join('; ')}; ${how}${changed ? `; override ${changed}` : ''}`,
+    reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${chosen.account}; ${[...evidence].sort().join('; ')}; ${how}${changed ? `; override ${changed}` : ''}${once ? `; one-off outside polis ${limit.polis}` : ''}`,
   }
 }
 
 export async function dispatchTask({
   level,
   ask,
-  titanId,
-  project,
+  limit,
+  once,
   harness,
   override,
   offers,
 }: {
   level?: string
   ask?: string
-  titanId?: string
-  project?: string
+  limit: PolisLimit
+  once?: boolean
   harness?: string
   override?: Override
   offers?: Partial<Record<Harness, string[]>>
@@ -912,8 +940,8 @@ export async function dispatchTask({
     config: effectiveDispatch(),
     level,
     ask,
-    titanId,
-    project,
+    limit,
+    once,
     harness,
     override,
     offers,
@@ -957,10 +985,12 @@ const keptQuota: ReadQuota = async ({ account }) => {
 
 export async function startsNow({
   config,
+  limit,
   offers,
   quota = keptQuota,
 }: {
   config: EffectiveDispatch
+  limit: PolisLimit
   offers?: Partial<Record<Harness, string[]>>
   quota?: ReadQuota
 }): Promise<RuleNow[]> {
@@ -971,6 +1001,7 @@ export async function startsNow({
     try {
       const choice = await chooseCandidate({
         config,
+        limit,
         rule,
         offers,
         quota,
@@ -1009,10 +1040,12 @@ export interface LevelNow {
 
 export async function levelsNow({
   config,
+  limit,
   offers,
   quota = keptQuota,
 }: {
   config: EffectiveDispatch
+  limit: PolisLimit
   offers?: Partial<Record<Harness, string[]>>
   quota?: ReadQuota
 }): Promise<LevelNow[]> {
@@ -1033,6 +1066,7 @@ export async function levelsNow({
     try {
       const choice = await chooseCandidate({
         config,
+        limit,
         level,
         offers,
         quota,
@@ -1117,22 +1151,20 @@ export function overrideOf({ value }: { value: unknown }): Override | undefined 
 export function validateChoice({
   value,
   config,
-  project,
-  titanId,
+  limit,
 }: {
   value: unknown
   config: EffectiveDispatch
-  project?: string
-  titanId: string
+  limit: PolisLimit
 }): DispatchChoice {
   const sent = value as DispatchChoice | null
   const selectedAccount = sent?.override?.account ?? sent?.candidate?.account
-  const logins = sent?.ownerOverride === true && sent.candidate?.harness && !selectedAccount
-    ? overrideAccounts({
-      config,
-      harness: sent.candidate.harness,
-      project,
-    }) : undefined
+  const logins = sent?.candidate?.harness && !selectedAccount ? harnessLogins({
+    config,
+    harness: sent.candidate.harness,
+    limit,
+    explicit: sent.ownerOverride === true,
+  }) : undefined
   const accounts = logins?.accounts ?? config.accounts
   const account = sent && Object.hasOwn(
     accounts,
@@ -1150,16 +1182,10 @@ export function validateChoice({
     level: choice.level,
     rule: choice.rule,
   })
-  const { order } = harnessOrder({
-    effective: config,
-    harness: account?.provider ?? 'claude',
-    project,
-  })
-  const allowedOrder = selectedAccount ? [selectedAccount] : logins?.order ?? order
 
   if (!choice || !account || account.provider !== choice.provider
     || account.provider !== choice.candidate?.harness || loginFolder({ account }) !== choice.folder
-    || typeof choice.reason !== 'string' || !allowedOrder?.includes(choice.account)
+    || typeof choice.reason !== 'string' || (selectedAccount && selectedAccount !== choice.account)
     || (choice.ownerOverride !== true && !rule?.some(candidate => isDeepStrictEqual(
       candidate,
       choice.candidate,
@@ -1170,15 +1196,18 @@ export function validateChoice({
     })
   }
 
-  if (!allowed({
-    use: titanUse({ titanId }),
-    name: choice.account,
-    provider: choice.provider,
+  const registered = Object.hasOwn(
+    config.accounts,
+    choice.account,
+  )
+
+  if (registered && !choice.once && !inPolis({
+    limit,
+    account: choice.account,
   })) {
-    throw new TitanError({
-      code: 'ACCOUNT_NOT_ALLOWED',
-      message: `account ${choice.account} is not in titans.${titanId}.dispatch.use`,
-      help: ['The Titan’s use list changed while the start was pending; retry task start'],
+    throw outsidePolis({
+      limit,
+      what: `account ${choice.account}`,
     })
   }
 
@@ -1206,6 +1235,8 @@ export function dispatchRecord({ choice }: { choice: DispatchChoice }): Dispatch
   return {
     ...(choice.level === undefined ? {} : { level: choice.level }),
     account: choice.account,
+    polis: choice.polis,
+    ...(choice.once ? { once: true } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     skipped: choice.skipped ?? [],

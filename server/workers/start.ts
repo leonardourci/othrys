@@ -28,7 +28,7 @@ import { taskPrompt } from './worker-brief.ts'
 import { namedProjectCommand, startCommand } from './start-command.ts'
 import { decideQueue } from './queue-decisions.ts'
 import { sendReply } from './reply.ts'
-import { projectRepo } from '#projects/read.ts'
+import { taskPolis } from '#poleis/poleis.service.ts'
 import { flagGiven } from './cli.ts'
 
 const VIAS = [
@@ -218,6 +218,7 @@ const START_FLAG_NAMES = {
   level: '--level',
   harness: '--harness',
   override: '--account, --model, --effort or --fast',
+  once: '--once',
   tools: '--tool',
   folder: '--folder',
   inPlace: '--in-place',
@@ -416,6 +417,7 @@ export async function startTask({
   ask,
   harness,
   override,
+  once,
   tools,
   prompt,
   folder: given,
@@ -435,6 +437,7 @@ export async function startTask({
   ask?: string
   harness?: string
   override?: Override
+  once?: boolean
   tools?: string[]
   prompt?: string
   folder?: string
@@ -505,6 +508,7 @@ export async function startTask({
           level,
           harness,
           override,
+          once,
           tools,
           folder: given,
           inPlace,
@@ -589,13 +593,15 @@ export async function startTask({
       })
 
       dispatch = await dispatchTask({
-        project: projectRepo({
+        limit: taskPolis({
+          titanId,
           state: loadTitan({ titanId }).state,
-          name: card.project,
+          card,
+          folder: canonical({ path: given }) ?? card.folder,
         }),
+        once,
         level,
         ask,
-        titanId,
         harness,
         override,
         offers,

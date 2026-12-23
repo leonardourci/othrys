@@ -442,7 +442,7 @@ describe(
         }))
         expect(simple).toMatchObject({
           pick: 'claude:test haiku effort low',
-          skipped: ['codex: no worker accounts listed'],
+          skipped: ['codex: no account in polis shared'],
         })
       },
     )
@@ -487,23 +487,23 @@ describe(
           description: expect.stringContaining('well-defined implementation'),
           effort: 'max',
           models: [
-            expect.stringMatching(/^1\. codex\/harness default model on the codex worker order; takes \w.*; codex: max not offered, uses xhigh$/),
-            '2. claude/claude-opus-5-5 on the claude worker order; takes low, medium, high, xhigh, max',
+            expect.stringMatching(/^1\. codex\/harness default model on the polis's account with the most quota; takes \w.*; codex: max not offered, uses xhigh$/),
+            '2. claude/claude-opus-5-5 on the polis\'s account with the most quota; takes low, medium, high, xhigh, max',
           ],
           efforts: [
             'xhigh',
             'max',
           ],
           starts: '2. claude-opus-5-5 on claude:test, effort max',
-          skipped: [`codex:test: not in titans.${titan.id}.dispatch.use`],
+          skipped: ['codex: no account in polis shared'],
         })
         expect(levels.premium).toMatchObject({
           description: 'Only when you ask for it. The strongest models, for work where a mistake costs the most.',
           effort: 'xhigh',
           'models from': 'Othrys defaults',
           models: [
-            expect.stringMatching(/^1\. claude\/fable on the claude worker order; takes /),
-            expect.stringMatching(/^2\. codex\/gpt-6.3-astra on the codex worker order; takes /),
+            expect.stringMatching(/^1\. claude\/fable on the polis's account with the most quota; takes /),
+            expect.stringMatching(/^2\. codex\/gpt-6.3-astra on the polis's account with the most quota; takes /),
           ],
           efforts: [
             'xhigh',
