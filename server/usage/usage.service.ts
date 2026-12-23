@@ -113,13 +113,12 @@ export interface AccountUsage {
   provider: Harness
   folder: string
   reading?: AccountReading
-  pick?: number
 }
 
 export async function accountsUsage({
   refresh = false,
 }: { refresh?: boolean } = {}): Promise<AccountUsage[]> {
-  const accounts = await Promise.all(Object.entries(effectiveDispatch().accounts).map(async ([
+  return Promise.all(Object.entries(effectiveDispatch().accounts).map(async ([
     name,
     account,
   ]): Promise<AccountUsage> => {
@@ -148,32 +147,4 @@ export async function accountsUsage({
 
     return usage
   }))
-  const priority = ({ usage }: { usage: AccountUsage }) =>
-    usage.reading?.effective?.selection?.spendPriority
-  const pickable = accounts.filter(usage => usage.reading?.auth === 'usable').sort((
-    a,
-    b,
-  ) => {
-    const first = priority({ usage: a })
-    const second = priority({ usage: b })
-
-    if (first === second) {
-      return 0
-    }
-
-    if (first === undefined || second === undefined) {
-      return first === undefined ? 1 : -1
-    }
-
-    return second - first
-  })
-
-  pickable.forEach((
-    usage,
-    index,
-  ) => {
-    usage.pick = index + 1
-  })
-
-  return accounts
 }

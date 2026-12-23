@@ -3,7 +3,7 @@ import { accountsUsage } from '#usage/usage.service.ts'
 
 export const usageCommand = defineCommand({
   name: 'usage',
-  summary: 'Shows each account: how much is left, when it resets, when it runs out at this pace and the order dispatch picks it in.',
+  summary: 'Shows each account: how much is left, when it resets, when it runs out at this pace.',
   example: 'othrys usage',
   flags: {
     refresh: {
@@ -18,7 +18,6 @@ export const usageCommand = defineCommand({
       provider,
       folder,
       reading,
-      pick,
     }) => {
       const runway = reading?.effective?.runway
       const left = reading?.effective?.effectivePercentRemaining
@@ -33,7 +32,6 @@ export const usageCommand = defineCommand({
         ...(left === undefined ? {} : { left }),
         windows: reading?.windows ?? [],
         ...(runway?.status === 'projected_exhaustion' && runway.projectedExhaustedAt ? { runsOutAt: runway.projectedExhaustedAt } : {}),
-        ...(pick === undefined ? {} : { pick }),
         ...(reading ? { readAt: new Date(reading.readAt).toISOString() } : {}),
       }
     }),
