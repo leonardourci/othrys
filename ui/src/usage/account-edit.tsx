@@ -8,6 +8,7 @@ import { PROVIDERS } from '#web-workers/account-model-picker.tsx'
 import { accountLabelProblem, FOLDER_EXAMPLES, writeAccount } from '#web-workers/account-settings.tsx'
 import { ConfirmRemove } from '#web-workers/dispatch-settings.tsx'
 import { DISPATCH_CHANGED, useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
+import { SignInCommand } from './sign-in.tsx'
 
 interface AccountFields {
   provider: Harness
@@ -311,6 +312,7 @@ export function AddAccount({
           folder: event.target.value,
         })}
       />
+      <SignInCommand provider={account.provider} folder={account.folder.trim()} />
       {problem && <span className="usage-account-problem text-meta text-red" role="alert">{problem}</span>}
       <span className="flex justify-end gap-2">
         <Button onClick={close}>Cancel</Button>

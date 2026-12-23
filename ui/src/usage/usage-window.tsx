@@ -16,6 +16,7 @@ import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { Bar, PlanWindowList, when } from './plan-windows.tsx'
 import { TouchPlanWindows } from './plan-windows-touch.tsx'
 import { AccountName, AccountRemove, AddAccount, useAccountWrites } from './account-edit.tsx'
+import { SignInCommand } from './sign-in.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 
 interface AccountView {
@@ -130,6 +131,7 @@ function AccountRow({
           </Tooltip>
         ))}
         {meta && <span className={`usage-reset text-meta ${runsOut ? 'font-bold text-red' : 'text-muted'}`}>{meta}</span>}
+        {account.state === 'signed-out' && <SignInCommand provider={account.provider} folder={account.folder} />}
       </span>
       {editable && (
         <span className="usage-account-remove self-start opacity-0 group-hover/account:opacity-100 focus-within:opacity-100 has-[[data-open]]:opacity-100 [@media(hover:none)]:opacity-100">
