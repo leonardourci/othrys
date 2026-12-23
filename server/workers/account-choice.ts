@@ -50,7 +50,6 @@ export const accountLabel = ({
   account?: Account
 }) => typeof account?.label === 'string' && account.label.trim() ? account.label : name
 
-// The account a harness runs under: the one asked for, which must be registered for it, else the main one, else the first for that harness.
 export function harnessAccount({
   effective,
   harness,
@@ -77,12 +76,84 @@ export function harnessAccount({
     })
   }
 
-  return [
+  const main = [
     prefer,
     effective.dispatch.main,
   ].find(name => ours({ name }))
-    ?? Object.keys(effective.accounts).find(name => ours({ name }))
+
+  if (main) {
+    return main
+  }
+
+  const {
+    order,
+    choose,
+  } = harnessOrder({
+    effective,
+    harness,
+  })
+
+  if (choose) {
+    throw unnamedAccountError({
+      harness,
+      choose,
+    })
+  }
+
+  return order.find(name => ours({ name }))
 }
+
+// The accounts a harness runs on when none is named: its worker order; with no order, its only registered account; several with no order must be named.
+export function harnessOrder({
+  effective,
+  harness,
+  project,
+}: {
+  effective: EffectiveDispatch
+  harness: Harness
+  project?: string
+}): {
+  order: string[]
+  choose?: string[]
+} {
+  const configured = project ? effective.dispatch.projects[project]?.[harness] : undefined
+  const order = configured?.length ? configured : effective.dispatch.workers[harness]
+
+  if (order?.length) {
+    return { order }
+  }
+
+  const registered = Object.keys(effective.accounts)
+    .filter(name => effective.accounts[name]?.provider === harness)
+
+  return registered.length > 1 ? {
+    order: [],
+    choose: registered,
+  } : { order: registered }
+}
+
+export const unnamedAccountProblem = ({
+  harness,
+  choose,
+}: {
+  harness: Harness
+  choose: string[]
+}) => `${harness} has no worker order and several accounts (${choose.join(', ')}); name one`
+
+export const unnamedAccountError = ({
+  harness,
+  choose,
+}: {
+  harness: Harness
+  choose: string[]
+}) => new TitanError({
+  code: 'NO_ACCOUNTS',
+  message: unnamedAccountProblem({
+    harness,
+    choose,
+  }),
+  help: [`Add --account ${choose[0]}, or list the accounts in order in dispatch.workers.${harness} in settings.json`],
+})
 
 export function accountFor({
   effective,

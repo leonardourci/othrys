@@ -56,47 +56,6 @@
       ]
     }
   },
-  "levels": {
-    "simple": {
-      "effort": "low",
-      "models": [
-        {
-          "harness": "codex",
-          "model": "gpt-6-luna"
-        },
-        {
-          "harness": "claude",
-          "model": "claude-haiku-5-5"
-        }
-      ]
-    },
-    "medium": {
-      "effort": "high",
-      "models": [
-        {
-          "harness": "claude",
-          "model": "claude-opus-5-5"
-        },
-        {
-          "harness": "codex",
-          "model": "gpt-6.1-sol"
-        }
-      ]
-    },
-    "hard": {
-      "effort": "xhigh",
-      "models": [
-        {
-          "harness": "claude",
-          "model": "claude-opus-5-5"
-        },
-        {
-          "harness": "codex",
-          "model": "gpt-6.1-sol"
-        }
-      ]
-    }
-  },
   "default": [
     {
       "harness": "claude",

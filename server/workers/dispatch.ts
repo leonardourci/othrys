@@ -6,8 +6,9 @@ import type { PlanWindow } from './provider.ts'
 import { TitanError } from '#store/errors.ts'
 import type { DispatchRecord, StartOverride } from './model.ts'
 import { effortProblem, fitEffort, offered, ONE_MILLION } from './dispatch-check.ts'
-import { emptyLevelHelp, LEVELS, LEVELS_COMMAND, levelModels, requireLevel, type LevelName } from './levels.ts'
+import { LEVELS, LEVELS_COMMAND, levelModels, levelSetting, requireLevel, type LevelName } from './levels.ts'
 import { modelEfforts } from './model-catalog.ts'
+import { harnessOrder, unnamedAccountError, unnamedAccountProblem } from './account-choice.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { keepReading, keptReading } from './quota-store.ts'
 import { observeAvailableUsage } from './account-waits.ts'
@@ -168,7 +169,6 @@ export async function readUsage({
   }
 }
 
-// The level's effort on one model: the nearest it takes, with a note when that differs.
 export function levelEffort({
   dispatch,
   level,
@@ -178,19 +178,19 @@ export function levelEffort({
   level: LevelName
   candidate: Candidate
 }): ReturnType<typeof fitEffort> {
-  const effort = dispatch.levels?.[level]?.effort
-
-  return effort === undefined ? {} : fitEffort({
+  return fitEffort({
     efforts: modelEfforts({
       harness: candidate.harness,
       model: candidate.model,
     }),
-    effort,
+    effort: levelSetting({
+      dispatch,
+      level,
+    }).effort,
     name: candidate.model ?? candidate.harness,
   })
 }
 
-// A level's models, each at the effort it runs with.
 export function levelCandidates({
   dispatch,
   level,
@@ -309,25 +309,29 @@ function overrideAccounts({
   accounts: Record<string, Account>
   order: string[]
 } {
-  const configured = project ? config.dispatch.projects[project]?.[harness] : undefined
-  const order = configured?.length ? configured : config.dispatch.workers[harness]
+  const {
+    order,
+    choose,
+  } = harnessOrder({
+    effective: config,
+    harness,
+    project,
+  })
 
-  if (order?.length) {
-    return {
-      accounts: config.accounts,
-      order,
-    }
+  if (choose) {
+    throw unnamedAccountError({
+      harness,
+      choose,
+    })
   }
 
-  const registered = Object.keys(config.accounts)
-    .filter(key => config.accounts[key]?.provider === harness)
   const key = `${harness}:default`
   const folder = defaultLogin({ provider: harness })
 
-  if (registered.length || !existsSync(folder)) {
+  if (order.length || !existsSync(folder)) {
     return {
       accounts: config.accounts,
-      order: registered,
+      order,
     }
   }
 
@@ -557,17 +561,6 @@ async function chooseCandidate({
     offers,
   })
 
-  if (level !== undefined && !ownerOverride && !candidates?.length) {
-    throw new TitanError({
-      message: `level ${level} has no models yet`,
-      code: 'NOT_FOUND',
-      help: [
-        emptyLevelHelp({ level: requireLevel({ name: level }) }),
-        LEVELS_COMMAND,
-      ],
-    })
-  }
-
   if (!candidates) {
     throw new TitanError({
       message: `no heads dispatch rule ${label}`,
@@ -636,7 +629,6 @@ async function chooseCandidate({
     warning: string
     skipped: Skipped
   }[] = []
-  const projectOrders = project ? dispatch.projects[project] : undefined
 
   for (const candidate of candidates) {
     if (harness && candidate.harness !== harness) {
@@ -668,20 +660,26 @@ async function chooseCandidate({
       warnings.push(`${candidate.harness}/${model} is not in the model catalog; started anyway`)
     }
 
-    const projectOrder = projectOrders?.[candidate.harness]
-    const explicit = ownerOverride ? overrideAccounts({
+    const explicit = ownerOverride && !selectedAccount ? overrideAccounts({
       config,
       harness: candidate.harness,
       project,
     }) : undefined
-    const listedOrder = projectOrder?.length ? projectOrder : dispatch.workers[candidate.harness]
-    const order = selectedAccount ? [selectedAccount] : explicit?.order ?? listedOrder ?? []
+    const allowed = harnessOrder({
+      effective: config,
+      harness: candidate.harness,
+      project,
+    })
+    const order = selectedAccount ? [selectedAccount] : explicit?.order ?? allowed.order
     const logins = explicit?.accounts ?? accounts
 
     if (!order.length) {
       skip({
         who: candidate.harness,
-        reason: 'no worker accounts listed',
+        reason: allowed.choose ? unnamedAccountProblem({
+          harness: candidate.harness,
+          choose: allowed.choose,
+        }) : 'no worker accounts listed',
       })
     }
 
@@ -988,11 +986,9 @@ export async function startsNow({
 
 export interface LevelNow {
   level: LevelName
-  // The list position of the model that would start; absent when none can.
   candidate?: number
   account?: string
   reason: string
-  // The effort each model runs with, in list order; null for a model that takes none.
   efforts: (string | null)[]
   notes: string[]
 }

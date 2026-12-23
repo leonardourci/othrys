@@ -5,7 +5,7 @@ import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { effectiveDispatch, type Candidate } from '#workers/dispatch-config.ts'
 import { dispatchRecord, dispatchTask, levelCandidates, levelEffort, overrideOf, type DispatchChoice, type Override } from '#workers/dispatch.ts'
-import { emptyLevelHelp, LEVEL_DESCRIPTIONS, LEVELS, type LevelName } from '#workers/levels.ts'
+import { LEVEL_DESCRIPTIONS, LEVELS, levelSetting, type LevelName } from '#workers/levels.ts'
 import { modelEfforts } from '#workers/model-catalog.ts'
 import { HARNESSES, knownHarness } from '#workers/providers.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
@@ -147,14 +147,11 @@ async function levelRow({
     dispatch,
     level,
   })
-
-  if (!models.length) {
-    return {
-      description,
-      models: 'no models yet',
-      add: emptyLevelHelp({ level }),
-    }
-  }
+  const setting = levelSetting({
+    dispatch,
+    level,
+  })
+  const source = setting.defaults ? { 'models from': 'Othrys defaults' } : {}
 
   const preview = await previewOf({
     level,
@@ -173,13 +170,14 @@ async function levelRow({
       candidate: model,
     }).note,
   }))
-  const effort = dispatch.levels?.[level]?.effort
+  const { effort } = setting
   const efforts = models.map(model => model.effort ?? null)
 
   if (typeof preview === 'string') {
     return {
       description,
       effort,
+      ...source,
       models: lines,
       efforts,
       starts: `nothing: ${preview}`,
@@ -195,6 +193,7 @@ async function levelRow({
   return {
     description,
     effort,
+    ...source,
     models: lines,
     efforts,
     starts: `${chosen + 1}. ${record.model ?? 'harness default model'} on ${record.account}, effort ${record.effort ?? 'harness default'}`,

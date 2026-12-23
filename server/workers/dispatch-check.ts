@@ -143,7 +143,6 @@ export function effortProblem({
   return `${model ? `${harness}/${model}` : harness} has no effort ${effort}; it takes ${efforts.join(', ')}`
 }
 
-// Every effort an agent knows, lowest first.
 const EFFORT_ORDER = [
   'off',
   'minimal',
@@ -163,7 +162,6 @@ export const knownEfforts = (): string[] => {
   return EFFORT_ORDER.filter(effort => offered.includes(effort))
 }
 
-// A level's effort on one of its models: the same when the model takes it, else its nearest lower one, else its lowest; none when it takes no effort.
 export function fitEffort({
   efforts,
   effort,
@@ -352,7 +350,6 @@ function checkCandidates({
       'model',
       'effort',
     ] as const) {
-      // A level's models run at the level's effort, so a model's own effort in an older file is not checked.
       const field = key === 'effort' && noun === 'model' ? undefined : candidate[key]
 
       if (field === undefined) {
