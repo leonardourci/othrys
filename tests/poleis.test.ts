@@ -443,7 +443,7 @@ test(
 )
 
 test(
-  'older account orders and use lists become one polis per limit at startup, which allow only what could be picked before',
+  'older account orders and use lists become one polis per limit at startup: a Titan without a list keeps every account it could start on, and a limited one stays limited',
   async () => {
     const personalRepo = titan.folder({ name: 'personal/repo' })
     const workRepo = titan.folder({ name: 'work/repo' })
@@ -560,6 +560,60 @@ test(
     expect(readMemory({ file: 'poleis/clients-2.md' })).toBe('Clients come first.')
     expect(readMemory({ file: 'poleis/clients-3.md' })).toBe('Clients come first.')
     expect(JSON.stringify(saved)).not.toMatch(/"(?:workers|use)":/)
+
+    const startOn = ({
+      client,
+      account,
+    }: {
+      client: Titan
+      account: string
+    }) => ({
+      folder: client.folder({
+        name: `after-${account.replace(
+          ':',
+          '-',
+        )}`,
+      }),
+      args: [
+        'task',
+        'create',
+        '--title',
+        `After on ${account}`,
+        '--account',
+        account,
+        '--folder',
+        client.folder({
+          name: `after-${account.replace(
+            ':',
+            '-',
+          )}`,
+        }),
+      ],
+    })
+
+    for (const account of [
+      'claude:test',
+      'claude:work',
+      'codex:test',
+      'pi:default',
+    ]) {
+      const {
+        folder,
+        args,
+      } = startOn({
+        client: free,
+        account,
+      })
+      await free.owner({ args })
+      expect((await free.agent({ cwd: folder })).provider).toBe(account.split(':')[0])
+    }
+
+    const limited = startOn({
+      client: titan,
+      account: 'claude:work',
+    })
+    const outcome = await titan.owner({ args: limited.args })
+    expect(outcome.code).toBe('ACCOUNT_NOT_ALLOWED')
   },
 )
 
