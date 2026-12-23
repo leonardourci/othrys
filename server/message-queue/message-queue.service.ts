@@ -59,7 +59,9 @@ export function createMessageQueue({
     }),
   })
 
-  const claim = async ({ pick }: { pick({ state }: { state: TitanState }): TitanMessage[] | undefined }) =>
+  type Pick = ({ state }: { state: TitanState }) => TitanMessage[] | undefined
+
+  const claim = async ({ pick }: { pick: Pick }) =>
     await write({
       fn: ({ writer }) => {
         const chosen = pick({ state: writer.state })
@@ -85,10 +87,12 @@ export function createMessageQueue({
   }
 
   const sendNow = ({ state }: { state: TitanState }) => {
-    if (!nowMessage({ state }) || state.messageQueue?.handed?.length || !othrysRunsTitan({ state }) || !mayRun({
+    const blocked = !othrysRunsTitan({ state }) || !mayRun({
       state,
       account: null,
-    })) {
+    })
+
+    if (!nowMessage({ state }) || state.messageQueue?.handed?.length || blocked) {
       return false
     }
 
