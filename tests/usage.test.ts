@@ -1,10 +1,63 @@
-import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { transcriptPath } from '#workers/claude.ts'
+import { periodStart } from '#usage/spent.ts'
 import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
+
+test(
+  'spend periods start at local midnight, with weeks starting on Sunday',
+  () => {
+    const now = new Date(
+      2026,
+      0,
+      3,
+      15,
+      30,
+    )
+
+    expect(periodStart({
+      period: 'today',
+      now,
+    })).toEqual(new Date(
+      2026,
+      0,
+      3,
+    ))
+    expect(periodStart({
+      period: 'week',
+      now,
+    })).toEqual(new Date(
+      2025,
+      11,
+      28,
+    ))
+    expect(periodStart({
+      period: 'month',
+      now,
+    })).toEqual(new Date(
+      2026,
+      0,
+      1,
+    ))
+    expect(periodStart({
+      period: 'week',
+      now: new Date(
+        2026,
+        0,
+        4,
+        15,
+      ),
+    })).toEqual(new Date(
+      2026,
+      0,
+      4,
+    ))
+  },
+)
 
 beforeAll(async () => {
   othrys = await startOthrys()
@@ -191,6 +244,7 @@ const ledger = () => {
         titan: string
         task?: string
         harness: string
+        account?: string
         model: string
         tokens: Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number>
       })) : []
@@ -288,6 +342,24 @@ test(
   },
 )
 
+const assistant = ({
+  id,
+  usage,
+}: {
+  id: string
+  usage: Record<string, number>
+}) => JSON.stringify({
+  type: 'assistant',
+  timestamp: '2026-12-23T10:00:00.000Z',
+  message: {
+    id,
+    model: 'claude-test',
+    role: 'assistant',
+    content: [],
+    usage,
+  },
+})
+
 test(
   'a Claude message whose usage repeats across a restart is counted once at its largest',
   async () => {
@@ -299,24 +371,6 @@ test(
       session: worker.id,
       folder: worker.env.CLAUDE_CONFIG_DIR,
     })
-    const assistant = ({
-      id,
-      usage,
-    }: {
-      id: string
-      usage: Record<string, number>
-    }) => JSON.stringify({
-      type: 'assistant',
-      timestamp: '2026-12-23T10:00:00.000Z',
-      message: {
-        id,
-        model: 'claude-test',
-        role: 'assistant',
-        content: [],
-        usage,
-      },
-    })
-
     appendFileSync(
       transcript,
       `${assistant({
@@ -369,5 +423,166 @@ test(
       cacheRead: 150,
       cacheWrite: 20,
     })
+  },
+)
+
+test(
+  'a Titan moved to another account counts its earlier usage once, under the account that ran it',
+  async () => {
+    const titan = await othrys.titan()
+    const other = mkdtempSync(join(
+      tmpdir(),
+      'ledger-other-',
+    ))
+    onTestFinished(() => rmSync(
+      other,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:other',
+        '--provider',
+        'claude',
+        '--folder',
+        other,
+      ],
+    })
+    onTestFinished(async () => {
+      await titan.owner({
+        args: [
+          'account',
+          'remove',
+          'claude:other',
+        ],
+      })
+    })
+    const first = await titan.chat({ text: 'before the move' })
+    appendFileSync(
+      transcriptPath({
+        cwd: first.cwd,
+        session: first.id,
+        folder: first.env.CLAUDE_CONFIG_DIR,
+      }),
+      `${assistant({
+        id: 'msg_before',
+        usage: {
+          input_tokens: 1,
+          output_tokens: 1,
+        },
+      })}\n`,
+    )
+    await othrys.restart()
+
+    const byAccount = () => ledger().filter(line => line.titan === titan.id && !line.task)
+      .reduce<Record<string, number>>(
+        (
+          sums,
+          line,
+        ) => ({
+          ...sums,
+          [String(line.account)]: (sums[String(line.account)] ?? 0) + line.tokens.output,
+        }),
+        {},
+      )
+    const before = await until({
+      what: 'the usage before the move in the ledger',
+      check: () => Object.keys(byAccount())[0],
+    })
+
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    expect((await page.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'claude',
+          account: 'claude:other',
+        }),
+      ],
+    })).type).toBe('receipt')
+    const moved = await titan.chat({ text: 'after the move' })
+    expect(moved.env.CLAUDE_CONFIG_DIR).toBe(other)
+    appendFileSync(
+      transcriptPath({
+        cwd: moved.cwd,
+        session: moved.id,
+        folder: other,
+      }),
+      `${assistant({
+        id: 'msg_after',
+        usage: {
+          input_tokens: 1,
+          output_tokens: 4,
+        },
+      })}\n`,
+    )
+    await othrys.restart()
+
+    await until({
+      what: 'the usage after the move in the ledger',
+      check: () => byAccount()['claude:other'],
+    })
+    expect(byAccount()).toEqual({
+      [before]: 1,
+      'claude:other': 4,
+    })
+  },
+)
+
+test(
+  'the usage window lists what each Titan spent this week, split by project and account',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'spent-week',
+      harness: 'pi',
+    })
+    const task = (await titan.task({ key: 'spent-week' })).id as string
+    await until({
+      what: 'the turn in the ledger',
+      check: () => spent({ task }).input === 10,
+    })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+
+    const answer = await page.send({
+      name: 'usage',
+      args: [
+        '--period',
+        'week',
+      ],
+    }) as unknown as {
+      spent: {
+        titans: {
+          name: string
+          tokens: number
+          within: { accounts: { tokens: number }[] }
+        }[]
+      }
+    }
+    const own = ledger().filter(line => line.titan === titan.id)
+      .flatMap(line => Object.values(line.tokens))
+      .reduce(
+        (
+          sum,
+          value,
+        ) => sum + value,
+        0,
+      )
+    const row = answer.spent.titans.find(item => item.name === titan.id)
+
+    expect(row?.tokens).toBe(own)
+    expect(row?.within.accounts.reduce(
+      (
+        sum,
+        item,
+      ) => sum + item.tokens,
+      0,
+    )).toBe(own)
   },
 )

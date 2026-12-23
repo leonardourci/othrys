@@ -2024,6 +2024,61 @@ test.each([
 )
 
 test(
+  'a restart closes the notice a finished task still had pending instead of sending it to its worker',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'finished-notice' })
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished-notice',
+        'done',
+      ],
+    })
+    const id = (await titan.task({ key: 'finished-notice' })).id as string
+    const text = 'Checks finished on a pull request of a finished task'
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => {
+        const at = '2026-01-05T10:00:00.000Z'
+        writer.append({
+          event: {
+            v: 1,
+            seq: writer.state.seq + 1,
+            id: 'follow:leftover-notice',
+            cardId: id,
+            actor: 'othrys',
+            at,
+            type: 'task.steering.queued',
+            data: {
+              message: {
+                id: 'follow:leftover-notice',
+                order: (writer.state.cards[id]?.steering?.length ?? 0) + 1,
+                text,
+                source: 'othrys',
+                at,
+                actor: 'othrys',
+                attempts: [],
+              },
+            },
+          },
+        })
+      },
+    })
+
+    await othrys.restart()
+    const notice = await until({
+      what: 'the leftover notice to be closed',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.steering
+        ?.find(message => message.id === 'follow:leftover-notice' && message.stopped),
+    })
+    expect(notice.ack).toBeUndefined()
+    expect(pendingSteering({ card: loadTitan({ titanId: titan.id }).state.cards[id]! })).toEqual([])
+    expect(worker.received.some(received => received.includes(text))).toBe(false)
+  },
+)
+
+test(
   'an instruction Claude folds into a running turn is read again from the transcript after a crash lost its receipt, and reaches the worker once',
   async () => {
     const titan = await othrys.titan()
