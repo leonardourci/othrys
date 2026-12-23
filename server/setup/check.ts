@@ -418,7 +418,6 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     'codex',
   ] as const).filter(command => executableAvailable({ command }))
 
-  // An account is checked with the environment it starts with, so its default login is asked without naming its folder.
   const authenticated = ({
     name,
     account,

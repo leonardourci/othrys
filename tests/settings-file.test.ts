@@ -174,7 +174,6 @@ test(
       bin,
       { recursive: true },
     )
-    // Like Claude Code: naming a folder reads that folder's login, so only a folder marked signed in answers yes.
     writeFileSync(
       join(
         bin,
