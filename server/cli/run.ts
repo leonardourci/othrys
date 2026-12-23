@@ -145,6 +145,7 @@ const ROUTES: Record<string, {
       'message',
       'chat',
       'processed',
+      'queue',
       'upgrade',
       'cancel',
     ],
@@ -298,6 +299,13 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     const m = meta({ values })
     const task = values.task as string | undefined
     const asksAsTitan = m.actor === TITAN_ACTOR || ownerActor({ actor: m.actor })
+
+    if (values.queue && task !== undefined) {
+      throw new TitanError({
+        message: '--queue is for messages to Titan',
+        code: 'VALIDATION_ERROR',
+      })
+    }
 
     if (values['to-owner']) {
       if (!task || !asksAsTitan) {
