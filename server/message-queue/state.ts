@@ -259,7 +259,6 @@ export function applyMessageQueue({
         ]
       }
     } else if (event.data.state === 'failed') {
-      // The owner sees the failure at once, so the batch is editable at once, not only once Titan is idle.
       delete state.messageQueue?.handed
       delete state.messageQueue?.now
 
