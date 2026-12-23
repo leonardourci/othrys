@@ -14,6 +14,7 @@ const setOpen = ({ value }: { value: boolean }) => {
 export const openUsage = () => setOpen({ value: true })
 export const closeUsage = () => setOpen({ value: false })
 
+// eslint-disable-next-line othrys/object-params -- React owns the subscribe signature.
 const subscribe: Parameters<typeof useSyncExternalStore>[0] = listener => {
   listeners.add(listener)
 
