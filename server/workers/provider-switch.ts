@@ -29,6 +29,7 @@ const WRITERS: Record<Harness, SessionWriter> = {
   claude: writeClaudeSession,
   codex: writeCodexSession,
   pi: writePiSession,
+  agent: () => undefined,
 }
 
 type CarriedSession =

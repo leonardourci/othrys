@@ -36,7 +36,7 @@ Functions take one destructured object parameter; no-argument functions and sign
 
 Node runs the source directly through its type stripping, so source must stay erasable TypeScript (no enums or namespaces). Tests run on Vitest and never touch the real `~/.othrys`, Herdr, tmux or any real terminal: each test file gets a scratch home, native log files and random ports, and fixtures live in `tests/setup/fixtures/`. `docs/testing.md` describes the suite.
 
-Every change to behaviour adds or updates tests for it; instruction-only and behaviour-preserving changes need none. Integration tests go in `tests/<area>.test.ts`, run through real `othrys` commands and the page's data calls against a scratch home, with tricky edge cases in the same file. Shared setup goes in `tests/setup/`. A test must survive a rename or refactor that keeps behaviour; write no duplicate, cosmetic or snapshot tests. A bug fix starts with a test that reproduces the bug, and the PR shows that each new test of new or changed behaviour fails without its change.
+Every change to behaviour adds or updates tests for it; instruction-only and behaviour-preserving changes need none. Integration tests go in `tests/<area>.test.ts`, run through real `othrys` commands and the page's data calls against a scratch home, with tricky edge cases in the same file. Shared setup goes in `tests/setup/`. A new test file or feature folder gets its entry in `tests/scope.json`, which chooses the tests each pull request runs ([testing](docs/testing.md#which-tests-a-pull-request-runs)). A test must survive a rename or refactor that keeps behaviour; write no duplicate, cosmetic or snapshot tests. A bug fix starts with a test that reproduces the bug, and the PR shows that each new test of new or changed behaviour fails without its change.
 
 ## Layout
 
@@ -52,7 +52,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `server/tasks/` | tasks, cards and columns, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `server/tasks/delivery/` |
 | `server/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, the queue and spend; compaction in `server/workers/compaction/` |
 | `server/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
-| `server/message-queue/` | the owner's queued messages: when they go, holding them after Stop or a failed turn, and the `titan queue` command |
+| `server/message-queue/` | the owner's queued messages for Titan and for task workers: when they go, holding them after Stop or a failed turn, and the `titan queue` and `task queued` commands |
 | `server/chat/` | Titan chat capture from open pages, startup recovery from events and transcripts, the log writer, pager and `titan chat` command |
 | `server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `server/documents/` | the shared `documents/` folder, its header template and the migration from `research/` |

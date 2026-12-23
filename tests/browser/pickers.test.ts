@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { loadTitan } from '#core/store.ts'
 import { createProject } from '../setup/projects.ts'
 import { nextFrames, openTitan } from './page.ts'
 
@@ -374,5 +375,105 @@ test(
     await composer.fill(`@${path}/src/`)
     await options.filter({ hasText: 'report-builder.ts' }).waitFor()
     expect(await page.locator('body').getAttribute('data-parent-listed')).toBeNull()
+  },
+)
+
+test(
+  'Pi effort choices follow the selected model and name disabled thinking',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'pi:picker',
+        '--provider',
+        'pi',
+        '--folder',
+        process.env.PI_CODING_AGENT_DIR!,
+      ],
+    })
+    const socket = await titan.page()
+
+    try {
+      await socket.send({
+        name: 'titan-agent',
+        args: [
+          JSON.stringify({
+            harness: 'pi',
+            account: 'pi:picker',
+            model: 'fake/quick',
+            effort: 'off',
+          }),
+        ],
+      })
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+      })
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const effort = workspace.getByRole(
+        'combobox',
+        {
+          name: 'Effort',
+          exact: true,
+        },
+      )
+      await until({
+        what: 'Pi effort is available',
+        check: () => effort.isEnabled(),
+      })
+      expect(await effort.innerText()).toBe('No thinking')
+      await effort.click()
+      expect(await page.getByRole(
+        'listbox',
+        { name: 'Effort' },
+      ).getByRole('option')
+        .allTextContents())
+        .toEqual([
+          'No thinking',
+          'minimal',
+          'low',
+          'medium',
+          'high',
+        ])
+      await page.getByRole(
+        'option',
+        {
+          name: 'low',
+          exact: true,
+        },
+      ).click()
+      await until({
+        what: 'Pi effort choice is saved',
+        check: async () => loadTitan({ titanId: titan.id }).state.config?.titan.agent?.effort === 'low',
+      })
+      await socket.send({
+        name: 'titan-agent',
+        args: [
+          JSON.stringify({
+            harness: 'pi',
+            account: 'pi:picker',
+            model: 'fake/deep',
+            effort: 'low',
+          }),
+        ],
+      })
+      await effort.click()
+      expect(await page.getByRole(
+        'listbox',
+        { name: 'Effort' },
+      ).getByRole('option')
+        .allTextContents())
+        .toEqual([
+          'No thinking',
+          'low',
+          'high',
+          'xhigh',
+          'max',
+        ])
+    } finally {
+      socket.close()
+    }
   },
 )

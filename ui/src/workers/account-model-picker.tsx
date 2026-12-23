@@ -15,6 +15,11 @@ import { modelOptions } from './model-options.ts'
 
 export const PROVIDERS = [
   {
+    harness: 'agent',
+    label: 'Command agent',
+    icon: 'terminal',
+  },
+  {
     harness: 'claude',
     label: 'Claude Code',
     icon: 'claude-code',
@@ -471,7 +476,7 @@ export function SelectionMenu({
           )
         })}
       </ModelResults>
-      {step !== 'model' && (
+      {step !== 'model' && harness !== 'agent' && (
         <div className="account-model-add flex-none border-t border-line pt-2 [&>.button]:w-full [&>.button]:text-ui [&>p]:mx-0 [&>p]:mt-1.25 [&>p]:mb-0 [&>p]:text-center [&>p]:text-meta [&>p]:text-muted">
           <Button variant="surface" onClick={add}><Icon name="plus" size={ICON_SIZE.control} />{addLabel}</Button>
           <p>Or ask Titan to add it for you.</p>
