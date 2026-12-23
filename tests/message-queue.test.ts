@@ -779,7 +779,7 @@ test(
 )
 
 test(
-  'Stop holds a task\'s queue until the owner writes to it again, and a message sent now joins the running turn',
+  'Stop holds a task\'s queue until the owner writes to it again, and a message sent now goes ahead of the queue',
   async () => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'till' })
@@ -839,7 +839,7 @@ test(
       }).length === 1,
     })
 
-    othrys.claude.plan({
+    const closing = othrys.claude.plan({
       titan: titan.id,
       hold: true,
     })
@@ -854,6 +854,12 @@ test(
         worker,
         text: 'Close the till',
       }).length === 1,
+    })
+    await sendToTask({
+      titan,
+      key: 'till',
+      text: 'Then sweep the floor',
+      queue: true,
     })
     const urgent = await sendToTask({
       titan,
@@ -870,12 +876,16 @@ test(
         '--now',
       ],
     })
+    closing.release()
     await until({
-      what: 'the message sent now to join the running turn',
+      what: 'both messages to reach the worker',
       check: () => heardBy({
         worker,
-        text: 'Lock the drawer first',
+        text: 'Then sweep the floor',
       }).length === 1,
     })
+    const sentNow = worker.received.findIndex(input => input.includes('Lock the drawer first'))
+    expect(sentNow).toBeGreaterThanOrEqual(0)
+    expect(sentNow).toBeLessThan(worker.received.findIndex(input => input.includes('Then sweep the floor')))
   },
 )
