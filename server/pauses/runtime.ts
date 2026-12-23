@@ -440,7 +440,6 @@ export function createPauseControl({
                 return []
               }
 
-              // A message handed over before needs a new delivery id, or the send skips it as already delivered.
               if (titanInputDispatched({
                 state: writer.state,
                 message: current,

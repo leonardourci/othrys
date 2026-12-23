@@ -531,7 +531,6 @@ test(
       what: 'the offline reset to pass',
       check: () => !waits()['claude:test'],
     })
-    // Titan finishes the resume summary turn before the waiting messages are handed over.
     await titan.owner({ args: ['resume'] })
     const titanReceived = () => received({
       harness: 'claude',

@@ -705,7 +705,6 @@ export function createTitanTurns({
             })
           }
 
-          // From here a restart resumes this cut turn, so these messages stop waiting for the usage limit.
           for (const message of writer.state.titanMessages ?? []) {
             if (message.quotaWaiting && [
               id,

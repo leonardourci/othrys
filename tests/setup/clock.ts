@@ -1,6 +1,5 @@
 import { onTestFinished, vi } from 'vitest'
 
-// dateOnly fakes only Date, so a server running in the test keeps its real timers.
 export function useFakeClock({
   now,
   dateOnly = false,
