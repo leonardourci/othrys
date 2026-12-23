@@ -1,4 +1,5 @@
 import js from '@eslint/js'
+import appShortcuts from './eslint/app-shortcuts.js'
 import itemNewline from './eslint/item-newline.js'
 import nativeUi from './eslint/native-ui.js'
 import objectParams from './eslint/object-params.js'
@@ -149,6 +150,7 @@ const DOM_STYLE_RESTRICTION = {
 
 const RUNTIME_STYLE = 'ui/src/shared/ui/runtime-style.ts'
 const CLIPBOARD = 'ui/src/shared/clipboard.ts'
+const SHORTCUTS = 'ui/src/shared/shortcuts.ts'
 
 const CLOCK_MESSAGE = "Give the code a fixed time (new Date('2026-01-05T10:00:00Z') or a now option): the real clock makes the result depend on when the test runs."
 const SLEEP_MESSAGE = 'Wait for the condition itself (until with a check, expect.poll or a promise the code settles), not for time: a fixed delay passes or fails with machine load.'
@@ -269,6 +271,7 @@ export default tseslint.config(
       '@stylistic': stylistic,
       othrys: {
         rules: {
+          'app-shortcuts': appShortcuts,
           'object-params': objectParams,
           'item-newline': itemNewline,
           'native-ui': nativeUi,
@@ -573,6 +576,11 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    files: STYLED_WEB,
+    ignores: [SHORTCUTS],
+    rules: { 'othrys/app-shortcuts': 'error' },
   },
   {
     files: STYLED_WEB,
