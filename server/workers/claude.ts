@@ -2,7 +2,7 @@ import { claudeTools } from './claude-tools.ts'
 import { SESSION_TITLE, type Note, type SourceNote } from '#tasks/model.ts'
 import type { FoundSettings, TranscriptRecord, TranscriptReader, TranscriptSource } from './provider.ts'
 import { blockText, foundSettings, injectedDigest, fastSetting, transcriptCall, transcriptString, transcriptText, transcriptTrace, trimmedString } from './transcript-content.ts'
-import { existsSync, openSync, readSync, closeSync } from 'node:fs'
+import { existsSync, openSync, readSync, closeSync, statSync } from 'node:fs'
 // Loaded with the server, so a server waiting to restart after an upgrade never loads the newly installed SDK into its old code.
 import * as sdk from '@anthropic-ai/claude-agent-sdk'
 import { spawn } from 'node:child_process'
@@ -1287,7 +1287,10 @@ function priorBlocks({
   source: TranscriptSource
   id: string
 }): number {
-  const stat = source.openFile?.stat
+  const stat = source.openFile?.stat ?? statSync(
+    source.path,
+    { throwIfNoEntry: false },
+  )
 
   if (!stat) {
     return countPriorBlocks({

@@ -18,7 +18,7 @@ import { operationEvent, type createTitanOperations, type createTitanOutage } fr
 import type { createWakeQueue } from '#titan/wake-queue.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
-import { liveTask } from '#tasks/select.ts'
+import { liveTask, taskDone } from '#tasks/select.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
 import { upgradeNoticesFor, upgradeNoticePosted } from '#changelog/last-start.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
@@ -31,6 +31,7 @@ import type { createHostedDelivery } from '#workers/hosted-delivery.ts'
 import { waitingCardInput, type AgentRef } from '#workers/model.ts'
 import { decideReply } from '#workers/reply-rules.ts'
 import { pendingSteering, steeringHeld } from '#workers/steering.ts'
+import { closeSteering } from '#workers/stop-inputs.ts'
 import { sweepTaskProcesses } from './task-runtime.ts'
 
 // Startup recovery after the server stopped: what each owner left running is ended, resumed or woken, in this order.
@@ -471,6 +472,27 @@ export function createHostRecovery({
     }
 
     for (const card of Object.values(loadTitan({ titanId }).state.cards)) {
+      if (card.id !== TITAN_CARD && card.agent?.host === 'othrys' && taskDone({ card })
+        && pendingSteering({ card }).length) {
+        await note({
+          fn: ({ writer }) => {
+            const current = writer.state.cards[card.id]
+
+            if (!current || !taskDone({ card: current })) {
+              return
+            }
+
+            closeSteering({
+              writer,
+              card: current,
+              messages: pendingSteering({ card: current }),
+              at: at(),
+            })
+          },
+        })
+        continue
+      }
+
       if (!mayRun({
         state: loadTitan({ titanId }).state,
         card,

@@ -191,6 +191,7 @@ export function spendJob({
 }
 
 export { queueSpend } from './spend-ledger.ts'
+export { PERIODS, spentUsage } from './spent.ts'
 
 export function catchUpSpend({
   titan,

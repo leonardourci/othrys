@@ -1,11 +1,16 @@
 import { defineCommand } from '#cli/define-command.ts'
-import { accountsUsage } from '#usage/usage.service.ts'
+import { accountsUsage, PERIODS, spentUsage } from '#usage/usage.service.ts'
 
 export const usageCommand = defineCommand({
   name: 'usage',
   summary: 'Shows each account: how much is left, when it resets, when it runs out at this pace.',
   example: 'othrys usage',
   flags: {
+    period: {
+      type: 'choice',
+      values: PERIODS,
+      description: 'Also show what was spent in tokens by Titan, project and account since the period began; a week starts on Sunday.',
+    },
     refresh: {
       type: 'boolean',
       description: 'Read every account now instead of using a reading up to 5 minutes old.',
@@ -35,6 +40,7 @@ export const usageCommand = defineCommand({
         ...(reading ? { readAt: new Date(reading.readAt).toISOString() } : {}),
       }
     }),
+    ...(input.period ? { spent: spentUsage({ period: input.period }) } : {}),
   }),
   hints: () => ['Run `othrys dispatch --level medium` to see which account a task would start on'],
 })
