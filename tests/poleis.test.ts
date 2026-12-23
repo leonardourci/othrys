@@ -264,8 +264,9 @@ test(
         savedFolder,
       ],
     })
-    await titan.owner({ args: startArgs({ key: 'saved-folder' }) })
-    expect(await loginOf({ cwd: savedFolder })).toBe(personalLogin)
+    const inProject = await titan.owner({ args: startArgs({ key: 'saved-folder' }) })
+    expect(inProject.agent.folder).not.toBe(savedFolder)
+    expect(await loginOf({ cwd: inProject.agent.folder as string })).toBe(workLogin)
   },
 )
 

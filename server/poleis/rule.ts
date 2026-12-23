@@ -100,7 +100,8 @@ export function taskPolis({
     state,
     name: card.project,
   })
-  const runsIn = folder ?? card.folder
+  // A task with a project runs in a copy of it, not in the folder saved on the task.
+  const runsIn = folder ?? (repository ? undefined : card.folder)
   const copy = card.copy?.path
   const inCopy = copy && runsIn && within({
     root: copy,
