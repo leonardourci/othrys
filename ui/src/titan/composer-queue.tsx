@@ -467,7 +467,12 @@ function QueueRow({
         className="cursor-grab touch-none"
       />
       {editing ? (
-        <QueueEdit draft={draft} setDraft={setDraft} save={save} cancel={cancel} />
+        <QueueEdit
+          draft={draft}
+          setDraft={setDraft}
+          save={save}
+          cancel={cancel}
+        />
       ) : (
         <QueuedMessageLine message={message} edit={edit} run={run} />
       )}
