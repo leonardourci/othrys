@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanState } from '#core/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import { DEFAULT_VIEW, VIEW_SIZE_LIMITS, patchView, resizeViewPatch } from '#preferences/view.ts'
-import type { Settings } from '#settings/model.ts'
+import { SEND_WAYS, type Settings } from '#settings/model.ts'
 import { DEFAULT_LOG_DAYS, DEFAULT_LOG_MAX_MB, DEFAULT_SETTINGS, MAX_LOG_DAYS, MAX_LOG_MB, MAX_QUOTA_WARNING_PERCENT } from '#settings/settings.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
@@ -27,12 +27,13 @@ import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { AccountSettings } from '#web-workers/account-settings.tsx'
 import { DispatchSettings } from '#web-workers/dispatch-settings.tsx'
 import { UsageLink } from '#web-usage/usage-link.tsx'
-import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, HelperPreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, ReviewPreview, ThemePreview } from './previews.tsx'
+import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, HelperPreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, ReviewPreview, SendMenuPreview, ThemePreview } from './previews.tsx'
 import { StartingAccount, DispatchStatus, Help, HideDone, ReviewCadence, RoutineHelper } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
 import { TitanDefaultsFields } from './titan-defaults.tsx'
 import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
+import { SEND_WAY } from '#web-titan/composer-queue.tsx'
 import { SETTINGS_SECTIONS, searchSettings, type SettingEntry } from './entries.ts'
 
 const UNITS: Record<string, string> = {
@@ -61,6 +62,7 @@ export const SETTING_PREVIEWS = new Set([
   'logs',
   'logDays',
   'logMaxMB',
+  'enterWhileWorking',
 ])
 const WIDTH_SLIDER_MAX = 900
 const WIDTH_MAX = 2400
@@ -91,6 +93,11 @@ const THEMES = [
     icon: 'theme-dark',
   },
 ]
+
+const SEND_WAY_OPTIONS = SEND_WAYS.map(way => ({
+  value: way,
+  label: SEND_WAY[way].name,
+}))
 
 type Toggle = 'lastMessageOnCards' | 'focusMode' | 'toolDetails' | 'thinkingDetails'
 
@@ -180,6 +187,8 @@ export function SettingPreview({
       return <LogSizePreview days={settings.logDays} maxMB={settings.logMaxMB} />
     case 'helper':
       return rule && <HelperPreview helper={settings.helper} titan={rule} />
+    case 'enterWhileWorking':
+      return <SendMenuPreview enter={settings.enterWhileWorking} />
     default:
       return undefined
   }
@@ -442,6 +451,15 @@ export function SettingControl({
           value={settings[entry.id]}
           options={entry.options}
           onChange={({ value }) => save({ patch: { [entry.id]: value } })}
+        />
+      )
+    case 'enterWhileWorking':
+      return (
+        <Segmented
+          label={entry.label}
+          value={settings.enterWhileWorking}
+          options={SEND_WAY_OPTIONS}
+          onChange={({ value }) => save({ patch: { enterWhileWorking: value } })}
         />
       )
     case 'allowedHosts':
