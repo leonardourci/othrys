@@ -470,6 +470,12 @@ test.each([
     status: 0,
   },
   {
+    name: 'a test filename with whitespace',
+    paths: ['tests/access policy.test.ts'],
+    output: 'tests=all\nvoice=false\n',
+    status: 0,
+  },
+  {
     name: 'a feature folder with docs',
     paths: [
       'server/tasks/model.ts',

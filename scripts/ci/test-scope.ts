@@ -154,6 +154,12 @@ const select = ({ paths }: { paths: string[] }) => {
     }
   }
 
+  for (const test of reasons.keys()) {
+    if (/\s/.test(test)) {
+      everything.push(`\`${fileOf({ test })}\` contains whitespace`)
+    }
+  }
+
   return {
     reasons,
     everything,
