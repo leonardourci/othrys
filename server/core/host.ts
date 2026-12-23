@@ -609,9 +609,9 @@ export function createHost({
     ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !INHERITED.test(name))),
     OTHRYS_HOME: othrysHome(),
     OTHRYS_TITAN: titanId,
+    OTHRYS_HOSTED: titan ? 'titan' : 'worker',
     ...(titan ? {
       OTHRYS_ACTOR: TITAN_ACTOR,
-      OTHRYS_HOSTED: 'titan',
     } : task ? {
       OTHRYS_ACTOR: `worker:${task}`,
       OTHRYS_TASK_DIR: workerTaskDir({
