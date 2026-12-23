@@ -254,11 +254,7 @@ export function createCompactionControl({
 
   const syncCompactions = async ({ state }: { state: TitanState }) => {
     for (const card of Object.values(state.cards)) {
-      const compactionStopNeedsRelease = card.id === TITAN_CARD && state.titanOperation?.kind === 'compaction'
-        && card.compaction?.operations.some(operation => operation.id === state.titanOperation?.id
-          && operation.state !== 'running')
-
-      if ((card.compaction?.inputs.length || compactionStopNeedsRelease) && mayRun({
+      if (card.compaction?.inputs.length && mayRun({
         state,
         card,
       })) {
