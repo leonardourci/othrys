@@ -66,7 +66,7 @@
     "ui/src/tasks": ["browser/cards", "browser/drafts", "browser/pauses", "browser/status", "browser/task-order", "browser/wake-items", "card-input", "drafts", "socket-connection", "task-order", "touch-selection-words"],
     "ui/src/titan": ["browser/agent-icons", "browser/chat*", "browser/comment*", "browser/composer", "browser/connection", "browser/drafts", "browser/images", "browser/input", "browser/phone", "browser/pickers", "browser/starting-board", "browser/touch-selection", "browser/use-warning", "drafts", "paging", "pickers", "touch-selection-words"],
     "ui/src/upgrade": ["browser/settings", "browser/whats-new"],
-    "ui/src/usage": ["browser/quota-waits", "usage"],
+    "ui/src/usage": ["browser/quota-waits", "browser/usage-window", "usage"],
     "ui/src/voice": ["voice-progress"],
     "ui/src/whats-new": ["changelog-notes"],
     "ui/src/workers": ["browser/agent-icons", "browser/composer", "browser/quota-waits", "browser/refresh", "browser/settings", "browser/status"],

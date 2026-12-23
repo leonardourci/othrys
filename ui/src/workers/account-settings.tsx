@@ -10,7 +10,7 @@ import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { PROVIDERS } from './account-model-picker.tsx'
 import { DISPATCH_CHANGED, showingAfter, useDispatchDocument, useTitanDispatch } from './heads-dispatch.ts'
 
-const FOLDER_EXAMPLES: Record<Harness, string> = {
+export const FOLDER_EXAMPLES: Record<Harness, string> = {
   claude: '~/.claude-work',
   codex: '~/.codex-work',
   pi: '~/.pi/agent',
@@ -23,6 +23,50 @@ interface Draft {
   provider: Harness
   label: string
   folder: string
+}
+
+export const accountLabelProblem = ({ label }: { label: string }) =>
+  !label || label.length > ACCOUNT_LABEL_MAX || LINE_BREAK.test(label)
+    ? `Use a display name of 1 to ${ACCOUNT_LABEL_MAX} characters on one line.` : undefined
+
+export async function writeAccount({
+  command,
+  resource,
+  revision,
+  effective,
+  key,
+  account,
+}: {
+  command: Command
+  resource: ReturnType<typeof useDispatchDocument>['resource']
+  revision: number
+  effective: ReturnType<typeof useTitanDispatch>['effective']
+  key: string
+  account: Account
+}) {
+  const patch = effective ? accountRegistration({
+    effective,
+    name: key,
+    account,
+  }) : { accounts: { [key]: account } }
+  await resource.write({
+    command: showingAfter({ command }),
+    name: 'rule',
+    args: [
+      'apply',
+      '--json',
+      JSON.stringify({
+        version: 1,
+        expected: { revision },
+        patch,
+      }),
+      '--event-id',
+      crypto.randomUUID(),
+    ],
+    patch,
+    targets: [`account:${key}`],
+  })
+  window.dispatchEvent(new Event(DISPATCH_CHANGED))
 }
 
 export function AccountSettings({
@@ -113,9 +157,11 @@ export function AccountSettings({
       return
     }
 
-    if (!label || label.length > ACCOUNT_LABEL_MAX || LINE_BREAK.test(label)) {
+    const labelProblem = accountLabelProblem({ label })
+
+    if (labelProblem) {
       reject({
-        message: `Use a display name of 1 to ${ACCOUNT_LABEL_MAX} characters on one line.`,
+        message: labelProblem,
         field: 'label',
       })
 
@@ -138,30 +184,13 @@ export function AccountSettings({
       label,
       folder,
     }
-    // Keep the implicit logins available when the first named account is registered.
-    const patch = effective ? accountRegistration({
+    const writing = writeAccount({
+      command,
+      resource,
+      revision: base.revision,
       effective,
-      name: key,
+      key,
       account,
-    }) : { accounts: { [key]: account } }
-    const envelope = {
-      version: 1,
-      expected: { revision: base.revision },
-      patch,
-    }
-    const id = crypto.randomUUID()
-    const writing = resource.write({
-      command: showingAfter({ command }),
-      name: 'rule',
-      args: [
-        'apply',
-        '--json',
-        JSON.stringify(envelope),
-        '--event-id',
-        id,
-      ],
-      patch,
-      targets: [`account:${key}`],
     })
 
     // A new account becomes its own row; an edited one stays open for the next field.
@@ -173,7 +202,6 @@ export function AccountSettings({
 
     try {
       await writing
-      window.dispatchEvent(new Event(DISPATCH_CHANGED))
     } catch (error) {
       if (!(error instanceof CommandFailure)) {
         throw error
