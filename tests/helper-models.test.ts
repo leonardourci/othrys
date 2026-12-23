@@ -29,7 +29,6 @@ const routineUpdate = async ({
   titan: Titan
   harness: 'claude' | 'codex'
 }) => {
-  // As in the other helper tests, Titan has answered once before a worker's routine update arrives.
   const session = await titan.chat({ text: 'Keep the checks green.' })
   await until({
     what: 'Titan to finish its first turn',
