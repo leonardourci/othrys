@@ -4743,7 +4743,6 @@ test(
       })
     }
 
-    // The copies share the project's git config, so origin points at GitHub only once both copies exist.
     git({
       cwd: copies[0]!.cwd,
       args: [
@@ -4776,9 +4775,11 @@ test(
       expect(card(copy).links.map(link => link.url)).toContain(copy.url)
     }
 
-    expect(calls().slice(before)
-      .some(args => copies.every(({ branch }) => args.some(arg => /^b\d+=/.test(arg) && arg.endsWith(`=${branch}`)))))
-      .toBe(true)
+    const discoveryCalls = calls().slice(before).filter(args => copies.some(({ branch }) =>
+      args.some(arg => /^b\d+=/.test(arg) && arg.endsWith(`=${branch}`))))
+    expect(discoveryCalls).toHaveLength(1)
+    expect(copies.every(({ branch }) => discoveryCalls[0]!.some(arg =>
+      /^b\d+=/.test(arg) && arg.endsWith(`=${branch}`)))).toBe(true)
 
     const [first] = copies
     git({
