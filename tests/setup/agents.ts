@@ -1414,7 +1414,6 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
   return {
     spawnCodex,
     sessions,
-    // Holds a worker's start, or Titan's, until release.
     holdStart: ({
       task,
       titan,
