@@ -11,6 +11,7 @@ import { pickView } from './settings.ts'
 import { patchSettings } from './patch.ts'
 import { effectiveDispatch, lockedDocument } from '#workers/dispatch-config.ts'
 import { harnessAccount } from '#workers/account-choice.ts'
+import { effortProblem } from '#workers/dispatch-check.ts'
 import { settingsNotice } from '#titan/settings-notice.ts'
 import { defaultTitanSettings, readSettingsFile, updateSettingsFile, type SettingsDocument } from './file.ts'
 
@@ -57,8 +58,8 @@ export function readSettings({ titanId }: { titanId?: string } = {}): SettingsRe
   }
 }
 
-// A helper account the patch changes must be registered for the helper's harness.
-function checkHelperAccount({
+// A helper the patch changes must name accounts registered for each model's harness, and an effort each of its models takes.
+function checkHelper({
   current,
   after,
   document,
@@ -73,16 +74,36 @@ function checkHelperAccount({
     helper,
   )
 
-  if (!changed || typeof helper !== 'object' || !helper.account) {
+  if (!changed || typeof helper !== 'object') {
     return
   }
 
-  // Refuses an account not registered for this harness.
-  harnessAccount({
-    effective: effectiveDispatch({ document: document() }),
-    harness: helper.harness,
-    prefer: helper.account,
-  })
+  const models = 'models' in helper ? helper.models : [helper]
+  const effective = effectiveDispatch({ document: document() })
+
+  for (const model of models) {
+    if (model.account) {
+      // Refuses an account not registered for this harness.
+      harnessAccount({
+        effective,
+        harness: model.harness,
+        prefer: model.account,
+      })
+    }
+
+    const problem = 'models' in helper ? effortProblem({
+      harness: model.harness,
+      model: model.model,
+      effort: helper.effort,
+    }) : undefined
+
+    if (problem) {
+      throw new TitanError({
+        message: `helper: ${problem}`,
+        code: 'VALIDATION_ERROR',
+      })
+    }
+  }
 }
 
 export type SettingsSave = {
@@ -149,7 +170,7 @@ export async function saveSettings({
           : patch,
       })
 
-      checkHelperAccount({
+      checkHelper({
         current: current.settings,
         after,
         document: lockedDocument,
@@ -261,7 +282,7 @@ export function checkSettings({
     input: patch,
   })
 
-  checkHelperAccount({
+  checkHelper({
     current,
     after,
     document: lockedDocument,

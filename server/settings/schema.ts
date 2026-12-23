@@ -473,6 +473,46 @@ const HELPER_AGENT: SettingSchema = {
   },
 }
 
+const HELPER_MODELS_LIST: SettingSchema = {
+  type: 'object',
+  description: 'Helper models in order, shaped as a level: the first that can start runs',
+  additionalProperties: false,
+  required: [
+    'effort',
+    'models',
+  ],
+  properties: {
+    effort: text({
+      description: 'The effort every helper model runs with',
+      pattern: AGENT_FLAG,
+    }),
+    models: {
+      type: 'array',
+      minItems: 1,
+      description: 'Models in order, each with its harness, model and an optional account',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['harness'],
+        properties: {
+          harness: choice({
+            description: 'The harness the model runs on',
+            values: HARNESSES,
+          }),
+          account: text({
+            description: 'A registered account of that harness, under accounts',
+            pattern: NAME,
+          }),
+          model: text({
+            description: 'The model the harness runs; leave it out for the harness default',
+            pattern: AGENT_FLAG,
+          }),
+        },
+      },
+    },
+  },
+}
+
 const NON_BLANK = /\S/
 
 const RAW_TITAN_SCHEMA = {
@@ -519,7 +559,7 @@ const RAW_TITAN_SCHEMA = {
     requires: ['accounts.<account> registered, for an entry that names an account'],
   },
   helper: {
-    description: 'A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness, off sends every wake to Titan.',
+    description: 'A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness; one agent runs that agent; an effort with models in order runs the first model that can start. It cannot be turned off: off, kept from older files, reads as auto.',
     default: DEFAULT_SETTINGS.helper,
     oneOf: [
       {
@@ -530,8 +570,9 @@ const RAW_TITAN_SCHEMA = {
         ],
       },
       HELPER_AGENT,
+      HELPER_MODELS_LIST,
     ],
-    requires: ['accounts.<account> registered for its harness, when it names one'],
+    requires: ['accounts.<account> registered for its harness, when a model names one'],
   },
   helperTurnMinutes: whole({
     description: 'Maximum duration of each routine helper turn for this Titan, in minutes. Read at the start of each turn; a turn that reaches the limit stops and hands its batch back to Titan.',
