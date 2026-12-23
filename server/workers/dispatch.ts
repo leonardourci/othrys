@@ -615,7 +615,6 @@ async function chooseCandidate({
       })
 
     if (available && (!available.length || !listed)) {
-      // A named harness runs a model its catalog does not list, since the catalog can be older than the harness.
       if (!harness) {
         skip({
           who: `${candidate.harness}/${model}`,
@@ -669,7 +668,6 @@ async function chooseCandidate({
         continue
       }
 
-      // A command agent's folder can appear only on its first start.
       if (account.provider !== 'agent' && !existsSync(loginFolder({ account }))) {
         if (selectedAccount) {
           throw new TitanError({

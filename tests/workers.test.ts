@@ -6345,9 +6345,10 @@ test(
       const { thread } = await page.send({
         name: 'thread',
         args: [only.task],
-      }) as { thread: { conversation: { entries: { text: string }[] } } }
+      }) as { thread: { conversation?: { entries: { text: string }[] } } }
 
-      return thread.conversation.entries.filter(entry => entry.text.includes(error))
+      // A task's conversation arrives once its transcript exists, so a read before that has none.
+      return (thread.conversation?.entries ?? []).filter(entry => entry.text.includes(error))
     }
 
     await until({
