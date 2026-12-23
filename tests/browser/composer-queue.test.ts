@@ -309,6 +309,14 @@ test(
       })
       .first()
       .waitFor()
+    expect(await conversation.getByText('Drop the old styles').count()).toBe(0)
+
+    await page.reload()
+    await conversation.locator('.message-row')
+      .filter({ hasText: 'Use the card component, with a border' })
+      .first()
+      .waitFor()
+    expect(await conversation.getByText('Drop the old styles').count()).toBe(0)
   },
 )
 
