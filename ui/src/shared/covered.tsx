@@ -1,10 +1,10 @@
-import { createContext, memo, useContext, type ReactNode } from 'react'
+import { createContext, memo, useContext, useState, type ReactNode } from 'react'
 
 const Covered = createContext(false)
 
 const LastDrawn = memo(
   function LastDrawn({ children }: {
-    covered: boolean
+    frozen: boolean
     children: ReactNode
   }) {
     return children
@@ -13,7 +13,7 @@ const LastDrawn = memo(
   (
     _previous,
     next,
-  ) => next.covered,
+  ) => next.frozen,
 )
 
 // Settings and Memory open over the workspace, which stays mounted as last drawn until they close.
@@ -24,9 +24,21 @@ export function KeepWhileCovered({
   covered: boolean
   children: ReactNode
 }) {
+  const [
+    shown,
+    setShown,
+  ] = useState(!covered)
+
+  if (!covered && !shown) {
+    setShown(true)
+  }
+
+  // Loaded behind a page, the workspace keeps filling in so its first showing has nothing left to build.
+  const frozen = covered && shown
+
   return (
     <Covered value={covered}>
-      <LastDrawn covered={covered}>{children}</LastDrawn>
+      <LastDrawn frozen={frozen}>{children}</LastDrawn>
     </Covered>
   )
 }
