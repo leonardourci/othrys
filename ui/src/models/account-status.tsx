@@ -53,7 +53,6 @@ const nextReset = ({ account }: { account: AccountView }) => {
   return resetsAt ? when({ at: resetsAt }) : undefined
 }
 
-// A rate-limited account is read again at this time; the day shows only when it isn't today.
 export const checksAgain = ({ at }: { at: string }) => {
   const date = new Date(at)
   const time = date.toLocaleTimeString(
