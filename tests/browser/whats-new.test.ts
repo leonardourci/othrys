@@ -173,14 +173,7 @@ test(
 
     await page.keyboard.press('Escape')
     await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
-    await until({
-      what: 'the install to keep the changes shown',
-      check: async () => {
-        const seen = (await settings()).whatsNewSeen
-
-        return JSON.stringify(seen) === JSON.stringify(SEEN_AFTER_PAYLOAD)
-      },
-    })
+    await expect.poll(async () => (await settings()).whatsNewSeen).toEqual(SEEN_AFTER_PAYLOAD)
 
     await page.reload()
     await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
@@ -284,7 +277,12 @@ test(
 
     const recheck = async () => {
       const before = othrys.home().upgrade?.checkedAt
+      // Two quick writes can reach the settings watcher as one, with the channel unchanged.
       await setSettings({ patch: { upgradeChannel: 'stable' } })
+      await until({
+        what: 'the stable switch to clear the upgrade status',
+        check: () => !othrys.home().upgrade,
+      })
       await setSettings({ patch: { upgradeChannel: 'canary' } })
       await until({
         what: 'a new upgrade check with its changes',
