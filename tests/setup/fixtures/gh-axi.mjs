@@ -71,7 +71,6 @@ const releaseRead = ({
   })
 }
 
-// A pull request the status read may see: a missing one answers not found, an unreadable one fails as a lost login does.
 const readablePullRequest = ({
   repo,
   number,
@@ -111,7 +110,6 @@ const readablePullRequest = ({
   }
 }
 
-// GitHub's per-state check counts for a checks line such as "1 passed, 1 failed, 3 total".
 const checkStateCounts = ({ checks }) => {
   const count = ({ word }) => Number(new RegExp(`(\\d+) ${word}`).exec(checks)?.[1] ?? 0)
   const passed = count({ word: 'passed' })
@@ -345,7 +343,6 @@ if (args[0] === 'api') {
     })
     const head = pr.head ?? HEAD
 
-    // A push during the read: the head moved on while the checks still describe the commit before it.
     if (pr.pushAfterView) {
       writeRecord({
         file,

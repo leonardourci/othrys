@@ -9,7 +9,6 @@ const API_PAGE_SIZE = 100
 const BODY_MAX = 8000
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
 const PULL_REQUEST_QUERY = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){url title state isDraft mergeable baseRefName headRefName headRefOid headRepository{nameWithOwner} author{login} comments{totalCount} reviews{totalCount} commits(last:1){nodes{commit{oid statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}}}}}'
-// gh-axi's classes for a check run's or status context's state; any other state is still running.
 const PASSED_CHECK_STATES = new Set([
   'SUCCESS',
   'NEUTRAL',
@@ -27,7 +26,6 @@ const SKIPPED_CHECK_STATES = new Set([
   'SKIPPED',
   'EXPECTED',
 ])
-// GitHub answers UNKNOWN while it computes mergeability.
 const MERGEABLE_CONFLICTS: Record<string, boolean | undefined> = {
   MERGEABLE: false,
   CONFLICTING: true,
@@ -509,7 +507,6 @@ async function readPullRequestStatus({
     throw new Error('GitHub pull request has no canonical URL')
   }
 
-  // The checks are those of the last commit, so they belong to the head only when that commit is the head.
   const commit = node.commits?.nodes?.[0]?.commit
   const currentHead = typeof node.headRefOid === 'string' ? node.headRefOid : undefined
   const sameHead = Boolean(currentHead) && commit?.oid === currentHead
@@ -579,7 +576,6 @@ function totalCount({ connection }: { connection?: { totalCount?: unknown } | nu
   return typeof connection?.totalCount === 'number' ? connection.totalCount : 0
 }
 
-// gh-axi's checks line from GitHub's per-state counts of the head's check runs and status contexts.
 function checksSummary({ counts }: { counts: CheckStateCount[] }): string {
   let passed = 0
   let failed = 0
