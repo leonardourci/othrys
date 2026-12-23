@@ -48,25 +48,45 @@ export function createMessageQueue({
   titanId: string
   host(): Host
   busy(): boolean
-  write({ fn }: { fn: ({ writer }: { writer: Writer }) => void }): Promise<void>
+  write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
 }) {
   let releasing = false
 
-  const hand = async ({ messages }: { messages?: string[] }) => await write({
+  const giveBack = async () => await write({
     fn: ({ writer }) => handOver({
       writer,
-      messages,
       at: new Date().toISOString(),
     }),
   })
 
-  const sendNow = ({ state }: { state: TitanState }) => {
+  // Choosing what goes and claiming it share one write, so an edit or cancel lands before it or is refused.
+  const claim = async ({ pick }: { pick({ state }: { state: TitanState }): TitanMessage[] | undefined }) =>
+    await write({
+      fn: ({ writer }) => {
+        const chosen = pick({ state: writer.state })
+
+        if (chosen?.length) {
+          handOver({
+            writer,
+            messages: chosen.map(message => message.id),
+            at: new Date().toISOString(),
+          })
+        }
+
+        return chosen
+      },
+    })
+
+  const nowMessage = ({ state }: { state: TitanState }) => {
     const queue = queuedTitanMessages({ state })
-    const message = state.messageQueue?.now
+
+    return state.messageQueue?.now
       ?.map(id => queue.find(item => item.id === id))
       .find(Boolean)
+  }
 
-    if (!message || state.messageQueue?.handed?.length || !othrysRunsTitan({ state }) || !mayRun({
+  const sendNow = ({ state }: { state: TitanState }) => {
+    if (!nowMessage({ state }) || state.messageQueue?.handed?.length || !othrysRunsTitan({ state }) || !mayRun({
       state,
       account: null,
     })) {
@@ -78,7 +98,18 @@ export function createMessageQueue({
       name: 'message queue send now',
       run: async () => {
         try {
-          await hand({ messages: [message.id] })
+          const [message] = await claim({
+            pick: ({ state }) => {
+              const chosen = nowMessage({ state })
+
+              return chosen && !state.messageQueue?.handed?.length ? [chosen] : undefined
+            },
+          }) ?? []
+
+          if (!message) {
+            return
+          }
+
           await host().titan({
             id: message.id,
             actor: message.actor,
@@ -104,7 +135,7 @@ export function createMessageQueue({
     if (state.messageQueue?.handed?.length) {
       background({
         name: 'message queue return',
-        run: () => hand({}).finally(() => {
+        run: () => giveBack().finally(() => {
           releasing = false
         }),
       })
@@ -112,22 +143,24 @@ export function createMessageQueue({
       return
     }
 
-    const batch = nextBatch({ state })
-    const first = batch?.[0]
-
-    if (!batch || !first) {
+    if (!nextBatch({ state })) {
       releasing = false
 
       return
     }
 
-    const command = isCommand({ message: first })
     background({
       name: 'message queue release',
       run: async () => {
         try {
-          await hand({ messages: batch.map(message => message.id) })
-          await host().titan(command ? {
+          const batch = await claim({ pick: nextBatch })
+          const first = batch?.[0]
+
+          if (!batch || !first) {
+            return
+          }
+
+          await host().titan(isCommand({ message: first }) ? {
             id: first.id,
             actor: first.actor,
             text: titanDelivery({ message: first }),
@@ -165,13 +198,18 @@ export function createMessageQueue({
         return 'yield'
       }
 
-      const carried = batch.map(message => message.id)
-      await hand({ messages: carried })
+      const claimed = await claim({
+        pick: ({ state }) => {
+          const chosen = nextBatch({ state })
 
-      return {
-        text: batchText({ batch }),
-        carried,
-      }
+          return chosen?.[0] && !isCommand({ message: chosen[0] }) ? chosen : undefined
+        },
+      })
+
+      return claimed ? {
+        text: batchText({ batch: claimed }),
+        carried: claimed.map(message => message.id),
+      } : undefined
     },
     releaseSoon: () => {
       setImmediate(() => reconcile({ state: loadTitan({ titanId }).state }))
