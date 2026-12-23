@@ -607,14 +607,6 @@ test(
           'The server keeps answering.',
         ),
     )
-    git({
-      cwd: root,
-      args: [
-        'add',
-        '-A',
-      ],
-    })
-
     const result = changelog({
       root,
       args: [

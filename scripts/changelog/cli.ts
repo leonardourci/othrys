@@ -194,8 +194,8 @@ function check({
     ],
   }))
   const changed = from ? changedNotes({ base: from }) : undefined
-  const releasing = from !== undefined && lines({
-    text: git({
+  const releasing = from !== undefined && [
+    ...lines({ text: git({
       args: [
         'diff',
         '--name-only',
@@ -204,8 +204,17 @@ function check({
         '--',
         'changelog',
       ],
-    }),
-  }).some(path => RELEASE_FILE.test(path))
+    }) }),
+    ...lines({ text: git({
+      args: [
+        'ls-files',
+        '--others',
+        '--exclude-standard',
+        '--',
+        'changelog',
+      ],
+    }) }),
+  ].some(path => RELEASE_FILE.test(path) && existsSync(join(root, path)))
   const found: string[] = []
   const current = new Set(changed ? [
     ...changed.added,
