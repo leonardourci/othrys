@@ -345,8 +345,19 @@ test(
     expect(JSON.stringify(refused)).toContain('needs an effort for all its models')
 
     for (const helper of [
-      { effort: 'low', models: [] },
-      { effort: 'low', models: [{ harness: 'codex', account: 'codex:nobody' }] },
+      {
+        effort: 'low',
+        models: [],
+      },
+      {
+        effort: 'low',
+        models: [
+          {
+            harness: 'codex',
+            account: 'codex:nobody',
+          },
+        ],
+      },
     ]) {
       const result = await titan.ownerRefused({
         args: [
