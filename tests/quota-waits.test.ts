@@ -1969,10 +1969,6 @@ test(
 test(
   'the composer reads a signed-out or failing login again only after a growing wait, and refresh reads it at once',
   async () => {
-    const clock = useFakeClock({
-      now: '2026-12-22T10:00:00Z',
-      dateOnly: true,
-    })
     const titan = await app.titan()
     const { worker } = await startWorker({
       titan,
@@ -2022,6 +2018,13 @@ test(
       ],
     })
 
+    // A reading taken now, before the clock is set back, must not keep a forced refresh from reading.
+    await refresh({ force: true })
+    const clock = useFakeClock({
+      now: '2020-01-01T10:00:00Z',
+      dateOnly: true,
+    })
+
     const readsAt = async ({ at }: { at: string }) => {
       clock.set({ at })
       await refresh()
@@ -2039,23 +2042,23 @@ test(
     })
     mark({ name: 'quota-reads' })
     await refresh({ force: true })
-    expect(await readsAt({ at: '2026-12-22T10:04:59Z' })).toBe(1)
-    expect(await readsAt({ at: '2026-12-22T10:05:00Z' })).toBe(2)
-    expect(await readsAt({ at: '2026-12-22T10:14:59Z' })).toBe(2)
+    expect(await readsAt({ at: '2020-01-01T10:04:59Z' })).toBe(1)
+    expect(await readsAt({ at: '2020-01-01T10:05:00Z' })).toBe(2)
+    expect(await readsAt({ at: '2020-01-01T10:14:59Z' })).toBe(2)
 
     mark({ name: 'signed-out' })
     mark({
       name: 'unreadable',
       on: true,
     })
-    expect(await readsAt({ at: '2026-12-22T10:15:00Z' })).toBe(3)
-    expect(await readsAt({ at: '2026-12-22T10:19:00Z' })).toBe(3)
-    clock.set({ at: '2026-12-22T10:20:00Z' })
+    expect(await readsAt({ at: '2020-01-01T10:15:00Z' })).toBe(3)
+    expect(await readsAt({ at: '2020-01-01T10:19:00Z' })).toBe(3)
+    clock.set({ at: '2020-01-01T10:20:00Z' })
     await refresh({ force: true })
-    expect(await readsAt({ at: '2026-12-22T10:49:59Z' })).toBe(4)
+    expect(await readsAt({ at: '2020-01-01T10:49:59Z' })).toBe(4)
 
     mark({ name: 'unreadable' })
-    expect(await readsAt({ at: '2026-12-22T10:50:00Z' })).toBe(5)
-    expect(await readsAt({ at: '2026-12-22T10:54:59Z' })).toBe(5)
+    expect(await readsAt({ at: '2020-01-01T10:50:00Z' })).toBe(5)
+    expect(await readsAt({ at: '2020-01-01T10:54:59Z' })).toBe(5)
   },
 )
