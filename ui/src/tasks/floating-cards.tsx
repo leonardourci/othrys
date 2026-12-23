@@ -108,18 +108,22 @@ export function FloatingCards({
       }
 
       const controller = new AbortController()
-      addEventListener('keydown', (event: KeyboardEvent) => {
-        const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
-        const owned = event.target instanceof Element && !!event.target.closest(OWN_ESCAPE)
-        const ignored = event.defaultPrevented || event.isComposing || modified || owned
+      addEventListener(
+        'keydown',
+        (event: KeyboardEvent) => {
+          const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+          const owned = event.target instanceof Element && !!event.target.closest(OWN_ESCAPE)
+          const ignored = event.defaultPrevented || event.isComposing || modified || owned
 
-        if (event.key !== 'Escape' || ignored || !layer.querySelector(FLOATING_CARD)) {
-          return
-        }
+          if (event.key !== 'Escape' || ignored || !layer.querySelector(FLOATING_CARD)) {
+            return
+          }
 
-        event.preventDefault()
-        closeLast()
-      }, { signal: controller.signal })
+          event.preventDefault()
+          closeLast()
+        },
+        { signal: controller.signal },
+      )
 
       return () => controller.abort()
     },
