@@ -11,7 +11,6 @@ import { PROVIDERS } from '#web-workers/account-model-picker.tsx'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { closeUsage, useUsageOpen } from './usage-open.ts'
 
-// One account as `othrys usage` lists it.
 interface AccountView {
   name: string
   label: string
@@ -95,7 +94,6 @@ function PlanWindows({ windows }: { windows: PlanWindow[] }) {
 }
 
 function AccountRow({ account }: { account: AccountView }) {
-  // The window closest to its limit decides the bar and the reset shown.
   const binding = account.windows.reduce<PlanWindow | undefined>(
     (
       worst,

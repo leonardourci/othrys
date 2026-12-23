@@ -8,9 +8,7 @@ import type { AccountReading } from './reading.ts'
 export type { AccountReading, EffectiveQuota, ModelQuota } from './reading.ts'
 
 const MINUTE_MS = 60_000
-// How old a reading the composer and the usage window accept.
 export const USAGE_MS = 5 * MINUTE_MS
-// quota-axi reads these harnesses' logins; Pi has no plan to read.
 const READABLE: Harness[] = [
   'claude',
   'codex',
@@ -46,7 +44,6 @@ async function read({
   const now = Date.now()
   entry.reading = reading
 
-  // A signed-out login cannot change by itself, so it waits like a failed read.
   if (!reading.failed && reading.auth !== 'signed-out') {
     entry.readAt = now
     entry.failures = 0
@@ -108,7 +105,6 @@ export async function readAccount({
   return entry.pending
 }
 
-// Dispatch's per-model rows for an account, read afresh each time.
 export const readAccountModels = readQuotaAxiModels
 
 export interface AccountUsage {
@@ -116,13 +112,10 @@ export interface AccountUsage {
   label: string
   provider: Harness
   folder: string
-  // Absent for a harness quota-axi cannot read.
   reading?: AccountReading
-  // The order dispatch tries the account in: known spend priority first, then the settings order.
   pick?: number
 }
 
-// Every registered account with its shared reading, for the usage window and `othrys usage`.
 export async function accountsUsage({
   refresh = false,
 }: { refresh?: boolean } = {}): Promise<AccountUsage[]> {

@@ -31,6 +31,7 @@ const COMMAND_REGISTRY = {
   usage: {
     page: true,
     repeatable: true,
+    scope: { reads: [''] },
   },
   pause: {
     page: true,

@@ -109,7 +109,6 @@ export const readQuotaAxi: ReadAccount = async ({ account }) => {
   }
 }
 
-// The per-model rows dispatch checks a candidate's model against; undefined when quota-axi gave none.
 export async function readQuotaAxiModels({ account }: { account: Account }): Promise<{
   models: ModelQuota[]
   signedOut: boolean

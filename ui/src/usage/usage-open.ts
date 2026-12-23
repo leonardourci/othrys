@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react'
 
-// The top bar, the composer's usage ring and Settings all open the same window.
 let open = false
 const listeners = new Set<() => void>()
 
@@ -15,14 +14,15 @@ const setOpen = ({ value }: { value: boolean }) => {
 export const openUsage = () => setOpen({ value: true })
 export const closeUsage = () => setOpen({ value: false })
 
-export const useUsageOpen = () => useSyncExternalStore(
-  // eslint-disable-next-line othrys/object-params -- React owns the subscribe signature.
-  listener => {
-    listeners.add(listener)
+const subscribe: Parameters<typeof useSyncExternalStore>[0] = listener => {
+  listeners.add(listener)
 
-    return () => {
-      listeners.delete(listener)
-    }
-  },
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export const useUsageOpen = () => useSyncExternalStore(
+  subscribe,
   () => open,
 )
