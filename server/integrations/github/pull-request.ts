@@ -232,7 +232,6 @@ export async function githubApi({
 }: {
   args: string[]
   fresh?: boolean
-  // A JSON request body, for fields --field cannot type, such as null or an array of objects.
   body?: unknown
 }): Promise<unknown> {
   const readOnly = args.length === 1 && args[0]?.startsWith('/')
@@ -300,7 +299,6 @@ export async function githubApiPages({
 export interface PullRequestDetails {
   head: string
   branch?: string
-  // The repository the head branch lives in: a fork's for a pull request from a fork.
   headRepo?: string
   base: string
   merged: boolean

@@ -45,7 +45,6 @@ export async function mergeGreenPullRequests({ titanId }: { titanId: string }): 
             actor: OTHRYS_ACTOR,
           },
           readEvidence: async () => evidence,
-          // Waiting here would hold up following every pull request; a later pass merges once the checks are green.
           checksLimit: 0,
         })
       } catch (error) {

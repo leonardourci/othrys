@@ -104,7 +104,6 @@ export async function startServer({
   commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
-  // How often and how long a merge waits for the checks on the commit that dated its note; tests shorten both.
   mergeChecks?: {
     delay: number
     limit: number

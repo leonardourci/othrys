@@ -21,13 +21,11 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const MERGE_ERROR_TAIL_CHARS = 300
 const SHORT_SHA = 7
 const STILL_RUNNING = /^(?:check still running|missing required check)/
-// How often and how long a merge waits for the checks on the commit that dated its note.
 let checksTiming = {
   delay: 10_000,
   limit: 5 * 60_000,
 }
 
-// The server's option, so tests can shorten the wait.
 export function setMergeChecksTiming({
   delay,
   limit,
@@ -78,7 +76,6 @@ function pullRequest({
   return chosen[0]!
 }
 
-// gh-axi prints why a call failed on its `error:` line; other failures carry their own message.
 function failureReason({ error }: { error: unknown }): string {
   const stdout = (error as { stdout?: unknown }).stdout
 
@@ -96,7 +93,6 @@ async function dateNote({ url }: { url: string }): Promise<DatedNote | undefined
   }
 }
 
-// The evidence for the commit that dated the note, once its checks are done and green.
 async function datedHeadEvidence({
   url,
   commit,
@@ -126,7 +122,6 @@ async function datedHeadEvidence({
       })
     }
 
-    // GitHub can show the old head for a moment after the push.
     const pushed = evidence.head === commit
     const running = !pushed || evidence.problems.some(problem => STILL_RUNNING.test(problem))
 
@@ -251,7 +246,6 @@ export async function mergeCommand({
 
   if (status.state !== 'merged' && !attempt) {
     mergeNotices({ status })
-    // The changelog note is dated to the merge day first, so the merge carries it.
     const dated = await dateNote({ url: link.url })
     let evidence
 

@@ -1222,6 +1222,12 @@ test(
             refUpdateError: 'error: HTTP 403: Resource not accessible by integration\ncode: FORBIDDEN',
           },
         ],
+        [
+          35,
+          {
+            notes: ['2026-12-21-35-cart.md', '2026-12-23-35-cart.md'],
+          },
+        ],
       ] as const) {
       writeRecord({
         file: file({ number }),
@@ -1301,6 +1307,17 @@ test(
     })
     expect(merges({ number: 34 })).toBe(0)
     expect(await mergeAttempt({ number: 34 })).toBeNull()
+
+    expect(await titan.ownerRefused({ args: merge({ number: 35 }) })).toMatchObject({
+      code: 'MERGE_FAILED',
+      error: expect.stringContaining('refusing to overwrite'),
+    })
+    expect(fake({ number: 35 })).toMatchObject({
+      state: 'open',
+      notes: ['2026-12-21-35-cart.md', '2026-12-23-35-cart.md'],
+    })
+    expect(merges({ number: 35 })).toBe(0)
+    expect(await mergeAttempt({ number: 35 })).toBeNull()
   },
 )
 

@@ -11,7 +11,6 @@ export interface DatedNote {
 
 const NOTE_MODE = '100644'
 
-// The pull request's notes, or none when its head has no notes folder.
 async function notesAt({
   repo,
   head,
@@ -36,8 +35,6 @@ async function notesAt({
   }
 }
 
-// Moves the pull request's changelog notes to the given day in one commit on its head branch, through
-// the GitHub API so no checkout is needed. Returns nothing when no note of the pull request needs it.
 export async function dateMergeNote({
   url,
   today = todayUtc(),
@@ -57,10 +54,11 @@ export async function dateMergeNote({
     return undefined
   }
 
-  const moved = (await notesAt({
+  const notes = await notesAt({
     repo: pr.repo,
     head: details.head,
-  })).flatMap(({
+  })
+  const moved = notes.flatMap(({
     name,
     sha,
   }) => {
@@ -86,7 +84,17 @@ export async function dateMergeNote({
     return undefined
   }
 
-  // A fork's branch, and the tree and commit for it, live in the fork.
+  const existingPaths = new Set(notes.map(({ name }) => `${NOTES_FOLDER}/${name}`))
+  const destinations = new Set<string>()
+
+  for (const note of moved) {
+    if (existingPaths.has(note.to) || destinations.has(note.to)) {
+      throw new Error(`${note.to} already exists; refusing to overwrite it`)
+    }
+
+    destinations.add(note.to)
+  }
+
   const repo = details.headRepo
 
   if (!repo || !details.branch) {

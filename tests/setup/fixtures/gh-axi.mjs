@@ -189,9 +189,6 @@ const NOTES = 'changelog/next/'
 const sha = ({ value }) => createHash('sha1').update(JSON.stringify(value))
   .digest('hex')
 
-// The Git Data and contents calls that date a changelog note: a pull request's `notes` are the file names in
-// changelog/next at its head, `refUpdateError` fails the branch update, and `checksAfterPush` become the
-// new head's check runs.
 function gitData({
   repo,
   ref,
