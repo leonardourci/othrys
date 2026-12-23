@@ -15,6 +15,10 @@ export interface SpendJob {
   provider: string
   account?: string
   transcriptPath: string
+  // The routine helper's batches count under their Titan and account, never under a task.
+  helper?: true
+  // What the provider reported the turn cost, when it reports one.
+  cost?: number
 }
 
 export interface SpendLine {
@@ -28,6 +32,8 @@ export interface SpendLine {
   model: string
   tokens: Tokens
   transcript: string
+  helper?: true
+  cost?: number
   cursor?: SpendCursor
 }
 
@@ -164,6 +170,7 @@ function linesOf({
         cacheWrite: 0,
       },
       transcript: job.transcriptPath,
+      ...job.helper ? { helper: true as const } : {},
     }
     line.at = at > line.at ? at : line.at
 
@@ -185,6 +192,10 @@ function linesOf({
 
   if (last) {
     last.cursor = cursor
+
+    if (job.cost !== undefined) {
+      last.cost = job.cost
+    }
   }
 
   return lines

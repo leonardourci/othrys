@@ -1,3 +1,4 @@
+import { queueSpend } from '#usage/usage.service.ts'
 import { waitClockText } from '#tasks/worker-wait.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { recordQuotaObservation } from '#workers/quota-observation.ts'
@@ -746,6 +747,19 @@ export function createRoutineHelper({
 
           if (typeof event === 'object' && event.type === 'turn-ended') {
             const { outcome } = event
+            queueSpend({
+              jobs: [
+                {
+                  titan: titanId,
+                  session: `${providerIdOf({ harness: candidate.harness })}:${active.id}`,
+                  provider: providerIdOf({ harness: candidate.harness }),
+                  account: candidate.account,
+                  transcriptPath: active.path,
+                  helper: true,
+                  ...usage.cost === undefined ? {} : { cost: usage.cost },
+                },
+              ],
+            })
 
             if (outcome.status !== 'completed') {
               throw new Error(outcome.error ?? `Helper turn ${outcome.status}`)

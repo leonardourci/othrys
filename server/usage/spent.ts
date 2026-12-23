@@ -9,6 +9,7 @@ export const PERIODS = [
 export type Period = (typeof PERIODS)[number]
 
 const TITAN_TURNS = '$titan'
+const HELPER = '$helper'
 
 type Cut = 'titans' | 'projects' | 'accounts'
 
@@ -55,6 +56,10 @@ const keyOf = ({
   }
 
   if (cut === 'projects') {
+    if (line.helper) {
+      return HELPER
+    }
+
     return line.project ?? (line.task ? '' : TITAN_TURNS)
   }
 
@@ -182,5 +187,80 @@ export function spentUsage({
       cut,
       cutBy({ cut }),
     ])) as Record<Cut, SpentItem[]>,
+    helper: helperSpent({ lines: lines.filter(line => line.helper) }),
+  }
+}
+
+// The routine helper's lines by account and model; cost only where the provider reported it.
+function helperSpent({ lines }: { lines: SpendLine[] }) {
+  const accounts = new Map<string, SpendLine[]>()
+
+  for (const line of lines) {
+    const name = line.account ?? ''
+    accounts.set(
+      name,
+      [
+        ...accounts.get(name) ?? [],
+        line,
+      ],
+    )
+  }
+
+  return {
+    tokens: lines.reduce(
+      (
+        sum,
+        line,
+      ) => sum + total({ line }),
+      0,
+    ),
+    accounts: [...accounts].map(([
+      name,
+      group,
+    ]) => {
+      const models = new Map<string, number>()
+
+      for (const line of group) {
+        models.set(
+          line.model,
+          (models.get(line.model) ?? 0) + total({ line }),
+        )
+      }
+
+      const costs = group.flatMap(line => line.cost === undefined ? [] : [line.cost])
+
+      return {
+        name,
+        tokens: group.reduce(
+          (
+            sum,
+            line,
+          ) => sum + total({ line }),
+          0,
+        ),
+        ...costs.length ? {
+          cost: costs.reduce(
+            (
+              sum,
+              cost,
+            ) => sum + cost,
+            0,
+          ),
+        } : {},
+        models: [...models].map(([
+          model,
+          tokens,
+        ]) => ({
+          name: model,
+          tokens,
+        })).sort((
+          a,
+          b,
+        ) => b.tokens - a.tokens),
+      }
+    }).sort((
+      a,
+      b,
+    ) => b.tokens - a.tokens),
   }
 }
