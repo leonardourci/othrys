@@ -2,9 +2,19 @@ import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFil
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { transcriptPath } from '#workers/claude.ts'
+import { periodStart } from '#usage/spent.ts'
 import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
+
+test('spend periods start at local midnight, with weeks starting on Sunday', () => {
+  const now = new Date(2026, 0, 3, 15, 30)
+
+  expect(periodStart({ period: 'today', now })).toEqual(new Date(2026, 0, 3))
+  expect(periodStart({ period: 'week', now })).toEqual(new Date(2025, 11, 28))
+  expect(periodStart({ period: 'month', now })).toEqual(new Date(2026, 0, 1))
+  expect(periodStart({ period: 'week', now: new Date(2026, 0, 4, 15) })).toEqual(new Date(2026, 0, 4))
+})
 
 beforeAll(async () => {
   othrys = await startOthrys()

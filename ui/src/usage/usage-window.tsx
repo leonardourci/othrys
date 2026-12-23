@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
 import type { Harness } from '#workers/dispatch-config.ts'
 import type { PlanWindow } from '#workers/provider.ts'
@@ -186,9 +186,11 @@ export function UsageWindow({ command }: { command: Command }) {
     spent,
     setSpent,
   ] = useState<Spent>()
+  const request = useRef(0)
 
   const load = useCallback(
     async ({ refresh = false }: { refresh?: boolean } = {}) => {
+      const current = ++request.current
       try {
         const receipt = await command({
           name: 'usage',
@@ -198,10 +200,16 @@ export function UsageWindow({ command }: { command: Command }) {
             ...refresh ? ['--refresh'] : [],
           ],
         })
+        if (current !== request.current) {
+          return
+        }
         setAccounts(receipt.accounts as AccountView[])
         setSpent(receipt.spent as Spent)
         setError(undefined)
       } catch (failure) {
+        if (current !== request.current) {
+          return
+        }
         setError(failure instanceof Error ? failure.message : String(failure))
       }
     },
@@ -240,7 +248,14 @@ export function UsageWindow({ command }: { command: Command }) {
             label="Period"
             value={period}
             options={PERIOD_OPTIONS}
-            onChange={({ value }) => setPeriod(value)}
+            onChange={({ value }) => {
+              if (value === period) {
+                return
+              }
+              request.current++
+              setSpent(undefined)
+              setPeriod(value)
+            }}
           />
           <RefreshButton
             size="small"

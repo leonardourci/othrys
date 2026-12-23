@@ -8,7 +8,6 @@ export const PERIODS = [
 ] as const
 export type Period = (typeof PERIODS)[number]
 
-// The Titan's own turns have no task and so no project.
 export const TITAN_TURNS = '$titan'
 
 type Cut = 'titans' | 'projects' | 'accounts'
@@ -17,7 +16,6 @@ interface SpentItem {
   name: string
   label: string
   tokens: number
-  // The same tokens split by the other two cuts.
   within: Partial<Record<Cut, {
     name: string
     label: string
@@ -25,7 +23,6 @@ interface SpentItem {
   }[]>>
 }
 
-// Midnight local time of the period's first day; a week starts on Sunday.
 export function periodStart({
   period,
   now,
@@ -73,7 +70,6 @@ const CUTS: Cut[] = [
   'accounts',
 ]
 
-// What was spent since the period started, by Titan, by project and by account, largest first.
 export function spentUsage({
   period,
   now = new Date(),

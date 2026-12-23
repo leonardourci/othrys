@@ -53,7 +53,6 @@ const fileOf = ({ at }: { at: string }) => join(
   )}.jsonl`,
 )
 
-// The ledger's lines, oldest first; from a month (YYYY-MM) reads only that month's file and later ones.
 export function readLedger({ from = '' }: { from?: string } = {}): SpendLine[] {
   if (!existsSync(folder())) {
     return []

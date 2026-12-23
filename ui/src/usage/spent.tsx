@@ -14,7 +14,6 @@ interface SpentItem extends SpentEntry {
   within: Partial<Record<Cut, SpentEntry[]>>
 }
 
-// What `othrys usage --period` returns under spent.
 export type Spent = Record<Cut, SpentItem[]> & { tokens: number }
 
 const TITLES: Record<Cut, string> = {
@@ -56,6 +55,7 @@ function Item({ item }: { item: SpentItem & { share: number } }) {
           entries,
         ]) => (
           <span key={cut} className="flex flex-col gap-0.5">
+            <b>{TITLES[cut]}</b>
             {entries.map(entry => (
               <span key={entry.name} className="flex justify-between gap-2">
                 <span className="truncate">{labelOf({ entry })}</span>
