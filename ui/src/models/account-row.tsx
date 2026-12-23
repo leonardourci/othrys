@@ -21,7 +21,6 @@ export const fieldsProblem = ({ fields }: { fields: AccountFields }) => {
 const failureText = ({ error }: { error: unknown }) =>
   error instanceof Error ? error.message : String(error)
 
-// Enter saves and Esc cancels a row edited in place.
 export const editKeys = ({
   save,
   cancel,
@@ -159,7 +158,6 @@ export function AccountRow({
   fields: AccountFields
   writes: AccountWrites
   status?: ReactNode
-  // Room for a small tag later, such as the workspaces an account serves.
   tag?: ReactNode
   nameChip?({ chip }: { chip: ReactNode }): ReactNode
   notify({ text }: { text: string }): void

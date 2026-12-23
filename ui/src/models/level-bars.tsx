@@ -1,6 +1,5 @@
 import { LEVELS, type LevelName } from '#workers/levels.ts'
 
-// Each level has its own color from the theme; the count of filled bars and the name carry the same meaning without it.
 export const LEVEL_TEXT: Record<LevelName, string> = {
   simple: 'text-muted',
   medium: 'text-blue',

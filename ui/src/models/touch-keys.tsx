@@ -1,7 +1,6 @@
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 
-// Enter and Esc do this on a keyboard; a touch screen gets a small check and x instead.
 export function TouchKeys({
   save,
   cancel,

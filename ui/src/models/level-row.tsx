@@ -31,7 +31,6 @@ const sameEntry = ({
   b,
 }) && (a.account ?? '') === (b.account ?? '')
 
-// A level's model line holds only what dispatch reads: harness, model and an optional account.
 const modelLine = ({ candidate }: { candidate: Candidate }): Candidate => ({
   harness: candidate.harness,
   ...candidate.model ? { model: candidate.model } : {},
@@ -129,7 +128,6 @@ function chipActions({
   }
 }
 
-// The effort a model really runs with, when its level's effort is one it lacks.
 const fittedEffort = ({
   now,
   index,
