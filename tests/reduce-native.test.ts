@@ -373,3 +373,62 @@ test(
     }
   },
 )
+
+test(
+  'an item changed in place writes only its changed fields, an item removed as another is added stays a splice, and both rebuild the array',
+  () => {
+    const message = ({ id }: { id: string }) => ({
+      id,
+      text: `The owner's words in message ${id}`,
+      quotaWaiting: true,
+    })
+    const before = [
+      message({ id: 'a' }),
+      message({ id: 'b' }),
+      message({ id: 'c' }),
+    ]
+
+    const record = ({ after }: { after: unknown[] }) => {
+      const changes = nativeChanges({
+        before: { list: before },
+        after: { list: after },
+      }).map(change => ({
+        ...change,
+        path: [
+          'fields',
+          ...change.path,
+        ],
+      }))
+      const rebuilt = reduceNative({
+        state: { fields: { list: before } } as unknown as NativeState,
+        entry: fact({
+          n: 1,
+          change: changes,
+        }),
+        id: 'scope',
+      })
+      expect((rebuilt.fields as { list: unknown[] }).list).toEqual(after)
+
+      return changes
+    }
+
+    expect(JSON.stringify(record({
+      after: [
+        before[0]!,
+        {
+          id: 'b',
+          text: before[1]!.text,
+          received: '2026-12-23T00:00:00.000Z',
+        },
+        before[2]!,
+      ],
+    }))).not.toContain('words')
+    expect(record({
+      after: [
+        before[0]!,
+        before[2]!,
+        message({ id: 'd' }),
+      ],
+    }).every(change => change.splice)).toBe(true)
+  },
+)
