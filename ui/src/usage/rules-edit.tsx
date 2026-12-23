@@ -91,6 +91,7 @@ export function Rules({
   return (
     <section className="usage-rules flex flex-col" aria-label="Dispatch rules">
       <h3 className="eyebrow">Dispatch rules</h3>
+      {starts?.error && <p className="text-meta text-red" role="status">{starts.error}</p>}
       <ul className="flex flex-col">
         {rules.map(([
           name,
