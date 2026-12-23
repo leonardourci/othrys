@@ -489,6 +489,8 @@ kbd {
   @variant max-phone { --gutter: --spacing(2); }
 }
 @utility writing-horizontal { writing-mode: horizontal-tb; }
+@utility keep-last-size { contain-intrinsic-size: auto 0; }
+@utility content-kept { content-visibility: hidden; }
 @utility rounded-inherit { border-radius: inherit; }
 @utility writing-vertical { writing-mode: vertical-rl; }
 @utility font-inherit { font-family: inherit; }
