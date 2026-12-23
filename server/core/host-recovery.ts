@@ -20,7 +20,7 @@ import { findTitanTurnToResume } from '#titan/wakes.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import { liveTask } from '#tasks/select.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
-import { upgradeNoticeFor, upgradeNoticePosted } from '#changelog/last-start.ts'
+import { upgradeNoticesFor, upgradeNoticePosted } from '#changelog/last-start.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { clearTitanRestartNotice, restartNoticeForTitan, restartNoticeText } from '#upgrade/restart-notice.ts'
 import type { trackChildren } from '#workers/children.ts'
@@ -170,21 +170,20 @@ export function createHostRecovery({
     }
   }
 
-  const postUpgradeNotice = async () => {
-    const notice = upgradeNoticeFor({ titanId })
-
-    if (!notice) {
-      return
+  const postUpgradeNotices = async () => {
+    for (const notice of upgradeNoticesFor({ titanId })) {
+      await titanNotice({
+        titanId,
+        id: notice.id,
+        at: at(),
+        text: notice.text,
+        multiline: true,
+      })
+      upgradeNoticePosted({
+        titanId,
+        id: notice.id,
+      })
     }
-
-    await titanNotice({
-      titanId,
-      id: notice.id,
-      at: at(),
-      text: notice.text,
-      multiline: true,
-    })
-    upgradeNoticePosted({ titanId })
   }
 
   const recover: Host['recover'] = async () => {
@@ -222,7 +221,7 @@ export function createHostRecovery({
     await upgrades.recover()
 
     try {
-      await postUpgradeNotice()
+      await postUpgradeNotices()
     } catch (error) {
       log({
         level: 'error',

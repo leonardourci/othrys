@@ -20,10 +20,9 @@ interface UpgradeNotice {
 interface LastStart {
   label?: string
   items: string[]
-  lastUpgrade?: {
-    items: string[]
-    notice?: UpgradeNotice
-  }
+  lastUpgrade?: { items: string[] }
+  // Each upgrade's message until every Titan it was for has posted it, so a later upgrade never drops an earlier one.
+  notices?: UpgradeNotice[]
 }
 
 let running: Changelog | undefined
@@ -162,10 +161,11 @@ export function recordStart({
     lastStart: {
       label,
       items: keys,
-      lastUpgrade: added.length ? {
-        items: added,
-        notice,
-      } : saved?.lastUpgrade,
+      lastUpgrade: added.length ? { items: added } : saved?.lastUpgrade,
+      notices: [
+        ...saved?.notices ?? [],
+        ...notice ? [notice] : [],
+      ],
     },
   })
 }
@@ -174,20 +174,28 @@ export const runningChangelog = () => running
 
 export const lastUpgradeKeys = () => readLastStart()?.lastUpgrade?.items ?? []
 
-export function upgradeNoticeFor({ titanId }: { titanId: string }) {
-  const notice = readLastStart()?.lastUpgrade?.notice
-
-  return notice?.titans.includes(titanId) ? notice : undefined
+export function upgradeNoticesFor({ titanId }: { titanId: string }) {
+  return (readLastStart()?.notices ?? []).filter(notice => notice.titans.includes(titanId))
 }
 
-export function upgradeNoticePosted({ titanId }: { titanId: string }) {
+export function upgradeNoticePosted({
+  titanId,
+  id,
+}: {
+  titanId: string
+  id: string
+}) {
   const lastStart = readLastStart()
-  const notice = lastStart?.lastUpgrade?.notice
 
-  if (!lastStart || !notice) {
+  if (!lastStart?.notices) {
     return
   }
 
-  notice.titans = notice.titans.filter(id => id !== titanId)
+  lastStart.notices = lastStart.notices
+    .map(notice => notice.id === id ? {
+      ...notice,
+      titans: notice.titans.filter(titan => titan !== titanId),
+    } : notice)
+    .filter(notice => notice.titans.length)
   saveLastStart({ lastStart })
 }
