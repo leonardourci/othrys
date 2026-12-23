@@ -241,7 +241,10 @@ function gitData({
   )) : undefined
 
   if (ref) {
-    const notes = requests.find(({ headRepo, pr }) => headRepo === repo && (pr.head ?? HEAD) === ref)?.pr.notes
+    const notes = requests.find(({
+      headRepo,
+      pr,
+    }) => headRepo === repo && (pr.head ?? HEAD) === ref)?.pr.notes
 
     if (!notes) {
       console.log('error: HTTP 404: Not Found\ncode: NOT_FOUND')
