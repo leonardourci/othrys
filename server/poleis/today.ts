@@ -4,7 +4,7 @@ import { sameProjectPath } from '#projects/identity.ts'
 import type { SettingsDocument } from '#settings/file.ts'
 import { within } from '#store/paths.ts'
 import type { AccountOrder } from '#workers/dispatch-config.ts'
-import { HARNESSES } from '#workers/providers.ts'
+import { fallbackAccount, HARNESSES } from '#workers/providers.ts'
 import { realFolder } from './folders.ts'
 import type { Polis } from './schema.ts'
 
@@ -25,7 +25,6 @@ const allowedBy = ({
   provider: string
 }) => !use || use.includes(name) || use.includes(provider)
 
-// The accounts a start could get without naming one, under each of the use lists.
 function pickedAccounts({
   document,
   order = {},
@@ -41,6 +40,19 @@ function pickedAccounts({
         name,
         { provider },
       ]) => provider === harness ? [name] : [])
+
+    if (!registered.length) {
+      // Without a registered account, naming the harness runs its own login.
+      const ownLogin = fallbackAccount({ provider: harness })
+      const allowed = uses.every(use => allowedBy({
+        use,
+        name: ownLogin,
+        provider: harness,
+      }))
+
+      return allowed ? [ownLogin] : []
+    }
+
     const listed = order[harness]?.length ? order[harness] : document.dispatch?.workers?.[harness]
     const usable = registered.filter(name => uses.every(use => allowedBy({
       use,
@@ -95,7 +107,6 @@ const slug = ({ name }: { name: string }) => name.toLowerCase()
     60,
   ) || 'project'
 
-// Overlapping folders are a settings error, so the wider one is left to its Titan's polis.
 function withoutOverlaps({ poleis }: { poleis: Record<string, Polis> }): Record<string, Polis> {
   const listed = Object.entries(poleis).flatMap(([
     name,
@@ -120,13 +131,12 @@ function withoutOverlaps({ poleis }: { poleis: Record<string, Polis> }): Record<
   ]))
 }
 
-// The poleis that keep today's dispatch.workers, dispatch.projects and use lists as they are.
 export function poleisFromOrders({
   document,
 }: { document: SettingsDocument }): TitanPoleis | undefined {
   const { dispatch } = document
 
-  if (!Object.keys(document.accounts ?? {}).length || !dispatch?.workers) {
+  if (!Object.keys(document.accounts ?? {}).length) {
     return undefined
   }
 
@@ -172,7 +182,7 @@ export function poleisFromOrders({
     }),
   }
 
-  const overrides = Object.entries(dispatch.projects ?? {})
+  const overrides = Object.entries(dispatch?.projects ?? {})
     .filter(([
       , order,
     ]) => Object.values(order).some(names => names.length))

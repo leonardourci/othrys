@@ -730,7 +730,7 @@ test(
         },
         work: {
           ...polis({}),
-          color: 'plaid',
+          color: 'gold',
         },
       },
     })).toBeUndefined()
@@ -752,7 +752,7 @@ test(
       }),
       expect.objectContaining({
         name: 'polis:work',
-        missing: expect.stringContaining('color plaid is not one the page has; use slate'),
+        missing: expect.stringContaining('color gold is not one the page has; use teal, violet, rose, slate'),
       }),
     ])
     expect(parsed(check).missing).toContainEqual(expect.objectContaining({

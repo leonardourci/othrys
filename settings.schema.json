@@ -1320,7 +1320,7 @@
           },
           "color": {
             "type": "string",
-            "description": "The color the page shows for the polis: slate, blue, gold, violet, green, rose, teal, coral.",
+            "description": "The color the page shows for the polis: teal, violet, rose, slate.",
             "minLength": 1
           }
         }

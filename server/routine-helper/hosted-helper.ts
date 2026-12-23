@@ -4,7 +4,7 @@ import { pendingWakeItems } from '#titan/wake-items.ts'
 import { loadTitan } from '#core/store.ts'
 import { harnessAccounts } from '#workers/account-choice.ts'
 import type { trackChildren } from '#workers/children.ts'
-import { requireAccount, titanDispatch } from '#workers/titan-dispatch.ts'
+import { requireAccount, runsOwnLogin, titanDispatch } from '#workers/titan-dispatch.ts'
 import { accountEnv, accountEnvironment } from '#workers/dispatch.ts'
 import { defaultLogin, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
 import type { AgentConfig } from '#workers/model.ts'
@@ -61,7 +61,7 @@ export function createHostedHelper({
     })) || hasPendingHandbacks({ state })
   }
 
-  // A helper runs only on an account of its Titan's polis, or on the harness's own login while none is registered.
+  // A helper runs only on an account of its Titan's polis.
   const accountKept = ({
     candidate,
     effective,
@@ -78,8 +78,10 @@ export function createHostedHelper({
       return names.includes(candidate.account)
     }
 
-    return names.length > 0 || !Object.values(effective.accounts)
-      .some(account => account.provider === candidate.harness)
+    return names.length > 0 || runsOwnLogin({
+      effective,
+      harness: candidate.harness,
+    })
   }
 
   const usableHelper = ({
