@@ -2770,7 +2770,7 @@ test(
 )
 
 test(
-  'a worker starts on the first account that is neither signed out nor out of quota, an explicit account is honoured, and no usable account refuses the start',
+  'a worker starts on the first account that reads usable, an explicit account is honoured, and a reading never stops a start',
   async () => {
     const titan = await othrys.titan()
     const root = join(
@@ -2909,7 +2909,7 @@ test(
         'Account cache filenames must be portable',
       ).toEqual([])
 
-      // A signed-out account stops a plain start; only an explicit choice passes over it.
+      // An account that reads as signed out goes after the others; the reading never stops the start.
       await order({
         accounts: [
           'claude:signedout',
@@ -2917,22 +2917,16 @@ test(
         ],
       })
       const signedOut = await start({ key: 'signedout' })
-      expect((await titan.ownerRefused({ args: signedOut.args })).code).toBe('ACCOUNT_SIGNED_OUT')
-      expect(othrys.claude.sessions.some(session => session.cwd === signedOut.folder)).toBe(false)
-      await titan.owner({
-        args: [
-          ...signedOut.args,
-          '--harness',
-          'claude',
-        ],
-      })
+      await titan.owner({ args: signedOut.args })
       expect((await titan.agent({ cwd: signedOut.folder })).env.CLAUDE_CONFIG_DIR).toBe(usable)
 
-      // With no usable account the start stops instead of using an unlisted one.
+      // With only an out-of-quota account left, the start uses it and says so, never an unlisted one.
       await order({ accounts: ['claude:spent'] })
       const none = await start({ key: 'none' })
-      expect((await titan.ownerRefused({ args: none.args })).code).toBe('DISPATCH_EXHAUSTED')
-      expect(othrys.claude.sessions.some(session => session.cwd === none.folder)).toBe(false)
+      await titan.owner({ args: none.args })
+      expect((await titan.agent({ cwd: none.folder })).env.CLAUDE_CONFIG_DIR).toBe(spent)
+      expect(taskStateText({ task: (await titan.task({ key: 'none' })).id as string }))
+        .toContain('warnings: claude:spent reads as out of quota; started anyway')
     } finally {
       await order({ accounts: ['claude:test'] })
 
@@ -5928,15 +5922,7 @@ test(
         '--level',
         'medium',
       ]
-      const signedOut = await titan.ownerRefused({ args: levelStart })
-      expect(signedOut.code).toBe('ACCOUNT_SIGNED_OUT')
-      await titan.owner({
-        args: [
-          ...levelStart,
-          '--harness',
-          'claude',
-        ],
-      })
+      await titan.owner({ args: levelStart })
       await until({
         what: 'the next allowed login to start after a signed-out login',
         check: () => taskStateText({ task: named.task }).includes('skipped: claude:other (signed out)'),
@@ -6052,7 +6038,12 @@ test(
       name: 'percent',
       text: '0',
     })
-    expect((await titan.ownerRefused({ args: (await start({ key: 'spent' })).args })).code).toBe('DISPATCH_EXHAUSTED')
+    const outOfQuota = await start({ key: 'spent' })
+    await titan.owner({ args: outOfQuota.args })
+    await until({
+      what: 'the card to warn that the only account read as out of quota',
+      check: () => taskStateText({ task: outOfQuota.task }).includes('warnings: claude:test reads as out of quota; started anyway'),
+    })
     mark({
       name: 'percent',
     })
@@ -6061,17 +6052,27 @@ test(
       text: '',
     })
     const unknown = await start({ key: 'unknown-quota' })
-    expect((await titan.ownerRefused({ args: unknown.args })).code).toBe('DISPATCH_EXHAUSTED')
+    await titan.owner({ args: unknown.args })
+    await until({
+      what: 'the card to warn about the unknown reading',
+      check: () => taskStateText({ task: unknown.task }).includes('warnings: claude:test reads as out of quota; started anyway'),
+    })
     mark({ name: 'unknown' })
     mark({
       name: 'unreadable',
       text: '',
     })
     const stillSpent = await start({ key: 'still-spent' })
-    const refused = await titan.ownerRefused({ args: stillSpent.args })
-    expect(refused.code).toBe('DISPATCH_EXHAUSTED')
-    expect(refused.error).toMatch(/last good reading (?:\d+h )?\d+m old/)
-    expect(othrys.claude.sessions.some(session => session.cwd === stillSpent.folder)).toBe(false)
+    await titan.owner({ args: stillSpent.args })
+    await until({
+      what: 'the card to warn and name the last good reading it went by',
+      check: () => {
+        const text = taskStateText({ task: stillSpent.task })
+
+        return text.includes('warnings: claude:test reads as out of quota; started anyway')
+          && text.includes('last good reading used: claude:test read ')
+      },
+    })
   },
 )
 
@@ -6170,25 +6171,27 @@ test(
 )
 
 test(
-  'a premium start needs the owner\'s words, and the card records them',
+  'a premium start needs no quote, and the card records the owner\'s words when given',
   async () => {
     const titan = await othrys.titan()
-    const premium = await createdTask({
+    const plain = await createdTask({
       titan,
-      key: 'premium-start',
+      key: 'premium-plain',
     })
-    const refused = await titan.ownerRefused({
+    await titan.owner({
       args: [
         'task',
         'start',
-        'premium-start',
+        'premium-plain',
         '--level',
         'premium',
       ],
     })
-    expect(refused.code).toBe('VALIDATION_ERROR')
-    expect(refused.error).toBe('premium needs the owner\'s words')
-    expect(othrys.claude.sessions.some(session => session.cwd === premium.folder)).toBe(false)
+    await titan.agent({ cwd: plain.folder })
+    const premium = await createdTask({
+      titan,
+      key: 'premium-start',
+    })
 
     await titan.owner({
       args: [
@@ -6206,5 +6209,151 @@ test(
       what: 'the card to quote the owner',
       check: () => taskStateText({ task: premium.task }).includes('owner quote: Use the best model for this one'),
     })
+  },
+)
+
+test(
+  'an account that reads as signed out still starts with a warning, and a real sign-in failure reaches the card once',
+  async () => {
+    const titan = await othrys.titan()
+    const login = mkdtempSync(join(
+      tmpdir(),
+      'claude-reads-signed-out-',
+    ))
+    writeFileSync(
+      join(
+        login,
+        'signed-out',
+      ),
+      '',
+    )
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:gone',
+        '--provider',
+        'claude',
+        '--folder',
+        login,
+      ],
+    })
+    onTestFinished(async () => {
+      await titan.owner({
+        args: [
+          'rule',
+          'accounts',
+          '--provider',
+          'claude',
+          '--order',
+          'claude:test',
+        ],
+      })
+      await titan.owner({
+        args: [
+          'account',
+          'remove',
+          'claude:gone',
+        ],
+      })
+      rmSync(
+        login,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+
+    const created = async ({ key }: { key: string }) => {
+      const folder = titan.folder({ name: key })
+      const made = await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          key,
+          '--key',
+          key,
+          '--brief',
+          `Sign-in check ${key}`,
+          '--folder',
+          folder,
+        ],
+      })
+
+      return {
+        folder,
+        task: made.card.id as string,
+      }
+    }
+
+    const warned = 'warnings: claude:gone reads as signed out; started anyway'
+
+    const named = await created({ key: 'named-gone' })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'named-gone',
+        '--account',
+        'claude:gone',
+      ],
+    })
+    expect((await titan.agent({ cwd: named.folder })).env.CLAUDE_CONFIG_DIR).toBe(login)
+    await until({
+      what: 'the named start to carry the warning',
+      check: () => taskStateText({ task: named.task }).includes(warned),
+    })
+
+    await titan.owner({
+      args: [
+        'rule',
+        'accounts',
+        '--provider',
+        'claude',
+        '--order',
+        'claude:gone',
+      ],
+    })
+    const error = 'Not logged in · Please run /login'
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Sign-in check only-gone'),
+      claudeTurnError: error,
+    })
+    const only = await created({ key: 'only-gone' })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'only-gone',
+        '--level',
+        'medium',
+      ],
+    })
+    await until({
+      what: 'the level start to carry the warning',
+      check: () => taskStateText({ task: only.task }).includes(warned),
+    })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+
+    const failures = async () => {
+      const { thread } = await page.send({
+        name: 'thread',
+        args: [only.task],
+      }) as { thread: { conversation: { entries: { text: string }[] } } }
+
+      return thread.conversation.entries.filter(entry => entry.text.includes(error))
+    }
+
+    await until({
+      what: 'the sign-in failure to reach the card',
+      check: async () => (await failures()).length > 0,
+    })
+    expect(await failures()).toHaveLength(1)
+    expect(othrys.claude.sessions.filter(session => session.cwd === only.folder)).toHaveLength(1)
   },
 )
