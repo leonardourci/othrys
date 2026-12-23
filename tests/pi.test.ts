@@ -5,13 +5,21 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { askHost } from '#core/server-state.ts'
 import { loadTitan } from '#core/store.ts'
 import { transcriptPath } from '#workers/claude.ts'
-import { editSettings } from './setup/settings-file.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
 
 beforeAll(async () => {
   othrys = await startOthrys()
+})
+
+// Puts back the accounts and levels a test changed, so later tests see no extra Pi account.
+const restore = ({ saved }: { saved: ReturnType<typeof savedSettings> }) => editSettings({
+  change: ({ document }) => {
+    document.accounts = saved.accounts
+    document.dispatch.levels = saved.dispatch.levels
+  },
 })
 
 test(
@@ -295,6 +303,8 @@ test(
   'Titan runs on Pi and carries the conversation when it switches to Claude Code and back',
   async () => {
     const titan = await othrys.titan()
+    const saved = savedSettings()
+    onTestFinished(() => restore({ saved }))
     await titan.owner({
       args: [
         'account',
@@ -681,6 +691,7 @@ test(
   'a dispatch level selects a registered Pi account and its native model',
   async () => {
     const titan = await othrys.titan()
+    const saved = savedSettings()
     await titan.owner({
       args: [
         'account',
@@ -692,15 +703,7 @@ test(
         process.env.PI_CODING_AGENT_DIR!,
       ],
     })
-    onTestFinished(async () => {
-      await titan.owner({
-        args: [
-          'account',
-          'remove',
-          'pi:level',
-        ],
-      })
-    })
+    onTestFinished(() => restore({ saved }))
     editSettings({
       change: ({ document }) => {
         document.dispatch.levels = {
@@ -1016,27 +1019,16 @@ test(
   'a Pi worker started by harness runs on the only Pi account, and several Pi accounts with no worker order must be named',
   async () => {
     const titan = await othrys.titan()
-    const { accounts } = await titan.owner({
-      args: [
-        'account',
-        'list',
-      ],
-    }) as { accounts: Record<string, { provider: string }> }
-
-    for (const [
-      name,
-      account,
-    ] of Object.entries(accounts)) {
-      if (account.provider === 'pi') {
-        await titan.owner({
-          args: [
-            'account',
-            'remove',
-            name,
-          ],
-        })
-      }
-    }
+    const saved = savedSettings()
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = Object.fromEntries(Object.entries(document.accounts)
+          .filter(([
+            ,
+            account,
+          ]) => account.provider !== 'pi'))
+      },
+    })
 
     const other = mkdtempSync(join(
       tmpdir(),
@@ -1059,20 +1051,8 @@ test(
         folder,
       ],
     })
-    onTestFinished(async () => {
-      for (const name of [
-        'pi:solo',
-        'pi:other',
-      ]) {
-        await titan.owner({
-          args: [
-            'account',
-            'remove',
-            name,
-          ],
-        }).catch(() => undefined)
-      }
-
+    onTestFinished(() => {
+      restore({ saved })
       rmSync(
         other,
         {
