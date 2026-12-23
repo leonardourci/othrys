@@ -6338,24 +6338,30 @@ test(
       what: 'the level start to carry the warning',
       check: () => taskStateText({ task: only.task }).includes(warned),
     })
-    const page = await titan.page()
-    onTestFinished(() => page.close())
 
-    const failures = async () => {
-      const { thread } = await page.send({
-        name: 'thread',
-        args: [only.task],
-      }) as { thread: { conversation?: { entries: { text: string }[] } } }
-
-      // A task's conversation arrives once its transcript exists, so a read before that has none.
-      return (thread.conversation?.entries ?? []).filter(entry => entry.text.includes(error))
-    }
+    // The agent's own failed turn is what the card records; a start refusal would leave none.
+    const activity = join(
+      taskFolder({ task: only.task }),
+      'activity.log',
+    )
+    const failures = () => (existsSync(activity) ? readFileSync(
+      activity,
+      'utf8',
+    ) : '')
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map(line => JSON.parse(line) as {
+        id?: string
+        event?: { type?: string }
+      })
+      .filter(entry => entry.event?.type === 'session.observed' && entry.id?.endsWith(':failed'))
 
     await until({
       what: 'the sign-in failure to reach the card',
-      check: async () => (await failures()).length > 0,
+      check: () => failures().length > 0,
     })
-    expect(await failures()).toHaveLength(1)
+    expect(failures()).toHaveLength(1)
     expect(othrys.claude.sessions.filter(session => session.cwd === only.folder)).toHaveLength(1)
   },
 )
