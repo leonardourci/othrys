@@ -18,6 +18,8 @@ const DISPLAY_FRAME_MS = 1000 / 60
 // No display refreshes faster than this, so a shorter interval, such as two ticks in one frame, says nothing about it.
 const FASTEST_FRAME_MS = 1000 / 240
 
+// Each open task card floats in one of these, so the memory line counts them.
+const FLOATING_CARD = '[data-floating-card]'
 // Chromium's JS heap figure; other browsers have none, and the line leaves it out.
 type HeapPerformance = Performance & { memory?: { usedJSHeapSize: number } }
 
@@ -263,6 +265,7 @@ function memoryLine() {
     chatChars: chat.chars,
     messages: chat.messages,
     elements: document.getElementsByTagName('*').length,
+    openCards: document.querySelectorAll(FLOATING_CARD).length,
     heapUsed: (performance as HeapPerformance).memory?.usedJSHeapSize,
   })
   noteUIMetricsWork({ since })
