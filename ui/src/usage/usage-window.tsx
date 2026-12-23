@@ -10,6 +10,8 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { PROVIDERS } from '#web-workers/account-model-picker.tsx'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { closeUsage, useUsageOpen } from './usage-open.ts'
+import { SpentLists, type Spent } from './spent.tsx'
+import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { Bar, PlanWindowList, when } from './plan-windows.tsx'
 import { TouchPlanWindows } from './plan-windows-touch.tsx'
 
@@ -22,6 +24,21 @@ interface AccountView {
   windows: PlanWindow[]
   runsOutAt?: string
 }
+
+const PERIOD_OPTIONS = [
+  {
+    value: 'today',
+    label: 'Today',
+  },
+  {
+    value: 'week',
+    label: 'Week',
+  },
+  {
+    value: 'month',
+    label: 'Month',
+  },
+]
 
 const WARNING_PERCENT = 70
 const CRITICAL_PERCENT = 90
@@ -161,21 +178,37 @@ export function UsageWindow({ command }: { command: Command }) {
     error,
     setError,
   ] = useState<string>()
+  const [
+    period,
+    setPeriod,
+  ] = useState('week')
+  const [
+    spent,
+    setSpent,
+  ] = useState<Spent>()
 
   const load = useCallback(
     async ({ refresh = false }: { refresh?: boolean } = {}) => {
       try {
         const receipt = await command({
           name: 'usage',
-          args: refresh ? ['--refresh'] : [],
+          args: [
+            '--period',
+            period,
+            ...refresh ? ['--refresh'] : [],
+          ],
         })
         setAccounts(receipt.accounts as AccountView[])
+        setSpent(receipt.spent as Spent)
         setError(undefined)
       } catch (failure) {
         setError(failure instanceof Error ? failure.message : String(failure))
       }
     },
-    [command],
+    [
+      command,
+      period,
+    ],
   )
 
   useEffect(
@@ -202,12 +235,20 @@ export function UsageWindow({ command }: { command: Command }) {
       className="usage-window max-phone:m-0 max-phone:h-dvh max-phone:max-h-none max-phone:w-screen max-phone:max-w-none max-phone:rounded-none"
       close={closeUsage}
       actions={(
-        <RefreshButton
-          size="small"
-          iconSize={ICON_SIZE.inline}
-          label="Read accounts again"
-          refresh={() => load({ refresh: true })}
-        />
+        <>
+          <Segmented
+            label="Period"
+            value={period}
+            options={PERIOD_OPTIONS}
+            onChange={({ value }) => setPeriod(value)}
+          />
+          <RefreshButton
+            size="small"
+            iconSize={ICON_SIZE.inline}
+            label="Read accounts again"
+            refresh={() => load({ refresh: true })}
+          />
+        </>
       )}
     >
       <div className="usage-body flex min-h-0 flex-col gap-4 overflow-auto px-4 pt-2 pb-4">
@@ -223,6 +264,12 @@ export function UsageWindow({ command }: { command: Command }) {
           )}
         </section>
         <Rules command={command} />
+        {spent && (
+          <section className="usage-spent flex flex-col" aria-label="Spent">
+            <h3 className="eyebrow">Spent</h3>
+            <SpentLists spent={spent} />
+          </section>
+        )}
       </div>
     </Dialog>
   )
