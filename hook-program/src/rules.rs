@@ -94,9 +94,22 @@ impl Rule {
 
 /// A quick look for `pr create`; the server decides whether the command really opened one.
 fn creates_pull_request(payload: &[u8]) -> bool {
-    payload.windows(3).enumerate().any(|(at, window)| {
-        window == b"pr " && payload[at + 3..].trim_ascii_start().starts_with(b"create")
-    })
+    payload
+        .windows(2)
+        .enumerate()
+        .any(|(at, word)| word == b"pr" && next_word_is_create(&payload[at + 2..]))
+}
+
+fn next_word_is_create(text: &[u8]) -> bool {
+    let mut rest = text;
+    // JSON writes a tab as a backslash and a `t`.
+    while let Some(after) = rest
+        .strip_prefix(b" ")
+        .or_else(|| rest.strip_prefix(br"\t"))
+    {
+        rest = after;
+    }
+    rest.len() < text.len() && rest.starts_with(b"create")
 }
 
 #[cfg(test)]
@@ -161,6 +174,9 @@ mod tests {
                 rule.outcome(br#"{"command":"gh pr list"}"#),
                 Outcome::Nothing
             );
+            let tabbed = br#"{"command":"gh pr\tcreate"}"#;
+            assert_eq!(rule.outcome(tabbed), Outcome::Report);
+            assert_eq!(rule.outcome(b"prcreate"), Outcome::Nothing);
             assert_eq!(rule.outcome(b"pr "), Outcome::Nothing);
         }
     }

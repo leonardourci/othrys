@@ -177,7 +177,6 @@ export function joinedKey({
 }): string {
   const colon = key.indexOf(':')
   const sessionId = key.slice(colon + 1)
-  // A session Othrys runs may send its first hook report late, or only for the pull request it opens.
   const recorded = Object.values(state.sessions ?? {}).find(session =>
     (session.agent.host === 'othrys' && session.agent.sessionId === sessionId)
     || session.sourceRefs.some(r => r.adapter === 'hooks' && `${r.instanceId}:${r.objectId}` === key))
