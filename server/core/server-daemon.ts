@@ -29,7 +29,7 @@ import { WebSocketServer } from 'ws'
 import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
-import { agentsMidTurn, reserveIdleRestart } from './host.ts'
+import { agentsMidTurn, holdRestarts, reserveIdleRestart } from './host.ts'
 import { allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_ROOT, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
 import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
@@ -354,6 +354,7 @@ export async function startServer({
   }
 
   const voice = createVoiceService(options.voice)
+  const releaseRestarts = holdRestarts({ busy: voice.dictations.active })
   let runnerHub: RunnerHub | undefined
   // Clients that send no Origin are local programs, not pages; writes still need the token.
   const hosts = new Set<string>()
@@ -635,7 +636,7 @@ export async function startServer({
         version: installedVersion(),
         titans,
         skipped,
-        // Whether an agent on any Titan is mid-turn; an upgrade run from a terminal waits for none to be.
+        // Whether an agent on any Titan is mid-turn or a dictation is under way; an upgrade run from a terminal waits for none to be.
         midTurn: agentsMidTurn(),
       }
 
@@ -1485,6 +1486,7 @@ export async function startServer({
     const stopping = performance.now()
     closed = true
     startup.finish({ status: 'cancelled' })
+    releaseRestarts()
     await voice.close()
     await runnerHub?.close()
     titanRemoval.close = undefined

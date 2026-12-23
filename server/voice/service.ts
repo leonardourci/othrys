@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { trackDictations } from './dictations.ts'
 import { observeVoiceLine } from './observability.ts'
 import { log } from '#core/diagnostics.ts'
 import { TitanError } from '#store/errors.ts'
@@ -297,6 +298,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
   })
 
   return {
+    dictations: trackDictations(),
     updateProgram,
     async request({ ...input }: Parameters<typeof upstream>[0]) {
       if (stopped) {

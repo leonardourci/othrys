@@ -86,6 +86,15 @@ const midTurnChecks = new Set<() => boolean>()
 
 export const agentsMidTurn = () => [...midTurnChecks].some(check => check())
 
+// Work other than an agent's turn that waits for its end before a restart, such as a dictation.
+export function holdRestarts({ busy }: { busy(): boolean }) {
+  midTurnChecks.add(busy)
+
+  return () => {
+    midTurnChecks.delete(busy)
+  }
+}
+
 let idleRestartPending = false
 let workerStartsPending = 0
 
