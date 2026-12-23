@@ -399,32 +399,56 @@ describe(
     it(
       'prints a command error\'s guidance for a dry run like a real start',
       async () => {
-        const levels = savedSettings().dispatch.levels
-        onTestFinished(() => editSettings({
-          change: ({ document }) => {
-            document.dispatch.levels = levels
-          },
-        }))
-        editSettings({
-          change: ({ document }) => {
-            delete document.dispatch.levels!.hard
-          },
-        })
         const refused = await run({
           args: [
             'dispatch',
             '--level',
             'hard',
+            '--prefer',
+            '{"harness":"claude","account":"claude:nobody"}',
           ],
         })
         expect(refused.status).toBe(1)
-        expect(refused.stderr).toContain('level hard has no models yet')
-        expect(refused.stderr).toContain('Add a model to dispatch.levels.hard.models in settings.json')
+        expect(refused.stderr).toContain('account claude:nobody is not registered')
+        expect(refused.stderr).toContain('Run `othrys account list` for the registered accounts and their folders')
       },
     )
 
     it(
-      'lists every level with its one effort, its models with the efforts each takes and the one that starts now, ignores a model effort left in an older file, and says how to fill an empty level',
+      'runs a level with no models in settings on the Othrys defaults, skipping a default whose agent has no login here',
+      async () => {
+        const original = savedSettings()
+        onTestFinished(() => editSettings({
+          change: ({ document }) => {
+            document.dispatch = original.dispatch
+            document.accounts = original.accounts
+          },
+        }))
+        editSettings({
+          change: ({ document }) => {
+            delete document.dispatch.levels!.simple
+            delete document.dispatch.workers.codex
+            delete document.accounts['codex:test']
+          },
+        })
+
+        const simple = parsed(await run({
+          args: [
+            'dispatch',
+            '--level',
+            'simple',
+            '--json',
+          ],
+        }))
+        expect(simple).toMatchObject({
+          pick: 'claude:test haiku effort low',
+          skipped: ['codex: no worker accounts listed'],
+        })
+      },
+    )
+
+    it(
+      'lists every level with its one effort, its models with the efforts each takes and the one that starts now, ignores a model effort left in an older file, and shows the Othrys defaults for a level with no models',
       async () => {
         const original = savedSettings()
         onTestFinished(() => editSettings({
@@ -473,11 +497,21 @@ describe(
           starts: '2. claude-opus-5-5 on claude:test, effort max',
           skipped: [`codex:test: not in titans.${titan.id}.dispatch.use`],
         })
-        expect(levels.premium).toEqual({
-          description: 'The hardest or highest-stakes work, where the owner wants the strongest model.',
-          models: 'no models yet',
-          add: 'Add a model to dispatch.levels.premium.models in settings.json, or name --harness, --account or --model',
+        expect(levels.premium).toMatchObject({
+          description: 'Only when you ask for it. The strongest models, for work where a mistake costs the most.',
+          effort: 'xhigh',
+          'models from': 'Othrys defaults',
+          models: [
+            expect.stringMatching(/^1\. claude\/fable on the claude worker order; takes /),
+            expect.stringMatching(/^2\. codex\/gpt-6.3-astra on the codex worker order; takes /),
+          ],
+          efforts: [
+            'xhigh',
+            'xhigh',
+          ],
+          starts: '1. fable on claude:test, effort xhigh',
         })
+        expect(levels.medium).not.toHaveProperty('models from')
 
         const plain = await run({ args: ['dispatch'] })
         expect(plain.status).toBe(0)
