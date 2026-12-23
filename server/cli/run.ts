@@ -19,7 +19,7 @@ import { debug, logs } from '#diagnostics/cli.ts'
 import { changelog } from '#upgrade/changelog-cli.ts'
 import { readInput, recordExitCode, requestInvocation } from '#core/request-context.ts'
 import { home } from './home.ts'
-import { installedVersion } from './version.ts'
+import { installedVersion, shownVersion } from './version.ts'
 import { withCommandNotices } from '#core/command-notices.ts'
 import { workerScoped } from '#workers/worker-scope.ts'
 import { supervisedCommands } from '#routine-helper/commands.ts'
@@ -503,8 +503,7 @@ export async function runCli({
     requestInvocation().name = invocationOf({ argv: parsed.tokens.flatMap(token => token.kind === 'positional' ? [token.value] : []) }).name
 
     if (parsed.version) {
-      const version = installedVersion()
-      stdout.write(json ? `${JSON.stringify({ version })}\n` : `${version}\n`)
+      stdout.write(json ? `${JSON.stringify({ version: installedVersion() })}\n` : `${shownVersion()}\n`)
 
       return
     }

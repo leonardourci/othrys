@@ -2,6 +2,7 @@ import { MessageBubble, MessageFooter } from './message-surface.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { INSCRIBE_SKILL } from '#setup/skill-names.ts'
 import { upgradeMilestoneIcon } from '#upgrade/model.ts'
+import { namedVersions } from '#cli/version-name.ts'
 import { isUseWarning } from '#titan/use-warning-text.ts'
 import { skillIcon } from './skill-icons.ts'
 import type { TurnActions } from '#titan/conversation.ts'
@@ -159,11 +160,13 @@ function MilestoneText({
   text: string
   commit?: string
 }) {
+  const shown = namedVersions({ text })
+
   if (!commit) {
-    return <span>{text}</span>
+    return <span>{shown}</span>
   }
 
-  return <Tooltip content={commit}><span tabIndex={0}>{text}</span></Tooltip>
+  return <Tooltip content={commit}><span tabIndex={0}>{shown}</span></Tooltip>
 }
 
 interface RowComment {
