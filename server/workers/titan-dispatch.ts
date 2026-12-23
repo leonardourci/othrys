@@ -54,7 +54,10 @@ export function polisDispatch({
   const unregistered = listed.filter(name => !accounts[name])
 
   const ordered = HARNESSES.flatMap(harness => {
-    const names = listed.filter(name => accounts[name]?.provider === harness)
+    const ofHarness = ({ names }: { names: string[] }) => names
+      .filter(name => accounts[name]?.provider === harness)
+    const inOrder = ofHarness({ names: listed })
+    const names = inOrder.length ? inOrder : ofHarness({ names: limit.nameable ?? [] })
     const settled = [
       running,
       dispatch.main,
