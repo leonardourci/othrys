@@ -580,7 +580,7 @@
           "title": "Enter while an agent works",
           "x-page": {
             "section": "cards",
-            "order": 30,
+            "order": 26,
             "icon": "send",
             "keywords": [
               "keyboard",
