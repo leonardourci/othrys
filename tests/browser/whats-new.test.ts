@@ -421,6 +421,74 @@ test(
 )
 
 test(
+  'a long list scrolls inside the window, keeping the header and reaching the last link by Tab, on a computer and a phone',
+  async () => {
+    await noUpgradeOut()
+    const long: Changelog = {
+      ...payload,
+      items: Array.from(
+        { length: 40 },
+        (
+          _,
+          index,
+        ) => {
+          const date = `2026-12-${String(19 - index % 9).padStart(
+            2,
+            '0',
+          )}`
+
+          return {
+            key: `${date}-${String(700 + index).padStart(
+              8,
+              '0',
+            )}`,
+            date,
+            pr: 700 + index,
+            section: 'Fixed',
+            fold: false,
+            text: `**Change ${index}.** A change long enough to wrap onto a second line in the window on a phone.`,
+          }
+        },
+      ).toSorted((
+        first,
+        second,
+      ) => second.key.localeCompare(first.key)),
+    }
+
+    for (const viewport of [
+      undefined,
+      PHONE,
+    ]) {
+      await setSettings({ patch: { whatsNewSeen: NOTHING_SEEN } })
+      const page = await open({
+        titanId: owner.id,
+        viewport,
+        shown: long,
+      })
+      await gift({ page }).click()
+      const window = page.locator('.whats-new-window')
+      await window.locator('.whats-new-unread').first()
+        .waitFor()
+      await window.locator('.dialog-body').evaluate(element => {
+        element.scrollTop = element.scrollHeight
+      })
+      const links = window.locator('.dialog-body a')
+      await links.nth(await links.count() - 2).focus()
+      await page.keyboard.press('Tab')
+
+      expect(await links.last().evaluate(element => element === document.activeElement)).toBe(true)
+      expect(await window.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0)
+      const frame = await window.boundingBox()
+      const header = await window.locator('.dialog-head').boundingBox()
+      const last = await window.locator('.dialog-body li').last()
+        .boundingBox()
+      expect(header!.y).toBeGreaterThanOrEqual(frame!.y)
+      expect(last!.y + last!.height).toBeLessThanOrEqual(frame!.y + frame!.height)
+    }
+  },
+)
+
+test(
   'the list keeps a release together when an unreleased change falls between its items',
   async () => {
     const titan = await othrys.titan()
