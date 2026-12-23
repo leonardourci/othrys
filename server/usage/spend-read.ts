@@ -175,7 +175,7 @@ const ROWS = {
   agent: () => undefined,
 }
 
-const CHUNK_BYTES = 8 * 1024 * 1024
+const CHUNK_BYTES = 1024 * 1024
 
 export function readSpend({
   provider,

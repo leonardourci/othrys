@@ -54,6 +54,7 @@ import { pageState } from './page-state.ts'
 
 export const RETRY_MS = 60_000
 export const UPGRADE_CHECK_MS = 24 * 60 * 60_000
+export const UPGRADE_RECHECK_MS = 5 * 60_000
 export const CREATION_POLL_MS = 1000
 
 export interface TitanMountOptions {

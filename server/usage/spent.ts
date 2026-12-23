@@ -9,6 +9,7 @@ export const PERIODS = [
 export type Period = (typeof PERIODS)[number]
 
 const TITAN_TURNS = '$titan'
+const HELPER = '$helper'
 
 type Cut = 'titans' | 'projects' | 'accounts'
 
@@ -16,6 +17,7 @@ interface SpentItem {
   name: string
   label: string
   tokens: number
+  cached: number
   within: Partial<Record<Cut, {
     name: string
     label: string
@@ -55,6 +57,10 @@ const keyOf = ({
   }
 
   if (cut === 'projects') {
+    if (line.helper) {
+      return HELPER
+    }
+
     return line.project ?? (line.task ? '' : TITAN_TURNS)
   }
 
@@ -63,6 +69,14 @@ const keyOf = ({
 
 const total = ({ line }: { line: SpendLine }) =>
   line.tokens.input + line.tokens.output + line.tokens.cacheRead + line.tokens.cacheWrite
+
+const cachedOf = ({ lines }: { lines: SpendLine[] }) => lines.reduce(
+  (
+    sum,
+    line,
+  ) => sum + line.tokens.cacheRead,
+  0,
+)
 
 const CUTS: Cut[] = [
   'titans',
@@ -107,13 +121,16 @@ export function spentUsage({
         cut,
         line,
       })
-      groups.set(
-        name,
-        [
-          ...groups.get(name) ?? [],
-          line,
-        ],
-      )
+      const group = groups.get(name)
+
+      if (group) {
+        group.push(line)
+      } else {
+        groups.set(
+          name,
+          [line],
+        )
+      }
     }
 
     return sorted({
@@ -133,6 +150,7 @@ export function spentUsage({
           ) => sum + total({ line }),
           0,
         ),
+        cached: cachedOf({ lines: group }),
         within: Object.fromEntries(CUTS.filter(other => other !== cut).map(other => {
           const inner = new Map<string, number>()
 
@@ -182,5 +200,82 @@ export function spentUsage({
       cut,
       cutBy({ cut }),
     ])) as Record<Cut, SpentItem[]>,
+    helper: helperSpent({ lines: lines.filter(line => line.helper) }),
+  }
+}
+
+function helperSpent({ lines }: { lines: SpendLine[] }) {
+  const accounts = new Map<string, SpendLine[]>()
+
+  for (const line of lines) {
+    const name = line.account ?? ''
+    const group = accounts.get(name)
+
+    if (group) {
+      group.push(line)
+    } else {
+      accounts.set(
+        name,
+        [line],
+      )
+    }
+  }
+
+  return {
+    tokens: lines.reduce(
+      (
+        sum,
+        line,
+      ) => sum + total({ line }),
+      0,
+    ),
+    accounts: [...accounts].map(([
+      name,
+      group,
+    ]) => {
+      const models = new Map<string, number>()
+
+      for (const line of group) {
+        models.set(
+          line.model,
+          (models.get(line.model) ?? 0) + total({ line }),
+        )
+      }
+
+      const costs = group.flatMap(line => line.cost === undefined ? [] : [line.cost])
+
+      return {
+        name,
+        tokens: group.reduce(
+          (
+            sum,
+            line,
+          ) => sum + total({ line }),
+          0,
+        ),
+        ...costs.length ? {
+          cost: costs.reduce(
+            (
+              sum,
+              cost,
+            ) => sum + cost,
+            0,
+          ),
+        } : {},
+        models: [...models].map(([
+          model,
+          tokens,
+        ]) => ({
+          name: model,
+          tokens,
+        })).sort((
+          a,
+          b,
+        ) => b.tokens - a.tokens),
+      }
+    }).sort((
+      a,
+      b,
+    ) => b.tokens - a.tokens),
   }
 }

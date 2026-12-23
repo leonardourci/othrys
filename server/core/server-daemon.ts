@@ -12,7 +12,8 @@ import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
-import { installedVersion } from '#cli/version.ts'
+import { installedVersion, readBuildVersion, runningVersion } from '#cli/version.ts'
+import { recordStart } from '#changelog/last-start.ts'
 import { listenForRunners, type RunnerHub } from '#runner/hub.ts'
 import { openNativeHome, openedNativeHome } from './native-home.ts'
 import { trackChildren } from '#workers/children.ts'
@@ -35,14 +36,14 @@ import { background } from './background.ts'
 import { listTitans, nameUnnamedTitans } from './server-titans.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from './server-http.ts'
 import { titanIds, titansDir } from './home-migration.ts'
-import { titanRemoval, localToken, titanIdentity, claimServer, infoPath, type ServerInfo } from './server-state.ts'
+import { titanRemoval, upgradeCheck, localToken, titanIdentity, claimServer, infoPath, type ServerInfo } from './server-state.ts'
 import { serviceFile } from '#setup/service.ts'
 import { refreshRenamedSkills } from '#setup/skills.ts'
 import { refreshInstalledHooks } from '#setup/hooks.ts'
 import { runForRequest } from './api-run.ts'
 import { readBody } from './server-http.ts'
 import { TitanError } from '#store/errors.ts'
-import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, mountOwnedTitan, type TitanMountOptions } from './server.ts'
+import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, UPGRADE_RECHECK_MS, mountOwnedTitan, type TitanMountOptions } from './server.ts'
 import { watchPath } from './watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
 import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
@@ -79,11 +80,11 @@ const parseJson = ({ text }: { text: string | null }): unknown => {
   }
 }
 
-function builtChangelog() {
+function builtChangelog({ folder }: { folder: string }) {
   try {
     return JSON.parse(readFileSync(
       join(
-        WEB_ROOT,
+        folder,
         'changelog.json',
       ),
       'utf8',
@@ -104,12 +105,14 @@ export async function startServer({
   commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
+  upgradeCheckNow?(): number
   mergeChecks?: {
     delay: number
     limit: number
   }
   taskFilesRecheckMs?: number
   voice?: VoiceProgramOptions
+  build?: string
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
 
@@ -155,7 +158,8 @@ export async function startServer({
     const moved = await moveSettingsFile()
     const focusMigration = migrateFocusModeDefault()
     const levelsMigration = migrateDispatchLevels()
-    const seenMigration = markInstalledChangesSeen({ installed: builtChangelog() })
+    const changelog = builtChangelog({ folder: options.build ?? WEB_ROOT })
+    const seenMigration = markInstalledChangesSeen({ installed: changelog })
     const { settings } = readSettings()
     settingsLoaded()
     logs = startServerLogs({
@@ -183,6 +187,23 @@ export async function startServer({
       })
     } finally {
       homeLoaded()
+    }
+
+    try {
+      recordStart({
+        changelog,
+        label: options.build
+          ? readBuildVersion({ out: options.build })?.label
+          : runningVersion.label,
+        titans: titanIds(),
+        at: new Date().toISOString(),
+      })
+    } catch (error) {
+      log({
+        level: 'error',
+        operation: 'changelog.last-start',
+        error,
+      })
     }
 
     const finished = await finishSettingsMove()
@@ -1286,48 +1307,96 @@ export async function startServer({
     target: string
     changes: Changelog
   } | undefined
-  const checkUpgrade = () => options.upgradeRoot && background({
-    name: 'upgrade check',
-    run: async () => {
-      const checkId = ++upgradeCheckId
-      const root = options.upgradeRoot!
-      const checked = await upgradeAvailable({
+  const upgradeCheckNow = options.upgradeCheckNow ?? Date.now
+  let upgradeCheckStartedAt = -Infinity
+  let upgradeChecksRunning = 0
+
+  const runUpgradeCheck = async ({
+    root,
+    checkId,
+  }: {
+    root: string
+    checkId: number
+  }) => {
+    const checked = await upgradeAvailable({
+      root,
+      channel: upgradeChannel,
+    })
+    const target = checked?.available ? checked.target : undefined
+
+    if (target && coming?.target !== target) {
+      const changes = await comingChanges({
         root,
-        channel: upgradeChannel,
+        target,
       })
-      const target = checked?.available ? checked.target : undefined
 
-      if (target && coming?.target !== target) {
-        const changes = await comingChanges({
-          root,
-          target,
-        })
-
-        if (closed || checkId !== upgradeCheckId) {
-          return
-        }
-
-        coming = changes && {
-          target,
-          changes,
-        }
-      }
-
-      const superseded = checkId !== upgradeCheckId
-
-      if (closed || superseded || checked === undefined) {
+      if (closed || checkId !== upgradeCheckId) {
         return
       }
 
-      upgradeStatus = {
-        available: checked.available,
-        checkedAt: new Date().toISOString(),
+      coming = changes && {
         target,
-        coming: target && coming?.target === target ? coming.changes : undefined,
+        changes,
       }
-      publishHome()
-    },
-  })
+    }
+
+    const superseded = checkId !== upgradeCheckId
+
+    if (closed || superseded || checked === undefined) {
+      return
+    }
+
+    upgradeStatus = {
+      available: checked.available,
+      checkedAt: new Date().toISOString(),
+      target,
+      coming: target && coming?.target === target ? coming.changes : undefined,
+    }
+    publishHome()
+  }
+
+  const checkUpgrade = () => {
+    if (!options.upgradeRoot) {
+      return
+    }
+
+    const root = options.upgradeRoot
+    const checkId = ++upgradeCheckId
+    upgradeCheckStartedAt = upgradeCheckNow()
+    upgradeChecksRunning++
+    background({
+      name: 'upgrade check',
+      run: async () => {
+        try {
+          await runUpgradeCheck({
+            root,
+            checkId,
+          })
+        } finally {
+          upgradeChecksRunning--
+        }
+      },
+    })
+  }
+
+  upgradeCheck.ask = () => {
+    if (!options.upgradeRoot) {
+      return { check: 'none: this Othrys has no upgrade folder' }
+    }
+
+    if (upgradeChecksRunning > 0) {
+      return { check: 'none: a check is running' }
+    }
+
+    if (upgradeCheckNow() - upgradeCheckStartedAt <= UPGRADE_RECHECK_MS) {
+      return { check: 'none: a check started in the last 5 minutes' }
+    }
+
+    checkUpgrade()
+
+    return { check: 'started' }
+  }
+
   let appliedRevision = readSettings().revision
 
   const syncSettings = ({ filename }: { filename?: string } = {}) => {
@@ -1417,6 +1486,7 @@ export async function startServer({
     await runnerHub?.close()
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
+    upgradeCheck.ask = undefined
     watcher.close()
     settingsWatcher.close()
     stopHandEdits()

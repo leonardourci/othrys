@@ -11,6 +11,7 @@ import { PROVIDERS } from '#web-workers/account-model-picker.tsx'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { closeUsage, useUsageOpen } from './usage-open.ts'
 import { SpentLists, type Spent } from './spent.tsx'
+import { HelperSpentBlock } from './helper-spent.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { Bar, PlanWindowList, when } from './plan-windows.tsx'
 import { TouchPlanWindows } from './plan-windows-touch.tsx'
@@ -280,6 +281,7 @@ export function UsageWindow({ command }: { command: Command }) {
           )}
         </section>
         <Rules command={command} />
+        {spent && <HelperSpentBlock helper={spent.helper} />}
         {spent && (
           <section className="usage-spent flex flex-col" aria-label="Spent">
             <h3 className="eyebrow">Spent</h3>

@@ -232,7 +232,11 @@ export function createMessageQueue({
       text: string
       carried: string[]
     } | undefined> => {
-      const batch = releasing || titanWorking({ state }) || !nothingPending({ state })
+      if (releasing || state.cards[TITAN_CARD]?.compaction?.inputs.some(input => input.route === 'titan')) {
+        return 'yield'
+      }
+
+      const batch = titanWorking({ state }) || !nothingPending({ state })
         ? undefined
         : nextBatch({ state })
 

@@ -1,4 +1,4 @@
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { isMainThread, parentPort, Worker } from 'node:worker_threads'
 import { log } from '#core/diagnostics.ts'
@@ -15,6 +15,9 @@ export interface SpendJob {
   provider: string
   account?: string
   transcriptPath: string
+  turnEnd?: true
+  helper?: true
+  cost?: number
 }
 
 export interface SpendLine {
@@ -28,6 +31,8 @@ export interface SpendLine {
   model: string
   tokens: Tokens
   transcript: string
+  helper?: true
+  cost?: number
   cursor?: SpendCursor
 }
 
@@ -180,6 +185,7 @@ function linesOf({
         cacheWrite: 0,
       },
       transcript: job.transcriptPath,
+      ...job.helper ? { helper: true as const } : {},
     }
     line.at = at > line.at ? at : line.at
 
@@ -201,15 +207,87 @@ function linesOf({
 
   if (last) {
     last.cursor = cursor
+
+    if (job.cost !== undefined) {
+      last.cost = job.cost
+    }
   }
 
   return lines
 }
 
-function countSpend({ jobs }: { jobs: SpendJob[] }): void {
+// ponytail: at most WATCHED transcripts wait for a late write at once, each for at most LATE_CHANGES changes; the oldest stops waiting first.
+const WATCHED = 32
+const LATE_CHANGES = 10
+const watched = new Map<string, FSWatcher>()
+
+function followLateWrites({
+  job,
+  changes = LATE_CHANGES,
+}: {
+  job: SpendJob
+  changes?: number
+}) {
+  watched.get(job.transcriptPath)?.close()
+  watched.delete(job.transcriptPath)
+  let watcher: FSWatcher
+
+  try {
+    watcher = watch(
+      job.transcriptPath,
+      () => {
+        watcher.close()
+        watched.delete(job.transcriptPath)
+
+        if (!countLogged({
+          jobs: [job],
+          watch: false,
+        }) && changes > 1) {
+          followLateWrites({
+            job,
+            changes: changes - 1,
+          })
+        }
+      },
+    )
+  } catch {
+    return
+  }
+
+  watcher.on(
+    'error',
+    () => {
+      watcher.close()
+      watched.delete(job.transcriptPath)
+    },
+  )
+  watched.set(
+    job.transcriptPath,
+    watcher,
+  )
+
+  if (watched.size > WATCHED) {
+    const [oldest] = watched
+    oldest[1].close()
+    watched.delete(oldest[0])
+  }
+}
+
+function countSpend({
+  jobs,
+  watch: readLateWrites = true,
+}: {
+  jobs: SpendJob[]
+  watch?: boolean
+}): boolean {
   const saved = savedCursors()
+  let counted = false
 
   for (const job of jobs) {
+    if (job.turnEnd && readLateWrites) {
+      followLateWrites({ job })
+    }
+
     const copiedTranscriptCursor = saved.bySession.get(job.session)
     const cursor = saved.byTranscript.get(job.transcriptPath) ?? (copiedTranscriptCursor && {
       ...copiedTranscriptCursor,
@@ -224,6 +302,8 @@ function countSpend({ jobs }: { jobs: SpendJob[] }): void {
     if (!read?.rows.length) {
       continue
     }
+
+    counted = true
 
     const lines = linesOf({
       job,
@@ -263,25 +343,41 @@ function countSpend({ jobs }: { jobs: SpendJob[] }): void {
       read.cursor,
     )
   }
+
+  return counted
 }
 
 if (!isMainThread && process.env.OTHRYS_SPEND_LEDGER_WORKER === '1') {
   parentPort!.on(
     'message',
     (jobs: SpendJob[]) => {
-      try {
-        countSpend({ jobs })
-      } catch (error) {
-        log({
-          level: 'error',
-          operation: 'spend.ledger',
-          error,
-        })
-      }
-
+      countLogged({ jobs })
       parentPort!.postMessage('done')
     },
   )
+}
+
+function countLogged({
+  jobs,
+  watch: readLateWrites,
+}: {
+  jobs: SpendJob[]
+  watch?: boolean
+}): boolean {
+  try {
+    return countSpend({
+      jobs,
+      watch: readLateWrites,
+    })
+  } catch (error) {
+    log({
+      level: 'error',
+      operation: 'spend.ledger',
+      error,
+    })
+
+    return false
+  }
 }
 
 let worker: Worker | undefined
