@@ -4,6 +4,7 @@ import type { Host } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
 import { askHost, readServer } from '#core/server-state.ts'
 import { loadTitan } from '#core/store.ts'
+import type { Writer } from '#core/writer.ts'
 import { requireStopAuthority } from '#core/stop-authority.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { TitanError } from '#store/errors.ts'
@@ -18,9 +19,9 @@ import { resolveSkillReferences } from '#titan/skill-invocation.ts'
 import { othrysRunsTitan, titanDelivery, titanEvent } from '#titan/titan.ts'
 import { activeCompaction } from '#workers/compaction/state.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
-import { isCommand, nextBatch, queuedTitanMessages, type MessageQueueChange } from './state.ts'
+import { handedTitanMessage, handOver, isCommand, nextBatch, queuedTitanMessages, type MessageQueueChange } from './state.ts'
 
-export { holdMessageQueue, queuedTitanMessages } from './state.ts'
+export { handedTitanMessage, holdMessageQueue, queuedTitanMessages } from './state.ts'
 
 function nothingPending({ state }: { state: TitanState }) {
   const card = state.cards[TITAN_CARD]
@@ -43,58 +44,84 @@ export function createMessageQueue({
   titanId,
   host,
   busy,
+  write,
 }: {
   titanId: string
   host(): Host
   busy(): boolean
+  write({ fn }: { fn: ({ writer }: { writer: Writer }) => void }): Promise<void>
 }) {
-  let inFlight = false
   let releasing = false
+
+  const hand = async ({ messages }: { messages?: string[] }) => await write({
+    fn: ({ writer }) => handOver({
+      writer,
+      messages,
+      at: new Date().toISOString(),
+    }),
+  })
 
   const reconcile = ({ state }: { state: TitanState }) => {
     if (releasing || busy() || titanWorking({ state }) || !nothingPending({ state })) {
       return
     }
 
-    inFlight = false
+    releasing = true
+
+    // A batch still handed over once Titan is idle again was never taken, so it goes back to the queue.
+    if (state.messageQueue?.handed?.length) {
+      background({
+        name: 'message queue return',
+        run: () => hand({}).finally(() => {
+          releasing = false
+        }),
+      })
+
+      return
+    }
+
     const batch = nextBatch({ state })
     const first = batch?.[0]
 
     if (!batch || !first) {
+      releasing = false
+
       return
     }
 
-    inFlight = true
-    releasing = true
     const command = isCommand({ message: first })
     background({
       name: 'message queue release',
-      run: () => host().titan(command ? {
-        id: first.id,
-        actor: first.actor,
-        text: titanDelivery({ message: first }),
-      } : {
-        id: queueBatchId({
-          first: first.id,
-          seq: state.seq,
-        }),
-        actor: first.actor,
-        text: batchText({ batch }),
-        carried: batch.map(message => message.id),
-      })
-        .finally(() => {
+      run: async () => {
+        try {
+          await hand({ messages: batch.map(message => message.id) })
+          await host().titan(command ? {
+            id: first.id,
+            actor: first.actor,
+            text: titanDelivery({ message: first }),
+          } : {
+            id: queueBatchId({
+              first: first.id,
+              seq: state.seq,
+            }),
+            actor: first.actor,
+            text: batchText({ batch }),
+            carried: batch.map(message => message.id),
+          })
+        } finally {
           releasing = false
-        }),
+        }
+      },
     })
   }
 
   return {
     reconcile,
-    forWake: ({ state }: { state: TitanState }): 'yield' | {
+    forWake: async ({ state }: { state: TitanState }): Promise<'yield' | {
       text: string
       carried: string[]
-    } | undefined => {
-      const batch = inFlight || releasing || titanWorking({ state }) || !nothingPending({ state })
+    } | undefined> => {
+      const batch = releasing || titanWorking({ state }) || !nothingPending({ state })
         ? undefined
         : nextBatch({ state })
 
@@ -106,11 +133,12 @@ export function createMessageQueue({
         return 'yield'
       }
 
-      inFlight = true
+      const carried = batch.map(message => message.id)
+      await hand({ messages: carried })
 
       return {
         text: batchText({ batch }),
-        carried: batch.map(message => message.id),
+        carried,
       }
     },
     releaseSoon: () => {
@@ -189,6 +217,16 @@ export async function titanQueueCommand({
         throw new TitanError({
           message: 'This message is no longer queued for Titan',
           code: 'NO_ROUTE',
+        })
+      }
+
+      if (handedTitanMessage({
+        state,
+        message: id,
+      })) {
+        throw new TitanError({
+          message: 'This message was already sent to Titan',
+          code: 'CONFLICT',
         })
       }
 

@@ -631,7 +631,7 @@ export function createTitanTurns({
         return { state: 'queued' }
       }
 
-      const ownerFirst = actor === 'othrys' ? messageQueue.forWake({ state }) : undefined
+      const ownerFirst = actor === 'othrys' ? await messageQueue.forWake({ state }) : undefined
 
       if (ownerFirst === 'yield' && /^(wake|helper-outcomes):/.test(id)) {
         armWake()

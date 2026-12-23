@@ -14,6 +14,8 @@ export interface MessageQueueState {
     reason: 'stopped' | 'failed'
     at: string
   }
+  // Handed to Titan and not taken yet: too late to edit, move or cancel until it comes back.
+  handed?: string[]
 }
 
 export type MessageQueueChange =
@@ -36,6 +38,13 @@ export type MessageQueueChange =
   | {
     change: 'now'
     message: string
+  }
+  | {
+    change: 'handed'
+    messages: string[]
+  }
+  | {
+    change: 'returned'
   }
 
 const COMMAND = /^\/[a-zA-Z][\w:-]*(?:\s|$)/
@@ -82,7 +91,7 @@ export function nextBatch({ state }: { state: TitanState }): TitanMessage[] | un
   const queue = queuedTitanMessages({ state })
   const first = queue[0]
 
-  if (titanQueueHeld({ state }) || !first) {
+  if (titanQueueHeld({ state }) || state.messageQueue?.handed?.length || !first) {
     return undefined
   }
 
@@ -110,7 +119,9 @@ export function holdMessageQueue({
   reason: 'stopped' | 'failed'
   at: string
 }) {
-  if (titanQueueHeld({ state: writer.state })) {
+  const { state } = writer
+
+  if (titanQueueHeld({ state }) || !queuedTitanMessages({ state }).length) {
     return
   }
 
@@ -140,6 +151,65 @@ const release = ({ state }: { state: TitanState }) => {
   }
 }
 
+export function handedTitanMessage({
+  state,
+  message,
+}: {
+  state: TitanState
+  message: string
+}) {
+  return state.messageQueue?.handed?.includes(message) ?? false
+}
+
+// messages names the batch handed to Titan; none gives a batch Titan never took back to the queue.
+export function handOver({
+  writer,
+  messages,
+  at,
+}: {
+  writer: Writer
+  messages?: string[]
+  at: string
+}) {
+  applyDecision({
+    writer,
+    decision: titanEvent({
+      state: writer.state,
+      cardId: TITAN_CARD,
+      meta: {
+        at,
+        actor: 'othrys',
+      },
+      change: {
+        type: 'message.queue',
+        data: messages ? {
+          change: 'handed',
+          messages,
+        } : { change: 'returned' },
+      },
+    }),
+  })
+}
+
+// After every change: a batch Titan took leaves the hand-over, and a hold ends with the last queued message.
+export function settleMessageQueue({ state }: { state: TitanState }) {
+  const queue = state.messageQueue
+
+  if (!queue?.held && !queue?.handed?.length) {
+    return
+  }
+
+  const waiting = new Set(queuedTitanMessages({ state }).map(message => message.id))
+
+  if (queue.handed?.length) {
+    queue.handed = queue.handed.filter(id => waiting.has(id))
+  }
+
+  if (queue.held && !waiting.size) {
+    delete queue.held
+  }
+}
+
 export function applyMessageQueue({
   state,
   event,
@@ -160,10 +230,15 @@ export function applyMessageQueue({
     if (event.data.state === 'retrying') {
       release({ state })
     } else if (event.data.state === 'failed') {
-      state.messageQueue ??= {}
-      state.messageQueue.held ??= {
-        reason: 'failed',
-        at: event.at,
+      // A failed hand-over gives the batch back to the owner to edit or send again.
+      delete state.messageQueue?.handed
+
+      if (queuedTitanMessages({ state }).length) {
+        state.messageQueue ??= {}
+        state.messageQueue.held ??= {
+          reason: 'failed',
+          at: event.at,
+        }
       }
     }
 
@@ -190,6 +265,19 @@ export function applyMessageQueue({
       reason: change.reason,
       at: event.at,
     }
+    delete state.messageQueue.handed
+
+    return
+  }
+
+  if (change.change === 'handed') {
+    state.messageQueue.handed = [...change.messages]
+
+    return
+  }
+
+  if (change.change === 'returned') {
+    delete state.messageQueue.handed
 
     return
   }
