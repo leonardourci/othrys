@@ -1533,7 +1533,6 @@ export function createTitanConnection() {
       return scopeFor({ id }).command
     },
     navigate,
-    // Settings belongs to no Titan, so its commands can move off one that is about to go.
     select({ id }: { id: string }) {
       selected = id
       subscribe({ scope: selection() })

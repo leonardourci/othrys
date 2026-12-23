@@ -183,7 +183,6 @@ export function TitanRows({
   const workspaceOf = ({ id }: { id: string }) =>
     workspaces.find(workspace => workspace.navigation.titanId === id)
 
-  // A Titan's own connection closes with it, so another one carries its removal.
   const survivor = titans.find(titan => titan.id !== removingId)
 
   return (

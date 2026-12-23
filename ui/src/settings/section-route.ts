@@ -10,10 +10,8 @@ export const sectionUrl = ({ section }: { section: string }) => `/settings/${sec
 export const titanInPath = ({ pathname }: { pathname: string }) =>
   /^\/titan\/([^/]+)\//.exec(pathname)?.[1]
 
-// The page Settings was opened over, kept with its history entry so a reload still knows it.
 export const settingsOrigin = (): string | undefined => history.state?.settingsOrigin
 
-// Links from before Settings had its own address name the Titan it was opened from.
 export function moveOldSettingsAddress() {
   const [
     , origin,

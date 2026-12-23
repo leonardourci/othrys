@@ -445,7 +445,6 @@ export function TitanChips({
   addProject,
 }: {
   titans: TitanSummary[]
-  // The Titan whose bar this is; it stays the same while Settings selects none, so no chip registers again.
   surface: string
   selected?: string
   connected: boolean

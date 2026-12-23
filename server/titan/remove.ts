@@ -149,7 +149,6 @@ function removalCopies({
   return copies
 }
 
-// Every Titan needs one beside it: the page connects through a Titan and the server starts on one.
 async function replaceLastTitan({
   id,
   state,

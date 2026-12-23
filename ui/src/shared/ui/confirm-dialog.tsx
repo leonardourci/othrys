@@ -19,7 +19,6 @@ export function ConfirmDialog({
   onConfirm(): void
   close(): void
   focusConfirm?: boolean
-  // Off for an action the server can refuse, so the dialog can say why.
   closeOnConfirm?: boolean
   busy?: boolean
   children: ReactNode

@@ -62,6 +62,7 @@ export function KeptCopy({
       {confirming && (
         <ConfirmDialog
           title="Discard this task's work?"
+          cancel="Keep"
           confirm={discarding ? 'Saving and discarding…' : 'Save and discard'}
           closeOnConfirm={false}
           busy={discarding || !connected}

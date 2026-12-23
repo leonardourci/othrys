@@ -59,7 +59,6 @@ export function createServerWorkers({
     ] = args
     const removesThisTitan = name === 'titan' && action === 'remove' && target === titanId
 
-    // Removing a Titan closes it and closing joins these, so its own removal would wait for itself.
     if (!removesThisTitan) {
       inProcess.add(running)
     }
