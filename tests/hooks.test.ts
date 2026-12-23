@@ -11,6 +11,7 @@ import * as transcriptReader from '#workers/transcript-read.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { createServer, type Socket } from 'node:net'
 import { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -1772,6 +1773,55 @@ test(
   },
 )
 
+function writeLegacyHookReport({
+  titan,
+  task,
+  at,
+  event,
+  payload,
+}: {
+  titan: string
+  task: string
+  at: string
+  event: string
+  payload: Record<string, unknown>
+}) {
+  const id = `older-${randomUUID()}`
+  const spool = join(
+    process.env.OTHRYS_HOME!,
+    'titans',
+    titan,
+    'spool',
+  )
+  const hidden = join(
+    spool,
+    `.tmp-${id}.json`,
+  )
+  mkdirSync(
+    spool,
+    { recursive: true },
+  )
+  writeFileSync(
+    hidden,
+    JSON.stringify({
+      v: 1,
+      id,
+      at,
+      harness: 'claude',
+      event,
+      task,
+      payload,
+    }),
+  )
+  renameSync(
+    hidden,
+    join(
+      spool,
+      `${id}.json`,
+    ),
+  )
+}
+
 test(
   'subagent hooks keep session facts on the attached task',
   async () => {
@@ -1812,22 +1862,26 @@ test(
       },
       env,
     })
-    await until({
+    const root = await until({
       what: 'outside root session',
       check: () => sessionFacts({
         session: 'root-agent',
         titan: titan.id,
       }),
     })
+    const later = ({ milliseconds }: { milliseconds: number }) =>
+      new Date(Date.parse(root.lastSeen) + milliseconds).toISOString()
     const child = {
       ...base,
       agent_id: 'child-agent',
       agent_type: 'Explore',
     }
-    await hook({
+    writeLegacyHookReport({
+      titan: titan.id,
+      task: assigned.id,
+      at: later({ milliseconds: 1 }),
       event: 'SubagentStart',
       payload: child,
-      env,
     })
     await until({
       what: 'subagent session without a task card',
@@ -1868,14 +1922,16 @@ test(
         settings: { model: 'test-model' },
       }),
     })
-    await hook({
+    writeLegacyHookReport({
+      titan: titan.id,
+      task: assigned.id,
+      at: later({ milliseconds: 2 }),
       event: 'PreToolUse',
       payload: {
         ...child,
         tool_name: 'Bash',
         tool_input: { command: 'inspect-package' },
       },
-      env,
     })
     await until({
       what: 'the child tool call to be observed',
@@ -1911,10 +1967,12 @@ test(
       }),
     }))
     first.release()
-    await hook({
+    writeLegacyHookReport({
+      titan: titan.id,
+      task: assigned.id,
+      at: later({ milliseconds: 3 }),
       event: 'SubagentStop',
       payload: child,
-      env,
     })
     await until({
       what: 'subagent to finish',
