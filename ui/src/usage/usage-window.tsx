@@ -170,6 +170,7 @@ function Rules({ command }: { command: Command }) {
 
 export function UsageWindow({ command }: { command: Command }) {
   const open = useUsageOpen()
+  const latestLoad = useRef(0)
   const [
     accounts,
     setAccounts,
@@ -186,11 +187,10 @@ export function UsageWindow({ command }: { command: Command }) {
     spent,
     setSpent,
   ] = useState<Spent>()
-  const request = useRef(0)
 
   const load = useCallback(
     async ({ refresh = false }: { refresh?: boolean } = {}) => {
-      const current = ++request.current
+      const loadId = ++latestLoad.current
 
       try {
         const receipt = await command({
@@ -202,19 +202,15 @@ export function UsageWindow({ command }: { command: Command }) {
           ],
         })
 
-        if (current !== request.current) {
-          return
+        if (loadId === latestLoad.current) {
+          setAccounts(receipt.accounts as AccountView[])
+          setSpent(receipt.spent as Spent)
+          setError(undefined)
         }
-
-        setAccounts(receipt.accounts as AccountView[])
-        setSpent(receipt.spent as Spent)
-        setError(undefined)
       } catch (failure) {
-        if (current !== request.current) {
-          return
+        if (loadId === latestLoad.current) {
+          setError(failure instanceof Error ? failure.message : String(failure))
         }
-
-        setError(failure instanceof Error ? failure.message : String(failure))
       }
     },
     [
@@ -257,7 +253,7 @@ export function UsageWindow({ command }: { command: Command }) {
                 return
               }
 
-              request.current++
+              latestLoad.current++
               setSpent(undefined)
               setPeriod(value)
             }}

@@ -1632,38 +1632,38 @@ test.each([
   {
     number: 101,
     draft: true,
-    checks: '1 passed, 1 total',
+    checks: '1 passed, 0 failed, 1 total',
     recheck: true,
   },
   {
     number: 102,
     draft: false,
-    checks: '0 passed, 1 total',
+    checks: '0 passed, 0 failed, 1 total',
     recheck: true,
     checksPending: true,
   },
   {
     number: 103,
     draft: false,
-    checks: '1 passed, 1 total',
+    checks: '1 passed, 0 failed, 1 total',
     recheck: false,
   },
   {
     number: 105,
     draft: false,
-    checks: '1 failed, 1 total',
+    checks: '0 passed, 1 failed, 1 total',
     recheck: true,
   },
   {
     number: 106,
     draft: false,
-    checks: '0 total',
+    checks: '0 passed, 0 failed',
     recheck: true,
   },
   {
     number: 107,
     draft: false,
-    checks: '2 passed, 2 total',
+    checks: '2 passed, 0 failed, 2 total',
     failingNumber: 108,
     recheck: true,
   },
@@ -1694,7 +1694,7 @@ test.each([
         existingTask: key,
         number: failingNumber,
         draft: false,
-        checks: '1 failed, 1 total',
+        checks: '0 passed, 1 failed, 1 total',
       })
     }
 
@@ -1746,7 +1746,7 @@ test(
       titan,
       number: 109,
       draft: false,
-      checks: '0 passed, 1 total',
+      checks: '0 passed, 0 failed, 1 total',
     })
     await workerLine({
       titan,
@@ -1798,7 +1798,7 @@ test(
       titan,
       number: 104,
       draft: true,
-      checks: '0 passed, 1 total',
+      checks: '0 passed, 0 failed, 1 total',
     })
     await workerLine({
       titan,
@@ -1815,14 +1815,14 @@ test(
       JSON.stringify({
         state: 'open',
         draft: true,
-        checks: '0 passed, 1 total',
+        checks: '0 passed, 0 failed, 1 total',
         comments: 1,
       }),
     )
     await refreshPullRequest({
       titan,
       key,
-      checks: '0 passed, 1 total',
+      checks: '0 passed, 0 failed, 1 total',
       comments: 1,
     })
     await othrys.restart({ restored: titan })
@@ -1860,13 +1860,13 @@ test(
       JSON.stringify({
         state: 'open',
         draft: true,
-        checks: '1 passed, 1 total',
+        checks: '1 passed, 0 failed, 1 total',
       }),
     )
     const settled = await refreshPullRequest({
       titan,
       key,
-      checks: '1 passed, 1 total',
+      checks: '1 passed, 0 failed, 1 total',
     })
     expect(settled.pendingChecksSince).toBeUndefined()
     vi.setSystemTime(Date.now() + 21 * MINUTE)
@@ -1878,13 +1878,13 @@ test(
       JSON.stringify({
         state: 'open',
         draft: true,
-        checks: '0 passed, 1 total',
+        checks: '0 passed, 0 failed, 1 total',
       }),
     )
     const pending = await refreshPullRequest({
       titan,
       key,
-      checks: '0 passed, 1 total',
+      checks: '0 passed, 0 failed, 1 total',
     })
     expect(pending.pendingChecksSince).toBe(new Date().toISOString())
     await observeStallPolls()
@@ -1929,7 +1929,7 @@ test(
       JSON.stringify({
         state: 'open',
         draft: true,
-        checks: '0 passed, 1 total',
+        checks: '0 passed, 0 failed, 1 total',
         head,
         runs: [
           {
@@ -2068,7 +2068,7 @@ test.each([
         JSON.stringify({
           state: 'open',
           draft: true,
-          checks: state === 'completed' ? '1 passed, 1 total' : '0 passed, 1 total',
+          checks: state === 'completed' ? '1 passed, 0 failed, 1 total' : '0 passed, 0 failed, 1 total',
           head: sha,
           pushAfterView,
           actionsError,
@@ -2108,12 +2108,12 @@ test.each([
         since: started,
         pushAfterView: {
           head: nextHead,
-          checks: '2 passed, 2 total',
+          checks: '2 passed, 0 failed, 2 total',
         },
       })
       const pushed = await pullRequestStatus({ url: prUrl })
       expect(pushed?.head).toBe(nextHead)
-      expect(pushed?.checks.summary).toBe('2 passed, 2 total')
+      expect(pushed?.checks.summary).toBe('2 passed, 0 failed, 2 total')
     }
 
     writeRun({
@@ -2133,7 +2133,7 @@ test.each([
     const initial = await refreshPullRequest({
       titan,
       key,
-      checks: '0 passed, 1 total',
+      checks: '0 passed, 0 failed, 1 total',
     })
     const initialLink: Link = initial
     expect(initialLink.pendingWorkflows?.map(run => run.id)).toEqual([`${number}:1`])
@@ -2186,7 +2186,7 @@ test.each([
       await refreshPullRequest({
         titan,
         key,
-        checks: '0 passed, 1 total',
+        checks: '0 passed, 0 failed, 1 total',
       })
       await until({
         what: 'the overdue workflow to move from approval to the queue',
@@ -2216,7 +2216,7 @@ test.each([
     await refreshPullRequest({
       titan,
       key,
-      checks: '0 passed, 1 total',
+      checks: '0 passed, 0 failed, 1 total',
       head: nextHead,
     })
 
@@ -2256,7 +2256,7 @@ test.each([
       await refreshPullRequest({
         titan,
         key,
-        checks: '0 passed, 1 total',
+        checks: '0 passed, 0 failed, 1 total',
       })
       const observed = await until({
         what: 'the queued rerun to receive a first-observed clock',
@@ -2266,7 +2266,7 @@ test.each([
       await refreshPullRequest({
         titan,
         key,
-        checks: '0 passed, 1 total',
+        checks: '0 passed, 0 failed, 1 total',
       })
       stallClockOffsetMs = 19 * MINUTE
       await observeStallPolls()
@@ -2323,7 +2323,7 @@ test.each([
     await refreshPullRequest({
       titan,
       key,
-      checks: '1 passed, 1 total',
+      checks: '1 passed, 0 failed, 1 total',
     })
     stallClockOffsetMs += 60 * MINUTE
     await observeStallPolls()
@@ -2337,7 +2337,7 @@ test.each([
           state: 'open',
           draft: true,
           head: nextHead,
-          checks: '1 failed, 2 total',
+          checks: '0 passed, 1 failed, 2 total',
           comments: 1,
           actionsError: true,
         }),
@@ -2345,7 +2345,7 @@ test.each([
       const updated = await refreshPullRequest({
         titan,
         key,
-        checks: '1 failed, 2 total',
+        checks: '0 passed, 1 failed, 2 total',
         comments: 1,
         head: nextHead,
       })
@@ -2381,12 +2381,12 @@ test(
       titan,
       number,
       draft: true,
-      checks: '0 passed, 1 total',
+      checks: '0 passed, 0 failed, 1 total',
     })
     const initial = await refreshPullRequest({
       titan,
       key,
-      checks: '0 passed, 1 total',
+      checks: '0 passed, 0 failed, 1 total',
     })
     const head = initial.checksHead
     const started = new Date(Date.parse(initial.pendingChecksSince) + 15 * MINUTE).toISOString()
@@ -2403,7 +2403,7 @@ test(
       JSON.stringify({
         state: 'open',
         draft: true,
-        checks: '0 passed, 1 total',
+        checks: '0 passed, 0 failed, 1 total',
         head,
         timingChecks: [],
         timingChecksError: true,
@@ -2426,7 +2426,7 @@ test(
     await refreshPullRequest({
       titan,
       key,
-      checks: '0 passed, 1 total',
+      checks: '0 passed, 0 failed, 1 total',
     })
     await until({
       what: 'the approval attempt to be saved with its start time',
@@ -2475,12 +2475,12 @@ test(
       existingTask: key,
       number: 204,
       draft: false,
-      checks: '1 passed, 1 total',
+      checks: '1 passed, 0 failed, 1 total',
     })
     const saved = await refreshPullRequest({
       titan,
       key,
-      checks: '1 passed, 1 total',
+      checks: '1 passed, 0 failed, 1 total',
     })
     expect(saved.checksHead).toBeDefined()
 
@@ -2490,7 +2490,7 @@ test(
       JSON.stringify({
         state: 'open',
         head: 'c'.repeat(40),
-        checks: '1 failed, 1 total',
+        checks: '0 passed, 1 failed, 1 total',
         title: 'Updated while pushing',
         comments: 1,
         pushAfterView: {
@@ -2502,7 +2502,7 @@ test(
     const moving = await refreshPullRequest({
       titan,
       key,
-      checks: '1 passed, 1 total',
+      checks: '1 passed, 0 failed, 1 total',
       comments: 1,
       head: saved.checksHead,
     })
@@ -2520,14 +2520,14 @@ test(
       JSON.stringify({
         state: 'open',
         head: nextHead,
-        checks: '2 passed, 2 total',
+        checks: '2 passed, 0 failed, 2 total',
         comments: 1,
       }),
     )
     const recovered = await refreshPullRequest({
       titan,
       key,
-      checks: '2 passed, 2 total',
+      checks: '2 passed, 0 failed, 2 total',
       head: nextHead,
     })
     expect(recovered.checksVerificationUnavailable).toBeUndefined()

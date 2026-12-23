@@ -1,20 +1,17 @@
-export function androidVersionCode({ label }: { label: string }): number {
-  const parts = /^v(\d+)\.(\d+)\.(\d+)(?:-canary\.(\d+))?$/.exec(label)
+import type { ReleaseLine } from '#cli/version.ts'
 
-  if (!parts) {
-    throw new Error('Android builds need a release or canary version')
-  }
+const STABLE = 9999
 
-  const [
-    , major,
-    minor,
-    patch,
-    canary,
-  ] = parts
-  const code = Number(major) * 100_000_000 + Number(minor) * 1_000_000
-    + Number(patch) * 10_000 + Number(canary ?? 9999)
+export function androidVersionCode({
+  major,
+  minor,
+  patch,
+  merges,
+}: Omit<ReleaseLine, 'merges'> & { merges?: number }): number {
+  const build = merges ?? STABLE
+  const code = major * 100_000_000 + minor * 1_000_000 + patch * 10_000 + build
 
-  if (Number(minor) >= 100 || Number(patch) >= 100 || Number(canary ?? 0) >= 9999
+  if (minor >= 100 || patch >= 100 || (merges ?? 0) >= STABLE
     || !Number.isSafeInteger(code) || code < 1 || code > 2_100_000_000) {
     throw new Error('Android version exceeds the versionCode allocation')
   }

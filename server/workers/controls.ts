@@ -230,6 +230,7 @@ const HOSTED_PI: Controls = {
       setting: 'effort',
       confirm: 'equals',
       options: set({
+        labels: { off: 'No thinking' },
         values: [
           'off',
           'minimal',

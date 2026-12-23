@@ -80,6 +80,26 @@ export const TITAN_IDENTITY_FIELDS = [
   'commandOwnsFolder',
 ] as const
 
+export function agentAccounts({
+  document,
+}: { document: SettingsDocument }): Record<string, Account> {
+  return Object.fromEntries(Object.entries(document.global.agents ?? {}).map(([
+    name,
+    config,
+  ]) => [
+    `agent:${name}`,
+    {
+      provider: 'agent',
+      folder: join(
+        othrysHome(),
+        'agents',
+        name,
+      ),
+      label: config.label,
+    },
+  ]))
+}
+
 const invalid = ({ issue }: { issue: string }): never => {
   throw new TitanError({
     message: `invalid setting ${issue}`,
@@ -157,7 +177,10 @@ function checkProjectConflictsAndDispatch({ document }: { document: SettingsDocu
     const issue = titanUseIssue({
       id,
       use,
-      accounts: document.accounts,
+      accounts: {
+        ...document.accounts,
+        ...agentAccounts({ document }),
+      },
     })
 
     if (issue) {
@@ -169,7 +192,10 @@ function checkProjectConflictsAndDispatch({ document }: { document: SettingsDocu
     const errors = checkDispatch({
       document: {
         ...document.dispatch,
-        accounts: document.accounts ?? {},
+        accounts: {
+          ...document.accounts,
+          ...agentAccounts({ document }),
+        },
       },
     }).filter(found => found.level === 'error' && !found.readable)
 

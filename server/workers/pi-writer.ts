@@ -66,7 +66,26 @@ function messages({ entry }: { entry: ConversationEntry }): Message[] {
           text,
         },
       ],
-      ...(role === 'assistant' ? { stopReason: 'stop' } : {}),
+      ...(role === 'assistant' ? {
+        api: 'imported',
+        provider: 'imported',
+        model: 'imported',
+        stopReason: 'stop',
+        usage: {
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 0,
+          cost: {
+            input: 0,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            total: 0,
+          },
+        },
+      } : {}),
     },
   ]
 }

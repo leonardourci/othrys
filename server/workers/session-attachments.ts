@@ -176,7 +176,12 @@ export function sessionAttention({
   state: TitanState
   session: AgentSession
 }): Attention[] {
-  const children = Object.values(state.sessions ?? {}).filter(child => child.agent.agentId
+  const sessions = state.sessions ?? {}
+  const subagentIdPrefix = `${rootSessionId({ agent: session.agent })}/`
+  const children = Reflect.ownKeys(sessions).filter((id): id is string => typeof id === 'string' && id.startsWith(subagentIdPrefix))
+    .map(id => sessions[id])
+    .filter((child): child is AgentSession => child !== undefined)
+    .filter(child => child.agent.agentId
     && child.agent.provider === session.agent.provider
     && child.agent.sessionId === session.agent.sessionId
     && (child.sessionActivity ?? child.activity) !== 'ended')

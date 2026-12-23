@@ -1,5 +1,5 @@
 import { harnessOf } from '#workers/providers.ts'
-import { piEntry } from '#workers/pi.ts'
+import { piEntry } from '#workers/pi-transcript.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { count, object } from '#workers/transcript-usage.ts'
 
@@ -118,6 +118,11 @@ function codexRow({
   }
 
   const usage = object({ value: object({ value: payload.info }).total_token_usage })
+
+  if (!Object.keys(usage).length) {
+    return undefined
+  }
+
   const cached = count({ value: usage.cached_input_tokens })
   const total: Tokens = {
     input: Math.max(
@@ -167,6 +172,7 @@ const ROWS = {
   claude: claudeRow,
   codex: codexRow,
   pi: piRow,
+  agent: () => undefined,
 }
 
 const CHUNK_BYTES = 8 * 1024 * 1024
