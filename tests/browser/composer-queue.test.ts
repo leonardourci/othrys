@@ -493,7 +493,11 @@ test(
     })
 
     const middleOf = async ({ locator }: { locator: Locator }) => {
-      const box = (await locator.boundingBox())!
+      const box = await locator.boundingBox()
+
+      if (!box) {
+        throw new Error('Queue item is not visible')
+      }
 
       return {
         x: box.x + box.width / 2,
@@ -510,7 +514,15 @@ test(
         name: 'Reorder queued message',
       }),
     })
-    const listHeight = async () => (await queueOf({ scope: chat }).boundingBox())!.height
+    const listHeight = async () => {
+      const box = await queueOf({ scope: chat }).boundingBox()
+
+      if (!box) {
+        throw new Error('Queue is not visible')
+      }
+
+      return box.height
+    }
     const tall = await listHeight()
     await page.mouse.move(
       grip.x,
@@ -522,7 +534,11 @@ test(
       grip.y - 10,
       { steps: 3 },
     )
-    releaseSave!()
+    if (!releaseSave) {
+      throw new Error('Save was not held')
+    }
+
+    releaseSave()
     await editor.waitFor({ state: 'detached' })
     await expect.poll(listHeight).toBeLessThan(tall)
 
