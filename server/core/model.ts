@@ -387,7 +387,10 @@ export type TitanChange = EventBase & (
   }
   | {
     type: 'titan.input-stopped'
-    data: { messages: string[] }
+    data: {
+      messages: string[]
+      removed?: boolean
+    }
   }
   | {
     type: 'message.queue'

@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **State files only where cards change.** A save checks the state files of live cards and of the cards it changed; closed hidden cards follow on the once-a-minute sweep.
+- **State files only where cards change.** A save checks only the state files of live and changed cards; closed hidden cards catch up on the once-a-minute sweep.

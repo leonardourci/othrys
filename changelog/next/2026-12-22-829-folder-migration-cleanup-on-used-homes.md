@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Folder migration cleanup on used homes.** `pnpm migrate-projects-as-folders cleanup` accepts task logs that grew since the migration and the derived state files, joins runtime log links that still point into old folders, and refuses and lists anything else, stopping on a file that exists only in the old place.
+- **Folder migration cleanup on used homes.** `pnpm migrate-projects-as-folders cleanup` now works on homes used after the migration and lists anything it will not remove.

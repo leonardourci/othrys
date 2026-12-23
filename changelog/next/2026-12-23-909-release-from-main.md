@@ -16,8 +16,8 @@ Nothing.
 
 ## For agents
 
-- A stable release is now `pnpm changelog release`, a `release: <version>` pull request into `main`, and the owner's `v<version>` tag on its merge commit; ship-release lists the steps. There are no release branches.
+- A stable release is `pnpm changelog release`, a `release: <version>` pull request into `main`, then the owner's `v<version>` tag on its merge commit, with no release branches. ship-release lists the steps.
 
 ## Internal
 
-- **Releases from a tag on main.** The Release workflow runs on a pushed `v*.*.*` tag, checks it against `package.json`, `main` and `changelog/<version>.md`, and publishes that file as the release; `pnpm changelog release` also bumps `package.json` and dates each note by its merge commit.
+- **Releases from a tag on main.** A pushed `v*.*.*` tag that matches `package.json` and `main` publishes `changelog/<version>.md` as the release.

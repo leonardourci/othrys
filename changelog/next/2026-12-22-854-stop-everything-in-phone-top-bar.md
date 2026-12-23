@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Stop everything moves to the phone's top bar.** On a phone it is an icon next to the Oracle and Settings, it turns into a highlighted Resume while Titan is stopped, and the chat starts right under the top bar. On phone and desktop, Stop everything and Resume now ask first and say what will happen, with real counts.
+- **Stop everything moves to the phone's top bar.** On a phone it is a top bar icon that becomes Resume while stopped, and everywhere both now ask first, with real counts.
 
 ## Fixed
 

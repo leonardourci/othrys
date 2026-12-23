@@ -16,9 +16,9 @@ Nothing.
 
 ## For agents
 
-- Every pull request adds one note in `changelog/next/`: open the draft, run `pnpm changelog new <words>`, then replace `Nothing.` in each section where the pull request changes something.
-- `pnpm lint:fix` puts a note's sections in order and fixes its spacing; the `Changelog` check fails a pull request without a note of its own.
+- Every pull request adds one note in `changelog/next/`: after opening the draft, run `pnpm changelog new <words>` and replace `Nothing.` in each section it changes.
+- `pnpm lint:fix` orders a note's sections and fixes its spacing; the `Changelog` check fails a pull request without its own note.
 
 ## Internal
 
-- **A changelog note for every pull request.** Notes live in `changelog/next/`, take their sections from `changelog/template.md` and are checked in CI by `pnpm changelog check`, which `pnpm changelog release` later joins into a version file.
+- **A changelog note for every pull request.** Notes live in `changelog/next/`, are checked in CI by `pnpm changelog check` and joined into a version file by `pnpm changelog release`.

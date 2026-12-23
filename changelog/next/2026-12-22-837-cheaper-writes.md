@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Cheaper writes.** A change to a Titan or task no longer copies the whole Titan before it is applied, which made each save about 12% cheaper.
+- **Cheaper writes.** A change to a Titan or task no longer copies the whole Titan first, making each save about 12% cheaper.

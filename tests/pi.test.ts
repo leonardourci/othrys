@@ -14,7 +14,9 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-const restoreAccountsAndLevels = ({ saved }: { saved: ReturnType<typeof savedSettings> }) => editSettings({
+type Saved = ReturnType<typeof savedSettings>
+
+const restoreAccountsAndLevels = ({ saved }: { saved: Saved }) => editSettings({
   change: ({ document }) => {
     document.accounts = saved.accounts
     document.dispatch.levels = saved.dispatch.levels

@@ -115,6 +115,10 @@ export function applyTitan({
       if (event.data.messages.includes(message.id) && !message.received) {
         message.stopped = true
 
+        if (event.data.removed) {
+          message.removed = true
+        }
+
         const card = message.toOwner && message.task ? state.cards[message.task] : undefined
 
         if (card?.needsYou?.id === message.id) {
