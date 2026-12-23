@@ -14,7 +14,7 @@ export const piMessageId = ({ message }: { message: Record<string, unknown> }) =
   `pi-message:${createHash('sha256').update(JSON.stringify(message))
     .digest('hex')}`
 
-const piEntry = ({ record }: { record: unknown }) => {
+export const piEntry = ({ record }: { record: unknown }) => {
   const entry = object({ value: record })
 
   return entry.type === 'message' && typeof entry.id === 'string' && 'parentId' in entry && typeof entry.message === 'object'

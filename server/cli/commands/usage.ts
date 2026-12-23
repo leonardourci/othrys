@@ -1,0 +1,46 @@
+import { defineCommand } from '#cli/define-command.ts'
+import { accountsUsage, PERIODS, spentUsage } from '#usage/usage.service.ts'
+
+export const usageCommand = defineCommand({
+  name: 'usage',
+  summary: 'Shows each account: how much is left, when it resets, when it runs out at this pace.',
+  example: 'othrys usage',
+  flags: {
+    period: {
+      type: 'choice',
+      values: PERIODS,
+      description: 'Also show what was spent in tokens by Titan, project and account since the period began; a week starts on Sunday.',
+    },
+    refresh: {
+      type: 'boolean',
+      description: 'Read every account now instead of using a reading up to 5 minutes old.',
+    },
+  },
+  run: async ({ input }) => ({
+    accounts: (await accountsUsage({ refresh: input.refresh === true })).map(({
+      name,
+      label,
+      provider,
+      folder,
+      reading,
+    }) => {
+      const runway = reading?.effective?.runway
+      const left = reading?.effective?.effectivePercentRemaining
+
+      return {
+        name,
+        label,
+        provider,
+        folder,
+        state: reading === undefined ? 'not read' : reading.failed ? 'unreadable' : reading.auth,
+        ...(reading?.plan ? { plan: reading.plan } : {}),
+        ...(left === undefined ? {} : { left }),
+        windows: reading?.windows ?? [],
+        ...(runway?.status === 'projected_exhaustion' && runway.projectedExhaustedAt ? { runsOutAt: runway.projectedExhaustedAt } : {}),
+        ...(reading ? { readAt: new Date(reading.readAt).toISOString() } : {}),
+      }
+    }),
+    ...(input.period ? { spent: spentUsage({ period: input.period }) } : {}),
+  }),
+  hints: () => ['Run `othrys dispatch --level medium` to see which account a task would start on'],
+})

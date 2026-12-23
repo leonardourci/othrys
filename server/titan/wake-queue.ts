@@ -12,9 +12,63 @@ import { othrysRunsTitan } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import type { ContextNote } from './context-notes.ts'
 import { pendingWakeItems, wakeItemDue } from './wake-items.ts'
-import { currentWakeText, type QueuedUpdate } from './wakes.ts'
+import { currentWakeText, type QueuedUpdate, type TitanQueue } from './wakes.ts'
 
 const FAILED_WAKE_MAX_MS = 10 * 60_000
+
+const availableItems = ({state}:{state:TitanState}) =>
+  pendingWakeItems({state}).filter(note => mayRun({
+    state,
+    card:state.cards[note.task ?? ''],
+    account:null,
+  }))
+
+const leased = ({
+  state,
+  note,
+}:{
+  state:TitanState
+  note:ContextNote
+}) => activeHelperBatches({state}).some(batch => note.task && batch.tasks.includes(note.task))
+
+export function wakeQueue({
+  state,
+  reading: readingNotes,
+}: {
+  state: TitanState
+  reading: ReadonlySet<string>
+}): TitanQueue {
+  const waiting: QueuedUpdate[] = []
+  const reading: QueuedUpdate[] = []
+
+  for (const note of availableItems({state})) {
+    if (leased({
+      state,
+      note,
+    })) {
+      continue
+    }
+
+    const target = readingNotes.has(note.id) ? reading : waiting
+    target.push({
+      seq: note.seq,
+      card: note.task ?? TITAN_CARD,
+      kind: note.wake?.kind ?? 'report',
+    })
+  }
+
+  return {
+    waiting: [
+      ...waiting,
+      ...(state.upgrades ?? []).filter(operation => operation.state === 'queued').map(operation => ({
+        seq: state.eventIds[`${operation.id}:hosted`] ?? state.seq,
+        card: TITAN_CARD,
+        kind: 'upgrade',
+      })),
+    ],
+    reading,
+  }
+}
 
 export function createWakeQueue({
   titanId,
@@ -46,22 +100,8 @@ export function createWakeQueue({
   const mainTasks = new Set<string>()
   const readingNotes = new Set<string>()
   const wakeTasks = new Map<string,string[]>()
-  const availableItems = ({state}:{state:TitanState}) =>
-    pendingWakeItems({state}).filter(note => mayRun({
-      state,
-      card:state.cards[note.task ?? ''],
-      account:null,
-    }))
   const dueItems = ({state}:{state:TitanState}) =>
     availableItems({state}).filter(note => wakeItemDue({note}))
-  const leased = ({
-    state,
-    note,
-  }:{
-    state:TitanState
-    note:ContextNote
-  }) => activeHelperBatches({state}).some(batch => note.task && batch.tasks.includes(note.task))
-
   const routable = ({
     state,
     note,
@@ -160,6 +200,14 @@ export function createWakeQueue({
     const card = state.cards[TITAN_CARD]
     const session = state.config?.titan.session
 
+    const titanInputWaitingForCompaction = card?.compaction?.inputs.some(input => input.route === 'titan')
+
+    if (titanInputWaitingForCompaction) {
+      armWake()
+
+      return
+    }
+
     if (closing() || titanHidden({titanId}) || !mayRun({
       state,
       inputs:[],
@@ -214,39 +262,10 @@ export function createWakeQueue({
     armWake()
   }
 
-  const queue: Host['queue'] = () => {
-    const state = loadTitan({titanId}).state
-    const waiting: QueuedUpdate[] = []
-    const reading: QueuedUpdate[] = []
-
-    for (const note of availableItems({state})) {
-      if (leased({
-        state,
-        note,
-      })) {
-        continue
-      }
-
-      const target = readingNotes.has(note.id) ? reading : waiting
-      target.push({
-        seq: note.seq,
-        card: note.task ?? TITAN_CARD,
-        kind: note.wake?.kind ?? 'report',
-      })
-    }
-
-    return {
-      waiting: [
-        ...waiting,
-        ...(state.upgrades ?? []).filter(operation => operation.state === 'queued').map(operation => ({
-          seq: state.eventIds[`${operation.id}:hosted`] ?? state.seq,
-          card: TITAN_CARD,
-          kind: 'upgrade',
-        })),
-      ],
-      reading,
-    }
-  }
+  const queue: Host['queue'] = () => wakeQueue({
+    state: loadTitan({titanId}).state,
+    reading: readingNotes,
+  })
 
   return {
     readingNotes,

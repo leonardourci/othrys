@@ -1407,14 +1407,12 @@ export function createLiveSessions({
       entry.pendingDirect.clear()
     }
 
-    if (entry.replaced || !closing() && currentOwner().live.get(key) !== entry) {
-      return
-    }
-
+    const released = currentOwner().live.get(key) !== entry
     const compactCard = compactOwner()
     const unfinishedCompact = activeCompaction({ card: compactCard })
 
-    if (unfinishedCompact && !closing()) {
+    if (unfinishedCompact && !closing() && !entry.replaced
+      && (!released || unfinishedCompact.session === key)) {
       await compactChange({
         card: compactCard!.id,
         change: {
@@ -1428,6 +1426,10 @@ export function createLiveSessions({
         },
       })
       releaseCompact({ card: card.id })
+    }
+
+    if (entry.replaced || !closing() && released) {
+      return
     }
 
     const pendingTools = loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]

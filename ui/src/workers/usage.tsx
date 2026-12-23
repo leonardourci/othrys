@@ -4,6 +4,8 @@ import { RefreshButton } from '#web-shared/ui/refresh-button.tsx'
 import type { AgentUsage } from '#workers/provider.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { UsageRow, UsageStack, UsageText, UsageSection, USAGE_TONE } from './usage-ui.tsx'
+import { Button } from '#web-shared/ui/controls.tsx'
+import { openUsage } from '#web-usage/usage-open.ts'
 
 const WARNING_PERCENT = 70
 const CRITICAL_PERCENT = 90
@@ -225,6 +227,9 @@ export function Usage({
         })}
         {!windows.length && <UsageText className="shared-sub">Plan limits unavailable</UsageText>}
         {error && <span role="status">{error}</span>}
+        <Button className="usage-open-all mt-1 justify-start" onClick={openUsage}>
+          <Icon name="quota" size={ICON_SIZE.inline} />All accounts
+        </Button>
       </UsageSection>
       {showFooter && (
         <UsageSection divided className="shared-footer">

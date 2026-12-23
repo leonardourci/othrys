@@ -254,7 +254,11 @@ export function createCompactionControl({
 
   const syncCompactions = async ({ state }: { state: TitanState }) => {
     for (const card of Object.values(state.cards)) {
-      if (card.compaction?.inputs.length && mayRun({
+      const finishedCompactionHasStop = card.id === TITAN_CARD && state.titanOperation?.kind === 'compaction'
+        && card.compaction?.operations.some(operation => operation.id === state.titanOperation?.id
+          && operation.state !== 'running')
+
+      if ((card.compaction?.inputs.length || finishedCompactionHasStop) && mayRun({
         state,
         card,
       })) {

@@ -26,6 +26,7 @@ import { useSharedSettings } from './shared-settings.ts'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { AccountSettings } from '#web-workers/account-settings.tsx'
 import { DispatchSettings } from '#web-workers/dispatch-settings.tsx'
+import { UsageLink } from '#web-usage/usage-link.tsx'
 import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, HelperPreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, ReviewPreview, ThemePreview } from './previews.tsx'
 import { StartingAccount, DispatchStatus, Help, HideDone, ReviewCadence, RoutineHelper } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
@@ -484,7 +485,12 @@ export function SettingControl({
     case 'accounts':
       return <AccountSettings command={command} initialProvider={accountSetup} notify={notify} />
     case 'dispatch':
-      return <DispatchSettings command={command} notify={notify} />
+      return (
+        <>
+          <UsageLink />
+          <DispatchSettings command={command} notify={notify} />
+        </>
+      )
     case 'version':
       return <About upgrade={upgrade} startUpgrade={startUpgrade} />
     default:
