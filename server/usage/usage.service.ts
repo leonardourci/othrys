@@ -46,7 +46,8 @@ async function read({
   const now = Date.now()
   entry.reading = reading
 
-  if (!reading.failed) {
+  // A signed-out login cannot change by itself, so it waits like a failed read.
+  if (!reading.failed && reading.auth !== 'signed-out') {
     entry.readAt = now
     entry.failures = 0
     entry.retryAt = undefined
@@ -59,11 +60,12 @@ async function read({
     entry.failures,
     RETRY_MS.length,
   ) - 1]!
+  const outcome = reading.failed ? 'gave no quota reading' : 'is signed out'
   const next = new Date(entry.retryAt).toISOString()
   log({
     level: 'warn',
     operation: 'usage.read',
-    error: new Error(`${account.provider} login ${loginFolder({ account })} gave no quota reading; next read after ${next}`),
+    error: new Error(`${account.provider} login ${loginFolder({ account })} ${outcome}; next read after ${next}`),
   })
 
   return reading
@@ -89,7 +91,7 @@ export async function readAccount({
 
   const now = Date.now()
   const age = entry.readAt === undefined ? undefined : now - entry.readAt
-  const fresh = !entry.reading?.failed && age !== undefined && age < maxAgeMs
+  const fresh = entry.retryAt === undefined && age !== undefined && age < maxAgeMs
   const waiting = maxAgeMs > 0 && entry.retryAt !== undefined && now < entry.retryAt
 
   if ((fresh || waiting) && entry.reading) {
