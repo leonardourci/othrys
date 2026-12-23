@@ -916,7 +916,9 @@ test(
       check: async () => {
         const place = await fillsPlace()
 
-        return Math.round(place.width) === 380 && place.clearOfChat && place.inset <= 17 ? place.height : false
+        const floats = Math.round(place.width) === 380 && place.clearOfChat && place.inset <= 17
+
+        return floats ? place.height : false
       },
     })
     await page.setViewportSize({
