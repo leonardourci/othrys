@@ -607,6 +607,25 @@ test(
           'The server keeps answering.',
         ),
     )
+    const unstaged = changelog({
+      root,
+      args: [
+        'check',
+        '--pr',
+        '950',
+        '--base',
+        'main',
+      ],
+    })
+    expect(unstaged.status, unstaged.stderr).toBe(0)
+    git({
+      cwd: root,
+      args: [
+        'add',
+        '-A',
+      ],
+    })
+
     const result = changelog({
       root,
       args: [
