@@ -8,7 +8,6 @@ const PROGRAM = 'othrys-hook'
 
 afterEach(() => vi.unstubAllEnvs())
 
-// Copies as GitHub's artifacts leave them, without the execute permission; each answers its rules with its own event.
 function writeCopies({
   folder,
   event,
@@ -127,5 +126,18 @@ test(
       claude: [{ event: 'FromCI' }],
       codex: [{ event: 'FromCI' }],
     })
+  },
+)
+
+test(
+  'a build rejects rules printed by a failing hook program',
+  () => {
+    vi.stubEnv('PATH', '/bin')
+    const root = mkdtempSync(join(process.env.TMPDIR!, 'hook-build-'))
+    const target = join(root, 'hook-program', 'built', HOST)
+    mkdirSync(target, { recursive: true })
+    writeFileSync(join(target, PROGRAM), '#!/bin/sh\necho "[]"\nexit 1\n')
+
+    expect(bundleHookProgram({ root, out: join(root, 'out') })).toBe(false)
   },
 )

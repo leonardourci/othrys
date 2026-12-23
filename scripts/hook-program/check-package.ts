@@ -14,7 +14,6 @@ const CONFIGS = {
   codex: 'hooks.json',
 }
 
-// Installs the hooks from the finished package in an empty home, as an upgrade does, and fires one of each harness.
 const work = mkdtempSync(join(
   tmpdir(),
   'othrys-package-',

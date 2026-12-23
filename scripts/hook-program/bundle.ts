@@ -63,12 +63,11 @@ const runnable = ({ folder }: { folder: string }) => {
   }
 }
 
-// Setup reads this file, so it never has to start a program from the package.
 function writeRules({ folder }: { folder: string }): boolean {
   const rules: Record<string, unknown> = {}
 
   for (const harness of HARNESSES) {
-    const { stdout } = spawnSync(
+    const { stdout, status } = spawnSync(
       join(
         folder,
         TARGET,
@@ -81,7 +80,7 @@ function writeRules({ folder }: { folder: string }): boolean {
       { encoding: 'utf8' },
     )
 
-    if (!stdout) {
+    if (status !== 0 || !stdout) {
       return false
     }
 
