@@ -2,6 +2,23 @@ import { TitanError } from '#store/errors.ts'
 import type { ThreadPage } from './transcripts-read.ts'
 import { threadEntryOrder } from './thread-order.ts'
 
+// The chat log names a message by its message id; the transcript names each part and gives that id beside it.
+function withoutOtherSource({
+  entries,
+  latest,
+}: {
+  entries: ThreadPage['entries']
+  latest: ThreadPage['entries']
+}) {
+  const saved = latest.filter(entry => entry.streaming === undefined)
+  const logRows = new Set(saved.filter(entry => entry.messageId === undefined).map(entry => entry.id))
+  const transcriptMessages = new Set(saved.flatMap(entry => entry.messageId ?? []))
+
+  return entries.filter(entry => entry.messageId === undefined
+    ? !transcriptMessages.has(entry.id)
+    : !logRows.has(entry.messageId))
+}
+
 export function mergeThreadPages({
   before,
   latest,
@@ -17,7 +34,10 @@ export function mergeThreadPages({
     return latest
   }
 
-  const retained = before.entries.filter(entry => olderPage || entry.streaming === undefined)
+  const retained = withoutOtherSource({
+    entries: before.entries.filter(entry => olderPage || entry.streaming === undefined),
+    latest: latest.entries,
+  })
   const orderedPages = olderPage ? [
     latest.entries,
     retained,
@@ -119,12 +139,15 @@ export function joinLatest({
     overlap = native
   }
 
-  const known = new Set(overlap.map(entry => entry.id))
+  const known = new Set(overlap.flatMap(entry => [
+    entry.id,
+    entry.messageId ?? entry.id,
+  ]))
   const seen = new Set<string>()
   let joined = latest
 
   const reachesHeld = ({ page }: { page: ThreadPage }) => page.entries
-    .some(entry => known.has(entry.id))
+    .some(entry => known.has(entry.id) || known.has(entry.messageId ?? entry.id))
 
   while (joined.older && !seen.has(joined.older) && !reachesHeld({ page: joined })) {
     seen.add(joined.older)
