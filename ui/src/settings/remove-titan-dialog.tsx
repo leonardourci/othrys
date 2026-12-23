@@ -23,6 +23,7 @@ const counted = ({
 export function RemoveTitanDialog({
   titan,
   last,
+  unreadable,
   cards,
   command,
   starts,
@@ -32,6 +33,7 @@ export function RemoveTitanDialog({
 }: {
   titan: TitanSummary
   last: boolean
+  unreadable: boolean
   cards: Card[]
   command: Command
   starts(): void
@@ -126,6 +128,7 @@ export function RemoveTitanDialog({
             </ul>
           )}
         </li>
+        {unreadable && <li>Othrys could not read all its cards, so there may be more.</li>}
         {last && <li>It is your last Titan, so a fresh, empty one takes its place.</li>}
       </ul>
       {refusal && (

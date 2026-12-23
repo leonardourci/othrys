@@ -16,7 +16,7 @@ import { RemoveTitanDialog } from './remove-titan-dialog.tsx'
 import { ReviewCadence, type Save } from './titan-settings.tsx'
 
 export type TitanWorkspace = Pick<ReturnType<typeof useTitan>['workspaces'][number],
-  'navigation' | 'state' | 'loaded'>
+  'navigation' | 'state' | 'loaded' | 'recovery'>
 
 const WIDTH_SLIDER_MAX = 900
 const WIDTH_MAX = 2400
@@ -73,7 +73,7 @@ function OwnSettings({
         label="Chat width"
         description="How wide this Titan’s chat is. Dragging its edge changes the same width."
         changed={view.titanWidth !== view.defaultTitanWidth}
-        reset={() => save({ patch: { titanWidth: view.defaultTitanWidth } })}
+        reset={() => save({ patch: { titanWidth: null } })}
         resetTo={`${view.defaultTitanWidth} px`}
       >
         <NumberField
@@ -129,7 +129,7 @@ function TitanRow({
           <DisclosureChevron expanded={expanded} />
         </Button>
         <Button aria-label={`${hidden ? 'Show' : 'Hide'} ${name}`} disabled={!connected} onClick={toggleHidden}>{hidden ? 'Show' : 'Hide'}</Button>
-        <Button aria-label={`Remove ${name}`} disabled={!connected} onClick={remove}>Remove</Button>
+        <Button aria-label={`Remove ${name}`} disabled={!connected || !workspace?.loaded} onClick={remove}>Remove</Button>
       </div>
       {expanded && workspace?.loaded && (
         <OwnSettings workspace={workspace} command={command} notify={notify} />
@@ -217,6 +217,7 @@ export function TitanRows({
         <RemoveTitanDialog
           titan={removing}
           last={titans.length === 1}
+          unreadable={Boolean(workspaceOf({ id: removing.id })?.recovery)}
           cards={Object.values(workspaceOf({ id: removing.id })?.state.cards ?? {})}
           command={commandFor({ id: survivor?.id ?? removing.id })}
           starts={() => {

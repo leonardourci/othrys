@@ -1,7 +1,7 @@
 import { DEFAULT_WORKSPACE, patchWorkspace, workspaceLayout } from './workspace.ts'
 import type { TitanState } from '#core/model.ts'
 import { TitanError } from '#store/errors.ts'
-import type { ViewPreferences } from './model.ts'
+import type { SavedView, ViewPreferences } from './model.ts'
 
 const DEFAULT_WIDTHS = {
   titan: 520,
@@ -116,7 +116,7 @@ export function traces({
   view,
   card,
 }: {
-  view: ViewPreferences
+  view: SavedView
   card: string
 }) {
   const overrides = view.cardTraceOverrides[card]
@@ -219,7 +219,7 @@ export const viewFor = ({
 }
 
 export const resetLayoutWidths = ({ view }: { view: ViewPreferences }) => ({
-  titanWidth: view.defaultTitanWidth,
+  titanWidth: null,
   workspace: {
     projectWidths: Object.fromEntries(Object.keys(view.workspace.projectWidths).map(id => [
       id,
@@ -317,7 +317,7 @@ export function patchView({
         ...VIEW_SIZE_LIMITS.titanWidth,
         key,
       }); break
-      case 'titanWidth': next.titanWidth = size({
+      case 'titanWidth': next.titanWidth = value === null ? next.defaultTitanWidth : size({
         value,
         ...VIEW_SIZE_LIMITS.titanWidth,
         key,
@@ -421,4 +421,29 @@ export function patchView({
   }
 
   return next
+}
+
+// The view a Titan keeps: its chat width only while it has its own, so every other Titan follows the default.
+export function savedView({
+  state,
+  input,
+}: {
+  state: TitanState
+  input: unknown
+}): SavedView {
+  const {
+    titanWidth,
+    ...view
+  } = patchView({
+    state,
+    input,
+  })
+  const patched = record({ value: input })?.titanWidth
+  const ownWidth = patched === undefined ? state.view?.titanWidth : patched
+  const hasOwnWidth = ownWidth !== undefined && ownWidth !== null
+
+  return hasOwnWidth ? {
+    ...view,
+    titanWidth,
+  } : view
 }
