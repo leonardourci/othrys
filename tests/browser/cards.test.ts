@@ -3272,3 +3272,44 @@ test(
     }
   },
 )
+
+test(
+  'a card started at a level shows that level’s bars beside its agent and names the level, and one started by name shows none',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Started at hard',
+        '--key',
+        'by-level',
+        '--folder',
+        titan.folder({ name: 'by-level' }),
+        '--brief',
+        'Brief for the levelled task',
+        '--level',
+        'hard',
+      ],
+    })
+    await titan.startTask({ key: 'by-name' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const levelled = page.locator(
+      'article.card',
+      { hasText: 'Started at hard' },
+    ).locator('.card-agent')
+    const named = page.locator(
+      'article.card',
+      { hasText: 'Task by-name' },
+    ).locator('.card-agent')
+
+    await levelled.locator('svg[data-level="hard"]').waitFor()
+    expect(await levelled.getAttribute('aria-label')).toMatch(/, level hard$/)
+    await named.waitFor()
+    expect(await named.locator('svg.level-bars').count()).toBe(0)
+  },
+)
