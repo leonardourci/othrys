@@ -4,7 +4,6 @@ const MODIFIERS = new Set([
   'altKey',
 ])
 const SHORTCUT_KEY = /^(?:\S|Key[A-Z]|Digit\d)$/
-// Undo and redo belong to whichever field has focus, not to the app.
 const EDITING_KEY = /^(?:[zy]|Key[ZY])$/i
 
 const joined = ({
@@ -28,8 +27,17 @@ const modifier = ({ node }) => joined({
   operator: '||',
 }).some(part => part.type === 'MemberExpression' && MODIFIERS.has(part.property.name))
 
+const keyMember = ({ node }) => {
+  if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression') {
+    return keyMember({ node: node.callee.object })
+  }
+
+  return node.type === 'MemberExpression' && (node.property.name === 'key' || node.property.name === 'code')
+}
+
 const shortcutKey = ({ node }) => node.type === 'BinaryExpression'
   && (node.operator === '===' || node.operator === '==')
+  && [node.left, node.right].some(side => keyMember({ node: side }))
   && [
     node.left,
     node.right,

@@ -131,6 +131,11 @@ test(
         errors: 1,
       },
       {
+        source: "const open = (event: KeyboardEvent) => event.ctrlKey && event.key.toLowerCase() === 'a'",
+        filePath: 'ui/src/app/policy.ts',
+        errors: 1,
+      },
+      {
         source: "const send = (event: KeyboardEvent) => (event.metaKey || event.ctrlKey) && event.key === 'Enter'",
         filePath: 'ui/src/app/policy.ts',
         errors: 0,
@@ -142,6 +147,11 @@ test(
       },
       {
         source: "const typed = (event: KeyboardEvent) => !event.metaKey && !event.ctrlKey && event.key === 'a'",
+        filePath: 'ui/src/app/policy.ts',
+        errors: 0,
+      },
+      {
+        source: "const selected = (event: KeyboardEvent, mode: string) => event.ctrlKey && mode === 'a'",
         filePath: 'ui/src/app/policy.ts',
         errors: 0,
       },
