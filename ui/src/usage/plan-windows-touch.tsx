@@ -3,7 +3,6 @@ import type { PlanWindow } from '#workers/provider.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { PlanWindowList } from './plan-windows.tsx'
 
-// On a touch screen a tap on the bar lists every plan window right below it.
 export function TouchPlanWindows({
   windows,
   bar,
