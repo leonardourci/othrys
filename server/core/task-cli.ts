@@ -105,6 +105,7 @@ export const TASK_OPTIONS: Options = {
   effort: { type: 'string' },
   fast: { type: 'string' },
   'in-place': { type: 'boolean' },
+  once: { type: 'boolean' },
   safe: { type: 'boolean' },
   discard: { type: 'boolean' },
   kind: { type: 'string' },
@@ -190,6 +191,13 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
 
   let creatingWorker: AgentConfig | undefined
   const createText = String(values.prompt ?? values.ask ?? values.brief ?? values.title ?? '')
+
+  if (values.once && values.start) {
+    throw new TitanError({
+      message: '--once does not go with --start; name a --level or --harness without --start',
+      code: 'VALIDATION_ERROR',
+    })
+  }
 
   if (action === 'create' && values.start) {
     const createHarness = knownHarness({ name: values.harness })

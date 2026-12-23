@@ -1,11 +1,13 @@
+import { inPolis } from '#poleis/poleis.service.ts'
 import type { Host } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
 import { pendingWakeItems } from '#titan/wake-items.ts'
 import { loadTitan } from '#core/store.ts'
-import { accountFor } from '#workers/account-choice.ts'
+import { harnessAccounts } from '#workers/account-choice.ts'
 import type { trackChildren } from '#workers/children.ts'
+import { requireAccount, runsOwnLogin, titanDispatch } from '#workers/titan-dispatch.ts'
 import { accountEnv, accountEnvironment } from '#workers/dispatch.ts'
-import { defaultLogin, effectiveDispatch, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
+import { defaultLogin, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { titanFastReaches, type Provider } from '#workers/provider.ts'
 import { providerIdOf, type ProviderId } from '#workers/providers.ts'
@@ -60,21 +62,31 @@ export function createHostedHelper({
     })) || hasPendingHandbacks({ state })
   }
 
-  // A helper on an account runs only while that account is still registered for its harness.
   const accountKept = ({
     candidate,
     effective,
   }: {
     candidate: AgentConfig
-    effective?: EffectiveDispatch
+    effective: EffectiveDispatch
   }) => {
-    if (candidate.account === undefined) {
-      return true
+    const names = harnessAccounts({
+      effective,
+      harness: candidate.harness,
+    })
+
+    if (candidate.account !== undefined) {
+      const registered = effective.accounts[candidate.account]?.provider === candidate.harness
+
+      return registered && inPolis({
+        limit: effective.polis,
+        account: candidate.account,
+      })
     }
 
-    const known = effective ?? effectiveDispatch()
-
-    return known.accounts[candidate.account]?.provider === candidate.harness
+    return names.length > 0 || runsOwnLogin({
+      effective,
+      harness: candidate.harness,
+    })
   }
 
   const usableHelper = ({
@@ -97,7 +109,7 @@ export function createHostedHelper({
   }
 
   const helperOpen = ({ state }: { state: TitanState }) => {
-    const effective = effectiveDispatch()
+    const effective = titanDispatch({ state })
     const candidate = usableHelper({
       state,
       effective,
@@ -107,7 +119,7 @@ export function createHostedHelper({
       return false
     }
 
-    const { name } = accountFor({
+    const { name } = requireAccount({
       effective,
       harness: candidate.harness,
       prefer: candidate.account,
@@ -158,8 +170,8 @@ export function createHostedHelper({
         })
       }
 
-      const { account } = accountFor({
-        effective: effectiveDispatch(),
+      const { account } = requireAccount({
+        effective: titanDispatch({ state: loadTitan({ titanId }).state }),
         harness,
         prefer: selectedAccount,
       })
@@ -184,7 +196,7 @@ export function createHostedHelper({
     bound: helperBound,
     agentFor: async () => {
       const state = loadTitan({ titanId }).state
-      const effective = effectiveDispatch()
+      const effective = titanDispatch({ state })
       const candidate = usableHelper({
         state,
         effective,
@@ -197,7 +209,7 @@ export function createHostedHelper({
       const {
         name,
         account,
-      } = accountFor({
+      } = requireAccount({
         effective,
         harness: candidate.harness,
         prefer: candidate.account,

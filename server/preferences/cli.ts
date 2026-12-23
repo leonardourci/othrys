@@ -142,10 +142,7 @@ export const layout = guard({
       const view = effectiveView({ state: loadTitan({ titanId }).state })
 
       return {
-        widths: {
-          titan: view.titanWidth,
-          projects: view.workspace.projectWidths,
-        },
+        widths: { titan: view.titanWidth },
         defaults: {
           titan: view.defaultTitanWidth,
         },

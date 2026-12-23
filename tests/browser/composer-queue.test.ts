@@ -301,6 +301,7 @@ test(
     await queueLineOf({ scope: chat }).click()
     expect(await editor.innerText()).toBe('Use the card component, with a border')
     await editor.press('Enter')
+    await editor.waitFor({ state: 'detached' })
 
     const grip = button({
       scope: rowOf({
@@ -419,6 +420,153 @@ test(
       .first()
       .waitFor()
     expect(await conversation.getByText('Drop the old styles').count()).toBe(0)
+  },
+)
+
+test(
+  'a queued message dragged while an edit closes and the list shrinks lands where it is dropped',
+  async () => {
+    const { titan } = await busyTitan()
+    let releaseSave: (() => void) | undefined
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          '**/*',
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const request = JSON.parse(message.toString()) as { args?: string[] }
+
+              if (request.args?.some(arg => arg.startsWith('--text=Sort the shelf'))) {
+                releaseSave = () => server.send(message)
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const chat = titanChatOf({ page })
+    const texts = [
+      'Draw the shelf',
+      'Name the shelf',
+      'Fill the shelf',
+      'Light the shelf',
+      'Close the shelf',
+    ]
+
+    for (const text of texts) {
+      await queueText({
+        titan,
+        text,
+      })
+    }
+
+    await queuedCount({
+      scope: chat,
+      count: texts.length,
+    }).waitFor()
+    await openQueue({ scope: chat })
+    const edited = rowOf({
+      scope: chat,
+      text: 'Fill the shelf',
+    })
+    await button({
+      scope: edited,
+      name: 'Edit queued message',
+    }).click()
+    const editor = fieldOf({
+      scope: queueOf({ scope: chat }),
+      name: 'Edit queued message',
+    })
+    await editor.fill('Sort the shelf\nby author\nand by year')
+    await editor.press('Enter')
+    await until({
+      what: 'the save to be held',
+      check: () => releaseSave !== undefined,
+    })
+
+    const middleOf = async ({ locator }: { locator: Locator }) => {
+      const box = await locator.boundingBox()
+
+      if (!box) {
+        throw new Error('Queue item is not visible')
+      }
+
+      return {
+        x: box.x + box.width / 2,
+        y: box.y + box.height / 2,
+      }
+    }
+
+    const grip = await middleOf({
+      locator: button({
+        scope: rowOf({
+          scope: chat,
+          text: 'Close the shelf',
+        }),
+        name: 'Reorder queued message',
+      }),
+    })
+
+    const listHeight = async () => {
+      const box = await queueOf({ scope: chat }).boundingBox()
+
+      if (!box) {
+        throw new Error('Queue is not visible')
+      }
+
+      return box.height
+    }
+
+    const tall = await listHeight()
+    await page.mouse.move(
+      grip.x,
+      grip.y,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      grip.x,
+      grip.y - 10,
+      { steps: 3 },
+    )
+
+    if (!releaseSave) {
+      throw new Error('Save was not held')
+    }
+
+    releaseSave()
+    await editor.waitFor({ state: 'detached' })
+    await expect.poll(listHeight).toBeLessThan(tall)
+
+    const row = rowOf({
+      scope: chat,
+      text: 'Name the shelf',
+    })
+    const target = await middleOf({ locator: row })
+    await page.mouse.move(
+      grip.x,
+      target.y,
+      { steps: 12 },
+    )
+    const rowMiddle = async () => (await middleOf({ locator: row })).y
+    await expect.poll(rowMiddle).toBeGreaterThan(target.y)
+    await page.mouse.up()
+
+    const firstWords = async () => (await queuedTexts({ scope: chat })).map(text => text.split(' ')[0])
+    await expect.poll(firstWords).toEqual([
+      'Draw',
+      'Close',
+      'Name',
+      'Sort',
+      'Light',
+    ])
   },
 )
 
@@ -1001,7 +1149,7 @@ test(
 )
 
 test(
-  'a queued comment reply shows how many comments it carries and the first words of the first one, in the queue and in the chat once sent, never its headings or references',
+  'a queued comment reply shows how many comments it carries and the first words of the first one, and once sent the chat shows its comments without that line, their headings or references',
   async () => {
     const {
       titan,
@@ -1060,10 +1208,11 @@ test(
       { name: 'Titan conversation' },
     )
     const sent = conversation.locator('.message-row')
-      .filter({ hasText: '2 comments: "I was thinking on a more modern' })
+      .filter({ hasText: 'I was thinking on a more modern look for the header and the cards' })
       .first()
     await sent.waitFor()
     expect(await sent.innerText()).toContain('Keep the old colors')
+    expect(await sent.innerText()).not.toMatch(/2 comments:|Comment \d/)
     expect(await sent.getByRole('heading').count()).toBe(0)
     expect(await conversation.getByText(/Comments on your reply|Message reference/).count()).toBe(0)
   },

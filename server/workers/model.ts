@@ -175,6 +175,8 @@ export type StartOverride = Partial<Pick<AgentConfig, 'account' | 'model' | 'eff
 export interface DispatchRecord {
   level?: string
   account: string
+  polis?: string
+  once?: true
   model?: string
   effort?: string
   skipped: {
