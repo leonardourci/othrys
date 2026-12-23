@@ -762,6 +762,7 @@ export function createRoutineHelper({
                       harness: candidate.harness,
                     }),
                     transcriptPath: active.path,
+                    turnEnd: true,
                     helper: true,
                     ...usage.cost === undefined ? {} : { cost: usage.cost },
                   },
