@@ -104,7 +104,7 @@ describe(
             '--clear',
           ],
         })).status).toBe(0)
-        expect((await titan.task({ key: 'plain-outcome' })).status).toBe('not started, no reason given')
+        expect((await titan.task({ key: 'plain-outcome' })).status).toBe('not started')
       },
     )
 
@@ -146,7 +146,7 @@ describe(
         expect(await titan.task({ key: receipt.task })).toMatchObject({
           title: 'Public unstarted',
           project: 'deferred-project',
-          status: 'not started, no reason given',
+          status: 'not started',
         })
         const brief = join(
           taskFolder({ task: receipt.task }),

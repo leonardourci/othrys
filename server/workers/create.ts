@@ -104,7 +104,7 @@ const WAIT_RECEIPTS: Record<Wait, ({ card }: { card: Card }) => Output> = {
   }),
   unstarted: ({ card }) => ({
     launch: 'not started',
-    reason: card.unstarted ?? 'no reason given',
+    reason: card.unstarted,
     help: [`Start the worker from task ${card.id} in the UI`],
   }),
 }

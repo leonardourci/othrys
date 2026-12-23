@@ -511,7 +511,7 @@ test(
         '--no-start',
       ],
     })
-    expect((await titan.task({ key: saved.card.id })).worker).toBe('none: not started, no reason given')
+    expect((await titan.task({ key: saved.card.id })).worker).toBe('none: not started')
 
     const session = await titan.chat({ text: 'Also add a legend to the usage ring' })
     expect((await operation({
@@ -535,7 +535,7 @@ test(
         ],
       }),
     })).status).toBe(0)
-    expect((await titan.task({ key: 'legend' })).worker).toBe('none: not started, no reason given')
+    expect((await titan.task({ key: 'legend' })).worker).toBe('none: not started')
 
     expect((await titan.ownerRefused({
       args: [
