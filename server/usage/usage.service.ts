@@ -187,6 +187,7 @@ export function spendJob({
     provider: session.agent.provider,
     ...(session.agent.account ? { account: session.agent.account } : {}),
     transcriptPath,
+    turnEnd: true,
   }
 }
 

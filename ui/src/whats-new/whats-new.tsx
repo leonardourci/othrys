@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Changelog, ChangelogItem, ChangelogRelease } from '#changelog/notes.ts'
+import { changelogGroups, type ChangelogGroup } from '#changelog/groups.ts'
+import type { Changelog, ChangelogItem } from '#changelog/notes.ts'
 import { isNew, sameSeen, seenAfter, type SeenChanges } from '#changelog/seen.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { upgradeStatus } from '#web-app/about.tsx'
@@ -10,13 +11,6 @@ import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { panelId, tabId, Tabs } from '#web-shared/ui/tabs.tsx'
-
-interface Group {
-  id: string
-  label: string
-  intro?: string
-  items: ChangelogItem[]
-}
 
 const PREFIX = 'whats-new'
 const TABS = [
@@ -54,46 +48,6 @@ function useChangelog() {
   return changelog
 }
 
-const dayLabel = ({ date }: { date: string }) => new Date(`${date}T00:00:00Z`).toLocaleDateString(
-  undefined,
-  {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  },
-)
-
-function groups({
-  items,
-  releases,
-}: {
-  items: ChangelogItem[]
-  releases: ChangelogRelease[]
-}): Group[] {
-  const found: Group[] = []
-
-  for (const item of items) {
-    const id = item.release ?? item.date
-    const group = found.find(candidate => candidate.id === id)
-
-    if (group) {
-      group.items.push(item)
-      continue
-    }
-
-    const release = releases.find(candidate => candidate.version === item.release)
-    found.push({
-      id,
-      label: release ? `Othrys ${release.version}: ${release.title}` : dayLabel({ date: item.date }),
-      intro: release?.intro,
-      items: [item],
-    })
-  }
-
-  return found
-}
-
 function Items({
   items,
   sections,
@@ -126,7 +80,7 @@ function Groups({
   shown,
   sections,
 }: {
-  shown: Group[]
+  shown: ChangelogGroup[]
   sections: string[]
 }) {
   return shown.map(group => (
@@ -146,12 +100,12 @@ function NewForYou({
 }: {
   status?: UpgradeStatus
   upgrade(): void
-  unseen: Group[]
+  unseen: ChangelogGroup[]
   sections: string[]
 }) {
   const available = !!status?.available
   const coming = status?.coming
-  const comingGroups = coming ? groups(coming) : []
+  const comingGroups = coming ? changelogGroups(coming) : []
 
   return (
     <>
@@ -223,14 +177,14 @@ export function WhatsNew({
     setBoundary(seen)
   }
 
-  const unseen = groups({
+  const unseen = changelogGroups({
     items: boundary === undefined ? [] : items.filter(item => isNew({
       item,
       seen: boundary,
     })),
     releases,
   })
-  const history = groups({
+  const history = changelogGroups({
     items,
     releases,
   })

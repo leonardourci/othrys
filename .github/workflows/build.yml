@@ -22,9 +22,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check out the release main commit
-        if: inputs.stable
-        run: git checkout --detach HEAD^2
       - name: Check server publisher availability
         id: publisher
         env:

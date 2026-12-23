@@ -31,6 +31,7 @@ const RESTORED_TURN_FIELDS = [
   'lastSeen',
   'stoppedAt',
   'sourceRefs',
+  'agent',
 ] as const satisfies readonly (keyof AgentSession)[]
 
 export interface ActivityEntry extends LogEntry {

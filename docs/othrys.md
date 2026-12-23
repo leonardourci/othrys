@@ -9,7 +9,7 @@ othrys setup check
 othrys export --out othrys-export.json
 othrys restore othrys-export.json
 othrys debug health --titan work --json
-othrys changelog --since v0.3.0 --agents
+othrys changelog --agents --last-upgrade
 othrys titan --titan work
 othrys task ack <task> <instruction-id> --session <session> --generation '<native-reference>' --titan work
 othrys task create --title "Fix the empty state" --brief "Implement and check the empty state" --level medium --project app --titan work
@@ -25,7 +25,7 @@ othrys task hide <task> --reason "Dropped for now" --titan work
 othrys task unhide <task> --titan work
 ```
 
-`changelog` prints the latest release notes from GitHub. `--since <version>` prints every release after that version instead, and `--agents` keeps only each release's `For agents` section.
+`changelog` prints the changes in the running build's changelog, newest first, grouped by release or by day, with no network. `--since <version>` keeps the changes after that release, `--agents` keeps only the `For agents` items, and `--last-upgrade` keeps only the changes the last upgrade brought.
 
 `task create` saves the task and starts its worker. For `task create` and `task start`, pass `--level simple|medium|hard|premium` (premium needs `--ask` with the owner's words) or choose a `--harness`, `--account` or `--model`. Without either choice the start fails with `missing level for dispatch`. Use `--effort` and `--fast` to adjust the choice. `othrys dispatch --level <level>` shows the pick without starting anything, and `othrys help dispatch` lists its flags. With `--behind`, the level applies if the task cannot queue and needs its own worker. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure Titans, columns, dispatch and view settings in the UI or by editing `settings.json` in the home. Dispatch levels and a Titan's `use` list are set only in `settings.json`. Titan edits it with the `othrys-change-settings` skill. See [Data](data.md#where-data-lives). Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat, or `othrys titan upgrade`, to upgrade. The gift beside the Othrys name opens What's new. When a newer Othrys is out, New for you offers Upgrade with the changes it would install; below that it lists the installed changes you have not seen yet on any Titan. History lists every change by release or by day. A dot on the gift means either is waiting.
 
