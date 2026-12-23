@@ -89,7 +89,8 @@ export async function readAccount({
   const now = Date.now()
   const age = entry.readAt === undefined ? undefined : now - entry.readAt
   const fresh = entry.retryAt === undefined && age !== undefined && age >= 0 && age < maxAgeMs
-  const waiting = maxAgeMs > 0 && entry.retryAt !== undefined && now < entry.retryAt
+  const waiting = maxAgeMs > 0 && entry.retryAt !== undefined && entry.reading !== undefined
+    && now >= entry.reading.readAt && now < entry.retryAt
 
   if ((fresh || waiting) && entry.reading) {
     return entry.reading
