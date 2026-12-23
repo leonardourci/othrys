@@ -699,7 +699,6 @@ const SEQUENCE_FIELDS = new Set([
   'titanHandledSeq',
 ])
 const HELPER_SEQUENCE_FIELDS = new Set([
-  'handled',
   'delivered',
   'seqs',
 ])

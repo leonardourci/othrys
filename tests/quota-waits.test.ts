@@ -40,12 +40,14 @@ async function startWorker({
   harness = 'claude',
   account,
   project,
+  model,
 }: {
   titan: Awaited<ReturnType<Othrys['titan']>>
   key: string
   harness?: 'claude' | 'codex'
   account?: string
   project?: string
+  model?: string
 }) {
   const folder = titan.folder({ name: key })
   await titan.owner({
@@ -76,6 +78,10 @@ async function startWorker({
       harness,
       '--folder',
       folder,
+      ...model ? [
+        '--model',
+        model,
+      ] : [],
       ...account ? [
         '--account',
         account,
@@ -230,7 +236,7 @@ test(
     expect(reports).toHaveLength(1)
     expect(reports[0].text).toContain('(limited)')
     expect(reports[0].text).toContain('(same-account)')
-    expect(reports[0].text).toContain('Claude is out until 21:00')
+    expect(reports[0].text).toContain('Claude is out until Thursday 21:00')
     expect(reports[0].text).not.toContain('(finished-before-limit)')
     expect(reports[0].text).not.toContain('(another-login)')
     const notices = readEvents({
@@ -289,6 +295,160 @@ test(
       harness: 'codex',
       titan: titan.id,
     }).filter(text => text.includes('Waiting cards:'))).toHaveLength(1)
+  },
+)
+
+test(
+  'a refused Opus week leaves Sonnet working on the same account and allows a model switch',
+  async () => {
+    const titan = await app.titan()
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    await page.send({
+      name:'titan-agent',
+      args:[
+        JSON.stringify({
+          harness:'claude',
+          account:'claude:test',
+          model:'claude-opus-5-5',
+        }),
+      ],
+    })
+    const main = await titan.chat({text:'Watch the model-specific work'})
+    await until({
+      what:'the opening turn to finish',
+      check:()=> main.answered===1,
+    })
+    const sonnetPlan = app.claude.plan({
+      titan:titan.id,
+      match:({text})=>text.includes('Brief for sonnet-active'),
+      hold:true,
+      partial:'Sonnet is working.',
+    })
+    onTestFinished(()=>sonnetPlan.release())
+    const {worker:sonnet} = await startWorker({
+      titan,
+      key:'sonnet-active',
+      model:'claude-sonnet-5-5',
+    })
+    app.claude.plan({
+      titan:titan.id,
+      match:({text})=>text.includes('Brief for opus-limited'),
+      hold:true,
+      quota:{
+        status:'rejected',
+        rateLimitType:'seven_day_opus',
+        resetsAt:Date.parse('2099-01-01T21:00:00Z')/1000,
+      },
+    })
+    const {worker:opus} = await startWorker({
+      titan,
+      key:'opus-limited',
+      model:'claude-opus-5-5',
+    })
+    await until({
+      what:'the refused Opus worker to stop',
+      check:()=>opus.closed && waits()['claude:test']?.limit==='Opus week',
+    })
+    expect(sonnet.closed).toBe(false)
+    await titan.owner({
+      args:[
+        'send',
+        '--text',
+        'Continue after the model switch',
+      ],
+    })
+    await page.send({
+      name:'titan-agent',
+      args:[
+        JSON.stringify({
+          harness:'claude',
+          account:'claude:test',
+          model:'claude-sonnet-5-5',
+        }),
+      ],
+    })
+    await until({
+      what:'the waiting Titan message to run on Sonnet',
+      check:()=>received({
+        harness:'claude',
+        titan:titan.id,
+      }).some(text=>text.includes('Continue after the model switch')),
+    })
+    sonnetPlan.release()
+    await until({
+      what:'Sonnet to finish its unaffected turn',
+      check:()=>sonnet.answered===1,
+    })
+    const {worker:haiku} = await startWorker({
+      titan,
+      key:'haiku-after-limit',
+      model:'haiku',
+    })
+    await until({
+      what:'a new unaffected model to finish',
+      check:()=>haiku.answered===1,
+    })
+    expect(waits()['claude:test'].limit).toBe('Opus week')
+    app.claude.plan({
+      titan:titan.id,
+      match:({text})=>text.includes('Reach the separate Sonnet limit'),
+      hold:true,
+      quota:{
+        status:'rejected',
+        rateLimitType:'seven_day_sonnet',
+        resetsAt:Date.parse('2099-01-02T21:00:00Z')/1000,
+      },
+    })
+    await titan.owner({
+      args:[
+        'task',
+        'send',
+        'sonnet-active',
+        '--harness',
+        'claude',
+        '--text',
+        'Reach the separate Sonnet limit',
+      ],
+    })
+    await until({
+      what:'the separate Sonnet refusal',
+      check:()=>sonnet.closed && waits()['claude:test']?.limit==='Sonnet week',
+    })
+    expect(haiku.closed).toBe(false)
+    await app.restart({restored:{id:titan.id}})
+    expect((await titan.ownerRefused({
+      args:[
+        'task',
+        'start',
+        'opus-limited',
+      ],
+    })).code).toBe('OUT_OF_QUOTA')
+    expect(waits()['claude:test']).toMatchObject({
+      limit:'Sonnet week',
+      additionalLimits:[
+        {
+          limit:'Opus week',
+          until:'2099-01-01T21:00:00.000Z',
+        },
+      ],
+    })
+    expect((await titan.ownerRefused({
+      args:[
+        'task',
+        'start',
+        'sonnet-active',
+      ],
+    })).code).toBe('OUT_OF_QUOTA')
+    const {worker:recoveredHaiku}=await startWorker({
+      titan,
+      key:'haiku-after-restart',
+      model:'haiku',
+    })
+    await until({
+      what:'the unaffected model to run after restart',
+      check:()=>recoveredHaiku.answered===1,
+    })
   },
 )
 
@@ -1196,10 +1356,9 @@ test(
     await until({
       what: 'fresh positive Codex windows to clear an unknown account limit',
       check: () => !app.home().scopes[titan.id]?.state.accountWaits?.['codex:test']
-        && received({
-          harness: 'codex',
-          folder: codex.cwd,
-        }).length === 2,
+        && app.codex.sessions.some(session => session.cwd === codex.cwd
+          && session.answered === session.received.length
+          && session.received.some(text => text.includes('Read the current task state and continue the work that was stopped.'))),
     })
   },
 )
@@ -1401,7 +1560,7 @@ test(
       what: 'the second usage turn to finish',
       check: () => next.answered === 1,
     })
-    expect(warnings()).toEqual(['Claude has 10% left in week (resets Thursday 21:00)'])
+    expect(warnings()).toEqual(['Claude has 10% left this week (resets Thursday 21:00)'])
     app.claude.plan({
       titan: titan.id,
       text: 'Read the next enabled window',
@@ -1451,10 +1610,26 @@ test(
       check: () => warningCount() === 3,
     })
     expect(warnings()).toEqual([
-      'Claude has 10% left in week (resets Thursday 21:00)',
-      'Claude has 5% left in week (resets Sunday 21:00)',
-      'Claude has 5% left in week (resets Sunday 21:00)',
+      'Claude has 10% left this week (resets Thursday 21:00)',
+      'Claude has 5% left this week (resets Sunday 21:00)',
+      'Claude has 5% left this week (resets Sunday 21:00)',
     ])
+    app.claude.plan({
+      titan: titan.id,
+      text: 'Read the session window',
+      quota: {
+        status: 'allowed_warning',
+        utilization: 0.9,
+        rateLimitType: 'five_hour',
+        resetsAt: Date.parse('2099-02-01T21:00:00Z') / 1000,
+      },
+    })
+    await titan.chat({text:'Read the session window'})
+    await until({
+      what:'the session window warning',
+      check:()=> warningCount() === 4,
+    })
+    expect(warnings().at(-1)).toBe('Claude has 10% left in this session (resets Sunday 21:00)')
     await page.send({
       name: 'settings',
       args: [
@@ -1489,7 +1664,7 @@ test(
         return messages?.find(message => message.id === disabled.message)?.received
       },
     })
-    expect(warningCount()).toBe(3)
+    expect(warningCount()).toBe(4)
     const worker = await startWorker({
       titan,
       key: 'warning-keeps-dispatch',

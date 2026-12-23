@@ -1,3 +1,4 @@
+import { DONE_CHECK_SHA_CHARS } from './done-check-text.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card, DoneCheck } from '#tasks/model.ts'
 import { git } from '#projects/git.ts'
@@ -6,8 +7,6 @@ import { withWriter } from '#core/writer.ts'
 import { log } from '#core/diagnostics.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { taskLanding } from './rule.ts'
-
-const SHORT_SHA = 7
 
 const running = new Set<string>()
 
@@ -29,19 +28,6 @@ function uncheckedDoneLine({ card }: { card: Card }): {
     id,
     text: status.text,
   }
-}
-
-export function doneCheckText({ check }: { check: Pick<DoneCheck, 'head' | 'facts'> }): string {
-  if (check.facts.length) {
-    return check.facts.join('; ')
-  }
-
-  const head = check.head?.slice(
-    0,
-    SHORT_SHA,
-  )
-
-  return head ? `nothing missing at ${head}` : 'git could not resolve the copy head'
 }
 
 async function readLandingFacts({
@@ -115,7 +101,7 @@ async function readLandingFacts({
     } else if (!originHasBranch) {
       facts.push(`head ${head.out.slice(
         0,
-        SHORT_SHA,
+        DONE_CHECK_SHA_CHARS,
       )} is on no origin branch`)
     }
   }

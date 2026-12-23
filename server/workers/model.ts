@@ -210,8 +210,6 @@ export interface AgentSession {
   turn?: NativeTurn
   titanTurn?: NativeTurn
   turnFinishedSeq?: number
-  wakeStarted?: string
-  wakeHandled?: string
   transcriptPos?: number
   activityObservedAt?: string
   autoTitle?: import('#tasks/model.ts').AutoTitle

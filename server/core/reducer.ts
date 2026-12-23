@@ -22,6 +22,7 @@ import { applyTask } from '#tasks/reduce.ts'
 import { applyDispatchProposal, applyLaunch, applySessionMove } from '#workers/reduce.ts'
 import { applyCardEvent } from '#tasks/card-events.ts'
 import { applyRecovery } from '#diagnostics/recovery-state.ts'
+import { observeWakeEvent } from '#titan/wake-observations.ts'
 import { applyContextNotes } from '#titan/context-notes.ts'
 import { applyTitanMove } from '#tasks/move-state.ts'
 
@@ -88,7 +89,7 @@ function apply({
   })
 
   if (event.type === 'scope.pause' || event.type === 'message.queue' || event.type === 'task.pause-interrupted' || event.type === 'task.pause-resumed' || event.type === 'titan.context-delivered' || event.type === 'titan.presented'
-    || event.type === 'titan.processed' || applyRecovery({
+    || event.type === 'titan.processed' || event.type === 'titan.wakes-migrated' || event.type === 'titan.wakes-observed' || applyRecovery({
     state,
     event,
   }) || applyCompaction({
@@ -197,6 +198,11 @@ export function replayOwned({
       if (card && event.notices) {
         card.notices = event.notices
       }
+
+      observeWakeEvent({
+        state,
+        event,
+      })
 
       stopReminders({
         state,
