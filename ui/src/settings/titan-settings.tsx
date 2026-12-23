@@ -129,7 +129,13 @@ export function RoutineHelper({
   if (typeof helper === 'object' && 'models' in helper) {
     return (
       <SettingStack >
-        <Help text={`The helper runs the first model that can start, at effort ${helper.effort}: ${helper.models.map(model => [model.harness, model.model, model.account].filter(Boolean).join(' · ')).join(', ')}. Change them in settings.json.`} />
+        <Help
+          text={`The helper runs the first model that can start, at effort ${helper.effort}: ${helper.models.map(model => [
+            model.harness,
+            model.model,
+            model.account,
+          ].filter(Boolean).join(' · ')).join(', ')}. Change them in settings.json.`}
+        />
       </SettingStack>
     )
   }
