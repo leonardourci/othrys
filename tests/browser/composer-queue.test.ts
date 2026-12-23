@@ -1204,6 +1204,6 @@ test(
       text: 'Add an empty state',
     })
     await held.waitFor()
-    expect(await regionOf({ scope: chat }).innerText()).toMatch(/Held ·\s*Add an empty state/)
+    await expect.poll(() => regionOf({ scope: chat }).innerText()).toMatch(/Held ·\s*Add an empty state/)
   },
 )
