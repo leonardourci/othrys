@@ -100,17 +100,24 @@ const busyTitan = async () => {
   }
 }
 
+// Waits for the row, since the composer takes no new send while one is on its way.
 const queueByKey = async ({
   page,
+  scope,
   field,
   text,
 }: {
   page: Page
+  scope: Locator
   field: Locator
   text: string
 }) => {
   await field.fill(text)
   await page.keyboard.press('ControlOrMeta+Enter')
+  await rowOf({
+    scope,
+    text,
+  }).waitFor()
 }
 
 test(
@@ -138,6 +145,7 @@ test(
 
     await queueByKey({
       page,
+      scope: chat,
       field,
       text: 'Use the card component',
     })
@@ -153,6 +161,10 @@ test(
       ),
       name: /^Queue/,
     }).click()
+    await rowOf({
+      scope: chat,
+      text: 'Add an empty state',
+    }).waitFor()
 
     for (const text of [
       'Drop the old styles',
@@ -160,6 +172,7 @@ test(
     ]) {
       await queueByKey({
         page,
+        scope: chat,
         field,
         text,
       })
@@ -200,16 +213,25 @@ test(
       }),
       name: 'Reorder queued message',
     })
-    await grip.focus()
 
-    for (const key of [
-      'Space',
-      'ArrowUp',
-      'ArrowUp',
-      'ArrowUp',
-      'Space',
+    // One step per drop: each drop saves its place before the next move starts.
+    for (const place of [
+      2,
+      1,
+      0,
     ]) {
-      await page.keyboard.press(key)
+      await grip.focus()
+
+      for (const key of [
+        'Space',
+        'ArrowUp',
+        'Space',
+      ]) {
+        await page.keyboard.press(key)
+      }
+
+      await expect.poll(async () => (await queuedTexts({ scope: chat }))
+        .indexOf('Keep the toggle on the right')).toBe(place)
     }
 
     await expect.poll(() => queuedTexts({ scope: chat })).toEqual([
@@ -329,6 +351,7 @@ test(
 
     await queueByKey({
       page,
+      scope: task,
       field: fieldOf({
         scope: task,
         name: 'Message worker',
