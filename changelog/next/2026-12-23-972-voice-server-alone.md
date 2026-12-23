@@ -1,6 +1,6 @@
 ## New
 
-- **Use the voice server without Othrys.** Its README now shows how to download it, run it and transcribe a file on its own. No hard feelings.
+- **Use the voice server without Othrys.** Its README now shows how to download it, run it and transcribe a file on its own.
 
 ## Improved
 

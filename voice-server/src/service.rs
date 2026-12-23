@@ -27,7 +27,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 use tokio::{
-    sync::{broadcast::error::RecvError, Mutex as AsyncMutex},
+    sync::{broadcast::error::RecvError, Mutex as AsyncMutex, Notify},
     task::JoinHandle,
 };
 
@@ -60,6 +60,7 @@ pub struct Service {
     cache: Cache,
     events: Events,
     clients: Mutex<Clients>,
+    clients_changed: Notify,
     engine: AsyncMutex<Option<Engine>>,
     verified: AsyncMutex<Option<(PathBuf, SystemTime)>>,
     progress: Mutex<Progress>,
@@ -89,6 +90,7 @@ impl Drop for Client {
         let mut clients = self.0.clients.lock().unwrap();
         clients.connected -= 1;
         clients.changed = Instant::now();
+        self.0.clients_changed.notify_one();
     }
 }
 
@@ -134,6 +136,7 @@ impl Service {
                 connected: 0,
                 changed: Instant::now(),
             }),
+            clients_changed: Notify::new(),
             engine: AsyncMutex::new(None),
             verified: AsyncMutex::new(None),
             progress: Mutex::new(Progress::default()),
@@ -164,7 +167,10 @@ impl Service {
             if remaining.is_zero() {
                 return;
             }
-            tokio::time::sleep(remaining).await;
+            tokio::select! {
+                () = tokio::time::sleep(remaining) => {},
+                () = self.clients_changed.notified() => {},
+            }
         }
     }
 

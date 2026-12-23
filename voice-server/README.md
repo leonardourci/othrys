@@ -32,7 +32,7 @@ curl http://127.0.0.1:8080/v1/audio/transcriptions -F file=@recording.wav -F lan
 
 Leave `language` out to have it detected. The answer is `{"text":"..."}`. The endpoint has the shape of OpenAI's transcription API, so tools that accept another base URL for it can use `http://127.0.0.1:8080/v1`; the model name is `cohere-transcribe-2.0`.
 
-Stop it with Ctrl+C. Started like this it never exits by itself, and Othrys never stops or replaces it. To use it from Othrys, set `voice.serverUrl` to `http://127.0.0.1:8080` in `settings.json`. It listens only on this computer and has no login of its own: any program on the computer can use it, and requests from web pages are refused.
+Stop it with Ctrl+C. Started like this it never exits by itself, and Othrys never stops or replaces it. To use it from Othrys, set `global.voice.serverUrl` to `http://127.0.0.1:8080` in `settings.json`. It listens only on this computer and has no login of its own: any program on the computer can use it, and requests from web pages are refused.
 
 An app that starts the program for itself can pass `--exit-without-clients <seconds>` and keep one `POST /voice/events` request open. The program then exits by itself once nothing has listened for that long, so it is never left behind.
 

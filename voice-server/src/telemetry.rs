@@ -44,7 +44,6 @@ impl Default for Events {
 }
 
 impl Events {
-    /// Prints the event and sends it to every client. Nobody has to be reading either.
     pub fn emit(&self, event: Event) {
         if let Ok(line) = serde_json::to_string(&event) {
             let _ = writeln!(std::io::stderr(), "{line}");
