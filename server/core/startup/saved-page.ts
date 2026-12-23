@@ -14,6 +14,7 @@ import { summarize } from '#core/titan-summary.ts'
 import { readDrafts } from '#titan/drafts/files.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { readThread } from '#titan/transcripts-read.ts'
+import { wakeQueue } from '#titan/wake-queue.ts'
 import { pageSettings, readSettings, effectiveView } from '#settings/store.ts'
 import { withSettings } from '#settings/overlay.ts'
 import { readSettingsFile } from '#settings/file.ts'
@@ -135,10 +136,10 @@ export async function readSavedHome(): Promise<{
       }))
       home.scopes[id] = {
         drafts: readDrafts({ titanId: id }),
-        queue: {
-          waiting: [],
-          reading: [],
-        },
+        queue: wakeQueue({
+          state,
+          reading: new Set(),
+        }),
         state: pageState({
           state,
           interest: {

@@ -1,4 +1,5 @@
 import { DesktopSetup } from '#web-shell/setup.tsx'
+import { UsageWindow } from '#web-usage/usage-window.tsx'
 import { openTaskFamily } from '#web-tasks/task-view.ts'
 import { WorkspaceViewport } from './workspace-viewport.tsx'
 import { useMotionDuration, MOTION_EASING } from '#web-shared/motion.ts'
@@ -658,6 +659,7 @@ export function App() {
           </WorkspaceViewport>
         </SortableWorkspace>
       </ProfileSurface>
+      <UsageWindow command={titan.command} />
       {setup && (
         <DesktopSetup
           command={titan.command}

@@ -10,6 +10,7 @@ import { DisclosureChevron } from '#web-shared/ui/disclosure-chevron.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { NavChip } from './nav-chip.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
+import { openUsage } from '#web-usage/usage-open.ts'
 
 const NAV_REVEAL_EDGE = 4
 const BAR = 'topbar visible fixed inset-x-0 top-0 z-70 flex h-bar-height items-center gap-3 border-b border-line bg-background window-controls-gutter pt-safe-top max-phone:gap-1.5'
@@ -149,6 +150,7 @@ export function Panel({
   const mainPages = (
     <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
       {phone && stop}
+      <IconButton label="Usage" icon="quota" onClick={openUsage} />
       {oracle}
       {!(compact && phone) && (
         <IconButton

@@ -112,7 +112,7 @@ function removalSplices({
 }: {
   before: unknown[]
   after: unknown[]
-  path: string[]
+  path: NativeChange['path']
   start: number
 }): {
   changes: NativeChange[]
@@ -178,7 +178,7 @@ export function nativeChanges({
 }: {
   before: unknown
   after: unknown
-  path?: string[]
+  path?: NativeChange['path']
 }): NativeChange[] {
   if (Object.is(
     before,
@@ -220,6 +220,29 @@ export function nativeChanges({
       if (removals.appended < after.length - start - end) {
         return removals.changes
       }
+    }
+
+    const changed = before.slice(
+      start,
+      before.length - end,
+    )
+
+    if (changed.length && changed.length === after.length - start - end
+      && changed.every((
+        item,
+        offset,
+      ) => record({ value: item }) && record({ value: after[start + offset] }))) {
+      return changed.flatMap((
+        item,
+        offset,
+      ) => nativeChanges({
+        before: item,
+        after: after[start + offset],
+        path: [
+          ...path,
+          start + offset,
+        ],
+      }))
     }
 
     return [

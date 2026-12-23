@@ -37,7 +37,7 @@ const SHORT_DATE = 10
 const KEY_NUMBER_WIDTH = 8
 const VERSION_FILE = /^(\d+\.\d+\.\d+)\.md$/
 const FOLDED_HEADING = /^<details><summary>(.+)<\/summary>$/
-const ITEM_DATE = /\s\((\d{4}-\d{2}-\d{2}), #(\d+)\)(?=\n|$)/
+const ITEM_DATE = /\s\((\d{4}-\d{2}-\d{2}), #(\d+)(?:, #\d+)*\)(?=\n|$)/
 const RELEASE_TITLE = /^# Othrys [^:]+:\s*(.*)$/
 
 export const dayUtc = ({ date }: { date: Date }) => date.toISOString().slice(
