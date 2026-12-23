@@ -538,6 +538,7 @@ export function createServerTick({
       'reply checks': replyRun,
       'pull request checks': followRun,
       'pull request discovery': discoveryRun,
+      'repository refresh': repoStateRun,
       'copy cleanup': settling,
     }),
     get expiryTimer() {

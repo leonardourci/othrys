@@ -58,7 +58,6 @@ export const RETRY_MS = 60_000
 export const UPGRADE_CHECK_MS = 24 * 60 * 60_000
 export const UPGRADE_RECHECK_MS = 5 * 60_000
 export const CREATION_POLL_MS = 1000
-// A restart kills a server that is still closing after 5 seconds, and the steps after this wait need the rest.
 const BACKGROUND_STOP_MS = 2000
 
 export interface TitanMountOptions {

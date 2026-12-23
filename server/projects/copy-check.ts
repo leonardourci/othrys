@@ -515,7 +515,6 @@ export async function finishRemovals({
 }
 
 async function finishRemoval({ path }: { path: string }): Promise<void> {
-  // Git checks for unsaved work before it deletes anything, so a missing .git file means that check passed.
   const deletionStarted = !existsSync(join(
     path,
     '.git',
