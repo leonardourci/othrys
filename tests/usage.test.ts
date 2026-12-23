@@ -281,6 +281,7 @@ const ledger = () => {
         helper?: boolean
         model: string
         tokens: Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number>
+        transcript: string
       })) : []
 }
 
@@ -914,6 +915,159 @@ test(
       what: 'the late usage line in the ledger',
       check: () => spent({ task }).output === 4,
     })
+  },
+)
+
+test(
+  'a Claude worker\'s sub-agent usage is counted once under its task, across restarts',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'subagents' })
+    const task = (await titan.task({ key: 'subagents' })).id as string
+    const subagents = join(
+      transcriptPath({
+        cwd: worker.cwd,
+        session: worker.id,
+        folder: worker.env.CLAUDE_CONFIG_DIR,
+      }).replace(
+        /\.jsonl$/,
+        '',
+      ),
+      'subagents',
+    )
+    mkdirSync(
+      subagents,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        subagents,
+        'agent-a1.jsonl',
+      ),
+      `${assistant({
+        id: 'msg_subagent',
+        usage: {
+          input_tokens: 2,
+          output_tokens: 3,
+        },
+      })}\n`,
+    )
+
+    await othrys.restart()
+    await until({
+      what: 'the sub-agent usage in the ledger',
+      check: () => spent({ task }).output === 3,
+    })
+
+    await othrys.restart()
+    const marker = join(
+      mkdtempSync(join(
+        tmpdir(),
+        'ledger-marker-',
+      )),
+      'marker.jsonl',
+    )
+    writeFileSync(
+      marker,
+      `${assistant({
+        id: 'msg_marker',
+        usage: {
+          input_tokens: 1,
+          output_tokens: 1,
+        },
+      })}\n`,
+    )
+    queueSpend({
+      jobs: [
+        {
+          titan: 'ledger-marker',
+          session: marker,
+          provider: 'claude-code',
+          transcriptPath: marker,
+        },
+      ],
+    })
+    await until({
+      what: 'the ledger to finish the startup catch-up',
+      check: () => ledger().some(line => line.transcript === marker),
+    })
+    expect(spent({ task })).toMatchObject({
+      input: 2,
+      output: 3,
+    })
+  },
+)
+
+test(
+  'a helper turn reports its cost only once when it has a sub-agent',
+  async () => {
+    const dir = mkdtempSync(join(
+      tmpdir(),
+      'helper-subagent-',
+    ))
+    onTestFinished(() => rmSync(
+      dir,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    const transcript = join(
+      dir,
+      'session.jsonl',
+    )
+    const subagents = join(
+      dir,
+      'session',
+      'subagents',
+    )
+    mkdirSync(
+      subagents,
+      { recursive: true },
+    )
+    const subagent = join(
+      subagents,
+      'agent-a.jsonl',
+    )
+    writeFileSync(
+      transcript,
+      `${assistant({
+        id: 'main',
+        usage: {
+          input_tokens: 1,
+          output_tokens: 1,
+        },
+      })}\n`,
+    )
+    writeFileSync(
+      subagent,
+      `${assistant({
+        id: 'child',
+        usage: {
+          input_tokens: 2,
+          output_tokens: 3,
+        },
+      })}\n`,
+    )
+    queueSpend({
+      jobs: [
+        {
+          titan: 'helper-subagent',
+          session: transcript,
+          provider: 'claude-code',
+          transcriptPath: transcript,
+          helper: true,
+          cost: 0.5,
+        },
+      ],
+    })
+    await until({
+      what: 'the helper sub-agent in the ledger',
+      check: () => ledger().some(line => line.transcript === subagent),
+    })
+    const lines = ledger().filter(line => line.titan === 'helper-subagent')
+    expect(lines.find(line => line.transcript === transcript)).toMatchObject({ cost: 0.5 })
+    expect(lines.find(line => line.transcript === subagent)).not.toHaveProperty('cost')
   },
 )
 
