@@ -17,12 +17,14 @@ import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { CardTitle } from './card-title.tsx'
 import { CardShell, CardContent, CardHeading, CardPanel, CardSection } from './card-shell.tsx'
 import { TaskEditor, type TaskDraft } from './task-editor.tsx'
-import { SavedCardStart, awaitsStart } from './saved-card-start.tsx'
 import type { ObservedStatus } from './observed-status.ts'
 import { clickTogglesCard } from './card-click.ts'
 import type { Command } from '#web-app/connection.ts'
 import { cardState } from './view.ts'
-import { currentState } from '#tasks/card-status.ts'
+import { currentState, neverStarted } from '#tasks/card-status.ts'
+import { waitingCardInput } from '#workers/model.ts'
+import { useCardAgent } from '#web-workers/card-agent.tsx'
+import { sendChatMessage } from '#web-titan/chat-send.ts'
 import { Tabs, panelId, tabId } from '#web-shared/ui/tabs.tsx'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
@@ -69,6 +71,54 @@ const PHONE_CARD_TABS = [
   ACTIVITY_TAB,
 ]
 
+const awaitsStart = ({ card }: { card: CardData }) =>
+  neverStarted({ card }) && !card.replies?.some(reply => waitingCardInput({ reply }))
+
+function StartTip({
+  card,
+  command,
+  connected,
+  notify,
+}: {
+  card: CardData
+  command: Command
+  connected: boolean
+  notify({ text }: { text: string }): void
+}) {
+  const { agent } = useCardAgent({
+    identity: card.key,
+    card,
+    command,
+    connected,
+  })
+  const [
+    starting,
+    setStarting,
+  ] = useState(false)
+
+  return (
+    <Tooltip content="Start">
+      <IconButton
+        label="Start"
+        disabled={!card.updatedAt || starting}
+        onClick={() => {
+          setStarting(true)
+          sendChatMessage({
+            command,
+            card: card.id,
+            text: card.brief?.trim() || card.title,
+            id: `${card.id}:start`,
+            agent,
+          }).catch((error: Error) => notify({ text: error.message }))
+            .finally(() => setStarting(false))
+        }}
+        icon="play"
+        size="compact"
+      />
+    </Tooltip>
+  )
+}
+
 const cardTab = ({ id }: { id: string }) => id === 'activity' || id === 'chat' ? id : 'context'
 
 const cardLayout = ({
@@ -92,7 +142,6 @@ export const TitanCard = memo(function TitanCard({
   rootColumn,
   rootScope,
   titanId,
-  storageIdentity,
   chat,
   progress,
   hasChildren,
@@ -117,7 +166,6 @@ export const TitanCard = memo(function TitanCard({
   rootColumn?: string
   rootScope?: string
   titanId: string
-  storageIdentity: string
   chat?: ReactNode
   progress?: string
   hasChildren?: boolean
@@ -547,6 +595,7 @@ export const TitanCard = memo(function TitanCard({
       },
     },
   })
+  const savedForStart = awaitsStart({ card }) && !card.hidden && !card.outcome && !card.needsYou
   const hoverActions = useMemo(
     () => (
       <HoverActions anchor={element}>
@@ -565,15 +614,24 @@ export const TitanCard = memo(function TitanCard({
             size="compact"
           />
         </Tooltip>
-        <Tooltip content={card.pause ? 'Resume task' : 'Pause task'}>
-          <IconButton
-            label={card.pause ? 'Resume task' : 'Pause task'}
-            disabled={!connected}
-            onClick={menuActions.pause}
-            icon={card.pause ? 'play' : 'pause'}
-            size="compact"
+        {savedForStart ? (
+          <StartTip
+            card={card}
+            command={command}
+            connected={connected}
+            notify={notify}
           />
-        </Tooltip>
+        ) : (
+          <Tooltip content={card.pause ? 'Resume task' : 'Pause task'}>
+            <IconButton
+              label={card.pause ? 'Resume task' : 'Pause task'}
+              disabled={!connected}
+              onClick={menuActions.pause}
+              icon={card.pause ? 'play' : 'pause'}
+              size="compact"
+            />
+          </Tooltip>
+        )}
         {canStop && (
           <IconButton
             label="Stop worker"
@@ -625,28 +683,16 @@ export const TitanCard = memo(function TitanCard({
     ),
     [
       element,
-      card.title,
-      card.pause,
-      card.parentId,
+      card,
+      savedForStart,
+      command,
+      notify,
       modal,
       connected,
       canStop,
       editing,
       menuActions,
     ],
-  )
-
-  const savedForStart = awaitsStart({ card }) && !card.hidden && !card.outcome && !card.needsYou
-  const startRow = (
-    <SavedCardStart
-      titanId={titanId}
-      storageIdentity={storageIdentity}
-      card={card}
-      edit={menuActions.edit}
-      command={command}
-      connected={connected}
-      notify={notify}
-    />
   )
 
   const shell = (
@@ -695,12 +741,7 @@ export const TitanCard = memo(function TitanCard({
           className={selected ? `flex shrink-0 flex-col gap-1.5 ${modal ? '' : 'cursor-grab touch-none any-pointer-coarse:touch-pan-y [&_.card-open]:cursor-grab'}` : 'contents'}
         >
           {!selected && closedSummary}
-          {!selected && !editing && savedForStart && (
-            <>
-              {card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
-              {startRow}
-            </>
-          )}
+          {!selected && !editing && savedForStart && card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
           {selected && (
             <>
               <CardState
@@ -842,7 +883,6 @@ export const TitanCard = memo(function TitanCard({
                 <TaskTotals card={card} now={now} />
                 <CardLinks links={card.links} expanded />
                 {!editing && card.brief?.trim() && <CardSection heading="Description"><RichText text={card.brief} /></CardSection>}
-                {!editing && savedForStart && startRow}
                 {card.needsYou && (
                   <CardSection heading="Needs you">
                     <RichText text={card.needsYou.text} />
