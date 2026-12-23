@@ -2,24 +2,17 @@ import { realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { expandHome } from '#store/paths.ts'
 
+// A folder that cannot be read still resolves through the nearest parent that can.
 export function realFolder({ path }: { path: string }): string {
-  let folder = resolve(expandHome({ path }))
-  const missing: string[] = []
+  const folder = resolve(expandHome({ path }))
+  const parent = dirname(folder)
 
-  while (folder !== dirname(folder)) {
-    try {
-      return join(realpathSync.native(folder), ...missing)
-    } catch (error) {
-      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') {
-        throw error
-      }
-
-      const parent = dirname(folder)
-
-      missing.unshift(basename(folder))
-      folder = parent
-    }
+  try {
+    return realpathSync.native(folder)
+  } catch {
+    return parent === folder ? folder : join(
+      realFolder({ path: parent }),
+      basename(folder),
+    )
   }
-
-  return join(realpathSync.native(folder), ...missing)
 }
