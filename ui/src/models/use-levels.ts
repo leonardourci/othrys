@@ -3,7 +3,7 @@ import type { Candidate } from '#workers/dispatch-config.ts'
 import type { DispatchDocument } from '#workers/dispatch-check.ts'
 import { levelSetting, type LevelName } from '#workers/levels.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
-import { useStartsNow } from '#web-workers/dispatch-settings.tsx'
+import { useStartsNow } from './use-starts-now.ts'
 import { DISPATCH_CHANGED, showingAfter, useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 
 // The level as it runs: its own models, or Othrys's defaults until a change writes them into settings.

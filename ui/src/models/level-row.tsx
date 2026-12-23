@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { Command } from '#web-app/connection.ts'
-import type { Candidate } from '#workers/dispatch-config.ts'
+import type { Candidate, EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { LEVEL_DESCRIPTIONS, LEVELS, type LevelName } from '#workers/levels.ts'
 import type { LevelNow } from '#workers/dispatch.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -11,6 +11,7 @@ import { LevelEffortPicker } from './effort-picker.tsx'
 import { ModelChip, type ChipActions } from './model-chip.tsx'
 import { levelIn, type Levels } from './use-levels.ts'
 import { runOrder } from './run-order.ts'
+import { DraggableChip } from './chip-drag.tsx'
 
 interface Pair {
   a: Candidate
@@ -168,20 +169,20 @@ function Description({ level }: { level: LevelName }) {
   )
 }
 
-function AddModelChip({
-  levels,
+export function AddModelChip({
+  effective,
   command,
   connected,
   label,
   add,
 }: {
-  levels: Levels
+  effective?: EffectiveDispatch
   command: Command
   connected: boolean
   label: string
   add({ candidate }: { candidate: Candidate }): void
 }) {
-  if (!levels.effective) {
+  if (!effective) {
     return null
   }
 
@@ -191,7 +192,7 @@ function AddModelChip({
         label={label}
         modelLabel="Model"
         agent={{ harness: 'claude' }}
-        effective={levels.effective}
+        effective={effective}
         command={command}
         connected={connected}
         trigger={<Icon name="plus" size={ICON_SIZE.badge} />}
@@ -206,15 +207,15 @@ export function LevelRow({
   levels,
   command,
   connected,
-  chipDrag,
+  draggable = false,
   children,
 }: {
   level: LevelName
   levels: Levels
   command: Command
   connected: boolean
-  // Settings adds drag and drop to each chip; the usage window moves models from their menus.
-  chipDrag?({ index }: { index: number }): Pick<Parameters<typeof ModelChip>[0], 'draggable' | 'onDragStart' | 'onDragEnd'>
+  // Settings drags chips with a mouse; the usage window moves models from their menus.
+  draggable?: boolean
   children?: ReactNode
 }) {
   const document = levels.document
@@ -266,35 +267,48 @@ export function LevelRow({
           candidate,
           index,
         ) => (
-          <ModelChip
+          <DraggableChip
             key={`${candidate.harness}:${candidate.model}:${candidate.account ?? ''}`}
-            candidate={candidate}
-            order={runOrder({
-              effective: levels.effective,
-              candidate,
-            })}
-            effective={levels.effective}
-            startsNow={now?.candidate === index}
-            effort={fittedEffort({
-              now,
-              index,
-              effort,
-              candidate,
-            })}
-            inLevels={inLevels({ candidate })}
-            first={index === 0}
-            last={index === models.length - 1}
-            actions={chipActions({
-              levels,
+            id={`model:${level}:${index}`}
+            source={{
+              kind: 'model',
               level,
               index,
-            })}
-            {...chipDrag?.({ index })}
-          />
+            }}
+            target={{
+              level,
+              index,
+            }}
+            disabled={!draggable}
+          >
+            <ModelChip
+              candidate={candidate}
+              order={runOrder({
+                effective: levels.effective,
+                candidate,
+              })}
+              effective={levels.effective}
+              startsNow={now?.candidate === index}
+              effort={fittedEffort({
+                now,
+                index,
+                effort,
+                candidate,
+              })}
+              inLevels={inLevels({ candidate })}
+              first={index === 0}
+              last={index === models.length - 1}
+              actions={chipActions({
+                levels,
+                level,
+                index,
+              })}
+            />
+          </DraggableChip>
         ))}
         {defaults && <span className="level-defaults text-meta text-muted">Othrys defaults</span>}
         <AddModelChip
-          levels={levels}
+          effective={levels.effective}
           command={command}
           connected={connected}
           label={`Add a model to ${level}`}

@@ -20,10 +20,12 @@ const PROVIDER_OPTIONS = PROVIDERS.filter(item => item.harness !== 'agent').map(
 // Provider, name and folder on one line: Enter adds the account, Esc closes the row.
 export function AccountAddRow({
   command,
+  initialProvider = 'claude',
   save,
   close,
 }: {
   command: Command
+  initialProvider?: Harness
   save({ account }: { account: AccountFields }): Promise<void>
   close(): void
 }) {
@@ -31,7 +33,7 @@ export function AccountAddRow({
     fields,
     setFields,
   ] = useState<AccountFields>({
-    provider: 'claude',
+    provider: initialProvider,
     label: '',
     folder: '',
   })

@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { homeFolderValid } from '#workers/account-choice.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { useTouch } from '#web-shared/screen.ts'
@@ -6,7 +6,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button, Input } from '#web-shared/ui/controls.tsx'
 import { providerFor } from '#web-workers/account-model-picker.tsx'
 import { accountLabelProblem, FOLDER_EXAMPLES } from '#web-workers/account-settings.tsx'
-import { ConfirmRemove } from '#web-workers/dispatch-settings.tsx'
+import { ConfirmRemove } from './confirm-remove.tsx'
 import type { AccountFields, AccountWrites } from './account-writes.ts'
 import { TouchKeys } from './touch-keys.tsx'
 
@@ -151,7 +151,7 @@ export function AccountRow({
   writes,
   status,
   tag,
-  nameDrag,
+  nameChip,
   notify,
   children,
 }: {
@@ -161,8 +161,8 @@ export function AccountRow({
   status?: ReactNode
   // Room for a small tag later, such as the workspaces an account serves.
   tag?: ReactNode
-  // Settings lets the name chip be dragged onto a level.
-  nameDrag?: Pick<ComponentProps<'span'>, 'draggable' | 'onDragStart' | 'onDragEnd'>
+  // Settings wraps the name chip so it can be dragged onto a level.
+  nameChip?({ chip }: { chip: ReactNode }): ReactNode
   notify({ text }: { text: string }): void
   children?: ReactNode
 }) {
@@ -172,6 +172,7 @@ export function AccountRow({
   ] = useState(false)
   const editable = writes.ready && fields.provider !== 'agent'
   const provider = providerFor({ harness: fields.provider })
+  const nameLabel = <b className="account-chip truncate rounded-full border border-line bg-raised px-2 py-px font-mono text-meta">{fields.label}</b>
 
   return (
     <li className="account-row flex flex-col gap-1.5 border-t border-subtle py-2.5 first:border-t-0" data-account={name}>
@@ -193,7 +194,7 @@ export function AccountRow({
             disabled={!editable}
             onClick={() => setEditing(true)}
           >
-            <b className="account-chip truncate rounded-full border border-line bg-raised px-2 py-px font-mono text-meta" {...nameDrag}>{fields.label}</b>
+            {nameChip ? nameChip({ chip: nameLabel }) : nameLabel}
             <span className="truncate font-mono text-meta text-muted">{fields.folder}</span>
             {tag}
           </Button>
