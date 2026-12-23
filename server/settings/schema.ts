@@ -738,12 +738,12 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
                   effort: {
                     type: 'string',
                     minLength: 1,
-                    description: 'The effort every model of the level runs with',
+                    description: 'The effort all of the level’s models run with',
                   },
                   models: {
                     type: 'array',
                     minItems: 1,
-                    description: 'Models in order, each with its harness, model and an optional account. A model’s own effort is ignored.',
+                    description: 'Models in order, each with its harness and an optional account; an effort set on one of them is ignored.',
                     items: {
                       type: 'object',
                       required: ['harness'],

@@ -83,7 +83,7 @@ export function requireLevel({ name }: { name: string }): LevelName {
   if (!isLevel({ name })) {
     throw new TitanError({
       message: unknownLevelProblem({ name }),
-      code: 'VALIDATION_ERROR',
+      code: 'NOT_FOUND',
       help: [LEVELS_COMMAND],
     })
   }
