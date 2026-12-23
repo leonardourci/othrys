@@ -76,13 +76,13 @@ export function TaskCreate({
   }
   command: Command
   connected: boolean
-  submitted(): void
+  submitted({ away }: { away: boolean }): void
   reopen({ attempt }: { attempt: string }): void
   savedCard({ attempt }: { attempt: string }): Card | undefined
   close(): void
   notify({ text }: { text: string }): void
 }) {
-  const formId = `${storageIdentity}:${titanId}:${group}:${parent ?? ''}`
+  const formId = `${storageIdentity}:${group}:${parent ?? ''}`
   const viewKey = ({ field }: { field: string }) => sessionViewKey({
     scope: 'create',
     id: formId,
@@ -117,7 +117,7 @@ export function TaskCreate({
   ] = useSessionView({
     key: sessionViewKey({
       scope: 'create-project',
-      id: `${storageIdentity}:${titanId}:${group}`,
+      id: `${storageIdentity}:${group}`,
       field: 'project',
     }),
     initial: '',
@@ -213,9 +213,11 @@ export function TaskCreate({
   const submit = async ({
     start = false,
     text = '',
+    away = false,
   }: {
     start?: boolean
     text?: string
+    away?: boolean
   } = {}) => {
     const savedDescription = taskDescription({ text: description })
     const name = cardTitle({
@@ -265,7 +267,7 @@ export function TaskCreate({
       args,
     })
     const submittedDraft = drafts.read()
-    submitted()
+    submitted({ away })
 
     try {
       await saving
@@ -298,7 +300,7 @@ export function TaskCreate({
 
   const leave = () => {
     if (written) {
-      void submit()
+      void submit({ away: true })
     } else {
       forgetForm()
       close()
