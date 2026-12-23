@@ -3349,3 +3349,37 @@ test(
     }
   },
 )
+
+test(
+  'identity probe (throwaway)',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+
+    try {
+      const dump = async ({ label }: { label: string }) => console.log(`IDENTITY-PROBE ${label} ${JSON.stringify(await page.evaluate(() => ({
+        meta: document.querySelector('meta[name=othrys-titan]')?.getAttribute('content'),
+        keys: Object.keys(sessionStorage).map(key => [key.slice(0, 160), (sessionStorage.getItem(key) ?? '').slice(0, 120)]),
+      })))}`)
+
+      for (const id of [titan.id, other.id]) {
+        await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${id}/`)
+        const workspace = page.locator(`[data-titan-workspace="${id}"]`)
+        await workspace.getByRole('button', { name: 'New task in Ideas', exact: true }).click()
+        await workspace.locator('.task-create').waitFor()
+        await page.waitForTimeout(500)
+        await dump({ label: id })
+      }
+
+      await page.reload()
+      await page.waitForTimeout(1000)
+      await dump({ label: 'after-reload' })
+    } finally {
+      await page.context().close()
+    }
+  },
+)
