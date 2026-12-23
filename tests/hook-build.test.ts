@@ -1,113 +1,131 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { accessSync, constants, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import { bundleHookProgram } from '#hook-program-scripts/bundle.ts'
 
 const HOST = `${process.platform}-${process.arch}`
+const PROGRAM = 'othrys-hook'
 
 afterEach(() => vi.unstubAllEnvs())
 
-function write({
-  path,
-  text,
+// Copies as GitHub's artifacts leave them, without the execute permission; each answers its rules with its own event.
+function writeCopies({
+  folder,
+  event,
 }: {
-  path: string
-  text: string
+  folder: string
+  event: string
 }) {
-  mkdirSync(
-    dirname(path),
-    { recursive: true },
-  )
-  writeFileSync(
-    path,
-    text,
-  )
+  for (const platform of [
+    HOST,
+    'other-platform',
+  ]) {
+    const target = join(
+      folder,
+      platform,
+    )
+    mkdirSync(
+      target,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        target,
+        PROGRAM,
+      ),
+      `#!/bin/sh\necho '[{"event":"${event}"}]'\n`,
+      { mode: 0o644 },
+    )
+  }
 }
 
 test(
-  'a build without Rust carries the copies CI made, then those of the last build, and reports having none',
+  'a build without Rust carries runnable copies and their rules, those CI made or those of the last build, and reports having none',
   () => {
     vi.stubEnv(
       'PATH',
-      '/nonexistent',
+      '/bin',
     )
     const root = mkdtempSync(join(
       process.env.TMPDIR!,
       'hook-build-',
     ))
-    const bundled = ({ out }: { out: string }) => readFileSync(
-      join(
+    mkdirSync(join(
+      root,
+      'hook-program',
+    ))
+    const build = ({ name }: { name: string }) => bundleHookProgram({
+      root,
+      out: join(
         root,
-        out,
+        name,
+      ),
+    })
+
+    const bundled = ({ name }: { name: string }) => {
+      const folder = join(
+        root,
+        name,
         'hook-program',
-        HOST,
-        'othrys-hook',
-      ),
-      'utf8',
-    )
-    write({
-      path: join(
-        root,
-        'hook-program/Cargo.toml',
-      ),
-      text: '',
-    })
-    expect(bundleHookProgram({
-      root,
-      out: join(
-        root,
-        'none',
-      ),
-    })).toBe(false)
+      )
 
-    write({
-      path: join(
-        root,
-        'dist/hook-program',
+      for (const platform of [
         HOST,
-        'othrys-hook',
-      ),
-      text: 'last build',
-    })
-    expect(bundleHookProgram({
-      root,
-      out: join(
-        root,
-        'last',
-      ),
-    })).toBe(true)
-    expect(bundled({ out: 'last' })).toBe('last build')
+        'other-platform',
+      ]) {
+        accessSync(
+          join(
+            folder,
+            platform,
+            PROGRAM,
+          ),
+          constants.X_OK,
+        )
+      }
 
-    for (const platform of [
-      HOST,
-      'other-platform',
-    ]) {
-      write({
-        path: join(
-          root,
-          'hook-program/built',
-          platform,
-          'othrys-hook',
+      expect(readdirSync(folder).sort()).toEqual([
+        HOST,
+        'other-platform',
+        'rules.json',
+      ].sort())
+
+      return JSON.parse(readFileSync(
+        join(
+          folder,
+          'rules.json',
         ),
-        text: 'from CI',
-      })
+        'utf8',
+      ))
     }
 
-    expect(bundleHookProgram({
-      root,
-      out: join(
+    expect(build({ name: 'none' })).toBe(false)
+
+    writeCopies({
+      folder: join(
         root,
-        'ci',
+        'dist',
+        'hook-program',
       ),
-    })).toBe(true)
-    expect(bundled({ out: 'ci' })).toBe('from CI')
-    expect(readdirSync(join(
-      root,
-      'ci',
-      'hook-program',
-    )).sort()).toEqual([
-      HOST,
-      'other-platform',
-    ].sort())
+      event: 'LastBuild',
+    })
+    expect(build({ name: 'last' })).toBe(true)
+    expect(bundled({ name: 'last' })).toEqual({
+      claude: [{ event: 'LastBuild' }],
+      codex: [{ event: 'LastBuild' }],
+    })
+
+    writeCopies({
+      folder: join(
+        root,
+        'hook-program',
+        'built',
+      ),
+      event: 'FromCI',
+    })
+    expect(build({ name: 'ci' })).toBe(true)
+    expect(bundled({ name: 'ci' })).toEqual({
+      claude: [{ event: 'FromCI' }],
+      codex: [{ event: 'FromCI' }],
+    })
   },
 )

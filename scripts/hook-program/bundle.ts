@@ -1,9 +1,13 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const PROGRAM = process.platform === 'win32' ? 'othrys-hook.exe' : 'othrys-hook'
 const TARGET = `${process.platform}-${process.arch}`
+const HARNESSES = [
+  'claude',
+  'codex',
+]
 
 function compile({ source }: { source: string }): string | undefined {
   if (!existsSync(source)) {
@@ -37,6 +41,64 @@ function compile({ source }: { source: string }): string | undefined {
   ) : undefined
 }
 
+const runnable = ({ folder }: { folder: string }) => {
+  const entries = readdirSync(
+    folder,
+    {
+      recursive: true,
+      withFileTypes: true,
+    },
+  )
+
+  for (const entry of entries) {
+    if (entry.isFile() && entry.name.startsWith('othrys-hook')) {
+      chmodSync(
+        join(
+          entry.parentPath,
+          entry.name,
+        ),
+        0o755,
+      )
+    }
+  }
+}
+
+// Setup reads this file, so it never has to start a program from the package.
+function writeRules({ folder }: { folder: string }): boolean {
+  const rules: Record<string, unknown> = {}
+
+  for (const harness of HARNESSES) {
+    const { stdout } = spawnSync(
+      join(
+        folder,
+        TARGET,
+        PROGRAM,
+      ),
+      [
+        'rules',
+        harness,
+      ],
+      { encoding: 'utf8' },
+    )
+
+    if (!stdout) {
+      return false
+    }
+
+    rules[harness] = JSON.parse(stdout)
+  }
+
+  writeFileSync(
+    join(
+      folder,
+      'rules.json',
+    ),
+    JSON.stringify(rules),
+  )
+
+  return true
+}
+
 export function bundleHookProgram({
   root,
   out,
@@ -60,6 +122,17 @@ export function bundleHookProgram({
     built,
     TARGET,
   )) ? undefined : compile({ source })
+  const copies = [
+    built,
+    join(
+      root,
+      'dist',
+      'hook-program',
+    ),
+  ].find(path => existsSync(join(
+    path,
+    TARGET,
+  )))
 
   if (compiled) {
     mkdirSync(
@@ -77,31 +150,17 @@ export function bundleHookProgram({
         PROGRAM,
       ),
     )
-
-    return true
-  }
-
-  const copies = [
-    built,
-    join(
-      root,
-      'dist',
-      'hook-program',
-    ),
-  ].find(path => existsSync(join(
-    path,
-    TARGET,
-  )))
-
-  if (!copies) {
+  } else if (copies) {
+    cpSync(
+      copies,
+      folder,
+      { recursive: true },
+    )
+  } else {
     return false
   }
 
-  cpSync(
-    copies,
-    folder,
-    { recursive: true },
-  )
+  runnable({ folder })
 
-  return true
+  return writeRules({ folder })
 }
