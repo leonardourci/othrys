@@ -172,8 +172,9 @@ export function spendJob({
   card?: Card
 }): SpendJob | undefined {
   const transcriptPath = session.agent.transcriptPath
+  const activity = event.type === 'session.observed' && 'fields' in event.data ? event.data.fields.activity : undefined
 
-  if (event.type !== 'session.observed' || !TURN_ENDS.has(String(event.data.fields.activity)) || !transcriptPath) {
+  if (!TURN_ENDS.has(String(activity)) || !transcriptPath) {
     return undefined
   }
 
