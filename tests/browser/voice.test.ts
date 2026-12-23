@@ -755,6 +755,35 @@ test(
 )
 
 test(
+  'opening Settings while recording turns the microphone off and keeps the draft',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({})
+    await composer.fill('keep this')
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    ).waitFor()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await composer.textContent()).toBe('keep this')
+  },
+)
+
+test(
   'a recorder error keeps the draft and discards the partial recording',
   async () => {
     const {

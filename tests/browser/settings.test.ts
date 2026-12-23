@@ -1,4 +1,7 @@
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
@@ -1102,5 +1105,158 @@ test(
           && saved.models.length === 1 && saved.models[0]!.model === 'gpt-6-luna'
       }),
     })
+  },
+)
+
+const pageFlows = ({ titanId }: { titanId: string }) => readdirSync(logsDir())
+  .filter(file => file.endsWith('.jsonl'))
+  .flatMap(file => readFileSync(
+    join(
+      logsDir(),
+      file,
+    ),
+    'utf8',
+  ).split('\n'))
+  .filter(line => line.includes('"operation":"page.flow"'))
+  .map(line => JSON.parse(line))
+  .filter(line => line.titanId === titanId)
+  .map(line => line.action)
+
+test(
+  'the workspace is as the owner left it after Settings and Memory close, and each opening and closing is logged',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (let index = 0; index < 12; index++) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--title',
+          `Kept task ${index}`,
+          '--no-start',
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1440,
+        height: 600,
+      },
+    })
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const lastCard = workspace.locator('[data-task]').last()
+    await lastCard.waitFor()
+    await lastCard.scrollIntoViewIfNeeded()
+    const cardElement = await lastCard.elementHandle()
+    const cardTop = () => cardElement!.evaluate(card =>
+      Math.round(card.getBoundingClientRect().top))
+    let topBefore = await cardTop()
+    const button = ({ name }: { name: string }) => page.getByRole(
+      'button',
+      {
+        name,
+        exact: true,
+      },
+    )
+
+    const expectWorkspaceKept = async () => {
+      await lastCard.waitFor()
+      expect(await cardElement!.evaluate(card => card.isConnected)).toBe(true)
+      expect(await cardTop()).toBe(topBefore)
+      expect(await workspace.locator('[data-task]').count()).toBe(12)
+    }
+
+    await button({ name: 'Memory' }).click()
+    await button({ name: 'Close Memory' }).waitFor()
+    await page.goBack()
+    await expectWorkspaceKept()
+
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    ).click()
+    const title = workspace.getByRole(
+      'textbox',
+      { name: 'Task title' },
+    )
+    await title.fill('Half a task')
+    await lastCard.scrollIntoViewIfNeeded()
+    topBefore = await cardTop()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await page.getByRole(
+      'heading',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).click()
+    await button({ name: 'Close Settings' }).click()
+    await expectWorkspaceKept()
+    expect(await title.inputValue()).toBe('Half a task')
+
+    await until({
+      what: 'every opening and closing to be logged',
+      check: () => {
+        const flows = pageFlows({ titanId: titan.id })
+
+        return [
+          'settings.open',
+          'settings.close',
+          'memory.open',
+          'memory.close',
+        ].every(action => flows.includes(action))
+      },
+    })
+  },
+)
+
+test(
+  'Settings opened over a task modal can be used, and closing it returns to the workspace',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'open-in-modal',
+        '--title',
+        'Open in modal',
+        '--no-start',
+      ],
+    })
+    const task = await titan.task({ key: 'open-in-modal' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const workspaceUrl = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`
+    await page.goto(`${workspaceUrl}?task=${task.id}`)
+    const modal = page.locator('dialog.task-modal')
+    await modal.waitFor()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    const sections = page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    )
+    await sections.getByText(
+      'About',
+      { exact: true },
+    ).click()
+    await page.getByText(
+      'Version and upgrade',
+      { exact: true },
+    ).waitFor()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await sections.waitFor({ state: 'detached' })
+    await page.locator(`[data-titan-workspace="${titan.id}"] [data-task="${task.id}"]`).waitFor()
+    expect(await modal.count()).toBe(0)
   },
 )

@@ -1,4 +1,5 @@
 import { runFile } from '#core/run-process.ts'
+import { poleisWarnings } from '#poleis/poleis.service.ts'
 import { projectsFor } from '#projects/read.ts'
 
 import { SET_UP_SKILL } from './skill-names.ts'
@@ -88,6 +89,18 @@ export function setupCheck({
       missing: issue,
       by: 'titan',
       fix: `fix ${settingsPath()}; the last valid settings stay in use until then`,
+    })
+  }
+
+  for (const {
+    polis,
+    problem,
+  } of poleisWarnings({ poleis: document.poleis ?? {} })) {
+    items.push({
+      name: `polis:${polis}`,
+      missing: problem,
+      by: 'titan',
+      fix: `correct or remove it in poleis.${polis} in settings.json`,
     })
   }
 
