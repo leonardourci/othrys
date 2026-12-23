@@ -2523,13 +2523,22 @@ test(
       },
       env: worker.env,
     })
-    await until({
+    const links = await until({
       what: 'the pull request to be linked to the task',
-      check: async () => JSON.stringify(await titan.task({ key: 'hosted-hooks' }))
-        .includes('https://github.com/example/checkout/pull/41'),
+      check: async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            'hosted-hooks',
+            '--full',
+          ],
+        })
+
+        return task.links.length > 0 && task.links
+      },
     })
-    expect(JSON.stringify(await titan.task({ key: 'hosted-hooks' })))
-      .not.toContain('https://github.com/example/checkout/pull/40')
+    expect(links.map((link: { url: string }) => link.url)).toEqual(['https://github.com/example/checkout/pull/41'])
   },
 )
 
