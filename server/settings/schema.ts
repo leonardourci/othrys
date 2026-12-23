@@ -1,6 +1,7 @@
 import { DEFAULT_VOICE, VOICE_IDLE_OPTIONS } from '#voice/model.ts'
 import { LOG_MODES } from '#core/log-line.ts'
 import { POLIS_NAME } from '#memory/owner-polis.ts'
+import { POLEIS_SCHEMA } from '#poleis/schema.ts'
 import { DEFAULT_VIEW, VIEW_SIZE_LIMITS } from '#preferences/view.ts'
 import { LANDINGS, MERGERS } from '#tasks/delivery/model.ts'
 import { MAX_DONE_HOURS } from '#tasks/retention-rules.ts'
@@ -31,7 +32,7 @@ export interface SettingSchema {
   properties?: Record<string, SettingSchema>
   additionalProperties?: SettingSchema | boolean
   propertyNames?: SettingSchema
-  required?: string[]
+  required?: readonly string[]
   oneOf?: SettingSchema[]
   dependentRequired?: Record<string, string[]>
   affects?: string[]
@@ -796,6 +797,7 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
         },
       },
     }),
+    poleis: POLEIS_SCHEMA,
     projects: {
       type: 'object',
       description: 'The board columns by name, the same name as each one’s memory file, projects/<name>/memory.md.',

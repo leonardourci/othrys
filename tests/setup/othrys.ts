@@ -255,6 +255,11 @@ if (existsSync(join(folder, 'signed-out'))) {
   console.log(JSON.stringify({ providers: [{ provider, state: { authStatus: 'unusable' } }] }))
   process.exit(1)
 }
+if (existsSync(join(folder, 'rate-limited'))) {
+  const retryAfter = readFileSync(join(folder, 'rate-limited'), 'utf8').trim()
+  console.log(JSON.stringify({ schemaVersion: 5, providers: [{ provider, plan: 'max', state: { status: 'rate_limited', stale: false, error: 'Claude quota endpoint rate limited retry after ' + retryAfter, retryAfter }, windows: [] }] }))
+  process.exit(0)
+}
 const spent = existsSync(join(folder, 'exhausted'))
 const percent = existsSync(join(folder, 'percent')) ? Number(readFileSync(join(folder, 'percent'), 'utf8')) : undefined
 const remaining = spent ? 0 : percent

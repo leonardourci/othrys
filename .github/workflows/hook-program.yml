@@ -1,0 +1,115 @@
+name: Hook program
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  cached:
+    name: Find the hook program
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      hit: ${{ steps.cache.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HASH: ${{ hashFiles('hook-program/src/**', 'hook-program/Cargo.toml', 'hook-program/Cargo.lock', 'hook-program/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
+        run: echo "key=hook-program-$HASH" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: hook-program/built
+          key: ${{ steps.key.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        if: steps.cache.outputs.cache-hit == 'true'
+        with:
+          name: hook-program
+          path: hook-program/built
+          if-no-files-found: error
+
+  compile:
+    name: Compile the hook program on ${{ matrix.runner }}
+    needs: cached
+    if: needs.cached.outputs.hit != 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15-intel
+            targets: aarch64-apple-darwin=darwin-arm64 x86_64-apple-darwin=darwin-x64
+          - runner: ubuntu-24.04
+            targets: x86_64-unknown-linux-musl=linux-x64 aarch64-unknown-linux-musl=linux-arm64
+          - runner: windows-2025
+            targets: x86_64-pc-windows-msvc=win32-x64
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      TARGETS: ${{ matrix.targets }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile
+        shell: bash
+        working-directory: hook-program
+        run: |
+          for pair in $TARGETS; do
+            target=${pair%%=*}
+            folder=built/${pair#*=}
+            rustup target add "$target"
+            cargo build --locked --release --target "$target"
+            mkdir -p "$folder"
+            cp "target/$target/release/othrys-hook"* "$folder/"
+            rm -f "$folder"/*.d "$folder"/*.pdb
+          done
+      - name: Check the Mac arm64 signature
+        if: runner.os == 'macOS'
+        run: codesign --verify --strict hook-program/built/darwin-arm64/othrys-hook
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hook-program-${{ matrix.runner }}
+          path: hook-program/built
+          if-no-files-found: error
+
+  collect:
+    name: Collect the hook program
+    needs: [cached, compile]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      MAX_KIB: 5120
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hook-program-*
+          path: hook-program/built
+          merge-multiple: true
+      - name: Check that every platform is there and small
+        run: |
+          for file in darwin-arm64/othrys-hook darwin-x64/othrys-hook linux-x64/othrys-hook linux-arm64/othrys-hook win32-x64/othrys-hook.exe; do
+            test -s "hook-program/built/$file"
+          done
+          chmod +x hook-program/built/*/othrys-hook*
+          hook-program/built/linux-x64/othrys-hook
+          du -k --apparent-size hook-program/built/*/othrys-hook* | tee -a "$GITHUB_STEP_SUMMARY"
+          total=$(du -ck --apparent-size hook-program/built/*/othrys-hook* | tail -n 1 | cut -f 1)
+          echo "Total: $total KiB" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$total" -le "$MAX_KIB"
+      - uses: actions/cache/save@v4
+        with:
+          path: hook-program/built
+          key: ${{ needs.cached.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hook-program
+          path: hook-program/built
+          if-no-files-found: error

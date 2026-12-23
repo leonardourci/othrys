@@ -223,6 +223,7 @@ test(
     const cases = [
       {
         path: 'server/core/server.ts',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -233,6 +234,7 @@ test(
       },
       {
         path: 'docs/testing.md',
+        commands: [],
         instructions: [
           'kill-ai-slop',
           'project',
@@ -241,6 +243,7 @@ test(
       },
       {
         path: 'skills/othrys-use-cli/SKILL.md',
+        commands: [],
         instructions: [
           'kill-ai-slop',
           'project',
@@ -249,6 +252,7 @@ test(
       },
       {
         path: 'tests/access.test.ts',
+        commands: ['format'],
         instructions: [
           'audit-tests',
           'project',
@@ -257,6 +261,7 @@ test(
       },
       {
         path: 'ui/src/titan/titan-chat.tsx',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -268,6 +273,7 @@ test(
       },
       {
         path: 'src/example/fixtures/input.md',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -278,6 +284,7 @@ test(
       },
       {
         path: '.github/workflows/tests.yml',
+        commands: [],
         instructions: [
           'review-code',
           'audit-tests',
@@ -291,6 +298,7 @@ test(
 
     for (const {
       path,
+      commands,
       instructions,
     } of cases) {
       const selected = select({
@@ -300,7 +308,7 @@ test(
       expect(
         selected.commands,
         path,
-      ).toEqual([])
+      ).toEqual(commands)
       expect(
         selected.instructions,
         path,
@@ -320,7 +328,7 @@ test(
         '.github/workflows/tests.yml',
       ],
     })
-    expect(selected.commands).toEqual([])
+    expect(selected.commands).toEqual(['format'])
     expect(selected.checks).toEqual(expect.arrayContaining([
       'Test scope',
       'Lint, build and tests',
@@ -364,6 +372,13 @@ const writeTestMap = ({ root }: { root: string }) => {
       join(
         policyRoot,
         'scripts/ci/test-scope.ts',
+      ),
+      'utf8',
+    ),
+    'scripts/ci/test-files.ts': readFileSync(
+      join(
+        policyRoot,
+        'scripts/ci/test-files.ts',
       ),
       'utf8',
     ),
@@ -444,7 +459,7 @@ test.each([
       'docs/testing.md',
       '.github/workflows/README.md',
     ],
-    output: 'tests=none\nvoice=false\n',
+    output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -454,25 +469,25 @@ test.each([
       'docs/line\nbreak.md',
       'docs/"quoted".md',
     ],
-    output: 'tests=none\nvoice=false\n',
+    output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'source',
     paths: ['src/new.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'test-only changes',
     paths: ['tests/access.test.ts'],
-    output: 'tests=tests/access.test.ts tests/basics.test.ts\nvoice=false\n',
+    output: 'tests=tests/access.test.ts tests/basics.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'a test filename with whitespace',
     paths: ['tests/access policy.test.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -482,7 +497,7 @@ test.each([
       'docs/tasks.md',
       'README.md',
     ],
-    output: 'tests=tests/basics.test.ts tests/browser/tasks-board.test.ts tests/cards.test.ts tests/tasks.test.ts\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/browser/tasks-board.test.ts tests/cards.test.ts tests/tasks.test.ts\nvoice=false\nhooks=false\n',
     summary: [
       '| `tests/basics.test.ts` | always runs |',
       '| `tests/cards.test.ts` | `server/tasks/model.ts` |',
@@ -496,7 +511,7 @@ test.each([
       'server/tasks/model.ts',
       'server/core/store.ts',
     ],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     summary: [
       '`server/core/store.ts` is shared code (`server/core`)',
       '- `tests/cards.test.ts`',
@@ -509,32 +524,32 @@ test.each([
       'server/tasks/README.md',
       'tests/cards.test.ts',
     ],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'a push to main',
     paths: ['server/tasks/model.ts'],
     push: true,
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'shared test setup',
     paths: ['tests/setup/othrys.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'test configuration',
     paths: ['vitest.config.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'hidden configuration',
     paths: ['.coderabbit.yaml'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -543,39 +558,39 @@ test.each([
       'docs/testing.md',
       'src/new.ts',
     ],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'workflow',
     paths: ['.github/workflows/example.yml'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'shipped skills',
     paths: ['skills/othrys-use-cli/SKILL.md'],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'fixture Markdown',
     paths: ['skills/othrys-use-cli/fixtures/input.md'],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'check requirement without local commands or ciRequired',
     paths: ['docs/testing.md'],
     checkOnly: true,
-    output: 'tests=tests/basics.test.ts\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'code renamed into docs',
     paths: [],
     rename: true,
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -601,19 +616,19 @@ test.each([
   {
     name: 'native voice source',
     paths: ['voice-server/src/service.rs'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
     name: 'native voice lockfile',
     paths: ['voice-server/Cargo.lock'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
     name: 'voice build options',
     paths: ['scripts/voice/portable.env'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
@@ -622,19 +637,31 @@ test.each([
       'voice-server/README.md',
       'scripts/voice/README.md',
     ],
-    output: 'tests=none\nvoice=false\n',
+    output: 'tests=none\nvoice=false\nhooks=false\n',
+    status: 0,
+  },
+  {
+    name: 'hook program source',
+    paths: ['hook-program/src/main.rs'],
+    output: 'tests=all\nvoice=false\nhooks=true\n',
+    status: 0,
+  },
+  {
+    name: 'hook program workflow',
+    paths: ['.github/workflows/hook-program.yml'],
+    output: 'tests=all\nvoice=false\nhooks=true\n',
     status: 0,
   },
   {
     name: 'native voice workflow',
     paths: ['.github/workflows/tests.yml'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
     name: 'native release workflow',
     paths: ['.github/workflows/release.yml'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
 ])(
@@ -1213,6 +1240,521 @@ test(
       files: { 'src/blocks.ts': `${block}\n${stopped}` },
     })
     expect(fingerprint()).not.toBe(firstBlock)
+  },
+)
+
+const partsRepository = ({
+  files,
+  durations,
+}: {
+  files: string[]
+  durations: Record<string, number>
+}) => {
+  const root = mkdtempSync(join(
+    tmpdir(),
+    'test-parts-',
+  ))
+  temporaryFolders.push(root)
+  const contents = {
+    'package.json': JSON.stringify({ type: 'module' }),
+    'tests/durations.json': JSON.stringify(durations),
+    ...Object.fromEntries(files.map(file => [
+      file,
+      '',
+    ])),
+    ...Object.fromEntries([
+      'scripts/ci/test-files.ts',
+      'scripts/ci/test-parts.ts',
+    ].map(path => [
+      path,
+      readFileSync(
+        join(
+          policyRoot,
+          path,
+        ),
+        'utf8',
+      ),
+    ])),
+  }
+
+  for (const [
+    path,
+    text,
+  ] of Object.entries(contents)) {
+    const target = join(
+      root,
+      path,
+    )
+    mkdirSync(
+      dirname(target),
+      { recursive: true },
+    )
+    writeFileSync(
+      target,
+      text,
+    )
+  }
+
+  return realpathSync(root)
+}
+
+const testParts = ({
+  root,
+  args,
+}: {
+  root: string
+  args: string[]
+}) => spawnSync(
+  process.execPath,
+  [
+    'scripts/ci/test-parts.ts',
+    ...args,
+  ],
+  {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: CHILD_PROCESS_TIMEOUT_MS,
+    env: {
+      ...process.env,
+      GITHUB_STEP_SUMMARY: join(
+        root,
+        'summary.md',
+      ),
+    },
+  },
+)
+
+test(
+  'the test files are shared over parts by how long they take, and a small choice stays on one machine',
+  () => {
+    const root = partsRepository({
+      files: [
+        'tests/browser/slow.test.ts',
+        'tests/new.test.ts',
+        'tests/quick.test.ts',
+        'tests/slow.test.ts',
+        'tests/small.test.ts',
+      ],
+      durations: {
+        'tests/browser/slow.test.ts': 350,
+        'tests/quick.test.ts': 20,
+        'tests/slow.test.ts': 700,
+        'tests/small.test.ts': 10,
+      },
+    })
+
+    const planned = ({ selected }: { selected: string }) => {
+      const result = testParts({
+        root,
+        args: [
+          'plan',
+          selected,
+        ],
+      })
+      expect(
+        result.status,
+        result.stderr,
+      ).toBe(0)
+      const [
+        parts,
+        others,
+      ] = result.stdout.trim().split('\n')
+
+      return {
+        parts: JSON.parse(parts.replace(
+          'parts=',
+          '',
+        )),
+        others: JSON.parse(others.replace(
+          'others=',
+          '',
+        )),
+      }
+    }
+
+    const everything = planned({ selected: 'all' })
+    const files = Object.values<string>(everything.parts).map(part => part.split(' '))
+    expect(everything.others).toEqual([
+      '2',
+      '3',
+    ])
+    expect(files.flat().sort()).toEqual([
+      'tests/browser/slow.test.ts',
+      'tests/new.test.ts',
+      'tests/quick.test.ts',
+      'tests/slow.test.ts',
+      'tests/small.test.ts',
+    ])
+    expect(files.find(part => part.includes('tests/slow.test.ts'))).not.toContain('tests/browser/slow.test.ts')
+    expect(planned({ selected: 'tests/quick.test.ts tests/small.test.ts' })).toEqual({
+      parts: { 1: 'tests/quick.test.ts tests/small.test.ts' },
+      others: [],
+    })
+  },
+)
+
+test(
+  'a slow file does not create empty parts that run the whole suite',
+  () => {
+    const root = partsRepository({
+      files: ['tests/browser/slow.test.ts'],
+      durations: { 'tests/browser/slow.test.ts': 900 },
+    })
+    const result = testParts({
+      root,
+      args: [
+        'plan',
+        'all',
+      ],
+    })
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(result.stdout.trim()).toBe('parts={"1":"tests/browser/slow.test.ts"}\nothers=[]')
+  },
+)
+
+test(
+  'zero-duration files still fill every planned part',
+  () => {
+    const root = partsRepository({
+      files: [
+        'tests/browser/slow.test.ts',
+        'tests/a.test.ts',
+        'tests/b.test.ts',
+      ],
+      durations: {
+        'tests/browser/slow.test.ts': 900,
+        'tests/a.test.ts': 0,
+        'tests/b.test.ts': 0,
+      },
+    })
+    const result = testParts({
+      root,
+      args: [
+        'plan',
+        'all',
+      ],
+    })
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    const parts = JSON.parse(result.stdout.split('\n')[0].replace(
+      'parts=',
+      '',
+    ))
+    expect(Object.values(parts).every(part => typeof part === 'string' && part.length > 0)).toBe(true)
+  },
+)
+
+test(
+  'refreshing durations saves repository-relative test paths',
+  () => {
+    const root = partsRepository({
+      files: ['tests/a.test.ts'],
+      durations: {},
+    })
+    const folder = join(
+      root,
+      'reports/test-report-1',
+    )
+    mkdirSync(
+      folder,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        folder,
+        'first.json',
+      ),
+      JSON.stringify({
+        startTime: 0,
+        testResults: [
+          {
+            name: '/home/runner/work/othrys/othrys/tests/a.test.ts',
+            startTime: 1000,
+            endTime: 3500,
+            assertionResults: [],
+          },
+        ],
+      }),
+    )
+
+    const result = testParts({
+      root,
+      args: [
+        'durations',
+        'reports',
+      ],
+    })
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(JSON.parse(readFileSync(
+      join(
+        root,
+        'tests/durations.json',
+      ),
+      'utf8',
+    ))).toEqual({
+      'tests/a.test.ts': 3,
+    })
+  },
+)
+
+test.each([
+  {
+    name: 'each file in one part',
+    reports: [
+      ['tests/a.test.ts'],
+      ['tests/browser/b.test.ts'],
+    ],
+    selected: 'all',
+    problem: undefined,
+  },
+  {
+    name: 'a file no part ran',
+    reports: [['tests/a.test.ts']],
+    selected: 'all',
+    problem: 'tests/browser/b.test.ts ran in no part',
+  },
+  {
+    name: 'a file two parts ran',
+    reports: [
+      ['tests/a.test.ts'],
+      [
+        'tests/a.test.ts',
+        'tests/browser/b.test.ts',
+      ],
+    ],
+    selected: 'all',
+    problem: 'tests/a.test.ts ran more than once',
+  },
+  {
+    name: 'a file the run did not choose',
+    reports: [
+      ['tests/a.test.ts'],
+      ['tests/browser/b.test.ts'],
+    ],
+    selected: 'tests/a.test.ts',
+    problem: 'tests/browser/b.test.ts was not chosen for this run',
+  },
+])(
+  'the parts check judges $name',
+  ({
+    reports,
+    selected,
+    problem,
+  }) => {
+    const root = partsRepository({
+      files: [
+        'tests/a.test.ts',
+        'tests/browser/b.test.ts',
+      ],
+      durations: {},
+    })
+
+    for (const [
+      index,
+      files,
+    ] of reports.entries()) {
+      const folder = join(
+        root,
+        `reports/test-report-${index + 1}`,
+      )
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
+      writeFileSync(
+        join(
+          folder,
+          'first.json',
+        ),
+        JSON.stringify({
+          startTime: 0,
+          testResults: files.map(file => ({
+            name: `/home/runner/work/othrys/othrys/${file}`,
+            startTime: 0,
+            endTime: 60_000,
+            assertionResults: [
+              {},
+              {},
+            ],
+          })),
+        }),
+      )
+    }
+
+    const result = testParts({
+      root,
+      args: [
+        'check',
+        'reports',
+        selected,
+      ],
+    })
+
+    if (problem) {
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain(problem)
+
+      return
+    }
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(readFileSync(
+      join(
+        root,
+        'summary.md',
+      ),
+      'utf8',
+    )).toContain('2 test files with 4 tests')
+  },
+)
+
+const waitStep = workflow.jobs.test.steps.find((step: { name?: string }) => step.name === 'Wait for the other parts')
+const ended = ({
+  part,
+  conclusion = 'success',
+}: {
+  part: number
+  conclusion?: string
+}) => ({
+  name: `Tests part (${part})`,
+  status: 'completed',
+  conclusion,
+})
+
+test.each([
+  {
+    name: 'passes once the last part ends green',
+    answers: [
+      [
+        ended({ part: 2 }),
+        {
+          name: 'Tests part (3)',
+          status: 'in_progress',
+          conclusion: null,
+        },
+      ],
+      [
+        ended({ part: 2 }),
+        ended({ part: 3 }),
+      ],
+    ],
+    status: 0,
+  },
+  {
+    name: 'fails when a part failed',
+    answers: [
+      [
+        ended({
+          part: 2,
+          conclusion: 'failure',
+        }),
+        ended({ part: 3 }),
+      ],
+    ],
+    status: 1,
+  },
+  {
+    name: 'fails when a part was cancelled',
+    answers: [
+      [
+        ended({ part: 2 }),
+        ended({
+          part: 3,
+          conclusion: 'cancelled',
+        }),
+      ],
+    ],
+    status: 1,
+  },
+  {
+    name: 'fails when a part never started',
+    answers: [[ended({ part: 2 })]],
+    status: 1,
+  },
+])(
+  'the wait for the other parts $name',
+  ({
+    answers,
+    status,
+  }) => {
+    const bin = mkdtempSync(join(
+      tmpdir(),
+      'test-wait-',
+    ))
+    temporaryFolders.push(bin)
+
+    for (const [
+      index,
+      jobs,
+    ] of answers.entries()) {
+      writeFileSync(
+        join(
+          bin,
+          `${index + 1}.json`,
+        ),
+        JSON.stringify({ jobs }),
+      )
+    }
+
+    const fakes = {
+      gh: `#!/bin/sh
+echo call >> "${bin}/calls"
+call=$(wc -l < "${bin}/calls" | tr -d ' ')
+if [ "$call" -gt ${answers.length} ]; then call=${answers.length}; fi
+for filter; do :; done
+jq "$filter" "${bin}/$call.json"
+`,
+      sleep: '#!/bin/sh\n',
+    }
+
+    for (const [
+      command,
+      text,
+    ] of Object.entries(fakes)) {
+      writeFileSync(
+        join(
+          bin,
+          command,
+        ),
+        text,
+        { mode: 0o755 },
+      )
+    }
+
+    const result = spawnSync(
+      '/bin/bash',
+      [
+        '-e',
+        '-c',
+        waitStep.run,
+      ],
+      {
+        encoding: 'utf8',
+        timeout: CHILD_PROCESS_TIMEOUT_MS,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          OTHERS: '["2","3"]',
+        },
+      },
+    )
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(status)
   },
 )
 

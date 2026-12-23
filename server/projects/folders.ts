@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { titanIds, titansDir } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
+import { expandHome } from '#store/paths.ts'
 import { CONTENTS_LIMIT, RECENT_LIMIT } from './folder-limit.ts'
 import { hiddenUntilDotTyped, startsWithTyped } from './folder-names.ts'
 
@@ -46,10 +47,10 @@ export async function listFolders({
   home?: string
   withFiles?: boolean
 }): Promise<FolderListing> {
-  const expanded = path === '~' ? home : path.startsWith('~/') ? join(
+  const expanded = expandHome({
+    path,
     home,
-    path.slice(2),
-  ) : path
+  })
 
   if (expanded && !isAbsolute(expanded)) {
     throw new Error('Enter an absolute laptop folder path, or start with ~/')

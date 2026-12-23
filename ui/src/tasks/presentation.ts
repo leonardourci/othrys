@@ -224,6 +224,10 @@ export function useModalTask({ titanId }: { titanId: string }) {
   )
 }
 
+export function refreshTaskModal() {
+  dispatchEvent(new Event(TASK_MODAL_CHANGED))
+}
+
 export function showTaskModal({ id }: { id: string }) {
   const url = new URL(location.href)
   url.searchParams.set(
@@ -238,7 +242,7 @@ export function showTaskModal({ id }: { id: string }) {
     '',
     url,
   )
-  dispatchEvent(new Event(TASK_MODAL_CHANGED))
+  refreshTaskModal()
 }
 
 export function useTaskModal({
@@ -264,7 +268,7 @@ export function useTaskModal({
           '',
           url,
         )
-        dispatchEvent(new Event(TASK_MODAL_CHANGED))
+        refreshTaskModal()
       }
     },
   }

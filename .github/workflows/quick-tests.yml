@@ -39,7 +39,15 @@ jobs:
         uses: ./.github/actions/playwright
         timeout-minutes: 5
 
+      - name: Take the hook program from the cache
+        uses: actions/cache/restore@v4
+        with:
+          path: hook-program/built
+          key: hook-program-${{ hashFiles('hook-program/src/**', 'hook-program/Cargo.toml', 'hook-program/Cargo.lock', 'hook-program/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
+
       - run: pnpm run build
+        env:
+          OTHRYS_REQUIRE_HOOKS: '1'
 
       - name: Tests
         env:

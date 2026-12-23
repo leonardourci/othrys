@@ -27,6 +27,7 @@ interface AccountView {
   left?: number
   windows: PlanWindow[]
   runsOutAt?: string
+  nextReadAt?: string
 }
 
 const PERIOD_OPTIONS = [
@@ -131,6 +132,7 @@ function AccountRow({
           </Tooltip>
         ))}
         {meta && <span className={`usage-reset text-meta ${runsOut ? 'font-bold text-red' : 'text-muted'}`}>{meta}</span>}
+        {account.nextReadAt && <span className="usage-next-read text-meta text-muted">Asks again {when({ at: account.nextReadAt })}</span>}
       </span>
       {editable && (
         <span className="usage-account-remove self-start opacity-0 group-hover/account:opacity-100 focus-within:opacity-100 has-[[data-open]]:opacity-100 [@media(hover:none)]:opacity-100">

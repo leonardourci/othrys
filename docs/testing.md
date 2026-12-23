@@ -45,6 +45,17 @@ When in doubt the run takes everything. A change to shared code (`server/core`, 
 
 `scripts/ci/test-scope.ts` makes the choice, and the Test scope job's summary lists each chosen file with the change that chose it. `pnpm run lint` and CI's lint step run `node scripts/ci/test-scope.ts --check`, which fails when a `server/` or `ui/src/` folder has no entry, a test file is in no entry, or an entry names a path or test that is gone, so a new feature folder or test file gets its entry in the same pull request.
 
+## Test parts
+
+CI shares the test files over parts, one GitHub machine each, so that every part takes about the same time. `Lint, build and tests` is part 1: it also runs lint and the unused-code check, waits for the `Tests part` jobs, fails unless each of them passed, and checks from their reports that every chosen file ran in exactly one part. Its summary lists each part's file count, test count and minutes. A failing part turns red at once while the others finish.
+
+`scripts/ci/test-parts.ts` plans one part per 6 minutes of tests, so a small choice stays on one machine. The times come from `tests/durations.json`, in seconds per file; a file missing there counts as average. A stale list only makes the parts uneven. When they drift apart, refresh it from a full green run on `main`:
+
+```sh
+gh run download <run-id> --pattern 'test-report-*' --dir <empty folder>
+node scripts/ci/test-parts.ts durations <that folder>
+```
+
 ## Quick run on GitHub
 
 To see a mistake before the full run ends, push your branch and name the test files to run:
@@ -57,7 +68,7 @@ It starts the `Quick tests` workflow for the pushed commit, waits for it and pri
 
 ## Tests that pass only when run again
 
-In CI, the Tests step runs each failed test once more with Vitest's `--lastFailed`, in a fresh process with its own scratch home and server. A test that fails again fails the job; unhandled errors and failures without a reported failed test or file also fail it. `scripts/ci/name-retried-tests.ts` names each test that failed and then passed, with its file and first error, as a warning on the check and under "Passed only when run again" in the job summary. Local runs never retry.
+In CI, each part's Tests step runs its failed tests once more with Vitest's `--lastFailed`, in a fresh process with its own scratch home and server. A test that fails again fails the job; unhandled errors and failures without a reported failed test or file also fail it. `scripts/ci/name-retried-tests.ts` names each test that failed and then passed, with its file and first error, as a warning on the check and under "Passed only when run again" in the job summary. Local runs never retry.
 
 A green run with such a warning still needs follow-up. The PR's worker names each one, with its file, first error and the run link, in its ready-to-merge report, and Titan has it fixed in its own PR. A real bug in the app gets fixed; a test that fails only from timing while the app works gets deleted.
 
@@ -143,6 +154,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `socket-state.test.ts`: ordered home changes, snapshot fallback, unchanged card identity and exclusion of private steering.
 - `chat.test.ts`: Titan's chat, the queue, the server's startup growth report, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
 - `hooks.test.ts`: outside sessions reporting through the installed hook, with the server up or down.
+- `hook-build.test.ts`: which copies of the hook program a build carries, with and without Rust.
 - `inscribe.test.ts`: where an inscribe pass's sweep starts, that plain `/compact`, high context usage and agent changes leave inscribe alone, and that `/inscribe-compact` holds later messages and compacts only after its pass succeeds.
 - `memory-migration.test.ts`: `pnpm migrate-memory-files` folding the old owner, polis, project and Titan memory logs into Markdown files, and leaving existing files alone.
 - `memory.test.ts`: the memory files a Titan turn carries, the one-line note that names a changed file instead of re-sending it, and a worker's start prompt carrying its project memory file and naming `workers.md` without its text, with or without that file.
@@ -168,7 +180,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `upgrade-install.test.ts`: installs the latest release and a canary with `.claude` linked to `.agents`, then runs their installed upgraders to check that they restart on the tested commit and preserve local files. It also installs the tested commit and checks that an update turning `.claude` into a link over local files changes nothing and names them. These tests need full git history with tags.
 - `changelog.test.ts`: the startup's comparison with the build the home last started, the For agents message it posts once in each Titan's chat, inline or as a pointer, and `othrys changelog` over the build's own changelog with `--since`, `--agents` and `--last-upgrade`.
 - `changelog-notes.test.ts`: `pnpm changelog` on a scratch repository: a new note's sections, every problem the check names, the note a pull request must add, `check --fix` formatting and renaming, and a release's order, folding and version.
-- `verification.test.ts`: which local commands, CI checks and review instructions a change's paths select, the CI Tests step that runs failed tests once more and names the ones that then pass, and the staged build.
+- `verification.test.ts`: which local commands, CI checks and review instructions a change's paths select, how the test files are shared over CI parts, the check that each ran once and the wait for every part, the CI Tests step that runs failed tests once more and names the ones that then pass, and the staged build.
 - `worker-scope.test.ts`: workers can change other tasks and settings with scope notices, whichever way they were started, and retain their own reporting and read access.
 - `workers.test.ts`: starting workers and choosing their account, hiding and unhiding a task from the CLI, replies and refused messages, full-access launches without built-in user-input tools, resumed turns and context readings through compactions and restarts, on Claude and Codex.
 - `card-input.test.ts`: sending from a card straight to its worker, interrupting sends and harness or model changes, Stop, retries and restart recovery.
@@ -185,7 +197,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `browser/pickers.test.ts`: `@` matches every typed word ignoring case, accents and spaces, offers other Titans, renders only the rows in reach and reaches the last by arrowing, and keeps its rows through unrelated changes; `/` matches commands only; the model step shows its list at once when reopened, Reload changes only the rows that changed and keeps the list when it fails, and the step's trigger hint is an Othrys tooltip that a click hides; `@` offers project files, a typed path shows its folder's contents filtered as the name is typed without asking the server again, and the rows shown stay while the next folder loads instead of the parent folder's whole contents.
 - `browser/memory.test.ts`: on a phone, Memory opens from the nav sheet, follows a file's edits on disk until the owner types, then keeps the owner's text, names the change on disk and saves the owner's text.
 - `browser/phone.test.ts`: in Chromium and WebKit on a touch phone, the chat fills the screen under the top bar, nothing scrolls sideways, and the nav sheet opens each project full screen even with folds saved on a wide screen. In WebKit at 320, 375 and 390px, the working bar stays on one line: the status label stays whole, the action ends at its task with the verb uncut, the queued updates show as a count while screen readers still hear them in words, and a long tool name is cut short. A wide screen shows the whole action and no count.
-- `browser/settings.test.ts`: searching for “release tag” finds Upgrade channel. Switching channels saves the shared setting. The Changed filter shows the row on Canary and hides it when Stable is restored. The Settings shortcut opens Settings from the focused composer and closes it back to the chat with the typed draft, and the gear's tooltip names it.
+- `browser/settings.test.ts`: searching for “release tag” finds Upgrade channel. Switching channels saves the shared setting. The Changed filter shows the row on Canary and hides it when Stable is restored. The Settings shortcut opens Settings from the focused composer and closes it back to the chat with the typed draft, and the gear's tooltip names it. After Settings and Memory close, the workspace keeps its cards, scroll position and unsaved new-task form, and every opening and closing is logged. Settings opened over a task modal can be used.
 - `browser/status.test.ts`: Independent first-send flows for Titan and a task without an attached worker show Starting… on the first animation frame after Send, Thinking at turn start, Working through tools, and no chat status once the turn ends while the pill says Idle. The worker pill and chat agree on each sampled frame. A refused first start shows its server error; later in-place turns follow live lifecycle facts. Refused turns show their error, later turns clear stale failures, outside delivery errors replace pending badges, and Oracle preserves status on tasks with a retention deadline.
 
 - `browser/images.test.ts`: Chrome and WebKit at desktop and touch phone widths open landscape, portrait and small images fitted in the same popover-backed dialog size, trap Tab and programmatic focus, dismiss the backdrop, work inside a native task modal, keep image rendering contained and asynchronous, zoom and pan with a mouse, touch double-tap, and wheel, and close through Escape, Back and Close. Chrome also exercises native two-finger pinch and touch pan; desktop WebKit exercises Safari gesture events.
