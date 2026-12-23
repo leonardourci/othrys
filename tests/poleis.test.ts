@@ -250,6 +250,26 @@ test(
       }),
     })
     expect(await loginOf({ cwd: outsideProject })).toBe(personalLogin)
+
+    const savedFolder = titan.folder({ name: 'saved-unlisted-folder' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Saved folder',
+        '--key',
+        'saved-folder',
+        '--project',
+        app,
+        '--folder',
+        savedFolder,
+      ],
+    })
+    const inProject = await titan.owner({ args: startArgs({ key: 'saved-folder' }) })
+    expect(inProject.agent.folder).not.toBe(savedFolder)
+    expect(await loginOf({ cwd: inProject.agent.folder as string })).toBe(workLogin)
   },
 )
 
