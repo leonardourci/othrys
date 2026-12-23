@@ -14,9 +14,7 @@ import { SendWayItem, sendKey, sendWays } from '#web-titan/composer-queue.tsx'
 // The Titan preview draws a 1440 px screen this many times smaller.
 const TITAN_SCALE = 0.175
 const SCREEN = 1440
-// The gap and padding a real Titan spends beside the chat.
 const CHAT_GAP = 20
-// The preview draws this many project rows at most.
 const PREVIEW_ROWS = 5
 
 function PreviewCard({
@@ -215,7 +213,6 @@ export function CodeTextPreview({ view }: { view: ViewPreferences }) {
   )
 }
 
-// The chat width the Titan shows now, or the one Reset puts back.
 const chatWidth = ({
   view,
   dragged,

@@ -73,7 +73,6 @@ export async function appendOldCardProject({
   })
 }
 
-// A view saved by a release that still had project column widths.
 export async function appendOldView({
   titanId,
   widths,

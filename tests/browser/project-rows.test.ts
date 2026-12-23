@@ -95,10 +95,8 @@ const rowOrder = ({
 const focusedIn = ({ target }: { target: Locator }) => target.evaluate(element =>
   element.contains(document.activeElement))
 
-// Frames for the drag's collision check to settle once the pointer stops over a row.
 const SETTLING_FRAMES = 10
 
-// Drags by mouse; a given row is checked for lighting up, and settled must hold before release.
 const dragOnto = async ({
   page,
   source,
@@ -379,13 +377,10 @@ test(
     await grip.focus()
     await page.keyboard.press('Space')
     await page.locator('[data-drag-preview]').waitFor()
+    await page.keyboard.press('ArrowDown')
     await until({
       what: 'the arrow key to move the lifted row down',
-      check: async () => {
-        await page.keyboard.press('ArrowDown')
-
-        return await shownOrder() === back
-      },
+      check: async () => await shownOrder() === back,
     })
     await page.keyboard.press('Space')
     await page.locator('[data-drag-preview]').waitFor({ state: 'detached' })
