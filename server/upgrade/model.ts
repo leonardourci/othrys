@@ -187,11 +187,12 @@ export function upgradeMilestone({ operation }: { operation: UpgradeOperation })
     }
   }
 
-  return {
-    text: operation.state === 'running' || operation.state === 'waiting' || operation.state === 'restarting'
-      ? MILESTONES.started.text
-      : MILESTONES[operation.state].text,
+  // A running upgrade has its own row in the chat; a line saying it started would read as a second upgrade.
+  if (operation.state === 'running' || operation.state === 'waiting' || operation.state === 'restarting') {
+    return undefined
   }
+
+  return { text: MILESTONES[operation.state].text }
 }
 
 export const upgradeMilestoneIcon = ({ text }: { text: string }) => Object.values(MILESTONES)

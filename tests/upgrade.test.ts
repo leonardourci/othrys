@@ -1841,6 +1841,11 @@ test(
       titan,
       state: 'restarting',
     })
+    // The upgrade's own row shows it running; a line only marks how it ended.
+    expect(milestone({
+      titan,
+      id: canary.id,
+    })).toBeUndefined()
     await othrys.restart()
     expect(folder.head()).toBe(four)
     await settled({
