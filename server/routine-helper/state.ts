@@ -1,5 +1,7 @@
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { taskMention } from '#titan/mentions.ts'
+import { handledWakesThrough } from '#titan/wake-ids.ts'
+import { taskDone } from '#tasks/select.ts'
 import type { AgentConfig, AgentRef } from '#workers/model.ts'
 
 export type HelperAgent = AgentConfig & Pick<AgentRef, 'loginFolder'>
@@ -67,7 +69,10 @@ export type HelperChange = {
 
 export interface HelperState {
   runs: Record<string, HelperBatch>
-  outcomes: (HelperOutcome & { seq: number })[]
+  outcomes: (HelperOutcome & {
+    seq: number
+    record?: string
+  })[]
   handled: number[]
   wakes: string[]
   delivered?: number
@@ -180,6 +185,7 @@ export function applyHelper({
     helper.outcomes.push(...event.data.outcomes.map(outcome => ({
       ...outcome,
       seq: event.seq,
+      record: `${event.id}:${outcome.task}`,
     })))
   } else {
     if (event.data.through !== undefined) {
@@ -194,7 +200,61 @@ export function applyHelper({
     }
   }
 
+  pruneHelper({
+    state,
+    helper,
+  })
+
   return true
+}
+
+function pruneHelper({
+  state,
+  helper,
+}: {
+  state: TitanState
+  helper: HelperState
+}): void {
+  const handledThrough = handledWakesThrough({ state })
+  const delivered = helper.delivered ?? 0
+  const processed = state.processedUpdates ?? {}
+  let finishedIdsBySeq: Map<number, string> | undefined
+
+  const recordOf = ({ outcome }: { outcome: HelperState['outcomes'][number] }) => {
+    if (outcome.record) {
+      return outcome.record
+    }
+
+    if (!finishedIdsBySeq) {
+      finishedIdsBySeq = new Map(Object.entries(state.eventIds)
+        .filter(([id]) => id.startsWith('helper-finished:'))
+        .map(([
+          id,
+          seq,
+        ]) => [
+          seq,
+          id,
+        ]))
+    }
+
+    const finishedId = finishedIdsBySeq.get(outcome.seq)
+
+    return finishedId ? `${finishedId}:${outcome.task}` : undefined
+  }
+
+  helper.handled = helper.handled.filter(seq => seq > handledThrough)
+  helper.outcomes = helper.outcomes.filter(outcome => {
+    const card = state.cards[outcome.task]
+
+    if (!card?.hidden || !taskDone({ card })) {
+      return true
+    }
+
+    const record = recordOf({ outcome })
+    const stillOwed = needsMain({ outcome }) && outcome.seq > delivered
+
+    return stillOwed && !(record && processed[`record:${record}`])
+  })
 }
 
 export const handbackId = ({ id }: { id: string }) => `helper-handback:${id}`

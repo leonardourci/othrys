@@ -156,6 +156,7 @@ export function setupCheck({
         remove: false,
         preview: true,
       },
+      thisHome: true,
     }))
       .filter(hook => hook.change === 'installed')
       .map(hook => hook.config) : []
@@ -344,7 +345,11 @@ async function probeTool({
       killed?: boolean
     }
 
-    if (typeof failure.code === 'number' || failure.code === 'ENOENT' || failure.code === 'EACCES' || failure.killed) {
+    if (failure.killed) {
+      return true
+    }
+
+    if (typeof failure.code === 'number' || failure.code === 'ENOENT' || failure.code === 'EACCES') {
       return false
     }
 

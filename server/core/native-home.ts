@@ -14,7 +14,7 @@ import { privateDir, writeDurably } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanEvent, TitanState } from './model.ts'
 import type { Card } from '#tasks/model.ts'
-import { writeTaskStates, writeTaskStateSteps } from '#tasks/state-file.ts'
+import { TASK_STATE_WRITES_PER_PASS, writeTaskStates, writeTaskStateSteps } from '#tasks/state-file.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
 import { snapshotFromStateFiles, snapshotFromStateFilesSteps } from './card-files.ts'
 import { saveExistingEventNumbersOnce } from './numbers-file.ts'
@@ -309,6 +309,7 @@ export class NativeHome {
   readonly held = new Set<string>()
   private readonly activity = new Map<string, ActivityLog>()
   readonly writtenTaskStates = new Map<string, string>()
+  private readonly pendingTaskStates = new Map<string, Set<string>>()
   readonly writtenCardFiles = new Map<string, string>()
   private readonly timelines = new Map<string, NativePositions>()
   private readonly clocks = new Map<string, number>()
@@ -939,18 +940,48 @@ export class NativeHome {
     this.dirty = this.dirty || dirty
   }
 
-  writeTaskStatesNow({ titan }: { titan: string }): void {
+  writeTaskStatesNow({
+    titan,
+    changed = [],
+  }: {
+    titan: string
+    changed?: Iterable<string>
+  }): void {
     clearTimeout(this.taskStateTimers.get(titan))
     this.taskStateTimers.delete(titan)
-    writeTaskStates({
+    const pending = new Set<string>()
+    const more = writeTaskStates({
       home: this.path,
       titan,
       state: this.read({ titan }).state,
       written: this.writtenTaskStates,
+      limit: TASK_STATE_WRITES_PER_PASS,
+      changed: new Set([
+        ...changed,
+        ...this.pendingTaskStates.get(titan) ?? [],
+      ]),
+      pending,
     })
+    this.pendingTaskStates.set(
+      titan,
+      pending,
+    )
+
+    if (more) {
+      this.scheduleTaskStates({
+        titan,
+        delayMs: 0,
+      })
+    }
   }
 
-  scheduleTaskStates({ titan }: { titan: string }): void {
+  scheduleTaskStates({
+    titan,
+    delayMs = TASK_STATES_DELAY_MS,
+  }: {
+    titan: string
+    delayMs?: number
+  }): void {
     if (this.taskStateTimers.has(titan) || this.closing) {
       return
     }
@@ -970,7 +1001,7 @@ export class NativeHome {
             })
           }
         },
-        TASK_STATES_DELAY_MS,
+        delayMs,
       ).unref(),
     )
   }

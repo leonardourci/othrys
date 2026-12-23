@@ -3,14 +3,15 @@ import { INHERITED } from '#workers/host.ts'
 import { AUTH_ENV } from '#workers/dispatch.ts'
 import { IDENTITY } from '#core/request-context.ts'
 import { infoPath, processStart, startupRevision, type ServerInfo } from '#core/server-state.ts'
-import { activeBuildDirectory, reclaimInactiveBuilds, selectActiveBuild } from './pending.ts'
+import { activeBuildDirectory, reclaimInactiveBuilds, selectActiveBuild, stagedRestart } from './pending.ts'
 import { OTHRYS_ROOT } from './runner.ts'
 import { spawn } from 'node:child_process'
-import { closeSync, existsSync, openSync, readFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { serviceFile, startService } from '#setup/service.ts'
+import { interactiveServiceFile, serviceFile, startService } from '#setup/service.ts'
 import { othrysHome } from '#store/storage.ts'
+import { runProcess } from '#core/run-process.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Socket } from 'node:net'
 
@@ -132,7 +133,13 @@ async function waitFor({
   return false
 }
 
-function launch({ args }: { args: string[] }) {
+function launch({
+  root,
+  args,
+}: {
+  root: string
+  args: string[]
+}) {
   const log = openSync(
     join(
       othrysHome(),
@@ -147,7 +154,7 @@ function launch({ args }: { args: string[] }) {
       process.execPath,
       [
         join(
-          OTHRYS_ROOT,
+          root,
           'dist/cli/othrys.js',
         ),
         ...args,
@@ -175,6 +182,14 @@ function launch({ args }: { args: string[] }) {
   }
 }
 
+const RESTART = `const [staged, active, root] = process.argv.slice(1)
+const incoming = staged ? await import(staged).catch(error => console.error(\`The upgraded restart did not load: \${String(error)}\`)) : undefined
+if (incoming?.restartInstall) await incoming.restartInstall({ root })
+else {
+  if (incoming) console.error('The upgraded restart does not export restartInstall; using the active restart')
+  await (await import(active)).restartOthrys()
+}`
+
 export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
   const build = selectActiveBuild({ root }) ?? join(
     root,
@@ -191,16 +206,29 @@ export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
   let child: ReturnType<typeof spawn>
 
   try {
+    let staged: string | undefined
+
+    try {
+      staged = stagedRestart({ root })
+    } catch (error) {
+      writeSync(
+        log,
+        `The upgraded restart could not be prepared: ${String(error)}\n`,
+      )
+    }
+
     child = spawn(
       process.execPath,
       [
         '--input-type=module',
         '--eval',
-        'const { restartOthrys } = await import(process.argv[1]); await restartOthrys()',
+        RESTART,
+        staged ? pathToFileURL(staged).href : '',
         pathToFileURL(join(
           build,
           'upgrade/restart.js',
         )).href,
+        root,
       ],
       {
         detached: true,
@@ -254,8 +282,11 @@ export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
   })
 }
 
-export async function restartOthrys() {
-  const activeBefore = activeBuildDirectory({ root: OTHRYS_ROOT })
+export const restartOthrys = () => restartInstall({ root: OTHRYS_ROOT })
+
+/** @public Called by name from RESTART when this build is the one being activated. */
+export async function restartInstall({ root }: { root: string }) {
+  const activeBefore = activeBuildDirectory({ root })
   const found = await running()
   const unique = found ? [found] : []
   const target = found
@@ -336,7 +367,40 @@ export async function restartOthrys() {
     }
   }
 
-  if (managed && !target) {
+  const reloaded = managed && interactiveServiceFile()
+
+  if (reloaded) {
+    const job = `gui/${process.getuid!()}/${serviceFile().label}`
+
+    await runProcess({
+      command: 'launchctl',
+      args: [
+        'bootout',
+        job,
+      ],
+    })
+
+    const unloaded = await waitFor({
+      check: async () => (await runProcess({
+        command: 'launchctl',
+        args: [
+          'print',
+          job,
+        ],
+      })).status !== 0,
+      timeout: STOP_MS,
+    })
+
+    if (!unloaded) {
+      throw new TitanError({
+        message: 'launchd did not unload the Othrys service',
+        code: 'SERVER_UNAVAILABLE',
+        help: [`Run \`launchctl print ${job}\` to inspect it`],
+      })
+    }
+  }
+
+  if (managed && (!target || reloaded)) {
     await startService()
   }
 
@@ -353,7 +417,10 @@ export async function restartOthrys() {
       )
     }
 
-    launch({ args })
+    launch({
+      root,
+      args,
+    })
   }
 
   const started = await waitFor({
@@ -370,8 +437,8 @@ export async function restartOthrys() {
     })
   }
 
-  if (activeBuildDirectory({ root: OTHRYS_ROOT }) !== activeBefore) {
-    await reclaimInactiveBuilds({ root: OTHRYS_ROOT })
+  if (activeBuildDirectory({ root }) !== activeBefore) {
+    await reclaimInactiveBuilds({ root })
   }
 
   return {

@@ -45,7 +45,7 @@ From October 21 to December 16, 2026, Othrys Titans merged 388 pull requests int
 You need Node 22.13 or newer and the pnpm version pinned in `package.json`. Install and sign in to [Claude Code](https://code.claude.com/docs/en/overview), [Codex](https://developers.openai.com/codex/cli/), or both. No database service is required.
 
 ```sh
-git clone https://github.com/leonardourci/othrys.git
+git clone --single-branch https://github.com/leonardourci/othrys.git
 cd othrys
 pnpm install
 pnpm run build

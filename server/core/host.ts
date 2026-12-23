@@ -1306,6 +1306,7 @@ export function createHost({
   const pauseControl = createPauseControl({
     titanId,
     live,
+    queuedTitan,
     write,
     host: () => host,
     stopHelper: () => helper.pause(),

@@ -1416,7 +1416,7 @@ test.each([
   { harness: 'claude' },
   { harness: 'codex' },
 ] as const)(
-  '$harness sends join running turns, worker Stop adds no text and Stop everything records its pause',
+  '$harness sends join running turns, Stop Titan leaves the worker running, Stop adds no text and Stop everything records its pause',
   async ({ harness }) => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({
@@ -1482,18 +1482,18 @@ test.each([
       stop,
     ] of [
         [
+          'Reply to Titan',
+          'Titan conversation',
+          titanSession,
+          'Answer this instead',
+          'Stop Titan',
+        ],
+        [
           'Message worker',
           'Task interrupt conversation',
           worker,
           'Answer this too',
           'Stop worker',
-        ],
-        [
-          'Reply to Titan',
-          'Titan conversation',
-          titanSession,
-          'Answer this instead',
-          'Stop everything',
         ],
       ] as const) {
       const conversation = page.locator('[data-titan-workspace][data-active=true]').getByRole(
@@ -1540,7 +1540,7 @@ test.each([
       await stopButton.click()
       await until({
         what: 'the stopped turn to end',
-        check: () => stop === 'Stop everything' ? session.closed : session.answered === session.received.length,
+        check: () => session.answered === session.received.length,
       })
       await stopButton.waitFor({ state: 'hidden' })
       await nextFrames({
@@ -1548,81 +1548,142 @@ test.each([
         count: SETTLING_FRAMES,
       })
 
-      if (stop === 'Stop everything') {
-        const pauseNotice = conversation.getByRole(
-          'separator',
-          {
-            name: 'Stopped by you',
-            exact: true,
-          },
-        )
-        await pauseNotice.waitFor()
-        expect(await pauseNotice.count()).toBe(1)
-        expect(loadTitan({ titanId: titan.id }).state.pause).toBeDefined()
-        const workerChat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
-          'region',
-          { name: 'Task interrupt conversation' },
-        )
-        const workerNotice = workerChat.getByRole(
-          'separator',
-          {
-            name: 'Stopped by you',
-            exact: true,
-          },
-        )
-        await workerNotice.waitFor()
-        expect(await workerNotice.count()).toBe(1)
-        await page.reload()
-        await pauseNotice.waitFor()
-        expect(await pauseNotice.count()).toBe(1)
-        await workerNotice.waitFor()
-        expect(await workerNotice.count()).toBe(1)
-        await page.locator('[data-titan-workspace][data-active=true] .titan-head').getByRole(
-          'button',
-          {
-            name: 'Resume',
-            exact: true,
-          },
-        )
-          .click()
-        const resumed = conversation.getByRole(
-          'separator',
-          {
-            name: 'Resumed',
-            exact: true,
-          },
-        )
-        const workerResumed = workerChat.getByRole(
-          'separator',
-          {
-            name: 'Resumed',
-            exact: true,
-          },
-        )
-        await resumed.waitFor()
-        await workerResumed.waitFor()
-        await until({
-          what: 'Titan to receive the Othrys resume recap',
-          check: () => othrys[harness].sessions.some(session =>
-            session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan'
-            && session.received.some(input => input.includes('Work resumed.'))),
-        })
-        await page.reload()
-        await resumed.waitFor()
-        await workerResumed.waitFor()
-        expect(await resumed.count()).toBe(1)
-        expect(await workerResumed.count()).toBe(1)
-        expect(await conversation.locator('[aria-label="You"]')
-          .filter({ hasText: 'Work resumed.' })
-          .count()).toBe(0)
-      } else {
-        expect(await conversation.locator('[data-entry-id]').count()).toBe(rows)
+      if (stop === 'Stop Titan') {
+        expect(worker.closed).toBe(false)
+        expect(worker.answered).toBeLessThan(worker.received.length)
+        expect(loadTitan({ titanId: titan.id }).state.pause).toBeUndefined()
       }
 
+      expect(await conversation.locator('[data-entry-id]').count()).toBe(rows)
       expect(await conversation.locator('.chat-error').count()).toBe(0)
       expect(await conversation.locator('[aria-label="You"]').filter({ hasText: text })
         .count()).toBe(1)
     }
+
+    const lastTurn = othrys[harness].plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep working once more'),
+      partial: 'Working once more',
+      hold: true,
+    })
+    onTestFinished(() => {
+      lastTurn.release()
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'interrupt',
+        '--harness',
+        harness,
+        '--text',
+        'Keep working once more',
+      ],
+    })
+    await until({
+      what: 'the worker to start the turn that Stop everything stops',
+      check: () => worker.received.some(input => input.includes('Keep working once more')),
+    })
+    const titanChat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+    await page.locator('[data-titan-workspace][data-active=true] .titan-head').getByRole(
+      'button',
+      {
+        name: 'Stop everything',
+        exact: true,
+      },
+    )
+      .click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Stop everything?' },
+    ).getByRole(
+      'button',
+      {
+        name: 'Stop everything',
+        exact: true,
+      },
+    )
+      .click()
+    const pauseNotice = titanChat.getByRole(
+      'separator',
+      {
+        name: 'Stopped by you',
+        exact: true,
+      },
+    )
+    await pauseNotice.waitFor()
+    expect(await pauseNotice.count()).toBe(1)
+    expect(loadTitan({ titanId: titan.id }).state.pause).toBeDefined()
+    const workerChat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: 'Task interrupt conversation' },
+    )
+    const workerNotice = workerChat.getByRole(
+      'separator',
+      {
+        name: 'Stopped by you',
+        exact: true,
+      },
+    )
+    await workerNotice.waitFor()
+    expect(await workerNotice.count()).toBe(1)
+    await page.reload()
+    await pauseNotice.waitFor()
+    expect(await pauseNotice.count()).toBe(1)
+    await workerNotice.waitFor()
+    expect(await workerNotice.count()).toBe(1)
+    await page.locator('[data-titan-workspace][data-active=true] .titan-head').getByRole(
+      'button',
+      {
+        name: 'Resume',
+        exact: true,
+      },
+    )
+      .click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Resume everything?' },
+    ).getByRole(
+      'button',
+      {
+        name: 'Resume',
+        exact: true,
+      },
+    )
+      .click()
+    const resumed = titanChat.getByRole(
+      'separator',
+      {
+        name: 'Resumed',
+        exact: true,
+      },
+    )
+    const workerResumed = workerChat.getByRole(
+      'separator',
+      {
+        name: 'Resumed',
+        exact: true,
+      },
+    )
+    await resumed.waitFor()
+    await workerResumed.waitFor()
+    await until({
+      what: 'Titan to receive the Othrys resume recap',
+      check: () => othrys[harness].sessions.some(session =>
+        session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan'
+        && session.received.some(input => input.includes('Work resumed.'))),
+    })
+    await page.reload()
+    await resumed.waitFor()
+    await workerResumed.waitFor()
+    expect(await resumed.count()).toBe(1)
+    expect(await workerResumed.count()).toBe(1)
+    expect(await titanChat.locator('[aria-label="You"]')
+      .filter({ hasText: 'Work resumed.' })
+      .count()).toBe(0)
   },
 )
 

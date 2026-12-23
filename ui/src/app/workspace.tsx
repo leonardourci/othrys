@@ -24,6 +24,7 @@ import { TitanChat } from '#web-titan/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { storageKey } from '#web-titan/outbox.ts'
 import { Oracle } from '#web-oracle/oracle.tsx'
+import { PauseControl } from '#web-pauses/pause-control.tsx'
 import { workspaceSearch } from '#web-oracle/workspaces.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
 import { useSaveView } from '#web-preferences/save-view.ts'
@@ -48,9 +49,8 @@ import { expandedTaskWidth } from '#web-tasks/project-layout.ts'
 import { projectColumns, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { Detail } from '#web-tasks/detail.tsx'
-import { argument } from '#web-tasks/optimistic.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
-import { TaskCreate,type TaskDraft } from '#web-tasks/task-create.tsx'
+import { TaskCreate } from '#web-tasks/task-create.tsx'
 import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
 import { showTaskModal, useModalTask } from '#web-tasks/presentation.ts'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
@@ -175,12 +175,11 @@ export function TitanView({
     project?: string
     group?: string
     parent?: string
-    draft?: TaskDraft
     version: number
   } | null>({
     key: sessionViewKey({
       scope: 'titan',
-      id: titan.storageTitan,
+      id: `${titan.storageTitan}:${navigation.titanId}`,
       field: 'creatingTask',
     }),
     initial: null,
@@ -403,67 +402,18 @@ export function TitanView({
   }) => {
     setPage({ page: 'titan' }); clearSelection()
     taskFormVersion.current++
-    const refused = titan.edits.findLast(intent => {
-      const {
-        name,
-        args,
-      } = intent.patch
-      const attempt = argument({
-        args,
-        flag: '--event-id',
-      }) ?? intent.id
-      const matchesForm = argument({
-        args,
-        flag: '--parent',
-      }) === parent
-      const refusedProject = argument({
-        args,
-        flag: '--project',
-      })
-      const destination = columns.find(column => column.id === group)
-      let matchesProject = !refusedProject
-
-      if (project !== undefined) {
-        matchesProject = refusedProject === project
-      } else if (destination && destination.repositories.length > 0) {
-        matchesProject = refusedProject !== undefined
-          && destination.repositories.includes(refusedProject)
-      }
-
-      return intent.stage === 'refused' && name === 'task' && args[0] === 'create'
-        && matchesForm && matchesProject && !state.keys[`task:${attempt}`]
-    })
-    const draft = refused && {
-      title: argument({
-        args: refused.patch.args,
-        flag: '--title',
-      }) ?? '',
-      description: argument({
-        args: refused.patch.args,
-        flag: '--brief',
-      }) ?? '',
-      prompt: argument({
-        args: refused.patch.args,
-        flag: '--prompt',
-      }) ?? '',
-      project: argument({
-        args: refused.patch.args,
-        flag: '--project',
-      }),
-      attempt: argument({
-        args: refused.patch.args,
-        flag: '--event-id',
-      }) ?? refused.id,
-    }
     setCreatingTask({
       identity: crypto.randomUUID(),
       project,
       group,
       version: taskFormVersion.current,
-      draft,
       parent,
     })
-    requestAnimationFrame(() => requestAnimationFrame(() => focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] .task-create [aria-label="Task title"]` })))
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!document.activeElement?.closest('.task-create')) {
+        focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] .task-create [aria-label="Task title"]` })
+      }
+    }))
   }
 
   const baseColumns = useMemo(
@@ -1121,6 +1071,7 @@ export function TitanView({
         key={item.key}
         card={item}
         titanId={navigation.titanId}
+        storageIdentity={titan.storageTitan}
         sortScope={`${navigation.titanId}:${column.id}:${item.parentId ?? 'root'}`}
         rootColumn={rootColumn}
         rootScope={rootColumn && `${navigation.titanId}:${rootColumn}:root`}
@@ -1239,6 +1190,17 @@ export function TitanView({
           navigate={({ page }) => {
             setSettingsQuery(''); setPage({ page })
           }}
+          stop={showWorkspace && (
+            <PauseControl
+              scope={{ titan: true }}
+              paused={Boolean(state.pause)}
+              command={command}
+              connected={connected}
+              notify={notify}
+              compact
+              cards={state.cards}
+            />
+          )}
           oracle={(
             <ProfileSurface name="oracle" titanId={navigation.titanId}>
               <Oracle
@@ -1461,18 +1423,20 @@ export function TitanView({
                                         connected={connected}
                                         notify={notify}
                                         close={() => setCreatingTask(null)}
-                                        recover={({ draft }) => {
+                                        savedCard={({ attempt }) => {
+                                          const card = state.cards[state.keys[`task:${attempt}`] ?? '']
+
+                                          return card?.updatedAt ? card : undefined
+                                        }}
+                                        reopen={({ attempt }) => {
                                           const current = taskFormVersion.current
                                                 === creatingTask.version
 
                                           if (current) {
-                                            setCreatingTask({
-                                              ...creatingTask,
-                                              draft,
-                                            })
+                                            setCreatingTask(creatingTask)
                                           }
 
-                                          const key = `task:${draft.attempt}`
+                                          const key = `task:${attempt}`
                                           setPageView(view => ({
                                             ...view,
                                             selected: view.selected === key

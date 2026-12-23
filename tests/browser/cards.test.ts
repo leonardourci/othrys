@@ -1600,25 +1600,14 @@ test(
       selector: '.task-editor [aria-label="Description"]',
       text: 'A'.repeat(MAX_BRIEF_LENGTH + 1),
     })}
-    await page.wait('.task-editor button[type="submit"]:disabled');
+    await page.wait('.task-editor p.muted');
+    await page.eval(() => document.querySelector('dialog.task-modal .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    if (!await page.eval(() => !!document.querySelector('.task-editor'))) throw new Error('Leaving closed an edit that cannot be saved');
     ${fillComposer({
       selector: '.task-editor [aria-label="Description"]',
       text: editedDescription,
     })}
-    const reachable = await page.eval(async () => {
-      const form = document.querySelector('.task-editor');
-      const panel = form.closest('.card-panel');
-      panel.scrollTo({ top: panel.scrollHeight, behavior: 'instant' });
-      await new Promise(requestAnimationFrame);
-      const button = form.querySelector('button[type="submit"]');
-      const bounds = button.getBoundingClientRect();
-      const surface = panel.getBoundingClientRect();
-      const hit = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
-      // A scroller's whole-pixel scroll range can leave its last fraction of a pixel below the fold.
-      return bounds.top >= Math.max(0, Math.floor(surface.top)) && bounds.bottom <= Math.min(innerHeight, Math.ceil(surface.bottom) + 1) && button.contains(hit);
-    });
-    if (!reachable) throw new Error('The description Save button is outside the scrolling card panel');
-    await page.click('dialog.task-modal .card.selected .task-editor button[type="submit"]');
+    await page.eval(() => document.querySelector('dialog.task-modal .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     await page.wait('dialog.task-modal .card.selected .card-panel');
   `,
     })
@@ -1664,15 +1653,15 @@ test(
     await chrome({
       script: `
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
-    await page.fill('.task-create [aria-label="Task title"]', 'First grouped export');
-    await page.click('.task-create [aria-label="Repository"]');
-    await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
-    await page.eval(() => [...document.querySelectorAll('.task-create button')].find(button => button.getAttribute('aria-label') === 'Save task').click());
+    await page.fill('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Task title"]', 'First grouped export');
+    await page.click('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Repository"]');
+    await page.click('[data-titan-workspace="${titan.id}"] .task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
+    await page.eval(() => [...document.querySelectorAll('[data-titan-workspace="${titan.id}"] .task-create button')].find(button => button.getAttribute('aria-label') === 'Save task').click());
     await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
-    const remembered = await page.eval(() => document.querySelector('.task-create [aria-label="Repository"]').textContent);
+    const remembered = await page.eval(() => document.querySelector('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Repository"]').textContent);
     if (!remembered.includes(${JSON.stringify(columnOf({ path: repositories[1]! }))})) throw new Error('The grouped column forgot its last project: ' + remembered);
-    await page.click('.task-create [aria-label="Close"]');
+    await page.click('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Close"]');
     console.log(await page.eval(() => JSON.stringify([...document.querySelectorAll('[data-column="${group}"] [data-task]')].map(card => card.dataset.task))));
   `,
     }).then(ordered => {
@@ -2666,6 +2655,14 @@ test(
       expect(visibleCards).toEqual([])
 
       await openForm()
+      await descriptionField.focus()
+      await page.evaluate(() => new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      }))
+      await page.keyboard.type('Typed at once')
+      expect(await title.inputValue()).toBe('')
+      expect(await descriptionField.innerText()).toBe('Typed at once')
+      await descriptionField.fill('')
       await title.fill('Add a reading list')
       await descriptionField.fill(description)
       await form.getByRole(
@@ -2762,6 +2759,591 @@ test(
         'card.replied',
         'task.launched',
       ]))
+    } finally {
+      await page.context().close()
+    }
+  },
+)
+
+test(
+  'a new card keeps what was typed through a reload, a dropped save and a refused one, and saves once',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'Archive' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const column = columnOf({ path: folder })
+    let next: 'drop' | 'refuse' | 'pass' = 'pass'
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+              const create = sent.name === 'task' && sent.args?.[0] === 'create'
+
+              if (create && next === 'drop') {
+                next = 'pass'
+                socket.close()
+
+                return
+              }
+
+              if (create && next === 'refuse') {
+                next = 'pass'
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope: sent.scope,
+                  id: sent.id,
+                  code: 'CONFLICT',
+                  error: 'Synthetic create refused',
+                  saved: false,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+
+    try {
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const form = workspace.locator('.task-create')
+      const title = form.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      )
+      const description = form.getByRole(
+        'textbox',
+        {
+          name: 'Description',
+          exact: true,
+        },
+      )
+      const save = form.getByRole(
+        'button',
+        {
+          name: 'Save task',
+          exact: true,
+        },
+      )
+      const openForm = () => workspace.getByRole(
+        'button',
+        {
+          name: `New task in ${column}`,
+          exact: true,
+        },
+      ).click()
+
+      const titled = ({ name }: { name: string }) => {
+        const { cards } = loadTitan({ titanId: titan.id }).state
+
+        return Object.values(cards).filter(card => card.title === name)
+      }
+
+      await openForm()
+      await title.fill('Kept through a reload')
+      await page.reload()
+      expect(await title.inputValue()).toBe('Kept through a reload')
+
+      next = 'drop'
+      await save.click()
+      await page.reload()
+      await openForm()
+      expect(await title.inputValue()).toBe('Kept through a reload')
+      await save.click()
+      await until({
+        what: 'the save after the dropped one to reach the server',
+        check: () => titled({ name: 'Kept through a reload' }).length === 1,
+      })
+      const reloadedCards = workspace.locator('[data-task]').filter({ hasText: 'Kept through a reload' })
+      await expect.poll(() => reloadedCards.count()).toBe(1)
+
+      next = 'refuse'
+      await openForm()
+      await title.fill('Kept through a refusal')
+      await description.fill('The server said no the first time.')
+      await save.click()
+      await expect.poll(() => title.inputValue()).toBe('Kept through a refusal')
+      expect(await description.innerText()).toBe('The server said no the first time.')
+      await save.click()
+      await until({
+        what: 'the retried save to reach the server',
+        check: () => titled({ name: 'Kept through a refusal' }).length === 1,
+      })
+      await expect.poll(() => form.count()).toBe(0)
+      await openForm()
+      expect(await title.inputValue()).toBe('')
+      expect(titled({ name: 'Kept through a reload' })).toHaveLength(1)
+    } finally {
+      await page.context().close()
+    }
+  },
+)
+
+test(
+  'a new card whose save the server took starts empty after a reload, whether its state or its receipt arrived first',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'Ledger' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const column = columnOf({ path: folder })
+    const order: {
+      saved: string
+      hold: 'receipt' | 'state'
+    } = {
+      saved: '',
+      hold: 'receipt',
+    }
+    let createId: string | undefined
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+
+              if (sent.name === 'task' && sent.args?.[0] === 'create') {
+                createId = sent.id
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => {
+              const text = String(message)
+              const received = JSON.parse(text)
+              const receipt = received.type === 'receipt' && received.id === createId
+              const state = !receipt && !!order.saved && text.includes(order.saved)
+
+              if (receipt && order.hold === 'receipt' || state && order.hold === 'state') {
+                return
+              }
+
+              socket.send(message)
+            })
+          },
+        )
+      },
+    })
+
+    try {
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const form = workspace.locator('.task-create')
+      const title = form.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      )
+      const description = form.getByRole(
+        'textbox',
+        {
+          name: 'Description',
+          exact: true,
+        },
+      )
+      const openForm = () => workspace.getByRole(
+        'button',
+        {
+          name: `New task in ${column}`,
+          exact: true,
+        },
+      ).click()
+
+      const save = async ({
+        saved,
+        hold,
+        type,
+      }: {
+        saved: string
+        hold: 'receipt' | 'state'
+        type(): Promise<void>
+      }) => {
+        Object.assign(
+          order,
+          {
+            saved,
+            hold,
+          },
+        )
+        await type()
+        await form.getByRole(
+          'button',
+          {
+            name: 'Save task',
+            exact: true,
+          },
+        ).click()
+        await until({
+          what: `the server to take "${saved}"`,
+          check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+            .some(card => card.title === saved),
+        })
+
+        if (hold === 'receipt') {
+          await workspace.locator(
+            '[data-task^="task-"]',
+            { hasText: saved },
+          ).first()
+            .waitFor()
+        }
+
+        await expect.poll(() => form.count()).toBe(0)
+        await expect.poll(() => page.getByRole(
+          'button',
+          {
+            name: 'Dismiss notification',
+            exact: true,
+          },
+        ).count()).toBe(0)
+        order.saved = ''
+        await page.reload()
+        await workspace.getByRole(
+          'button',
+          {
+            name: `New task in ${column}`,
+            exact: true,
+          },
+        ).waitFor()
+        expect(await form.count()).toBe(0)
+        await openForm()
+      }
+
+      await openForm()
+      await save({
+        saved: 'State before its receipt',
+        hold: 'receipt',
+        type: () => title.fill('State before its receipt'),
+      })
+      await expect.poll(() => title.inputValue()).toBe('')
+
+      await save({
+        saved: 'Receipt before its state',
+        hold: 'state',
+        type: () => title.fill('Receipt before its state'),
+      })
+      await expect.poll(() => title.inputValue()).toBe('')
+
+      await save({
+        saved: 'A description without a title',
+        hold: 'receipt',
+        type: () => description.fill('A description without a title'),
+      })
+      await expect.poll(async () => (await description.innerText()).trim()).toBe('')
+      await description.fill('One card per save')
+      await form.getByRole(
+        'button',
+        {
+          name: 'Save task',
+          exact: true,
+        },
+      ).click()
+      await until({
+        what: 'the last save to reach the server',
+        check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+          .some(card => card.title === 'One card per save'),
+      })
+
+      const titles = Object.values(loadTitan({ titanId: titan.id }).state.cards)
+        .map(card => card.title)
+        .filter(title => title !== 'Titan')
+
+      expect(titles.sort()).toEqual([
+        'A description without a title',
+        'One card per save',
+        'Receipt before its state',
+        'State before its receipt',
+      ])
+    } finally {
+      await page.context().close()
+    }
+  },
+)
+
+test(
+  'a new card keeps its text in its own Titan when another Titan opens the same column',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+
+    try {
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const form = workspace.locator('.task-create')
+      const title = form.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      )
+
+      const openIdeas = async () => {
+        const button = workspace.getByRole(
+          'button',
+          {
+            name: 'New task in Ideas',
+            exact: true,
+          },
+        )
+        await button.waitFor()
+
+        if (!await form.count()) {
+          await button.click()
+        }
+      }
+
+      await openIdeas()
+      await title.fill('Only in the first Titan')
+      await form.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click()
+      await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${other.id}/`)
+      await openIdeas()
+      expect(await title.inputValue()).toBe('')
+      expect(await page.locator(`[data-titan-workspace="${titan.id}"] .task-create`).count()).toBe(0)
+
+      await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)
+      await openIdeas()
+      await expect.poll(() => title.inputValue()).toBe('Only in the first Titan')
+    } finally {
+      await page.context().close()
+    }
+  },
+)
+
+test(
+  'a saved card edits in place, saves on leaving and starts with the agent its menu names',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'Shelf' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const saveCard = async ({
+      title,
+      brief,
+    }: {
+      title: string
+      brief: string
+    }) => (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--reason',
+        'saved by the owner',
+        '--title',
+        title,
+        '--brief',
+        brief,
+        '--project',
+        folder,
+      ],
+    })).card as { id: string }
+    const prompted = await saveCard({
+      title: 'Add a reading list',
+      brief: 'Let readers save books.',
+    })
+    const plain = await saveCard({
+      title: 'Add a shelf',
+      brief: 'Group saved books by shelf.',
+    })
+    let refuseStart = true
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+              const promptStart = sent.name === 'task' && sent.args?.[0] === 'send'
+                && sent.args.includes('--text=Start with the list page.')
+
+              if (promptStart && refuseStart) {
+                refuseStart = false
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope: sent.scope,
+                  id: sent.id,
+                  code: 'CONFLICT',
+                  error: 'Synthetic start refused',
+                  saved: false,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+
+    try {
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const cardOf = ({ id }: { id: string }) => workspace.locator(`[data-task="${id}"]`)
+      const button = ({
+        within,
+        name,
+      }: {
+        within: ReturnType<typeof cardOf>
+        name: string
+      }) => within.getByRole(
+        'button',
+        {
+          name,
+          exact: true,
+        },
+      )
+      const promptedCard = cardOf({ id: prompted.id })
+      expect(await promptedCard.innerText()).toContain('Let readers save books.')
+
+      await button({
+        within: promptedCard,
+        name: 'Edit title and description',
+      }).click()
+      await promptedCard.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      ).fill('Add a reading list for members')
+      await promptedCard.locator('.card-state').click()
+      await until({
+        what: 'the edit saved on leaving',
+        check: async () => (await titan.task({ key: prompted.id })).title === 'Add a reading list for members',
+      })
+      expect(taskLog({ task: prompted.id })).toContainEqual(expect.objectContaining({
+        type: 'task.edited',
+        actor: 'web',
+      }))
+
+      await button({
+        within: promptedCard,
+        name: 'More start options',
+      }).click()
+      await page.getByRole(
+        'menu',
+        { name: 'Start options' },
+      ).getByRole(
+        'button',
+        { name: 'Start with a prompt' },
+      )
+        .click()
+      expect(await promptedCard.getByLabel('Start context').innerText()).toBe(`Let readers save books. · ${columnOf({ path: folder })} memory`)
+      await promptedCard.getByRole(
+        'textbox',
+        {
+          name: 'Initial prompt',
+          exact: true,
+        },
+      ).fill('Start with the list page.')
+      const promptField = promptedCard.getByRole(
+        'textbox',
+        {
+          name: 'Initial prompt',
+          exact: true,
+        },
+      )
+      await button({
+        within: promptedCard,
+        name: 'Start agent',
+      }).click()
+      await expect.poll(() => promptField.innerText()).toBe('Start with the list page.')
+      expect(refuseStart).toBe(false)
+      await button({
+        within: promptedCard,
+        name: 'Start agent',
+      }).click()
+
+      const plainCard = cardOf({ id: plain.id })
+      await button({
+        within: plainCard,
+        name: 'More start options',
+      }).click()
+      const startItem = page.getByRole(
+        'menu',
+        { name: 'Start options' },
+      ).getByRole('button')
+        .first()
+      expect(await startItem.innerText()).toMatch(/^Start · \S/)
+      await startItem.click()
+
+      for (const {
+        id,
+        brief,
+        prompt,
+      } of [
+          {
+            id: prompted.id,
+            brief: 'Let readers save books.',
+            prompt: 'Start with the list page.',
+          },
+          {
+            id: plain.id,
+            brief: 'Group saved books by shelf.',
+          },
+        ]) {
+        const started = await until({
+          what: 'the saved card to start',
+          check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.agent,
+        })
+        const worker = await titan.agent({ cwd: started.cwd })
+        await until({
+          what: 'the first message to reach the worker',
+          check: () => worker.answered === 1,
+        })
+        const opening = worker.received[0] ?? ''
+        expect(opening.split(brief)).toHaveLength(2)
+
+        if (prompt) {
+          expect(opening.indexOf(brief)).toBeLessThan(opening.indexOf(prompt))
+        }
+      }
     } finally {
       await page.context().close()
     }

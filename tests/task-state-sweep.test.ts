@@ -1,9 +1,9 @@
 import { taskFolder } from './setup/task-folder.ts'
-import { lstatSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { nativeHome } from '#core/native-home.ts'
-import { startOthrys, type Othrys } from './setup/othrys.ts'
+import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 vi.mock(
   'node:fs',
@@ -13,9 +13,13 @@ vi.mock(
     return {
       ...filesystem,
       lstatSync: vi.fn(filesystem.lstatSync),
+      readFileSync: vi.fn(filesystem.readFileSync),
     }
   },
 )
+
+const taskJsonReads = () => vi.mocked(readFileSync).mock.calls
+  .filter(([path]) => String(path).endsWith('task.json')).length
 
 const stateFileLstatCalls = () => vi.mocked(lstatSync).mock.calls
   .filter(([path]) => String(path).endsWith('state.md')).length
@@ -111,5 +115,109 @@ test(
       otherPath,
       'utf8',
     )).toContain('Other Titan task')
+  },
+)
+
+test(
+  'a pass that has many files to write puts back a few and lets the loop run before the rest',
+  async () => {
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: Date.now(),
+    })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const titan = await app.titan()
+    const paths: string[] = []
+
+    for (let count = 0; count < 20; count += 1) {
+      const created = await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Piece ${count}`,
+        ],
+      })
+      paths.push(join(
+        taskFolder({ task: created.card.id as string }),
+        'state.md',
+      ))
+    }
+
+    const home = nativeHome()
+    home.writeTaskStatesNow({ titan: titan.id })
+
+    for (const path of paths) {
+      rmSync(path)
+    }
+
+    vi.setSystemTime(Date.now() + 61_000)
+    home.writeTaskStatesNow({ titan: titan.id })
+    expect(paths.filter(path => existsSync(path)).length).toBeLessThan(paths.length)
+    await until({
+      what: 'the remaining state files to be written',
+      check: () => paths.every(path => existsSync(path)),
+    })
+  },
+)
+
+test(
+  'a pass checks the task.json of live cards only, and of a hidden card when the commit names it or the sweep is due',
+  async () => {
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: Date.now(),
+    })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const titan = await app.titan()
+    const tasks: string[] = []
+
+    for (const title of [
+      'Live',
+      'Hidden one',
+      'Hidden two',
+    ]) {
+      const created = await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          title,
+        ],
+      })
+      tasks.push(created.card.id as string)
+    }
+
+    for (const task of tasks.slice(1)) {
+      await titan.owner({
+        args: [
+          'task',
+          'hide',
+          task,
+        ],
+      })
+    }
+
+    const home = nativeHome()
+    home.writeTaskStatesNow({ titan: titan.id })
+    vi.mocked(readFileSync).mockClear()
+    home.writeTaskStatesNow({ titan: titan.id })
+    expect(taskJsonReads()).toBe(1)
+    vi.mocked(readFileSync).mockClear()
+    home.writeTaskStatesNow({
+      titan: titan.id,
+      changed: [tasks[1]],
+    })
+    expect(taskJsonReads()).toBe(2)
+    vi.mocked(readFileSync).mockClear()
+    vi.setSystemTime(Date.now() + 61_000)
+    home.writeTaskStatesNow({ titan: titan.id })
+    expect(taskJsonReads()).toBe(3)
   },
 )

@@ -170,27 +170,22 @@ for (const engine of ENGINES) {
       const messages = workspace.locator('.chat-messages')
       await messages.waitFor()
       const bar = await box({ target: header })
-      const titanHead = workspace.locator('.titan-head')
 
       await until({
-        what: 'the stop control to follow navigation and messages to fill the remaining width',
+        what: 'messages to start under the top bar and fill the width',
         check: async () => {
           const list = await box({ target: messages })
-          const controls = await box({ target: titanHead })
 
-          const belowNavigation = controls.top === bar.top + bar.height
-          const belowControls = list.top === controls.top + controls.height
-
-          return belowNavigation && belowControls && list.left === 0 && list.width === PHONE.width
+          return list.top === bar.top + bar.height && list.left === 0 && list.width === PHONE.width
         },
       })
-      await expect(titanHead.getByRole(
-        'button',
-        {
-          name: 'Stop everything',
-          exact: true,
-        },
-      ).isVisible()).resolves.toBe(true)
+      expect(await workspace.locator('.titan-head').count()).toBe(0)
+      await expect(header.getByRole(
+        'navigation',
+        { name: 'Main pages' },
+      ).getByRole('button')
+        .first()
+        .getAttribute('aria-label')).resolves.toBe('Stop everything')
       await expect(sideways({ page })).resolves.toEqual({
         page: 0,
         scrollers: 0,

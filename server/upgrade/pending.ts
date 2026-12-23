@@ -158,6 +158,66 @@ export function selectActiveBuild({ root }: { root: string }) {
   })
 }
 
+export function stagedRestart({ root }: { root: string }) {
+  if (!hasPendingBuild({ root })) {
+    return undefined
+  }
+
+  return withBuildActivationLock({
+    root,
+    fn: () => {
+      const pending = pendingBuild({ root })
+      const staging = existsSync(pending) ? pending : previousPendingBuild({ root })
+      const restart = join(
+        staging,
+        'dist/upgrade/restart.js',
+      )
+
+      if (!existsSync(join(
+        staging,
+        'ready.json',
+      ))) {
+        return undefined
+      }
+
+      if (!existsSync(restart)) {
+        throw new Error('The upgraded restart is missing')
+      }
+
+      writeFileSync(
+        join(
+          staging,
+          'package.json',
+        ),
+        JSON.stringify({
+          type: 'module',
+          imports: { '#*.ts': './dist/*.js' },
+        }),
+      )
+      const modules = join(
+        staging,
+        'node_modules',
+      )
+
+      if (existsSync(join(
+        staging,
+        'source/node_modules',
+      )) && !lstatSync(
+        modules,
+        { throwIfNoEntry: false },
+      )) {
+        symlinkSync(
+          'source/node_modules',
+          modules,
+          'dir',
+        )
+      }
+
+      return restart
+    },
+  })
+}
+
 export function prepareActivation({
   root,
   commit,

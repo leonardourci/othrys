@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
@@ -214,20 +214,15 @@ const config = validateConfig({
     'utf8',
   )),
 })
-const codeCommands = [
-  'lint:fix',
-  'typecheck',
-  'css',
-  'build',
-]
 
 test(
-  'the shared verifier selects local commands and Othrys review instructions',
+  'the shared verifier selects CI checks and Othrys review instructions',
   () => {
+    expect(config.fallbackLint).toBe(false)
+
     const cases = [
       {
         path: 'server/core/server.ts',
-        commands: codeCommands,
         instructions: [
           'review-code',
           'audit-tests',
@@ -238,7 +233,6 @@ test(
       },
       {
         path: 'docs/testing.md',
-        commands: [],
         instructions: [
           'kill-ai-slop',
           'project',
@@ -247,7 +241,6 @@ test(
       },
       {
         path: 'skills/othrys-use-cli/SKILL.md',
-        commands: [],
         instructions: [
           'kill-ai-slop',
           'project',
@@ -256,7 +249,6 @@ test(
       },
       {
         path: 'tests/access.test.ts',
-        commands: codeCommands,
         instructions: [
           'audit-tests',
           'project',
@@ -265,7 +257,6 @@ test(
       },
       {
         path: 'ui/src/titan/titan-chat.tsx',
-        commands: codeCommands,
         instructions: [
           'review-code',
           'audit-tests',
@@ -277,7 +268,6 @@ test(
       },
       {
         path: 'src/example/fixtures/input.md',
-        commands: codeCommands,
         instructions: [
           'review-code',
           'audit-tests',
@@ -288,7 +278,6 @@ test(
       },
       {
         path: '.github/workflows/tests.yml',
-        commands: codeCommands,
         instructions: [
           'review-code',
           'audit-tests',
@@ -302,7 +291,6 @@ test(
 
     for (const {
       path,
-      commands,
       instructions,
     } of cases) {
       const selected = select({
@@ -312,7 +300,7 @@ test(
       expect(
         selected.commands,
         path,
-      ).toEqual(commands)
+      ).toEqual([])
       expect(
         selected.instructions,
         path,
@@ -332,7 +320,7 @@ test(
         '.github/workflows/tests.yml',
       ],
     })
-    expect(selected.commands).toEqual(codeCommands)
+    expect(selected.commands).toEqual([])
     expect(selected.checks).toEqual(expect.arrayContaining([
       'Test scope',
       'Lint, build and tests',
@@ -761,6 +749,521 @@ test.each([
       outputPath,
       'utf8',
     )).toBe(output)
+  },
+)
+
+const fingerprintScript = workflow.jobs.scope.steps.find((step: { id?: string }) => step.id === 'fingerprint').run
+
+test(
+  'CI fingerprint ignores changelog notes and unrelated base changes but follows the pull request\'s own changes and where they are',
+  () => {
+    const root = mkdtempSync(join(
+      tmpdir(),
+      'ci-fingerprint-',
+    ))
+    temporaryFolders.push(root)
+    const run = ({ args }: { args: string[] }) => git({
+      cwd: root,
+      args,
+    })
+
+    const commit = ({
+      branch,
+      files = {},
+      moves = {},
+    }: {
+      branch: string
+      files?: Record<string, string>
+      moves?: Record<string, string>
+    }) => {
+      run({
+        args: [
+          'switch',
+          branch,
+        ],
+      })
+
+      for (const [
+        path,
+        text,
+      ] of Object.entries(files)) {
+        mkdirSync(
+          dirname(join(
+            root,
+            path,
+          )),
+          { recursive: true },
+        )
+        writeFileSync(
+          join(
+            root,
+            path,
+          ),
+          text,
+        )
+      }
+
+      for (const [
+        from,
+        to,
+      ] of Object.entries(moves)) {
+        run({
+          args: [
+            'mv',
+            from,
+            to,
+          ],
+        })
+      }
+
+      run({
+        args: [
+          'add',
+          '-A',
+        ],
+      })
+      run({
+        args: [
+          'commit',
+          '--allow-empty',
+          '-m',
+          'change',
+        ],
+      })
+    }
+
+    const fingerprint = () => {
+      run({
+        args: [
+          'switch',
+          '--detach',
+          'main',
+        ],
+      })
+      run({
+        args: [
+          'merge',
+          '--no-ff',
+          '--no-edit',
+          'change',
+        ],
+      })
+      const output = join(
+        root,
+        '.git/fingerprint-output',
+      )
+      const result = spawnSync(
+        '/bin/bash',
+        [
+          '-e',
+          '-o',
+          'pipefail',
+          '-c',
+          fingerprintScript,
+        ],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          timeout: CHILD_PROCESS_TIMEOUT_MS,
+          env: {
+            ...process.env,
+            GITHUB_OUTPUT: output,
+          },
+        },
+      )
+      expect(
+        result.status,
+        result.stderr,
+      ).toBe(0)
+      const value = /^fingerprint=(.*)$/m.exec(readFileSync(
+        output,
+        'utf8',
+      ))?.[1]
+      rmSync(output)
+
+      return value
+    }
+
+    run({
+      args: [
+        'init',
+        '--initial-branch=main',
+      ],
+    })
+    run({
+      args: [
+        'commit',
+        '--allow-empty',
+        '-m',
+        'start',
+      ],
+    })
+    commit({
+      branch: 'main',
+      files: { 'src/base.ts': 'export const base = 1\n' },
+    })
+    run({
+      args: [
+        'branch',
+        'change',
+      ],
+    })
+    commit({
+      branch: 'change',
+      files: { 'changelog/next/2026-12-21-7-note.md': '## Internal\n' },
+    })
+    expect(fingerprint()).toBe('')
+
+    commit({
+      branch: 'change',
+      files: { 'src/feature.ts': 'export const feature = 1\n' },
+    })
+    const tested = fingerprint()
+    expect(tested).toMatch(/^[0-9a-f]{40}$/)
+
+    commit({
+      branch: 'change',
+      moves: { 'changelog/next/2026-12-21-7-note.md': 'changelog/next/2026-12-22-7-note.md' },
+    })
+    commit({
+      branch: 'main',
+      files: { 'src/other.ts': 'export const other = 1\n' },
+    })
+    expect(fingerprint()).toBe(tested)
+
+    run({
+      args: [
+        'switch',
+        'change',
+      ],
+    })
+    run({
+      args: [
+        'merge',
+        '--no-edit',
+        'main',
+      ],
+    })
+    expect(fingerprint()).toBe(tested)
+
+    commit({
+      branch: 'change',
+      files: { 'src/feature.ts': 'export const feature = 2\n' },
+    })
+    expect(fingerprint()).not.toBe(tested)
+
+    const block = 'if (ready) {\n  start()\n}\n'
+    const stopped = block.replace(
+      'start',
+      'stop',
+    )
+    commit({
+      branch: 'main',
+      files: { 'src/blocks.ts': `${block}\n${block}` },
+    })
+    run({
+      args: [
+        'switch',
+        'change',
+      ],
+    })
+    run({
+      args: [
+        'merge',
+        '--no-edit',
+        'main',
+      ],
+    })
+    commit({
+      branch: 'change',
+      files: { 'src/blocks.ts': `${stopped}\n${block}` },
+    })
+    const firstBlock = fingerprint()
+    commit({
+      branch: 'change',
+      files: { 'src/blocks.ts': `${block}\n${stopped}` },
+    })
+    expect(fingerprint()).not.toBe(firstBlock)
+  },
+)
+
+type PreparedRun = {
+  status: number
+  report: object
+  junit?: string
+}
+
+const testsStep = workflow.jobs.test.steps.find((step: { name?: string }) => step.name === 'Tests')
+const flakyFile = join(
+  policyRoot,
+  'tests/area.test.ts',
+)
+const setupFile = join(
+  policyRoot,
+  'tests/setup-fails.test.ts',
+)
+const flakyWarning = '::warning file=tests/area.test.ts,line=12,title=Passed only when run again::passes when run again%0AAssertionError: expected 1 to be 2'
+const setupWarning = '::warning file=tests/setup-fails.test.ts,title=Passed only when run again::the file outside its tests%0AHook timed out in 60000ms'
+const firstRun = {
+  status: 1,
+  report: {
+    testResults: [
+      {
+        name: flakyFile,
+        status: 'failed',
+        message: '',
+        assertionResults: [
+          {
+            fullName: 'passes when run again',
+            status: 'failed',
+            failureMessages: ['AssertionError: expected 1 to be 2\n    at check (tests/area.test.ts:12:5)'],
+            location: { line: 12 },
+          },
+          {
+            fullName: 'fails twice',
+            status: 'failed',
+            failureMessages: ['Error: still broken'],
+            location: { line: 20 },
+          },
+        ],
+      },
+      {
+        name: setupFile,
+        status: 'failed',
+        message: '\u001b[31mHook timed out in 60000ms\u001b[39m',
+        assertionResults: [],
+      },
+    ],
+  },
+}
+const secondRun = ({ failedAgain }: { failedAgain: string[] }) => ({
+  status: failedAgain.length > 0 ? 1 : 0,
+  report: {
+    testResults: [
+      {
+        name: flakyFile,
+        status: failedAgain.length > 0 ? 'failed' : 'passed',
+        message: '',
+        assertionResults: [
+          'passes when run again',
+          'fails twice',
+        ].map(fullName => ({
+          fullName,
+          status: failedAgain.includes(fullName) ? 'failed' : 'passed',
+          failureMessages: [],
+        })),
+      },
+      {
+        name: setupFile,
+        status: 'passed',
+        message: '',
+        assertionResults: [],
+      },
+    ],
+  },
+})
+
+test.each<{
+  name: string
+  first: PreparedRun
+  second?: PreparedRun
+  status: number
+  warnings: string[]
+}>([
+  {
+    name: 'a green first run skips the second',
+    first: {
+      status: 0,
+      report: { testResults: [] },
+    },
+    status: 0,
+    warnings: [],
+  },
+  {
+    name: 'a first run that failed with no failed test or file keeps its exit code',
+    first: {
+      status: 1,
+      report: { testResults: [] },
+    },
+    status: 1,
+    warnings: [],
+  },
+  {
+    name: 'an unhandled error in the first run keeps its exit code',
+    first: {
+      ...firstRun,
+      junit: '<testsuites><testsuite name="vitest unhandled errors" tests="1" errors="1"></testsuite></testsuites>\n',
+    },
+    status: 1,
+    warnings: [],
+  },
+  {
+    name: 'a missing JUnit report keeps the first failure',
+    first: {
+      ...firstRun,
+      junit: '',
+    },
+    status: 1,
+    warnings: [],
+  },
+  {
+    name: 'failed tests that pass when run again keep the job green and are named',
+    first: firstRun,
+    second: secondRun({ failedAgain: [] }),
+    status: 0,
+    warnings: [
+      flakyWarning,
+      '::warning file=tests/area.test.ts,line=20,title=Passed only when run again::fails twice%0AError: still broken',
+      setupWarning,
+    ],
+  },
+  {
+    name: 'a test that fails again fails the job and is not named as passing',
+    first: firstRun,
+    second: secondRun({ failedAgain: ['fails twice'] }),
+    status: 1,
+    warnings: [
+      flakyWarning,
+      setupWarning,
+    ],
+  },
+  {
+    name: 'a retry that omits first-run failures keeps the job red',
+    first: firstRun,
+    second: {
+      status: 0,
+      report: { testResults: [] },
+    },
+    status: 1,
+    warnings: [],
+  },
+])(
+  'CI tests: $name',
+  ({
+    first,
+    second,
+    status,
+    warnings,
+  }) => {
+    const runnerTemp = realpathSync(mkdtempSync(join(
+      tmpdir(),
+      'ci-tests-',
+    )))
+    temporaryFolders.push(runnerTemp)
+    const bin = join(
+      runnerTemp,
+      'bin',
+    )
+    const runs = join(
+      runnerTemp,
+      'runs',
+    )
+    const summaryPath = join(
+      runnerTemp,
+      'summary.md',
+    )
+    mkdirSync(bin)
+
+    for (const [
+      run,
+      result,
+    ] of Object.entries({
+        first,
+        second,
+      })) {
+      if (result) {
+        writeFileSync(
+          join(
+            runnerTemp,
+            `${run}.json`,
+          ),
+          JSON.stringify(result.report),
+        )
+        writeFileSync(
+          join(
+            runnerTemp,
+            `${run}.status`,
+          ),
+          String(result.status),
+        )
+        writeFileSync(
+          join(
+            runnerTemp,
+            `${run}.xml`,
+          ),
+          result.junit ?? '<testsuites></testsuites>\n',
+        )
+      }
+    }
+
+    writeFileSync(
+      join(
+        bin,
+        'pnpm',
+      ),
+      `#!/bin/sh
+run=first
+for arg; do
+  case "$arg" in
+    --outputFile.json=*) out="\${arg#--outputFile.json=}" ;;
+    --outputFile.junit=*) junit="\${arg#--outputFile.junit=}" ;;
+    --lastFailed) run=second ;;
+  esac
+done
+echo "$run" >> "${runs}"
+mkdir -p "$(dirname "$out")"
+cp "${runnerTemp}/$run.json" "$out"
+if [ -n "$junit" ]; then cp "${runnerTemp}/$run.xml" "$junit"; fi
+exit "$(cat "${runnerTemp}/$run.status")"
+`,
+      { mode: 0o755 },
+    )
+    const result = spawnSync(
+      '/bin/bash',
+      [
+        '-e',
+        '-c',
+        testsStep.run,
+      ],
+      {
+        cwd: policyRoot,
+        encoding: 'utf8',
+        timeout: CHILD_PROCESS_TIMEOUT_MS,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          REPORTS: join(
+            runnerTemp,
+            'reports',
+          ),
+          GITHUB_STEP_SUMMARY: summaryPath,
+        },
+      },
+    )
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(status)
+    expect(readFileSync(
+      runs,
+      'utf8',
+    )).toBe(second ? 'first\nsecond\n' : 'first\n')
+    const output = result.stdout.split('\n')
+    expect(output.filter(line => line.startsWith('::'))).toEqual(warnings)
+
+    if (warnings.length === 0) {
+      expect(existsSync(summaryPath)).toBe(false)
+
+      return
+    }
+
+    const summary = readFileSync(
+      summaryPath,
+      'utf8',
+    )
+    expect(summary).toContain('#### `tests/area.test.ts:12` › passes when run again\n\n```text\nAssertionError: expected 1 to be 2\n```')
+    expect(summary).toContain('#### `tests/setup-fails.test.ts` › the file outside its tests')
+    expect(summary.includes('fails twice')).toBe(status === 0)
   },
 )
 

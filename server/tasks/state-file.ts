@@ -1,20 +1,21 @@
-import { randomUUID } from 'node:crypto'
 import { finishLoading } from '#store/loading.ts'
-import { lstatSync, readFileSync, readlinkSync, symlinkSync, renameSync, rmSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { log } from '#core/diagnostics.ts'
 import type { TitanState } from '#core/model.ts'
 import { taskFiles } from '#store/file-home.ts'
-import { privateDir, replaceFile } from '#store/storage.ts'
+import { replaceFile } from '#store/storage.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { TASK_JSON, taskJsonText } from './task-json.ts'
 import { applyTaskJsonEdit, findTaskJsonEdit, reportTaskJsonProblem } from './task-json-edit.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { liveTask } from './select.ts'
 import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 
 export const STATE_FILE = 'state.md'
 
 const RECHECK_WRITTEN_FILES_EVERY_MS = 60_000
+export const TASK_STATE_WRITES_PER_PASS = 8
 const writtenFilesRecheckedAt = new WeakMap<Map<string, string>, Map<string, number>>()
 
 function taskStateText({
@@ -67,8 +68,12 @@ export function forgetWrittenTaskFiles({
   task: string
 }): void {
   written.delete(task)
-  written.delete(`${task}/check-link`)
   written.delete(writtenTaskJsonKey({ task }))
+}
+
+interface WriteBudget {
+  left: number
+  skipped: number
 }
 
 function replaceFileWhenChanged({
@@ -77,12 +82,14 @@ function replaceFileWhenChanged({
   path,
   text,
   recheck,
+  budget,
 }: {
   written: Map<string, string>
   key: string
   path: string
   text: string
   recheck: boolean
+  budget: WriteBudget
 }): void {
   const previous = written.get(key)
 
@@ -101,6 +108,14 @@ function replaceFileWhenChanged({
     }) : previous === text)
 
   if (!unchanged) {
+    if (budget.left <= 0) {
+      budget.skipped += 1
+      written.delete(key)
+
+      return
+    }
+
+    budget.left -= 1
     replaceFile({
       path,
       text,
@@ -113,80 +128,27 @@ function replaceFileWhenChanged({
   )
 }
 
-function bindPauseCheck({
-  home,
-  task,
-  folder,
-  written,
-}: {
-  home: string
-  task: string
-  folder: string
-  written: Map<string, string>
-}): void {
-  const key = `${task}/check-link`
-
-  if (written.get(key) === folder) {
-    return
-  }
-
-  const runtime = join(
-    home,
-    'runtime',
-    'tasks',
-    task,
-  )
-  privateDir({ dir: runtime })
-  const path = join(
-    runtime,
-    TASK_JSON,
-  )
-  const target = join(
-    folder,
-    TASK_JSON,
-  )
-  const current = lstatSync(
-    path,
-    { throwIfNoEntry: false },
-  )
-
-  if (!current?.isSymbolicLink() || readlinkSync(path) !== target) {
-    const staging = `${path}.${randomUUID()}.next`
-
-    try {
-      symlinkSync(
-        target,
-        staging,
-      )
-      renameSync(
-        staging,
-        path,
-      )
-    } finally {
-      rmSync(
-        staging,
-        { force: true },
-      )
-    }
-  }
-
-  written.set(
-    key,
-    folder,
-  )
-}
-
 export function* writeTaskStateSteps({
   home,
   titan,
   state,
   written,
+  limit = Infinity,
+  changed,
+  pending,
 }: {
   home: string
   titan: string
   state: TitanState
   written: Map<string, string>
-}): Generator<void> {
+  limit?: number
+  changed?: ReadonlySet<string>
+  pending?: Set<string>
+}): Generator<void, boolean> {
+  const budget: WriteBudget = {
+    left: limit,
+    skipped: 0,
+  }
   const cards = Object.values(state.cards)
   const queued = {
     ...state,
@@ -220,18 +182,19 @@ export function* writeTaskStateSteps({
       continue
     }
 
+    const hiddenAndUnchanged = !recheckWrittenFiles && !liveTask({ card }) && !changed?.has(card.id)
+
+    if (hiddenAndUnchanged && written.has(card.id)) {
+      continue
+    }
+
+    const skippedBefore = budget.skipped
+
     try {
       const folder = taskFiles({
         home,
         titan,
         task: card.id,
-      })
-
-      bindPauseCheck({
-        home,
-        task: card.id,
-        folder,
-        written,
       })
 
       replaceFileWhenChanged({
@@ -248,6 +211,7 @@ export function* writeTaskStateSteps({
           sessionsWithWorkingChild,
         }),
         recheck: recheckWrittenFiles,
+        budget,
       })
       const jsonKey = writtenTaskJsonKey({ task: card.id })
       const jsonPath = join(
@@ -299,7 +263,12 @@ export function* writeTaskStateSteps({
           sessionsWithWorkingChild,
         }),
         recheck: recheckWrittenFiles,
+        budget,
       })
+
+      if (budget.skipped > skippedBefore) {
+        pending?.add(card.id)
+      }
     } catch (error) {
       forgetWrittenTaskFiles({
         written,
@@ -314,8 +283,12 @@ export function* writeTaskStateSteps({
       })
     }
   }
+
+  return budget.skipped > 0
 }
 
-export function writeTaskStates({ ...options }: Parameters<typeof writeTaskStateSteps>[0]): void {
-  finishLoading({ steps: writeTaskStateSteps(options) })
+export function writeTaskStates({
+  ...options
+}: Parameters<typeof writeTaskStateSteps>[0]): boolean {
+  return finishLoading({ steps: writeTaskStateSteps(options) })
 }
