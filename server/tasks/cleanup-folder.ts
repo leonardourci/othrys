@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { readdir, rename } from 'node:fs/promises'
 import { basename, dirname, join, relative } from 'node:path'
 import { processPaths } from '#core/process-paths.ts'
 import { anotherTaskUsesCopy } from '#projects/copy-pool.ts'
@@ -29,6 +31,7 @@ const LINKING_FILES = [
   'task.json',
   'worker.log',
 ]
+const REMOVING = /\.[a-f0-9-]{36}\.removing$/
 const KIB = 1024
 const OUTSIDE_GIT = 'fatal: not a git repository (or any'
 
@@ -236,6 +239,40 @@ async function reasonToKeep({
   return result ? 'it holds a checkout, log or screenshot' : undefined
 }
 
+const removeFolder = ({
+  path,
+  runQuietly,
+}: {
+  path: string
+  runQuietly: RunQuietly
+}) => runQuietly({
+  command: 'rm',
+  args: [
+    '-rf',
+    path,
+  ],
+})
+
+async function finishCutOffRemovals({
+  root,
+  runQuietly,
+}: {
+  root: string
+  runQuietly: RunQuietly
+}): Promise<void> {
+  for (const name of await readdir(root)) {
+    if (REMOVING.test(name)) {
+      await removeFolder({
+        path: join(
+          root,
+          name,
+        ),
+        runQuietly,
+      })
+    }
+  }
+}
+
 // Removes the packages and builds in a task's runtime folder that nothing still needs.
 export async function cleanFolder({
   titanId,
@@ -253,6 +290,10 @@ export async function cleanFolder({
   const kept: string[] = []
   const removed: string[] = []
   let bytes = 0
+  await finishCutOffRemovals({
+    root,
+    runQuietly,
+  })
   const folders = await removableFolders({
     root,
     runQuietly,
@@ -327,12 +368,18 @@ export async function cleanFolder({
       return { skipped: 'the task is active again' }
     }
 
-    await runQuietly({
-      command: 'rm',
-      args: [
-        '-rf',
-        path,
-      ],
+    // A stop can cut the deletion off, and a half-deleted folder would look installed to a reopened task.
+    const removing = join(
+      root,
+      `${basename(path)}.${randomUUID()}.removing`,
+    )
+    await rename(
+      path,
+      removing,
+    )
+    await removeFolder({
+      path: removing,
+      runQuietly,
     })
     removed.push(path)
     bytes += Number.parseInt(

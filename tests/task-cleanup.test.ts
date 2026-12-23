@@ -140,7 +140,7 @@ const cleanupLine = ({ task }: { task: string }) => until({
 })
 
 test(
-  'a finished task loses its packages and builds, and keeps its work, results and linked files',
+  'a finished task loses its packages, builds and what a cut-off cleanup left, and keeps its work, results and linked files',
   async () => {
     await cleanAfter({ hours: 0 })
     const titan = await othrys.titan()
@@ -234,6 +234,7 @@ test(
       'app/web/node_modules/pkg/index.js',
       'tree/node_modules/pkg/index.js',
     ]
+    const cutOff = 'node_modules.0b1f3c1e-5f0e-4c59-9d5b-0a8f5f4c2f11.removing/pkg/index.js'
     const kept = [
       'app/tools/build/run.sh',
       'app/target/new-work.rs',
@@ -248,6 +249,7 @@ test(
     write({
       root: task.folder,
       files: [
+        cutOff,
         ...removed,
         'app/target/new-work.rs',
         'app/.cache/run.log',
@@ -283,6 +285,7 @@ test(
     const line = await cleanupLine({ task: task.id })
 
     const present = [
+      cutOff,
       ...removed,
       ...kept,
     ].filter(file => existsSync(join(
