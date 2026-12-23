@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
-import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 
 let othrys: Othrys
@@ -381,7 +381,8 @@ test(
         'show',
       ],
     })
-    const refused = await titan.ownerRefused({
+    const run = await operation({
+      env: process.env,
       args: [
         'rule',
         'apply',
@@ -396,9 +397,12 @@ test(
             },
           },
         }),
+        '--titan',
+        titan.id,
       ],
     })
-    expect(JSON.stringify(refused)).toContain('needs an effort for all its models')
+    expect(run.status).not.toBe(0)
+    expect(JSON.stringify(parsed(run).errors)).toContain('needs an effort for all its models')
 
     for (const helper of [
       {
