@@ -196,27 +196,46 @@ function gitData({
   sha: object,
   branch,
 }) {
-  const folder = join(
+  const objects = join(
     root,
     repo,
-  )
-  const objects = join(
-    folder,
     'git',
   )
-  const requests = readdirSync(folder).filter(file => /^\d+\.json$/.test(file))
-    .map(file => ({
-      file: join(
-        folder,
-        file,
+  const folders = ({ path }) => readdirSync(
+    path,
+    { withFileTypes: true },
+  ).filter(entry => entry.isDirectory())
+    .map(entry => entry.name)
+  // A pull request's head branch lives in `headRepo` when it comes from a fork, else in its own repository.
+  const requests = folders({ path: root })
+    .flatMap(owner => folders({
+      path: join(
+        root,
+        owner,
       ),
-      pr: read({
-        file: join(
-          folder,
+    }).map(name => `${owner}/${name}`))
+    .flatMap(base => readdirSync(join(
+      root,
+      base,
+    )).filter(file => /^\d+\.json$/.test(file))
+      .map(file => {
+        const path = join(
+          root,
+          base,
           file,
-        ),
-      }),
-    }))
+        )
+        const pr = read({ file: path })
+
+        return {
+          file: path,
+          route: `/repos/${base}/pulls/${file.slice(
+            0,
+            -5,
+          )}`,
+          headRepo: pr.headRepo ?? base,
+          pr,
+        }
+      }))
   const body = args.includes('--input') ? JSON.parse(readFileSync(
     0,
     'utf8',
@@ -271,7 +290,10 @@ function gitData({
     return
   }
 
-  const request = requests.find(({ pr }) => (pr.branch ?? 'feature') === branch)
+  const request = requests.find(({
+    headRepo,
+    pr,
+  }) => headRepo === repo && (pr.branch ?? 'feature') === branch)
 
   if (!request) {
     console.log('error: HTTP 404: Not Found\ncode: NOT_FOUND')
@@ -280,6 +302,7 @@ function gitData({
 
   const {
     file,
+    route,
     pr,
   } = request
 
@@ -321,8 +344,21 @@ function gitData({
         ...run,
         head_sha: body.sha,
       })),
+      holdAfterPush: undefined,
     }),
   })
+
+  // `holdAfterPush` holds the next read of the pull request, the first look at the new head's checks.
+  if (pr.holdAfterPush) {
+    writeRecord({
+      file: join(
+        root,
+        'pull-read-gate.json',
+      ),
+      content: JSON.stringify({ route }),
+    })
+  }
+
   payload({ value: { object: { sha: body.sha } } })
 }
 
@@ -459,7 +495,7 @@ if (args[0] === 'api') {
           head: {
             sha: head,
             ref: pr.branch ?? 'feature',
-            repo: { full_name: pulls[1] },
+            repo: { full_name: pr.headRepo ?? pulls[1] },
           },
           base: { ref: 'main' },
           user: { login: 'author' },

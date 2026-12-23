@@ -1130,7 +1130,7 @@ test(
 test(
   'merging a pull request first dates its stale changelog note to the merge day in one commit on its branch, then merges that head once its checks are green',
   async () => {
-    useFakeClock({
+    const clock = useFakeClock({
       now: '2026-12-23T10:00:00Z',
       dateOnly: true,
     })
@@ -1150,11 +1150,17 @@ test(
       file({ number }),
       'utf8',
     ))
-    const lint = ({ status }: { status: string }) => [
+    const lint = ({
+      status,
+      conclusion = status === 'completed' ? 'success' : null,
+    }: {
+      status: string
+      conclusion?: string | null
+    }) => [
       {
         name: 'Lint',
         status,
-        conclusion: status === 'completed' ? 'success' : null,
+        conclusion,
         app: { id: 1 },
       },
     ]
@@ -1229,6 +1235,33 @@ test(
               '2026-12-21-35-cart.md',
               '2026-12-23-35-cart.md',
             ],
+          },
+        ],
+        [
+          36,
+          {
+            notes: ['2026-12-21-36-cart.md'],
+            checksAfterPush: lint({ status: 'completed' }),
+            holdAfterPush: true,
+          },
+        ],
+        [
+          37,
+          {
+            headRepo: 'fork/shop',
+            branch: 'main',
+            notes: ['2026-12-21-37-cart.md'],
+            checksAfterPush: lint({ status: 'completed' }),
+          },
+        ],
+        [
+          38,
+          {
+            notes: ['2026-12-21-38-cart.md'],
+            checksAfterPush: lint({
+              status: 'completed',
+              conclusion: 'failure',
+            }),
           },
         ],
       ] as const) {
@@ -1324,6 +1357,46 @@ test(
     })
     expect(merges({ number: 35 })).toBe(0)
     expect(await mergeAttempt({ number: 35 })).toBeNull()
+
+    expect(await titan.owner({ args: merge({ number: 37 }) })).toMatchObject({
+      merge: 'merged',
+      head: fake({ number: 37 }).head,
+    })
+    expect(fake({ number: 37 }).notes).toEqual(['2026-12-23-37-cart.md'])
+    expect(calls({ route: '/repos/fork/shop/git/trees' })).toBe(1)
+    expect(calls({ route: '/repos/fork/shop/git/refs/heads/main' })).toBe(1)
+    expect(calls({ route: '/repos/o/shop/git/refs/heads/main' })).toBe(0)
+
+    expect(await titan.ownerRefused({ args: merge({ number: 38 }) })).toMatchObject({
+      code: 'MERGE_FAILED',
+      error: expect.stringContaining('its checks did not pass'),
+    })
+    expect(fake({ number: 38 })).toMatchObject({
+      state: 'open',
+      notes: ['2026-12-23-38-cart.md'],
+    })
+    expect(merges({ number: 38 })).toBe(0)
+    expect(await mergeAttempt({ number: 38 })).toBeNull()
+
+    const gate = join(
+      github,
+      'pull-read-gate.json',
+    )
+    const crossing = titan.owner({ args: merge({ number: 36 }) })
+    await until({
+      what: 'the merge to look at the checks of the commit that dated the note',
+      check: () => existsSync(`${gate}.ready`),
+    })
+    expect(fake({ number: 36 }).notes).toEqual(['2026-12-23-36-cart.md'])
+    clock.set({ at: '2026-12-24T00:00:05Z' })
+    rmSync(gate)
+    expect(await crossing).toMatchObject({
+      merge: 'merged',
+      head: fake({ number: 36 }).head,
+    })
+    expect(fake({ number: 36 }).notes).toEqual(['2026-12-24-36-cart.md'])
+    expect(calls({ route: '/git/refs/heads/pr-36' })).toBe(2)
+    expect(merges({ number: 36 })).toBe(1)
   },
 )
 
