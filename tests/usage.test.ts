@@ -219,27 +219,21 @@ test(
   'each finished turn is counted once in the spend ledger, across a restart and a rebuild from the transcripts',
   async () => {
     const titan = await othrys.titan()
-    const { worker } = await titan.startTask({
+    await titan.startTask({
       key: 'ledger-pi',
       harness: 'pi',
     })
     const task = (await titan.task({ key: 'ledger-pi' })).id as string
 
-    const send = async ({ turn }: { turn: number }) => {
-      await titan.owner({
-        args: [
-          'send',
-          '--task',
-          'ledger-pi',
-          '--text',
-          `Turn ${turn}`,
-        ],
-      })
-      await until({
-        what: `turn ${turn} to finish`,
-        check: () => worker.answered === turn,
-      })
-    }
+    const send = ({ turn }: { turn: number }) => titan.owner({
+      args: [
+        'send',
+        '--task',
+        'ledger-pi',
+        '--text',
+        `Turn ${turn}`,
+      ],
+    })
 
     await until({
       what: 'the first turn in the ledger',
