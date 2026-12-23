@@ -24,18 +24,19 @@ export function TaskDragHandle({...props}: ComponentProps<typeof IconButton>) {
 type TaskCardDragProps = Omit<ComponentProps<typeof AnimatedCardShell>, 'ref'> & {
   item: SortItem
   disabled: Parameters<typeof useSortItem>[0]['disabled']
-  modal: boolean
+  // A floating card is not in its row's sort order; its row keeps a closed copy.
+  floating: boolean
   elementRef: RefCallback<HTMLElement>
 }
 
 export function TaskCardDrag({
-  modal,
+  floating,
   elementRef,
   item,
   disabled,
   ...props
 }: TaskCardDragProps) {
-  if (modal) {
+  if (floating) {
     return <AnimatedCardShell {...props} ref={elementRef} />
   }
 
@@ -54,7 +55,7 @@ function SortableTaskCard({
   disabled,
   elementRef,
   ...props
-}: Omit<TaskCardDragProps, 'modal'>) {
+}: Omit<TaskCardDragProps, 'floating'>) {
   const sort = useSortItem({
     item,
     disabled,

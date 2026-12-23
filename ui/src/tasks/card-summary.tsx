@@ -63,6 +63,7 @@ export function CardSummary({
   agentDetails,
   heading,
   editing = false,
+  expanded = false,
   tabIndex = -1,
 }: {
   card: Card
@@ -77,6 +78,8 @@ export function CardSummary({
   agentDetails?: ReactNode
   heading?: ReactNode
   editing?: boolean
+  // The card floats open beside the rows.
+  expanded?: boolean
   tabIndex?: number
 }) {
   const agent = card.agent && <span className="card-agent ml-auto inline-flex text-muted" tabIndex={agentDetails ? 0 : undefined} aria-label={harnessName({ provider: card.agent.provider })}><Icon name={card.agent.provider} /></span>
@@ -102,7 +105,7 @@ export function CardSummary({
         {heading ?? (!editing && (
           <CardTitle
             title={card.title}
-            expanded={false}
+            expanded={expanded}
             open={open ?? (() => {})}
             data-card={card.id}
             tabIndex={tabIndex}

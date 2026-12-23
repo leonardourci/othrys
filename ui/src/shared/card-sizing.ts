@@ -1,5 +1,3 @@
-import { DEFAULT_OPEN_CARD_HEIGHT, OPEN_CARD_MIN_HEIGHT, OPEN_CARD_MIN_WIDTH } from '#preferences/workspace.ts'
-
 const styles = typeof document === 'undefined' ? undefined : getComputedStyle(document.documentElement)
 const spacing = styles?.getPropertyValue('--spacing').trim() ?? ''
 const rootFont = parseFloat(styles?.fontSize ?? '16')
@@ -28,16 +26,6 @@ export const CARD_SIZING = {
   nest: {
     hoverScale: 0.84,
     dropScale: 0.12,
-  },
-  open: {
-    minWidth: OPEN_CARD_MIN_WIDTH,
-    minHeight: OPEN_CARD_MIN_HEIGHT,
-    height: DEFAULT_OPEN_CARD_HEIGHT,
-  },
-  modal: {
-    margin: 16,
-    widthFraction: 0.7,
-    heightFraction: 0.8,
   },
 } as const
 

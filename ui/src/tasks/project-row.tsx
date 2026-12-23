@@ -9,7 +9,7 @@ import { ProjectRowHeader } from './project-row-header.tsx'
 import { SortablePanel } from '#web-shared/ui/sortable-panel.tsx'
 import { IDEAS_COLUMN, taskSortScope, type ProjectColumnData } from './project-view.ts'
 
-// The one vertical list of a Titan's project rows; it alone scrolls, and an open card fills its height.
+// The one vertical list of a Titan's project rows; it alone scrolls, and open cards float over it.
 export function ProjectRows({
   titanId,
   listRef,

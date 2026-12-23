@@ -1,4 +1,3 @@
-import { taskProjectGroup } from '#tasks/order.ts'
 import { tokens } from '#oracle/query.ts'
 import type { TitanState } from '#core/model.ts'
 import { projectGroups } from '#projects/groups.ts'
@@ -102,38 +101,25 @@ export function cardState({
   return status
 }
 
-export function expandedByColumn({
+// Open cards beyond the places close the one open the longest first, never one named in keep while another can go.
+export function fitOpenCards({
   ids,
-  cards,
-  state,
+  places,
+  keep,
 }: {
-  state?: TitanState
   ids: string[]
-  cards: Record<string, Card>
+  places: number
+  keep: (string | null)[]
 }): string[] {
-  const columnOf = ({ id }: { id: string }) => {
-    const card = cards[id]
+  const fitted = [...new Set(ids)]
 
-    if (state && card) {
-      return taskProjectGroup({
-        state,
-        card,
-      })
-    }
-
-    return card ? card.project ?? 'ideas' : id
+  while (fitted.length > places) {
+    const closing = fitted.find(id => !keep.includes(id)) ?? fitted[0]!
+    fitted.splice(
+      fitted.indexOf(closing),
+      1,
+    )
   }
 
-  const open = new Set<string>(), kept: string[] = []
-
-  for (const id of [...ids].reverse()) {
-    const column = columnOf({ id })
-
-    if (!open.has(column)) {
-      open.add(column)
-      kept.push(id)
-    }
-  }
-
-  return kept.reverse()
+  return fitted
 }
