@@ -174,6 +174,8 @@ const ROWS = {
 }
 
 // The tokens a transcript spent since the cursor; undefined when the file cannot be read.
+const CHUNK_BYTES = 8 * 1024 * 1024
+
 export function readSpend({
   provider,
   path,
@@ -186,38 +188,55 @@ export function readSpend({
   rows: SpendRow[]
   cursor: SpendCursor
 } | undefined {
-  const tail = readTranscript({
-    cursor: {
-      source: path,
-      identity: cursor?.identity ?? '',
-      pos: cursor?.pos ?? 0,
-    },
-  })
-
-  if (!tail) {
-    return undefined
-  }
-
-  const next: SpendCursor = tail.reset || !cursor ? {
-    identity: tail.identity,
-    pos: 0,
-  } : {
-    ...cursor,
-    identity: tail.identity,
-  }
   const row = ROWS[harnessOf({ provider })]
-  const rows = tail.lines.flatMap(({ record }) => {
-    const found = row({
-      record: object({ value: record }),
-      cursor: next,
+  const rows: SpendRow[] = []
+  let next: SpendCursor | undefined
+
+  // A first read of a long transcript goes in chunks, so it never holds the whole file in memory.
+  for (;;) {
+    const tail = readTranscript({
+      cursor: {
+        source: path,
+        identity: next?.identity ?? cursor?.identity ?? '',
+        pos: next?.pos ?? cursor?.pos ?? 0,
+      },
+      maxBytes: CHUNK_BYTES,
     })
 
-    return found && sum({ tokens: found.tokens }) ? [found] : []
-  })
-  next.pos = tail.end
+    if (!tail) {
+      return next && {
+        rows,
+        cursor: next,
+      }
+    }
 
-  return {
-    rows,
-    cursor: next,
+    next ??= tail.reset || !cursor ? {
+      identity: tail.identity,
+      pos: 0,
+    } : {
+      ...cursor,
+      identity: tail.identity,
+    }
+
+    for (const { record } of tail.lines) {
+      const found = row({
+        record: object({ value: record }),
+        cursor: next,
+      })
+
+      if (found && sum({ tokens: found.tokens })) {
+        rows.push(found)
+      }
+    }
+
+    const done = tail.end === next.pos || tail.end >= tail.size
+    next.pos = tail.end
+
+    if (done) {
+      return {
+        rows,
+        cursor: next,
+      }
+    }
   }
 }
