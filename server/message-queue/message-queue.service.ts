@@ -86,6 +86,15 @@ export function createMessageQueue({
 }) {
   let releasing = false
 
+  const releaseSoon = () => {
+    setImmediate(() => reconcile({ state: loadTitan({ titanId }).state }))
+  }
+
+  const released = () => {
+    releasing = false
+    releaseSoon()
+  }
+
   const giveBack = async () => await write({
     fn: ({ writer }) => handOver({
       writer,
@@ -153,7 +162,7 @@ export function createMessageQueue({
             text: titanDelivery({ message }),
           })
         } finally {
-          releasing = false
+          released()
         }
       },
     })
@@ -211,7 +220,7 @@ export function createMessageQueue({
             carried: batch.map(message => message.id),
           })
         } finally {
-          releasing = false
+          released()
         }
       },
     })
@@ -248,9 +257,7 @@ export function createMessageQueue({
         carried: claimed.map(message => message.id),
       } : undefined
     },
-    releaseSoon: () => {
-      setImmediate(() => reconcile({ state: loadTitan({ titanId }).state }))
-    },
+    releaseSoon,
   }
 }
 

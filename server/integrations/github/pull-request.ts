@@ -8,6 +8,28 @@ const VIEW_TIMEOUT_MS = 30_000
 const API_PAGE_SIZE = 100
 const BODY_MAX = 8000
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
+const PULL_REQUEST_QUERY = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){url title state isDraft mergeable baseRefName headRefName headRefOid headRepository{nameWithOwner} author{login} comments{totalCount} reviews{totalCount} commits(last:1){nodes{commit{oid statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}}}}}'
+const PASSED_CHECK_STATES = new Set([
+  'SUCCESS',
+  'NEUTRAL',
+])
+const FAILED_CHECK_STATES = new Set([
+  'FAILURE',
+  'TIMED_OUT',
+  'ACTION_REQUIRED',
+  'STARTUP_FAILURE',
+  'STALE',
+  'CANCELLED',
+  'ERROR',
+])
+const SKIPPED_CHECK_STATES = new Set([
+  'SKIPPED',
+  'EXPECTED',
+])
+const MERGEABLE_CONFLICTS: Record<string, boolean | undefined> = {
+  MERGEABLE: false,
+  CONFLICTING: true,
+}
 
 export function ghAxi() {
   const override = process.env.OTHRYS_GH_AXI
@@ -347,6 +369,39 @@ function parsePullRequestDetails({ input }: { input: unknown }): PullRequestDeta
   }
 }
 
+interface CheckStateCount {
+  state: string
+  count: number
+}
+
+interface PullRequestNode {
+  url?: unknown
+  title?: unknown
+  state?: unknown
+  isDraft?: unknown
+  mergeable?: unknown
+  baseRefName?: unknown
+  headRefName?: unknown
+  headRefOid?: unknown
+  headRepository?: { nameWithOwner?: unknown } | null
+  author?: { login?: unknown } | null
+  comments?: { totalCount?: unknown }
+  reviews?: { totalCount?: unknown }
+  commits?: {
+    nodes?: ({
+      commit?: {
+        oid?: unknown
+        statusCheckRollup?: {
+          contexts?: {
+            checkRunCountsByState?: CheckStateCount[]
+            statusContextCountsByState?: CheckStateCount[]
+          }
+        } | null
+      }
+    } | null)[]
+  }
+}
+
 interface PullRequestChecks {
   summary: string
   failed: number
@@ -364,6 +419,7 @@ export interface PullRequestObservation {
   // Conversation comments and reviews together.
   comments: number
   reviewCount: number
+  mergeability?: PullRequestMergeability
 }
 
 export interface PullRequestStatus extends PullRequestObservation {
@@ -373,7 +429,7 @@ export interface PullRequestStatus extends PullRequestObservation {
 // gh-axi's checks line ("3 passed, 1 failed, 1 skipped, 6 total").
 function checkCounts({ summary }: { summary: string }): PullRequestChecks {
   return {
-    summary: summary.split(' — ')[0]!,
+    summary,
     failed: failedChecks({ checks: summary }),
     pending: pendingChecks({ checks: summary }),
   }
@@ -432,53 +488,40 @@ async function readPullRequestStatus({
     return undefined
   }
 
-  const route = `/repos/${pr.repo}/pulls/${pr.number}`
-  const before = await githubApi({
-    args: [route],
-    fresh: true,
-  }) as PullRequestTimingDetails | null
-  const { stdout } = await runFile({
-    command: ghAxi(),
+  const [
+    owner,
+    name,
+  ] = pr.repo.split('/')
+  const response = await githubApi({
     args: [
-      'pr',
-      'view',
-      pr.number,
-      '--repo',
-      pr.repo,
+      'POST',
+      'graphql',
+      '--field',
+      `query=${PULL_REQUEST_QUERY}`,
+      '--field',
+      `owner=${owner}`,
+      '--field',
+      `repo=${name}`,
+      '--field',
+      `number=${pr.number}`,
     ],
-    options: { timeout: VIEW_TIMEOUT_MS },
-  })
-  const state = field({
-    out: stdout,
-    key: 'state',
-  })
+  }) as { data?: { repository?: { pullRequest?: PullRequestNode | null } | null } } | null
+  const node = response?.data?.repository?.pullRequest
+  const state = typeof node?.state === 'string' ? node.state.toLowerCase() : undefined
 
-  if (state !== 'open' && state !== 'merged' && state !== 'closed') {
-    throw new Error('gh-axi returned no recognized pull request state')
+  if (!node || (state !== 'open' && state !== 'merged' && state !== 'closed')) {
+    throw new Error('GitHub returned no recognized pull request state')
   }
 
-  const fieldCount = ({ key }: { key: string }) => {
-    const value = Number.parseInt(field({
-      out: stdout,
-      key,
-    }) ?? '')
-
-    return Number.isNaN(value) ? 0 : value
-  }
-
-  const reviewCount = fieldCount({ key: 'review_count' })
-  const details = await githubApi({
-    args: [route],
-    fresh: true,
-  }) as PullRequestTimingDetails | null
-  const canonicalUrl = details?.html_url
+  const canonicalUrl = node.url
 
   if (typeof canonicalUrl !== 'string' || !pullRequestRef({ url: canonicalUrl })) {
     throw new Error('GitHub pull request has no canonical URL')
   }
 
-  const currentHead = details?.head?.sha
-  const sameHead = Boolean(currentHead) && before?.head?.sha === currentHead
+  const commit = node.commits?.nodes?.[0]?.commit
+  const currentHead = typeof node.headRefOid === 'string' ? node.headRefOid : undefined
+  const sameHead = Boolean(currentHead) && commit?.oid === currentHead
 
   if (!sameHead && retry) {
     return readPullRequestStatus({
@@ -488,64 +531,100 @@ async function readPullRequestStatus({
   }
 
   const head = sameHead ? currentHead : undefined
+  const contexts = commit?.statusCheckRollup?.contexts
   const checks = head ? checkCounts({
-    summary: field({
-      out: stdout,
-      key: 'checks',
-    }) ?? '',
+    summary: checksSummary({
+      counts: [
+        ...contexts?.checkRunCountsByState ?? [],
+        ...contexts?.statusContextCountsByState ?? [],
+      ],
+    }),
   }) : undefined
   let pendingWorkflows: PendingWorkflow[] | null | undefined
 
-  if (state === 'open' && checks && checks.pending > 0) {
+  if (state === 'open' && head && checks && checks.pending > 0) {
     pendingWorkflows = null
 
-    if (head && details?.head) {
-      try {
-        pendingWorkflows = await pendingPullRequestWorkflows({
-          ...pr,
-          head,
-          branch: details.head.ref,
-          headRepo: details.head.repo?.full_name,
-        })
-      } catch (error) {
-        log({
-          level: 'warn',
-          operation: 'follow.workflows',
-          error: new Error(
-            `Could not read workflow timing for ${url}`,
-            { cause: error },
-          ),
-        })
-      }
+    try {
+      pendingWorkflows = await pendingPullRequestWorkflows({
+        ...pr,
+        head,
+        branch: typeof node.headRefName === 'string' ? node.headRefName : undefined,
+        headRepo: typeof node.headRepository?.nameWithOwner === 'string' ? node.headRepository.nameWithOwner : undefined,
+      })
+    } catch (error) {
+      log({
+        level: 'warn',
+        operation: 'follow.workflows',
+        error: new Error(
+          `Could not read workflow timing for ${url}`,
+          { cause: error },
+        ),
+      })
     }
   }
+
+  const reviewCount = totalCount({ connection: node.reviews })
 
   return {
     url: canonicalUrl,
     head,
     pendingWorkflows,
-    title: field({
-      out: stdout,
-      key: 'title',
-    }),
+    title: typeof node.title === 'string' ? node.title : undefined,
     state,
-    draft: field({
-      out: stdout,
-      key: 'draft',
-    }) !== 'no',
+    draft: node.isDraft !== false,
     checks,
-    comments: fieldCount({ key: 'comment_count' }) + reviewCount,
+    comments: totalCount({ connection: node.comments }) + reviewCount,
     reviewCount,
+    mergeability: {
+      base: typeof node.baseRefName === 'string' ? node.baseRefName : '',
+      author: node.author?.login,
+      conflicts: MERGEABLE_CONFLICTS[String(node.mergeable)],
+    },
   }
 }
 
-interface PullRequestTimingDetails {
-  html_url?: unknown
-  head?: {
-    sha?: string
-    ref?: string
-    repo?: { full_name?: string } | null
+function totalCount({ connection }: { connection?: { totalCount?: unknown } | null }): number {
+  return typeof connection?.totalCount === 'number' ? connection.totalCount : 0
+}
+
+function checksSummary({ counts }: { counts: CheckStateCount[] }): string {
+  let passed = 0
+  let failed = 0
+  let skipped = 0
+  let total = 0
+
+  for (const {
+    state,
+    count,
+  } of counts) {
+    total += count
+
+    if (PASSED_CHECK_STATES.has(state)) {
+      passed += count
+    } else if (FAILED_CHECK_STATES.has(state)) {
+      failed += count
+    } else if (SKIPPED_CHECK_STATES.has(state)) {
+      skipped += count
+    }
   }
+
+  if (total === 0) {
+    return '0 passed, 0 failed'
+  }
+
+  const parts = [
+    `${passed} passed`,
+    `${failed} failed`,
+  ]
+
+  if (skipped > 0) {
+    parts.push(`${skipped} skipped`)
+  }
+
+  parts.push(`${total} total`)
+
+  return parts.join(', ')
 }
 
 async function pendingPullRequestWorkflows({
@@ -679,33 +758,6 @@ function reviewersRequestingChanges({
   ]) => review.requestsChanges)
     .map(([login]) => login)
     .sort()
-}
-
-export async function pullRequestMergeability(
-  { url }: { url: string },
-): Promise<PullRequestMergeability> {
-  const pr = pullRequestRef({ url })
-
-  if (!pr) {
-    throw new Error(`not a GitHub pull request: ${url}`)
-  }
-
-  const details = await githubApi({ args: [`/repos/${pr.repo}/pulls/${pr.number}`] }) as {
-    mergeable?: unknown
-    base?: { ref?: unknown }
-    user?: { login?: unknown }
-  } | null
-  const base = details?.base?.ref
-
-  if (typeof base !== 'string' || !base) {
-    throw new Error('GitHub pull request metadata is unreadable')
-  }
-
-  return {
-    base,
-    author: details?.user?.login,
-    conflicts: typeof details?.mergeable === 'boolean' ? !details.mergeable : undefined,
-  }
 }
 
 export async function pullRequestChangeRequests({

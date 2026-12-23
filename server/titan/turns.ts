@@ -1224,6 +1224,10 @@ export function createTitanTurns({
         } finally {
           entering -= 1
           queuedTitan.delete(id)
+
+          if (!queuedTitan.size) {
+            messageQueue.releaseSoon()
+          }
         }
       })()
     }
