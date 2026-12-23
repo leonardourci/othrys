@@ -23,6 +23,8 @@ jobs:
       voice: ${{ steps.scope.outputs.voice }}
       fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
       covered: ${{ steps.covered.outputs.cache-hit }}
+      parts: ${{ steps.parts.outputs.parts }}
+      others: ${{ steps.parts.outputs.others }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,6 +71,13 @@ jobs:
             tests=all
           fi
           printf 'tests=%s\nvoice=%s\n' "$tests" "$voice" | tee -a "$GITHUB_OUTPUT"
+
+      - id: parts
+        if: github.event_name == 'push' || steps.scope.outputs.tests != 'none'
+        env:
+          TESTS: ${{ github.event_name == 'push' && 'all' || steps.scope.outputs.tests }}
+        shell: bash
+        run: node scripts/ci/test-parts.ts plan "$TESTS" | tee -a "$GITHUB_OUTPUT"
 
       - id: fingerprint
         if: steps.scope.outputs.tests != 'none'
@@ -118,7 +127,13 @@ jobs:
     environment: ${{ github.event_name == 'pull_request' && needs.scope.outputs.covered != 'true' && 'ci' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
     env:
+      PART: 1
+      TESTS: ${{ fromJSON(needs.scope.result == 'success' && needs.scope.outputs.parts || '{"1":"all"}')['1'] }}
+      OTHERS: ${{ needs.scope.result == 'success' && needs.scope.outputs.others || '[]' }}
       COVERED: ${{ needs.scope.outputs.covered == 'true' }}
       FINGERPRINT: ${{ github.event_name == 'pull_request' && needs.scope.outputs.fingerprint || '' }}
     steps:
@@ -126,24 +141,29 @@ jobs:
         if: env.COVERED == 'true'
         run: echo "An earlier green run of this pull request tested the same changes (fingerprint $FINGERPRINT)."
 
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
         if: env.COVERED != 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - &node
+        uses: actions/setup-node@v4
         if: env.COVERED != 'true'
         with:
           node-version: 24
 
-      - if: env.COVERED != 'true'
+      - &corepack
+        if: env.COVERED != 'true'
         run: corepack enable
 
-      - if: env.COVERED != 'true'
+      - &install
+        if: env.COVERED != 'true'
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright browsers
+      - &browsers
+        name: Install Playwright browsers
         if: env.COVERED != 'true'
         uses: ./.github/actions/playwright
         timeout-minutes: 5
@@ -164,12 +184,12 @@ jobs:
         if: env.COVERED != 'true'
         run: pnpm run knip
 
-      - name: Tests
+      - &tests
+        name: Tests
         if: env.COVERED != 'true'
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
           REPORTS: ${{ runner.temp }}/test-reports
-          TESTS: ${{ github.event_name == 'pull_request' && needs.scope.result == 'success' && needs.scope.outputs.tests || 'all' }}
         run: |
           files=()
           if [ "$TESTS" != all ]; then read -r -a files <<< "$TESTS"; fi
@@ -185,14 +205,57 @@ jobs:
           exit "$status"
 
       # The tests' scratch homes and the Postgres log, so a failure only CI shows can be read.
-      - name: Keep the test files
+      - &test-files
+        name: Keep the test files
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-files
+          name: test-files-${{ env.PART }}
           path: ${{ runner.temp }}/test-files
           retention-days: 3
           if-no-files-found: ignore
+
+      - &report
+        name: Keep the test report
+        if: ${{ !cancelled() && env.COVERED != 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-${{ env.PART }}
+          path: ${{ runner.temp }}/test-reports/first.json
+          retention-days: 7
+          if-no-files-found: ignore
+          overwrite: true
+
+      - name: Wait for the other parts
+        if: env.COVERED != 'true' && env.OTHERS != '[]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          expected=$(jq length <<< "$OTHERS")
+          for attempt in $(seq 1 180); do
+            parts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("Tests part")) | {name, status, conclusion}]') || parts='[]'
+            if jq --exit-status --argjson expected "$expected" 'length == $expected and all(.status == "completed")' <<< "$parts" > /dev/null; then
+              jq --raw-output '.[] | "\(.name): \(.conclusion)"' <<< "$parts"
+              jq --exit-status 'all(.conclusion == "success")' <<< "$parts" > /dev/null
+              exit
+            fi
+            sleep 10
+          done
+          echo "The other parts did not finish in 30 minutes: $parts" >&2
+          exit 1
+
+      - name: Collect the test reports
+        if: env.COVERED != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: test-report-*
+          path: ${{ runner.temp }}/part-reports
+
+      - name: Check that every test file ran once
+        if: env.COVERED != 'true'
+        env:
+          CHOSEN: ${{ github.event_name == 'pull_request' && needs.scope.result == 'success' && needs.scope.outputs.tests || 'all' }}
+        run: node scripts/ci/test-parts.ts check "$RUNNER_TEMP/part-reports" "$CHOSEN"
 
       - name: Record that these changes passed
         if: env.COVERED != 'true' && env.FINGERPRINT != ''
@@ -203,6 +266,31 @@ jobs:
         with:
           path: tests-passed
           key: tests-passed-${{ env.FINGERPRINT }}
+
+  part:
+    name: Tests part
+    needs: scope
+    if: ${{ needs.scope.outputs.covered != 'true' && needs.scope.outputs.others != '' && needs.scope.outputs.others != '[]' }}
+    environment: ${{ github.event_name == 'pull_request' && 'ci' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.scope.outputs.others) }}
+    env:
+      PART: ${{ matrix.part }}
+      TESTS: ${{ fromJSON(needs.scope.outputs.parts)[matrix.part] }}
+    steps:
+      - *checkout
+      - *node
+      - *corepack
+      - *install
+      - *browsers
+      - run: pnpm run build
+      - *tests
+      - *test-files
+      - *report
 
   voice:
     name: Voice server
