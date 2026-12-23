@@ -341,6 +341,19 @@ if (args[0] === 'api') {
       number,
       args,
     })
+    const route = `/repos/${repo}/pulls/${number}`
+    const gate = join(
+      root,
+      'pull-read-gate.json',
+    )
+
+    if (existsSync(gate) && read({ file: gate }).route === route && !existsSync(`${gate}.ready`)) {
+      await waitForGate({
+        gate,
+        value: route,
+      })
+    }
+
     const head = pr.head ?? HEAD
 
     if (pr.pushAfterView) {
