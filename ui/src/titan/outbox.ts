@@ -52,6 +52,7 @@ export interface MessageAttempt {
   text: string
   id: string
   pending: boolean
+  queue?: boolean
 }
 
 export function readAttempt({

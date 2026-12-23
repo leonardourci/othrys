@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **The model pinning test no longer fails when it runs after the command accounts test.** That test now puts back the accounts it replaces on the shared test server.
+- **The model pinning test no longer fails when it runs after the command accounts test.** The accounts test now puts back the accounts it replaces on the shared test server.

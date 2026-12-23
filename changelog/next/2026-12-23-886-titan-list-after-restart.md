@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **No freeze while the Titan list loads after a restart.** Finding each Titan's place in the list no longer reads its whole history at once, which held the server for up to two seconds right after a restart. The list keeps the same order.
+- **No freeze while the Titan list loads after a restart.** The server no longer stalls for up to two seconds while it orders the Titan list after a restart.
 
 ## Fixed
 

@@ -23,6 +23,8 @@ import { ComposerExpand } from './composer-expand.tsx'
 import { ComposerShortcutHint } from './composer-shortcut-hint.tsx'
 import { useFieldVoice } from './composer-voice.ts'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
+import { replyArgs } from './chat-send.ts'
+import { keySendWay, SendControl } from './composer-queue.tsx'
 
 export function Composer({
   titanId,
@@ -48,6 +50,7 @@ export function Composer({
   unavailable = false,
   limitHeight = true,
   showFocusShortcut = false,
+  queue,
 }: {
   fieldLabel?: string
   placeholder?: string
@@ -74,6 +77,10 @@ export function Composer({
   // An Add project request to write into the draft; projectRequested clears it once written.
   projectRequest?: boolean
   projectRequested?(): void
+  queue?: {
+    list?: ReactNode
+    unavailable?: string
+  }
 }) {
   const readOnly = useContext(ReadOnlyFields)
   const {
@@ -195,7 +202,15 @@ export function Composer({
 
   const insertBlock = ({ block }: { block: string }) => field.current!.insertBlock({ block })
 
-  const send = async ({ restore = false }: { restore?: boolean } = {}) => {
+  const canQueue = queue !== undefined && queue.unavailable === undefined
+
+  const send = async ({
+    restore = false,
+    queued = false,
+  }: {
+    restore?: boolean
+    queued?: boolean
+  } = {}) => {
     const {
       text: draft,
       comments,
@@ -238,6 +253,11 @@ export function Composer({
     }
 
     attempt.current.pending = true
+
+    if (!restore) {
+      attempt.current.queue = queued
+    }
+
     saveAttempt({
       key: card,
       titanId: cacheIdentity,
@@ -263,11 +283,12 @@ export function Composer({
     try {
       await command({
         name: 'reply',
-        args: [
+        args: replyArgs({
           card,
           text,
-          attempt.current.id,
-        ],
+          id: attempt.current.id,
+          queue: attempt.current.queue,
+        }),
       })
     } catch {
       // The chat keeps a message that was not sent, marked with a retry; the error is shown there.
@@ -305,7 +326,7 @@ export function Composer({
       e.preventDefault()
 
       if (!e.repeat) {
-        void send()
+        void send({ queued: canQueue && keySendWay({ event: e.nativeEvent }) === 'queue' })
       }
     }
   }
@@ -314,6 +335,8 @@ export function Composer({
   const expanded = touch && tall
   const touchPadding = touch ? '[&_.composer-text]:pr-7' : ''
   const showShortcutHint = showFocusShortcut && !touch
+  const sendTitle = sending ? 'Sending…' : `${sendHint}${thread?.route ? ` · through ${thread.via ?? 'the recorded route'}` : ''}`
+  const sendDisabled = readOnly || unavailable || sending || disabled
 
   return (
     <ComposerFrame
@@ -345,6 +368,7 @@ export function Composer({
         }
       }}
     >
+      {queue?.list}
       {commented > 0 && (
         <CommentsPill
           count={commented}
@@ -491,16 +515,26 @@ export function Composer({
           </ComposerAction>
         )}
         <VoiceControl voice={voice} label="Dictate reply" className="ml-auto [&~.composer-send]:ml-0" />
-        <ComposerAction
-          kind="send"
-          type="submit"
-          variant="primary"
-          aria-label={sendLabel}
-          title={sending ? 'Sending…' : `${sendHint}${thread?.route ? ` · through ${thread.via ?? 'the recorded route'}` : ''}`}
-          disabled={readOnly || unavailable || sending || disabled}
-        >
-          <Icon name="send" size={ICON_SIZE.toolbar} />
-        </ComposerAction>
+        {queue ? (
+          <SendControl
+            label={sendLabel}
+            title={sendTitle}
+            disabled={sendDisabled}
+            unavailable={queue.unavailable}
+            send={({ queue: queued }) => void send({ queued })}
+          />
+        ) : (
+          <ComposerAction
+            kind="send"
+            type="submit"
+            variant="primary"
+            aria-label={sendLabel}
+            title={sendTitle}
+            disabled={sendDisabled}
+          >
+            <Icon name="send" size={ICON_SIZE.toolbar} />
+          </ComposerAction>
+        )}
       </ComposerBar>
     </ComposerFrame>
   )

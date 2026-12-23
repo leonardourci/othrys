@@ -309,27 +309,27 @@ test(
 
 ## New
 
-- **Faster boards.** Boards open faster. (2026-12-20, #901)
+- **Faster boards.** Boards open faster. (2026-12-20, [#901](https://github.com/leonardourci/othrys/pull/901))
 
 ## Fixed
 
-- **No more freezes.** The server keeps answering. (2026-12-21, #905)
+- **No more freezes.** The server keeps answering. (2026-12-21, [#905](https://github.com/leonardourci/othrys/pull/905))
 
   ![The server under load](https://example.test/load.mp4)
-- **Earlier fix.** Boards stay open. (2026-12-20, #901)
+- **Earlier fix.** Boards stay open. (2026-12-20, [#901](https://github.com/leonardourci/othrys/pull/901))
   ![Board](https://example.test/board.png)
-- **Video.** Watch the board. (2026-12-20, #901)
+- **Video.** Watch the board. (2026-12-20, [#901](https://github.com/leonardourci/othrys/pull/901))
   <video src="https://example.test/board.mp4"></video>
 
 <details><summary>For agents</summary>
 
-- Boards load lazily now. (2026-12-20, #901)
+- Boards load lazily now. (2026-12-20, [#901](https://github.com/leonardourci/othrys/pull/901))
 
 </details>
 
 <details><summary>Internal</summary>
 
-- **Retry the download.** CI retries once. (2026-12-21, #905)
+- **Retry the download.** CI retries once. (2026-12-21, [#905](https://github.com/leonardourci/othrys/pull/905))
 
 </details>
 `)
@@ -341,6 +341,35 @@ test(
 
     expect(unwritten.status).toBe(1)
     expect(unwritten.stderr).toContain('changelog/0.6.0.md: replace {title}')
+  },
+)
+
+test(
+  'the check refuses an item longer than its section allows and names it, counting every paragraph after the bold title but no image or video',
+  () => {
+    const root = repository()
+    const sentence = ({ length }: { length: number }) => `${'a'.repeat(length - 1)}.`
+    write({
+      root,
+      file: '2026-12-20-901-long.md',
+      text: note({
+        newItem: `- **A title that does not count.** ${sentence({ length: 160 })}`,
+        fixed: `- **Too long.** ${sentence({ length: 161 })}\n- **Two paragraphs.** ${sentence({ length: 100 })}\n\n  ${sentence({ length: 100 })}`,
+        internal: `- **With an image.** ${sentence({ length: 160 })}\n  ![Board](https://example.test/board.png)\n  <video src="https://example.test/board.mp4"></video>`,
+        agents: `- **Plain item.** ${sentence({ length: 225 })}`,
+      }),
+    })
+    const checked = changelog({
+      root,
+      args: ['check'],
+    })
+
+    expect(checked.status).toBe(1)
+    expect(checked.stderr).toContain('Fixed: "Too long." has 161 characters after its title; keep it to 160, one short sentence, and leave the rest in the pull request')
+    expect(checked.stderr).toContain(`For agents: "**Plain item.** ${'a'.repeat(24)}…" has 241 characters; keep it to 240`)
+    expect(checked.stderr).toContain('Fixed: "Two paragraphs." has 201 characters after its title; keep it to 160')
+    expect(checked.stderr).not.toContain('A title that does not count')
+    expect(checked.stderr).not.toContain('With an image')
   },
 )
 
@@ -582,8 +611,8 @@ test(
       ),
       'utf8',
     )
-    expect(text).toContain('- **No more freezes.** The server keeps answering. (2026-12-22, #905)')
-    expect(text).toContain('- **Boards stay open.** Closing a task keeps its board. (2026-12-20, #901)')
+    expect(text).toContain('- **No more freezes.** The server keeps answering. (2026-12-22, [#905](https://github.com/leonardourci/othrys/pull/905))')
+    expect(text).toContain('- **Boards stay open.** Closing a task keeps its board. (2026-12-20, [#901](https://github.com/leonardourci/othrys/pull/901))')
   },
 )
 

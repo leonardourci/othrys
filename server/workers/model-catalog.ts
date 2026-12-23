@@ -69,6 +69,15 @@ export function modelEfforts({
   })
 }
 
+// The models one login last listed, by id.
+export const storedLoginModels = ({
+  harness,
+  folder,
+}: {
+  harness: Harness
+  folder: string
+}): string[] => modelIds({ models: storedModels({ key: `${harness}:${folder}` }) ?? [] })
+
 function storedModels({ key }: { key: string }): ModelOption[] | undefined {
   const value = readModels()[key]
   const models = (Array.isArray(value) ? value as Partial<ModelOption>[] : [])

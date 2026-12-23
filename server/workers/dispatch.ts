@@ -619,7 +619,6 @@ async function chooseCandidate({
   }
 
   const readings = new Map<string, QuotaReading>()
-  const warnings: string[] = []
   const evidence = new Set<string>()
   const skipped: Skipped[] = []
   const lastGood: DispatchRecord['lastGood'] = []
@@ -646,6 +645,8 @@ async function chooseCandidate({
   }[] = []
 
   for (const candidate of candidates) {
+    const warnings: string[] = []
+
     if (harness && candidate.harness !== harness) {
       continue
     }
@@ -755,6 +756,7 @@ async function chooseCandidate({
 
       const choice = {
         rule: label,
+        ...(warnings.length ? { warnings } : {}),
         ...(level === undefined ? {} : { level }),
         candidate,
         ...(ownerOverride ? { ownerOverride: true as const } : {}),
@@ -881,9 +883,9 @@ async function chooseCandidate({
     ...chosen,
     skipped,
     lastGood,
-    ...(warnings.length || fallback ? {
+    ...(chosen.warnings?.length || fallback ? {
       warnings: [
-        ...new Set(warnings),
+        ...chosen.warnings ?? [],
         ...fallback ? [fallback.warning] : [],
       ],
     } : {}),
