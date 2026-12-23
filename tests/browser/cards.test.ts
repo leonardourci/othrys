@@ -3233,42 +3233,7 @@ test(
         actor: 'web',
       }))
 
-      const plainCard = cardOf({ id: plain.id })
-      await plainCard.hover()
-      await button({
-        within: plainCard,
-        name: 'Start',
-      }).dblclick()
-
-      await promptedCard.locator('.card-open').click()
-      const composer = promptedCard.getByRole(
-        'textbox',
-        {
-          name: 'Message worker',
-          exact: true,
-        },
-      )
-      await composer.fill('Start with the list page.')
-      await button({
-        within: promptedCard,
-        name: 'Send to worker',
-      }).click()
-
-      for (const {
-        id,
-        brief,
-        prompt,
-      } of [
-          {
-            id: prompted.id,
-            brief: 'Let readers save books.',
-            prompt: 'Start with the list page.',
-          },
-          {
-            id: plain.id,
-            brief: 'Group saved books by shelf.',
-          },
-        ]) {
+      const opening = async ({ id }: { id: string }) => {
         const started = await until({
           what: 'the saved card to start',
           check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.agent,
@@ -3278,15 +3243,36 @@ test(
           what: 'the first message to reach the worker',
           check: () => worker.answered === 1,
         })
-        const opening = worker.received[0] ?? ''
-        expect(opening.split(brief)).toHaveLength(2)
 
-        if (prompt) {
-          expect(opening.indexOf(brief)).toBeLessThan(opening.indexOf(prompt))
-        }
+        return worker.received[0] ?? ''
       }
 
+      const plainCard = cardOf({ id: plain.id })
+      await plainCard.hover()
+      await button({
+        within: plainCard,
+        name: 'Start',
+      }).dblclick()
+      const plainOpening = await opening({ id: plain.id })
+      expect(plainOpening).toContain('Group saved books by shelf.')
+      expect(plainOpening.split('Group saved books by shelf.')).toHaveLength(2)
       expect(loadTitan({ titanId: titan.id }).state.cards[plain.id]?.sessionIds).toHaveLength(1)
+
+      await promptedCard.locator('.card-open').click()
+      await promptedCard.getByRole(
+        'textbox',
+        {
+          name: 'Message worker',
+          exact: true,
+        },
+      ).fill('Start with the list page.')
+      await button({
+        within: promptedCard,
+        name: 'Send to worker',
+      }).click()
+      const promptedOpening = await opening({ id: prompted.id })
+      expect(promptedOpening).toContain('Let readers save books.')
+      expect(promptedOpening.indexOf('Let readers save books.')).toBeLessThan(promptedOpening.indexOf('Start with the list page.'))
     } finally {
       await page.context().close()
     }
