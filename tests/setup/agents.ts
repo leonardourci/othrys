@@ -402,7 +402,8 @@ export function fakeClaude() {
 
     async function* run(): AsyncGenerator<SDKMessage> {
       for (;;) {
-        const message = waiting.shift()
+        // A closed Claude Code process takes none of the messages still queued behind its turn.
+        const message = session.closed ? undefined : waiting.shift()
 
         if (!message) {
           if (ended || session.closed) {
