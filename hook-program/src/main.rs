@@ -71,7 +71,9 @@ mod tests {
         assert!(!creates_pull_request(br#"{"command":"gh pr list"}"#));
         assert!(creates_pull_request(br#"{"command":"gh pr\tcreate"}"#));
         assert!(!creates_pull_request(b"prcreate"));
-        assert!(!creates_pull_request(b"print the previous list, then create"));
+        assert!(!creates_pull_request(
+            b"print the previous list, then create"
+        ));
         assert!(!creates_pull_request(b"pr "));
     }
 }
