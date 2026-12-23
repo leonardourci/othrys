@@ -23,9 +23,6 @@ const helperModels = ({ helper }: { helper: HelperSetting }): HelperModel[] => {
   return 'models' in helper ? helper.models : [helper]
 }
 
-const isList = ({ helper }: { helper: HelperSetting }): helper is HelperModels =>
-  typeof helper === 'object' && 'models' in helper
-
 function HelperChip({
   model,
   effective,
@@ -71,18 +68,21 @@ export function HelperRow({
   save({ helper }: { helper: HelperSetting }): void
 }) {
   const models = helperModels({ helper })
-  const effort = isList({ helper }) ? helper.effort : models[0]?.effort
+  const list: HelperModels | undefined = typeof helper === 'object' && 'models' in helper
+    ? helper
+    : undefined
+  const effort = list ? list.effort : models[0]?.effort
   const automatic = helper === 'auto' ? 'Automatic' : 'Off'
 
-  const keep = ({ list }: { list: HelperModel[] }): HelperSetting => {
-    if (!list.length) {
+  const keep = ({ kept }: { kept: HelperModel[] }): HelperSetting => {
+    if (!kept.length) {
       return 'auto'
     }
 
-    return isList({ helper }) || list.length > 1 ? {
+    return list || kept.length > 1 ? {
       effort: effort ?? 'medium',
-      models: list,
-    } : list[0]!
+      models: kept,
+    } : kept[0]!
   }
 
   return (
@@ -100,8 +100,8 @@ export function HelperRow({
             effort={effort}
             models={models}
             change={({ effort: next }) => save({
-              helper: isList({ helper }) ? {
-                ...helper,
+              helper: list ? {
+                ...list,
                 effort: next,
               } : {
                 ...models[0]!,
