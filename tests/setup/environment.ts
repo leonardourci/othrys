@@ -158,7 +158,6 @@ const removeRoot = () => rmSync(
 afterAll(async () => {
   const { closeNativeHomes } = await import('#core/native-home.ts')
   await closeNativeHomes()
-  // The upgrade tests make dozens of builds; copying those took this hook past its time limit.
   keepFiles({
     from: root,
     exclude: [
