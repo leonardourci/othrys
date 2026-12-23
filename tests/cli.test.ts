@@ -503,7 +503,7 @@ describe(
           'models from': 'Othrys defaults',
           models: [
             expect.stringMatching(/^1\. claude\/fable on the claude worker order; takes /),
-            expect.stringMatching(/^2\. codex\/gpt-6-astra on the codex worker order; takes /),
+            expect.stringMatching(/^2\. codex\/gpt-6.3-astra on the codex worker order; takes /),
           ],
           efforts: [
             'xhigh',

@@ -67,7 +67,7 @@ export const LEVEL_DEFAULTS: Record<LevelName, Level> = {
       },
       {
         harness: 'codex',
-        model: 'gpt-6-astra',
+        model: 'gpt-6.3-astra',
       },
     ],
   },
