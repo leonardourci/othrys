@@ -2,9 +2,10 @@ import { log } from '#core/diagnostics.ts'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { accountLabel, harnessOrder } from '#workers/account-choice.ts'
-import { effectiveDispatch, loginFolder, namedCandidates, type Account, type Harness } from '#workers/dispatch-config.ts'
+import { effectiveDispatch, loginFolder, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
 import { loginStatus, piReady } from './login-status.ts'
+import { storedLoginModels } from '#workers/model-catalog.ts'
 import type { AccountReading } from './reading.ts'
 import { queueSpend, type SpendJob } from './spend-ledger.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
@@ -117,7 +118,7 @@ function piProviders({ account }: { account: Account }): string[] {
   const effective = effectiveDispatch()
   const { dispatch } = effective
   const name = nameOf({ account })
-  const candidates = namedCandidates({ dispatch })
+  const candidates = Object.values(dispatch.levels ?? {}).flatMap(level => level?.models ?? [])
   const { order } = harnessOrder({
     effective,
     harness: 'pi',
@@ -131,6 +132,29 @@ function piProviders({ account }: { account: Account }): string[] {
       ].includes(name ?? '')) && candidate.model?.includes('/')
       ? [candidate.model.split('/')[0]!] : [])),
   ]
+}
+
+async function anyListedReady({ account }: { account: Account }): Promise<boolean | undefined> {
+  const providers = [
+    ...new Set(storedLoginModels({
+      harness: 'pi',
+      folder: loginFolder({ account }),
+    }).flatMap(model => model.includes('/') ? [model.split('/')[0]!] : [])),
+  ]
+  const answers = await Promise.all(providers.map(provider => piReady({
+    account,
+    providers: [provider],
+  })))
+
+  if (!providers.length) {
+    return false
+  }
+
+  if (answers.includes(true)) {
+    return true
+  }
+
+  return answers.includes(false) ? false : undefined
 }
 
 async function readPi({ account }: { account: Account }): Promise<AccountReading> {
@@ -151,7 +175,7 @@ async function readPi({ account }: { account: Account }): Promise<AccountReading
   const ready = providers.length ? await piReady({
     account,
     providers,
-  }) : undefined
+  }) : await anyListedReady({ account })
 
   return ready === undefined ? {
     auth: 'unknown',

@@ -6440,7 +6440,6 @@ test(
       check: () => taskStateText({ task: only.task }).includes(warned),
     })
 
-    // The agent's own failed turn is what the card records; a start refusal would leave none.
     const activity = join(
       taskFolder({ task: only.task }),
       'activity.log',

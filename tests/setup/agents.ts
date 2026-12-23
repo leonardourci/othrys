@@ -86,6 +86,7 @@ interface TurnPlan {
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
   claudeTurnError?: string
+  earlierTurnEndsBeforeReceivingInput?: boolean
   tool?: {
     id: string
     name: string
@@ -471,6 +472,17 @@ export function fakeClaude() {
           plan.wait,
           stopped,
         ]) : undefined
+
+        if (plan?.earlierTurnEndsBeforeReceivingInput) {
+          yield {
+            ...claudeRecording.turn.find(recorded => recorded.type === 'result')!,
+            session_id: id,
+            user_message_uuids: [],
+            queued_turn_count: 0,
+            result: '',
+          } as SDKMessage
+          await held
+        }
 
         if (plan?.compactTo !== undefined && !plan.compacting) {
           await held

@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Every copy button says it copied.** Each copy action turns its icon into a check mark, a copy the browser refuses says "Could not copy", and on a phone the selection bar's Copy stays until its check has shown. Copy buttons now admit when they fail.
+- **Every copy button says it copied.** A copy button turns into a check mark when it works and says "Could not copy" when the browser refuses.
 
 ## Upgrade notes
 

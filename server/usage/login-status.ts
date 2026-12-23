@@ -70,7 +70,9 @@ export async function loginStatus({
     return 'signed-in'
   }
 
-  return 'signed-out'
+  const codexSaysNotLoggedIn = /not logged in/i.test(`${result.stdout}${result.stderr}`)
+
+  return codexSaysNotLoggedIn ? 'signed-out' : undefined
 }
 
 export async function piReady({

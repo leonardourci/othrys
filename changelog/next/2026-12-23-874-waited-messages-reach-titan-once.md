@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Messages that waited for a usage limit reach Titan once.** After the limit resets, Titan gets each waiting message one time, also when Othrys restarts in between, and Othrys remembers which messages Titan already took across restarts. A restart that cuts Titan's turn right after it was handed waiting messages now tells Titan to read them, so none are lost.
+- **Messages that waited for a usage limit reach Titan once.** After the limit resets, Titan gets each waiting message exactly once, even if Othrys restarts in between.
 
 ## Upgrade notes
 

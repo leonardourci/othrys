@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Finished tasks stop getting old messages at every start.** A message still pending on a finished task, such as an old pull request notice, is now closed when Othrys starts instead of being sent again to a worker that is long gone, and the error it logged on every start is gone with it.
+- **Finished tasks stop getting old messages at every start.** A message left pending on a finished task is now closed at start instead of resent to a long-gone worker, and its error at every start goes with it.
 
 ## Upgrade notes
 
