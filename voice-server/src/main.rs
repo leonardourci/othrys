@@ -30,6 +30,9 @@ async fn main() -> anyhow::Result<()> {
         .map(str::parse::<NonZeroU64>)
         .transpose()?
         .map(|seconds| Duration::from_secs(seconds.get()));
+    if args.last().map(String::as_str) == Some("--exit-without-clients") {
+        anyhow::bail!("--exit-without-clients requires a number of seconds");
+    }
     let service =
         othrys_voice_server::service::Service::new(othrys_voice_server::cache::Cache::standard()?);
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;

@@ -63,6 +63,16 @@ fn start(cache: &std::path::Path, options: &[&str]) -> (Running, String) {
     (running, ready["url"].as_str().unwrap().to_owned())
 }
 
+#[test]
+fn exit_without_clients_requires_a_duration() {
+    let output = Command::new(env!("CARGO_BIN_EXE_othrys-voice-server"))
+        .arg("--exit-without-clients")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("requires a number of seconds"));
+}
+
 #[tokio::test]
 async fn it_stays_while_a_client_listens_and_exits_by_itself_once_none_does() {
     let cache = tempfile::tempdir().unwrap();

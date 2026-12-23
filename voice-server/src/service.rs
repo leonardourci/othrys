@@ -26,10 +26,7 @@ use std::{
     },
     time::{Duration, Instant, SystemTime},
 };
-use tokio::{
-    sync::{broadcast::error::RecvError, Mutex as AsyncMutex},
-    task::JoinHandle,
-};
+use tokio::{sync::Mutex as AsyncMutex, task::JoinHandle};
 
 const LEASE_SECONDS: u64 = 60;
 const IDLE_CHECK_SECONDS: u64 = 10;
@@ -54,6 +51,16 @@ struct Progress {
 struct Clients {
     connected: usize,
     changed: Instant,
+}
+
+impl Clients {
+    fn absent_for(&self) -> Duration {
+        if self.connected > 0 {
+            Duration::ZERO
+        } else {
+            self.changed.elapsed()
+        }
+    }
 }
 
 pub struct Service {
@@ -151,20 +158,15 @@ impl Service {
     }
 
     /// Resolves once no client has listened to the events for `limit`.
+    /// A client that leaves during a sleep is still absent for less than `limit` after it,
+    /// so the next sleep covers exactly what is left.
     pub async fn abandoned(&self, limit: Duration) {
         loop {
-            let remaining = {
-                let clients = self.clients.lock().unwrap();
-                if clients.connected > 0 {
-                    limit
-                } else {
-                    limit.saturating_sub(clients.changed.elapsed())
-                }
-            };
-            if remaining.is_zero() {
+            let absent = self.clients.lock().unwrap().absent_for();
+            if absent >= limit {
                 return;
             }
-            tokio::time::sleep(remaining).await;
+            tokio::time::sleep(limit - absent).await;
         }
     }
 
@@ -339,6 +341,7 @@ async fn status(
 }
 
 /// One event per line while the client listens. Blank lines keep a quiet connection open.
+/// The stream ends for a client too slow to get every event.
 async fn events(State(service): State<Arc<Service>>) -> Response {
     let events = service.events.subscribe();
     let client = Client::connect(service);
@@ -346,8 +349,8 @@ async fn events(State(service): State<Arc<Service>>) -> Response {
         let heartbeat = Duration::from_secs(HEARTBEAT_SECONDS);
         let line = match tokio::time::timeout(heartbeat, events.recv()).await {
             Ok(Ok(line)) => line,
-            Ok(Err(RecvError::Closed)) => return None,
-            Ok(Err(RecvError::Lagged(_))) | Err(_) => String::new(),
+            Ok(Err(_)) => return None,
+            Err(_) => String::new(),
         };
         Some((Ok::<_, Infallible>(format!("{line}\n")), (events, client)))
     });
