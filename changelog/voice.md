@@ -11,7 +11,7 @@ Notes are read by the person running Othrys, in the app, on GitHub and in the re
 
 Good:
 
-> **A new card keeps what you typed.** A dropped connection or a reload no longer eats your text. We put the form on a diet.
+> **Copy shows a check mark.** A copy button changes to a check mark when it succeeds. The button finally admits it did the job.
 
 Bad:
 
