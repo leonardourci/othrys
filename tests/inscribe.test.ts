@@ -346,6 +346,83 @@ test(
 )
 
 test(
+  'a turn that ends after Othrys handed Titan the inscribe ask, before the ask\'s own turn starts, does not fail /inscribe-compact, and the pass that follows still compacts',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Plan the archive' })
+    await idle({ titan })
+    const state = () => loadTitan({ titanId: titan.id }).state
+    const failure = () => state().titanMessages
+      ?.findLast(message => message.text === '/inscribe-compact')?.failure
+
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Sort the old notes',
+      hold: true,
+    })
+    await titan.chat({ text: 'Sort the old notes' })
+    // The ask's own turn holds before it reports anything, so Titan looks idle between the two turns.
+    const asking = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(COMMAND_ASK),
+      hold: true,
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 100,
+    })
+    await send({
+      titan,
+      text: '/inscribe-compact',
+    })
+    await until({
+      what: 'Othrys to hand Titan the ask while its turn runs',
+      check: () => Object.keys(state().eventIds)
+        .some(id => id.startsWith('inscribe:compact:') && id.endsWith(':hosted')),
+    })
+
+    busy.release()
+    await until({
+      what: 'Titan to take the ask once the running turn ended',
+      check: () => asked({
+        session,
+        ask: COMMAND_ASK,
+      }) === 1,
+    })
+    await until({
+      what: 'Titan to look idle between the two turns',
+      check: () => queue({ titan })?.working === false,
+    })
+    const pass = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    expect(failure()).toBeUndefined()
+
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'finish',
+        '--through',
+        String(pass.through),
+      ],
+    })
+    asking.release()
+    await until({
+      what: 'the compaction to follow the pass',
+      check: () => session.received.includes('/compact'),
+    })
+    expect(failure()).toBeUndefined()
+  },
+)
+
+test(
   'inscribe start and finish report the startup memory each session loads against its budget',
   async () => {
     const titan = await othrys.titan()

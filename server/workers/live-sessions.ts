@@ -22,6 +22,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { ownerActor } from '#core/actors.ts'
 import type { TitanState } from '#core/model.ts'
 import { failTitanInput, receivedWith } from '#titan/received.ts'
+import { inscribeAskInput } from '#titan/inscribe-compact.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { accountWait } from './quota-state.ts'
 import type { createTitanTurns } from '#titan/turns.ts'
@@ -271,11 +272,15 @@ export function createLiveSessions({
     entry.carried.delete(input)
     note({
       fn: ({ writer }) => {
-        for (const message of receivedWith({
-          state: writer.state,
-          input,
-          carried,
-        })) {
+        // The inscribe ask has no message of its own; its received mark tells which turn ran it.
+        for (const message of [
+          ...receivedWith({
+            state: writer.state,
+            input,
+            carried,
+          }),
+          ...inscribeAskInput({ id: input }) ? [input] : [],
+        ]) {
           applyDecision({
             writer,
             decision: titanEvent({
