@@ -76,7 +76,6 @@ export function newTitanAgent({ polis }: { polis?: string }): Candidate {
   return agent
 }
 
-// An agent choice with the account it runs on: its own when the Titan's polis allows it, else one the polis has.
 export function withAccount({
   agent,
   state,

@@ -181,7 +181,8 @@ function poleisFromOrders({
 
   const poleis: Record<string, Polis> = {}
   const titans: Record<string, string> = {}
-  const limitedFirst = Object.entries(document.titans ?? {})
+  // New Titans join the polis named shared, so a limited Titan takes that name only when no other Titan has it.
+  const unlimitedFirst = Object.entries(document.titans ?? {})
     .toSorted((
       [
         , left,
@@ -189,23 +190,23 @@ function poleisFromOrders({
       [
         , right,
       ],
-    ) => Number(!left.dispatch?.use) - Number(!right.dispatch?.use))
+    ) => Number(Boolean(left.dispatch?.use)) - Number(Boolean(right.dispatch?.use)))
 
   for (const [
     id,
     titan,
-  ] of limitedFirst) {
+  ] of unlimitedFirst) {
     const use = titan.dispatch?.use
     const base = titan.polis ?? DEFAULT_POLIS
     const accounts = pickedAccounts({
       document,
       uses: [use],
     })
-    const name = use ? freeName({
+    const name = freeName({
       base,
       accounts,
       poleis,
-    }) : base
+    })
     poleis[name] ??= {
       folders: [],
       accounts,

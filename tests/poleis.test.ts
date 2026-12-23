@@ -448,6 +448,7 @@ test(
     const personalRepo = titan.folder({ name: 'personal/repo' })
     const workRepo = titan.folder({ name: 'work/repo' })
     const other = await othrys.titan()
+    const free = await othrys.titan()
     const kept = savedSettings()
     onTestFinished(() => {
       writeFileSync(
@@ -498,6 +499,10 @@ test(
                 polis: 'clients',
                 dispatch: { use: ['claude:work'] },
               },
+              [free.id]: {
+                ...titanOf(free),
+                polis: 'clients',
+              },
             },
             projects: {
               personalRepo: {
@@ -516,13 +521,22 @@ test(
     const saved = savedSettings()
     expect(saved.poleis).toEqual({
       'clients': {
+        folders: [],
+        accounts: [
+          'claude:test',
+          'claude:work',
+          'codex:test',
+          'pi:default',
+        ],
+      },
+      'clients-2': {
         folders: [personalRepo],
         accounts: [
           'claude:test',
           'codex:test',
         ],
       },
-      'clients-2': {
+      'clients-3': {
         folders: [workRepo],
         accounts: ['claude:work'],
       },
@@ -540,9 +554,11 @@ test(
       provider: 'pi',
       folder: process.env.PI_CODING_AGENT_DIR,
     })
-    expect(saved.titans[titan.id]!.polis).toBe('clients')
-    expect(saved.titans[other.id]!.polis).toBe('clients-2')
+    expect(saved.titans[free.id]!.polis).toBe('clients')
+    expect(saved.titans[titan.id]!.polis).toBe('clients-2')
+    expect(saved.titans[other.id]!.polis).toBe('clients-3')
     expect(readMemory({ file: 'poleis/clients-2.md' })).toBe('Clients come first.')
+    expect(readMemory({ file: 'poleis/clients-3.md' })).toBe('Clients come first.')
     expect(JSON.stringify(saved)).not.toMatch(/"(?:workers|use)":/)
   },
 )

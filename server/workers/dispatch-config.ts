@@ -44,7 +44,6 @@ export interface Account {
 export interface EffectiveDispatch {
   dispatch: TitanDispatch
   accounts: Record<string, Account>
-  // Set where a polis limits which of the accounts may run.
   polis?: PolisLimit
   // Set when the accounts are the harnesses' default logins, whose folders follow each process's environment.
   fallback?: true

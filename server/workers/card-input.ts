@@ -49,7 +49,6 @@ const cardDispatch = ({
   running: card.agent?.account,
 })
 
-// A switch that leaves the polis is refused before the running session is let go.
 function requireSwitchInPolis({
   titanId,
   state,
@@ -70,7 +69,6 @@ function requireSwitchInPolis({
     return
   }
 
-  // startTask reports an account that is not registered, on the message itself.
   const registered = agent.account && effectiveDispatch().accounts[agent.account]
 
   if (agent.account) {

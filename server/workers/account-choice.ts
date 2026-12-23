@@ -89,7 +89,6 @@ export function harnessAccount({
   return keepsPrefer ? prefer : names[0]
 }
 
-// The accounts of the polis for a harness, or every registered one when no polis limits them.
 export function harnessAccounts({
   effective,
   harness,

@@ -5,7 +5,6 @@ import { titanConfig } from './config.ts'
 import { titanEvent } from './titan.ts'
 import { polisWarningText } from './polis-warning-text.ts'
 
-// Titan cannot act on a refusal of its own start, so it moves to an account of its polis and the chat says so once.
 export function decidePolisWarning({
   state,
   titanId,

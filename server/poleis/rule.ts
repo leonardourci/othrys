@@ -91,7 +91,6 @@ export function taskPolis({
   })
 }
 
-// A worker that started before poleis existed keeps its account, and so does a one-off.
 export function requireWorkerInPolis({
   titanId,
   state,
