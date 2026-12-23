@@ -14,6 +14,10 @@ const PHONE = {
   width: 390,
   height: 844,
 }
+const NARROW_PHONE = {
+  width: 360,
+  height: 740,
+}
 
 const workspaceOf = ({ page }: { page: Page }) => page.locator('[data-titan-workspace][data-active=true]')
 
@@ -118,6 +122,21 @@ const queueByKey = async ({
     text,
   }).waitFor()
 }
+
+const enterWhileWorking = ({
+  titan,
+  way,
+}: {
+  titan: Titan
+  way: 'now' | 'queue'
+}) => titan.owner({
+  args: [
+    'settings',
+    'set',
+    '--json',
+    JSON.stringify({ enterWhileWorking: way }),
+  ],
+})
 
 test(
   'while Titan works, queued messages wait above the composer, can be edited, reordered, sent now or removed, and the rest reach Titan together in their order once the turn ends, tagged queued',
@@ -558,6 +577,226 @@ test(
       'region',
       { name: 'Message queue' },
     ).evaluate(section => section.scrollWidth <= section.clientWidth)).toBe(true)
+    busy.release()
+  },
+)
+
+test(
+  'with Enter set to queue, Enter and the send button queue while Titan works, Cmd or Ctrl+Enter sends now, and the hint and the menu show those keys',
+  async () => {
+    const {
+      titan,
+      busy,
+    } = await busyTitan()
+    await enterWhileWorking({
+      titan,
+      way: 'queue',
+    })
+    onTestFinished(async () => {
+      await enterWhileWorking({
+        titan,
+        way: 'now',
+      })
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const chat = titanChatOf({ page })
+    const conversation = workspaceOf({ page }).getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+    const field = fieldOf({
+      scope: chat,
+      name: 'Reply to Titan',
+    })
+    await chat.getByText(/^⏎ queue · (⌘|Ctrl\+)⏎ send now$/).waitFor()
+
+    await field.fill('Wait for the review')
+    await page.keyboard.press('Enter')
+    await rowOf({
+      scope: chat,
+      text: 'Wait for the review',
+    }).waitFor()
+
+    await field.fill('Check the logs')
+    await button({
+      scope: chat,
+      name: 'More ways to send',
+    }).click()
+    const menu = page.getByRole(
+      'menu',
+      { name: 'Ways to send' },
+    )
+    expect(await button({
+      scope: menu,
+      name: /^Queue/,
+    }).innerText()).toMatch(/\n⏎$/)
+    expect(await button({
+      scope: menu,
+      name: /^Send now/,
+    }).innerText()).toMatch(/(⌘|Ctrl\+)⏎$/)
+    expect(await menu.getByRole('button').first()
+      .innerText()).toMatch(/^Queue/)
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+    await button({
+      scope: chat,
+      name: 'Send reply',
+    }).click()
+    await rowOf({
+      scope: chat,
+      text: 'Check the logs',
+    }).waitFor()
+
+    await field.fill('Ship it now')
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await conversation.locator('.message-row')
+      .filter({ hasText: 'Ship it now' })
+      .first()
+      .waitFor()
+    expect(await queuedTexts({ scope: chat })).toEqual([
+      'Wait for the review',
+      'Check the logs',
+    ])
+
+    busy.release()
+    const [batch] = await until({
+      what: 'the queued messages to reach Titan once its turn ended',
+      check: () => {
+        const heard = inputsWith({
+          titan,
+          text: 'Wait for the review',
+        })
+
+        return heard.length ? heard : undefined
+      },
+    })
+    expect(batch).toContain('Check the logs')
+    const [sentNow] = inputsWith({
+      titan,
+      text: 'Ship it now',
+    })
+    expect(sentNow).toBeDefined()
+    expect(sentNow).not.toContain('Wait for the review')
+    const heard = titanInputs({ titan })
+    expect(heard.indexOf(sentNow!)).toBeLessThan(heard.indexOf(batch!))
+  },
+)
+
+const sendMenuPlace = async ({ page }: { page: Page }) => {
+  const chat = titanChatOf({ page })
+  await fieldOf({
+    scope: chat,
+    name: 'Reply to Titan',
+  }).fill('Where does the menu open?')
+  await button({
+    scope: chat,
+    name: 'More ways to send',
+  }).click()
+  const menu = page.getByRole(
+    'menu',
+    { name: 'Ways to send' },
+  )
+  await menu.waitFor()
+  const [
+    opened,
+    send,
+    region,
+  ] = await Promise.all([
+    menu,
+    chat.locator('.composer-send'),
+    chat,
+  ].map(locator => locator.boundingBox()))
+
+  return {
+    opened: opened!,
+    send: send!,
+    region: region!,
+  }
+}
+
+test(
+  'the send menu opens above the send button, lined up with its right edge and inside the chat, on a computer and on a phone',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (const device of [
+      {},
+      {
+        viewport: PHONE,
+        touch: true,
+      },
+    ]) {
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        reducedMotion: true,
+        ...device,
+      })
+      const {
+        opened,
+        send,
+        region,
+      } = await sendMenuPlace({ page })
+
+      expect(opened.y + opened.height).toBeLessThanOrEqual(send.y)
+      expect(Math.abs(opened.x + opened.width - (send.x + send.width))).toBeLessThanOrEqual(2)
+      expect(opened.x).toBeGreaterThanOrEqual(region.x)
+      expect(opened.y).toBeGreaterThanOrEqual(region.y)
+      expect(opened.x + opened.width).toBeLessThanOrEqual(region.x + region.width)
+      await page.close()
+    }
+  },
+)
+
+test(
+  'on a 360 px phone, a queue taller than its space fades at the bottom until it is scrolled to the end or a row is edited',
+  async () => {
+    const {
+      titan,
+      busy,
+    } = await busyTitan()
+
+    for (const text of [
+      'Rename the export button so it matches the other report actions on the page',
+      'Move the date filter above the table and keep the last choice between visits',
+      'Show an empty state with a short hint when a report has no rows to export',
+      'Check the export on a slow connection and show progress while it builds',
+    ]) {
+      await titan.owner({
+        args: [
+          'send',
+          '--queue',
+          '--text',
+          text,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: NARROW_PHONE,
+      touch: true,
+    })
+    const list = queueOf({ scope: titanChatOf({ page }) })
+    const fades = () => list.getAttribute('data-more')
+    await expect.poll(fades).toBe('true')
+    expect(await list.evaluate(element => getComputedStyle(element).maskImage)).not.toBe('none')
+
+    await list.evaluate(element => element.scrollTo({ top: element.scrollHeight }))
+    await expect.poll(fades).toBeNull()
+    await list.evaluate(element => element.scrollTo({ top: 0 }))
+    await expect.poll(fades).toBe('true')
+
+    await button({
+      scope: list.getByRole('listitem').first(),
+      name: 'Edit queued message',
+    }).tap()
+    await expect.poll(fades).toBeNull()
     busy.release()
   },
 )

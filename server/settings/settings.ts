@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   helperTurnMinutes: 10,
   titanDefaults: {},
   oracleRememberFilters: false,
+  enterWhileWorking: 'now',
   titanOrder: [],
   hiddenTitans: [],
   logs: 'on',

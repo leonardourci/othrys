@@ -28,6 +28,7 @@ const NON_VIEW_KEYS = [
   'desktopUpdates',
   'desktopUpdateChannel',
   'desktopStopOnQuit',
+  'enterWhileWorking',
 ] as const
 
 export function changedIds({

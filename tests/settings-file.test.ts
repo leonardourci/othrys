@@ -509,17 +509,7 @@ test(
         {
           models: LEVEL.models,
           effort: 'turbo',
-          reason: 'has no effort turbo; it takes low, medium, high, xhigh, max',
-        },
-        {
-          models: [
-            {
-              harness: 'claude' as const,
-              effort: 'turbo',
-            },
-          ],
-          effort: 'high',
-          reason: 'has no effort turbo; it takes low, medium, high, xhigh, max',
+          reason: 'needs an effort for all its models, one of off, minimal, low, medium, high, xhigh, max',
         },
       ]) {
       editSettings({
@@ -541,6 +531,30 @@ test(
       })
       expect(issue).toContain(reason)
     }
+
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels = {
+          hard: {
+            ...LEVEL,
+            effort: 'high',
+            models: [
+              {
+                harness: 'claude' as const,
+                effort: 'turbo',
+              },
+            ],
+          },
+        }
+      },
+    })
+    const { issue: ignored } = await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })
+    expect(String(ignored ?? '')).not.toContain('turbo')
   },
 )
 
