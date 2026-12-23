@@ -232,9 +232,55 @@ test(
       }).length === 1,
     })
     await idle({ titan })
+    await titan.chat({ text: 'Anything else on the list?' })
+    await idle({ titan })
     expect(inputsWith({
       titan,
       text: 'Sort finished books last',
+    })).toHaveLength(1)
+  },
+)
+
+test(
+  'a message sent now while Titan is paused waits through a restart and reaches Titan once after Resume',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Open the shop' })
+    await idle({ titan })
+    await titan.owner({ args: ['pause'] })
+
+    const message = await queueMessage({
+      titan,
+      text: 'Count the till',
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        message,
+        '--now',
+      ],
+    })
+    expect(inputsWith({
+      titan,
+      text: 'Count the till',
+    })).toEqual([])
+
+    await othrys.restart()
+    await titan.owner({ args: ['resume'] })
+    await until({
+      what: 'the message sent now to reach Titan after the restart',
+      check: () => inputsWith({
+        titan,
+        text: 'Count the till',
+      }).length === 1,
+    })
+    await idle({ titan })
+    await titan.chat({ text: 'Close the shop' })
+    await idle({ titan })
+    expect(inputsWith({
+      titan,
+      text: 'Count the till',
     })).toHaveLength(1)
   },
 )
