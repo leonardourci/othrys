@@ -8,7 +8,6 @@ export function useAnchoredPanel({
   below = false,
   align = 'start',
 }: {
-  // Without an anchor the panel places itself.
   anchor?: RefObject<HTMLElement | null>
   panel: RefObject<HTMLDivElement | null>
   open?: boolean

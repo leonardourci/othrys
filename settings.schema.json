@@ -577,7 +577,7 @@
         },
         "enterWhileWorking": {
           "type": "string",
-          "description": "Send now joins the agent’s running turn; Queue sends when the turn ends. Cmd or Ctrl+Enter and the send menu do the other. An idle agent gets the message at once either way.",
+          "description": "Send now joins the agent’s running turn; Queue sends when the turn ends. Cmd or Ctrl+Enter does the other, and the send menu offers both. An idle agent gets the message at once either way.",
           "enum": [
             "now",
             "queue"

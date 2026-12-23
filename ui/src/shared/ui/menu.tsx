@@ -12,7 +12,6 @@ type MenuPlace = {
   at: Point
   anchor?: undefined
 } | {
-  // Opens above the anchor, or below it without room, with the two right edges lined up.
   anchor: RefObject<HTMLElement | null>
   at?: undefined
 }

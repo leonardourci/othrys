@@ -61,7 +61,6 @@ export interface Settings extends SharedView {
   titanDefaults: TitanDefaults
   // The Oracle opens with the filters it last had instead of only the current Titan's.
   oracleRememberFilters: boolean
-  // The way Enter sends while an agent works; Cmd or Ctrl+Enter sends the other way.
   enterWhileWorking: SendWay
   // The Titan list's order as Titan ids; the Titan list decides where ids it does not name go.
   titanOrder: string[]

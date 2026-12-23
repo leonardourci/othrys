@@ -62,7 +62,6 @@ export const SEND_WAY: Record<SendWay, {
   },
 }
 
-// The way Enter sends comes first in the menu.
 export const sendWays = ({ enter }: { enter: SendWay }): SendWay[] => [
   enter,
   OTHER_WAY[enter],
@@ -411,7 +410,6 @@ function QueueRow({
   )
 }
 
-// Whether rows sit below the list's visible part, so its bottom edge can fade.
 function useRowsBelow({
   list,
   messages,
@@ -576,7 +574,7 @@ export function ComposerQueue({
               className="flex max-h-40 min-w-0 flex-col gap-0.5 overflow-y-auto data-editing:max-h-none data-more:mask-b-from-75%"
               aria-label="Queued messages"
               data-editing={editing !== null || undefined}
-              data-more={below || undefined}
+              data-more={below && editing === null || undefined}
             >
               {messages.map(message => (
                 <QueueRow
