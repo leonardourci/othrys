@@ -1,7 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { trackDictations } from './dictations.ts'
 import { observeVoiceLine } from './observability.ts'
-import { log } from '#core/diagnostics.ts'
 import { TitanError } from '#store/errors.ts'
 import { voiceProgram, type VoiceProgramOptions } from './program.ts'
 import { isVoiceStatus, VOICE_MODEL, type VoiceStatus } from './model.ts'
@@ -272,27 +271,18 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
 
   const updateProgram = () => program.update({
     ready: async ({ signal }) => {
-      try {
-        const answer = await upstream({
-          serverUrl: '',
-          path: '/voice/status',
-          method: 'GET',
-          signal,
-        })
+      const answer = await upstream({
+        serverUrl: '',
+        path: '/voice/status',
+        method: 'GET',
+        signal,
+      })
 
-        if (answer.status !== 200 || !isVoiceStatus({ value: answer.body })) {
-          throw new Error('The updated voice server did not answer')
-        }
-
-        await program.removeOlder()
-      } catch (error) {
-        log({
-          operation: 'voice.program.error',
-          level: 'error',
-          code: 'VOICE_UNAVAILABLE',
-          error,
-        })
+      if (answer.status !== 200 || !isVoiceStatus({ value: answer.body })) {
+        throw new Error('The updated voice server did not answer')
       }
+
+      await program.removeOlder()
     },
   })
 

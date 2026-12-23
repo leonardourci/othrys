@@ -2,7 +2,7 @@ import { VOICE_API_VERSION } from '#voice/protocol.ts'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { VoiceStatus } from '#voice/model.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { VOICE_CANARY_MANIFEST, voiceAssetFilename, voiceCanaryArtifactName } from '#voice/asset-source.ts'
@@ -69,15 +69,20 @@ const modelFile = join(
 )
 let service: ReturnType<typeof createVoiceService> | undefined
 const network = fetch
+let firstAnswer: Promise<void> | undefined
 
 // eslint-disable-next-line othrys/object-params -- Fetch owns this callback signature.
-const localFetch: typeof fetch = (
+const localFetch: typeof fetch = async (
   input,
   options,
 ) => {
   if (new URL(String(input)).hostname !== '127.0.0.1') {
     throw new Error('Unexpected network request in canary fixture')
   }
+
+  const held = firstAnswer
+  firstAnswer = undefined
+  await held
 
   return network(
     input,
@@ -300,104 +305,131 @@ test(
   },
 )
 
+const brokenFile = join(
+  process.env.OTHRYS_HOME!,
+  'fixture-voice-broken',
+)
+
+// Installs this build's program, then starts the voice service of an Othrys that needs the next one.
+const upgradeProgram = async () => {
+  await call({
+    path: 'download',
+    method: 'POST',
+  })
+  await until({
+    what: 'the first program and model',
+    check: async () => ((await call()).body as VoiceStatus).model.installed,
+  })
+  await service!.close()
+  const nextFingerprint = 'e'.repeat(64)
+  const nextPayload = Buffer.concat([
+    payload,
+    Buffer.from(`\nif (existsSync(${JSON.stringify(brokenFile)})) process.exit(1)\n`),
+  ])
+  const nextAsset = {
+    ...asset,
+    bytes: nextPayload.length,
+    sha256: createHash('sha256').update(nextPayload)
+      .digest('hex'),
+  }
+  const nextName = voiceCanaryArtifactName({
+    fingerprint: nextFingerprint,
+    ...target,
+  })
+  writeFileSync(
+    join(
+      metadata,
+      VOICE_CANARY_MANIFEST,
+    ),
+    JSON.stringify({
+      v: 1,
+      apiVersion: VOICE_API_VERSION,
+      fingerprint: nextFingerprint,
+      commit,
+      asset: nextAsset,
+    }),
+  )
+  writeFileSync(
+    join(
+      binary,
+      asset.file,
+    ),
+    nextPayload,
+  )
+  configure({
+    changes: {
+      artifacts: [
+        {
+          name: nextName,
+          expired: false,
+        },
+        {
+          name: `${nextName}-manifest`,
+          expired: false,
+        },
+      ],
+      artifactDirectories: {
+        [nextName]: binary,
+        [`${nextName}-manifest`]: metadata,
+      },
+    },
+  })
+  service = createVoiceService({
+    programPaths: [],
+    version: {
+      ...version,
+      voiceProgram: nextFingerprint,
+    },
+  })
+
+  return { next: nextAsset.sha256 }
+}
+
 test(
   'after an upgrade the new voice program installs by itself, without asking for the model again, and older downloads go once it answers',
   async () => {
-    await call({
-      path: 'download',
-      method: 'POST',
-    })
-    await until({
-      what: 'the first program and model',
-      check: async () => ((await call()).body as VoiceStatus).model.installed,
-    })
-    await service!.close()
+    const { next } = await upgradeProgram()
     const model = readFileSync(
       modelFile,
       'utf8',
     )
-    const nextFingerprint = 'e'.repeat(64)
-    const nextPayload = Buffer.concat([
-      payload,
-      Buffer.from('\n// The next build.\n'),
-    ])
-    const nextAsset = {
-      ...asset,
-      bytes: nextPayload.length,
-      sha256: createHash('sha256').update(nextPayload)
-        .digest('hex'),
-    }
-    const nextName = voiceCanaryArtifactName({
-      fingerprint: nextFingerprint,
-      ...target,
-    })
     const interrupted = `${'d'.repeat(64)}.partial`
-    writeFileSync(
-      join(
+
+    for (const file of [
+      interrupted,
+      'notes.txt',
+    ]) {
+      writeFileSync(
+        join(
+          programs,
+          file,
+        ),
+        'not a program',
+      )
+    }
+
+    const answer = Promise.withResolvers<void>()
+    onTestFinished(() => answer.resolve())
+    firstAnswer = answer.promise
+    await service!.updateProgram()
+    await until({
+      what: 'the new program on disk',
+      check: () => existsSync(join(
         programs,
-        interrupted,
-      ),
-      'half',
-    )
-    writeFileSync(
-      join(
-        programs,
-        'notes.txt',
-      ),
-      'not a download',
-    )
-    writeFileSync(
-      join(
-        metadata,
-        VOICE_CANARY_MANIFEST,
-      ),
-      JSON.stringify({
-        v: 1,
-        apiVersion: VOICE_API_VERSION,
-        fingerprint: nextFingerprint,
-        commit,
-        asset: nextAsset,
-      }),
-    )
-    writeFileSync(
-      join(
-        binary,
-        asset.file,
-      ),
-      nextPayload,
-    )
-    configure({
-      changes: {
-        artifacts: [
-          {
-            name: nextName,
-            expired: false,
-          },
-          {
-            name: `${nextName}-manifest`,
-            expired: false,
-          },
-        ],
-        artifactDirectories: {
-          [nextName]: binary,
-          [`${nextName}-manifest`]: metadata,
-        },
-      },
+        next,
+      )),
     })
-    service = createVoiceService({
-      programPaths: [],
-      version: {
-        ...version,
-        voiceProgram: nextFingerprint,
-      },
-    })
-    await service.updateProgram()
     expect((await call()).body).toMatchObject({
       server: {
         installed: false,
         updating: true,
       },
     })
+    expect(readdirSync(programs)).toEqual(expect.arrayContaining([
+      asset.sha256,
+      interrupted,
+    ]))
+    answer.resolve()
     const warm = await call({
       path: 'warm',
       method: 'POST',
@@ -410,12 +442,44 @@ test(
     expect(readdirSync(programs).sort()).toEqual([
       'install.json',
       'notes.txt',
-      nextAsset.sha256,
+      next,
     ].sort())
     expect(readFileSync(
       modelFile,
       'utf8',
     )).toBe(model)
+  },
+)
+
+test(
+  'an updated voice program that does not start says so, keeps the older one and is tried again at the next voice request',
+  async () => {
+    const { next } = await upgradeProgram()
+    writeFileSync(
+      brokenFile,
+      '',
+    )
+    onTestFinished(() => rmSync(
+      brokenFile,
+      { force: true },
+    ))
+    await service!.updateProgram()
+    const press = async () => ((await call({
+      path: 'warm',
+      method: 'POST',
+    })).body as VoiceStatus).server
+    expect(await press()).toMatchObject({
+      installed: false,
+      available: false,
+      error: expect.stringContaining('did not start'),
+    })
+    expect(readdirSync(programs)).toContain(asset.sha256)
+    rmSync(brokenFile)
+    const recovered = await press()
+    expect(recovered).toMatchObject({ installed: true })
+    expect(recovered?.error).toBeUndefined()
+    expect(readdirSync(programs)).toContain(next)
+    expect(readdirSync(programs)).not.toContain(asset.sha256)
   },
 )
 

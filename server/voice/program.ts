@@ -60,6 +60,7 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
   let checkedAt = 0
   let installation: Promise<void> | undefined
   let updateTriedAt = 0
+  let unanswered = false
   let state: VoiceServerStatus = {
     installed: false,
     available: true,
@@ -81,7 +82,9 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
     state = {
       ...state,
       phase: 'error',
-      error: 'The voice server could not be downloaded or verified. Try again.',
+      error: unanswered
+        ? 'The updated voice server did not start. The next dictation tries again.'
+        : 'The voice server could not be downloaded or verified. Try again.',
     }
     log({
       operation: 'voice.program.error',
@@ -206,10 +209,16 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
     }
 
     selectedPath = path
+
+    if (state.updating) {
+      unanswered = true
+    }
+
     await ready({
       path,
       signal: abort.signal,
     })
+    unanswered = false
     state = {
       ...state,
       error: undefined,
@@ -249,6 +258,23 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
         fail()
       }
 
+      if (state.updating) {
+        return {
+          ...state,
+          installed: false,
+          phase: state.phase === 'ready' ? 'verifying' : state.phase,
+        }
+      }
+
+      if (unanswered) {
+        return {
+          ...state,
+          installed: false,
+          available: false,
+          phase: 'error',
+        }
+      }
+
       return { ...state }
     },
     download({ ready }: { ready: Ready }) {
@@ -257,7 +283,7 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
       }
     },
     async update({ ready }: { ready: Ready }) {
-      if (installation || local() || Date.now() - updateTriedAt < UPDATE_RETRY_MS) {
+      if (installation || local()) {
         return
       }
 
@@ -271,9 +297,10 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
         return
       }
 
+      const downloadDue = outdated && Date.now() - updateTriedAt >= UPDATE_RETRY_MS
       const free = !installation && !abort.signal.aborted
 
-      if (outdated && free) {
+      if ((downloadDue || unanswered) && free) {
         updateTriedAt = Date.now()
         state = {
           ...state,

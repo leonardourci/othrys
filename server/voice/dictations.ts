@@ -1,5 +1,6 @@
 const LEASE_MS = 60_000
 const UPLOAD_MS = 10_000
+// The voice server refuses longer recordings, so waiting past this would keep nothing.
 const RECORDING_LIMIT_MS = 10 * 60_000
 
 export function trackDictations() {

@@ -168,6 +168,7 @@ export function voiceAssetCache({
   }
 
   return {
+    // An earlier program on record means the owner of this home already agreed to a download.
     async outdated() {
       return (await recorded())?.usable === false
     },
