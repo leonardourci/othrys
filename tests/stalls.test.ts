@@ -2575,3 +2575,40 @@ test(
     expect(status?.pendingWorkflows).toBeUndefined()
   },
 )
+
+test(
+  'a head change does not prevent a reread when the workflow finishes',
+  async () => {
+    const head = '8'.repeat(40)
+    writeFileSync(
+      join(github, 'o', 'shop', '306.json'),
+      JSON.stringify({
+        state: 'open',
+        head: '7'.repeat(40),
+        checks: '1 passed, 0 failed, 2 total',
+        pushAfterView: { head },
+        afterRuns: { checks: '2 passed, 0 failed, 2 total' },
+      }),
+    )
+    const status = await pullRequestStatus({ url: 'https://github.com/o/shop/pull/306' })
+    expect(status?.checks.pending).toBe(0)
+    expect(status?.pendingWorkflows).toBeUndefined()
+  },
+)
+
+test(
+  'pending checks without a workflow remain pending after a reread',
+  async () => {
+    writeFileSync(
+      join(github, 'o', 'shop', '307.json'),
+      JSON.stringify({
+        state: 'open',
+        head: '6'.repeat(40),
+        checks: '1 passed, 0 failed, 2 total',
+      }),
+    )
+    const status = await pullRequestStatus({ url: 'https://github.com/o/shop/pull/307' })
+    expect(status?.checks.pending).toBe(1)
+    expect(status?.pendingWorkflows).toEqual([])
+  },
+)

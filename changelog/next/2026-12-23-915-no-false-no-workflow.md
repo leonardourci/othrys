@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **No more "No active workflow was found" when checks just finished.** A pull request whose checks run finished at the moment Othrys looked no longer makes Titan think its checks are stuck. Othrys looks once more first, and by then the run has passed.
+- **Fewer false stuck-check notices.** When checks are pending but no workflow is active, Othrys reads the pull request again before reporting that its checks are stuck.
 
 ## Upgrade notes
 
