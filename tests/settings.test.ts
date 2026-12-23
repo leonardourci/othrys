@@ -609,7 +609,6 @@ test(
     expect(labels({ query: 'resize' })).toContain('Titan chat width')
     expect(labels({ query: 'cohere' })).toContain('Voice input')
 
-    // The four sections Models replaced still find it by their old names.
     for (const query of [
       'accounts',
       'dispatch',

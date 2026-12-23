@@ -96,7 +96,6 @@ const CAPTIONS: Record<Toggle, string> = {
   thinkingDetails: 'Expanded',
 }
 
-// Sections folded into Models; their old links and remembered choices open Models.
 const MOVED_SECTIONS: Record<string, string> = {
   accounts: 'models',
   routine: 'models',

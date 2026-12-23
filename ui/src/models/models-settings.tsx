@@ -25,7 +25,6 @@ interface AccountDrop {
   harness: Harness
 }
 
-// Moving a model chip to another level, or to another place in its own level.
 const moveModel = ({
   levels,
   from,
@@ -60,9 +59,8 @@ const moveModel = ({
           _,
           at,
         ) => at !== index)
-        // A chip moved later in its own level lands one place earlier once it leaves its old place.
-        const shift = target.index !== undefined && target.index > index ? 1 : 0
-        const landing = target.index === undefined ? rest.length : target.index - shift
+        const removedBeforeTarget = target.index !== undefined && target.index > index ? 1 : 0
+        const landing = target.index === undefined ? rest.length : target.index - removedBeforeTarget
         rest.splice(
           landing,
           0,
@@ -98,7 +96,6 @@ const moveModel = ({
   })
 }
 
-// An account dropped on a level asks only which of its models to add.
 function AccountDropMenu({
   drop,
   command,

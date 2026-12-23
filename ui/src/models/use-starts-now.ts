@@ -3,7 +3,6 @@ import { canonical } from '#workers/dispatch-check.ts'
 import type { LevelNow } from '#workers/dispatch.ts'
 import type { Command } from '#web-app/connection.ts'
 
-// Waits for a pause in edits before asking which model each level would start.
 const NOW_DELAY_MS = 600
 
 interface Starts {

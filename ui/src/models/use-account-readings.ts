@@ -3,7 +3,6 @@ import type { Command } from '#web-app/connection.ts'
 import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
 import type { AccountView } from './account-status.tsx'
 
-// Each account as `othrys usage` reads it, read again when an account or level changes.
 export function useAccountReadings({ command }: { command: Command }) {
   const [
     accounts,
