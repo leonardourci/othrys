@@ -1,3 +1,4 @@
+import { inPolis } from '#poleis/limit.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Account, EffectiveDispatch, Harness } from './dispatch-config.ts'
 import { fallbackAccount } from './providers.ts'
@@ -69,76 +70,43 @@ export function harnessAccount({
     return undefined
   }
 
-  if (prefer && !ours({ name: prefer })) {
+  const keepsPrefer = prefer !== undefined && inPolis({
+    limit: effective.polis,
+    account: prefer,
+  })
+
+  if (prefer && keepsPrefer && !ours({ name: prefer })) {
     throw new TitanError({
       code: 'NO_ACCOUNTS',
       message: `account ${prefer} is not registered for ${harness}`,
     })
   }
 
-  const main = [
-    prefer,
-    effective.dispatch.main,
-  ].find(name => ours({ name }))
-
-  if (main) {
-    return main
-  }
-
-  return harnessOrder({
+  const names = harnessAccounts({
     effective,
     harness,
-  }).order.find(name => ours({ name }))
-}
-
-export function harnessOrder({
-  effective,
-  harness,
-  project,
-}: {
-  effective: EffectiveDispatch
-  harness: Harness
-  project?: string
-}): {
-  order: string[]
-  choose?: string[]
-} {
-  const configured = project ? effective.dispatch.projects[project]?.[harness] : undefined
-  const order = configured?.length ? configured : effective.dispatch.workers[harness]
-
-  if (order?.length) {
-    return { order }
-  }
-
-  const registered = Object.keys(effective.accounts)
-    .filter(name => effective.accounts[name]?.provider === harness)
-
-  return registered.length > 1 ? {
-    order: [],
-    choose: registered,
-  } : { order: registered }
-}
-
-export function accountFor({
-  effective,
-  harness,
-  prefer,
-}: {
-  effective: EffectiveDispatch
-  harness: Harness
-  prefer?: string
-}): {
-  name: string | undefined
-  account: Account | undefined
-} {
-  const name = harnessAccount({
-    effective,
-    harness,
-    prefer,
   })
 
-  return {
-    name,
-    account: name ? effective.accounts[name] : undefined,
-  }
+  return keepsPrefer ? prefer : names[0]
+}
+
+export function harnessAccounts({
+  effective,
+  harness,
+}: {
+  effective: EffectiveDispatch
+  harness: Harness
+}): string[] {
+  const {
+    accounts,
+    dispatch,
+    polis,
+  } = effective
+  const listed = polis?.accounts ?? Object.keys(accounts)
+    .toSorted((
+      left,
+      right,
+    ) => Number(right === dispatch.main) - Number(left === dispatch.main))
+
+  return listed.filter(name => accounts[name]?.provider === harness)
 }

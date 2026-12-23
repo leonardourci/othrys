@@ -7,15 +7,8 @@ import { TitanError } from '#store/errors.ts'
 import { within } from '#store/paths.ts'
 import type { Card } from '#tasks/model.ts'
 import { realFolder } from './folders.ts'
+import { inPolis, type PolisLimit } from './limit.ts'
 import { DEFAULT_POLIS, nameableAccounts, poleisFromOrders, type TitanPoleis } from './today.ts'
-
-export interface PolisLimit {
-  polis: string
-  folder?: string
-  accounts?: string[]
-  // While poleis come from the older settings: what a start may still name, as before poleis.
-  nameable?: string[]
-}
 
 function currentPoleis({ document }: { document: SettingsDocument }): TitanPoleis | undefined {
   if (!document.poleis) {
@@ -36,9 +29,11 @@ function currentPoleis({ document }: { document: SettingsDocument }): TitanPolei
 
 export function polisFor({
   titanId,
+  polis: named,
   folders = [],
 }: {
   titanId?: string
+  polis?: string
   folders?: (string | undefined)[]
 }): PolisLimit {
   const { document } = readSettingsFile()
@@ -76,7 +71,7 @@ export function polisFor({
     }
   }
 
-  const polis = (titanId && current.titans[titanId]) ?? DEFAULT_POLIS
+  const polis = named ?? (titanId && current.titans[titanId]) ?? DEFAULT_POLIS
 
   return {
     polis,
@@ -121,15 +116,36 @@ export function taskPolis({
   })
 }
 
-export const inPolis = ({
-  limit,
-  account,
+export function requireWorkerInPolis({
+  titanId,
+  state,
+  card,
 }: {
-  limit?: PolisLimit
-  account: string
-}): boolean => !limit?.accounts
-  || limit.accounts.includes(account)
-  || Boolean(limit.nameable?.includes(account))
+  titanId: string
+  state: Pick<TitanState, 'projects'>
+  card: Card
+}): void {
+  const account = card.agent?.account
+  const record = card.launch?.record
+  const startedInPolis = record?.polis !== undefined && !record.once
+
+  if (!account || !startedInPolis) {
+    return
+  }
+
+  const limit = taskPolis({
+    titanId,
+    state,
+    card,
+    folder: card.agent?.cwd,
+  })
+
+  requireInPolis({
+    limit,
+    account,
+    what: `account ${account} of this worker`,
+  })
+}
 
 export function outsidePolis({
   limit,
@@ -152,4 +168,24 @@ export function outsidePolis({
         : `To change it for good, edit poleis.${limit.polis} in settings.json`,
     ],
   })
+}
+
+export function requireInPolis({
+  limit,
+  account,
+  what = `account ${account}`,
+}: {
+  limit: PolisLimit
+  account: string
+  what?: string
+}): void {
+  if (!inPolis({
+    limit,
+    account,
+  })) {
+    throw outsidePolis({
+      limit,
+      what,
+    })
+  }
 }

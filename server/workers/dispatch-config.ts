@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { expandHome } from '#store/paths.ts'
+import type { PolisLimit } from '#poleis/poleis.service.ts'
 import type { AgentConfig } from './model.ts'
 import type { HelperModels } from '#settings/model.ts'
 import type { Meta } from '#core/command-meta.ts'
@@ -48,6 +49,7 @@ export interface Account {
 export interface EffectiveDispatch {
   dispatch: TitanDispatch
   accounts: Record<string, Account>
+  polis?: PolisLimit
   // Set when the accounts are the harnesses' default logins, whose folders follow each process's environment.
   fallback?: true
 }
@@ -109,10 +111,16 @@ export const templateDocument = (): DispatchDocument => ({
   ...templateAccounts(),
 })
 
+const NO_ORDERS: Pick<TitanDispatch, 'workers' | 'projects'> = {
+  workers: {},
+  projects: {},
+}
+
 function committedDocument(): DispatchDocument | undefined {
   const { document } = readSettingsFile()
 
   return document.dispatch ? structuredClone({
+    ...NO_ORDERS,
     ...document.dispatch,
     accounts: document.accounts ?? {},
   }) : undefined
@@ -156,6 +164,17 @@ export function saveDispatch({
         accounts,
         ...dispatch
       } = structuredClone(document)
+
+      for (const key of [
+        'workers',
+        'projects',
+      ] as const) {
+        const added = settings.dispatch?.[key] === undefined && !Object.keys(dispatch[key]).length
+
+        if (added) {
+          delete (dispatch as Partial<TitanDispatch>)[key]
+        }
+      }
 
       return {
         ...settings,

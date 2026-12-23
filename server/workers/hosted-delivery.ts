@@ -1,3 +1,4 @@
+import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
 import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
@@ -226,6 +227,14 @@ export function createHostedDelivery({
             titanId,
             task: card.id,
           })
+
+          if (!live.has(sessionId({ agent: card.agent }))) {
+            requireWorkerInPolis({
+              titanId,
+              state: writer.state,
+              card,
+            })
+          }
 
           const settling = copySettling({
             titanId,

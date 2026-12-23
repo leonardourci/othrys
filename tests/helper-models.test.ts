@@ -202,7 +202,7 @@ test(
 )
 
 test(
-  'a helper model with no named account runs only on the listed worker order, never on another registered login',
+  'a helper model with no named account runs only on an account of its Titan\'s polis, never on another registered login',
   async () => {
     const titan = await othrys.titan()
     const listed = mkdtempSync(join(
@@ -213,7 +213,6 @@ test(
       tmpdir(),
       'helper-work-',
     ))
-    const { workers } = savedSettings().dispatch
     editSettings({
       change: ({ document }) => {
         document.accounts['claude:work'] = {
@@ -224,13 +223,21 @@ test(
           provider: 'claude',
           folder: listed,
         }
-        document.dispatch.workers.claude = ['claude:listed']
+        document.poleis = {
+          shared: {
+            folders: [],
+            accounts: [
+              'claude:listed',
+              'codex:test',
+            ],
+          },
+        }
       },
     })
     onTestFinished(() => {
       editSettings({
         change: ({ document }) => {
-          document.dispatch.workers = workers
+          delete document.poleis
           delete document.accounts['claude:work']
           delete document.accounts['claude:listed']
         },

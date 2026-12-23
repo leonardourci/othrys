@@ -986,13 +986,16 @@ export function checkDispatch({
     }
   }
 
-  checkOrder({
-    value: fields.workers,
-    segments: ['workers'],
-    accounts,
-    error,
-  })
-  const projects = fieldsOf({
+  if (fields.workers !== undefined) {
+    checkOrder({
+      value: fields.workers,
+      segments: ['workers'],
+      accounts,
+      error,
+    })
+  }
+
+  const projects = fields.projects === undefined ? {} : fieldsOf({
     value: fields.projects,
     allowed: Object.keys(asRecord({ value: fields.projects }) ?? {}),
     segments: ['projects'],

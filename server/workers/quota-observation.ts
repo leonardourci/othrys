@@ -146,6 +146,7 @@ export async function recordQuotaObservation({
           wait,
         })
         const titanAccount = withAccount({
+          state: writer.state,
           agent: titanCandidate({
             state: writer.state,
             dispatch: effectiveDispatch().dispatch,
@@ -191,6 +192,7 @@ function waitingQuotaCards({
 
 function quotaNotices({ state }: { state: TitanState }) {
   const candidate = withAccount({
+    state,
     agent: titanCandidate({
       state,
       dispatch: effectiveDispatch().dispatch,
