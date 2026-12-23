@@ -2775,7 +2775,14 @@ test(
       number: 231,
       pullRequest,
     })
-    const requested = async () => (await titan.task({ key: 'cart' })).links[0]?.changesRequested
+    const requested = async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        'cart',
+        '--full',
+      ],
+    })).task.links[0]?.changesRequested
     const refresh = () => titan.owner({
       args: [
         'task',
@@ -2813,7 +2820,7 @@ test(
     await refresh()
     await until({
       what: 'the approval to clear the requested changes',
-      check: async () => !(await requested())?.length,
+      check: async () => (await requested())?.length === 0,
     })
     expect(restCalls({ path: reviews }).at(-1)).toBe(200)
   },
