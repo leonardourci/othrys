@@ -20,9 +20,7 @@ import { findTitanTurnToResume } from '#titan/wakes.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import { liveTask } from '#tasks/select.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
-import { agentNotesOf, upgradedText } from '#upgrade/release-notes.ts'
-import { UPGRADE_NOTES_ID_PREFIX } from '#upgrade/model.ts'
-import { notesHandled, notesVersionFor } from '#upgrade/notes-notice.ts'
+import { upgradeNoticeFor, upgradeNoticePosted } from '#changelog/last-start.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { clearTitanRestartNotice, restartNoticeForTitan, restartNoticeText } from '#upgrade/restart-notice.ts'
 import type { trackChildren } from '#workers/children.ts'
@@ -172,39 +170,21 @@ export function createHostRecovery({
     }
   }
 
-  const postUpgradeNotes = async () => {
-    const version = notesVersionFor({ titanId })
+  const postUpgradeNotice = async () => {
+    const notice = upgradeNoticeFor({ titanId })
 
-    if (!version) {
+    if (!notice) {
       return
     }
 
-    let text: string | undefined
-
-    try {
-      const notes = await agentNotesOf({ version })
-
-      if (notes) {
-        text = upgradedText({
-          version,
-          notes,
-        })
-      }
-    } catch (error) {
-      text = `Othrys upgraded to ${version}. Could not read its For agents notes: ${(error as Error).message}. Run \`othrys changelog --agents\`.`
-    }
-
-    if (text) {
-      await titanNotice({
-        titanId,
-        id: `${UPGRADE_NOTES_ID_PREFIX}${version}`,
-        at: at(),
-        text,
-        multiline: true,
-      })
-    }
-
-    notesHandled({ titanId })
+    await titanNotice({
+      titanId,
+      id: notice.id,
+      at: at(),
+      text: notice.text,
+      multiline: true,
+    })
+    upgradeNoticePosted({ titanId })
   }
 
   const recover: Host['recover'] = async () => {
@@ -240,11 +220,17 @@ export function createHostRecovery({
       state: loadTitan({ titanId }).state,
     }) && fenced
     await upgrades.recover()
-    background({
-      name: 'upgrade notes',
-      context: { titanId },
-      run: postUpgradeNotes,
-    })
+
+    try {
+      await postUpgradeNotice()
+    } catch (error) {
+      log({
+        level: 'error',
+        operation: 'upgrade notice',
+        error,
+        titanId,
+      })
+    }
 
     if (fenced) {
       await recoverHandoffs({ titanId })

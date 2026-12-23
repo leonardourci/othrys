@@ -27,7 +27,7 @@ export function datedCanaryLabel({
   )}` : minute
 }
 
-function canaryTime({ label }: { label: string }): Date | undefined {
+export function canaryTime({ label }: { label: string }): Date | undefined {
   const parts = DATED_CANARY.exec(label)
 
   return parts ? new Date(Date.UTC(

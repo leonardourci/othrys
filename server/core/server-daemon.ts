@@ -12,7 +12,8 @@ import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
-import { installedVersion } from '#cli/version.ts'
+import { installedVersion, readBuildVersion, runningVersion } from '#cli/version.ts'
+import { recordStart } from '#changelog/last-start.ts'
 import { listenForRunners, type RunnerHub } from '#runner/hub.ts'
 import { openNativeHome, openedNativeHome } from './native-home.ts'
 import { trackChildren } from '#workers/children.ts'
@@ -78,11 +79,11 @@ const parseJson = ({ text }: { text: string | null }): unknown => {
   }
 }
 
-function builtChangelog() {
+function builtChangelog({ folder }: { folder: string }) {
   try {
     return JSON.parse(readFileSync(
       join(
-        WEB_ROOT,
+        folder,
         'changelog.json',
       ),
       'utf8',
@@ -105,6 +106,8 @@ export async function startServer({
   processLineMs?: number
   taskFilesRecheckMs?: number
   voice?: VoiceProgramOptions
+  // A folder holding the changelog.json and version.json of the build to report; tests set it.
+  build?: string
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
   ensureHomeFormat()
@@ -145,7 +148,8 @@ export async function startServer({
     const moved = await moveSettingsFile()
     const focusMigration = migrateFocusModeDefault()
     const levelsMigration = migrateDispatchLevels()
-    const seenMigration = markInstalledChangesSeen({ installed: builtChangelog() })
+    const changelog = builtChangelog({ folder: options.build ?? WEB_ROOT })
+    const seenMigration = markInstalledChangesSeen({ installed: changelog })
     const { settings } = readSettings()
     settingsLoaded()
     logs = startServerLogs({
@@ -175,6 +179,12 @@ export async function startServer({
       homeLoaded()
     }
 
+    recordStart({
+      changelog,
+      label: options.build ? readBuildVersion({ out: options.build })?.label : runningVersion.label,
+      titans: titanIds(),
+      at: new Date().toISOString(),
+    })
     const finished = await finishSettingsMove()
 
     for (const name of [
