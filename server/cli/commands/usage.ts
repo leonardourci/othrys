@@ -1,5 +1,5 @@
 import { defineCommand } from '#cli/define-command.ts'
-import { accountsUsage } from '#usage/service.ts'
+import { accountsUsage } from '#usage/usage.service.ts'
 
 export const usageCommand = defineCommand({
   name: 'usage',

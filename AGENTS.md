@@ -60,7 +60,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `server/preferences/` | view and layout preferences and their commands |
 | `server/settings/` | `settings.json`, the one file every setting lives in: its JSON Schema (written out as `settings.schema.json`), reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
 | `server/oracle/` | on-demand Oracle search over tasks, events and notes |
-| `server/usage/` | account readings: the `AccountReading` interface, its `quota-axi` reader and the service that reads each account once and shares it with dispatch, the composer and the usage window |
+| `server/usage/` | account readings: `usage.service.ts`, the one file other features import, reads each account once through the `AccountReading` interface and its `quota-axi` reader and shares it with dispatch, the composer and the usage window |
 | `server/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
 | `server/runner/` | the runner process and its link: framed TCP link, the hub's runner door, the runner's dial loop and `othrys runner start` |
 | `server/routine-helper/` | the routine helper: its state, leases, runner and commands |

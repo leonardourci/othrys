@@ -14,6 +14,20 @@ export interface EffectiveQuota {
   }
 }
 
+export interface QuotaState {
+  status?: string
+  authStatus?: string
+  stale?: boolean
+}
+
+export interface ModelQuota {
+  provider: string
+  id: string
+  label?: string
+  effective?: EffectiveQuota
+  state?: QuotaState
+}
+
 export interface AccountReading {
   auth: 'usable' | 'signed-out' | 'unknown'
   plan?: string

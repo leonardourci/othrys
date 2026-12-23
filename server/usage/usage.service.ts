@@ -2,8 +2,10 @@ import { log } from '#core/diagnostics.ts'
 import { existsSync } from 'node:fs'
 import { accountLabel } from '#workers/account-choice.ts'
 import { effectiveDispatch, loginFolder, type Account, type Harness } from '#workers/dispatch-config.ts'
-import { readQuotaAxi } from './quota-axi.ts'
+import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
 import type { AccountReading } from './reading.ts'
+
+export type { AccountReading, EffectiveQuota, ModelQuota } from './reading.ts'
 
 const MINUTE_MS = 60_000
 // How old a reading the composer and the usage window accept.
@@ -57,10 +59,11 @@ async function read({
     entry.failures,
     RETRY_MS.length,
   ) - 1]!
+  const next = new Date(entry.retryAt).toISOString()
   log({
     level: 'warn',
     operation: 'usage.read',
-    error: new Error(`${account.provider} login ${loginFolder({ account })} gave no quota reading; next read after ${new Date(entry.retryAt).toISOString()}`),
+    error: new Error(`${account.provider} login ${loginFolder({ account })} gave no quota reading; next read after ${next}`),
   })
 
   return reading
@@ -102,6 +105,9 @@ export async function readAccount({
 
   return entry.pending
 }
+
+// Dispatch's per-model rows for an account, read afresh each time.
+export const readAccountModels = readQuotaAxiModels
 
 export interface AccountUsage {
   name: string
