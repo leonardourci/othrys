@@ -13,7 +13,6 @@ function dialogControls({ element }: { element: HTMLDialogElement }) {
     .filter(control => control.tabIndex >= 0 && control.getClientRects().length > 0 && !control.closest('[hidden], [inert]'))
 }
 
-// An open modal would block the page that covers it.
 export function Dialog({ ...props }: ComponentProps<typeof OpenDialog>) {
   return useCovered() ? null : <OpenDialog {...props} />
 }

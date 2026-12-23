@@ -224,7 +224,6 @@ export function useModalTask({ titanId }: { titanId: string }) {
   )
 }
 
-// A page opening over the workspace changes the address without a popstate.
 export function refreshTaskModal() {
   dispatchEvent(new Event(TASK_MODAL_CHANGED))
 }

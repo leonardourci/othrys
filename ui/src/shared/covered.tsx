@@ -16,7 +16,6 @@ const LastDrawn = memo(
   ) => next.frozen,
 )
 
-// Settings and Memory open over the workspace, which stays mounted as last drawn until they close.
 export function KeepWhileCovered({
   covered,
   children,
@@ -33,7 +32,6 @@ export function KeepWhileCovered({
     setShown(true)
   }
 
-  // Loaded behind a page, the workspace keeps filling in so its first showing has nothing left to build.
   const frozen = covered && shown
 
   return (

@@ -1475,7 +1475,6 @@ export function TitanView({
                                             }))
                                           }}
                                           submitted={({ away }) => {
-                                            // A save from a click elsewhere leaves focus where the owner clicked.
                                             if (!away) {
                                               focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
                                             }
