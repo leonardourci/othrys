@@ -29,7 +29,6 @@ export const accountLabelProblem = ({ label }: { label: string }) =>
   !label || label.length > ACCOUNT_LABEL_MAX || LINE_BREAK.test(label)
     ? `Use a display name of 1 to ${ACCOUNT_LABEL_MAX} characters on one line.` : undefined
 
-// Saves one account through the dispatch document; a refused write throws its CommandFailure.
 export async function writeAccount({
   command,
   resource,
@@ -45,7 +44,6 @@ export async function writeAccount({
   key: string
   account: Account
 }) {
-  // Keep the implicit logins available when the first named account is registered.
   const patch = effective ? accountRegistration({
     effective,
     name: key,

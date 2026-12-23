@@ -18,7 +18,6 @@ interface AccountFields {
 const failureText = ({ error }: { error: unknown }) =>
   error instanceof Error ? error.message : String(error)
 
-// The window writes accounts the way Settings › Accounts does.
 export function useAccountWrites({ command }: { command: Command }) {
   const {
     snapshot,
@@ -62,7 +61,6 @@ export function useAccountWrites({ command }: { command: Command }) {
   }
 }
 
-// Renames an account in place: Enter or a click away saves, Esc keeps the saved name.
 function NameEditor({
   saved,
   save,
@@ -81,8 +79,7 @@ function NameEditor({
     setProblem,
   ] = useState<string>()
   const input = useRef<HTMLTextAreaElement>(null)
-  // Escape and a save both close the editor; the blur that follows must not save again.
-  const done = useRef(false)
+  const finishedEditing = useRef(false)
 
   useEffect(
     () => {
@@ -94,12 +91,12 @@ function NameEditor({
   const commit = async () => {
     const label = draft.trim()
 
-    if (done.current) {
+    if (finishedEditing.current) {
       return
     }
 
     if (label === saved) {
-      done.current = true
+      finishedEditing.current = true
       close()
 
       return
@@ -113,7 +110,7 @@ function NameEditor({
       return
     }
 
-    done.current = true
+    finishedEditing.current = true
 
     try {
       await save({ label })
@@ -123,7 +120,7 @@ function NameEditor({
         throw error
       }
 
-      done.current = false
+      finishedEditing.current = false
       setProblem(error.message)
     }
   }
@@ -142,7 +139,7 @@ function NameEditor({
       }}
       onKeyDown={event => {
         if (event.key === 'Escape') {
-          event.stopPropagation(); done.current = true; close()
+          event.stopPropagation(); finishedEditing.current = true; close()
         }
       }}
     >
@@ -160,7 +157,6 @@ function NameEditor({
   )
 }
 
-// An account's name: a click renames it in place, as a Titan is renamed.
 export function AccountName({
   label,
   editable,
@@ -195,7 +191,6 @@ export function AccountName({
   ) : <b className="min-w-0 truncate font-mono">{label}</b>
 }
 
-// Removes an account after one more click; its login folder stays on disk.
 export function AccountRemove({
   label,
   remove,
@@ -218,7 +213,6 @@ export function AccountRemove({
   )
 }
 
-// A new account row: provider, display name and a home folder already signed in to, as in Settings.
 export function AddAccount({
   save,
   close,

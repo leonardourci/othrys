@@ -201,7 +201,6 @@ function Rules({ command }: { command: Command }) {
   )
 }
 
-// Mounted only while the window is open, so a closed window reads no dispatch settings.
 function AccountsSection({
   command,
   accounts,
