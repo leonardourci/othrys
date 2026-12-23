@@ -379,8 +379,7 @@ export type TitanChange = EventBase & (
     type: 'titan.input'
     data: {
       message: string
-      // sent: handed to Titan's session, so a usage-limit wait no longer holds it.
-      state: 'failed' | 'retrying' | 'quota-waiting' | 'sent'
+      state: 'failed' | 'retrying' | 'quota-waiting'
       error?: string
     }
   }

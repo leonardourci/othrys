@@ -138,8 +138,6 @@ export function applyTitan({
         message.failure = event.data.error
       } else if (event.data.state === 'quota-waiting') {
         message.quotaWaiting = true
-      } else if (event.data.state === 'sent') {
-        delete message.quotaWaiting
       } else {
         message.attempt = (message.attempt ?? 0) + 1
         delete message.failure
