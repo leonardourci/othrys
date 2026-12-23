@@ -1071,5 +1071,11 @@ test(
       what: 'the typed draft back in the chat composer',
       check: async () => await composer.textContent() === 'Half a thought',
     })
+    await page.getByRole('button', { name: 'Memory', exact: true }).click()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await sections.waitFor()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await sections.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: 'Close Memory', exact: true }).waitFor()
   },
 )

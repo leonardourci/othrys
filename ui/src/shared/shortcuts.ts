@@ -5,8 +5,7 @@ const APPLE_PLATFORM = /Mac|iPhone|iPad/.test(navigator.platform)
 type Shortcut = {
   key: string
   modifier: 'command' | 'command-or-control' | 'option'
-  // Shown instead of the key's letter.
-  symbol?: string
+  label?: string
 }
 
 const SHORTCUTS = {
@@ -29,7 +28,7 @@ const SHORTCUTS = {
   'queue-message': {
     key: 'enter',
     modifier: 'command',
-    symbol: '⏎',
+    label: '⏎',
   },
 } satisfies Record<string, Shortcut>
 
@@ -44,7 +43,7 @@ export function shortcutLabel({ id }: { id: ShortcutId }) {
   const command = APPLE_PLATFORM ? '⌘' : 'Ctrl+'
   const option = APPLE_PLATFORM ? '⌥' : 'Alt+'
 
-  const shown = 'symbol' in shortcut ? shortcut.symbol : key.toUpperCase()
+  const shown = 'label' in shortcut ? shortcut.label : key.toUpperCase()
 
   return `${modifier === 'option' ? option : command}${shown}`
 }
@@ -80,8 +79,8 @@ export function matchesShortcut({
     key,
     modifier,
   } = SHORTCUTS[id]
-  // Option changes event.key on Apple keyboards, so an Option shortcut matches the physical letter key.
-  const pressed = modifier === 'option' ? event.code === `Key${key.toUpperCase()}` : event.key.toLowerCase() === key
+  const physicalLetterPressed = event.code === `Key${key.toUpperCase()}`
+  const pressed = modifier === 'option' ? physicalLetterPressed : event.key.toLowerCase() === key
 
   return pressed && modifierHeld({
     modifier,

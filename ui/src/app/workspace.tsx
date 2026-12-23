@@ -197,21 +197,20 @@ export function TitanView({
     setSettingsQuery,
   ] = useState('')
 
-  const openPage = ({ page }: { page: string }) => {
-    setSettingsQuery(''); setPage({ page })
-  }
-
-  // The shortcut that closes Settings goes back to the page it was opened from.
   const beforeSettings = useRef('titan')
+
+  const openPage = ({ page: nextPage }: { page: string }) => {
+    if (nextPage === 'settings' && page !== 'settings') {
+      beforeSettings.current = page
+    }
+
+    setSettingsQuery(''); setPage({ page: nextPage })
+  }
 
   useShortcut({
     id: 'settings',
     enabled: active,
     run: () => {
-      if (page !== 'settings') {
-        beforeSettings.current = page
-      }
-
       openPage({ page: page === 'settings' ? beforeSettings.current : 'settings' })
     },
   })
