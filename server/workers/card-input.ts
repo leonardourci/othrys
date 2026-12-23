@@ -171,6 +171,7 @@ export async function queueCardInput({
         })) {
           probeAccountQuota({
             account,
+            model: selectedAgent?.model ?? card.settings?.model,
             titanId,
             task: card.id,
             input: first?.id ?? id,
@@ -331,6 +332,7 @@ export function createCardInputs({
           agent: reply.worker!.agent,
           card,
         }),
+        model: reply.worker!.agent?.model,
       })) {
         return
       }
@@ -466,6 +468,7 @@ export function createCardInputs({
           agent: reply.worker!.agent,
           card: state.cards[card.id],
         }),
+        model: reply.worker!.agent?.model,
       })
       await record({
         card,
@@ -489,6 +492,7 @@ export function createCardInputs({
           agent: reply.worker!.agent,
           card,
         }),
+        model: reply.worker!.agent?.model,
       })) {
         continue
       }

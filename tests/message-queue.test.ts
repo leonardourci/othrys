@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { workerLine } from './setup/worker-log.ts'
 
 let othrys: Othrys
 
@@ -394,5 +395,79 @@ test(
     expect(ask).toBeLessThan(compact)
     expect(compact).toBeLessThan(after)
     expect(inputs[after]).toContain('And post the notes')
+  },
+)
+
+test(
+  'a queued /inscribe-compact runs before the wake for a worker report that arrived behind it',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Watch the export' })
+    await idle({ titan })
+    await titan.startTask({ key: 'export' })
+    await idle({ titan })
+
+    const busy = busyTurn({
+      titan,
+      text: 'Finish the release notes',
+    })
+    await titan.chat({ text: 'Finish the release notes' })
+    const asking = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(COMMAND_ASK),
+      hold: true,
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 100,
+    })
+    await queueMessage({
+      titan,
+      text: '/inscribe-compact',
+    })
+    await workerLine({
+      titan,
+      key: 'export',
+      line: 'reply: Synthetic export result behind the queue',
+    })
+    busy.release()
+
+    await until({
+      what: 'Titan to be asked to inscribe',
+      check: () => session.received.some(text => text.includes(COMMAND_ASK)),
+    })
+    const pass = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'finish',
+        '--through',
+        String(pass.through),
+      ],
+    })
+    asking.release()
+
+    const reportWake = () => titanInputs({ titan })
+      .findIndex(text => text.includes('<othrys-wake>Check the current open items')
+        && text.includes('Synthetic export result behind the queue'))
+    await until({
+      what: 'the report to wake Titan after the queued command',
+      check: () => reportWake() >= 0,
+    })
+    const inputs = titanInputs({ titan })
+    const ask = inputs.findIndex(text => text.includes(COMMAND_ASK))
+    const compact = inputs.indexOf('/compact')
+    expect(ask).toBeGreaterThanOrEqual(0)
+    expect(ask).toBeLessThan(compact)
+    expect(compact).toBeLessThan(reportWake())
   },
 )
