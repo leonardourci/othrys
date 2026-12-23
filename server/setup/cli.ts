@@ -7,7 +7,8 @@ import { remoteAccess } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
 import { setupSkills } from './skills.ts'
 import { setupService } from './service.ts'
-import { detectedHarnesses, HOOK_HARNESSES, setupHooks, type HookHarness } from './hooks.ts'
+import { hookLogins, HOOK_HARNESSES, setupHooks, type HookHarness, type HookLogin } from './hooks.ts'
+import { defaultLogin } from '#workers/dispatch-config.ts'
 
 export const setup = guard({
   handler: async ({ args }) => {
@@ -103,7 +104,13 @@ export const setup = guard({
       })
     }
 
-    const targets = harness ? [harness as HookHarness] : detectedHarnesses()
+    const logins = hookLogins().filter(login => harness === undefined || login.harness === harness)
+    const targets: HookLogin[] = harness !== undefined && logins.length === 0 ? [
+      {
+        harness: harness as HookHarness,
+        folder: defaultLogin({ provider: harness as HookHarness }),
+      },
+    ] : logins
 
     if (targets.length === 0) {
       throw new TitanError({
@@ -115,8 +122,8 @@ export const setup = guard({
 
     const remove = Boolean(values.remove)
     const preview = Boolean(values.preview)
-    const hooks = targets.map(h => setupHooks({
-      harness: h,
+    const hooks = targets.map(login => setupHooks({
+      ...login,
       opts: {
         remove,
         preview,
@@ -130,7 +137,7 @@ export const setup = guard({
 
     const help: string[] = []
 
-    if (!remove && !preview && targets.includes('codex')) {
+    if (!remove && !preview && targets.some(login => login.harness === 'codex')) {
       help.push('Codex asks you to review and trust new hooks: run `/hooks` in Codex')
     }
 
