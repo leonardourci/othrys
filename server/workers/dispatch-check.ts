@@ -655,7 +655,7 @@ export function checkLevels({
   }
 }
 
-export function checkModelList({
+function checkModelList({
   value,
   at,
   what,
