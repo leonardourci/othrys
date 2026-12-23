@@ -2,24 +2,6 @@ import { TitanError } from '#store/errors.ts'
 import type { ThreadPage } from './transcripts-read.ts'
 import { threadEntryOrder } from './thread-order.ts'
 
-// The chat log names a message by its message id; the transcript names each part and gives that id beside it.
-function withoutOtherSource({
-  entries,
-  latest,
-}: {
-  entries: ThreadPage['entries']
-  latest: ThreadPage['entries']
-}) {
-  const saved = latest.filter(entry => entry.streaming === undefined)
-  const logRows = new Set(saved.filter(entry => entry.messageId === undefined)
-    .map(entry => entry.id))
-  const transcriptMessages = new Set(saved.flatMap(entry => entry.messageId ?? []))
-
-  return entries.filter(entry => entry.messageId === undefined
-    ? !transcriptMessages.has(entry.id)
-    : !logRows.has(entry.messageId))
-}
-
 export function mergeThreadPages({
   before,
   latest,
@@ -35,31 +17,29 @@ export function mergeThreadPages({
     return latest
   }
 
-  const held = before.entries.filter(entry => olderPage || entry.streaming === undefined)
-  const retained = olderPage ? held : withoutOtherSource({
-    entries: held,
-    latest: latest.entries,
-  })
-  const incoming = olderPage
-    ? withoutOtherSource({
-      entries: latest.entries,
-      latest: retained,
-    })
-    : latest.entries
+  const retained = before.entries.filter(entry => olderPage || entry.streaming === undefined)
   const orderedPages = olderPage ? [
-    incoming,
+    latest.entries,
     retained,
   ] : [
     retained,
-    incoming,
+    latest.entries,
   ]
   const combined = orderedPages.flat()
   const savedMessages = new Set(combined.filter(entry => entry.streaming === undefined)
     .map(entry => entry.messageId ?? entry.id))
+  // The chat log keeps a whole message in one row, named by the message id its transcript parts share.
+  const logRows = new Set(combined
+    .filter(entry => entry.streaming === undefined && entry.messageId === undefined)
+    .map(entry => entry.id))
   const entries = new Map<string, ThreadPage['entries'][number]>()
 
   for (const page of orderedPages) {
     for (const entry of page) {
+      if (entry.messageId !== undefined && logRows.has(entry.messageId)) {
+        continue
+      }
+
       if (entry.streaming !== undefined && savedMessages.has(entry.messageId ?? entry.id)) {
         continue
       }
