@@ -3,6 +3,7 @@ import { titanCandidate } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
 import { effectiveDispatch, loginFolder, type EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { fittedModels } from '#workers/dispatch.ts'
+import { harnessOrder } from '#workers/account-choice.ts'
 import { accountWait } from '#workers/quota-state.ts'
 import type { TitanState } from '#core/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
@@ -70,8 +71,11 @@ function firstModel({
   effective: EffectiveDispatch
 }): AgentConfig | undefined {
   const ready = fittedModels({ list: helper }).flatMap(model => {
-    const listedWorkerAccounts = model.account === undefined
-      ? effective.dispatch.workers[model.harness] ?? [] : [model.account]
+    // An unnamed account follows the one rule: the worker order, else the harness's only account; several with no order are skipped.
+    const listedWorkerAccounts = model.account === undefined ? harnessOrder({
+      effective,
+      harness: model.harness,
+    }).order : [model.account]
 
     return listedWorkerAccounts.flatMap(name => {
       const account = effective.accounts[name]
