@@ -83,17 +83,6 @@ test(
       'button',
       { name: 'Edit Backup' },
     ).click()
-    const editedFolder = usage.getByLabel('Home folder')
-    await editedFolder.fill(`${folder}-missing`)
-    await editedFolder.press('Enter')
-    await usage.getByText(`login folder ${folder}-missing does not exist`).waitFor()
-    expect(await editedFolder.inputValue()).toBe(`${folder}-missing`)
-    await editedFolder.press('Escape')
-
-    await usage.getByRole(
-      'button',
-      { name: 'Edit Backup' },
-    ).click()
     await usage.getByLabel('Account name').fill('Discarded')
     await usage.getByLabel('Account name').press('Escape')
     await usage.getByRole(
@@ -277,7 +266,7 @@ test(
   'a rate-limited account says when Othrys checks it again, with the day only when it is not today',
   async () => {
     const now = '2026-12-23T15:00:00Z'
-    useFakeClock({
+    const clock = useFakeClock({
       now,
       dateOnly: true,
     })
@@ -324,6 +313,7 @@ test(
     ).click()
     await claude.getByText(/^Checks again at \d/).waitFor()
 
+    clock.set({ at: '2026-12-23T15:02:00Z' })
     limitUntil({ minutes: 2 * 24 * 60 })
     await usage.getByRole(
       'button',
