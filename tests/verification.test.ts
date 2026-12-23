@@ -1373,6 +1373,23 @@ test(
   },
 )
 
+test(
+  'a slow file does not create empty parts that run the whole suite',
+  () => {
+    const root = partsRepository({
+      files: ['tests/browser/slow.test.ts'],
+      durations: { 'tests/browser/slow.test.ts': 900 },
+    })
+    const result = testParts({
+      root,
+      args: ['plan', 'all'],
+    })
+
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout.trim()).toBe('parts={"1":"tests/browser/slow.test.ts"}\nothers=[]')
+  },
+)
+
 test.each([
   {
     name: 'each file in one part',

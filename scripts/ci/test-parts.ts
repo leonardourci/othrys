@@ -22,9 +22,7 @@ type PartReport = {
 const DURATIONS = 'tests/durations.json'
 const EVERYTHING = 'all'
 const BROWSER_TESTS = `tests/${BROWSER_FOLDER}`
-// Raising it means fewer, longer parts. The account runs 20 jobs at once, shared by every open pull request.
 const PART_SECONDS = 300
-// vitest.config.ts runs this many integration files at once on a GitHub machine, and browser files one at a time.
 const INTEGRATION_FILES_AT_ONCE = 2
 const MS_PER_SECOND = 1000
 const SECONDS_PER_MINUTE = 60
@@ -66,7 +64,7 @@ const plan = ({ selected }: { selected: string }) => {
   const total = sum({ numbers: files.map(file => secondsOf({ file })) })
   const count = Math.max(
     1,
-    Math.ceil(total / PART_SECONDS),
+    Math.min(files.length, Math.ceil(total / PART_SECONDS)),
   )
   const parts = Array.from(
     { length: count },
