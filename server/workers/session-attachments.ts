@@ -177,9 +177,8 @@ export function sessionAttention({
   session: AgentSession
 }): Attention[] {
   const sessions = state.sessions ?? {}
-  // Subagent ids extend their root's id; reading only the keys (one draft-proxy call) spares wrapping every session.
-  const prefix = `${rootSessionId({ agent: session.agent })}/`
-  const children = Reflect.ownKeys(sessions).filter((id): id is string => typeof id === 'string' && id.startsWith(prefix))
+  const subagentIdPrefix = `${rootSessionId({ agent: session.agent })}/`
+  const children = Reflect.ownKeys(sessions).filter((id): id is string => typeof id === 'string' && id.startsWith(subagentIdPrefix))
     .map(id => sessions[id]!)
     .filter(child => child.agent.agentId
     && child.agent.provider === session.agent.provider
