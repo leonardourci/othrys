@@ -153,7 +153,7 @@ const EFFORT_ORDER = [
   'max',
 ]
 
-const knownEfforts = (): string[] => {
+export const knownEfforts = (): string[] => {
   const offered = HARNESSES.flatMap(harness => harnessValues({
     harness,
     setting: 'effort',
