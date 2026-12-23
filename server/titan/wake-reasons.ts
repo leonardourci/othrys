@@ -386,7 +386,7 @@ function ordinaryReasons({
         },
       ]
     case 'card.linked':
-      return linkReasons({
+      return card.hidden || taskDone({ card }) ? [] : linkReasons({
         state,
         card,
         before: event.data.before,
