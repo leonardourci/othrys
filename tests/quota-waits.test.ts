@@ -4,6 +4,7 @@ import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
+import { moveClock, useFakeClock } from './setup/clock.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { workerLine } from './setup/worker-log.ts'
@@ -467,6 +468,97 @@ test(
       'ordered-card-second',
       'ordered-card-third',
     ])
+    expect((loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
+      .filter(message => message.text.startsWith('ordered-titan-') && message.received && !message.quotaWaiting)).toHaveLength(3)
+  },
+)
+
+test(
+  'quota messages handed to Titan but cut by a restart before it takes them come back once, in the restart notice',
+  async () => {
+    useFakeClock({
+      now: '2026-12-22T10:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for handover-limit'),
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'five_hour',
+        resetsAt: Date.parse('2026-12-22T11:00:00Z') / 1000,
+      },
+    })
+    await startWorker({
+      titan,
+      key: 'handover-limit',
+    })
+    await until({
+      what: 'the usage limit before the owner messages',
+      check: () => app.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
+    })
+    const texts = [
+      'handover-first',
+      '/synthetic-handover-command',
+      'handover-second',
+    ]
+
+    for (const text of texts) {
+      await titan.owner({
+        args: [
+          'send',
+          '--text',
+          text,
+        ],
+      })
+    }
+
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('handover-first'),
+      hold: true,
+    })
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: async () => {
+        moveClock({ to: '2026-12-22T12:00:00Z' })
+      },
+    })
+    const titanReceived = () => received({
+      harness: 'claude',
+      titan: titan.id,
+    })
+    await until({
+      what: 'the later messages handed to Titan behind its held turn',
+      check: () => app.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.arrivedPrompts?.some(text => text.endsWith('handover-second'))),
+    })
+    expect(titanReceived().filter(text => text.includes('handover-second'))).toEqual([])
+
+    await app.restart({ restored: { id: titan.id } })
+    const notice = await until({
+      what: 'the restart notice for the cut turn',
+      check: () => titanReceived().find(text => text.includes('restart cut your last turn')),
+    })
+    const second = loadTitan({ titanId: titan.id }).state.titanMessages?.find(message => message.text === 'handover-second')
+    expect(notice).toContain(`Read owner message ${JSON.stringify(second?.id)}`)
+
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'handover-after-restart',
+      ],
+    })
+    await until({
+      what: 'Titan to answer a later message after the restart',
+      check: () => app.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(text => text.endsWith('handover-after-restart'))
+        && session.answered === session.received.length),
+    })
+    expect(titanReceived().flatMap(text => texts.filter(sent => text.endsWith(sent)))).toEqual(['handover-first'])
   },
 )
 
