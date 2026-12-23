@@ -25,7 +25,7 @@ const NOTHING = 'Nothing.'
 export const NOTES_FOLDER = 'changelog/next'
 const CHANGELOG_FOLDER = 'changelog'
 const TEMPLATE = 'changelog/template.md'
-export const PULL_REQUEST_URL = 'https://github.com/leonardourci/othrys/pull/'
+const PULL_REQUEST_URL = 'https://github.com/leonardourci/othrys/pull/'
 export const PLACEHOLDERS = [
   '{title}',
   '{text}',
