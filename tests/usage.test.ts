@@ -978,7 +978,10 @@ test(
     ))
     onTestFinished(() => rmSync(
       dir,
-      { recursive: true, force: true },
+      {
+        recursive: true,
+        force: true,
+      },
     ))
     const transcript = join(
       dir,
@@ -1001,25 +1004,33 @@ test(
       transcript,
       `${assistant({
         id: 'main',
-        usage: { input_tokens: 1, output_tokens: 1 },
+        usage: {
+          input_tokens: 1,
+          output_tokens: 1,
+        },
       })}\n`,
     )
     writeFileSync(
       subagent,
       `${assistant({
         id: 'child',
-        usage: { input_tokens: 2, output_tokens: 3 },
+        usage: {
+          input_tokens: 2,
+          output_tokens: 3,
+        },
       })}\n`,
     )
     queueSpend({
-      jobs: [{
-        titan: 'helper-subagent',
-        session: transcript,
-        provider: 'claude-code',
-        transcriptPath: transcript,
-        helper: true,
-        cost: 0.5,
-      }],
+      jobs: [
+        {
+          titan: 'helper-subagent',
+          session: transcript,
+          provider: 'claude-code',
+          transcriptPath: transcript,
+          helper: true,
+          cost: 0.5,
+        },
+      ],
     })
     await until({
       what: 'the helper sub-agent in the ledger',
