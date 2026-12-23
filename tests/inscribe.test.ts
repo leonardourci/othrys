@@ -359,7 +359,7 @@ test(
       titan: titan.id,
       match: ({ text }) => text.includes(COMMAND_ASK),
       hold: true,
-      earlierTurnEnds: true,
+      earlierTurnEndsBeforeReceivingInput: true,
     })
     othrys.claude.plan({
       titan: titan.id,

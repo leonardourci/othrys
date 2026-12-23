@@ -86,8 +86,7 @@ interface TurnPlan {
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
   claudeTurnError?: string
-  // Claude first ends a turn that did not take this message, as a resumed session's own turn does, and holds before this one.
-  earlierTurnEnds?: boolean
+  earlierTurnEndsBeforeReceivingInput?: boolean
   tool?: {
     id: string
     name: string
@@ -474,7 +473,7 @@ export function fakeClaude() {
           stopped,
         ]) : undefined
 
-        if (plan?.earlierTurnEnds) {
+        if (plan?.earlierTurnEndsBeforeReceivingInput) {
           yield {
             ...claudeRecording.turn.find(recorded => recorded.type === 'result')!,
             session_id: id,

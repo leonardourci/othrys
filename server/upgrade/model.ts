@@ -187,7 +187,6 @@ export function upgradeMilestone({ operation }: { operation: UpgradeOperation })
     }
   }
 
-  // A running upgrade has its own row in the chat; a line saying it started would read as a second upgrade.
   if (operation.state === 'running' || operation.state === 'waiting' || operation.state === 'restarting') {
     return undefined
   }

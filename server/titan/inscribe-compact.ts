@@ -70,10 +70,9 @@ export function inscribeOutcome({
     }
   }
 
-  // Titan can take the ask in for its next turn while another turn ends, so only the end of the turn it ran in counts.
-  const ran = `${ask}:received` in state.eventIds
+  const askTurnReceived = `${ask}:received` in state.eventIds
 
-  return titanWorking({ state }) || !ran ? { state: 'running' } : {
+  return titanWorking({ state }) || !askTurnReceived ? { state: 'running' } : {
     state: 'failed',
     error: NO_PASS_ERROR,
   }

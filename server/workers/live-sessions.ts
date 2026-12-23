@@ -272,7 +272,6 @@ export function createLiveSessions({
     entry.carried.delete(input)
     note({
       fn: ({ writer }) => {
-        // The inscribe ask has no message of its own; its received mark tells which turn ran it.
         for (const message of [
           ...receivedWith({
             state: writer.state,
