@@ -7,8 +7,9 @@ import { createRoutineHelper } from '#routine-helper/runner.ts'
 import { periodStart } from '#usage/spent.ts'
 import { queueSpend } from '#usage/usage.service.ts'
 import { loadTitan } from '#core/store.ts'
-import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { agentCli, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { useFakeClock } from './setup/clock.ts'
+import { loginClis } from './setup/login-clis.ts'
 
 let othrys: Othrys
 
@@ -133,6 +134,7 @@ test(
       harness: 'codex',
       name: 'signed-out',
     })
+    loginClis()
     const page = await titan.page()
     onTestFinished(() => page.close())
     const usage = ({ refresh = false }: { refresh?: boolean } = {}) => page.send({
@@ -1129,5 +1131,258 @@ test(
       tokens: 1110,
       cached: 1000,
     })
+  },
+)
+
+const accountState = async ({
+  titan,
+  name,
+}: {
+  titan: Titan
+  name: string
+}) => ((await titan.owner({
+  args: [
+    'usage',
+    '--refresh',
+  ],
+})).accounts as {
+  name: string
+  state: string
+}[]).find(account => account.name === name)?.state
+
+test(
+  'an account the quota tool cannot read is signed out only when its own CLI says so, not when the CLI fails',
+  async () => {
+    const titan = await othrys.titan()
+    loginClis()
+    mark({
+      harness: 'claude',
+      name: 'unreadable',
+    })
+
+    expect(await accountState({
+      titan,
+      name: 'claude:test',
+    })).toBe('unreadable')
+
+    mark({
+      harness: 'claude',
+      name: 'signed-out',
+    })
+    expect(await accountState({
+      titan,
+      name: 'claude:test',
+    })).toBe('signed-out')
+
+    mark({
+      harness: 'codex',
+      name: 'unreadable',
+    })
+    mark({
+      harness: 'codex',
+      name: 'cli-broken',
+    })
+    expect(await accountState({
+      titan,
+      name: 'codex:test',
+    })).toBe('unreadable')
+  },
+)
+
+test(
+  'Claude is read without --profile-only so a Keychain login counts, while Codex stays held to its folder',
+  async () => {
+    const titan = await othrys.titan()
+    await accountState({
+      titan,
+      name: 'claude:test',
+    })
+    const lastRead = ({ harness }: { harness: 'claude' | 'codex' }) => readFileSync(
+      join(
+        login({ harness }),
+        'quota-reads',
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .at(-1)
+
+    expect(lastRead({ harness: 'claude' })).not.toContain('--profile-only')
+    expect(lastRead({ harness: 'codex' })).toContain('--profile-only')
+  },
+)
+
+test(
+  'a login file that changes is read again on the next ask, without waiting for its backoff',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const usage = () => page.send({
+      name: 'usage',
+      args: [],
+    })
+    await usage()
+    const before = reads({ harness: 'codex' })
+    await usage()
+    expect(reads({ harness: 'codex' })).toBe(before)
+
+    mark({
+      harness: 'codex',
+      name: 'auth.json',
+      text: '{}',
+    })
+    await until({
+      what: 'the changed login to be read again',
+      check: async () => {
+        await usage()
+
+        return reads({ harness: 'codex' }) > before
+      },
+    })
+  },
+)
+
+test(
+  'a Pi account is ready or needs sign-in by pi auth check for its models\' providers, and an empty folder runs nothing',
+  async () => {
+    const titan = await othrys.titan()
+    loginClis()
+    const folder = mkdtempSync(join(
+      tmpdir(),
+      'pi-login-',
+    ))
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'pi:test',
+        '--provider',
+        'pi',
+        '--folder',
+        folder,
+      ],
+    })
+    const shown = await titan.owner({
+      args: [
+        'rule',
+        'show',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'rule',
+        'apply',
+        '--json',
+        JSON.stringify({
+          version: 1,
+          expected: { revision: shown.revision },
+          patch: {
+            rules: {
+              'pi-anthropic': {
+                when: 'Anthropic work for the Pi account',
+                candidates: [
+                  {
+                    harness: 'pi',
+                    account: 'pi:test',
+                    model: 'anthropic/claude-test',
+                  },
+                ],
+              },
+              'pi-openai': {
+                when: 'OpenAI work for the Pi account',
+                candidates: [
+                  {
+                    harness: 'pi',
+                    account: 'pi:test',
+                    model: 'openai/codex-test',
+                  },
+                ],
+              },
+            },
+          },
+        }),
+      ],
+    })
+    onTestFinished(async () => {
+      const current = await titan.owner({
+        args: [
+          'rule',
+          'show',
+        ],
+      })
+      await titan.owner({
+        args: [
+          'rule',
+          'apply',
+          '--json',
+          JSON.stringify({
+            version: 1,
+            expected: { revision: current.revision },
+            patch: {
+              rules: {
+                'pi-anthropic': null,
+                'pi-openai': null,
+              },
+            },
+          }),
+        ],
+      })
+      await titan.owner({
+        args: [
+          'account',
+          'remove',
+          'pi:test',
+        ],
+      })
+      rmSync(
+        folder,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+    const piState = () => accountState({
+      titan,
+      name: 'pi:test',
+    })
+    const runs = join(
+      folder,
+      'pi-runs',
+    )
+
+    expect(await piState()).toBe('signed-out')
+    expect(existsSync(runs)).toBe(false)
+
+    writeFileSync(
+      join(
+        folder,
+        'auth.json',
+      ),
+      '{}',
+    )
+    writeFileSync(
+      join(
+        folder,
+        'ready',
+      ),
+      '',
+    )
+    expect(await piState()).toBe('usable')
+    expect(readFileSync(
+      runs,
+      'utf8',
+    )).toContain('auth check --provider anthropic')
+    expect(readFileSync(
+      runs,
+      'utf8',
+    )).toContain('auth check --provider openai')
+
+    rmSync(join(
+      folder,
+      'ready',
+    ))
+    expect(await piState()).toBe('signed-out')
   },
 )

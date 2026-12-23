@@ -8,6 +8,7 @@ import { foldWorkerLog } from '#workers/worker-log.ts'
 import { withWriter } from '#core/writer.ts'
 import { quietNativeWatch } from './setup/watch.ts'
 import { prepareWorkerLogFile, workerLine } from './setup/worker-log.ts'
+import { loginClis } from './setup/login-clis.ts'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { WAIT_MS } from './setup/until.ts'
@@ -5906,6 +5907,7 @@ test(
       expect(othrys.claude.sessions.some(session => session.cwd === named.folder)).toBe(false)
 
       limit({ use: ['claude'] })
+      loginClis()
       writeFileSync(
         join(
           spent,
@@ -6214,6 +6216,7 @@ test(
   'an account that reads as signed out still starts with a warning, and a real sign-in failure reaches the card once',
   async () => {
     const titan = await othrys.titan()
+    loginClis()
     const login = mkdtempSync(join(
       tmpdir(),
       'claude-reads-signed-out-',

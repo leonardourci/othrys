@@ -19,8 +19,18 @@ interface ProviderQuota {
   }[]
 }
 
-const unusable = ({ state }: { state?: QuotaState }) =>
-  state?.authStatus === 'unusable' || (!state?.authStatus && state?.status === 'auth_required')
+const unreadable = ({
+  notSetUp,
+  state,
+}: {
+  notSetUp?: boolean
+  state?: QuotaState
+}) => notSetUp || state?.authStatus === 'unusable'
+  || [
+    'auth_required',
+    'error',
+    'unavailable',
+  ].includes(state?.status ?? '')
 
 function quotaArgs({
   account,
@@ -32,7 +42,7 @@ function quotaArgs({
   command?: string
 }): string[] {
   const named = Boolean(env[loginVariable({ provider: account.provider })])
-  const profileOnly = !command && named && !env.QUOTA_AXI_SNAPSHOT
+  const profileOnly = !command && named && account.provider === 'codex' && !env.QUOTA_AXI_SNAPSHOT
 
   return [
     ...(command ? [command] : []),
@@ -83,9 +93,16 @@ export const readQuotaAxi: ReadAccount = async ({ account }) => {
   const state = row.state
   let auth: AccountReading['auth'] = 'unknown'
 
-  if (row.notSetUp || unusable({ state })) {
-    auth = 'signed-out'
-  } else if (state?.authStatus === 'usable' || state?.authStatus === 'expired_refreshable'
+  if (unreadable(row)) {
+    return {
+      auth,
+      windows: [],
+      readAt,
+      failed: true,
+    }
+  }
+
+  if (state?.authStatus === 'usable' || state?.authStatus === 'expired_refreshable'
     || (!state?.authStatus && state?.status === 'fresh' && !state.stale)) {
     auth = 'usable'
   }
@@ -112,7 +129,6 @@ export const readQuotaAxi: ReadAccount = async ({ account }) => {
 
 export async function readQuotaAxiModels({ account }: { account: Account }): Promise<{
   models: ModelQuota[]
-  signedOut: boolean
 } | undefined> {
   const env = accountEnvironment({ account })
   const result = await runProcess({
@@ -131,10 +147,5 @@ export async function readQuotaAxiModels({ account }: { account: Account }): Pro
     return undefined
   }
 
-  const models = report.models.filter(row => row?.provider === account.provider)
-
-  return {
-    models,
-    signedOut: models.some(row => unusable({ state: row.state })),
-  }
+  return { models: report.models.filter(row => row?.provider === account.provider) }
 }
