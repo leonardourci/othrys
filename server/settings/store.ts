@@ -86,6 +86,13 @@ function checkHelper({
     })
   }
 
+  if ('models' in helper && !helper.models.length) {
+    throw new TitanError({
+      message: 'helper.models: takes at least 1 item',
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
   const effective = effectiveDispatch({ document: document() })
 
   for (const model of 'models' in helper ? helper.models : [helper]) {
