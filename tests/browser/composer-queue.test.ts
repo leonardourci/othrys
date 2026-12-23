@@ -1,5 +1,6 @@
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
+import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
@@ -377,6 +378,116 @@ test(
         { exact: true },
       )
       .waitFor()
+  },
+)
+
+test(
+  'a task message that left the queue without reaching the worker stays in the chat, and one the owner removed shows nowhere',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'atlas' })
+    const card = await titan.task({ key: 'atlas' })
+    const send = async ({
+      text,
+      queue = false,
+    }: {
+      text: string
+      queue?: boolean
+    }) => (await titan.owner({
+      args: [
+        'task',
+        'send',
+        'atlas',
+        '--harness',
+        'claude',
+        '--text',
+        text,
+        ...queue ? ['--queue'] : [],
+      ],
+    })).reply as string
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    await send({ text: 'Draw the atlas index' })
+    await until({
+      what: 'the worker\'s turn to be held',
+      check: () => worker.received.some(input => input.includes('Draw the atlas index')),
+    })
+    // The worker takes the queued message and never confirms it before Othrys restarts.
+    const taking = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Label the rivers'),
+      hold: true,
+    })
+    onTestFinished(() => taking.release())
+    const kept = await send({
+      text: 'Label the rivers',
+      queue: true,
+    })
+    await send({
+      text: 'Add a compass rose',
+      queue: true,
+    })
+
+    const opened = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await workspaceOf({ page: opened }).locator('[data-task]')
+      .getByText(
+        'Task atlas',
+        { exact: true },
+      )
+      .click()
+    const openedTask = workspaceOf({ page: opened }).locator(`[data-task="${card.id}"]`)
+    await button({
+      scope: rowOf({
+        scope: openedTask,
+        text: 'Add a compass rose',
+      }),
+      name: 'Remove queued message',
+    }).click()
+    await expect.poll(() => queuedTexts({ scope: openedTask })).toEqual(['Label the rivers'])
+    await opened.close()
+
+    const reply = () => loadTitan({ titanId: titan.id }).state.cards[card.id]?.replies
+      ?.find(saved => saved.id === kept)
+    busy.release()
+    await until({
+      what: 'the worker to take the queued message',
+      check: () => worker.received.some(input => input.includes('Label the rivers')),
+    })
+    expect(reply()?.received).toBeUndefined()
+    await othrys.restart()
+    await until({
+      what: 'the unconfirmed message to leave the queue',
+      check: () => reply()?.state === 'delivery_unknown',
+    })
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await workspaceOf({ page }).locator('[data-task]')
+      .getByText(
+        'Task atlas',
+        { exact: true },
+      )
+      .click()
+    const task = workspaceOf({ page }).locator(`[data-task="${card.id}"]`)
+    await task.locator('.message-row')
+      .filter({ hasText: 'Label the rivers' })
+      .first()
+      .waitFor()
+    expect(await task.locator('.message-row').filter({ hasText: 'Add a compass rose' })
+      .count()).toBe(0)
+    expect(await task.getByRole(
+      'region',
+      { name: 'Message queue' },
+    ).count()).toBe(0)
   },
 )
 
