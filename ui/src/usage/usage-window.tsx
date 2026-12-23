@@ -5,11 +5,13 @@ import type { PlanWindow } from '#workers/provider.ts'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { RefreshButton } from '#web-shared/ui/refresh-button.tsx'
 import { Tooltip, TooltipPanel } from '#web-shared/ui/tooltip.tsx'
-import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
+import { useTouch } from '#web-shared/screen.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { PROVIDERS } from '#web-workers/account-model-picker.tsx'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { closeUsage, useUsageOpen } from './usage-open.ts'
+import { Bar, PlanWindowList, when } from './plan-windows.tsx'
+import { TouchPlanWindows } from './plan-windows-touch.tsx'
 
 interface AccountView {
   name: string
@@ -19,7 +21,6 @@ interface AccountView {
   left?: number
   windows: PlanWindow[]
   runsOutAt?: string
-  pick?: number
 }
 
 const WARNING_PERCENT = 70
@@ -27,15 +28,6 @@ const CRITICAL_PERCENT = 90
 
 const iconOf = ({ provider }: { provider: Harness }) =>
   PROVIDERS.find(item => item.harness === provider)?.icon ?? 'agent'
-
-const when = ({ at }: { at: string }) => new Date(at).toLocaleString(
-  undefined,
-  {
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  },
-)
 
 const toneOf = ({ used }: { used: number }) => {
   if (used >= CRITICAL_PERCENT) {
@@ -45,50 +37,10 @@ const toneOf = ({ used }: { used: number }) => {
   return used >= WARNING_PERCENT ? 'usage-warning' : ''
 }
 
-function Bar({
-  used,
-  label,
-  tone,
-}: {
-  used: number
-  label: string
-  tone: string
-}) {
-  return (
-    <span
-      className={`usage-window-bar block h-1.25 overflow-hidden rounded bg-subtle [&>i]:block [&>i]:h-full [&>i]:rounded [&>i]:bg-usage-tone ${tone}`}
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={used}
-    >
-      <i
-        style={runtimeStyle({
-          width: `${Math.min(
-            100,
-            Math.max(
-              0,
-              used,
-            ),
-          )}%`,
-        })}
-      />
-    </span>
-  )
-}
-
 function PlanWindows({ windows }: { windows: PlanWindow[] }) {
   return (
     <TooltipPanel>
-      <span className="usage-windows flex w-(--spacing-usage-tooltip) flex-col gap-1.5 p-3 text-meta">
-        {windows.map(window => (
-          <span key={window.label} className="flex flex-col gap-0.75">
-            <span className="flex justify-between gap-2"><span>{window.label}</span><span>{window.used}% used</span></span>
-            {window.resetsAt && <span className="opacity-76">Resets {when({ at: window.resetsAt })}</span>}
-          </span>
-        ))}
-      </span>
+      <PlanWindowList windows={windows} className="w-(--spacing-usage-tooltip) p-3" />
     </TooltipPanel>
   )
 }
@@ -115,28 +67,27 @@ function AccountRow({ account }: { account: AccountView }) {
   const status = states[account.state]
   const reset = binding?.resetsAt ? `Resets ${when({ at: binding.resetsAt })}` : undefined
   const meta = runsOut ? `Runs out ${when({ at: runsOut })}` : reset
+  const bar = binding && <Bar used={binding.used} label={`${binding.label} used`} tone={tone} />
+  const touch = useTouch()
 
   return (
     <li className="usage-account flex gap-2.5 border-t border-subtle py-2.5 first:border-t-0" data-account={account.name} data-state={account.state}>
-      <span className="usage-pick flex size-5 flex-none items-center justify-center rounded-full border border-line text-meta text-muted tabular-nums" aria-label={account.pick ? `Dispatch picks it ${account.pick}` : 'Not picked'}>{account.pick ?? '–'}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="flex items-center gap-1.5">
           <Icon name={iconOf({ provider: account.provider })} size={ICON_SIZE.inline} />
           <b className="min-w-0 truncate font-mono">{account.label}</b>
           <span className={`usage-status ml-auto text-ui ${account.state === 'usable' ? '' : 'text-muted'}`}>{status}</span>
         </span>
-        {binding && (
+        {binding && (touch ? <TouchPlanWindows windows={account.windows} bar={bar} /> : (
           <Tooltip
             asChild
             interactive
             label="Plan windows"
             content={<PlanWindows windows={account.windows} />}
           >
-            <span className="usage-account-bar" tabIndex={0}>
-              <Bar used={binding.used} label={`${binding.label} used`} tone={tone} />
-            </span>
+            <span className="usage-account-bar" tabIndex={0}>{bar}</span>
           </Tooltip>
-        )}
+        ))}
         {meta && <span className={`usage-reset text-meta ${runsOut ? 'font-bold text-red' : 'text-muted'}`}>{meta}</span>}
       </span>
     </li>
