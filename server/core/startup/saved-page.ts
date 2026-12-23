@@ -119,7 +119,6 @@ export async function readSavedHome(): Promise<{
         entries: [],
         ids: positions,
       })
-      // Project columns live in settings.json, as on the live board, so saved cards sit in their columns.
       const state = withSettings({
         state: assembled,
         titanId: id,
