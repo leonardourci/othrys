@@ -10,7 +10,6 @@ use report::Report;
 use rules::{Outcome, Rule, RULES};
 use std::io::Read;
 
-/// Claude Code and Codex stop the action and show the agent what the hook wrote to stderr.
 const BLOCKED: i32 = 2;
 
 fn main() {
@@ -20,7 +19,6 @@ fn main() {
     }
 }
 
-/// Returns why the agent must stop, when a rule says so.
 fn run() -> Option<&'static str> {
     let args: Vec<String> = std::env::args().collect();
     let [program, harness, event] = args.get(..3)? else {
@@ -52,7 +50,6 @@ fn run() -> Option<&'static str> {
     None
 }
 
-/// `othrys-hook rules <harness>` prints what setup registers in that harness.
 fn list(harness: &str) {
     let rules: Vec<&Rule> = RULES
         .iter()
@@ -63,7 +60,6 @@ fn list(harness: &str) {
     }
 }
 
-/// An environment variable, with an empty one counting as absent.
 fn set(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
 }

@@ -52,7 +52,6 @@ const noProgram = () => new TitanError({
   help: ['Install Rust from https://rustup.rs, run `pnpm build`, then rerun'],
 })
 
-// The program holds the list of rules; setup only registers what it names.
 export function hookRules({ harness }: { harness: string }): HookRule[] {
   const program = builtProgram() ?? hookProgramPath()
 

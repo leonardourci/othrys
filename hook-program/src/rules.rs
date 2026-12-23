@@ -1,22 +1,16 @@
 use serde::Serialize;
 
-/// One reason to run the hook. A rule without a message saves a report for the server and says
-/// nothing; a rule with one stops the agent and tells it why.
 #[derive(Serialize)]
 pub struct Rule {
     #[serde(skip)]
     pub harnesses: &'static [&'static str],
     pub event: &'static str,
-    /// What the harness itself compares before it starts the hook: a tool or a notification type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub matcher: Option<&'static str>,
-    /// Claude Code's permission rules, which it also checks before it starts the hook.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub only: &'static [&'static str],
-    /// Whether it also runs in a session Othrys runs, which reports itself through its own stream.
     #[serde(skip)]
     pub hosted: bool,
-    /// Reads the event's JSON as the harness sent it.
     #[serde(skip)]
     pub check: fn(&[u8]) -> bool,
     #[serde(skip)]
@@ -27,7 +21,6 @@ const BOTH: &[&str] = &["claude", "codex"];
 const CLAUDE: &[&str] = &["claude"];
 const CODEX: &[&str] = &["codex"];
 
-/// A report of every such event in a session started outside Othrys.
 const fn report(harnesses: &'static [&'static str], event: &'static str) -> Rule {
     Rule {
         harnesses,
@@ -50,7 +43,6 @@ const fn pull_request(harnesses: &'static [&'static str], only: &'static [&'stat
     }
 }
 
-/// Every rule, at most one for each event of a harness.
 pub const RULES: &[Rule] = &[
     report(BOTH, "SessionStart"),
     report(BOTH, "UserPromptSubmit"),
@@ -92,7 +84,6 @@ impl Rule {
     }
 }
 
-/// A quick look for `pr create`; the server decides whether the command really opened one.
 fn creates_pull_request(payload: &[u8]) -> bool {
     payload
         .windows(2)
@@ -102,7 +93,6 @@ fn creates_pull_request(payload: &[u8]) -> bool {
 
 fn next_word_is_create(text: &[u8]) -> bool {
     let mut rest = text;
-    // JSON writes a tab as a backslash and a `t`.
     while let Some(after) = rest
         .strip_prefix(b" ")
         .or_else(|| rest.strip_prefix(br"\t"))

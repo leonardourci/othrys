@@ -1756,8 +1756,7 @@ test(
   },
 )
 
-// What the shell hook of earlier versions leaves for events the program no longer reports.
-function olderReport({
+function writeLegacyHookReport({
   titan,
   task,
   at,
@@ -1860,7 +1859,7 @@ test(
       agent_id: 'child-agent',
       agent_type: 'Explore',
     }
-    olderReport({
+    writeLegacyHookReport({
       titan: titan.id,
       task: assigned.id,
       at: later({ milliseconds: 1 }),
@@ -1906,7 +1905,7 @@ test(
         settings: { model: 'test-model' },
       }),
     })
-    olderReport({
+    writeLegacyHookReport({
       titan: titan.id,
       task: assigned.id,
       at: later({ milliseconds: 2 }),
@@ -1951,7 +1950,7 @@ test(
       }),
     }))
     first.release()
-    olderReport({
+    writeLegacyHookReport({
       titan: titan.id,
       task: assigned.id,
       at: later({ milliseconds: 3 }),
