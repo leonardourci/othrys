@@ -308,10 +308,30 @@ test(
         session.answered,
       ))
       .filter(input => input.includes('<othrys-wake>') && input.includes('A result behind a failing provider'))
+    // Titan's state rides along so a stalled retry shows where it stopped.
     await expect.poll(
-      () => wakes().length,
+      () => {
+        const state = loadTitan({ titanId: titan.id }).state
+        const card = state.cards.$titan
+        const item = reports({
+          titan,
+          task: task.id,
+        }).find(note => note.text.includes('A result behind a failing provider'))
+
+        return {
+          wakes: wakes().length,
+          activity: card?.activity,
+          sessionActivity: card?.sessionActivity,
+          attention: card?.attention.map(entry => entry.key),
+          status: state.titanStatus?.state,
+          deliveries: item?.deliveries,
+          presented: item?.presented,
+          sessions: app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
+            && !session.env.OTHRYS_TASK).length,
+        }
+      },
       { timeout: 20_000 },
-    ).toBe(4)
+    ).toMatchObject({ wakes: 4 })
     await observePolls()
     expect(wakes()).toHaveLength(4)
     const [item] = reports({
