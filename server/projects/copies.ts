@@ -27,6 +27,7 @@ export async function settleDone({
   titanId: string
   recheckKeptCopies?: boolean
   at?: string
+  active(): boolean
 }): Promise<number> {
   const state = loadTitan({ titanId }).state
 

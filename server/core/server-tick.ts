@@ -65,6 +65,7 @@ export function createServerTick({
   sources(): ReturnType<typeof createSourceRunner>
   recover(): void | Promise<void>
 }) {
+  const active = () => !closed()
   const initialSpool = Promise.withResolvers<void>()
   background({
     name: 'chat log backfill',
@@ -152,7 +153,7 @@ export function createServerTick({
           try {
             await ingestSpool({
               titanId,
-              active: () => !closed(),
+              active,
             })
             initialSpool.resolve()
           } catch (error) {
@@ -177,7 +178,7 @@ export function createServerTick({
             try {
               queueNeedsRetry = await advanceQueues({
                 titanId,
-                active: () => !closed(),
+                active,
                 state: state(),
               })
             } catch (error) {
@@ -206,7 +207,7 @@ export function createServerTick({
                 titanId,
                 interval: DISCOVERY_POLL_MS,
                 checked: discoveredAt,
-                active: () => !closed(),
+                active,
               })
             } catch (error) {
               log({
@@ -249,7 +250,7 @@ export function createServerTick({
             try {
               await followPullRequests({
                 titanId,
-                active: () => !closed(),
+                active,
                 schedule: followChecks,
               })
 
@@ -376,6 +377,7 @@ export function createServerTick({
               await settleDone({
                 titanId,
                 recheckKeptCopies,
+                active,
               })
             } catch (error) {
               log({
