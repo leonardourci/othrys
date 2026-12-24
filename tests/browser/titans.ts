@@ -2,7 +2,6 @@ import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import type { Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
-// The top bar folds other poleis first, so a Titan in a polis of its own keeps its button however many a file has made.
 export async function nameInPolis({
   titan,
   name,
@@ -40,13 +39,13 @@ export async function nameInPolis({
         '--polis',
         polis,
       ],
-    ]) {
+    ] as const) {
     await titan.owner({
       args: [
         'titan',
         'set',
-        flag!,
-        value!,
+        flag,
+        value,
       ],
     })
   }
