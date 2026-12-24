@@ -1,11 +1,13 @@
 import { join } from 'node:path'
 import { prepareEvents, scanEvents } from '#core/event-log.ts'
+import { log } from '#core/diagnostics.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { nativeJson } from '#core/native-state.ts'
 import { loadTitan } from '#core/store.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 import { CHAT_KIND, type LogFact } from '#store/log.ts'
+import { appendTimes, longCommands } from '#tasks/times-file.ts'
 import { nativeSources, nativeWindow } from '#titan/native-window.ts'
 import { CATCH_UP_OVERLAP_MS, eventEntries, inConversationOrder, transcriptChat } from './capture.ts'
 import { alreadyInLog, ensureOutputs, flushOutputs, load, queueChatWrite, shapeEntry, type ChatInput, type PendingOutputs } from './log.ts'
@@ -52,6 +54,7 @@ function appendTaskChat({
       const state = load({ path })
       const outputs = new Map<string, PendingOutputs>()
       const facts = new Map<string, LogFact>()
+      const chat: ChatInput[] = []
 
       for (const entry of entries) {
         const inLog = alreadyInLog({
@@ -81,6 +84,7 @@ function appendTaskChat({
           full: line.full,
         }
 
+        chat.push(line)
         facts.set(
           line.id,
           nativeJson({ value: fact }),
@@ -103,6 +107,21 @@ function appendTaskChat({
         task,
         decide: () => [...facts.values()],
       })
+
+      try {
+        appendTimes({
+          dir,
+          lines: longCommands({ lines: chat }),
+        })
+      } catch (error) {
+        log({
+          level: 'error',
+          operation: 'times.append',
+          titanId,
+          taskId: task,
+          error,
+        })
+      }
 
       for (const fact of facts.values()) {
         state.ids.add(fact.id)

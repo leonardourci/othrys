@@ -305,6 +305,7 @@ export function bindNativeTask({
 
 export class NativeHome {
   readonly epoch = randomUUID()
+  readonly openedAt = new Date().toISOString()
   readonly path: string
   readonly files: NativeFiles
   readonly records = new Map<string, NativeHeld>()

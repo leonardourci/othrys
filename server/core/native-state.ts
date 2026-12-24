@@ -6,6 +6,7 @@ import { applyHistory } from '#titan/history.ts'
 import { applyTitan } from '#titan/reduce.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Card } from '#tasks/model.ts'
+import type { SavedStatus } from '#tasks/state-changes.ts'
 import type { AgentSession } from '#workers/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { plainJson, type LogEntry, type LogFact } from '#store/log.ts'
@@ -45,6 +46,8 @@ export interface NativeState {
     key?: string
   }[]
   inscriptions?: Inscription[]
+  // The card's one state and since when, as its last state line saved it.
+  status?: SavedStatus
   receipts?: Record<string, {
     digest: string
     value: Output
@@ -739,6 +742,7 @@ const STATE_FIELDS = new Set([
   'undone',
   'moves',
   'inscriptions',
+  'status',
   'receipts',
 ])
 const SEQUENCE_FIELDS = new Set([
