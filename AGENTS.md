@@ -57,6 +57,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
 | `apps/server/message-queue/` | the owner's queued messages for Titan and for task workers: when they go, holding them after Stop or a failed turn, and the `titan queue` and `task queued` commands |
 | `apps/server/chat/` | Titan chat capture from open pages, startup recovery from events and transcripts, the log writer, pager and `titan chat` command |
+| `apps/server/machines/` | the owner's machines: `machines.service.ts` reads each one from the `othrys-vitals` on it, and finds, adds and names them; it saves only their addresses, in `settings.json` |
 | `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `apps/server/documents/` | the shared `documents/` folder, its header template and the migration from `research/` |
 | `apps/server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
