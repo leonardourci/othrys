@@ -759,7 +759,7 @@ test(
 )
 
 test(
-  'WebKit keeps the active phone chat aligned when resize observations span a shrink and growth',
+  'WebKit keeps the open phone page aligned when resize observations span a shrink and growth, on the chat and on the rows',
   async () => {
     for (let index = 0; index < 6; index++) {
       await titanWithProjects({
@@ -872,7 +872,7 @@ test(
       page,
       count: 3,
     })
-    const deliberateScroll = await chat.evaluate(chat => {
+    const rowsPage = await chat.evaluate(chat => {
       const axis = chat.closest<HTMLElement>('.workspace-axis')
 
       if (!axis) {
@@ -880,8 +880,7 @@ test(
       }
 
       const before = axis.scrollLeft
-      const scrollDistance = 50
-      axis.scrollLeft = before + scrollDistance
+      axis.scrollLeft = before + axis.clientWidth
       const applied = axis.scrollLeft - before
       dispatchEvent(new Event('release-resizes'))
 
@@ -890,7 +889,27 @@ test(
         preserved: axis.scrollLeft - before,
       }
     })
-    expect(deliberateScroll.applied).toBeGreaterThan(0)
-    expect(deliberateScroll.preserved).toBe(deliberateScroll.applied)
+    expect(rowsPage.applied).toBeGreaterThan(0)
+    expect(rowsPage.preserved).toBe(rowsPage.applied)
+
+    const rows = page.locator(`[data-titan-workspace="${titan.id}"] .titan-main`)
+
+    for (const width of [
+      390,
+      320,
+    ]) {
+      await page.setViewportSize({
+        width,
+        height: PHONE.height,
+      })
+      await until({
+        what: `the project rows to fill a screen of ${width} px`,
+        check: async () => {
+          const box = await rows.boundingBox()
+
+          return Math.abs(box?.x ?? Infinity) <= 1 && Math.round(box!.width) === width
+        },
+      })
+    }
   },
 )
