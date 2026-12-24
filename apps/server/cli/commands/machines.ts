@@ -44,6 +44,13 @@ export const machinesCommand = defineCommand({
       })
     }
 
+    if (input.from === undefined && (input.to !== undefined || input.points !== undefined)) {
+      throw new UsageError({
+        message: '--to and --points need --from',
+        fix: 'add --from with the time the readings begin',
+      })
+    }
+
     const points = integer({
       value: input.points,
       flag: '--points',
