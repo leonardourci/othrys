@@ -6,6 +6,7 @@ import { openTitan } from './page.ts'
 const HEARTBEAT_MS = 10_000
 const COMMAND_TIMEOUT_MS = 60_000
 const LESS_THAN_A_MINUTE_MS = 45_000
+const CLOCK_STEP_MS = 5_000
 
 let othrys: Othrys
 
@@ -111,7 +112,7 @@ test(
 
     for (let waited = 0; waited <= COMMAND_TIMEOUT_MS; waited += HEARTBEAT_MS) {
       const answered = pongs
-      await page.clock.runFor(HEARTBEAT_MS)
+      await page.clock.fastForward(HEARTBEAT_MS)
       await until({
         what: 'the server to answer the heartbeat',
         check: () => pongs > answered,
@@ -172,7 +173,11 @@ test(
     })
     await replyBox({ page: slow }).waitFor()
     silent = true
-    await slow.clock.runFor(LESS_THAN_A_MINUTE_MS)
+
+    for (let waited = 0; waited < LESS_THAN_A_MINUTE_MS; waited += CLOCK_STEP_MS) {
+      await slow.clock.fastForward(CLOCK_STEP_MS)
+    }
+
     await until({
       what: 'the page to try a new socket',
       check: () => sockets === 2,
