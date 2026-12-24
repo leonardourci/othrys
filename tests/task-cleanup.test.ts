@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#core/diagnostics.ts'
@@ -122,7 +122,7 @@ const reopen = ({
   ],
 })
 
-const cleanupLines = async ({ task }: { task: string }) => {
+const loggedLines = async () => {
   await flushLogs()
 
   return logFiles().flatMap(({ path }) => readFileSync(
@@ -131,8 +131,10 @@ const cleanupLines = async ({ task }: { task: string }) => {
   ).split('\n'))
     .filter(Boolean)
     .map(line => JSON.parse(line))
-    .filter(line => line.operation === 'task.cleanup' && line.taskId === task)
 }
+
+const cleanupLines = async ({ task }: { task: string }) =>
+  (await loggedLines()).filter(line => line.operation === 'task.cleanup' && line.taskId === task)
 
 const cleanupLine = ({ task }: { task: string }) => until({
   what: `the cleanup of ${task}`,
@@ -508,5 +510,82 @@ test(
       check: async () => (await cleanupLines({ task: task.id })).length === 2,
     })
     expect(existsSync(task.packages)).toBe(false)
+  },
+)
+
+test(
+  'a server stop ends a running cleanup at once, leaves its folder whole or gone, and the next start finishes it',
+  async () => {
+    await cleanAfter({ hours: 0 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'cut-off',
+    })
+    const bin = titan.folder({ name: 'slow-rm' })
+    const deleting = join(
+      bin,
+      'deleting',
+    )
+    writeFileSync(
+      join(
+        bin,
+        'rm',
+      ),
+      `#!/bin/sh
+for folder; do :; done
+/bin/rm -rf "$folder/pkg"
+echo $$ > '${deleting}.new'
+/bin/mv '${deleting}.new' '${deleting}'
+polls=0
+while [ $polls -lt ${2 * HOLD_POLLS} ]; do sleep 0.05; polls=$((polls + 1)); done
+`,
+      { mode: 0o755 },
+    )
+    const path = process.env.PATH
+    process.env.PATH = `${bin}:${path}`
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await finish({
+      titan,
+      key: 'cut-off',
+    })
+    await until({
+      what: 'the cleanup to be deleting the packages',
+      check: () => existsSync(deleting),
+    })
+    const pid = Number(readFileSync(
+      deleting,
+      'utf8',
+    ))
+    const cutOffFolders = () => readdirSync(task.folder).filter(name => name.endsWith('.removing'))
+    await othrys.restart({
+      restored: titan,
+      whileStopped: async () => {
+        process.env.PATH = path
+        await until({
+          what: 'the deletion to end with the server',
+          check: () => {
+            try {
+              process.kill(
+                pid,
+                0,
+              )
+
+              return false
+            } catch {
+              return true
+            }
+          },
+        })
+        const gaveUp = (await loggedLines()).filter(line => line.operation === 'titan.close' && line.titanId === titan.id)
+        expect(gaveUp).toEqual([])
+        expect(readdirSync(task.folder)).not.toContain('node_modules')
+        expect(cutOffFolders()).toHaveLength(1)
+      },
+    })
+    expect((await cleanupLine({ task: task.id })).status).toMatch(/^cleaned/)
+    expect(cutOffFolders()).toEqual([])
   },
 )
