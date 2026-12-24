@@ -10,6 +10,7 @@
   "paths": {
     ".agents/skills/ship-release": ["release-assets"],
     ".github": ["*", "release-tag", "verification"],
+    "apps/vitals": [],
     "docs": [],
     "hook-program": ["hooks", "poleis"],
     "scripts/fixtures": ["*"],
