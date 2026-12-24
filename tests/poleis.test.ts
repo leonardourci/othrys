@@ -908,6 +908,14 @@ test(
       ],
     })
     expect(both.login).toBe(personalLogin)
+    const released = await startIn({
+      name: 'released',
+      poleis: [
+        'work',
+        'personal',
+      ],
+    })
+    expect(released.login).toBe(personalLogin)
     expect((await startIn({
       name: 'only-work',
       poleis: ['work'],
@@ -953,36 +961,76 @@ test(
       missing: 'project elsewhere is attached to polis gone, which poleis does not have',
     }))
 
-    const session = await titan.agent({ cwd: both.cwd })
-    await until({
-      what: 'the first turn to finish',
-      check: () => session.answered === 1,
-    })
+    const started = [
+      {
+        key: 'both',
+        cwd: both.cwd,
+      },
+      {
+        key: 'released',
+        cwd: released.cwd,
+      },
+    ]
+
+    for (const {
+      key,
+      cwd,
+    } of started) {
+      const session = await titan.agent({ cwd })
+      await until({
+        what: `the first turn of ${key} to finish`,
+        check: () => session.answered === 1,
+      })
+    }
+
     await othrys.restart({ restored: titan })
     editSettings({
       change: ({ document }) => {
         document.projects.both!.poleis = []
+        delete document.projects.released!.poleis
       },
     })
-    await titan.owner({
+
+    for (const {
+      key,
+      cwd,
+    } of started) {
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          key,
+          '--text',
+          'one more thing',
+        ],
+      })
+      await until({
+        what: `${key} to go on with its account`,
+        check: () => othrys.claude.sessions.some(({
+          cwd: folder,
+          env,
+          received,
+        }) => folder === cwd && env.CLAUDE_CONFIG_DIR === personalLogin
+          && env.OTHRYS_POLIS === 'personal'
+          && received.some(text => text.includes('one more thing'))),
+      })
+    }
+
+    const later = await titan.owner({
       args: [
-        'send',
-        '--task',
-        'both',
-        '--text',
-        'one more thing',
+        'task',
+        'create',
+        '--title',
+        'Started after the project was released',
+        '--key',
+        'later',
+        '--project',
+        'released',
+        '--level',
+        'medium',
       ],
     })
-    await until({
-      what: 'the started task to go on with its account',
-      check: () => othrys.claude.sessions.some(({
-        cwd,
-        env,
-        received,
-      }) => cwd === both.cwd && env.CLAUDE_CONFIG_DIR === personalLogin
-        && env.OTHRYS_POLIS === 'personal'
-        && received.some(text => text.includes('one more thing'))),
-    })
+    expect(await loginOf({ cwd: later.agent.folder as string })).toBe(workLogin)
   },
 )
 
