@@ -60,6 +60,10 @@ import { useTitan } from './connection.ts'
 import { useTitanEdits } from './titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
 import { PolisBar, titanWaiting } from './polis-bar.tsx'
+import { OtherTitanMenu } from './titan-menu.tsx'
+import { shortcutLabel } from '#web-shared/shortcuts.ts'
+import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
+import { useTouch } from '#web-shared/screen.ts'
 import { NewMenu } from './new-menu.tsx'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { useNavHidden } from './nav-visibility.ts'
@@ -71,6 +75,8 @@ import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
 import { WhatsNew } from '#web-whats-new/whats-new.tsx'
 import { askForUpgradeCheck } from '#web-upgrade/check-upgrade.ts'
+
+const NAV_SHORTCUT_LABEL = shortcutLabel({ id: 'hide-nav' })
 
 export function TitanView({
   titan,
@@ -283,6 +289,7 @@ export function TitanView({
     seq: state.seq,
   })
   const shared = useSharedSettings()
+  const touch = useTouch()
   const poleis = usePoleis()
   const [
     startingView,
@@ -784,6 +791,35 @@ export function TitanView({
     }))
   }
 
+  const projectItem = ({ column }: { column: ProjectColumnData }) => {
+    const pinned = column.id === IDEAS_COLUMN
+
+    return (
+      <SortableMenuItem
+        key={column.id}
+        item={{
+          id: column.id,
+          kind: 'project',
+          scope: 'projects',
+          titan: navigation.titanId,
+        }}
+        disabledSort={pinned || !connected}
+        data-sort-disabled={pinned}
+        variant="menu-choice"
+        className="w-full flex-none"
+        onClick={() => revealProject({ id: column.id })}
+      >
+        <span aria-hidden className="inline-flex w-3.5 flex-none! text-muted">{!pinned && <Icon name="grip" size={ICON_SIZE.inline} />}</span>
+        <ProjectRowLabel
+          title={column.title}
+          needsYou={column.needsYou}
+          running={column.running}
+          cards={column.cards.length}
+        />
+      </SortableMenuItem>
+    )
+  }
+
   const openCardRows = new Set(expandedIds.flatMap(id => {
     const card = state.cards[id]
 
@@ -794,6 +830,80 @@ export function TitanView({
       }),
     ] : []
   }))
+
+  const hideLabel = touch ? 'Hide the nav' : `Hide the nav (${NAV_SHORTCUT_LABEL})`
+  const hideText = touch ? 'Hide' : `Hide ${NAV_SHORTCUT_LABEL}`
+  const pinnedColumns = columns.filter(column => column.id === IDEAS_COLUMN)
+  const sortableColumns = columns.filter(column => column.id !== IDEAS_COLUMN)
+  const titanMenu = (
+    <>
+      <SortGroup id={`project-menu:${navigation.titanId}`} items={columns.map(column => column.id)}>
+        {pinnedColumns.map(column => projectItem({ column }))}
+        <div
+          data-sort-surface={`project-menu:${navigation.titanId}`}
+          className="project-list flex max-h-76.5 min-h-0 flex-col overflow-y-auto"
+          role="group"
+          aria-label="Projects"
+        >
+          {sortableColumns.map(column => projectItem({ column }))}
+        </div>
+      </SortGroup>
+      <Button
+        role="menuitem"
+        tabIndex={-1}
+        variant="menu-choice"
+        className="w-full flex-none border-t-line! text-gold"
+        disabled={!connected}
+        onClick={requestProject}
+      >
+        <Icon name="plus" size={ICON_SIZE.inline} />
+        <span>Add project</span>
+      </Button>
+      <div className="flex flex-none border-t border-line pt-1 [&>.button]:flex-1 [&>.button]:flex-col [&>.button]:gap-0.5 [&>.button]:px-1 [&>.button]:text-meta [&>.button]:text-muted">
+        <Button role="menuitem" tabIndex={-1} onClick={toggleTitan}>
+          <Icon name={view.workspace.collapsed ? 'summary_show' : 'summary_hide'} />
+          {view.workspace.collapsed ? 'Unfold Titan' : 'Fold Titan'}
+        </Button>
+        <Button
+          role="menuitem"
+          tabIndex={-1}
+          aria-label={hideLabel}
+          onClick={nav.toggle}
+        >
+          <Icon name="chevron_up" />
+          {hideText}
+        </Button>
+      </div>
+    </>
+  )
+
+  const openProject = async ({
+    titan: id,
+    path,
+  }: {
+    titan: string
+    path: string
+  }) => {
+    try {
+      await oracleTarget({
+        titan: id,
+        path,
+      })
+    } catch (error) {
+      notify({ text: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  const addProjectTo = async ({ titan: id }: { titan: string }) => {
+    try {
+      await oracleTarget({
+        titan: id,
+        addProject: true,
+      })
+    } catch (error) {
+      notify({ text: error instanceof Error ? error.message : String(error) })
+    }
+  }
 
   const navSheet = ({ close }: { close(): void }) => {
     const choose = ({ action }: { action(): void }) => {
@@ -1070,6 +1180,24 @@ export function TitanView({
           )}
           bar={({ navigation: navigationSheet }) => (
             <PolisBar
+              surface={navigation.titanId}
+              menu={({ titan: item }) => item.id === navigation.titanId ? titanMenu : (
+                <OtherTitanMenu
+                  titan={item}
+                  connected={connected}
+                  openProject={openProject}
+                  addProject={addProjectTo}
+                />
+              )}
+              rename={({
+                titan: id,
+                name,
+                icon,
+              }) => edits.edit({
+                id,
+                name,
+                icon,
+              })}
               titans={edits.titans}
               poleis={poleis}
               selected={page === 'settings' ? undefined : navigation.titanId}

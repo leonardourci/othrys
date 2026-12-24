@@ -1,13 +1,19 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
+import { Button, HOLD_MS } from '#web-shared/ui/controls.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
+import { menuPoint, opensMenu } from '#web-shared/ui/menu.tsx'
+import { SortGroup } from '#web-shared/ui/sortable.tsx'
+import { useSortableProps } from '#web-shared/ui/sortable-chip.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
+import { TitanNameEditor, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { PolisLooks, polisTone } from './polis-looks.tsx'
+import { lastTitanIn, useRememberLastTitan } from './polis-last-titan.ts'
+import { TitanMenu, type TitanMenuPlace } from './titan-menu.tsx'
 import { titanTitle } from './view.ts'
 
 const FIT = {
@@ -18,7 +24,10 @@ const FIT = {
   titanNameless: 5,
 }
 const MOST_FOLDED = FIT.titanNameless
+const SEGMENT_BUTTON = 'min-h-0 touch-none gap-1.5 rounded-none px-2 py-0 font-bold any-pointer-coarse:touch-auto'
 const EXPANDED_TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
+const EDITED_SEGMENT = '[&_.input]:h-6 [&_.input]:w-auto! [&_.input]:min-w-24 [&_.input]:py-0! [&_.input]:whitespace-nowrap [&_.titan-name-note]:hidden'
+const DRAGGED_SEGMENT = '[[data-drag-preview]_&]:rounded-full [[data-drag-preview]_&]:border [[data-drag-preview]_&]:border-line [[data-drag-preview]_&]:bg-surface'
 
 interface PolisGroup {
   name: string
@@ -32,6 +41,27 @@ export interface NavigationSheet {
   open(): void
   expanded: boolean
   onlyWhenTitansHidden: boolean
+}
+
+interface Editing {
+  titan: string
+  pickIcon: boolean
+}
+
+interface SegmentActions {
+  surface: string
+  open({ titan }: { titan: string }): void
+  stop: ReactNode
+  navigation: NavigationSheet
+  openMenu({ place }: { place: TitanMenuPlace }): void
+  editing?: Editing
+  rename({
+    titan,
+    name,
+    icon,
+  }: TitanIdentity & { titan: string }): void
+  stopEditing(): void
+  taken({ titan }: { titan: string }): string[]
 }
 
 type ChangeLooks = ({
@@ -164,37 +194,166 @@ function useFitLevel({ content }: { content: string }) {
   }
 }
 
+function useLongPress({ open }: {
+  open({
+    at,
+    opener,
+  }: Pick<TitanMenuPlace, 'at' | 'opener'>): void
+}) {
+  const hold = useRef<{
+    timer?: ReturnType<typeof setTimeout>
+    done: boolean
+  }>({ done: false })
+
+  const release = () => clearTimeout(hold.current.timer)
+
+  return {
+    start: ({
+      touches,
+      currentTarget,
+    }: TouchEvent<HTMLElement>) => {
+      const touch = touches[0]
+      hold.current.done = false
+      release()
+
+      if (!touch) {
+        return
+      }
+
+      hold.current.timer = setTimeout(
+        () => {
+          hold.current.done = true
+          open({
+            at: {
+              x: touch.clientX,
+              y: touch.clientY,
+            },
+            opener: currentTarget,
+          })
+        },
+        HOLD_MS,
+      )
+    },
+    release,
+    consumeLongPressClick: () => {
+      const done = hold.current.done
+      hold.current.done = false
+
+      return done
+    },
+  }
+}
+
 function TitanSegment({
   titan,
+  polis,
   current,
   named,
-  open,
-  stop,
-  navigation,
+  actions,
+  sheet,
 }: {
   titan: TitanSummary
+  polis: string
   current: boolean
   named: boolean
-  open({ titan }: { titan: string }): void
-  stop: ReactNode
-  navigation?: NavigationSheet
+  actions: SegmentActions
+  sheet?: NavigationSheet
 }) {
+  const editing = actions.editing?.titan === titan.id ? actions.editing : undefined
   const fill = current ? 'bg-polis/18' : ''
-  const opensNavigation = current && navigation
-  const label = opensNavigation ? `${titanTitle(titan)}: open navigation` : titanTitle(titan)
-  const height = opensNavigation ? EXPANDED_TOUCH_TARGET : 'h-full'
+  const navigation = current ? sheet : undefined
+  const label = navigation ? `${titanTitle(titan)}: open navigation` : titanTitle(titan)
+  const height = navigation ? EXPANDED_TOUCH_TARGET : 'h-full'
+  const openMenu = ({
+    at,
+    opener,
+  }: Pick<TitanMenuPlace, 'at' | 'opener'>) => actions.openMenu({
+    place: {
+      titan: titan.id,
+      at,
+      opener,
+    },
+  })
+  const press = useLongPress({ open: openMenu })
+  const sortable = useSortableProps({
+    item: {
+      id: titan.id,
+      kind: 'titan',
+      scope: `titans:${polis}`,
+      titan: titan.id,
+    },
+    disabledSort: !!editing,
+    className: `${height} ${SEGMENT_BUTTON} ${DRAGGED_SEGMENT}`,
+  })
+  const segment = `titan-segment flex h-6.5 items-center border-l border-polis/30 last:rounded-r-full ${fill}`
+
+  if (editing) {
+    return (
+      <span className={`${segment} px-1 ${EDITED_SEGMENT}`}>
+        <TitanNameEditor
+          saved={{
+            name: titan.name,
+            icon: titan.icon ?? TITAN_MARK,
+          }}
+          taken={actions.taken({ titan: titan.id })}
+          iconSize={ICON_SIZE.control}
+          pickIcon={editing.pickIcon}
+          save={({
+            name,
+            icon,
+          }) => {
+            actions.stopEditing()
+            actions.rename({
+              titan: titan.id,
+              name,
+              icon,
+            })
+          }}
+          cancel={actions.stopEditing}
+        />
+      </span>
+    )
+  }
 
   return (
-    <span className={`titan-segment flex h-6.5 items-center border-l border-polis/30 last:rounded-r-full ${fill}`}>
+    <span className={segment}>
       <Button
-        className={`${height} min-h-0 gap-1.5 rounded-none px-2 py-0 font-bold`}
+        {...sortable}
         aria-current={current ? 'page' : undefined}
         aria-label={label}
-        aria-haspopup={opensNavigation ? 'dialog' : undefined}
-        aria-expanded={opensNavigation ? navigation.expanded : undefined}
+        aria-haspopup={navigation ? 'dialog' : undefined}
+        aria-expanded={navigation ? navigation.expanded : undefined}
+        onContextMenu={event => {
+          event.preventDefault()
+          openMenu({
+            at: menuPoint({ event }),
+            opener: event.currentTarget,
+          })
+        }}
+        onTouchStart={press.start}
+        onTouchMove={press.release}
+        onTouchEnd={press.release}
+        onTouchCancel={press.release}
+        onKeyDown={event => {
+          if (opensMenu({ event })) {
+            event.preventDefault()
+            openMenu({
+              at: menuPoint({ event: { currentTarget: event.currentTarget } }),
+              opener: event.currentTarget,
+            })
+
+            return
+          }
+
+          sortable.onKeyDown?.(event)
+        }}
         onClick={({ currentTarget }) => {
-          if (!opensNavigation) {
-            open({ titan: titan.id })
+          if (press.consumeLongPressClick()) {
+            return
+          }
+
+          if (!navigation) {
+            actions.open({ titan: titan.id })
 
             return
           }
@@ -207,7 +366,7 @@ function TitanSegment({
         {named && <span className="titan-label whitespace-nowrap text-muted group-data-current/polis:text-ink">{titanTitle(titan)}</span>}
         <WaitingCount count={titanWaiting({ titan })} tone="polis" />
       </Button>
-      {current && <span className="flex items-center pr-1 [&_.button]:size-5 [&_.button]:min-h-0 [&_.button]:rounded-full [&_.button]:p-0.5">{stop}</span>}
+      {current && <span className="flex items-center pr-1 [&_.button]:size-5 [&_.button]:min-h-0 [&_.button]:rounded-full [&_.button]:p-0.5">{actions.stop}</span>}
     </span>
   )
 }
@@ -261,17 +420,20 @@ function PolisHead({
     </>
   )
   const shape = 'polis-head relative flex h-6.5 items-center gap-1.5 rounded-full px-2'
-  const first = group.titans[0]
+  const target = lastTitanIn({
+    polis: group.name,
+    titans: group.titans,
+  })
 
-  if (current || !first) {
+  if (current || !target) {
     return <span className={shape}>{content}</span>
   }
 
   return (
     <Button
       className={`${shape} min-h-0 py-0`}
-      aria-label={`${group.name}: open ${titanTitle(first)}`}
-      onClick={() => open({ titan: first.id })}
+      aria-label={`${group.name}: open ${titanTitle(target)}`}
+      onClick={() => open({ titan: target.id })}
     >{content}
     </Button>
   )
@@ -281,18 +443,14 @@ function PolisBadge({
   group,
   selected,
   level,
-  open,
-  stop,
   changeLooks,
-  navigation,
+  actions,
 }: {
   group: PolisGroup
   selected?: string
   level: number
-  open({ titan }: { titan: string }): void
-  stop: ReactNode
   changeLooks: ChangeLooks
-  navigation: NavigationSheet
+  actions: SegmentActions
 }) {
   const current = group.titans.some(titan => titan.id === selected)
   const folded = !current && level >= FIT.othersFolded
@@ -302,6 +460,7 @@ function PolisBadge({
   const alone = current && level >= FIT.hereAlone
   const shown = alone ? group.titans.filter(titan => titan.id === selected) : group.titans
   const titansHidden = shown.length < group.titans.length
+  const { navigation } = actions
   const sheet = titansHidden || !navigation.onlyWhenTitansHidden ? navigation : undefined
   const opensSheet = current && !!sheet
   const clip = folded || opensSheet ? '' : 'overflow-hidden'
@@ -319,20 +478,24 @@ function PolisBadge({
         named={named}
         folded={folded}
         corner={folded && level >= FIT.hereAlone}
-        open={open}
+        open={actions.open}
         changeLooks={changeLooks}
       />
-      {!folded && shown.map(titan => (
-        <TitanSegment
-          key={titan.id}
-          titan={titan}
-          current={titan.id === selected}
-          named={titan.id === selected ? level < FIT.titanNameless : level < FIT.hereNameless}
-          open={open}
-          stop={stop}
-          navigation={sheet}
-        />
-      ))}
+      {!folded && (
+        <SortGroup id={`polis-bar:${actions.surface}:${group.name}`} items={shown.map(titan => titan.id)}>
+          {shown.map(titan => (
+            <TitanSegment
+              key={titan.id}
+              titan={titan}
+              polis={group.name}
+              current={titan.id === selected}
+              named={titan.id === selected ? level < FIT.titanNameless : level < FIT.hereNameless}
+              actions={actions}
+              sheet={sheet}
+            />
+          ))}
+        </SortGroup>
+      )}
     </div>
   )
 }
@@ -346,6 +509,9 @@ export function PolisBar({
   create,
   changeLooks,
   navigation,
+  surface,
+  menu,
+  rename,
 }: {
   titans: TitanSummary[]
   poleis: Record<string, Polis>
@@ -355,11 +521,47 @@ export function PolisBar({
   create: ReactNode
   changeLooks: ChangeLooks
   navigation: NavigationSheet
+  surface: string
+  menu({ titan }: { titan: TitanSummary }): ReactNode
+  rename: SegmentActions['rename']
 }) {
+  const [
+    place,
+    setPlace,
+  ] = useState<TitanMenuPlace | null>(null)
+  const [
+    editing,
+    setEditing,
+  ] = useState<Editing>()
   const groups = polisGroups({
     titans,
     poleis,
   })
+  const holdsSelected = ({ group }: { group: PolisGroup }) =>
+    group.titans.some(titan => titan.id === selected)
+  const selectedPolis = groups.find(group => holdsSelected({ group }))?.name
+  useRememberLastTitan({
+    polis: selectedPolis,
+    titan: selected,
+  })
+  const menuTitan = place && titans.find(titan => titan.id === place.titan)
+
+  const closeMenu = () => {
+    place?.opener.focus({ preventScroll: true })
+    setPlace(null)
+  }
+
+  const actions: SegmentActions = {
+    surface,
+    open,
+    stop,
+    navigation,
+    openMenu: ({ place: next }) => setPlace(next),
+    editing,
+    rename,
+    stopEditing: () => setEditing(undefined),
+    taken: ({ titan: id }) => titans.filter(titan => titan.id !== id).map(titan => titan.name),
+  }
   const content = JSON.stringify([
     selected,
     groups.map(group => [
@@ -372,6 +574,7 @@ export function PolisBar({
         titanWaiting({ titan }),
       ]),
     ]),
+    editing,
   ])
   const {
     ref,
@@ -382,6 +585,7 @@ export function PolisBar({
     <nav
       ref={ref}
       data-fit={level}
+      data-sort-surface={`polis-bar:${surface}`}
       className="polis-bar flex min-w-0 flex-1 items-center gap-1.5 self-stretch overflow-hidden"
       aria-label="Titan navigation"
     >
@@ -391,13 +595,28 @@ export function PolisBar({
           group={group}
           selected={selected}
           level={level}
-          open={open}
-          stop={stop}
           changeLooks={changeLooks}
-          navigation={navigation}
+          actions={actions}
         />
       ))}
       {create}
+      {place && menuTitan && (
+        <TitanMenu
+          titan={menuTitan}
+          at={place.at}
+          close={closeMenu}
+          rename={() => setEditing({
+            titan: menuTitan.id,
+            pickIcon: false,
+          })}
+          changeIcon={() => setEditing({
+            titan: menuTitan.id,
+            pickIcon: true,
+          })}
+        >
+          {menu({ titan: menuTitan })}
+        </TitanMenu>
+      )}
     </nav>
   )
 }

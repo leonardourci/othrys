@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 const PHONE = {
   width: 390,
@@ -562,5 +562,333 @@ test(
       icon: 'owl',
       color: 'rose',
     })
+  },
+)
+
+const orderIn = async ({
+  page,
+  name,
+  titans,
+}: {
+  page: Page
+  name: string
+  titans: string[]
+}) => {
+  const buttons = await polis({
+    page,
+    name,
+  }).getByRole('button')
+    .all()
+  const labels: string[] = []
+
+  for (const button of buttons) {
+    labels.push(await button.getAttribute('aria-label') ?? '')
+  }
+
+  return labels.filter(label => titans.includes(label))
+}
+
+const savedOrder = ({ titans }: { titans: string[] }) => othrys.home().titans
+  .filter(titan => titans.includes(titan.name))
+  .toSorted((
+    a,
+    b,
+  ) => a.order - b.order)
+  .map(titan => titan.name)
+
+test(
+  'a Titan’s menu renames it and changes its icon in place, in its own segment',
+  async () => {
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: poseidon.id,
+    })
+    const personal = polis({
+      page,
+      name: 'personal',
+    })
+    await button({
+      within: personal,
+      name: 'Artemis',
+    }).click({ button: 'right' })
+    const menu = page.getByRole(
+      'menu',
+      { name: 'Artemis menu' },
+    )
+    await menu.getByRole(
+      'menuitem',
+      { name: 'Rename' },
+    ).click()
+    const field = personal.getByLabel('Titan name')
+    await field.fill('Artemisia')
+    await field.press('Enter')
+    await button({
+      within: personal,
+      name: 'Artemisia',
+    }).waitFor()
+    await until({
+      what: 'the new name to be saved',
+      check: () => othrys.home().titans.some(titan => titan.id === artemis.id && titan.name === 'Artemisia'),
+    })
+
+    await button({
+      within: personal,
+      name: 'Artemisia',
+    }).click({ button: 'right' })
+    await page.getByRole(
+      'menu',
+      { name: 'Artemisia menu' },
+    ).getByRole(
+      'menuitem',
+      { name: 'Change icon' },
+    )
+      .click()
+    await page.getByRole(
+      'listbox',
+      { name: 'Change icon' },
+    ).getByRole(
+      'option',
+      {
+        name: 'nike',
+        exact: true,
+      },
+    )
+      .click()
+    await personal.getByLabel('Titan name').press('Enter')
+    await until({
+      what: 'the new icon to be saved',
+      check: () => othrys.home().titans.some(titan => titan.id === artemis.id && titan.icon === 'nike'),
+    })
+    await artemis.owner({
+      args: [
+        'titan',
+        'set',
+        '--name',
+        'Artemis',
+        '--icon',
+        'artemis',
+      ],
+    })
+  },
+)
+
+test(
+  'on a phone a long press on the open Titan opens its menu, without the nav shortcut no touch screen can press, and not the navigation sheet',
+  async () => {
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: poseidon.id,
+      viewport: PHONE,
+      touch: true,
+    })
+    const opener = button({
+      within: titanBar({ page }),
+      name: /open navigation/i,
+    })
+    await opener.waitFor()
+    const box = (await opener.boundingBox())!
+    const touch = await page.context().newCDPSession(page)
+    await touch.send(
+      'Input.dispatchTouchEvent',
+      {
+        type: 'touchStart',
+        touchPoints: [
+          {
+            x: box.x + box.width / 2,
+            y: box.y + box.height / 2,
+          },
+        ],
+      },
+    )
+    await page.getByRole(
+      'menu',
+      { name: 'Poseidon menu' },
+    ).waitFor()
+    await touch.send(
+      'Input.dispatchTouchEvent',
+      {
+        type: 'touchEnd',
+        touchPoints: [],
+      },
+    )
+    await page.getByRole(
+      'menu',
+      { name: 'Poseidon menu' },
+    ).getByRole(
+      'menuitem',
+      { name: 'Rename' },
+    )
+      .waitFor()
+    expect(await page.locator('[aria-label="Navigation"]').count()).toBe(0)
+    expect(await opener.getAttribute('aria-expanded')).toBe('false')
+    const hide = page.getByRole(
+      'menu',
+      { name: 'Poseidon menu' },
+    ).getByRole(
+      'menuitem',
+      {
+        name: 'Hide the nav',
+        exact: true,
+      },
+    )
+    expect((await hide.textContent())?.trim()).toBe('Hide')
+  },
+)
+
+test(
+  'Titans drag to a new place inside their polis, with the mouse or the keyboard, and the place is saved; a drag never takes one into another polis',
+  async () => {
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: poseidon.id,
+    })
+    const ours = [
+      'Poseidon',
+      'Artemis',
+    ]
+    const personal = polis({
+      page,
+      name: 'personal',
+    })
+    const segment = ({ name }: { name: string }) => button({
+      within: personal,
+      name,
+    })
+    await segment({ name: 'Artemis' }).waitFor()
+    expect(await orderIn({
+      page,
+      name: 'personal',
+      titans: ours,
+    })).toEqual(ours)
+
+    const from = (await segment({ name: 'Artemis' }).boundingBox())!
+    const to = (await segment({ name: 'Poseidon' }).boundingBox())!
+    await page.mouse.move(
+      from.x + from.width / 2,
+      from.y + from.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      from.x + from.width / 2 - 20,
+      from.y + from.height / 2,
+      { steps: 5 },
+    )
+    await page.mouse.move(
+      to.x + 10,
+      to.y + to.height / 2,
+      { steps: 10 },
+    )
+    await page.mouse.up()
+    await until({
+      what: 'Artemis to be saved before Poseidon',
+      check: () => savedOrder({ titans: ours }).join() === 'Artemis,Poseidon',
+    })
+    expect(await orderIn({
+      page,
+      name: 'personal',
+      titans: ours,
+    })).toEqual([
+      'Artemis',
+      'Poseidon',
+    ])
+
+    const dragging = () => page.locator('.workspace-axis').getAttribute('data-dragging')
+    await segment({ name: 'Artemis' }).focus()
+    await page.keyboard.press('Space')
+    await until({
+      what: 'Space to pick Artemis up',
+      check: async () => await dragging() === 'titan',
+    })
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    await page.keyboard.press('ArrowRight')
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    await page.keyboard.press('Space')
+    await until({
+      what: 'Space to put Artemis down',
+      check: async () => await dragging() === null,
+    })
+    await until({
+      what: 'the keyboard move to put Artemis back after Poseidon',
+      check: () => savedOrder({ titans: ours }).join() === 'Poseidon,Artemis',
+    })
+
+    const work = polis({
+      page,
+      name: 'work',
+    })
+    const away = (await button({
+      within: work,
+      name: 'Hades',
+    }).boundingBox())!
+    const into = (await segment({ name: 'Poseidon' }).boundingBox())!
+    await page.mouse.move(
+      away.x + away.width / 2,
+      away.y + away.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      away.x,
+      away.y + away.height / 2,
+      { steps: 5 },
+    )
+    await page.mouse.move(
+      into.x + 10,
+      into.y + into.height / 2,
+      { steps: 10 },
+    )
+    await page.mouse.up()
+    await button({
+      within: work,
+      name: 'Hades',
+    }).waitFor()
+    expect(await orderIn({
+      page,
+      name: 'personal',
+      titans: [
+        ...ours,
+        'Hades',
+      ],
+    })).toEqual(ours)
+    expect(othrys.home().titans.find(titan => titan.id === hades.id)?.polis).toBe('work')
+  },
+)
+
+test(
+  'clicking a polis opens the Titan last used there, else its first',
+  async () => {
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: poseidon.id,
+    })
+    const root = `http://127.0.0.1:${othrys.port()}`
+    const personal = polis({
+      page,
+      name: 'personal',
+    })
+    const work = polis({
+      page,
+      name: 'work',
+    })
+    await button({
+      within: personal,
+      name: 'Artemis',
+    }).click()
+    await page.waitForURL(`${root}/titan/${artemis.id}/`)
+    await button({
+      within: work,
+      name: 'Hades',
+    }).click()
+    await page.waitForURL(`${root}/titan/${hades.id}/`)
+    await button({
+      within: personal,
+      name: 'personal: open Artemis',
+    }).click()
+    await page.waitForURL(`${root}/titan/${artemis.id}/`)
   },
 )

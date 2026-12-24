@@ -1182,7 +1182,7 @@ test(
 )
 
 test(
-  'chat drafts keep pasted text readable in a narrow workspace',
+  'Titan names and chat drafts keep pasted text readable in a narrow workspace',
   async () => {
     const titan = await othrys.titan()
     await chrome({ script: `await page.open(${JSON.stringify(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)});` })
@@ -1196,6 +1196,7 @@ test(
     onTestFinished(async () => {
       await chrome({ args: ['emulate'] })
     })
+    const name = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
     const prose = [
       '--no-start',
       ...Array(32).fill('Every line remains readable in its field.'),
@@ -1203,6 +1204,32 @@ test(
     const result = JSON.parse(await chrome({
       script: `
     await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]');
+    await page.eval(() => {
+      const segment = document.querySelector('nav[aria-label="Titan navigation"] [aria-current="page"]');
+      const box = segment.getBoundingClientRect();
+      segment.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + 8, clientY: box.bottom }));
+    });
+    await page.wait('[role="menu"] [role="menuitem"]');
+    await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(item => item.textContent.includes('Rename')).click());
+    await page.wait('[aria-label="Titan name"]');
+    const renameAtEmojiBoundary = await page.eval(() => {
+      const field = document.querySelector('[aria-label="Titan name"]');
+      field.select();
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', ${JSON.stringify(`${name.slice(1)}\n🐉`)});
+      field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+      return field.value;
+    });
+    await page.eval(() => {
+      const field = document.querySelector('[aria-label="Titan name"]');
+      field.select();
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', ${JSON.stringify(name.split('').join('\n'))});
+      field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+    });
+    const renameFits = await page.eval(() => { const field = document.querySelector('[aria-label="Titan name"]'); return field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1; });
+    await page.press('Enter');
+    await page.wait('nav[aria-label="Titan navigation"] [aria-current="page"][aria-label^="${name}"]');
     ${fillComposer({
       selector: `[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]`,
       text: prose,
@@ -1219,9 +1246,13 @@ test(
       selector: `[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]`,
       text: '',
     })}
-    console.log(JSON.stringify({ chatDraft }));
+    console.log(JSON.stringify({ renameAtEmojiBoundary, renameFits, chatDraft }));
   `,
     }))
+    expect(result).toMatchObject({
+      renameAtEmojiBoundary: name.slice(1),
+      renameFits: true,
+    })
     expect(result.chatDraft).toEqual({
       bounded: true,
       text: `${prose}\n\n`,
