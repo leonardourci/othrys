@@ -46,7 +46,7 @@
     "migrate-research-to-documents": "node --conditions=source scripts/migrations/research-to-documents.ts",
     "settings-schema": "node --conditions=source scripts/settings-schema/write.ts",
     "lint:css": "biome lint . --error-on-warnings",
-    "shell:desktop": "node scripts/shells/build-desktop.ts",
+    "shell:desktop": "node --conditions=source scripts/shells/build-desktop.ts",
     "shell:android": "node --conditions=source scripts/shells/build-android.ts",
     "shell:refresh": "node scripts/shells/refresh-desktop.ts",
     "shell:refresh-android": "node --conditions=source scripts/shells/build-android.ts --publish",
