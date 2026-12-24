@@ -364,7 +364,8 @@ test(
         deliverSocketFrame({ data })
         await until({
           what: 'the server to answer the page again',
-          check: () => frames.length > before && !!client.snapshot().connected,
+          check: () => frames.slice(before).some(frame => frame.type === 'latest' && frame.scope === primary.id)
+            && !!client.snapshot().connected,
         })
       }
 
