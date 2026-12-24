@@ -113,6 +113,7 @@ export function App() {
   const settings = useStableActions({
     actions: {
       open: settingsPage.open,
+      openSection: settingsPage.openSection,
       close: settingsPage.close,
       search: settingsPage.search,
     },

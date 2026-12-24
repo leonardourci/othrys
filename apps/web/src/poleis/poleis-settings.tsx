@@ -316,21 +316,22 @@ export function PoleisSettings({
           ) : <Icon name={group.iconId} size={ICON_SIZE.heading} />}
         >
           <PolisRow label="Titans">
-            <div className="flex flex-wrap gap-1.5">
+            <ul aria-label="Titans" className="flex flex-wrap gap-1.5">
               {group.titans.map(titan => (
-                <Chip
-                  key={titan.id}
-                  onClick={() => setOpened({
-                    kind: 'titan',
-                    id: titan.id,
-                  })}
-                >
-                  <Icon name={titan.icon ?? TITAN_MARK} size={ICON_SIZE.badge} />
-                  <b>{titanTitle(titan)}</b>
-                  {hidden.includes(titan.id) && <span className="text-muted">hidden</span>}
-                </Chip>
+                <li key={titan.id}>
+                  <Chip
+                    onClick={() => setOpened({
+                      kind: 'titan',
+                      id: titan.id,
+                    })}
+                  >
+                    <Icon name={titan.icon ?? TITAN_MARK} size={ICON_SIZE.badge} />
+                    <b>{titanTitle(titan)}</b>
+                    {hidden.includes(titan.id) && <span className="text-muted">hidden</span>}
+                  </Chip>
+                </li>
               ))}
-            </div>
+            </ul>
           </PolisRow>
           <PolisRow label="Projects"><Names names={group.projects} /></PolisRow>
           <PolisRow label="Folders"><Names names={group.settings.folders} code /></PolisRow>

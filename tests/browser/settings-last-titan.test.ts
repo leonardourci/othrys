@@ -21,14 +21,15 @@ test(
     await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
     await page.getByRole(
       'region',
-      { name: last!.polis ?? 'shared' },
-    ).getByRole(
-      'button',
       {
-        name: last!.name,
+        name: 'Poleis and projects',
         exact: true,
       },
+    ).getByRole(
+      'list',
+      { name: 'Titans' },
     )
+      .getByRole('button')
       .click()
     await page.getByRole(
       'button',
