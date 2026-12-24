@@ -37,7 +37,7 @@ const handlerOf = ({ name }: { name: string }) => {
 
   return name === 'integrations'
     ? integrationsCommand
-    : commands[name as Exclude<(typeof CLI_COMMANDS)[number], 'integrations' | 'pause' | 'resume' | 'usage' | 'check-upgrade' | 'polis'>]
+    : commands[name as Exclude<(typeof CLI_COMMANDS)[number], 'integrations' | 'pause' | 'resume' | 'usage' | 'check-upgrade' | 'polis' | 'machines' | 'machine'>]
 }
 
 export async function runPageCommand({ argv }: { argv: string[] }): Promise<PageAnswer> {
