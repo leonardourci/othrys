@@ -12,6 +12,11 @@ const PHONE = {
   width: 390,
   height: 844,
 }
+const NARROW_PHONE = {
+  width: 320,
+  height: 640,
+}
+const TAP_TARGET = 44
 const PHONE_WIDTHS = [
   320,
   375,
@@ -786,5 +791,166 @@ test(
     } finally {
       turn.release()
     }
+  },
+)
+
+test(
+  'at 320px an error, a notice and the connection status wrap inside the screen on the chat and the rows, with their dismiss buttons in full and at least 44px',
+  async () => {
+    const { titan } = await titanWithTasks({ project: 'narrow' })
+    const refusal = `Could not stop ${LONG_WORD}`
+    let online = true
+    let dropConnection = () => {}
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: NARROW_PHONE,
+      touch: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          async socket => {
+            if (!online) {
+              await socket.close()
+
+              return
+            }
+
+            const server = socket.connectToServer()
+
+            dropConnection = () => {
+              online = false
+              void socket.close()
+            }
+
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+
+              if (sent.name === 'pause') {
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope: sent.scope,
+                  id: sent.id,
+                  code: 'CONFLICT',
+                  error: refusal,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const nav = page.getByRole(
+      'button',
+      { name: 'open navigation' },
+    )
+    const sheet = page.getByRole(
+      'dialog',
+      { name: 'Navigation' },
+    )
+
+    const insideScreen = async ({ target }: { target: Locator }) => {
+      const shown = await box({ target })
+
+      return shown.width > 0 && shown.left >= 0 && shown.left + shown.width <= NARROW_PHONE.width
+    }
+
+    const expectFits = async ({
+      notice,
+      dismiss,
+    }: {
+      notice: Locator
+      dismiss: string
+    }) => {
+      const button = notice.getByRole(
+        'button',
+        {
+          name: dismiss,
+          exact: true,
+        },
+      )
+      await until({
+        what: `the notice and its ${dismiss} to be inside the screen`,
+        check: async () => {
+          const noticeFits = await insideScreen({ target: notice })
+
+          return noticeFits && insideScreen({ target: button })
+        },
+      })
+      const target = await box({ target: button })
+      expect(target.width).toBeGreaterThanOrEqual(TAP_TARGET)
+      expect(target.height).toBeGreaterThanOrEqual(TAP_TARGET)
+
+      for (const shown of [
+        notice,
+        button,
+      ]) {
+        const cutOff = await shown.evaluate(element => element.scrollWidth > element.clientWidth)
+        expect(cutOff).toBe(false)
+      }
+    }
+
+    const banner = page.getByRole('alert').filter({ hasText: refusal })
+    const status = page.getByRole('status').filter({ hasText: refusal })
+
+    const refusedStopFits = async () => {
+      await nav.tap()
+      await sheet.getByRole(
+        'button',
+        { name: 'Stop everything' },
+      ).tap()
+      await page.getByRole(
+        'dialog',
+        { name: 'Stop everything?' },
+      ).getByRole(
+        'button',
+        {
+          name: 'Stop everything',
+          exact: true,
+        },
+      )
+        .tap()
+      await expectFits({
+        notice: status,
+        dismiss: 'Dismiss notification',
+      })
+      await expectFits({
+        notice: banner,
+        dismiss: 'Dismiss',
+      })
+    }
+
+    await refusedStopFits()
+
+    await nav.tap()
+    await sheet.getByRole(
+      'button',
+      { name: /^narrow/ },
+    ).tap()
+    await until({
+      what: 'the rows to fill the screen',
+      check: async () => (await box({ target: page.locator('.project-rows') })).left === 0,
+    })
+    await refusedStopFits()
+    dropConnection()
+    const connection = page.locator(`[data-titan-workspace="${titan.id}"]`)
+      .getByText('Connection lost. Reconnecting automatically.')
+    await connection.waitFor()
+    await until({
+      what: 'the connection status to be inside the screen',
+      check: () => insideScreen({ target: connection }),
+    })
+    await banner.getByRole(
+      'button',
+      {
+        name: 'Dismiss',
+        exact: true,
+      },
+    ).tap()
+    await banner.waitFor({ state: 'detached' })
   },
 )
