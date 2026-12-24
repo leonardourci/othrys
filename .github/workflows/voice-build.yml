@@ -32,7 +32,6 @@ jobs:
   programs:
     name: Voice programs
     needs: inputs
-    # Apps take programs only from a run that succeeded as a whole, so a newer commit never replaces a part of one.
     concurrency:
       group: voice-programs-${{ needs.inputs.outputs.fingerprint }}
       cancel-in-progress: false
