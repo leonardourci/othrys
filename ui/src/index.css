@@ -371,6 +371,7 @@ kbd {
 @theme inline {
   --color-usage-tone: var(--usage-tone, var(--color-muted));
   --color-chip-column: var(--column-color, var(--color-slate));
+  --color-polis: var(--polis-color, var(--color-slate));
   --color-chip-column-fill: color-mix(in srgb, var(--column-color, var(--color-slate)) 12%, transparent);
   --color-comment-emphasis: var(--comment-emphasis);
   --shadow-chip-column: inset 0 0 0 1px color-mix(in srgb, var(--column-color, var(--color-slate)) 45%, transparent);
@@ -390,6 +391,12 @@ kbd {
 .column-needs_you { --column-color: var(--color-column-needs-you); }
 .column-parked, .column-review { --column-color: var(--color-purple); }
 .column-done { --column-color: var(--color-green); }
+
+/* One color per polis, from the four tokens no level or needs-you uses. */
+.polis-teal { --polis-color: var(--color-teal); }
+.polis-violet { --polis-color: var(--color-purple); }
+.polis-rose { --polis-color: var(--color-rose); }
+.polis-slate { --polis-color: var(--color-slate); }
 
 /* A streamed reply types in: untyped letters are laid out but transparent, the last few typed ramp up. */
 ::highlight(reveal-0) { color: color-mix(in srgb, var(--color-ink) 25%, transparent); }
