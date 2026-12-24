@@ -770,7 +770,28 @@ test(
       ],
     })
     expect(unreadableUntil.code).toBe('VALIDATION_ERROR')
-    const untilInText = await caller.refused({
+
+    for (const value of [
+      'tomorrow until 30',
+      '2026-12-24',
+      '2026-13-24T15:00Z',
+      '2026-12-24T15:00Z extra',
+      '999999999999999999999',
+    ]) {
+      const invalidUntil = await caller.refused({
+        args: [
+          'task',
+          'status',
+          'waiting',
+          'CI is running',
+          '--until',
+          value,
+        ],
+      })
+      expect(invalidUntil.code).toBe('VALIDATION_ERROR')
+    }
+
+    await caller.run({
       args: [
         'task',
         'status',
@@ -780,7 +801,6 @@ test(
         '30',
       ],
     })
-    expect(untilInText.code).toBe('VALIDATION_ERROR')
     const { worker: otherWorker } = await titan.startTask({ key: 'reporting-other' })
     const otherTask = await titan.task({ key: 'reporting-other' })
     const elsewhere = await caller.run({
@@ -811,6 +831,7 @@ test(
       'note: Halfway through',
       'link: https://example.com/result Result',
       'reply: It listens on port 8080',
+      'waiting: Paused until the review lands until 30',
       '',
     ].join('\n'))
   },
