@@ -142,7 +142,8 @@ test(
     )
     await name.fill('theirs')
     await name.press('Enter')
-    await page.getByText('polis theirs already exists').waitFor()
+    await page.getByText('polis theirs already exists').first()
+      .waitFor()
     await mine.getByRole(
       'button',
       { name: 'Rename mine' },
