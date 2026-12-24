@@ -1,6 +1,7 @@
-import { appendFileSync, existsSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { captureTaskChat } from '#chat/task-chat.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { titanFiles } from '#store/file-home.ts'
@@ -668,6 +669,136 @@ test(
   },
 )
 
+const suiteRecords = ({ endedAt }: { endedAt: number }) => [
+  {
+    type: 'assistant' as const,
+    content: [
+      {
+        type: 'tool_use',
+        id: 'toolu_late',
+        name: 'Bash',
+        input: { command: 'a late suite' },
+      },
+    ],
+    fields: { timestamp: new Date(endedAt - SUITE_MS).toISOString() },
+  },
+  {
+    type: 'user' as const,
+    content: [
+      {
+        type: 'tool_result',
+        tool_use_id: 'toolu_late',
+        content: 'ok',
+      },
+    ],
+    fields: { timestamp: new Date(endedAt).toISOString() },
+  },
+]
+
+async function idleTask({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) {
+  const { worker } = await titan.startTask({ key })
+  const { id } = await titan.task({ key })
+  const settled = await until({
+    what: 'the turn and its chat lines to be saved',
+    check: () => {
+      const lines = stateLines({ path: logOf({ task: id }) })
+      const chatSaved = logEntries({ path: logOf({ task: id }) }).some(line => line.t === 'chat')
+
+      return chatSaved && lines.at(-1)?.to === 'idle' && lines
+    },
+  })
+
+  return {
+    id,
+    worker,
+    endedAt: Date.parse(settled.at(-1)!.at),
+  }
+}
+
+const commandsOf = async ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => (await times({
+  titan,
+  args: [key],
+})).commands.map((command: { what: string }) => command.what)
+
+test(
+  'a command whose times line could not be written still shows, read again from the log',
+  async () => {
+    const titan = await app.titan()
+    const {
+      id,
+      worker,
+      endedAt,
+    } = await idleTask({
+      titan,
+      key: 'refused',
+    })
+    await appendRecords({
+      session: worker,
+      records: suiteRecords({ endedAt }),
+    })
+    chmodSync(
+      timesFileOf({ task: id }),
+      0o400,
+    )
+    await captureTaskChat({
+      titanId: titan.id,
+      task: id,
+      closed: () => false,
+    })
+    expect(await commandsOf({
+      titan,
+      key: 'refused',
+    })).toEqual(['a late suite'])
+  },
+)
+
+test(
+  'a times file built while chat lines are being saved keeps their command',
+  async () => {
+    const titan = await app.titan()
+    const {
+      id,
+      worker,
+      endedAt,
+    } = await idleTask({
+      titan,
+      key: 'raced',
+    })
+    await appendRecords({
+      session: worker,
+      records: suiteRecords({ endedAt }),
+    })
+    unlinkSync(timesFileOf({ task: id }))
+    await Promise.all([
+      captureTaskChat({
+        titanId: titan.id,
+        task: id,
+        closed: () => false,
+      }),
+      commandsOf({
+        titan,
+        key: 'raced',
+      }),
+    ])
+    expect(await commandsOf({
+      titan,
+      key: 'raced',
+    })).toEqual(['a late suite'])
+  },
+)
+
 test(
   'a span near the end of a long history is answered from the end of its file, the same as from the whole file',
   async () => {
@@ -704,22 +835,31 @@ test(
         state: index % 2 ? 'idle' : 'running',
       }),
     ).join('\n')
+    const asked = settled.at(-2)!.at
     writeFileSync(
       path,
       `damaged\n${history}\n`,
     )
     appendFileSync(
       path,
-      last,
+      `${last}${JSON.stringify({
+        v: 1,
+        id: 'toolu_across',
+        from: new Date(Date.parse(asked) - SUITE_MS).toISOString(),
+        to: new Date(Date.parse(asked) + 1).toISOString(),
+        tool: 'Bash',
+        what: 'started before the span',
+      })}\n`,
     )
     const shown = await times({
       titan,
       args: [
         'long',
         '--from',
-        settled.at(-2)!.at,
+        asked,
       ],
     })
+    expect(shown.commands).toEqual([expect.objectContaining({ what: 'started before the span' })])
     expect((shown.spans as SpanRow[]).map(span => span.state)).toEqual([
       'running',
       'idle',
