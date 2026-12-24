@@ -1,5 +1,6 @@
 import { listenWhileStarting } from '#core/startup/http.ts'
-import { forgetReadings } from '#usage/usage.service.ts'
+import { pageDocument } from '#workers/page-dispatch.ts'
+import { forgetReadings, onAccountsChanged, pageAccounts } from '#usage/usage.service.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
@@ -307,6 +308,8 @@ export async function startServer({
     settings: homeSettings(),
     upgrade: null,
     memory: [],
+    accounts: pageAccounts(),
+    dispatch: pageDocument(),
     scopes: {},
   }
 
@@ -320,6 +323,8 @@ export async function startServer({
         settings: homeSettings(),
         upgrade: upgradeStatus,
         memory: memory.files(),
+        accounts: pageAccounts(),
+        dispatch: pageDocument(),
         scopes: Object.fromEntries([...served].map(([
           id,
           mount,
@@ -1495,6 +1500,7 @@ export async function startServer({
     changed: syncSettings,
     interval: CREATION_POLL_MS,
   })
+  const stopAccounts = onAccountsChanged({ changed: titansChanged })
   const stopMemory = onMemoryChange({
     changed: () => {
       if (!closed) {
@@ -1547,6 +1553,7 @@ export async function startServer({
     stopHandEdits()
     memory.close()
     stopMemory()
+    stopAccounts()
     clearInterval(retry)
     clearInterval(upgradeTimer)
     pendingLogs.forEach(stop => stop())

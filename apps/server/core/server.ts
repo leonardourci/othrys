@@ -32,6 +32,7 @@ import { heldTitan, holdTitan, loadTitan } from './store.ts'
 import { keepNativeHomeClosed } from './native-home.ts'
 import { waitForWork } from './stop-wait.ts'
 import { catchUpSpend } from '#usage/usage.service.ts'
+import { createPageDispatch } from '#workers/page-dispatch.ts'
 import { readChanges } from './event-log.ts'
 import { createDiagnosticRecovery } from '#diagnostics/recovery.ts'
 import { background } from './background.ts'
@@ -238,6 +239,10 @@ export async function mountOwnedTitan({
       return schedule
     }
 
+    const dispatchView = createPageDispatch({
+      titanId,
+      changed: titansChanged,
+    })
     const reconcileAgents = queueReconcile({
       name: 'reconcile agents',
       run: ({ state }) => recovered ? agents.reconcile({ state }) : undefined,
@@ -915,6 +920,7 @@ export async function mountOwnedTitan({
       socket: ingest && socketPath({ titanId }),
       view: () => ({
         drafts: readDrafts({ titanId }),
+        dispatch: dispatchView({ state }),
         state: pageState({
           state,
           interest: {

@@ -5,12 +5,15 @@ import type { TitanQueue } from '#titan/wakes.ts'
 import type { PageSettings } from '#settings/model.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { MemoryFile } from '#memory/files.ts'
+import type { PageDispatch, PageDispatchDocument } from '#workers/page-dispatch.ts'
+import type { PageAccounts } from '#usage/usage.service.ts'
 import type { SocketCursor } from './socket-history.ts'
 
 import type { ComposerDraft } from '#titan/drafts/model.ts'
 
 export interface TitanPage {
   drafts: Record<string, ComposerDraft>
+  dispatch: PageDispatch
   state: PageState
   queue: TitanQueue
 }
@@ -23,6 +26,8 @@ export interface HomePage {
   }
   upgrade: UpgradeStatus | null
   memory: MemoryFile[]
+  accounts: PageAccounts
+  dispatch: PageDispatchDocument
   scopes: Record<string, TitanPage>
 }
 
