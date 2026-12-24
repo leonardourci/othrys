@@ -139,7 +139,7 @@ test(
     } of cases) {
       const results = await eslint.lintText(
         source,
-        { filePath: 'server/tasks/delivery/policy.ts' },
+        { filePath: 'apps/server/tasks/delivery/policy.ts' },
       )
       const rejected = results.flatMap(result => result.messages)
         .filter(message => message.ruleId === 'no-restricted-syntax')
@@ -226,37 +226,37 @@ test(
     const cases = [
       {
         source: 'const ids = Object.keys(state.cards)',
-        filePath: 'server/titan/send-cli.ts',
+        filePath: 'apps/server/titan/send-cli.ts',
         errors: 1,
       },
       {
         source: 'for (const session of Object.values(snapshot.sessions)) session.id',
-        filePath: 'server/chat/capture.ts',
+        filePath: 'apps/server/chat/capture.ts',
         errors: 1,
       },
       {
         source: 'const copy = structuredClone(state)',
-        filePath: 'server/chat/rows.ts',
+        filePath: 'apps/server/chat/rows.ts',
         errors: 1,
       },
       {
         source: "import { readdirSync } from 'node:fs'; const names = readdirSync(folder)",
-        filePath: 'server/core/server-state.ts',
+        filePath: 'apps/server/core/server-state.ts',
         errors: 1,
       },
       {
         source: "import fs from 'node:fs'; const names = fs.readdirSync(folder)",
-        filePath: 'server/chat/read.ts',
+        filePath: 'apps/server/chat/read.ts',
         errors: 1,
       },
       {
         source: 'const labels = Object.keys(message.labels)',
-        filePath: 'server/titan/send-cli.ts',
+        filePath: 'apps/server/titan/send-cli.ts',
         errors: 0,
       },
       {
         source: 'const ids = Object.keys(state.cards)',
-        filePath: 'server/tasks/cards.ts',
+        filePath: 'apps/server/tasks/cards.ts',
         errors: 0,
       },
     ]
@@ -295,7 +295,7 @@ const REJECTED_IN_TESTS = [
   'vi.runAllTicks()',
   'vi.runToLastTimerAsync()',
   "vi.mock('#core/store.ts')",
-  "vi.mock('../server/core/store.ts', () => ({}))",
+  "vi.mock('../apps/server/core/store.ts', () => ({}))",
   "test('saves', async () => {}, 60_000)",
   'beforeAll(async () => {}, 60_000)',
   "await until({ what: 'the card', check: () => card, timeoutMs: 60_000 })",

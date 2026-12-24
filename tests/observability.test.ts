@@ -631,7 +631,7 @@ test(
     const titan = await othrys.titan()
     const home = titan.folder({ name: 'rollover-logs' })
     const module = new URL(
-      '../server/core/diagnostics.ts',
+      '../apps/server/core/diagnostics.ts',
       import.meta.url,
     ).href
     const result = await runProcess({

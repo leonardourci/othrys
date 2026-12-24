@@ -1,0 +1,13 @@
+# Moved folders
+
+[Back to Development](development.md)
+
+Files keep their name when a folder moves, so take the old path and change its start. `git log --follow <new path>` shows a file's history from before its move.
+
+| Old | New |
+|---|---|
+| `server/` | `apps/server/` |
+
+In imports nothing changed: `#tasks/model.ts` is `apps/server/tasks/model.ts`.
+
+An open branch takes a move in with `git -c merge.directoryRenames=true merge origin/main`, which also moves the files the branch added.
