@@ -20,6 +20,8 @@ export interface CompactInput {
   actor: string
   route: 'titan' | 'steering' | 'direct'
   accepted?: boolean
+  // The owner's messages its text lists, which Titan takes with it.
+  carried?: string[]
   agent?: AgentConfig
   at: string
 }

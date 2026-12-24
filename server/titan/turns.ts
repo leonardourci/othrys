@@ -482,6 +482,7 @@ export function createTitanTurns({
             original,
             actor,
             route: 'titan',
+            carried,
             agent: selected,
           },
         })

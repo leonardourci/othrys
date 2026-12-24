@@ -492,9 +492,11 @@ export function createLiveSessions({
                   actor: item.id ? loadTitan({ titanId: currentOwner().titanId }).state.titanMessages?.find(message => message.id === item.id)?.actor ?? 'othrys' : 'othrys',
                   route: card.id === TITAN_CARD ? 'titan' : 'direct',
                   accepted: card.id === TITAN_CARD,
+                  carried: item.carried,
                   agent: item.agent,
                 },
               })
+              entry.carried.delete(inputId)
             }
 
             continue
