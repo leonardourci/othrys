@@ -339,6 +339,7 @@ test(
       serve: {},
     })
     const realFetch = fetch
+
     const reroutedFetch: typeof fetch = (
       input,
       init,
@@ -356,6 +357,7 @@ test(
         init,
       )
     }
+
     vi.stubGlobal(
       'fetch',
       reroutedFetch,
