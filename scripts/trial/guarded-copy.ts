@@ -172,7 +172,6 @@ export function guardedCopy({
       project.merge = 'owner'
     }
 
-    // Its command can be an absolute path, which the guard commands on the PATH would not catch.
     for (const agent of Object.values<{ command: string[] }>(document.global.agents ?? {})) {
       agent.command[0] = join(
         target,
