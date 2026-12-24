@@ -5,7 +5,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { askHost } from '#core/server-state.ts'
 import { loadTitan } from '#core/store.ts'
 import { transcriptPath } from '#workers/claude.ts'
-import { editSettings, savedSettings } from './setup/settings-file.ts'
+import { editSettings, limitAccounts, savedSettings } from './setup/settings-file.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -1017,7 +1017,7 @@ test(
 )
 
 test(
-  'a Pi worker started by harness runs on the only Pi account, and several Pi accounts with no worker order start none until one is named',
+  'a Pi worker started by harness runs on the only Pi account, and a polis without a Pi account starts none until one is named with --once',
   async () => {
     const titan = await othrys.titan()
     const saved = savedSettings()
@@ -1093,6 +1093,13 @@ test(
         'Say hello',
       ],
     })
+    limitAccounts({
+      accounts: [
+        'claude:test',
+        'codex:test',
+      ],
+    })
+    onTestFinished(() => limitAccounts({}))
     const refused = await titan.ownerRefused({
       args: [
         'task',
@@ -1112,6 +1119,7 @@ test(
         'pi-pick',
         '--account',
         'pi:solo',
+        '--once',
       ],
     })
     await until({

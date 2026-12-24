@@ -1,0 +1,57 @@
+name: Quick tests
+
+# Runs named test files for a branch. It proves nothing for a merge: only `Lint, build and tests` does.
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: Test files, separated by spaces
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    name: Quick tests
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: corepack enable
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright
+        timeout-minutes: 5
+
+      - name: Take the hook program from the cache
+        uses: actions/cache/restore@v4
+        with:
+          path: hook-program/built
+          key: hook-program-${{ hashFiles('hook-program/src/**', 'hook-program/Cargo.toml', 'hook-program/Cargo.lock', 'hook-program/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
+
+      - run: pnpm run build
+        env:
+          OTHRYS_REQUIRE_HOOKS: '1'
+
+      - name: Tests
+        env:
+          FILES: ${{ inputs.files }}
+        run: |
+          read -r -a files <<< "$FILES"
+          pnpm exec vitest run "${files[@]}"

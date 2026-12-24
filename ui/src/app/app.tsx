@@ -1,6 +1,7 @@
 import { DesktopSetup } from '#web-shell/setup.tsx'
 import { UsageWindow } from '#web-usage/usage-window.tsx'
 import { openTaskFamily } from '#web-tasks/task-view.ts'
+import { openWorkspaceTarget } from './workspace-target.ts'
 import { WorkspaceViewport } from './workspace-viewport.tsx'
 import { useMotionDuration, MOTION_EASING } from '#web-shared/motion.ts'
 import { StatusNotice } from '#web-shared/ui/status-message.tsx'
@@ -13,6 +14,7 @@ import { ideasDestination, projectColumns } from '#web-tasks/project-view.ts'
 import { finishAfterPaint, timeUIFlow } from './ui-metrics.ts'
 import { compareTasks, taskProjectGroup } from '#tasks/order.ts'
 import { useTitan } from './connection.ts'
+import { AppSettings, useSettingsPage } from '#web-settings/app-settings.tsx'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { useTitanEdits } from './titan-edits.ts'
 import { placements } from './titan-order.ts'
@@ -99,6 +101,17 @@ export function App() {
     ({ text }: { text: string }) => setRootError(text),
     [],
   )
+  const settingsPage = useSettingsPage({
+    titan,
+    notify: rootNotify,
+  })
+  const settings = useStableActions({
+    actions: {
+      open: settingsPage.open,
+      close: settingsPage.close,
+      search: settingsPage.search,
+    },
+  })
   const hiddenTitans = useSharedSettings()?.hiddenTitans
   const visibleOrCurrent = useCallback(
     ({ id }: { id: string }) => id === current || !hiddenTitans?.includes(id),
@@ -662,14 +675,6 @@ export function App() {
               aria-label="Titans"
             >
               <div ref={track} data-sort-surface="titan-axis" className={`workspace-track relative flex h-full w-max shrink-0 items-stretch gap-3 keep-last-size ${covered ? 'content-kept' : ''}`}>
-                {rootError && (
-                  <StatusNotice role="alert">{rootError}<IconButton
-                    label="Dismiss"
-                    onClick={() => setRootError('')}
-                    icon="close"
-                  />
-                  </StatusNotice>
-                )}
                 <SortGroup id="titan-axis" items={visibleWorkspaceIds}>
                   {workspaces.map(workspace => (
                     <ProfileSurface key={workspace.viewKey} name="workspace" titanId={workspace.navigation.titanId}>
@@ -679,6 +684,7 @@ export function App() {
                         navigatePage={titan.navigate}
                         navigate={navigate}
                         edits={shownEdits}
+                        settings={settings}
                         preview={preview?.titan === workspace.navigation.titanId ? preview : null}
                         titan={workspaceConnection}
                         workspace={workspace}
@@ -691,6 +697,33 @@ export function App() {
           </WorkspaceViewport>
         </SortableWorkspace>
       </ProfileSurface>
+      {settingsPage.shown && (
+        <AppSettings
+          titan={titan}
+          page={settingsPage}
+          notify={rootNotify}
+          openCard={({
+            titanId,
+            id,
+          }) => {
+            openWorkspaceTarget({
+              navigate,
+              target: {
+                titan: titanId,
+                id,
+              },
+            }).catch((error: Error) => rootNotify({ text: error.message }))
+          }}
+        />
+      )}
+      {rootError && (
+        <StatusNotice role="alert">{rootError}<IconButton
+          label="Dismiss"
+          onClick={() => setRootError('')}
+          icon="close"
+        />
+        </StatusNotice>
+      )}
       <UsageWindow command={titan.command} />
       {setup && (
         <DesktopSetup

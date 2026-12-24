@@ -6,7 +6,7 @@ import { reminderRepeat } from '#tasks/reminders.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { knownHarness } from '#workers/providers.ts'
 import { titanConfig } from '#titan/config.ts'
-import { patchView } from '#preferences/view.ts'
+import { savedView } from '#preferences/view.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 
 export interface Edit {
@@ -222,7 +222,7 @@ export function optimisticState({
   if (name === 'view' && action === 'set') {
     return {
       ...state,
-      view: patchView({
+      view: savedView({
         state,
         input: JSON.parse(option({ flag: '--json' }) ?? '{}'),
       }),

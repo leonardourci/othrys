@@ -1,6 +1,6 @@
 import { createServer, type RequestListener } from 'node:http'
 import { installedVersion } from '#cli/version.ts'
-import { allowedRequest, pageRoute, requestUrl, TITAN_PATH } from '#core/server-transport.ts'
+import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH } from '#core/server-transport.ts'
 import { bearer, buildId, reply, replyCompressed, serveStatic } from '#core/server-http.ts'
 import { localToken, titanIdentity } from '#core/server-state.ts'
 import { readSettings } from '#settings/store.ts'
@@ -209,6 +209,20 @@ export async function listenWhileStarting({
             token: localToken(),
             identity: titanIdentity({ titanId: id }),
             base: `/titan/${id}/`,
+          },
+        })
+      }
+
+      if (SETTINGS_ROUTE.test(url.pathname)) {
+        return serveStatic({
+          req,
+          res,
+          path: '/',
+          home,
+          page: {
+            token: localToken(),
+            identity: titanIdentity({ titanId }),
+            base: home,
           },
         })
       }

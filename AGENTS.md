@@ -27,6 +27,7 @@ pnpm install
 pnpm run lint    # tsc --noEmit for the CLI and the web Titan, then ESLint
 pnpm lint:fix    # ESLint --fix for spacing and line breaks; agents run it before committing
 pnpm test        # builds the CLI and web Titan, then runs the Vitest suite
+pnpm test:quick <files> # runs only these test files on GitHub for the pushed branch; never the green check
 pnpm run web:dev # Vite dev server for the Titan
 ```
 
@@ -78,7 +79,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `scripts/hook-program/` | puts the hook program's copies in a build |
 | `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `server/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
-| `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, and `name-retried-tests.ts`, which names in CI the tests that passed only when run again |
+| `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, `code-fingerprint.ts`, which tells whether the code changed since tests passed, and `name-retried-tests.ts`, which names in CI the tests that passed only when run again |
 | `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes |
 | `scripts/migrations/` | one-time home migrations, run by hand with the server stopped, such as `pnpm migrate-session-turns` |
 | `tests/` | the test suite: one `<area>.test.ts` per area driving a real server through `othrys` and the page's data calls, a few checks of the real page in `browser/`, and the shared setup, fakes and fixtures in `setup/` |
@@ -98,7 +99,7 @@ CodeRabbit is the on-request challenger before merge, replacing a separate agent
 - The reducer is pure and deterministic: no I/O, clock or randomness inside it. Applying the same changes to the same starting state gives the same Titan. Restart loads a snapshot and each log tail, then reads each transcript from its last saved turn record.
 - No AI model calls or model tokens anywhere in the Titan's logic. Oracle searches tasks, events and notes with a derived SQLite index, never agent transcripts. Queries catch up only unread events; no index work runs in the background. The server's only token is a local per-install auth token for writes. The browser reads Titan state, shared settings, agent activity, conversation pages and command receipts through one authenticated WebSocket. Reconnect resumes retained home changes by epoch and sequence, with a fresh snapshot when the cursor is unavailable.
 - Hooks are fast and always exit 0, and they never wait on a network call, browser or model. They print nothing, with two exceptions: the session-start hook prints a short summary of the Titan's open work for the session's project, and a rule that blocks a tool call prints the harness's own denial with its reason.
-- GitHub pull request state comes from `gh-axi`.
+- GitHub is called only through `githubApi` in `server/integrations/github/api.ts`: `gh api -i` for REST reads, so an unchanged answer costs nothing and a refusal is waited out, and `gh-axi` for GraphQL and writes.
 - The CLI handles immediate actions with plain text output and optional `--json`. Titan and workers read each task's derived `state.md` first. For history, they read `titan.log`, `tasks/<task>/task.log` (a new task's folder is `<YYYY-MM-DD>-<HHMM>--<uuid>`, a sub-task's sits in its parent's `subtasks/`), the relevant `activity.log`, `worker.log` and the optional snapshot. Workers append their assigned `worker.log`.
 
 ## Runtime data

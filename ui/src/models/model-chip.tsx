@@ -1,4 +1,3 @@
-import type { ComponentProps } from 'react'
 import type { Candidate, EffectiveDispatch, Harness } from '#workers/dispatch-config.ts'
 import { LEVELS, type LevelName } from '#workers/levels.ts'
 import { accountLabel } from '#workers/account-choice.ts'
@@ -19,7 +18,7 @@ const PROVIDER_SHORT: Record<Harness, string> = {
 
 const CHIP = 'model-chip inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-line bg-raised py-0.5 pr-0.5 pl-2 text-meta data-now:border-green'
 
-const shortModel = ({ model }: { model?: string }) => model?.replace(
+export const shortModel = ({ model }: { model?: string }) => model?.replace(
   /^claude-/,
   '',
 ) ?? 'default model'
@@ -73,7 +72,7 @@ function ChipMenu({
     <div className="model-chip-menu flex flex-col gap-0.5 [&>.eyebrow]:px-1.75 [&>.eyebrow]:pt-1.5">
       <span className="eyebrow">Account</span>
       <Button variant="menu-choice" aria-pressed={!candidate.account} onClick={choose({ act: () => actions.setAccount({}) })}>
-        {tick({ on: !candidate.account })}<span>First free in the worker order</span>
+        {tick({ on: !candidate.account })}<span>First free in the polis</span>
       </Button>
       {accounts.map(([
         name,
@@ -128,7 +127,6 @@ export function ModelChip({
   first,
   last,
   actions,
-  ...drag
 }: {
   candidate: Candidate
   order: string[]
@@ -142,7 +140,7 @@ export function ModelChip({
   first: boolean
   last: boolean
   actions: ChipActions
-} & Pick<ComponentProps<'span'>, 'draggable' | 'onDragStart' | 'onDragEnd'>) {
+}) {
   const provider = providerFor({ harness: candidate.harness })
   const model = shortModel({ model: candidate.model })
   const usable = accountLabels({
@@ -150,14 +148,13 @@ export function ModelChip({
     effective,
   })
   const account = usable[0] ?? `no ${PROVIDER_SHORT[candidate.harness]} account`
-  const uses = usable.length ? `Runs on ${usable.join(', then ')}` : `No ${PROVIDER_SHORT[candidate.harness]} account in the worker order`
+  const uses = usable.length ? `Runs on ${usable.join(', then ')}` : `No ${PROVIDER_SHORT[candidate.harness]} account in the polis`
 
   return (
     <span
       className={CHIP}
       data-now={startsNow || undefined}
       data-model={candidate.model}
-      {...drag}
     >
       {startsNow && <span className="inline-flex text-green" aria-label="Starts now"><Icon name="check" size={ICON_SIZE.badge} /></span>}
       <Icon name={provider.icon} size={ICON_SIZE.badge} />

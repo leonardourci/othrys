@@ -24,10 +24,12 @@ export interface ViewPreferences {
   }>
 }
 
+export type SavedView = Omit<ViewPreferences, 'titanWidth'> & Partial<Pick<ViewPreferences, 'titanWidth'>>
+
 export type ViewEvent = EventBase & {
   type: 'titan.view'
   data: {
-    before: ViewPreferences
-    after: ViewPreferences
+    before: SavedView
+    after: SavedView
   }
 }

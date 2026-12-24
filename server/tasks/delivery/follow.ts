@@ -8,14 +8,8 @@ import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { failedChecks, newChangeRequests, newlyConflicting, type Link } from './model.ts'
 import { liveTask, taskDone } from '#tasks/select.ts'
-import {
-  ghAxiErrorCode,
-  pullRequestChangeRequests,
-  pullRequestRef,
-  pullRequestObservation,
-  type PullRequestMergeability,
-  type PullRequestObservation,
-} from '#integrations/github/pull-request.ts'
+import { githubErrorCode, githubRefused } from '#integrations/github/api.ts'
+import { pullRequestChangeRequests, pullRequestRef, pullRequestObservation, type PullRequestMergeability, type PullRequestObservation } from '#integrations/github/pull-request.ts'
 import { pullRequestMergeOutcome, type MergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
 import { loadTitan } from '#core/store.ts'
@@ -288,7 +282,7 @@ export async function followPullRequests({
       try {
         status = await readStatus({ url: link.url })
       } catch (error) {
-        if (ghAxiErrorCode({ error }) !== 'NOT_FOUND') {
+        if (githubErrorCode({ error }) !== 'NOT_FOUND') {
           throw error
         }
       }
@@ -314,6 +308,10 @@ export async function followPullRequests({
         ms: performance.now() - reading,
       })
     } catch (error) {
+      if (githubRefused({ error }) && !status) {
+        continue
+      }
+
       log({
         level: 'warn',
         operation: 'follow.read',
@@ -336,7 +334,7 @@ export async function followPullRequests({
         }) ?? { consecutiveFailures: 0 }
 
         if (consecutiveFailures >= FAILED_READ_NOTICE_THRESHOLD && !link.unread) {
-          const code = ghAxiErrorCode({ error })
+          const code = githubErrorCode({ error })
 
           await recordUnreadLink({
             titanId,

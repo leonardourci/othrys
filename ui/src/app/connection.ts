@@ -35,6 +35,7 @@ export function useTitan() {
       // Another Titan's command, over the same connection; the Oracle sends requests to any Titan.
       commandFor: connection.commandFor,
       navigate: connection.navigate,
+      select: connection.select,
       createTitan: connection.create,
       retryTitan: connection.retry,
       dismissError: connection.dismissError,

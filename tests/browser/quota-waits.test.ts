@@ -107,7 +107,7 @@ test.each([
         exact: true,
       },
     ).count()).toBe(0)
-    await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/settings/accounts/`)
+    await page.goto(`http://127.0.0.1:${app.port()}/settings/accounts/`)
     const slider = page.getByRole(
       'slider',
       {

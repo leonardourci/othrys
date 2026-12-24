@@ -1,7 +1,7 @@
 import { log } from '#core/diagnostics.ts'
 import { replaceFile, privateDir } from '#store/storage.ts'
 import { dirname } from 'node:path'
-import { githubApi } from './pull-request.ts'
+import { githubApi } from './api.ts'
 import { REPO_LIST_LIMIT, repoStatePath, reviewState, validRepoState, type RepoState } from './repo-state-file.ts'
 
 const QUERY = 'query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){'

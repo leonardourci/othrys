@@ -1,4 +1,5 @@
-import { LEVELS, type LevelName } from '#workers/levels.ts'
+import type { Card } from '#tasks/model.ts'
+import { isLevel, LEVELS, type LevelName } from '#workers/levels.ts'
 
 export const LEVEL_TEXT: Record<LevelName, string> = {
   simple: 'text-muted',
@@ -14,7 +15,13 @@ const HEIGHT = 12
 
 const levelNumber = ({ level }: { level: LevelName }) => LEVELS.indexOf(level) + 1
 
-export function LevelBars({ level }: { level: LevelName }) {
+export function LevelBars({
+  level,
+  inheritColor = false,
+}: {
+  level: LevelName
+  inheritColor?: boolean
+}) {
   const filled = levelNumber({ level })
   const width = BAR_COUNT * BAR_WIDTH + (BAR_COUNT - 1) * BAR_GAP
   const bars = Array.from(
@@ -27,7 +34,7 @@ export function LevelBars({ level }: { level: LevelName }) {
 
   return (
     <svg
-      className={`level-bars shrink-0 ${LEVEL_TEXT[level]}`}
+      className={`level-bars shrink-0 ${inheritColor ? '' : LEVEL_TEXT[level]}`}
       width={width}
       height={HEIGHT}
       viewBox={`0 0 ${width} ${HEIGHT}`}
@@ -48,4 +55,10 @@ export function LevelBars({ level }: { level: LevelName }) {
       ))}
     </svg>
   )
+}
+
+export const cardLaunchLevel = ({ card }: { card: Pick<Card, 'launch'> }): LevelName | undefined => {
+  const level = card.launch?.record?.level
+
+  return isLevel({ name: level }) ? level as LevelName : undefined
 }

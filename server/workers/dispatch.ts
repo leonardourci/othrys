@@ -560,9 +560,6 @@ async function chooseCandidate({
   harness = harness ?? requested?.provider
   const label = level ?? rule ?? 'default'
   const limit = once ? { polis: polisLimit.polis } : polisLimit
-  const namedOutsideLegacyOrder = override?.account !== undefined && limit.accounts !== undefined
-    && !limit.accounts.includes(override.account)
-  const oneOff = once || namedOutsideLegacyOrder
   const takesFirstUsable = level !== undefined && !ownerOverride
 
   if (once && !override?.account) {
@@ -601,17 +598,6 @@ async function chooseCandidate({
     throw new TitanError({
       message: `unknown harness: ${harness}`,
       code: 'VALIDATION_ERROR',
-    })
-  }
-
-  if (!ownerOverride && (!dispatch.main || !Object.hasOwn(
-    accounts,
-    dispatch.main,
-  ))) {
-    throw new TitanError({
-      message: 'heads dispatch needs a registered main account',
-      code: 'NO_ACCOUNTS',
-      help: ['Add a main account and set the account order in Settings.'],
     })
   }
 
@@ -797,7 +783,7 @@ async function chooseCandidate({
         ...(ownerOverride ? { ownerOverride: true as const } : {}),
         ...(override && Object.keys(override).length ? { override } : {}),
         polis: limit.polis,
-        ...(oneOff ? { once: true as const } : {}),
+        ...(once ? { once: true as const } : {}),
         account: key,
         provider: account.provider,
         folder: loginFolder({ account }),
@@ -931,7 +917,7 @@ async function chooseCandidate({
       ],
     } : {}),
     ...(ownerQuote && quoteConfirmsChoice ? { ownerQuote } : {}),
-    reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${chosen.account}; ${[...evidence].sort().join('; ')}; ${how}${changed ? `; override ${changed}` : ''}${oneOff ? `; one-off outside polis ${limit.polis}` : ''}`,
+    reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${chosen.account}; ${[...evidence].sort().join('; ')}; ${how}${changed ? `; override ${changed}` : ''}${once ? `; one-off outside polis ${limit.polis}` : ''}`,
   }
 }
 

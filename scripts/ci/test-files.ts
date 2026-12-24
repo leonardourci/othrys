@@ -22,3 +22,5 @@ export const tests = [
 ]
 
 export const fileOf = ({ test }: { test: string }) => `tests/${test}${TEST_SUFFIX}`
+
+export const choosesNoTests = ({ path }: { path: string }) => path.endsWith('.md') && !path.startsWith('skills/')

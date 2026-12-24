@@ -46,6 +46,7 @@ import { waitingCardInput, type AgentRef, type AgentSession, type Attention, typ
 import { decideSessionFacts } from '#workers/session-facts.ts'
 import { liveTask } from '#tasks/select.ts'
 import { INTERRUPTED, sessionId, sessionTask } from '#workers/session-attachments.ts'
+import { polisFor, taskPolis } from '#poleis/poleis.service.ts'
 import { loadTitan } from './store.ts'
 import { withWriter, type Writer } from './writer.ts'
 import { othrysHome } from '#store/storage.ts'
@@ -598,6 +599,19 @@ export function createHost({
     }
   }
 
+  const agentPolis = ({ task }: { task?: string }): string => {
+    const state = loadTitan({ titanId }).state
+    const card = task ? state.cards[task] : undefined
+    const limit = card ? taskPolis({
+      titanId,
+      state,
+      card,
+      folder: card.agent?.cwd,
+    }) : polisFor({ titanId })
+
+    return limit.polis
+  }
+
   // Titan's own commands are recorded as its writes, so they never wake it; a worker's carry its task.
   const environment = ({
     titan = false,
@@ -612,6 +626,7 @@ export function createHost({
     OTHRYS_HOME: othrysHome(),
     OTHRYS_TITAN: titanId,
     OTHRYS_HOSTED: titan ? 'titan' : 'worker',
+    OTHRYS_POLIS: agentPolis({ task }),
     ...(titan ? {
       OTHRYS_ACTOR: TITAN_ACTOR,
     } : task ? {

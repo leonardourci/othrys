@@ -262,8 +262,6 @@ test(
         }
         document.dispatch = {
           main: 'codex:custom',
-          workers: { codex: ['codex:custom'] },
-          projects: {},
           rules: {},
           default: [
             {
