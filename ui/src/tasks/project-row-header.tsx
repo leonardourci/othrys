@@ -30,22 +30,15 @@ export function ProjectRowHeader({
 }) {
   const keyDown = drag.listeners?.onKeyDown as KeyboardEventHandler<HTMLButtonElement> | undefined
   const chevron = open ? 'chevron_down' : 'chevron_right'
+  const sortKeys = movable ? drag.attributes : {}
 
   return (
     <header data-row-header onPointerDown={drag.pointerDown} className="project-row-heading relative flex min-h-10.75 items-center gap-1 rounded-lg px-1 py-1 hover:bg-hover">
       <div className={`contents ${hint ? 'invisible' : ''}`} aria-hidden={hint}>
-        {movable ? (
-          <IconButton
-            {...drag.attributes}
-            onKeyDown={keyDown}
-            ref={drag.setActivatorNodeRef}
-            data-drag-handle
-            size="small"
-            icon="grip"
-            label={`Move ${column.title}`}
-          />
-        ) : <span className="size-6 flex-none" aria-hidden />}
         <Button
+          {...sortKeys}
+          onKeyDown={keyDown}
+          ref={drag.setActivatorNodeRef}
           className="min-w-0 touch-none justify-start gap-1.5 any-pointer-coarse:touch-auto [&>strong]:truncate"
           data-column-heading={column.id}
           aria-expanded={open}
