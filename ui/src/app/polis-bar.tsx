@@ -20,7 +20,7 @@ const FIT = {
 const MOST_FOLDED = FIT.titanNameless
 const EXPANDED_TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
 
-export interface PolisGroup {
+interface PolisGroup {
   name: string
   icon?: string
   color?: string
@@ -34,7 +34,7 @@ export interface NavigationSheet {
   onlyWhenTitansHidden: boolean
 }
 
-export type ChangeLooks = ({
+type ChangeLooks = ({
   polis,
   icon,
   color,
@@ -98,7 +98,7 @@ export function polisGroups({
   return [...groups.values()]
 }
 
-export function PolisIcon({
+function PolisIcon({
   icon,
   size = ICON_SIZE.control,
 }: {
