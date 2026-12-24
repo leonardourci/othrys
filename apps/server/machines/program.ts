@@ -67,7 +67,6 @@ async function run({
       command: program,
       args: [action],
       timeout: PROGRAM_TIMEOUT_MS,
-      cacheMs: 0,
     })
 
     if (status !== 0) {
