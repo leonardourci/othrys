@@ -291,7 +291,10 @@
 
 :root[data-nav-hidden] { --spacing-bar-height: max(calc(var(--spacing) * 11 + var(--spacing-safe-top)), env(titlebar-area-height, 0px)); }
 :root[data-nav-overlay] { --spacing-topbar-height: var(--spacing-safe-top); }
-:root[data-nav-overlay] .titan-head { padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px)); }
+:root[data-nav-overlay] .titan-head {
+  padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px));
+  @variant max-phone { padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px) - --spacing(5.5)); }
+}
 /* The global switch and OS preference also cover third-party and inline animations. */
 :root[data-motion="off"] { --transition-duration-fast: var(--transition-duration-instant); --transition-duration-base: var(--transition-duration-instant); --transition-duration-slow: var(--transition-duration-instant); --transition-duration-ambient: var(--transition-duration-instant); --transition-duration-highlight: var(--transition-duration-instant); }
 :root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation-duration: var(--transition-duration-instant)!important; animation-delay: var(--transition-duration-instant)!important; animation-iteration-count: 1!important; transition-duration: var(--transition-duration-instant)!important; transition-delay: var(--transition-duration-instant)!important; }
