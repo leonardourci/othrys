@@ -540,7 +540,7 @@ if (args[0] === 'api') {
           mergeable: pr.state === 'open' && pr.conflicts !== null ? !pr.conflicts : null,
           merged,
           merged_at: merged ? pr.mergedAt ?? null : null,
-          merge_commit_sha: merged ? MERGE : null,
+          merge_commit_sha: merged ? pr.mergeCommit ?? MERGE : null,
           state: pr.state === 'open' ? 'open' : 'closed',
           draft: Boolean(pr.draft),
         },

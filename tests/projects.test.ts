@@ -28,7 +28,6 @@ import { loadTitan } from '#core/store.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import type { TaskCopy } from '#projects/model.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
-import { discoverPullRequests } from '#tasks/delivery/discover.ts'
 import { githubApi } from '#integrations/github/api.ts'
 import { pullRequestMergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { flushLogs } from '#core/diagnostics.ts'
@@ -782,6 +781,119 @@ test(
     await titan.chat({ text: 'Anything new after the restart?' })
     expect(refreshWakes()).toBe(before)
     expect(refreshed()).toEqual(first)
+  },
+)
+
+test(
+  'a merged pull request brings a clean project checkout up to date and leaves one with unsaved work as it is',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'pr',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Ship the cart',
+        '--key',
+        'cart',
+        '--project',
+        project,
+      ],
+    })
+    const { id } = await titan.task({ key: 'cart' })
+    const head = () => git({
+      cwd: project,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    const old = head()
+    git({
+      cwd: project,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Ship the cart',
+      ],
+    })
+    const merged = head()
+    git({
+      cwd: project,
+      args: [
+        'push',
+        '-q',
+        'origin',
+        'main',
+      ],
+    })
+    git({
+      cwd: project,
+      args: [
+        'reset',
+        '-q',
+        '--hard',
+        old,
+      ],
+    })
+    const draft = join(
+      project,
+      'README.md',
+    )
+
+    const merge = async ({ number }: { number: number }) => {
+      pullRequest({
+        number,
+        state: 'merged',
+      })
+      const url = `https://github.com/o/shop/pull/${number}`
+      await titan.owner({
+        args: [
+          'link',
+          'cart',
+          '--url',
+          url,
+        ],
+      })
+
+      return await until({
+        what: `the refresh after ${url}`,
+        check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.projectRefresh?.[url],
+      })
+    }
+
+    writeFileSync(
+      draft,
+      'unsaved\n',
+    )
+    expect(await merge({ number: 41 })).toMatchObject({
+      state: 'needs-attention',
+      reason: expect.stringContaining('uncommitted'),
+    })
+    expect(head()).toBe(old)
+    expect(readFileSync(
+      draft,
+      'utf8',
+    )).toBe('unsaved\n')
+
+    git({
+      cwd: project,
+      args: [
+        'checkout',
+        '-q',
+        '--',
+        '.',
+      ],
+    })
+    await merge({ number: 42 })
+    expect(head()).toBe(merged)
   },
 )
 
@@ -5377,6 +5489,21 @@ const copyOf = async ({
   ],
 })).task.copy as TaskCopy
 
+const linksOf = async ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => (await titan.owner({
+  args: [
+    'task',
+    'show',
+    key,
+    '--full',
+  ],
+})).task.links as Link[]
+
 test(
   'a finished task keeps its copy while an inner worktree has uncommitted or unlanded work and removes both after landing',
   async () => {
@@ -5491,134 +5618,368 @@ test(
 )
 
 test(
-  'branch discovery asks GitHub once for every due copy of a repository and still sees a copy change branch',
+  'a copy is removed as safe only once its work is committed and landed, and a squash merge lands it only for its own branch, repository and commits',
   async () => {
     const titan = await othrys.titan()
-    await createProject({
+    const project = await createProject({
       titan,
       landing: 'pr',
     })
-    const copies: {
-      id: string
-      cwd: string
-      branch: string
-      url: string
-    }[] = []
+    const origin = 'https://github.com/o/shop.git'
 
     for (const [
       key,
-      number,
+      value,
     ] of [
         [
-          'discover-first',
-          301,
+          'remote.origin.url',
+          origin,
         ],
         [
-          'discover-second',
-          302,
+          `url.${project}.git.insteadOf`,
+          origin,
         ],
       ] as const) {
-      await titan.owner({
+      git({
+        cwd: project,
         args: [
-          'task',
-          'create',
-          '--no-start',
-          '--title',
-          `Find the pull request of ${key}`,
-          '--key',
+          'config',
           key,
-          '--project',
-          'shop',
-          '--ask',
-          'Work',
+          value,
         ],
       })
-      const started = await titan.owner({
-        args: [
-          'task',
-          'start',
-          key,
-        ],
-      })
-      const cwd = started.agent.folder as string
-      const branch = git({
+    }
+
+    const copy = await startCopyTask({
+      titan,
+      project,
+      key: 'squashed',
+    })
+
+    const commitAll = ({
+      cwd,
+      message,
+    }: {
+      cwd: string
+      message: string
+    }) => {
+      git({
         cwd,
         args: [
-          'symbolic-ref',
-          '--quiet',
-          '--short',
+          'add',
+          '.',
+        ],
+      })
+      git({
+        cwd,
+        args: [
+          'commit',
+          '-q',
+          '-m',
+          message,
+        ],
+      })
+
+      return git({
+        cwd,
+        args: [
+          'rev-parse',
           'HEAD',
         ],
       })
+    }
+
+    const removal = [
+      'task',
+      'copy',
+      'squashed',
+      'remove',
+      '--safe',
+    ]
+
+    const copyState = async () => (await copyOf({
+      titan,
+      key: 'squashed',
+    })).state
+
+    const expectKept = async () => {
+      expect((await titan.ownerRefused({ args: removal })).code).toBe('CONFLICT')
+      expect(await copyState()).toBe('active')
+    }
+
+    writeFileSync(
+      join(
+        copy,
+        'cart.txt',
+      ),
+      'cart\n',
+    )
+    await expectKept()
+    const head = commitAll({
+      cwd: copy,
+      message: 'Add the cart',
+    })
+    await expectKept()
+
+    const branch = git({
+      cwd: copy,
+      args: [
+        'branch',
+        '--show-current',
+      ],
+    })
+    git({
+      cwd: project,
+      args: [
+        'merge',
+        '-q',
+        '--squash',
+        branch,
+      ],
+    })
+    const mergeCommit = commitAll({
+      cwd: project,
+      message: 'Add the cart (#401)',
+    })
+    git({
+      cwd: project,
+      args: [
+        'push',
+        '-q',
+        'origin',
+        'main',
+      ],
+    })
+
+    const linkMerged = async ({
+      repository = 'shop',
+      number,
+      from = branch,
+    }: {
+      repository?: string
+      number: number
+      from?: string
+    }) => {
+      const folder = join(
+        github,
+        'o',
+        repository,
+      )
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
       writeRecord({
         file: join(
-          github,
-          'o',
-          'shop',
+          folder,
+          `${number}.json`,
+        ),
+        content: JSON.stringify({
+          state: 'merged',
+          head,
+          branch: from,
+          mergeCommit,
+        }),
+      })
+      const url = `https://github.com/o/${repository}/pull/${number}`
+      await titan.owner({
+        args: [
+          'link',
+          'squashed',
+          '--url',
+          url,
+        ],
+      })
+      await until({
+        what: `${url} to read as merged`,
+        check: async () => (await linksOf({
+          titan,
+          key: 'squashed',
+        })).some(link => link.url === url && link.state === 'merged'),
+      })
+    }
+
+    await linkMerged({
+      number: 400,
+      from: 'another-branch',
+    })
+    await expectKept()
+    await linkMerged({
+      repository: 'other',
+      number: 401,
+    })
+    await expectKept()
+    await linkMerged({ number: 401 })
+
+    writeFileSync(
+      join(
+        copy,
+        'later.txt',
+      ),
+      'later\n',
+    )
+    commitAll({
+      cwd: copy,
+      message: 'Work after the merge',
+    })
+    await expectKept()
+    git({
+      cwd: copy,
+      args: [
+        'reset',
+        '-q',
+        '--hard',
+        head,
+      ],
+    })
+    await titan.owner({ args: removal })
+    expect(await copyState()).toBe('removed')
+  },
+)
+
+test(
+  'branch discovery asks GitHub once for every due copy of a repository, links each task to its own pull request but never to a fork’s, and sees a copy change branch',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'pr',
+    })
+
+    const publish = ({
+      repository = 'shop',
+      number,
+      branch,
+      sourceOwner,
+    }: {
+      repository?: string
+      number: number
+      branch: string
+      sourceOwner?: string
+    }) => {
+      const folder = join(
+        github,
+        'o',
+        repository,
+      )
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
+      writeRecord({
+        file: join(
+          folder,
           `${number}.json`,
         ),
         content: JSON.stringify({
           state: 'open',
           branch,
+          sourceOwner,
         }),
-      })
-      copies.push({
-        id: (await titan.task({ key })).id as string,
-        cwd,
-        branch,
-        url: `https://github.com/o/shop/pull/${number}`,
       })
     }
 
+    const startTask = async ({ key }: { key: string }) => {
+      const cwd = await startCopyTask({
+        titan,
+        project,
+        key,
+      })
+
+      return {
+        key,
+        cwd,
+        branch: git({
+          cwd,
+          args: [
+            'branch',
+            '--show-current',
+          ],
+        }),
+      }
+    }
+
+    const first = await startTask({ key: 'discover-first' })
+    const second = await startTask({ key: 'discover-second' })
+    const links = async ({ key }: { key: string }) => (await linksOf({
+      titan,
+      key,
+    })).map(link => link.url)
+    const linked = async ({
+      key,
+      url,
+    }: {
+      key: string
+      url: string
+    }) => await until({
+      what: `${key} to be linked to ${url}`,
+      check: async () => (await links({ key })).includes(url),
+    })
+
+    // GitHub lists the fork's request first.
+    publish({
+      number: 300,
+      branch: first.branch,
+      sourceOwner: 'fork',
+    })
+    publish({
+      number: 301,
+      branch: first.branch,
+    })
+    publish({
+      number: 302,
+      branch: second.branch,
+    })
     git({
-      cwd: copies[0]!.cwd,
+      cwd: project,
       args: [
         'config',
         'remote.origin.url',
         'https://github.com/o/shop.git',
       ],
     })
-
-    const discover = () => discoverPullRequests({
-      titanId: titan.id,
-      interval: 60_000,
-      checked: new Map(),
-      active: () => true,
+    await othrys.restart()
+    await linked({
+      key: first.key,
+      url: 'https://github.com/o/shop/pull/301',
     })
-    const callLog = join(
-      github,
-      'calls.jsonl',
-    )
-    const calls = () => existsSync(callLog) ? readFileSync(
-      callLog,
+    await linked({
+      key: second.key,
+      url: 'https://github.com/o/shop/pull/302',
+    })
+    expect(await links(first)).toEqual(['https://github.com/o/shop/pull/301'])
+
+    const searches = readFileSync(
+      join(
+        github,
+        'calls.jsonl',
+      ),
       'utf8',
     ).trim()
       .split('\n')
-      .map(line => JSON.parse(line) as string[]) : []
-    const before = calls().length
-    await discover()
-    const card = ({ id }: { id: string }) => loadTitan({ titanId: titan.id }).state.cards[id]!
-
-    for (const copy of copies) {
-      expect(card(copy).links.map(link => link.url)).toContain(copy.url)
-    }
-
+      .map(line => JSON.parse(line) as string[])
+      .filter(args => args.some(arg => arg.includes('pullRequests(')))
     const asksFor = ({
       args,
       branch,
     }: {
       args: string[]
       branch: string
-    }) => args.some(arg => /^b\d+=/.test(arg) && arg.endsWith(`=${branch}`))
-    const requests = calls().slice(before)
-    expect(requests.some(args => copies.every(({ branch }) => asksFor({
-      args,
-      branch,
-    })))).toBe(true)
+    }) => args.some(arg => arg.endsWith(`=${branch}`))
+    expect(asksFor({
+      args: searches.find(args => asksFor({
+        args,
+        branch: first.branch,
+      }))!,
+      branch: second.branch,
+    })).toBe(true)
 
-    const [first] = copies
+    publish({
+      number: 303,
+      branch: 'discover-renamed',
+    })
     git({
-      cwd: first!.cwd,
+      cwd: first.cwd,
       args: [
         'checkout',
         '-q',
@@ -5626,42 +5987,42 @@ test(
         'discover-renamed',
       ],
     })
-    await discover()
-    expect(card(first!).branches).toContainEqual({
-      repository: 'o/shop',
-      branch: 'discover-renamed',
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        first.key,
+      ],
+    })
+    await linked({
+      key: first.key,
+      url: 'https://github.com/o/shop/pull/303',
     })
 
+    publish({
+      repository: 'other',
+      number: 304,
+      branch: 'discover-renamed',
+    })
     git({
-      cwd: first!.cwd,
+      cwd: project,
       args: [
         'config',
         'remote.origin.url',
         'https://github.com/o/other.git',
       ],
     })
-    mkdirSync(
-      join(
-        github,
-        'o',
-        'other',
-      ),
-      { recursive: true },
-    )
-    writeRecord({
-      file: join(
-        github,
-        'o',
-        'other',
-        '303.json',
-      ),
-      content: JSON.stringify({
-        state: 'open',
-        branch: 'discover-renamed',
-      }),
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        first.key,
+      ],
     })
-    await discover()
-    expect(card(first!).links.map(link => link.url)).toContain('https://github.com/o/other/pull/303')
+    await linked({
+      key: first.key,
+      url: 'https://github.com/o/other/pull/304',
+    })
   },
 )
 
