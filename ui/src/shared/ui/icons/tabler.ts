@@ -21,7 +21,6 @@ import {
   IconTerminal2, IconTestPipe, IconTool, IconUser, IconWorld, IconWriting, IconX,
   IconCards, IconEyeOff, IconInfoCircle, IconLayoutColumns, IconLayoutSidebar,
   IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconArrowsVertical,
-  IconViewportNarrow, IconViewportWide,
   IconMoon, IconPalette, IconRefresh, IconSparkles, IconSun, IconTypography, IconUsers,
   IconDatabase, IconFileAnalytics, IconHistory, IconMathPi,
 } from '@tabler/icons-react'
@@ -75,8 +74,6 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   more: IconDots,
   summary_hide: IconLayoutSidebarLeftCollapse,
   summary_show: IconLayoutSidebarLeftExpand,
-  fold_columns: IconViewportNarrow,
-  unfold_columns: IconViewportWide,
   fold_tasks: IconFold,
   unfold_tasks: IconArrowsVertical,
   chevron_down: IconChevronDown,

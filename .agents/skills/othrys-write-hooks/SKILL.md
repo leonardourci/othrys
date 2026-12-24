@@ -20,16 +20,18 @@ The agent waits for every hook, in every session on the computer. Each one has t
 
 ## Write the rule
 
-- [ ] Add one entry to `RULES` in `hook-program/src/rules.rs`. It names the harnesses, event, matcher, check and message. Setup reads the list from the program, so the event is registered nowhere else.
+- [ ] Add one entry to `RULES` in `hook-program/src/rules.rs`. It names the harnesses, event, matcher and check, which answers with nothing, a report or a refusal. Setup reads the list from the program, so the event is registered nowhere else.
 - [ ] Choose the narrowest event and matcher, so the harness does not start the hook at all for other calls. For Claude Code, use `only` to filter by command. Codex cannot filter by command, so the check must turn the others down at once.
 - [ ] Keep one rule for each event of a harness, and let its check cover the cases. A test enforces this.
 - [ ] Set `hosted` only when Othrys's own stream cannot give the fact.
-- [ ] Give the rule a `message` only when it blocks. Only a `PreToolUse` rule can, and the program answers with the harness's own JSON, never with an exit code: the installed command ignores exit codes, so a missing or damaged program cannot stop the agent. The message tells the agent what to do instead, in one or two sentences. A rule that does not block says nothing.
+- [ ] Let the check return `Outcome::Block` with a message only for a `PreToolUse` rule. The program answers with the harness's own JSON, never with an exit code: the installed command ignores exit codes, so a missing or damaged program cannot stop the agent. The message tells the agent what to do instead, and how to go on when the owner asked for it. A rule that does not block says nothing.
+- [ ] Mark a rule `session` when it is only for agents Othrys starts. Setup leaves it out of the login folders, and Othrys adds it to the settings of each session, as `server/poleis/hook.ts` does. That keeps the owner's own terminals free of it, and `if` can hold values from `settings.json`.
+- [ ] Before a blocking rule ships, run it over recent transcripts and read every case. The polis rule would have stopped real work 48 times and Othrys's own skills 4 times; no unit test showed that.
 
 ## Keep it safe
 
 - [ ] Decide from the event and local files. Never use the network, the server, another program or a model. The session-start summary is the one exception that starts a program.
-- [ ] Fail open. When a file is missing or the event looks different, the check returns `false` and the agent goes on.
+- [ ] Fail open. When a file is missing or the event looks different, the check returns `Outcome::Nothing` and the agent goes on. Compare real paths: one folder can have two spellings through a link.
 - [ ] A check that reads a command's text stops mistakes, not intent: a command can be written in many ways. Say so where the rule is described.
 - [ ] Write it in Rust, in this program. Starting Node takes about 26 ms and a shell script several small programs, while the whole program takes about 1 ms. A shell hook also lost reports when `FORCE_COLOR` was set.
 

@@ -159,6 +159,8 @@ export type TitanRequest = {
 
 export const TITAN_PATH = /^\/titan\/([^/]+)(\/.*)?$/
 
+export const SETTINGS_ROUTE = /^\/settings\/(?:[a-z-]+\/)?$/
+
 export const pageRoute = ({ path }: { path: string }) => /^\/(?:settings\/(?:[a-z-]+\/)?|memory\/)$/.test(path)
 
 // A target such as // reads as a URL with an empty host, which throws; take it as a path instead.

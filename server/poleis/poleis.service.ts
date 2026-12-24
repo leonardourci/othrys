@@ -1,3 +1,6 @@
 export { poleisIssue, poleisWarnings } from './check.ts'
-export { inPolis, outsidePolis, polisFor, taskPolis, type PolisLimit } from './rule.ts'
+export { withPoleis, type OldSettings } from './from-orders.ts'
+export { polisHook } from './hook.ts'
+export { inPolis, type PolisLimit } from './limit.ts'
+export { outsidePolis, polisFor, requireInPolis, requireWorkerInPolis, taskPolis } from './rule.ts'
 export type { Polis } from './schema.ts'

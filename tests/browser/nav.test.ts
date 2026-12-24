@@ -282,7 +282,9 @@ const inView = ({
 }) => page.locator(selector).evaluate(element => {
   const box = element.getBoundingClientRect()
 
-  return box.width > 0 && box.left >= 0 && box.right <= innerWidth
+  const across = box.width > 0 && box.left >= 0 && box.right <= innerWidth
+
+  return across && box.top >= 0 && box.top < innerHeight
 })
 
 test(
@@ -659,7 +661,7 @@ test(
     await expect(sheet.count()).resolves.toBe(0)
 
     await workspace.locator(`[data-column="${columnOf({ path: folders[2]! })}"] .card-open`).click()
-    const task = page.locator('dialog.task-modal')
+    const task = page.locator('[data-floating-card]')
     await task.getByRole(
       'tab',
       { name: 'Chat' },
@@ -705,9 +707,10 @@ test(
       { name: 'Titan navigation' },
     ).waitFor()
     await workspace.locator(`[data-column="${columnOf({ path: folders[0]! })}"] .card-open`).click()
-    await workspace.locator(`[data-column="${columnOf({ path: folders[0]! })}"] [role="tabpanel"]`).first()
+    await task.locator('[role="tabpanel"]').first()
       .waitFor()
-    await expect(page.locator('dialog.task-modal').count()).resolves.toBe(0)
+    const beside = await task.evaluate(card => card.getBoundingClientRect().width < innerWidth)
+    expect(beside).toBe(true)
     await expect(workspace.getByRole(
       'button',
       { name: 'Card actions' },
@@ -752,7 +755,7 @@ test(
     })
 
     await card.locator('.card-open').tap()
-    await page.locator('dialog.task-modal').waitFor()
+    await page.locator('[data-floating-card]').waitFor()
     await expect(page.locator('.card-menu:popover-open').count()).resolves.toBe(0)
   },
 )

@@ -297,31 +297,27 @@ test(
       what: 'all new cards at the top',
       check: async () => (await order()).length === 11,
     })
-    await column.locator('.column-cards').evaluate(element => {
+    await page.locator(`[data-titan-workspace="${titan.id}"] .project-rows`).evaluate(element => {
       element.scrollTop = 0
     })
     const review = page.locator(`[data-task="${ids[2]}"]`)
-    const header = column.locator('.project-column-heading')
+    const header = column.locator('.project-row-heading')
     expect(await header.locator('[aria-label="1 waiting for you"]').isVisible()).toBe(true)
     const belowViewport = await review.evaluate(element => {
       return element.getBoundingClientRect().top > innerHeight
     })
     expect(belowViewport).toBe(true)
-    await header.getByRole(
+    const toggle = header.getByRole(
       'button',
       {
-        name: 'Fold Ideas',
+        name: 'Ideas',
         exact: true,
       },
-    ).click()
+    )
+    await toggle.click()
+    expect(await toggle.getAttribute('aria-expanded')).toBe('false')
     expect(await column.locator('[aria-label="1 waiting for you"]').isVisible()).toBe(true)
-    await header.getByRole(
-      'button',
-      {
-        name: 'Unfold Ideas',
-        exact: true,
-      },
-    ).click()
+    await toggle.click()
     await review.scrollIntoViewIfNeeded()
     expect(await review.locator('.activity-needs-you').isVisible()).toBe(true)
   },

@@ -1,3 +1,4 @@
+mod polis;
 mod report;
 mod rules;
 mod summary;
@@ -9,11 +10,11 @@ use std::io::Read;
 
 fn main() {
     if let Some(message) = run() {
-        println!("{}", rules::denial(message));
+        println!("{}", rules::denial(&message));
     }
 }
 
-fn run() -> Option<&'static str> {
+fn run() -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
     let [program, harness, event] = args.get(..3)? else {
         return None;
@@ -29,7 +30,7 @@ fn run() -> Option<&'static str> {
     if set("OTHRYS_HOSTED").is_some() && !rule.hosted {
         return None;
     }
-    match rule.outcome(&payload) {
+    match (rule.check)(&payload) {
         Outcome::Nothing => return None,
         Outcome::Block(message) => return Some(message),
         Outcome::Report => {}
@@ -46,7 +47,7 @@ fn run() -> Option<&'static str> {
 fn list(harness: &str) {
     let rules: Vec<&Rule> = RULES
         .iter()
-        .filter(|rule| rule.harnesses.contains(&harness))
+        .filter(|rule| !rule.session && rule.harnesses.contains(&harness))
         .collect();
     if let Ok(text) = serde_json::to_string(&rules) {
         println!("{text}");

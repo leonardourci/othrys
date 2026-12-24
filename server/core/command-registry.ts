@@ -166,7 +166,12 @@ const COMMAND_REGISTRY = {
   },
   account: {
     page: true,
-    scope: { reads: ['list'] },
+    scope: {
+      reads: [
+        'list',
+        'sign-in',
+      ],
+    },
   },
   link: {
     page: true,

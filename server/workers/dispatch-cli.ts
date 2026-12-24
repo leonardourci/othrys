@@ -1,4 +1,6 @@
 import { polisFor } from '#poleis/poleis.service.ts'
+import { readSettingsFile } from '#settings/file.ts'
+import { titanDispatch } from './titan-dispatch.ts'
 import { readInput } from '#core/request-context.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import { WRITE, guard, parse, required, meta, type Output } from '#core/cli-support.ts'
@@ -7,11 +9,12 @@ import { parseApplyJson } from '#core/apply/json.ts'
 import { loadTitan, requireTitan } from '#core/store.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { applyDispatch, DISPATCH_HELP_LINE, dispatchIssues, dispatchRevision, parseEnvelope, proposalStatus, resolveProposal } from './dispatch-apply.ts'
-import { harnessValues, HARNESSES, NAME, NAME_RULE, type DispatchDocument } from './dispatch-check.ts'
-import { candidates, effectiveDispatch, initConfig, invalid, lockedDocument, onTemplate, type Account, type AccountOrder, type Candidate, type Harness } from './dispatch-config.ts'
+import { harnessValues, HARNESSES, NAME, NAME_RULE } from './dispatch-check.ts'
+import { candidates, effectiveDispatch, initConfig, invalid, lockedDocument, onTemplate, type Account, type Candidate, type Harness } from './dispatch-config.ts'
 import { levelsNow, startsNow } from './dispatch.ts'
 import { storedOffers } from './model-catalog.ts'
 import { accountRegistration } from './account-choice.ts'
+import { signInFor } from './login-command.ts'
 
 const OPTIONS = {
   ...WRITE,
@@ -25,8 +28,6 @@ const OPTIONS = {
   fast: { type: 'string' },
   main: { type: 'string' },
   provider: { type: 'string' },
-  order: { type: 'string' },
-  project: { type: 'string' },
   folder: { type: 'string' },
   file: { type: 'string' },
   json: { type: 'string' },
@@ -63,7 +64,6 @@ const EXAMPLE = {
         folder: '~/.codex-work',
       },
     },
-    workers: { codex: ['codex:work'] },
   },
 }
 
@@ -151,43 +151,6 @@ function candidateList({
     agent,
     ...existing.slice(1),
   ]
-}
-
-// A removed account leaves every account order too; the main account still needs a new main first.
-function withoutAccount({
-  document,
-  name,
-}: {
-  document: DispatchDocument
-  name: string
-}): Record<string, unknown> {
-  const without = ({ order }: { order: AccountOrder }) => Object.fromEntries(Object.entries(order)
-    .filter(([
-      , names,
-    ]) => names?.includes(name))
-    .map(([
-      harness,
-      names,
-    ]) => {
-      const kept = names!.filter(item => item !== name)
-
-      return [
-        harness,
-        kept.length ? kept : null,
-      ]
-    }))
-
-  return {
-    accounts: { [name]: null },
-    workers: without({ order: document.workers }),
-    projects: Object.fromEntries(Object.entries(document.projects).map(([
-      path,
-      order,
-    ]) => [
-      path,
-      without({ order }),
-    ])),
-  }
 }
 
 // A terminal reads the envelope from a file or stdin; the page, which has neither, sends it inline.
@@ -283,7 +246,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
 
     return {
       titanId,
-      ...effectiveDispatch(),
+      ...titanDispatch({ state }),
       revision: dispatchRevision(),
       proposals: proposalStatus({ state }),
       help,
@@ -312,9 +275,9 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
 
   if (action === 'schema') {
     return {
-      document: 'rules{<name>:{when,candidates[]}}, default[], main, workers{claude[],codex[]}, projects{<absolute path>:{claude[],codex[]}}, accounts{<name>:{provider,folder,label?}}',
-      required: 'rules, workers, projects and accounts are objects that may be empty; default lists at least one candidate; main is optional',
-      names: 'main and account orders name registered accounts of the matching provider; with no registered accounts, only claude:default and codex:default, the harnesses\' own logins',
+      document: 'rules{<name>:{when,candidates[]}}, default[], main, accounts{<name>:{provider,folder,label?}}',
+      required: 'rules and accounts are objects that may be empty; default lists at least one candidate; main is optional',
+      names: 'main names a registered account; with no registered accounts, only claude:default and codex:default, the harnesses\' own logins',
       candidate: '{harness, account?, model?, effort?, fast?}',
       uniqueness: 'Each provider and account pair appears once per rule; a candidate without an account is its own pair',
       values: Object.fromEntries(HARNESSES.map(harness => [
@@ -383,31 +346,6 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
 
     if (values.main !== undefined) {
       patch.main = String(values.main)
-    }
-
-    if (values.provider !== undefined || values.order !== undefined) {
-      const provider = required({
-        value: values.provider as string | undefined,
-        what: '--provider',
-      }) as Harness
-
-      if (!HARNESSES.includes(provider)) {
-        invalid({ message: '--provider must be claude, codex or pi' })
-      }
-
-      const order = {
-        [provider]: required({
-          value: values.order as string | undefined,
-          what: '--order (comma-separated account names)',
-        }).split(',')
-          .map(value => checkedName({ value: value.trim() })),
-      }
-
-      if (values.project) {
-        patch.projects = { [String(values.project)]: order }
-      } else {
-        patch.workers = order
-      }
     }
 
     return await apply({
@@ -509,6 +447,13 @@ async function accountCommand({ args }: { args: string[] }): Promise<Output> {
     }
   }
 
+  if (action === 'sign-in') {
+    return {
+      titanId,
+      command: signInFor({ account: accountFlags({ values }) }) ?? null,
+    }
+  }
+
   requireTitan({ titanId })
   const key = checkedName({
     value: required({
@@ -518,25 +463,30 @@ async function accountCommand({ args }: { args: string[] }): Promise<Output> {
   })
 
   if (action !== 'set' && action !== 'remove') {
-    return invalid({ message: 'Use account list, set or remove' })
+    return invalid({ message: 'Use account list, sign-in, set or remove' })
   }
 
-  const patch: Record<string, unknown> = action === 'remove' ? withoutAccount({
-    document: lockedDocument(),
-    name: key,
-  }) : accountRegistration({
+  const patch: Record<string, unknown> = action === 'remove' ? { accounts: { [key]: null } } : accountRegistration({
     effective: effectiveDispatch(),
     name: key,
     account: accountFlags({ values }),
   })
 
-  return await apply({
+  const receipt = await apply({
     titanId,
     patch,
     values,
     propose,
     summary: `Account ${action} ${key}`,
   })
+  const { poleis } = readSettingsFile().document
+  const unlisted = action === 'set' && poleis
+    && !Object.values(poleis).some(({ accounts }) => accounts.includes(key))
+
+  return unlisted ? {
+    ...receipt,
+    help: [`No polis lists ${key}, so no agent uses it yet; add it to poleis.<name>.accounts in settings.json`],
+  } : receipt
 }
 
 export const dispatchCommands = {

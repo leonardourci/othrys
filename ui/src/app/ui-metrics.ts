@@ -228,6 +228,10 @@ export function timeUIFlow({
   }
 }
 
+export function finishAfterPaint({ finish }: { finish(): void }) {
+  requestAnimationFrame(() => setTimeout(finish))
+}
+
 export function trackUIDrag({
   action,
   titanId,
@@ -364,10 +368,9 @@ function context({ target }: { target?: Node }): {
 
   const namedAction = action ?? fallback
   const workspace = element?.closest('[data-titan-workspace]')?.getAttribute('data-titan-workspace')
-  const settings = element?.closest('[data-settings-titan]')?.getAttribute('data-settings-titan')
 
   return {
-    titanId: workspace ?? settings ?? undefined,
+    titanId: workspace ?? undefined,
     surface,
     action: TOKEN.test(namedAction) ? namedAction : 'page',
   }

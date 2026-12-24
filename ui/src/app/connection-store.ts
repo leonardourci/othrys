@@ -13,7 +13,7 @@ import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import { readSavedCommands,saveCommands } from '#web-titan/outbox.ts'
 import { sharedSettings } from '#web-settings/shared-settings.ts'
-import { SETTINGS_PATH, sectionOf } from '#web-settings/section-route.ts'
+import { SETTINGS_PATH, moveOldSettingsAddress, sectionOf, settingsOrigin, titanInPath } from '#web-settings/section-route.ts'
 import { CommandFailure,createPendingResource } from '#web-shared/pending-intents.ts'
 import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
 import { createPendingTurns, pendingTurns } from '#web-workers/pending-turns.ts'
@@ -51,7 +51,7 @@ const routePage = () => {
     return 'memory'
   }
 
-  return SETTINGS_PATH.test(location.pathname) || new URLSearchParams(location.search).has('settings') ? 'settings' : 'titan'
+  return SETTINGS_PATH.test(location.pathname) ? 'settings' : 'titan'
 }
 
 const emptyQueue = (): TitanQueue => ({
@@ -64,7 +64,11 @@ export function createTitanConnection() {
   const installation = document.querySelector<HTMLMetaElement>('meta[name=othrys-installation]')?.content
     ?? document.querySelector<HTMLMetaElement>('meta[name=othrys-titan]')?.content ?? ''
   const namespace = `${origin}:${installation}`
-  const initialId = location.pathname.split('/')[2] ?? 'default'
+  moveOldSettingsAddress()
+  const initialId = titanInPath({ pathname: location.pathname })
+    ?? titanInPath({ pathname: settingsOrigin() ?? '' })
+    ?? titanInPath({ pathname: new URL(document.baseURI).pathname })
+    ?? 'default'
   const scopes = new Map<string, Scope>()
   const requests = new Map<string, Request>()
   const listeners = new Set<() => void>()
@@ -1426,7 +1430,10 @@ export function createTitanConnection() {
       })
     }
 
-    selected = next.pathname.split('/')[2]!
+    const opensSettings = SETTINGS_PATH.test(next.pathname)
+    const openedOver = leaving === 'settings' ? settingsOrigin() : `${location.pathname}${location.search}${location.hash}`
+    const entry = opensSettings ? { settingsOrigin: openedOver } : null
+    selected = titanInPath({ pathname: next.pathname }) ?? selected
     const scope = selection()
 
     if (scope.failed) {
@@ -1440,14 +1447,18 @@ export function createTitanConnection() {
     })
 
     if (replace) {
+      const kept = opensSettings || !history.state ? history.state : {
+        ...history.state,
+        settingsOrigin: undefined,
+      }
       history.replaceState(
-        null,
+        kept,
         '',
         next,
       )
     } else {
       history.pushState(
-        null,
+        entry,
         '',
         next,
       )
@@ -1526,6 +1537,11 @@ export function createTitanConnection() {
       return scopeFor({ id }).command
     },
     navigate,
+    select({ id }: { id: string }) {
+      selected = id
+      subscribe({ scope: selection() })
+      publish()
+    },
     create,
     retry() {
       const scope = selection()

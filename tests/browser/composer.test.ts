@@ -18,6 +18,7 @@ const PHONE = {
   height: 844,
 }
 
+const PHONE_LAYOUT_BELOW = 900
 const composerOf = ({ page }: { page: Page }) => page.locator('[data-titan-workspace][data-active=true]').getByRole(
   'textbox',
   {
@@ -82,8 +83,6 @@ test(
         document.dispatch = {
           rules: {},
           default: [{ harness: 'claude' }],
-          workers: {},
-          projects: {},
         }
       },
     })
@@ -760,6 +759,18 @@ test(
           width,
           height: 900,
         })
+
+        if (label === 'Message worker' && width < PHONE_LAYOUT_BELOW) {
+          await page.locator('[data-floating-card]').getByRole(
+            'tab',
+            {
+              name: 'Chat',
+              exact: true,
+            },
+          )
+            .click()
+        }
+
         const composer = page.locator('[data-titan-workspace][data-active=true]').getByRole(
           'textbox',
           {

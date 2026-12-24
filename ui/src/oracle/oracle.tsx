@@ -1,3 +1,4 @@
+import type { HelperSetting } from '#settings/model.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import type { ReactNode } from 'react'
 import { OverlaySurface } from '#web-shared/ui/overlay-surface.tsx'
@@ -68,6 +69,7 @@ export function Oracle({
   notify,
   upgrade,
   startUpgrade,
+  saveHelper,
   openTask,
   discussTask,
   selectProject,
@@ -97,6 +99,7 @@ export function Oracle({
   notify({ text }: { text: string }): void
   upgrade?: UpgradeStatus
   startUpgrade(): void
+  saveHelper({ helper }: { helper: HelperSetting }): void
   openTask({
     id,
     titan,
@@ -322,6 +325,7 @@ export function Oracle({
     notify,
     upgrade,
     startUpgrade,
+    saveHelper,
   }
 
   const returnFocus = () => {

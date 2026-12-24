@@ -88,7 +88,6 @@ async function popupsOnHover({
   await page.mouse.move(
     box.x + box.width / 2,
     box.y + box.height / 2,
-    { steps: 5 },
   )
   await nextFrames({
     page,

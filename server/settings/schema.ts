@@ -251,7 +251,7 @@ const RAW_GLOBAL_SCHEMA = {
     requires: ['global.focusMode false'],
   },
   defaultTitanWidth: whole({
-    description: 'Resize this Titan’s chat and save the width for new Titans.',
+    description: 'How wide a Titan’s chat is until you set that Titan’s own width.',
     minimum: VIEW_SIZE_LIMITS.titanWidth.min,
     default: DEFAULT_SETTINGS.defaultTitanWidth,
   }),
@@ -545,25 +545,6 @@ const RAW_TITAN_SCHEMA = {
     }),
     requires: ['command'],
   },
-  dispatch: {
-    type: 'object',
-    description: 'Account preferences for this Titan’s workers.',
-    additionalProperties: false,
-    properties: {
-      use: {
-        type: 'array',
-        description: 'List one or more registered accounts or providers (claude, codex) once each. Omit the list for no limit. Othrys validates the list but does not enforce it when starting workers.',
-        minItems: 1,
-        items: text({
-          description: 'An account name or a provider',
-          pattern: NAME,
-        }),
-        uniqueItems: true,
-      },
-    },
-    affects: ['validation of this Titan’s account and provider list'],
-    requires: ['accounts.<account> registered, for an entry that names an account'],
-  },
   helper: {
     description: 'A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness; one agent runs that agent; an effort with models in order runs the first model that can start. It cannot be turned off: off, kept from older files, reads as auto.',
     default: DEFAULT_SETTINGS.helper,
@@ -596,10 +577,7 @@ const RAW_TITAN_SCHEMA = {
   },
 } satisfies Record<string, DescribedSetting>
 
-export const TITAN_SCHEMA = {
-  ...noted({ schema: RAW_TITAN_SCHEMA }),
-  dispatch: RAW_TITAN_SCHEMA.dispatch,
-}
+export const TITAN_SCHEMA = noted({ schema: RAW_TITAN_SCHEMA })
 
 const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   repo: {
@@ -723,6 +701,16 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
           type: 'object',
           description: 'Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Workers start by level; run `othrys dispatch` to list each level and which agent it starts now. rules and default are optional.',
           properties: {
+            helper: {
+              description: 'The routine helper of every Titan: auto, or an effort with models in order like a level, the first that can start running. While unset, each Titan’s own helper setting applies.',
+              oneOf: [
+                {
+                  type: 'string',
+                  enum: ['auto'],
+                },
+                HELPER_MODELS_LIST,
+              ],
+            },
             levels: {
               type: 'object',
               description: 'What each level runs. Names and descriptions are fixed in Othrys; there is no default level.',
