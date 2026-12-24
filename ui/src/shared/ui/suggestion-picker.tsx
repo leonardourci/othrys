@@ -187,7 +187,7 @@ export function SuggestionPicker<T extends PickerItem>({
   empty = 'Nothing in this Titan matches.',
   footer,
   className = '',
-  below = false,
+  inline = false,
 }: {
   id: string
   anchor: RefObject<HTMLElement | null>
@@ -199,8 +199,8 @@ export function SuggestionPicker<T extends PickerItem>({
   empty?: string
   footer?: ReactNode
   className?: string
-  // Opens under its field, for a field near the top of the screen; otherwise above the composer.
-  below?: boolean
+  // Sits in the page's flow under its field, as a list that stays open; otherwise it floats above the composer.
+  inline?: boolean
 }) {
   const [
     rendered,
@@ -220,7 +220,7 @@ export function SuggestionPicker<T extends PickerItem>({
       const element = root.current
       const field = anchor.current
 
-      if (!element || !field) {
+      if (!element || !field || inline) {
         return
       }
 
@@ -248,8 +248,7 @@ export function SuggestionPicker<T extends PickerItem>({
           composerTop,
           viewportBottom,
         )
-        const fieldBottom = fieldBounds.bottom - fixedOriginInClient.top
-        const availableHeight = below ? viewportBottom - fieldBottom : anchorTop - viewportTop
+        const availableHeight = anchorTop - viewportTop
         const gutters = PICKER_GUTTER * 2
         applyRuntimeStyle({
           element,
@@ -285,7 +284,7 @@ export function SuggestionPicker<T extends PickerItem>({
                 viewportRight - panel.width - PICKER_GUTTER,
               ),
             ),
-            top: below ? fieldBottom : anchorTop - panel.height,
+            top: anchorTop - panel.height,
           },
         })
       }
@@ -348,7 +347,7 @@ export function SuggestionPicker<T extends PickerItem>({
     },
     [
       anchor,
-      below,
+      inline,
     ],
   )
   useEffect(
@@ -391,8 +390,8 @@ export function SuggestionPicker<T extends PickerItem>({
   return (
     <FloatingPanel
       ref={root}
-      popover="manual"
-      className={`mention-menu group/suggestions z-8 max-h-80 rounded-panel border-gold-line! p-2.5 shadow-suggestions data-outside-viewport:invisible data-positioning:top-0! data-positioning:left-0! [&_mark]:rounded-sm [&_mark]:bg-comment-emphasis [&_mark]:p-0 [&_mark]:text-inherit [&_p]:text-meta [&_p]:text-muted ${className}`}
+      popover={inline ? undefined : 'manual'}
+      className={`mention-menu ${inline ? 'static!' : ''} group/suggestions z-8 max-h-80 rounded-panel border-gold-line! p-2.5 shadow-suggestions data-outside-viewport:invisible data-positioning:top-0! data-positioning:left-0! [&_mark]:rounded-sm [&_mark]:bg-comment-emphasis [&_mark]:p-0 [&_mark]:text-inherit [&_p]:text-meta [&_p]:text-muted ${className}`}
       // eslint-disable-next-line othrys/object-params -- React owns the pointer event signature.
       onMouseDown={event => event.preventDefault()}
     >

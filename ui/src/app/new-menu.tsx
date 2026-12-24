@@ -60,14 +60,6 @@ function NewTitanForm({
     query,
     setQuery,
   ] = useState('')
-  const [
-    searching,
-    setSearching,
-  ] = useState(false)
-  const [
-    active,
-    setActive,
-  ] = useState(0)
   const field = useRef<HTMLInputElement>(null)
   const rows = polisGroups({
     titans,
@@ -86,10 +78,15 @@ function NewTitanForm({
     query,
   })
 
+  // The chosen polis stays marked; while a search hides it, the first match is the one Enter picks.
+  const active = Math.max(
+    matches.findIndex(match => match.row.item.key === polis),
+    0,
+  )
+
   const choose = ({ item }: { item: PickerItem }) => {
     setPolis(item.key)
     setQuery('')
-    setSearching(false)
   }
 
   const keys = ({ event }: { event: KeyboardEvent<HTMLInputElement> }) => {
@@ -97,18 +94,15 @@ function NewTitanForm({
       ArrowDown: 1,
       ArrowUp: -1,
     }
-    const picked = matches[active]?.row.item
+    const step = steps[event.key]
+    const typed = query && matches[active]?.row.item
 
-    if (event.key in steps && matches.length) {
+    if (step && matches.length) {
       event.preventDefault()
-      setActive((active + steps[event.key]! + matches.length) % matches.length)
-    } else if ((event.key === 'Enter' || event.key === 'Tab') && picked) {
+      setPolis(matches[(active + step + matches.length) % matches.length]!.row.item.key)
+    } else if ((event.key === 'Enter' || event.key === 'Tab') && typed) {
       event.preventDefault()
-      choose({ item: picked })
-    } else if (event.key === 'Escape' && searching) {
-      event.preventDefault()
-      event.stopPropagation()
-      setSearching(false)
+      choose({ item: typed })
     }
   }
 
@@ -154,39 +148,32 @@ function NewTitanForm({
           </Button>
         </span>
       )}
+      <span className={EYEBROW}>In polis</span>
       <Input
         ref={field}
-        aria-label="Polis"
-        role="combobox"
-        aria-expanded={searching}
+        aria-label="Find a polis"
         placeholder="Type to find a polis"
         value={query}
-        onFocus={() => setSearching(true)}
-        onBlur={() => setSearching(false)}
-        onChange={event => {
-          setQuery(event.target.value)
-          setActive(0)
-          setSearching(true)
-        }}
+        onChange={event => setQuery(event.target.value)}
         onKeyDown={event => keys({ event })}
       />
-      {searching && (
-        <SuggestionPicker
-          id="new-titan-poleis"
-          below
-          anchor={field}
-          matches={matches}
-          active={active}
-          choose={choose}
-          label="Poleis"
-          empty="No polis matches."
-        />
-      )}
+      <SuggestionPicker
+        id="new-titan-poleis"
+        inline
+        anchor={field}
+        matches={matches}
+        active={active}
+        choose={choose}
+        label="Poleis"
+        empty="No polis matches."
+      />
       <Button variant="primary" className="self-end" onClick={add}>Add to {polis}</Button>
-      <Button variant="menu-choice" className="flex-none border-t-line!" onClick={newPolis}>
-        <Icon name={polisIconId({ icon: 'temple' })} size={ICON_SIZE.inline} />
-        <span>New polis</span>
-      </Button>
+      <div className="border-t border-line pt-1">
+        <Button variant="menu-choice" className="w-full" onClick={newPolis}>
+          <Icon name={polisIconId({ icon: 'temple' })} size={ICON_SIZE.inline} />
+          <span>New polis</span>
+        </Button>
+      </div>
     </div>
   )
 }
