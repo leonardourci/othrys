@@ -107,7 +107,6 @@ const CAPTIONS: Record<Toggle, string> = {
 }
 
 const WIDE_SETTING = 'settings-wide min-w-0 px-5 py-4 has-[>.models-settings]:p-0 has-[>.voice-settings]:p-0'
-// The poleis are cards of their own.
 const BARE_ROWS = 'rounded-none border-0 bg-transparent'
 const MOVED_SECTIONS: Record<string, string> = {
   accounts: 'models',

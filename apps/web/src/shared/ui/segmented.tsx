@@ -26,7 +26,6 @@ export function Segmented({
   label: string
   value: string
   options: SegmentedOption[]
-  // Leaves only the icons on a phone, for a switch that shares its line with a title.
   iconsOnPhone?: boolean
   onChange({ value }: { value: string }): unknown
 }) {
