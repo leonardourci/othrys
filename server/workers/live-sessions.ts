@@ -1,6 +1,6 @@
 import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
 import { requireMayRun, runBlocker } from '#pauses/gate.ts'
-import { recordQuotaObservation } from './quota-observation.ts'
+import { markQuotaWaiting, recordQuotaObservation } from './quota-observation.ts'
 import { finishQuotaProbe } from './account-waits.ts'
 import { recordQuotaWarnings } from './quota-warning.ts'
 import { REFUSED_TURN } from './activity.ts'
@@ -22,7 +22,7 @@ import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { ownerActor } from '#core/actors.ts'
 import type { TitanState } from '#core/model.ts'
-import { failTitanInput, receivedWith } from '#titan/received.ts'
+import { failTitanInput, receivedWith, untakenInputs } from '#titan/received.ts'
 import { inscribeAskInput } from '#titan/inscribe-compact.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { accountWait } from './quota-state.ts'
@@ -452,6 +452,12 @@ export function createLiveSessions({
           })
 
           if (blocked?.account) {
+            await note({
+              fn: ({ writer }) => markQuotaWaiting({
+                writer,
+                inputs: untakenInputs({ entry }),
+              }),
+            })
             continue
           }
 
@@ -624,13 +630,6 @@ export function createLiveSessions({
             )
           }
 
-          if (item.id && item.carried?.length) {
-            entry.carried.set(
-              item.id,
-              item.carried,
-            )
-          }
-
           const probe = card.agent.account && state.accountProbes?.[card.agent.account]
 
           if (probe && inputs.includes(probe.input)) {
@@ -751,6 +750,7 @@ export function createLiveSessions({
             task: card.id,
             account: card.agent.account,
             quota: received,
+            inputs: untakenInputs({ entry }),
             jobs: [...entry.toolNames.values()],
           })
           continue

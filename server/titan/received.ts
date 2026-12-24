@@ -3,6 +3,7 @@ import type { TitanState } from '#core/model.ts'
 import { titanConfig } from './config.ts'
 import type { TitanMessage } from './model.ts'
 import type { Writer } from '#core/writer.ts'
+import type { Live } from '#core/host-types.ts'
 import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
@@ -30,6 +31,10 @@ export const queueBatchId = ({
   first: string
   seq: number
 }) => `${QUEUE_BATCH}${first}:${seq}`
+
+// Othrys or the provider refused to hand it over, so it goes once the account has quota again.
+export const waitsForQuota = ({ message }: { message: TitanMessage }) =>
+  typeof message.quotaWaiting === 'string' && !message.received && !message.stopped && !message.failure
 
 export function titanInputDispatched({
   state,
@@ -101,6 +106,16 @@ export function failTitanInput({
     }),
   })
 }
+
+// What Titan's agent was given and has neither taken nor refused, with the owner's messages each input lists.
+export const untakenInputs = ({ entry }: { entry: Pick<Live, 'carried'> }): string[] =>
+  [...entry.carried].flatMap(([
+    input,
+    listed,
+  ]) => [
+    input,
+    ...listed,
+  ])
 
 // The owner's messages Titan took with this input: the input itself and the ones its text lists, such as a recap's.
 export function receivedWith({
