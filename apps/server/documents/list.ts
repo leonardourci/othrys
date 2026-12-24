@@ -206,6 +206,14 @@ function allDocuments(): Listed[] {
     },
   ).filter(entry => entry.isFile() && entry.name !== TEMPLATE_NAME)
     .filter(entry => EXTENSIONS.includes(extname(entry.name)))
+    .filter(entry => !relative(
+      root,
+      join(
+        entry.parentPath,
+        entry.name,
+      ),
+    ).split(sep)
+      .some(part => part.startsWith('.')))
     .map(entry => {
       const path = join(
         entry.parentPath,
