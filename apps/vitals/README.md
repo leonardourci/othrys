@@ -101,7 +101,7 @@ The program listens on its own computer only. To reach it from your other comput
 tailscale serve --bg --https=4748 4748
 ```
 
-**Who can do what.** There is no password. Every program on the computer can read and rename. Once you pass the port on, so can everybody your tailnet lets reach that port, which your Tailscale access rules decide. Renaming is the only thing anybody can change. Web pages can do neither: the program refuses every request a browser sends for a page, and every request for a host that is not this computer, an address or a `.ts.net` name.
+**Who can do what.** There is no password. Every program on the computer can read and rename. Once you pass the port on, so can everybody your tailnet lets reach that port, which your Tailscale access rules decide. Renaming is the only thing anybody can change. Web pages can do neither: the program refuses every request a browser sends for a page, and every request that reached it through a domain other than `.ts.net`.
 
 ## When a computer is hot
 
