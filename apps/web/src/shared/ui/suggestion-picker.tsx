@@ -20,6 +20,7 @@ export interface PickerItem {
   key: string
   title: string
   detail: string
+  place?: string
   excerpt?: string
   icons?: string[]
   tone?: string
@@ -92,6 +93,24 @@ function excerptAround({
   }
 }
 
+function Place({ path }: { path: string }) {
+  const last = path.lastIndexOf(
+    '/',
+    path.length - 2,
+  ) + 1
+
+  return (
+    <span className="flex min-w-0 flex-1 overflow-hidden text-meta text-muted">
+      <span className="truncate">{path.slice(
+        0,
+        last,
+      )}
+      </span>
+      <span className="flex-none">{path.slice(last)}</span>
+    </span>
+  )
+}
+
 const sameRanges = ({
   a,
   b,
@@ -153,12 +172,13 @@ const PickerRow = memo(
           disabled={item.disabled}
           onClick={() => choose({ item })}
         >
-          <span className="mention-heading flex min-w-0 items-center gap-2 group-[.slash-menu]/suggestions:items-start group-[.slash-menu]/suggestions:[&_small]:mt-0.75 group-[.slash-menu]/suggestions:[&_small]:block [&>small]:max-w-option-meta [&>small]:min-w-0 [&>small]:shrink [&>small]:truncate [&>small]:text-meta [&>small]:text-muted [&>strong]:min-w-0 [&>strong]:flex-1 [&>strong]:wrap-anywhere">
+          <span className="mention-heading flex min-w-0 items-center gap-2 group-[.slash-menu]/suggestions:items-start group-[.slash-menu]/suggestions:[&_small]:mt-0.75 group-[.slash-menu]/suggestions:[&_small]:block [&>small]:max-w-option-meta [&>small]:min-w-0 [&>small]:shrink [&>small]:truncate [&>small]:text-meta [&>small]:text-muted">
             <span className={`mention-icon inline-flex text-(--column-color,currentColor) group-[.slash-menu]/suggestions:h-line group-[.slash-menu]/suggestions:items-center ${item.tone ?? ''}`}>
               {(item.icons ?? ['star']).map(icon => <Icon key={icon} name={icon} size={ICON_SIZE.inline} />)}
             </span>
             {item.badge && <span className="picker-project max-w-picker-badge min-w-0 flex-chip [&_.task-label]:text-meta">{item.badge}</span>}
-            <strong><MatchedText text={item.title} ranges={titleRanges} /></strong>
+            <strong className={item.place === undefined ? 'min-w-0 flex-1 wrap-anywhere' : 'truncate'}><MatchedText text={item.title} ranges={titleRanges} /></strong>
+            {item.place !== undefined && <Place path={item.place} />}
             <small>{item.detail}</small>
           </span>
           {shown && <span className="mention-excerpt text-meta wrap-anywhere whitespace-normal text-muted group-[.slash-menu]/suggestions:truncate"><MatchedText {...shown} /></span>}
@@ -386,15 +406,17 @@ export function SuggestionPicker<T extends PickerItem>({
     ],
   )
 
+  const Panel = inline ? 'div' : FloatingPanel
+  const frame = inline ? '' : 'z-8 rounded-panel border-gold-line! p-2.5 shadow-suggestions data-outside-viewport:invisible data-positioning:top-0! data-positioning:left-0!'
+
   return (
-    <FloatingPanel
+    <Panel
       ref={root}
       popover={inline ? undefined : 'manual'}
-      className={`mention-menu ${inline ? 'static!' : ''} group/suggestions z-8 max-h-80 rounded-panel border-gold-line! p-2.5 shadow-suggestions data-outside-viewport:invisible data-positioning:top-0! data-positioning:left-0! [&_mark]:rounded-sm [&_mark]:bg-comment-emphasis [&_mark]:p-0 [&_mark]:text-inherit [&_p]:text-meta [&_p]:text-muted ${className}`}
+      className={`mention-menu group/suggestions max-h-80 overflow-y-auto ${frame} [&_mark]:rounded-sm [&_mark]:bg-comment-emphasis [&_mark]:p-0 [&_mark]:text-inherit [&_p]:text-meta [&_p]:text-muted ${className}`}
       // eslint-disable-next-line othrys/object-params -- React owns the pointer event signature.
       onMouseDown={event => event.preventDefault()}
     >
-      <span className="eyebrow">{label} · Tab or Enter picks</span>
       <div id={id} role="listbox" aria-label={label}>
         {matches.slice(
           0,
@@ -421,6 +443,6 @@ export function SuggestionPicker<T extends PickerItem>({
       </div>
       {!matches.length && <p role="status">{loading ? 'Loading…' : empty}</p>}
       {footer}
-    </FloatingPanel>
+    </Panel>
   )
 }

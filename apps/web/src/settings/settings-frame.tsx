@@ -19,21 +19,24 @@ export function SettingsSection({
   label,
   icon,
   note,
+  action,
   children,
 }: {
   id: string
   label: string
   icon: string
   note?: string
+  action?: ReactNode
   children: ReactNode
 }) {
-  const heading = `settings-${id}-title`
-
   return (
-    <section id={`settings-${id}`} aria-labelledby={heading} className="settings-section mt-7 scroll-mt-2 [&>h2]:mx-0 [&>h2]:mt-0 [&>h2]:mb-0.5 [&>h2]:flex [&>h2]:items-center [&>h2]:gap-2.25 [&>h2]:font-brand [&>h2]:text-settings-section [&>h2]:font-bold [&>h2+.settings-rows]:mt-2.5">
-      <h2 id={heading}>
-        <span className="settings-section-icon grid size-7 place-items-center rounded-control border border-gold-line bg-gold-wash text-gold"><Icon name={icon} size={ICON_SIZE.control} /></span>{label}
-      </h2>
+    <section id={`settings-${id}`} aria-label={label} className="settings-section mt-7 scroll-mt-2 [&>.settings-section-head+.settings-rows]:mt-2.5">
+      <div className="settings-section-head mb-0.5 flex items-center gap-2.25">
+        <h2 className="m-0 flex flex-1 items-center gap-2.25 font-brand text-settings-section font-bold">
+          <span className="settings-section-icon grid size-7 place-items-center rounded-control border border-gold-line bg-gold-wash text-gold"><Icon name={icon} size={ICON_SIZE.control} /></span>{label}
+        </h2>
+        {action}
+      </div>
       {note !== undefined && <p className="settings-section-note mx-0 mt-0.5 mb-2.5 text-ui text-muted">{note}</p>}
       {children}
     </section>

@@ -979,6 +979,10 @@ test(
         { name: 'Folder' },
       ).fill(folder)
       await page.keyboard.press('Enter')
+      await button({
+        within: form,
+        name: `Remove ${folder}`,
+      }).waitFor()
     }
 
     await button({

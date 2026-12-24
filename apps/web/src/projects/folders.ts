@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { FolderListing } from '#projects/folders.ts'
 
+const TYPING_PAUSE_MS = 40
+
 export function useFolders({
   path,
   repository,
@@ -71,7 +73,7 @@ export function useFolders({
               }
             })
         },
-        150,
+        TYPING_PAUSE_MS,
       )
 
       return () => {

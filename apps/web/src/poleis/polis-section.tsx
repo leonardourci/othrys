@@ -4,18 +4,20 @@ export function PolisSection({
   name,
   tone = 'polis-slate',
   icon,
+  title = name,
   children,
 }: {
   name: string
   tone?: string
   icon: ReactNode
+  title?: ReactNode
   children: ReactNode
 }) {
   return (
     <section aria-label={name} className={`mt-4 overflow-hidden rounded-card border border-line bg-surface ${tone}`}>
       <header className="flex items-center gap-2.5 border-b border-line bg-polis/7 px-4 py-2.5">
         <span className="grid size-7.5 place-items-center text-polis">{icon}</span>
-        <h3 className="m-0 font-brand text-pane font-bold">{name}</h3>
+        <h3 className="m-0 flex min-w-0 flex-1 items-center font-brand text-pane font-bold">{title}</h3>
       </header>
       <dl className="m-0 [&>:first-child]:border-t-0">{children}</dl>
     </section>

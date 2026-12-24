@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import type { TitanSummary } from '#core/server-titans.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import { ARCHIVE_FILE, OWNER_FILE, WORKERS_FILE } from '#memory/names.ts'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
@@ -14,11 +15,15 @@ import { RepositoryOwnership } from '#web-projects/ownership.tsx'
 import { RemoveTitanDialog } from '#web-settings/remove-titan-dialog.tsx'
 import type { Save } from '#web-settings/titan-settings.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Chip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
+import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
+import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
+import { AddFolder } from './add-folder.tsx'
 import { LooksDialog } from './looks-dialog.tsx'
 import { MemoryTiles } from './memory-tiles.tsx'
+import { AddAccount, NameChips } from './polis-chips.tsx'
+import { PolisName } from './polis-name.tsx'
 import { PolisRow, PolisSection } from './polis-section.tsx'
 import { TitanDialog, type TitanWorkspace } from './titan-dialog.tsx'
 
@@ -86,24 +91,6 @@ function polisMemories({
   ]
 }
 
-function Names({
-  label,
-  names,
-  icon,
-}: {
-  label: string
-  names: string[]
-  icon?: string
-}) {
-  return (
-    <ChipList role="list" aria-label={label}>
-      {names.map(name => (
-        <Chip key={name} role="listitem" icon={icon}>{name}</Chip>
-      ))}
-    </ChipList>
-  )
-}
-
 export function PoleisSettings({
   titans,
   poleis,
@@ -150,7 +137,53 @@ export function PoleisSettings({
     setOpened,
   ] = useState<Opened>()
   const section = useRef<HTMLDivElement>(null)
+  const { effective } = useTitanDispatch({ command })
+  const registered = Object.keys(effective?.accounts ?? {})
+  const accountLabel = ({ name }: { name: string }) => accountLabels[name] ?? name
   const close = () => setOpened(undefined)
+
+  const changePolis = async ({
+    name,
+    args,
+  }: {
+    name: string
+    args: string[]
+  }) => {
+    try {
+      await command({
+        name: 'polis',
+        args: [
+          '--name',
+          name,
+          ...args,
+          '--event-id',
+          crypto.randomUUID(),
+        ],
+      })
+
+      return true
+    } catch (error) {
+      notify({ text: (error as Error).message })
+
+      return false
+    }
+  }
+
+  const setList = ({
+    name,
+    field,
+    list,
+  }: {
+    name: string
+    field: 'folders' | 'accounts'
+    list: string[]
+  }) => void changePolis({
+    name,
+    args: [
+      `--${field}`,
+      list.join(','),
+    ],
+  })
   const openMemory = ({ memory }: { memory: OpenMemory }) => setOpened({
     kind: 'memory',
     memory,
@@ -202,6 +235,8 @@ export function PoleisSettings({
     }
 
     if (opened?.kind === 'looks') {
+      const hasTitans = titans.some(titan => (titan.polis ?? DEFAULT_POLIS) === opened.polis)
+
       return (
         <LooksDialog
           name={opened.polis}
@@ -211,6 +246,13 @@ export function PoleisSettings({
               polis: opened.polis,
               look,
             })).catch((error: Error) => notify({ text: error.message }))
+          }}
+          remove={hasTitans ? undefined : () => {
+            close()
+            void changePolis({
+              name: opened.polis,
+              args: ['--remove'],
+            })
           }}
           close={close}
         />
@@ -305,6 +347,18 @@ export function PoleisSettings({
           key={group.name}
           name={group.name}
           tone={polisTone(group)}
+          title={group.saved ? (
+            <PolisName
+              name={group.name}
+              rename={({ to }) => changePolis({
+                name: group.name,
+                args: [
+                  '--rename',
+                  to,
+                ],
+              })}
+            />
+          ) : group.name}
           icon={group.saved ? (
             <IconButton
               icon={group.iconId}
@@ -337,12 +391,65 @@ export function PoleisSettings({
               ))}
             </ChipList>
           </PolisRow>
-          <PolisRow label="Projects"><Names label="Projects" names={group.projects} icon="project" /></PolisRow>
-          <PolisRow label="Folders"><Names label="Folders" names={group.settings.folders} icon="project" /></PolisRow>
-          <PolisRow label="Accounts"><Names
-            label="Accounts"
-            names={group.settings.accounts.map(account => accountLabels[account] ?? account)}
-          />
+          <PolisRow label="Projects">
+            <NameChips label="Projects" names={group.projects} icon="project" />
+          </PolisRow>
+          <PolisRow label="Folders">
+            <NameChips
+              label="Folders"
+              names={group.settings.folders}
+              icon="project"
+              remove={({ name }) => setList({
+                name: group.name,
+                field: 'folders',
+                list: group.settings.folders.filter(folder => folder !== name),
+              })}
+            >
+              {group.saved && (
+                <AddFolder
+                  folders={group.settings.folders}
+                  poleis={poleis}
+                  polis={group.name}
+                  connected={connected}
+                  add={({ folder }) => setList({
+                    name: group.name,
+                    field: 'folders',
+                    list: [
+                      ...group.settings.folders,
+                      folder,
+                    ],
+                  })}
+                />
+              )}
+            </NameChips>
+          </PolisRow>
+          <PolisRow label="Accounts">
+            <NameChips
+              label="Accounts"
+              names={group.settings.accounts}
+              labelOf={accountLabel}
+              remove={group.settings.accounts.length > 1 ? ({ name }) => setList({
+                name: group.name,
+                field: 'accounts',
+                list: group.settings.accounts.filter(account => account !== name),
+              }) : undefined}
+            >
+              {group.saved && registered.some(name => !group.settings.accounts.includes(name)) && (
+                <AddAccount
+                  accounts={registered.filter(name => !group.settings.accounts.includes(name))}
+                  labelOf={accountLabel}
+                  connected={connected}
+                  add={({ account }) => setList({
+                    name: group.name,
+                    field: 'accounts',
+                    list: [
+                      ...group.settings.accounts,
+                      account,
+                    ],
+                  })}
+                />
+              )}
+            </NameChips>
           </PolisRow>
           <PolisRow label="Memories">
             <MemoryTiles memories={group.memories} files={files} open={openMemory} />

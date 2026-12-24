@@ -2,7 +2,8 @@ import { VoiceSettingsEditor } from './voice.tsx'
 import type { MemoryFile } from '#memory/files.ts'
 import { PoleisSettings } from '#web-poleis/poleis-settings.tsx'
 import type { TitanWorkspace } from '#web-poleis/titan-dialog.tsx'
-import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
+import { AddChip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
+import { Popover } from '#web-shared/ui/popover.tsx'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanState } from '#core/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
@@ -18,6 +19,7 @@ import { SettingsJson } from './settings-json.tsx'
 import { SettingsLayout } from './settings-layout.tsx'
 import { lastSection, POLEIS_SECTION, rememberSection } from './section-route.ts'
 import { About } from '#web-app/about.tsx'
+import { NewPolisForm } from '#web-app/new-menu.tsx'
 import { Button, NumberField, Switch } from '#web-shared/ui/controls.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { SearchBar } from '#web-shared/ui/search-bar.tsx'
@@ -724,6 +726,17 @@ export function SettingsPage({
           label={item.label}
           icon={item.icon}
           note={'note' in item ? item.note : undefined}
+          action={item.id === POLEIS_SECTION && (
+            <Popover
+              as={AddChip}
+              label="New polis"
+              below
+              disabled={!connected}
+              trigger={null}
+            >
+              {({ close }) => <NewPolisForm poleis={poleis} command={command} close={close} />}
+            </Popover>
+          )}
         >
           <SettingsRows className={item.id === POLEIS_SECTION ? BARE_ROWS : undefined}>
             {bySection.get(item.id)?.map(match => {
