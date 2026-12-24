@@ -1,6 +1,7 @@
 import { DesktopSetup } from '#web-shell/setup.tsx'
 import { UsageWindow } from '#web-usage/usage-window.tsx'
 import { openTaskFamily } from '#web-tasks/task-view.ts'
+import { openWorkspaceTarget } from './workspace-target.ts'
 import { WorkspaceViewport } from './workspace-viewport.tsx'
 import { useMotionDuration, MOTION_EASING } from '#web-shared/motion.ts'
 import { StatusNotice } from '#web-shared/ui/status-message.tsx'
@@ -697,7 +698,23 @@ export function App() {
         </SortableWorkspace>
       </ProfileSurface>
       {settingsPage.shown && (
-        <AppSettings titan={titan} page={settingsPage} notify={rootNotify} />
+        <AppSettings
+          titan={titan}
+          page={settingsPage}
+          notify={rootNotify}
+          openCard={({
+            titanId,
+            id,
+          }) => {
+            openWorkspaceTarget({
+              navigate,
+              target: {
+                titan: titanId,
+                id,
+              },
+            }).catch((error: Error) => rootNotify({ text: error.message }))
+          }}
+        />
       )}
       {rootError && (
         <StatusNotice role="alert">{rootError}<IconButton

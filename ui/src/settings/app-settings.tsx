@@ -112,10 +112,18 @@ export function AppSettings({
   titan,
   page,
   notify,
+  openCard,
 }: {
   titan: Connection
   page: ReturnType<typeof useSettingsPage>
   notify: Notify
+  openCard({
+    titanId,
+    id,
+  }: {
+    titanId: string
+    id: string
+  }): void
 }) {
   const {
     state,
@@ -161,11 +169,7 @@ export function AppSettings({
               titan.select({ id: next })
             }
           }}
-          openCard={({
-            titanId,
-            id,
-          }) => titan.navigate({ url: `/titan/${encodeURIComponent(titanId)}/?task=${encodeURIComponent(id)}` })
-            .catch((error: Error) => notify({ text: error.message }))}
+          openCard={openCard}
           initialQuery={page.request.query}
           accountSetup={page.request.harness}
           section={navigation.section}

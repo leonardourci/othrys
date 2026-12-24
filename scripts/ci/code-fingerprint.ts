@@ -106,7 +106,7 @@ const syntaxOf = ({
       return
     }
 
-    const start = node.getStart(source)
+    const start = ts.isJsxText(node) ? node.pos : node.getStart(source)
     const skipped = text.slice(
       node.pos,
       start,

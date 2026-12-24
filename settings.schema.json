@@ -59,7 +59,7 @@
   "x-widgets": {
     "titanList": {
       "type": "object",
-      "description": "Open a Titan for its own settings, hide or remove it, and see which repositories more than one Titan claims.",
+      "description": "Open a Titan for its recheck interval and chat width, hide or remove it, and see which repositories more than one Titan claims.",
       "title": "Titans",
       "x-page": {
         "section": "titans",

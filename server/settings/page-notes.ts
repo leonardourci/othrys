@@ -25,7 +25,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'titans',
     icon: 'titan',
     widget: 'titan-list',
-    widgetDescription: 'Open a Titan for its own settings, hide or remove it, and see which repositories more than one Titan claims.',
+    widgetDescription: 'Open a Titan for its recheck interval and chat width, hide or remove it, and see which repositories more than one Titan claims.',
     keywords: 'hide show remove delete repository repositories ownership list switcher width',
   },
   voice: {

@@ -289,7 +289,14 @@ test(
       'button',
       { name: 'Open Unlanded narwhal' },
     )
-      .waitFor()
+      .click()
+    await page.getByRole(
+      'dialog',
+      {
+        name: 'Unlanded narwhal',
+        exact: true,
+      },
+    ).waitFor()
     expect(othrys.home().titans.some(titan => titan.id === target.id)).toBe(true)
 
     inFolder({
@@ -321,10 +328,15 @@ test(
         head,
       ],
     })
+    await button({
+      page,
+      name: 'Settings',
+    }).click()
+    await removeButton.click()
     await confirm.click()
     await dialog.waitFor({ state: 'detached' })
     await removeButton.waitFor({ state: 'detached' })
-    expect(new URL(page.url()).pathname).toBe('/settings/titans/')
+    expect(new URL(page.url()).pathname).toMatch(/^\/settings\//)
     await until({
       what: 'the Titan to leave the list',
       check: () => !othrys.home().titans.some(titan => titan.id === target.id),

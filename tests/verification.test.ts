@@ -1372,6 +1372,10 @@ test(
       files: { 'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n' },
       parts: 'fewer',
     })).not.toBe(tested)
+
+    const spacedText = fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) => <p>{name} left</p>\n' } })
+    expect(fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) =>  <p>{name} left</p> // shown\n' } })).toBe(spacedText)
+    expect(fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) => <p>{name}left</p>\n' } })).not.toBe(spacedText)
   },
 )
 
@@ -2246,5 +2250,172 @@ test(
     })).toThrow('type error')
     expect(built()).toBe('two')
     expect(readdirSync(root)).toEqual(['dist'])
+  },
+)
+
+test(
+  'the quick run starts the named test files for a pushed commit and shows the log of a failure',
+  () => {
+    const folder = mkdtempSync(join(
+      tmpdir(),
+      'quick-tests-',
+    ))
+    temporaryFolders.push(folder)
+    const root = join(
+      folder,
+      'repo',
+    )
+    const calls = join(
+      folder,
+      'calls',
+    )
+    const bin = join(
+      folder,
+      'bin',
+    )
+    mkdirSync(
+      join(
+        root,
+        'tests',
+      ),
+      { recursive: true },
+    )
+    mkdirSync(bin)
+    writeFileSync(
+      join(
+        root,
+        'tests/area.test.ts',
+      ),
+      '',
+    )
+    writeFileSync(
+      join(
+        bin,
+        'gh',
+      ),
+      `#!/bin/sh
+echo "$*" >> "${calls}"
+case "$2" in
+  run) echo https://github.com/owner/repo/actions/runs/42 ;;
+  watch) if [ "$WATCH_STATUS" != 0 ]; then echo 'watch failed' >&2; fi; exit "$WATCH_STATUS" ;;
+  view) echo 'AssertionError: expected 1 to be 2' ;;
+esac
+`,
+      { mode: 0o755 },
+    )
+    const run = ({ args }: { args: string[] }) => git({
+      cwd: root,
+      args,
+    })
+
+    const quick = ({
+      files,
+      watchStatus = 0,
+    }: {
+      files: string[]
+      watchStatus?: number
+    }) => {
+      rmSync(
+        calls,
+        { force: true },
+      )
+      const result = spawnSync(
+        process.execPath,
+        [
+          join(
+            policyRoot,
+            'scripts/ci/quick-tests.ts',
+          ),
+          ...files,
+        ],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          timeout: CHILD_PROCESS_TIMEOUT_MS,
+          env: {
+            ...process.env,
+            PATH: `${bin}:${process.env.PATH}`,
+            WATCH_STATUS: String(watchStatus),
+          },
+        },
+      )
+
+      return {
+        ...result,
+        calls: existsSync(calls) ? readFileSync(
+          calls,
+          'utf8',
+        ) : '',
+      }
+    }
+
+    git({
+      cwd: folder,
+      args: [
+        'init',
+        '--bare',
+        'origin.git',
+      ],
+    })
+    run({
+      args: [
+        'init',
+        '--initial-branch=change',
+      ],
+    })
+    run({
+      args: [
+        'remote',
+        'add',
+        'origin',
+        '../origin.git',
+      ],
+    })
+    run({
+      args: [
+        'add',
+        '.',
+      ],
+    })
+    run({
+      args: [
+        'commit',
+        '-m',
+        'change',
+      ],
+    })
+
+    const files = ['tests/area.test.ts']
+    const unpushed = quick({ files })
+    expect(unpushed.status).toBe(1)
+    expect(unpushed.stderr).toContain('Push change first')
+    expect(unpushed.calls).toBe('')
+
+    run({
+      args: [
+        'push',
+        'origin',
+        'change',
+      ],
+    })
+    const missing = quick({ files: ['tests/gone.test.ts'] })
+    expect(missing.status).toBe(1)
+    expect(missing.calls).toBe('')
+
+    const passed = quick({ files })
+    expect(
+      passed.status,
+      passed.stderr,
+    ).toBe(0)
+    expect(passed.calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=tests/area.test.ts\n')
+    expect(passed.calls).toContain('run watch 42 --exit-status --interval 60\n')
+
+    const failed = quick({
+      files,
+      watchStatus: 1,
+    })
+    expect(failed.status).toBe(1)
+    expect(failed.stdout).toContain('AssertionError: expected 1 to be 2')
+    expect(failed.stderr).toContain('watch failed')
   },
 )

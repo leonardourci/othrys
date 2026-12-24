@@ -468,7 +468,7 @@ const setFocusMode = ({
 })
 
 test(
-  'Titan\'s chat and a task\'s chat open on their latest row, hold still and keep the end in view as rows arrive, in a card as tall as the project rows list',
+  'Titan\'s chat and a task\'s chat open on their latest row, hold still and keep the end in view as rows arrive, in a floating card as tall as its place beside the rows',
   async () => {
     onTestFinished(() => {
       vi.useRealTimers()
@@ -559,20 +559,20 @@ test(
       edge: 'fromBottom',
     })).toEqual([])
     const heights = await card.evaluate(element => {
-      const column = element.closest<HTMLElement>('.project-rows')
+      const layer = element.closest<HTMLElement>('[data-floating-card]')?.parentElement
 
-      if (!column) {
-        throw new Error('The open card sits in no project row')
+      if (!layer) {
+        throw new Error('The open card does not float')
       }
 
-      const css = getComputedStyle(column)
+      const css = getComputedStyle(layer)
 
       return {
         card: element.getBoundingClientRect().height,
-        column: column.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom),
+        place: layer.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom),
       }
     })
-    expect(Math.abs(heights.card - heights.column)).toBeLessThanOrEqual(1)
+    expect(Math.abs(heights.card - heights.place)).toBeLessThanOrEqual(1)
 
     await appendRecords({
       session: worker,
