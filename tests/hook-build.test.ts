@@ -49,10 +49,13 @@ test(
       process.env.TMPDIR!,
       'hook-build-',
     ))
-    mkdirSync(join(
-      root,
-      'hook-program',
-    ))
+    mkdirSync(
+      join(
+        root,
+        'apps/hook',
+      ),
+      { recursive: true },
+    )
     const build = ({ name }: { name: string }) => bundleHookProgram({
       root,
       out: join(
@@ -116,7 +119,7 @@ test(
     writeCopies({
       folder: join(
         root,
-        'hook-program',
+        'apps/hook',
         'built',
       ),
       event: 'FromCI',
@@ -142,7 +145,7 @@ test(
     ))
     const target = join(
       root,
-      'hook-program',
+      'apps/hook',
       'built',
       HOST,
     )
