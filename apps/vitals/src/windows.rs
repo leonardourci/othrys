@@ -53,7 +53,7 @@ fn core_times(processor: &Processor) -> CoreTimes {
     let time = |time: i64| time.unsigned_abs();
     let total = time(processor.KernelTime) + time(processor.UserTime);
     CoreTimes {
-        busy: total - time(processor.IdleTime),
+        busy: total.saturating_sub(time(processor.IdleTime)),
         total,
     }
 }
