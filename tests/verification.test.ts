@@ -432,6 +432,7 @@ const workflow = parse(readFileSync(
 ))
 const scopeStep = workflow.jobs.scope.steps.find((step: { id?: string }) => step.id === 'scope')
 const scopeScript = scopeStep.run
+const notesScript = workflow.jobs.scope.steps.find((step: { id?: string }) => step.id === 'notes').run
 
 test(
   'every configured CI check names a workflow job',
@@ -664,6 +665,16 @@ test.each([
     output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
+  {
+    name: 'a push of only release notes after a green run',
+    paths: [
+      'voice-server/src/service.rs',
+      'hook-program/src/main.rs',
+    ],
+    onlyNotes: true,
+    output: 'tests=all\nvoice=false\nhooks=false\n',
+    status: 0,
+  },
 ])(
   'CI scope handles $name from the merge diff',
   ({
@@ -673,6 +684,7 @@ test.each([
     missingSelector = false,
     checkOnly = false,
     push = false,
+    onlyNotes = false,
     output,
     summary = [],
     status,
@@ -683,6 +695,7 @@ test.each([
     missingSelector?: boolean
     checkOnly?: boolean
     push?: boolean
+    onlyNotes?: boolean
     output: string
     summary?: string[]
     status: number
@@ -887,6 +900,7 @@ test.each([
           GITHUB_OUTPUT: outputPath,
           GITHUB_STEP_SUMMARY: summaryPath,
           GITHUB_EVENT_NAME: push ? 'push' : 'pull_request',
+          ONLY_NOTES: String(onlyNotes),
         },
       },
     )
@@ -906,6 +920,230 @@ test.each([
         'utf8',
       )).toContain(line)
     }
+  },
+)
+
+test.each([
+  {
+    name: 'a renamed note after a green run',
+    earlier: ['success'],
+    only: true,
+  },
+  {
+    name: 'a renamed note after a failed run',
+    earlier: ['failure'],
+    only: false,
+  },
+  {
+    name: 'a renamed note without an earlier run',
+    earlier: [],
+    only: false,
+  },
+  {
+    name: 'a renamed note when only another pull request with the same commit passed',
+    earlier: [
+      'success',
+      '',
+    ],
+    only: false,
+  },
+  {
+    name: 'a renamed note together with code after a green run',
+    code: true,
+    earlier: ['success'],
+    only: false,
+  },
+  {
+    name: 'an earlier commit that is gone',
+    gone: true,
+    earlier: ['success'],
+    only: false,
+  },
+])(
+  'CI runs nothing again only for release notes pushed after a green run, wherever main is: $name',
+  ({
+    code = false,
+    gone = false,
+    earlier,
+    only,
+  }: {
+    code?: boolean
+    gone?: boolean
+    earlier: string[]
+    only: boolean
+  }) => {
+    const folder = mkdtempSync(join(
+      tmpdir(),
+      'ci-notes-',
+    ))
+    temporaryFolders.push(folder)
+    const root = join(
+      folder,
+      'repo',
+    )
+    const origin = join(
+      folder,
+      'origin',
+    )
+    const bin = join(
+      folder,
+      'bin',
+    )
+    mkdirSync(
+      join(
+        root,
+        'changelog/next',
+      ),
+      { recursive: true },
+    )
+    mkdirSync(bin)
+    const run = ({ args }: { args: string[] }) => git({
+      cwd: root,
+      args,
+    })
+
+    const commit = ({ files }: { files: Record<string, string> }) => {
+      for (const [
+        path,
+        text,
+      ] of Object.entries(files)) {
+        writeFileSync(
+          join(
+            root,
+            path,
+          ),
+          text,
+        )
+      }
+
+      run({
+        args: [
+          'add',
+          '-A',
+        ],
+      })
+      run({
+        args: [
+          'commit',
+          '-m',
+          'change',
+        ],
+      })
+    }
+
+    run({
+      args: [
+        'init',
+        '--initial-branch=main',
+      ],
+    })
+    commit({ files: { 'code.ts': 'first\n\n\n\nlast\n' } })
+    run({
+      args: [
+        'switch',
+        '-c',
+        'change',
+      ],
+    })
+    commit({
+      files: {
+        'code.ts': 'first\n\n\n\nlast changed\n',
+        'changelog/next/2026-01-05-1-note.md': 'A note\n',
+      },
+    })
+    const before = run({
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    run({
+      args: [
+        'mv',
+        'changelog/next/2026-01-05-1-note.md',
+        'changelog/next/2026-01-06-1-note.md',
+      ],
+    })
+    commit({ files: code ? { 'code.ts': 'first\n\n\n\nlast changed again\n' } : {} })
+    run({
+      args: [
+        'switch',
+        'main',
+      ],
+    })
+    commit({ files: { 'code.ts': 'first on main\n\n\n\nlast\n' } })
+    run({
+      args: [
+        'merge',
+        '--no-ff',
+        'change',
+        '-m',
+        'merge',
+      ],
+    })
+    run({
+      args: [
+        'clone',
+        '--bare',
+        root,
+        origin,
+      ],
+    })
+    run({
+      args: [
+        'remote',
+        'add',
+        'origin',
+        origin,
+      ],
+    })
+    writeFileSync(
+      join(
+        bin,
+        'gh',
+      ),
+      `#!/bin/sh
+for filter; do :; done
+case "$*" in
+  "run list --workflow tests.yml "*"--commit ${before} "*) echo '${JSON.stringify(earlier.map(conclusion => ({ conclusion })))}' | jq "$filter" ;;
+  *) echo "unexpected: $*" >&2; exit 1 ;;
+esac
+`,
+      { mode: 0o755 },
+    )
+    const outputPath = join(
+      folder,
+      'output',
+    )
+    const result = spawnSync(
+      '/bin/bash',
+      [
+        '-e',
+        '-o',
+        'pipefail',
+        '-c',
+        notesScript,
+      ],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: CHILD_PROCESS_TIMEOUT_MS,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          BEFORE: gone ? '1'.repeat(before.length) : before,
+          GITHUB_OUTPUT: outputPath,
+        },
+      },
+    )
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(readFileSync(
+      outputPath,
+      'utf8',
+    )).toBe(`only=${only}\n`)
   },
 )
 
