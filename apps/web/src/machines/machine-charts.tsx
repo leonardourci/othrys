@@ -87,12 +87,14 @@ function ChartRow({
   view,
   measure,
   marks,
+  range,
   value,
   tone = '',
 }: {
   view: HistoryView
   measure: Measure
   marks: TimeMark[]
+  range: RangeId
   value: string
   tone?: string
 }) {
@@ -104,7 +106,12 @@ function ChartRow({
       </div>
       <ChartScale scale={measure.scale} />
       <div className="touch-pan-y" data-plot>
-        <Chart view={view} measure={measure} marks={marks} />
+        <Chart
+          view={view}
+          measure={measure}
+          marks={marks}
+          range={range}
+        />
       </div>
     </div>
   )

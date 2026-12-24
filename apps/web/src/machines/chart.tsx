@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import type { HistoryView, ShownPoint } from './use-history.ts'
-import { dayText, type Span, type TimeMark } from './ranges.ts'
+import { momentText, type RangeId, type Span, type TimeMark } from './ranges.ts'
 
 const WIDTH = 1000
 const HEIGHT = 72
@@ -170,10 +170,12 @@ export const Chart = memo(({
   view,
   measure,
   marks,
+  range,
 }: {
   view: HistoryView
   measure: Measure
   marks: TimeMark[]
+  range: RangeId
 }) => {
   const hot = measure.marksHeat ? hotSpans({ points: view.points }) : []
   const { since } = view
@@ -251,9 +253,15 @@ export const Chart = memo(({
       </svg>
       {since !== undefined && unwatched > ROOM_FOR_TEXT && (
         <span
-          className="absolute inset-y-0 left-0 grid items-center overflow-hidden pr-2 text-right text-meta text-muted"
+          className="absolute inset-y-0 left-0 grid items-center justify-items-end overflow-hidden pr-1 text-meta text-muted"
           style={runtimeStyle({ width: `${unwatched}%` })}
-        >No readings before {dayText({ at: since })}
+        >
+          <span className="bg-surface px-1 whitespace-nowrap">
+            No readings before {momentText({
+              at: since,
+              range,
+            })}
+          </span>
         </span>
       )}
       {view.loading.map(span => {
