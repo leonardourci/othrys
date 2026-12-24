@@ -36,7 +36,7 @@ export function LooksDialog({
           pick={({ icon }) => change({ look: { icon: polisIconOf({ id: icon }) } })}
         />
         <ColorChoices color={polis.color} pick={({ color }) => change({ look: { color } })} />
-        {remove && <Button className="-ml-2.25 self-start text-red" onClick={() => setRemoving(true)}>{`Remove ${name}`}</Button>}
+        {remove && <Button className="-ml-2.25 self-start text-red" onClick={() => setRemoving(true)}>Remove {name}</Button>}
       </div>
       {removing && remove && (
         <ConfirmDialog
