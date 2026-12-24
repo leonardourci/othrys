@@ -1272,6 +1272,10 @@ test(
     editSettings({
       change: ({ document }) => {
         document.titans[titan.id]!.polis = 'work'
+        document.titans.gone = {
+          ...document.titans[titan.id]!,
+          name: 'Gone',
+        }
         document.poleis!.empty = {
           folders: [],
           accounts,
