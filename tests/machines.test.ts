@@ -1,9 +1,12 @@
+import type { ChildProcess } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#core/diagnostics.ts'
 import { updateProgram } from '#machines/machines.service.ts'
 import { othrysHome } from '#store/paths.ts'
+import { watchAgent } from '#workers/agent-memory.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { fakeTailscale } from './setup/tailscale.ts'
@@ -386,6 +389,91 @@ test(
         bars: 1,
       },
     ])
+  },
+)
+
+test(
+  'othrys-vitals hears of a turn with its process when it starts, and of turns it missed when it is back',
+  async () => {
+    const vitals = await fakeVitals()
+    vitals.keepRuns({ runs: [] })
+    const titan = await useMachines({ here: vitals.address })
+    const kept = ({ task }: { task: string }) => vitals.keptRuns().filter(run => run.ref === task)
+    const told = await workedTask({
+      titan,
+      key: 'told',
+    })
+    const firstTurn = {
+      id: `${told.id}@${told.worked}`,
+      name: 'Othrys task',
+      kind: 'turn',
+      ref: told.id,
+      start: told.worked,
+      end: expect.any(String),
+    }
+    await until({
+      what: 'the first turn in othrys-vitals',
+      check: () => kept({ task: told.id })[0]?.end,
+    })
+    expect(kept({ task: told.id })).toEqual([firstTurn])
+
+    const agent = Object.assign(
+      new EventEmitter(),
+      { pid: 4242 },
+    )
+    watchAgent({
+      child: agent as unknown as ChildProcess,
+      ids: {
+        titanId: titan.id,
+        taskId: told.id,
+      },
+    })
+    onTestFinished(() => void agent.emit('exit'))
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      reply: 'Checked.',
+      hold: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'told',
+        '--text',
+        'check it again',
+      ],
+    })
+    const running = await until({
+      what: 'the running turn in othrys-vitals',
+      check: () => kept({ task: told.id })[1],
+    })
+    expect(running).toMatchObject({ pid: 4242 })
+    expect(running.end).toBeUndefined()
+
+    vitals.sleep()
+    turn.release()
+    const missed = await workedTask({
+      titan,
+      key: 'missed',
+    })
+    await titan.owner({ args: ['machines'] })
+    vitals.wake()
+    await titan.owner({ args: ['machines'] })
+    await until({
+      what: 'the turns that ended while othrys-vitals was away',
+      check: () => kept({ task: told.id })[1]?.end && kept({ task: missed.id })[0]?.end,
+    })
+    expect(kept({ task: told.id })).toHaveLength(2)
+    expect(kept({ task: missed.id })).toHaveLength(1)
+    expect(JSON.stringify(vitals.keptRuns())).not.toContain('Task ')
+
+    vitals.keepRuns({ runs: [] })
+    await othrys.restart()
+    await until({
+      what: 'the turns of before the restart',
+      check: () => kept({ task: told.id }).length === 2 && kept({ task: missed.id })[0]?.end,
+    })
+    expect(kept({ task: told.id })[0]).toEqual(firstTurn)
   },
 )
 
