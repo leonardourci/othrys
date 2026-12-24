@@ -3,6 +3,7 @@ import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
+import type { Locator } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nextFrames, openTitan } from './page.ts'
 import { chrome, fillComposer } from './chrome.ts'
@@ -1731,162 +1732,107 @@ test(
 )
 
 test(
-  'the whole right edge of the Titan panel resizes it',
+  'the border between the chat and the rows drags by its visible grip, stops where a card still fits and keeps its width',
   async () => {
     const titan = await othrys.titan()
-    const project = titan.folder({ name: 'Edge project' })
-    await titan.owner({
-      args: [
-        'project',
-        'add',
-        project,
-      ],
-    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
-      viewport: {
-        width: 1440,
-        height: 900,
-      },
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
-    await workspace.locator(`[data-column="${columnOf({ path: project })}"]`).waitFor()
-    const edges = [
-      {
-        panel: workspace.locator('.titan-chat'),
-        name: 'Resize Titan panel',
-        edge: 'top',
-      },
-    ]
+    const chat = workspace.locator('.titan-chat')
+    const rows = workspace.getByRole(
+      'list',
+      { name: 'Projects' },
+    )
+    const border = workspace.getByRole(
+      'separator',
+      { name: 'Resize Titan panel' },
+    )
 
-    const requestedWidths = new Map<string, number>()
-
-    for (const {
-      panel,
-      name,
-      edge,
-    } of edges) {
-      const separator = workspace.getByRole(
-        'separator',
-        { name },
-      )
+    const widthOf = async ({ panel }: { panel: Locator }) => {
       const box = await panel.boundingBox()
 
-      if (!box) {
-        throw new Error(`${name} has no panel`)
-      }
+      return Math.round(box!.width)
+    }
 
-      const dragDistance = 40
-      const expectedWidth = Math.round(box.width) - dragDistance
-      requestedWidths.set(
-        name,
-        expectedWidth,
+    const chatIs = ({ width }: { width: number }) => until({
+      what: `the chat to be ${width} px wide and saved`,
+      check: async () => await widthOf({ panel: chat }) === width
+        && await border.getAttribute('aria-valuenow') === String(width),
+    })
+    const grip = () => border.evaluate(element => {
+      const style = getComputedStyle(
+        element,
+        '::after',
       )
-      const x = box.x + box.width - 0.5
-      const y = edge === 'top' ? box.y + 0.5 : box.y + box.height - 0.5
-      const lineColor = () => separator.evaluate(element =>
-        getComputedStyle(
-          element,
-          '::after',
-        ).backgroundColor)
-      const restingColor = await lineColor()
+      const box = element.getBoundingClientRect()
+
+      return {
+        color: style.backgroundColor,
+        x: box.left + parseFloat(style.left) + parseFloat(style.width) / 2,
+        y: box.top + parseFloat(style.top) + parseFloat(style.height) / 2,
+      }
+    })
+
+    const drag = async ({ by }: { by: number }) => {
+      const {
+        x,
+        y,
+      } = await grip()
       await page.mouse.move(
         x,
         y,
       )
-      await until({
-        what: `${name} to highlight on hover`,
-        check: async () => await lineColor() !== restingColor,
-      })
       await page.mouse.down()
       await page.mouse.move(
-        x - dragDistance,
+        x + by,
         y,
       )
-      await until({
-        what: `a drag far from the middle of the edge to narrow ${name}`,
-        check: async () => Math.round(await panel.evaluate(element =>
-          element.getBoundingClientRect().width)) === expectedWidth,
-      })
       await page.mouse.up()
-      await until({
-        what: `${name} to retain the requested width after release`,
-        check: async () => await separator.getAttribute('aria-valuenow') === String(expectedWidth),
-      })
-      await page.mouse.move(
-        0,
-        0,
-      )
-      await until({
-        what: `${name} to stop highlighting once the mouse leaves after a drag`,
-        check: async () => await lineColor() === restingColor,
-      })
-      await page.keyboard.press('Tab')
-      const resizedBox = await panel.boundingBox()
-
-      if (!resizedBox) {
-        throw new Error(`${name} has no resized panel`)
-      }
-
-      const resizedX = resizedBox.x + resizedBox.width - 0.5
-      const resizedY = edge === 'top' ? resizedBox.y + 0.5 : resizedBox.y + resizedBox.height - 0.5
-      await page.mouse.move(
-        resizedX,
-        resizedY,
-      )
-      await page.mouse.down()
-      await page.mouse.up()
-      await until({
-        what: `${name} to receive focus from the click`,
-        check: () => separator.evaluate(element => element === document.activeElement),
-      })
-      await page.mouse.move(
-        0,
-        0,
-      )
-      await until({
-        what: `${name} to stop highlighting once the mouse leaves after a click`,
-        check: async () => await lineColor() === restingColor,
-      })
     }
 
-    for (const { name } of edges) {
-      const separator = workspace.getByRole(
-        'separator',
-        { name },
-      )
-      await separator.focus()
-      await page.keyboard.press('Shift+Tab')
-      await page.keyboard.press('Tab')
-      await until({
-        what: `${name} to show the edge highlight on keyboard focus`,
-        check: async () => await separator.evaluate(element => {
-          const color = getComputedStyle(
-            element,
-            '::after',
-          ).backgroundColor
+    await rows.waitFor()
+    const resting = await grip()
+    expect(resting.color).not.toBe('rgba(0, 0, 0, 0)')
+    const chatRight = (await chat.boundingBox())!.x + await widthOf({ panel: chat })
+    expect(resting.x).toBeGreaterThan(chatRight)
+    expect(resting.x).toBeLessThan((await rows.boundingBox())!.x)
 
-          return element.matches(':focus-visible') && color !== 'rgba(0, 0, 0, 0)'
-        }),
-      })
-    }
+    const startWidth = await widthOf({ panel: chat })
+    await drag({ by: 120 })
+    await chatIs({ width: startWidth + 120 })
+    await drag({ by: -200 })
+    await chatIs({ width: startWidth - 80 })
 
+    await drag({ by: 5000 })
+    const narrowestRows = await widthOf({ panel: rows })
+    expect(narrowestRows).toBeGreaterThan(380)
+    const widestChat = await widthOf({ panel: chat })
+    await chatIs({ width: widestChat })
     await page.reload()
+    await chatIs({ width: widestChat })
+    expect(await widthOf({ panel: rows })).toBe(narrowestRows)
 
-    for (const [
-      name,
-      width,
-    ] of requestedWidths) {
-      const separator = workspace.getByRole(
-        'separator',
-        { name },
-      )
-      await until({
-        what: `${name} to restore the saved width after reload`,
-        check: async () => await separator.getAttribute('aria-valuenow') === String(width),
-      })
-    }
+    await page.setViewportSize({
+      width: 1000,
+      height: 900,
+    })
+    await until({
+      what: 'the chat to give way in a narrower window',
+      check: async () => await widthOf({ panel: rows }) === narrowestRows
+        && await widthOf({ panel: chat }) < widestChat,
+    })
+
+    const {
+      x,
+      y,
+    } = await grip()
+    await page.mouse.dblclick(
+      x,
+      y,
+    )
+    await chatIs({ width: startWidth })
   },
 )
 

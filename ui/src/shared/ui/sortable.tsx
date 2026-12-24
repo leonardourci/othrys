@@ -37,7 +37,7 @@ import { HOLD_MS } from './controls.tsx'
 
 const ACTIVATION_DISTANCE = 6
 const TOUCH_TOLERANCE = 8
-const CONTROLS = 'button,input,textarea,[contenteditable],select,a,.resize,[popover]'
+const CONTROLS = 'button,input,textarea,[contenteditable],select,a,[popover]'
 const DRAG_EDGE_THRESHOLD = {
   x: 0.02,
   y: 0.08,

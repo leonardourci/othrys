@@ -17,7 +17,6 @@
   --spacing-option-meta: 45%;
   --spacing-control-menu: calc(100% + --spacing(1.25));
   --spacing-field-menu: calc(100% + --spacing(1));
-  --spacing-resize-handle: calc(50% - --spacing(8));
   --spacing-resize-grip: calc(50% - --spacing(5.5));
   --spacing-settings: max(--spacing(5), calc((100% - var(--spacing-settings-content)) / 2));
   --spacing-settings-wide: max(--spacing(5), calc((100% - 1040px) / 2));
@@ -118,6 +117,7 @@
   --spacing-usage-content: calc(100vw - 50px);
   --spacing-usage-tooltip: min(360px, calc(100vw - 16px));
   --spacing-floating-card: 380px;
+  --spacing-rows-min: calc(var(--spacing-floating-card) + --spacing(4));
   --spacing-card-details: 220px;
   --spacing-card-chat: var(--spacing-card-min);
   --spacing-settings-content: 880px;

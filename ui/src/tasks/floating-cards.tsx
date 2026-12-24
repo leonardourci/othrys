@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { floatingCardsFitting } from '#web-shared/card-sizing.ts'
 import { useCovered } from '#web-shared/covered.tsx'
 
 const TWO_PLACES_FROM = 1800
@@ -11,18 +12,48 @@ const CARD_ENTRY = 'floatingCard'
 
 const Layer = createContext<HTMLElement | null>(null)
 
-export function floatingPlaces({
-  width,
-  phone,
-}: {
-  width: number
-  phone: boolean
-}) {
-  if (phone || width < TWO_PLACES_FROM) {
+const placesInWindow = ({ width }: { width: number }) => {
+  if (width < TWO_PLACES_FROM) {
     return 1
   }
 
   return width < THREE_PLACES_FROM ? 2 : 3
+}
+
+export function useFloatingPlaces({
+  rows,
+  width,
+  phone,
+}: {
+  rows: HTMLElement | null
+  width: number
+  phone: boolean
+}) {
+  const most = phone ? 1 : placesInWindow({ width })
+  const [
+    fitting,
+    setFitting,
+  ] = useState(most)
+  useLayoutEffect(
+    () => {
+      if (!rows) {
+        return
+      }
+
+      const measure = () => setFitting(floatingCardsFitting({ width: rows.offsetWidth }))
+      measure()
+      const observer = new ResizeObserver(measure)
+      observer.observe(rows)
+
+      return () => observer.disconnect()
+    },
+    [rows],
+  )
+
+  return Math.min(
+    most,
+    fitting,
+  )
 }
 
 const floatingCardOf = ({ target }: { target: EventTarget | null }) =>
