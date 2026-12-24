@@ -1256,9 +1256,24 @@ test(
       throw new Error('Expected the task in the migration plan')
     }
 
-    const runtime = join(home, 'runtime/tasks/in-project')
-    mkdirSync(runtime, { recursive: true })
-    linkSync(join(from, 'task.log'), join(runtime, 'task.log'))
+    const runtime = join(
+      home,
+      'runtime/tasks/in-project',
+    )
+    mkdirSync(
+      runtime,
+      { recursive: true },
+    )
+    linkSync(
+      join(
+        from,
+        'task.log',
+      ),
+      join(
+        runtime,
+        'task.log',
+      ),
+    )
     appendFileSync(
       join(
         copy.to,
@@ -1272,7 +1287,13 @@ test(
     )
     expect(removeOldLayout({ home })).toBe(4)
     expect(existsSync(from)).toBe(false)
-    expect(readFileSync(join(runtime, 'task.log'))).toEqual(readFileSync(join(copy.to, 'task.log')))
+    expect(readFileSync(join(
+      runtime,
+      'task.log',
+    ))).toEqual(readFileSync(join(
+      copy.to,
+      'task.log',
+    )))
   },
 )
 
