@@ -128,6 +128,7 @@ test(
     ]) {
       expect(notice).toContain(name)
     }
+
     await until({
       what: 'the resumed turns to finish with nothing left to ask',
       check: () => {
