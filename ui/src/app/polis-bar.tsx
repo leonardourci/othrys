@@ -642,9 +642,10 @@ export function PolisBar({
     content,
     most,
   })
+  const hiddenCount = others.length >= FEWEST_HIDDEN ? hiddenPoleis({ level }) : 0
   const shownOthers = Math.max(
     0,
-    others.length - hiddenPoleis({ level }),
+    others.length - hiddenCount,
   )
   const hidden = others.slice(shownOthers)
   const shown = groups.filter(group => !hidden.includes(group))
