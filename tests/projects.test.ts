@@ -4412,6 +4412,51 @@ test(
 )
 
 test(
+  'a message to a saved idea without a project starts its worker in a scratch folder of its own',
+  async () => {
+    const titan = await othrys.titan()
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'idea-chat',
+        '--title',
+        'Idea from chat',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'idea-chat',
+        '--text',
+        'Start on the idea',
+        '--harness',
+        'claude',
+      ],
+    })
+    const folder = join(
+      process.env.OTHRYS_HOME!,
+      'runtime',
+      'tasks',
+      card.id,
+      'scratch',
+    )
+    await until({
+      what: 'the scratch folder of the idea',
+      check: () => existsSync(folder),
+    })
+    const worker = await titan.agent({ cwd: realpathSync(folder) })
+    await until({
+      what: 'the idea worker to receive the first message',
+      check: () => worker.received.some(text => text.includes('Start on the idea')),
+    })
+  },
+)
+
+test(
   'a projectless worker starts in scratch and gets directions to its project copy when a project is attached',
   async () => {
     const titan = await othrys.titan()
