@@ -428,7 +428,8 @@ test(
       viewport: PHONE,
     })
     const titanAddress = page.url()
-    const beforeCard = () => page.evaluate(() => history.state?.beforeCard === true && !history.state?.floatingCard)
+    const beforeCard = () => page.evaluate(() =>
+      history.state?.beforeCard === true && !history.state?.floatingCard)
     await page.evaluate(() => history.pushState(
       { beforeCard: true },
       '',
