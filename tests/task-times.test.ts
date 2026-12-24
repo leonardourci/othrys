@@ -1,8 +1,10 @@
 import { appendFileSync, chmodSync, existsSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { queueChatWrite } from '#chat/log.ts'
 import { captureTaskChat } from '#chat/task-chat.ts'
 import { flushLogs } from '#core/diagnostics.ts'
+import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { titanFiles } from '#store/file-home.ts'
@@ -785,33 +787,66 @@ test(
 )
 
 test(
-  'a times file built while chat lines are being saved keeps their command',
+  'a times file is built only after the chat lines being saved, so it holds their command',
   async () => {
     const titan = await app.titan()
-    const {
-      id,
-      worker,
-      endedAt,
-    } = await idleTask({
+    const { id } = await idleTask({
       titan,
       key: 'raced',
     })
-    await appendRecords({
-      session: worker,
-      records: suiteRecords({ endedAt }),
+    await idleTask({
+      titan,
+      key: 'beside',
+    })
+    const { files } = nativeHome()
+    const saving = Promise.withResolvers<void>()
+    const saved = queueChatWrite({
+      path: join(
+        files.locateTask({ task: id })!.dir,
+        'task.log',
+      ),
+      run: () => saving.promise,
     })
     unlinkSync(timesFileOf({ task: id }))
-    await Promise.all([
-      captureTaskChat({
-        titanId: titan.id,
-        task: id,
-        closed: () => false,
-      }),
-      commandsOf({
-        titan,
-        key: 'raced',
-      }),
-    ])
+    const asked = commandsOf({
+      titan,
+      key: 'raced',
+    })
+    await commandsOf({
+      titan,
+      key: 'beside',
+    })
+    const line = {
+      by: 'daemon' as const,
+      t: 'chat',
+      kind: 'tool',
+      text: 'a late suite',
+      src: { call: 'toolu_late' },
+    }
+    await files.changeTask({
+      titan: titan.id,
+      task: id,
+      decide: () => [
+        {
+          ...line,
+          id: 'late:use',
+          at: '2026-01-05T10:00:00.000Z',
+          summary: {
+            id: 'toolu_late',
+            tool: 'Bash',
+            command: 'a late suite',
+          },
+        },
+        {
+          ...line,
+          id: 'late:result',
+          at: '2026-01-05T10:00:30.000Z',
+        },
+      ],
+    })
+    saving.resolve()
+    await saved
+    expect(await asked).toEqual(['a late suite'])
     expect(await commandsOf({
       titan,
       key: 'raced',
