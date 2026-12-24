@@ -72,12 +72,16 @@ function polisMemories({
   icon,
   titans,
   projects,
+  files,
 }: {
   polis: string
   icon: string
   titans: TitanSummary[]
   projects: string[]
+  files: MemoryFile[]
 }): OpenMemory[] {
+  const archive = `archive/${polis}.md`
+
   return [
     {
       file: `poleis/${polis}.md`,
@@ -94,6 +98,13 @@ function polisMemories({
       name,
       icon: 'project',
     })),
+    ...files.some(({ file }) => file === archive) ? [
+      {
+        file: archive,
+        name: 'Archive',
+        icon: 'archive',
+      },
+    ] : [],
   ]
 }
 
@@ -260,6 +271,7 @@ export function PoleisSettings({
         icon,
         titans: group.titans,
         projects,
+        files,
       }),
     }
   })
