@@ -88,7 +88,7 @@ export function PolisIcon({
   icon?: string
   size?: number
 }) {
-  return icon ? <span className="inline-flex text-polis"><Icon name={polisIconId({ icon })} size={size} /></span> : null
+  return icon ? <span className="inline-flex text-muted group-data-current/polis:text-polis"><Icon name={polisIconId({ icon })} size={size} /></span> : null
 }
 
 // Shrinks the bar one step at a time until nothing overflows; a new width or new content starts again unfolded.
@@ -171,8 +171,8 @@ function TitanSegment({
         aria-label={titanTitle(titan)}
         onClick={() => open({ titan: titan.id })}
       >
-        <span className="inline-flex text-polis"><Icon name={titan.icon ?? TITAN_MARK} size={ICON_SIZE.control} /></span>
-        {named && <span className="titan-label whitespace-nowrap">{titanTitle(titan)}</span>}
+        <span className="inline-flex text-muted group-data-current/polis:text-polis"><Icon name={titan.icon ?? TITAN_MARK} size={ICON_SIZE.control} /></span>
+        {named && <span className="titan-label whitespace-nowrap text-muted group-data-current/polis:text-ink">{titanTitle(titan)}</span>}
         <WaitingCount count={titanWaiting({ titan })} tone="polis" />
       </Button>
       {current && <span className="flex items-center pr-1 [&_.button]:size-5 [&_.button]:min-h-0 [&_.button]:rounded-full [&_.button]:p-0.5">{stop}</span>}
@@ -202,12 +202,11 @@ function PolisHead({
     ) => count + titanWaiting({ titan }),
     0,
   )
-  const nameTone = current ? 'text-ink' : 'text-muted'
   const countPlace = corner ? 'absolute -top-1.5 -right-1.5' : 'inline-flex'
   const content = (
     <>
       <PolisIcon icon={group.icon} />
-      {named && <span className={`text-meta font-bold whitespace-nowrap ${nameTone}`}>{group.name}</span>}
+      {named && <span className="text-meta font-bold whitespace-nowrap text-muted group-data-current/polis:text-ink">{group.name}</span>}
       {folded && <span className={countPlace}><WaitingCount count={waiting} tone="polis" /></span>}
     </>
   )
@@ -254,7 +253,7 @@ function PolisBadge({
       role="group"
       aria-label={`Polis ${group.name}`}
       data-current={current || undefined}
-      className={`polis-badge flex flex-none items-center rounded-full border p-px ${polisTone(group)} ${look} ${clip}`}
+      className={`polis-badge group/polis flex flex-none items-center rounded-full border p-px ${polisTone(group)} ${look} ${clip}`}
     >
       <PolisHead
         group={group}
