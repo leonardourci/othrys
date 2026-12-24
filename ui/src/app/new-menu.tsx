@@ -60,7 +60,7 @@ function NewTitanForm({
     query,
     setQuery,
   ] = useState('')
-  const field = useRef<HTMLInputElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
   const rows = polisGroups({
     titans,
     poleis,
@@ -88,7 +88,7 @@ function NewTitanForm({
     setQuery('')
   }
 
-  const keys = ({ event }: { event: KeyboardEvent<HTMLInputElement> }) => {
+  const keys = ({ event }: { event: KeyboardEvent<HTMLTextAreaElement> }) => {
     const steps: Record<string, number> = {
       ArrowDown: 1,
       ArrowUp: -1,
