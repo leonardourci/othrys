@@ -24,6 +24,7 @@ jobs:
       hooks: ${{ steps.scope.outputs.hooks }}
       fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
       covered: ${{ steps.covered.outputs.cache-hit }}
+      code: ${{ steps.code.outputs.code }}
       parts: ${{ steps.parts.outputs.parts }}
       others: ${{ steps.parts.outputs.others }}
     steps:
@@ -101,6 +102,15 @@ jobs:
           key: tests-passed-${{ steps.fingerprint.outputs.fingerprint }}
           lookup-only: true
 
+      - id: code
+        if: github.event_name == 'pull_request' && steps.scope.outputs.tests != 'none'
+        shell: bash
+        env:
+          PARTS: ${{ steps.parts.outputs.parts }}
+        run: |
+          code=$(node scripts/ci/code-fingerprint.ts "$RUNNER_TEMP/deslop-scope/node_modules/deslop/package.json" "$PARTS")
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   changelog:
     name: Changelog
     if: ${{ github.event_name == 'pull_request' && !github.event.repository.private }}
@@ -136,12 +146,22 @@ jobs:
       PART: 1
       TESTS: ${{ fromJSON(needs.scope.result == 'success' && needs.scope.outputs.parts || '{"1":"all"}')['1'] }}
       OTHERS: ${{ needs.scope.result == 'success' && needs.scope.outputs.others || '[]' }}
+      CODE: ${{ needs.scope.result == 'success' && needs.scope.outputs.code || '' }}
       COVERED: ${{ needs.scope.outputs.covered == 'true' }}
       FINGERPRINT: ${{ github.event_name == 'pull_request' && needs.scope.outputs.fingerprint || '' }}
     steps:
       - name: Covered by an earlier green run
         if: env.COVERED == 'true'
         run: echo "An earlier green run of this pull request tested the same changes (fingerprint $FINGERPRINT)."
+
+      - &earlier
+        id: earlier
+        name: Find these tests in an earlier run of the same code
+        if: env.COVERED != 'true' && env.CODE != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/test-reports
+          key: part-passed-${{ env.CODE }}-${{ env.PART }}
 
       - &checkout
         uses: actions/checkout@v4
@@ -166,7 +186,7 @@ jobs:
 
       - &browsers
         name: Install Playwright browsers
-        if: env.COVERED != 'true'
+        if: env.COVERED != 'true' && steps.earlier.outputs.cache-hit != 'true'
         uses: ./.github/actions/playwright
         timeout-minutes: 5
 
@@ -198,7 +218,7 @@ jobs:
 
       - &tests
         name: Tests
-        if: env.COVERED != 'true'
+        if: env.COVERED != 'true' && steps.earlier.outputs.cache-hit != 'true'
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
           REPORTS: ${{ runner.temp }}/test-reports
@@ -215,6 +235,14 @@ jobs:
           pnpm exec vitest run --lastFailed --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$REPORTS/second.json" || status=$?
           node scripts/ci/name-retried-tests.ts "$REPORTS/first.json" "$REPORTS/second.json"
           exit "$status"
+
+      - &passed
+        name: Record that these tests passed
+        if: env.COVERED != 'true' && steps.earlier.outputs.cache-hit != 'true' && env.CODE != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/test-reports
+          key: part-passed-${{ env.CODE }}-${{ env.PART }}
 
       # The tests' scratch homes and the Postgres log, so a failure only CI shows can be read.
       - &test-files
@@ -292,18 +320,22 @@ jobs:
         part: ${{ fromJSON(needs.scope.outputs.others) }}
     env:
       PART: ${{ matrix.part }}
+      CODE: ${{ needs.scope.outputs.code }}
       TESTS: ${{ fromJSON(needs.scope.outputs.parts)[matrix.part] }}
     steps:
+      - *earlier
       - *checkout
       - *node
       - *corepack
       - *install
       - *browsers
       - *hook-program
-      - run: pnpm run build
+      - if: steps.earlier.outputs.cache-hit != 'true'
+        run: pnpm run build
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
       - *tests
+      - *passed
       - *test-files
       - *report
 
