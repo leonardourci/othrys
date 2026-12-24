@@ -9,15 +9,9 @@ export interface ViewPreferences {
   fontSize: number
   chatFontSize: number
   codeFontSize: number
-  panelPlacement: 'right' | 'inline'
-  panelWidth: number
   titanWidth: number
-  cardHeight: number
-  cardColors: boolean
   toolDetails: boolean
   thinkingDetails: boolean
-  cardHeights: Record<string, number>
-  closedCardHeights: Record<string, number>
   cardTraceOverrides: Record<string, {
     tools?: boolean
     thinking?: boolean

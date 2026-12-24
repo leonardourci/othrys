@@ -21,21 +21,13 @@ export const DEFAULT_VIEW: ViewPreferences = {
   fontSize: 14,
   chatFontSize: 16,
   codeFontSize: 13,
-  panelPlacement: 'inline',
-  panelWidth: 440,
-  cardHeight: 250,
-  cardColors: true,
   toolDetails: false,
   thinkingDetails: false,
-  cardHeights: {},
-  closedCardHeights: {},
   cardTraceOverrides: {},
 }
 
 export const VIEW_SIZE_LIMITS = {
-  panelWidth: { min: 320 },
   titanWidth: { min: 240 },
-  panelHeight: { min: 280 },
   fontSize: {
     min: 12,
     max: 20,
@@ -48,9 +40,6 @@ export const VIEW_SIZE_LIMITS = {
     min: 10,
     max: 20,
   },
-  cardHeight: { min: 120 },
-  columnWidth: { min: 240 },
-  columnHeight: { min: 200 },
 } as const
 
 export const clampViewSize = ({
@@ -86,31 +75,6 @@ const persistedSize = ({
     min,
     max,
   }) : fallback
-
-const persistedMap = ({
-  values,
-  min,
-  max,
-}: {
-  values: Record<string, number> | undefined
-  min: number
-  max?: number
-}) =>
-  Object.fromEntries(
-    Object.entries(values ?? {}).map(([
-      key,
-      value,
-    ]) =>
-      [
-        key,
-        persistedSize({
-          value,
-          fallback: min,
-          min,
-          max,
-        }),
-      ]),
-  )
 
 export function traces({
   view,
@@ -194,26 +158,6 @@ export const viewFor = ({
       value: own.titanWidth ?? view.defaultTitanWidth,
       fallback: DEFAULT_VIEW.titanWidth,
       min: VIEW_SIZE_LIMITS.titanWidth.min,
-    }),
-    panelWidth: persistedSize(
-      {
-        value: view.panelWidth,
-        fallback: DEFAULT_VIEW.panelWidth,
-        min: VIEW_SIZE_LIMITS.panelWidth.min,
-      },
-    ),
-    cardHeight: persistedSize({
-      value: view.cardHeight,
-      fallback: DEFAULT_VIEW.cardHeight,
-      ...VIEW_SIZE_LIMITS.cardHeight,
-    }),
-    cardHeights: persistedMap({
-      values: view.cardHeights,
-      ...VIEW_SIZE_LIMITS.cardHeight,
-    }),
-    closedCardHeights: persistedMap({
-      values: view.closedCardHeights,
-      ...VIEW_SIZE_LIMITS.cardHeight,
     }),
   }
 }
@@ -312,61 +256,12 @@ export function patchView({
         ...VIEW_SIZE_LIMITS.titanWidth,
         key,
       }); break
-      case 'panelWidth': next.panelWidth = size({
-        value,
-        ...VIEW_SIZE_LIMITS.panelWidth,
-        key,
-      }); break
-      case 'cardHeight': next.cardHeight = size({
-        value,
-        ...VIEW_SIZE_LIMITS.cardHeight,
-        key,
-      }); break
-      case 'panelPlacement':
-        if (value !== 'right' && value !== 'inline') {
-          return invalid({ detail: key })
-        }
-
-        next.panelPlacement = value; break
-      case 'cardColors': case 'toolDetails': case 'thinkingDetails': case 'focusMode': case 'lastMessageOnCards':
+      case 'toolDetails': case 'thinkingDetails': case 'focusMode': case 'lastMessageOnCards':
         if (typeof value !== 'boolean') {
           return invalid({ detail: key })
         }
 
         next[key] = value; break
-      case 'cardHeights': case 'closedCardHeights': {
-        const map = record({ value })
-
-        if (!map) {
-          return invalid({ detail: key })
-        }
-
-        for (const [
-          id,
-          n,
-        ] of Object.entries(map)) {
-          if (!safeKey({ key: id })) {
-            return invalid({ detail: key })
-          }
-
-          if (!state.cards[id]) {
-            return invalid({ detail: id })
-          }
-
-          if (n === null) {
-            delete next[key][id]
-          } else {
-            const limits = VIEW_SIZE_LIMITS.cardHeight
-            next[key][id] = size({
-              value: n,
-              ...limits,
-              key,
-            })
-          }
-        }
-
-        break
-      }
       case 'cardTraceOverrides': {
         const map = record({ value })
 

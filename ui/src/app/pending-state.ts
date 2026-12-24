@@ -121,15 +121,6 @@ export function editTargets({ edit }: { edit: Edit }): string[] {
     ]
   }
 
-  if (edit.name === 'column' && edit.args[0] === 'create') {
-    return [
-      argument({
-        args: edit.args,
-        flag: '--id',
-      }) ?? 'columns',
-    ]
-  }
-
   if (edit.name === 'view' || edit.name === 'titan') {
     return [edit.name]
   }

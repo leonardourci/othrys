@@ -91,6 +91,16 @@ export async function appendOldView({
         ...before.workspace,
         projectWidths: widths,
       }
+      const after = {
+        ...before,
+        workspace,
+        panelPlacement: 'inline',
+        panelWidth: 440,
+        cardHeight: 250,
+        cardColors: true,
+        cardHeights: { [TITAN_CARD]: 640 },
+        closedCardHeights: {},
+      }
       writer.append({
         event: {
           ...base({
@@ -104,10 +114,7 @@ export async function appendOldView({
           type: 'titan.view',
           data: {
             before,
-            after: {
-              ...before,
-              workspace,
-            },
+            after,
           },
         },
       })
