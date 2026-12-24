@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Button } from './controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Popover } from './popover.tsx'
@@ -37,7 +36,6 @@ export function IconPicker({
   label,
   size = ICON_SIZE.control,
   pick,
-  footer,
   defaultOpen,
 }: {
   value: string
@@ -45,7 +43,6 @@ export function IconPicker({
   label: string
   size?: number
   pick({ icon }: { icon: string }): void
-  footer?: ReactNode
   defaultOpen?: boolean
 }) {
   return (
@@ -57,18 +54,15 @@ export function IconPicker({
       trigger={<Icon name={value} size={size} />}
     >
       {({ close }) => (
-        <>
-          <IconChoices
-            label={label}
-            value={value}
-            choices={choices}
-            pick={({ icon }) => {
-              pick({ icon })
-              close()
-            }}
-          />
-          {footer && <div className="mt-3">{footer}</div>}
-        </>
+        <IconChoices
+          label={label}
+          value={value}
+          choices={choices}
+          pick={({ icon }) => {
+            pick({ icon })
+            close()
+          }}
+        />
       )}
     </Popover>
   )

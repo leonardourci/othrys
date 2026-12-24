@@ -101,9 +101,15 @@ export function useSettingsPage({
       open({ query })
       requestAnimationFrame(() => focusElement({ selector: '.settings-route .search-bar-input' }))
     },
-    openSection({ id }: { id: string }) {
+    openSection({
+      id,
+      anchor = '',
+    }: {
+      id: string
+      anchor?: string
+    }) {
       setRequest({ query: '' })
-      void go({ url: sectionUrl({ section: id }) })
+      void go({ url: `${sectionUrl({ section: id })}${anchor && `#${anchor}`}` })
     },
   }
 }

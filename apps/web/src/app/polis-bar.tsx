@@ -11,7 +11,7 @@ import { SortGroup } from '#web-shared/ui/sortable.tsx'
 import { useSortableProps } from '#web-shared/ui/sortable-chip.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { TitanNameEditor, type TitanIdentity } from '#web-titan/titan-title.tsx'
-import { PolisLooks, polisTone } from './polis-looks.tsx'
+import { polisTone } from './polis-looks.tsx'
 import { lastTitanIn, useRememberLastTitan } from './polis-last-titan.ts'
 import { TitanMenu, type TitanMenuPlace } from './titan-menu.tsx'
 import { titanTitle } from './view.ts'
@@ -65,16 +65,6 @@ interface SegmentActions {
   stopEditing(): void
   taken({ titan }: { titan: string }): string[]
 }
-
-type ChangeLooks = ({
-  polis,
-  icon,
-  color,
-}: {
-  polis: string
-  icon?: string
-  color?: string
-}) => void
 
 export const titanWaiting = ({ titan }: { titan: TitanSummary }) =>
   titan.needsYou ?? titan.projects.reduce(
@@ -415,7 +405,7 @@ function PolisHead({
   folded,
   corner,
   open,
-  changeLooks,
+  openSettings,
 }: {
   group: PolisGroup
   current: boolean
@@ -423,29 +413,13 @@ function PolisHead({
   folded: boolean
   corner: boolean
   open({ titan }: { titan: string }): void
-  changeLooks: ChangeLooks
+  openSettings({ polis }: { polis: string }): void
 }) {
   const waiting = waitingIn({ groups: [group] })
   const countPlace = corner ? CORNER : 'inline-flex'
-  const changeable = current && group.saved
-  const icon = changeable ? (
-    <PolisLooks
-      name={group.name}
-      icon={group.icon}
-      color={group.color}
-      change={({
-        icon: picked,
-        color,
-      }) => changeLooks({
-        polis: group.name,
-        icon: picked,
-        color,
-      })}
-    />
-  ) : <PolisIcon icon={group.icon} />
   const content = (
     <>
-      {icon}
+      <PolisIcon icon={group.icon} />
       {named && <span className="text-meta font-bold whitespace-nowrap text-muted group-data-current/polis:text-ink">{group.name}</span>}
       {folded && <span className={countPlace}><WaitingCount count={waiting} tone="polis" /></span>}
     </>
@@ -456,15 +430,13 @@ function PolisHead({
     titans: group.titans,
   })
 
-  if (current || !target) {
-    return <span className={shape}>{content}</span>
-  }
+  const titan = current ? undefined : target
 
   return (
     <Button
       className={`${shape} min-h-0 py-0`}
-      aria-label={`${group.name}: open ${titanTitle(target)}`}
-      onClick={() => open({ titan: target.id })}
+      aria-label={`${group.name}: open ${titan ? titanTitle(titan) : 'in Settings'}`}
+      onClick={() => titan ? open({ titan: titan.id }) : openSettings({ polis: group.name })}
     >{content}
     </Button>
   )
@@ -475,14 +447,14 @@ function PolisBadge({
   selected,
   level,
   headless,
-  changeLooks,
+  openSettings,
   actions,
 }: {
   group: PolisGroup
   selected?: string
   level: number
   headless: boolean
-  changeLooks: ChangeLooks
+  openSettings({ polis }: { polis: string }): void
   actions: SegmentActions
 }) {
   const current = group.titans.some(titan => titan.id === selected)
@@ -513,7 +485,7 @@ function PolisBadge({
           folded={folded}
           corner={folded && level >= FIT.hereAlone}
           open={actions.open}
-          changeLooks={changeLooks}
+          openSettings={openSettings}
         />
       )}
       {!folded && (
@@ -570,7 +542,7 @@ export function PolisBar({
   stop,
   stopped,
   create,
-  changeLooks,
+  openSettings,
   navigation,
   surface,
   menu,
@@ -583,7 +555,7 @@ export function PolisBar({
   stop: ReactNode
   stopped: boolean
   create: ReactNode
-  changeLooks: ChangeLooks
+  openSettings({ polis }: { polis: string }): void
   navigation: NavigationSheet
   surface: string
   menu({ titan }: { titan: TitanSummary }): ReactNode
@@ -674,7 +646,7 @@ export function PolisBar({
           selected={selected}
           level={level}
           headless={level === most}
-          changeLooks={changeLooks}
+          openSettings={openSettings}
           actions={actions}
         />
       ))}
