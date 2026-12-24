@@ -130,6 +130,7 @@ function RecordingTimer({ paused }: { paused: boolean }) {
       return () => {
         clearInterval(timer)
         elapsed.current += Date.now() - started
+        setSeconds(Math.floor(elapsed.current / 1000))
       }
     },
     [paused],
