@@ -86,7 +86,8 @@ pub fn of_runs(runs: &[Run], now: DateTime<Utc>) -> String {
     if runs.is_empty() {
         return "Nothing is known to have run in this time.\n".to_owned();
     }
-    let mut text = "Started       Took       Cores           Memory            Name\n".to_owned();
+    let mut text =
+        "Started       Took       Cores           Memory                Name\n".to_owned();
     for run in runs {
         let took = match run.end {
             Some(end) => length(end - run.start),
@@ -96,16 +97,15 @@ pub fn of_runs(runs: &[Run], now: DateTime<Utc>) -> String {
             format!("{:.1} (most {:.0})", cores.average, cores.most)
         });
         let memory = run.memory.map_or_else(String::new, |memory| {
-            let gigabytes = |bytes: u64| bytes as f64 / GIGABYTE;
-            let (average, most) = (memory.average_bytes, memory.most_bytes);
-            format!("{:.1} GB (most {:.1})", gigabytes(average), gigabytes(most))
+            let (average, most) = (size(memory.average_bytes), size(memory.most_bytes));
+            format!("{average} (most {most})")
         });
         let failed = run.exit_code.filter(|code| *code != 0);
         let failed = failed.map_or_else(String::new, |code| format!(", exit code {code}"));
         let started = local(run.start);
         let _ = writeln!(
             text,
-            "{started}  {took:<9}  {cores:<14}  {memory:<16}  {}{failed}",
+            "{started}  {took:<9}  {cores:<14}  {memory:<20}  {}{failed}",
             run.name
         );
     }
@@ -118,5 +118,14 @@ fn length(took: TimeDelta) -> String {
         ..120 => format!("{seconds} s"),
         120..7200 => format!("{} min", seconds / 60),
         _ => format!("{} h", seconds / 3600),
+    }
+}
+
+fn size(bytes: u64) -> String {
+    let gigabytes = bytes as f64 / GIGABYTE;
+    if gigabytes < 1.0 {
+        format!("{:.0} MB", gigabytes * 1024.0)
+    } else {
+        format!("{gigabytes:.1} GB")
     }
 }

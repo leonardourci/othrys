@@ -100,6 +100,9 @@ fn stop_on_signal(service: &Arc<Service>) -> io::Result<()> {
     let service = service.clone();
     let started = Instant::now();
     ctrlc::set_handler(move || {
+        if let Err(error) = service.runs().save_active(&service.home) {
+            Line::error("vitals.runs", &error).write(&service.home);
+        }
         Line::info("vitals.stop")
             .action("signal")
             .ms(started.elapsed())
@@ -184,7 +187,7 @@ impl Service {
             (Method::Get, "/v1/runs") => {
                 let from = time(query, "from")?.unwrap_or(to - TimeDelta::days(1));
                 let to = time(query, "to")?.unwrap_or(to);
-                Ok(runs_between(&self.home, from, to))
+                Ok(runs_between(&self.runs(), &self.home, from, to))
             }
             (Method::Post, "/v1/runs") => self.tell_run(request),
             (_, path) if address(path) == UNKNOWN => Err(Refused {
@@ -224,7 +227,12 @@ impl Service {
         refuse_other_computers(request)?;
         let told: Told = json_body(request)?;
         self.runs()
-            .tell(told, Utc::now(), Processes::now, &self.home)
+            .tell(
+                told,
+                Utc::now().trunc_subsecs(3),
+                Processes::now,
+                &self.home,
+            )
             .map(|run| json!(run))
             .map_err(|refusal| Refused {
                 status: match refusal {
@@ -262,9 +270,9 @@ pub fn span(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
     answer
 }
 
-pub fn runs_between(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
+pub fn runs_between(runs: &Runs, home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
     let mut answer = heading(home, from, to);
-    answer["runs"] = json!(runs::between(home, from, to));
+    answer["runs"] = json!(runs.between(home, from, to));
     answer
 }
 

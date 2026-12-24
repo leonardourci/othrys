@@ -8,6 +8,8 @@ Says how a computer is doing: cores in use, heat, memory, disk and battery. It i
 othrys-vitals                                      # right now; the same as othrys-vitals now
 othrys-vitals day                                  # the last 24 hours
 othrys-vitals history --from 2026-12-24T15:00:00Z  # any time it was watched; --to ends it
+othrys-vitals run -- ./gradlew assemble            # run a command and keep what it used
+othrys-vitals runs                                 # what ran, how long and what it used
 othrys-vitals name "Homelab"                       # the name shown for this computer
 othrys-vitals serve                                # watch, keep the history and answer over HTTP
 othrys-vitals install                              # start it now and at every login
@@ -47,6 +49,39 @@ Hot for 14 minutes, last at Dec 24 09:32
 | Windows | the entry `othrys-vitals` in your user's `Run` key. A window may show for a moment when you sign in |
 
 It runs at normal priority. With low priority a Mac under load read up to 20 seconds late and lost minutes, and a busy moment is the one worth looking back at.
+
+## What ran
+
+`othrys-vitals run -- <command>` runs a command as if you had typed it alone, with its own input, output and exit code, and keeps how long it took and what it used. `--name` gives it a name, `--kind` a kind and `--ref` a pointer of yours, such as the ID of a ticket. When `serve` does not run, the command runs all the same and only the record is missing.
+
+```text
+Started       Took       Cores           Memory                Name
+Dec 24 15:31  4 s so far 0.4 (most 1)    210 MB (most 230 MB)  Titan's turn
+Dec 24 15:02  18 min     6.1 (most 8)    9.0 GB (most 14.0 GB)  Android build, exit code 1
+```
+
+Other programs on the computer can say what they run, too, with one call when it starts and one when it ends:
+
+```sh
+curl -X POST -H "Content-Type: application/json" http://127.0.0.1:4748/v1/runs \
+  -d '{"id": "turn-8f2c", "name": "Titan'"'"'s turn", "kind": "turn", "pid": 5310, "ref": "task-5cc0e461"}'
+curl -X POST -H "Content-Type: application/json" http://127.0.0.1:4748/v1/runs \
+  -d '{"id": "turn-8f2c", "exitCode": 0}'
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | yours, up to 200 letters. A call that says the same again changes nothing, so you can repeat it when you are not sure it arrived |
+| `name` | what people see; needed when it starts |
+| `kind`, `ref` | yours; the program keeps and answers them, and never reads them |
+| `pid` | the process to measure, with everything it started. Without it only the times are kept |
+| `state` | `running` or `ended`. A call that says `ended`, or carries `end` or `exitCode`, ends the run |
+| `start`, `end` | the times; without them it is now. A run that is over can be sent later in one call with both |
+| `exitCode` | what it ended with; `null` when nobody said |
+| `cores` | `average` and `most`, in full cores |
+| `memory` | `averageBytes` and `mostBytes`; memory that several processes share counts in each of them on Linux and Windows |
+
+A run whose process is gone ends by itself after a minute, at the time it was last seen. Processes are looked at every five seconds and at the start and the end of a run, and only while one with a `pid` goes on. On a Mac and on Linux the time of children that are already gone counts, which is most of a build; on Windows it does not. At most 1,000 runs can go on at once.
 
 ## The JSON
 
@@ -121,6 +156,8 @@ What the computer does not say is `null`. A later version may add fields. Renami
 | `GET /v1/now` | the last minute; core use is from the last five seconds |
 | `GET /v1/day` | the last 24 hours |
 | `GET /v1/history?from=<time>&to=<time>` | any span; without `to` until now; with `&points=<number>` as at most so many points |
+| `GET /v1/runs?from=<time>&to=<time>` | `runs` that touch the span, the newest start first; without times the last 24 hours |
+| `POST /v1/runs` | takes one call about a run and answers the run |
 | `PUT /v1/name` | takes `{"name": "Homelab"}` and answers `name` and `computer`; `null` or an empty name goes back to the computer's own |
 
 ```sh
@@ -139,7 +176,7 @@ The program listens on its own computer only. To reach it from your other comput
 tailscale serve --bg --https=4748 4748
 ```
 
-**Who can do what.** There is no password. Every program on the computer can read and rename. Once you pass the port on, so can everybody your tailnet lets reach that port, which your Tailscale access rules decide. Renaming is the only thing anybody can change. Web pages can do neither: the program refuses every request a browser sends for a page, and every request that reached it through a domain other than `.ts.net`.
+**Who can do what.** There is no password. Every program on the computer can read and rename. Once you pass the port on, so can everybody your tailnet lets reach that port, which your Tailscale access rules decide. From another computer, renaming is the only thing anybody can change: what ran is told only by programs on the computer itself. Web pages can do neither: the program refuses every request a browser sends for a page, and every request that reached it through a domain other than `.ts.net`.
 
 ## When a computer is hot
 
@@ -162,6 +199,7 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | --- | --- | --- |
 | `history/<day>.jsonl` | one line for each minute watched from its start to its end, in one file for each UTC day | today and the 30 days before it, or as many as `keepMinutesDays` in the settings says; about 0.4 MB a day |
 | `logs/<day>.jsonl` | what the program did, in one file for each UTC day | today and the 7 days before it; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
+| `runs/<day>.jsonl`, `runs/active.json` | what ran, in the file of each UTC day it touched, and what runs now | kept for ever; about 0.4 KB a run |
 | `name` | the name you gave the computer | 60 characters on one line |
 | `settings.json` | your settings, such as `{"keepMinutesDays": 90}`; you write it, and `serve` reads it when it starts and when a day begins | |
 
@@ -177,6 +215,7 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | `vitals.sensor` | `cores`, `degrees` or `heat` in `name`; the `action` is `lost` when it stopped answering and `back` when it answers again |
 | `vitals.rename` | somebody named the computer (`set`) or went back to its own name (`reset`) |
 | `vitals.request` | a request was refused, with a `code` such as `HTTP_404`, or took more than a second (`slow`) |
+| `vitals.runs` | what ran could not be saved. Runs themselves get no line, because they have their own record |
 | `vitals.sample` | reading the computer took more than a second (`slow`) |
 | `vitals.history`, `vitals.cleanup` | a minute could not be saved, or old days not deleted; `back` when it works again |
 

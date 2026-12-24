@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
-    net::{TcpListener, TcpStream},
+    net::TcpStream,
     path::Path,
     process::{Child, Command, Output, Stdio},
 };
@@ -342,7 +342,7 @@ fn a_command_runs_as_if_typed_alone_and_is_kept_with_what_it_used() {
 #[test]
 fn a_command_runs_also_when_nobody_keeps_it() {
     let home = tempfile::tempdir().unwrap();
-    let nobody = TcpListener::bind("127.0.0.1:0").unwrap();
+    let nobody = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = nobody.local_addr().unwrap().port().to_string();
     drop(nobody);
     let run = |command: &[&str]| {
@@ -387,6 +387,43 @@ fn stopping_the_run_stops_its_command() {
     assert_eq!(run.wait().unwrap().code(), Some(128 + 15));
     assert_eq!(output.read_line(&mut ready).unwrap(), 0);
     assert_eq!(vitals.get("/v1/runs")["runs"][0]["exitCode"], 143);
+}
+
+#[cfg(unix)]
+struct Stopped(Child);
+
+#[cfg(unix)]
+impl Drop for Stopped {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_run_shows_its_use_while_it_goes_on_and_after_a_restart() {
+    let mut vitals = Vitals::serving();
+    let script = "while :; do sleep 0.05; done";
+    let busy = Command::new("sh").args(["-c", script]).spawn().unwrap();
+    let busy = Stopped(busy);
+    let start = json!({ "id": "1", "name": "Busy", "pid": busy.0.id() }).to_string();
+    let json = "Content-Type: application/json";
+    assert_eq!(vitals.ask("POST /v1/runs", &[json], &start).0, 200);
+    let is_measured = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        vitals.get("/v1/runs")["runs"][0]["cores"].is_object()
+    });
+    assert!(is_measured);
+
+    let stop = format!("kill {}", vitals.server.id());
+    let stopped = Command::new("sh").args(["-c", &stop]).status();
+    assert!(stopped.unwrap().success());
+    vitals.server.wait().unwrap();
+    let kept = vitals.run(&["runs", "--json"]).stdout;
+    let kept: Value = serde_json::from_slice(&kept).unwrap();
+    assert_eq!(kept["runs"][0]["state"], "running");
+    assert!(kept["runs"][0]["cores"].is_object(), "{kept}");
 }
 
 #[test]

@@ -23,6 +23,7 @@ const TIME_TO_TELL: TimeDelta = TimeDelta::seconds(60);
 /// Longer without a look means that the computer slept.
 const PAUSE: TimeDelta = TimeDelta::seconds(20);
 const SHORTEST_FOR_MOST: TimeDelta = TimeDelta::seconds(1);
+const BETWEEN_SAVES: TimeDelta = TimeDelta::minutes(1);
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,6 +109,7 @@ struct Meter {
 #[derive(Default)]
 pub struct Runs {
     active: BTreeMap<String, Active>,
+    saved: Option<DateTime<Utc>>,
 }
 
 impl Runs {
@@ -117,6 +119,7 @@ impl Runs {
             .and_then(|text| serde_json::from_str(&text).ok());
         Self {
             active: active.unwrap_or_default(),
+            saved: None,
         }
     }
 
@@ -188,7 +191,27 @@ impl Runs {
             self.finish(&id, gone, None, home)
                 .map_err(io::Error::other)?;
         }
+        if self.saved.is_none_or(|saved| now - saved >= BETWEEN_SAVES) {
+            self.save_active(home)?;
+            self.saved = Some(now);
+        }
         Ok(())
+    }
+
+    /// The runs that touch the span, the newest start first.
+    pub fn between(&self, home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Run> {
+        let mut seen = HashSet::new();
+        let days = home.day_files(FOLDER).into_iter();
+        let ended = days
+            .filter(|(day, _)| (from.date_naive()..=to.date_naive()).contains(day))
+            .flat_map(|(_, file)| lines(&file));
+        let mut runs: Vec<Run> = ended
+            .chain(self.active.values().map(Active::shown))
+            .filter(|run| run.start < to && run.end.is_none_or(|end| end >= from))
+            .filter(|run| seen.insert(run.id.clone()))
+            .collect();
+        runs.sort_by(|one, other| (other.start, &other.id).cmp(&(one.start, &one.id)));
+        runs
     }
 
     pub fn save_active(&self, home: &Home) -> io::Result<()> {
@@ -342,23 +365,6 @@ impl Told {
             memory: None,
         })
     }
-}
-
-/// The runs that touch the span, the newest start first.
-pub fn between(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Run> {
-    let mut seen = HashSet::new();
-    let days = home.day_files(FOLDER).into_iter();
-    let ended = days
-        .filter(|(day, _)| (from.date_naive()..=to.date_naive()).contains(day))
-        .flat_map(|(_, file)| lines(&file));
-    let active = Runs::open(home).active.into_values();
-    let mut runs: Vec<Run> = ended
-        .chain(active.map(|active| active.shown()))
-        .filter(|run| run.start < to && run.end.is_none_or(|end| end >= from))
-        .filter(|run| seen.insert(run.id.clone()))
-        .collect();
-    runs.sort_by(|one, other| (other.start, &other.id).cmp(&(one.start, &one.id)));
-    runs
 }
 
 fn already_ended(home: &Home, told: &Told, now: DateTime<Utc>) -> Option<Run> {

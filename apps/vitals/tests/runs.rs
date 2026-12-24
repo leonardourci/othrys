@@ -2,7 +2,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use othrys_vitals::{
     home::Home,
     processes::{Process, Processes},
-    runs::{self, Cores, Memory, Refusal, Run, Runs, State, Told},
+    runs::{Cores, Memory, Refusal, Run, Runs, State, Told},
 };
 use std::time::Duration;
 
@@ -57,7 +57,8 @@ impl Computer {
     }
 
     fn day(&self) -> Vec<Run> {
-        runs::between(&self.home(), time("00:00:00"), time("23:59:59"))
+        self.runs
+            .between(&self.home(), time("00:00:00"), time("23:59:59"))
     }
 }
 
@@ -160,7 +161,6 @@ fn a_restart_keeps_the_runs_that_go_on() {
     let mut computer = Computer::new();
     computer.start("10:00:00", vec![process(SHELL, 1, 0, 10)]);
     computer.look("10:00:10", vec![process(SHELL, 1, 20, 10)]);
-    computer.runs.save_active(&computer.home()).unwrap();
     computer.runs = Runs::open(&computer.home());
     let after = vec![process(SHELL, 1, 40, 10)];
     let run = computer.tell("10:00:20", end(0), after).unwrap();
@@ -197,10 +197,10 @@ fn a_run_missed_while_the_program_was_off_can_be_told_later_once() {
     let day = TimeDelta::days(1);
     for (days_ago, count) in [(0, 0), (1, 1), (2, 1), (3, 0)] {
         let from = time("00:00:00") - day * days_ago;
-        let found = runs::between(&computer.home(), from, from + day);
+        let found = computer.runs.between(&computer.home(), from, from + day);
         assert_eq!(found.len(), count, "{days_ago} days ago");
     }
-    let both = runs::between(
+    let both = computer.runs.between(
         &computer.home(),
         time("00:00:00") - day * 2,
         time("00:00:00"),

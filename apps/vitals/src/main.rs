@@ -1,7 +1,9 @@
 use chrono::{DateTime, TimeDelta, Utc};
 #[cfg(windows)]
 use othrys_vitals::login;
-use othrys_vitals::{history, home::Home, install, log, name, run_command, runs, serve, table};
+use othrys_vitals::{
+    history, home::Home, install, log, name, run_command, runs::Runs, serve, table,
+};
 use serde_json::json;
 use std::process::ExitCode;
 
@@ -103,10 +105,11 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
             let a_day_ago = now - TimeDelta::days(1);
             let from = from.map_or(Ok(a_day_ago), |from| serve::parse_time(&from))?;
             let to = to.map_or(Ok(now), |to| serve::parse_time(&to))?;
+            let runs = Runs::open(&home);
             Ok(if as_json {
-                format!("{}\n", serve::runs_between(&home, from, to))
+                format!("{}\n", serve::runs_between(&runs, &home, from, to))
             } else {
-                table::of_runs(&runs::between(&home, from, to), now)
+                table::of_runs(&runs.between(&home, from, to), now)
             })
         }
         "name" => {
