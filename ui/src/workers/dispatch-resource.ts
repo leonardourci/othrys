@@ -80,7 +80,7 @@ export function dispatchSettings() {
 }
 
 // The editable document as rule show prints it; a write is the merge patch rule apply takes.
-export interface SavedDispatch {
+interface SavedDispatch {
   document: DispatchDocument
   revision: number
 }
