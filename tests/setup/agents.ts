@@ -85,7 +85,6 @@ interface TurnPlan {
   beforeStop?(): void
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
-  // Claude ends the turn without naming the message it answered, so Othrys gets no receipt.
   withoutReceipt?: boolean
   claudeTurnError?: string
   earlierTurnEndsBeforeReceivingInput?: boolean

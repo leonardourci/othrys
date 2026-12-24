@@ -125,7 +125,6 @@ export async function legacyTaskPause({
   return text
 }
 
-// Turns each saved quota wait into the bare mark versions before 2026-12-24 wrote, which says nothing about the message.
 export async function legacyQuotaMarks({ titan }: { titan: string }): Promise<void> {
   await closeNativeHomes()
 

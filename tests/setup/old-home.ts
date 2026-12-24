@@ -115,7 +115,6 @@ export async function appendOldView({
   })
 }
 
-// The owner's messages as versions before 2026-12-22 left them: no receipt and no delivery record, although Titan answered them.
 export async function appendOldMessages({
   titanId,
   texts,
@@ -151,7 +150,6 @@ export async function appendOldMessages({
   })
 }
 
-// Every message without a receipt waits for quota, as versions before 2026-12-24 recorded when an account ran out.
 export async function markEveryOldMessage({ titanId }: { titanId: string }) {
   await withWriter({
     titanId,

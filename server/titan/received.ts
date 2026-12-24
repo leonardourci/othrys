@@ -32,7 +32,6 @@ export const queueBatchId = ({
   seq: number
 }) => `${QUEUE_BATCH}${first}:${seq}`
 
-// Othrys or the provider refused to hand it over, so it goes once the account has quota again.
 export const waitsForQuota = ({ message }: { message: TitanMessage }) =>
   typeof message.quotaWaiting === 'string' && !message.received && !message.stopped && !message.failure
 
@@ -43,7 +42,6 @@ export function titanInputDispatched({
   state: TitanState
   message: TitanMessage
 }) {
-  // The delivery record lasts until a restart and names only the first message of a block.
   return message.received !== undefined || Object.hasOwn(
     state.eventIds,
     titanDeliveryId({ message }),
@@ -57,14 +55,12 @@ export function titanInputDispatched({
     )
 }
 
-// The end of the compaction sends these, each block as one.
 export const heldByCompaction = ({ state }: { state: TitanState }) =>
   new Set(state.cards[TITAN_CARD]?.compaction?.inputs.flatMap(input => [
     input.id,
     ...input.carried ?? [],
   ]))
 
-// A recap leaves out what the agent already has and what the end of a compaction or of a limit still sends.
 export const missingFromTitan = ({
   state,
   message,
@@ -126,7 +122,6 @@ export function failTitanInput({
   })
 }
 
-// What Titan's agent was given and nothing has settled, with the owner's messages each input lists.
 export const untakenInputs = ({ entry }: { entry: Pick<Live, 'carried' | 'untaken'> }): string[] =>
   [...entry.untaken].flatMap(input => [
     input,

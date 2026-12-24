@@ -2097,7 +2097,6 @@ const send = ({
   ],
 })
 
-// Which of these texts Titan's agent was given, in order, one entry per time.
 const heard = ({
   titan,
   texts,

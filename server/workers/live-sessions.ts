@@ -726,7 +726,6 @@ export function createLiveSessions({
       const compactionIds = new Map<string, string>()
       // When the running turn began, from the first sign of work after the last turn ended.
       let turnStarted: number | undefined
-      // What the agent already had when that turn began.
       let givenBeforeTurn: string[] = []
       const pendingHops = new Map<string, MessageHop>()
 
@@ -750,7 +749,6 @@ export function createLiveSessions({
           const { queue } = entry.session.snapshot().work
           const moreTurnsWait = queue.knowledge === 'known' && queue.count > 0
 
-          // An agent can end a turn without a receipt for its input; the finished turn still shows it had the message.
           for (const input of [
             ...received.outcome.inputIds,
             ...moreTurnsWait ? [] : givenBeforeTurn,

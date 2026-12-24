@@ -16,7 +16,6 @@ import type { HostedQuota } from './provider.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { serverCommandText } from '#upgrade/model.ts'
 
-// Only inputs that Othrys or the provider just refused belong here: a missing receipt does not show that a message was never delivered.
 export function markQuotaWaiting({
   writer,
   inputs,
@@ -51,7 +50,6 @@ export function markQuotaWaiting({
   }
 }
 
-// An older version's mark counts only on a message sent after Titan's last turn began: nothing can have delivered that one.
 export function keepProvenQuotaWaits({ writer }: { writer: Writer }): void {
   const { state } = writer
   const lastTurn = state.sessions?.[state.config?.titan.session ?? '']?.titanTurn
@@ -160,7 +158,6 @@ export async function recordQuotaObservation({
   task?: string
   account?: string
   quota: HostedQuota
-  // What Titan's agent was given and has not taken.
   inputs?: readonly string[]
   jobs?: string[]
 }): Promise<void> {
