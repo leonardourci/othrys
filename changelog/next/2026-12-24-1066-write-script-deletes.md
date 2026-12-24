@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Clearer rules for scripts.** `write-script` now has one rule for deleting and one for moving, and says when Rust needs no measurement.
+- **What fits the job.** `write-script` now says when shell, TypeScript or a small Rust program fits, and has clearer rules for deleting and moving.
