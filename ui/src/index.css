@@ -25,6 +25,7 @@
   --background-image-preview-theme: linear-gradient(135deg, var(--color-tile-light) 50%, var(--color-tile-dark) 50%);
   --background-image-settings-fade: linear-gradient(var(--color-background) 82%, transparent);
   --background-image-slider-fill: linear-gradient(var(--color-gold-fill), var(--color-gold-fill));
+  --grid-template-columns-cards: repeat(auto-fill, minmax(min(100%, var(--spacing-card-min)), 1fr));
   --grid-template-columns-icon-content: auto minmax(0, 1fr);
   --grid-template-columns-label-content: max-content minmax(0, 1fr);
   --grid-template-columns-content-action: minmax(0, 1fr) auto;
@@ -507,8 +508,7 @@ kbd {
 @utility transition-width { transition-property: width; }
 @utility content-label { --tw-content: attr(data-l); content: var(--tw-content); }
 @utility flex-chip { flex: 0 1 auto; }
-@utility flex-task { flex: 1 1 var(--closed-card-min); }
-@utility task-family-sizing { --closed-card-min: var(--spacing-card-min); --subtask-indent: var(--spacing-subtask-indent); }
+@utility task-family-sizing { --subtask-indent: var(--spacing-subtask-indent); }
 @utility flex-search { flex: 1 1 var(--spacing-search-basis); }
 @utility align-update-icon { vertical-align: --spacing(.25); }
 @utility align-update-chevron { vertical-align: calc(--spacing(.5) * -1); }

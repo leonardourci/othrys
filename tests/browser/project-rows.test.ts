@@ -254,6 +254,57 @@ test(
 )
 
 test(
+  'a card alone in its line is as wide as the cards of a full line, and opening a card moves none of them',
+  async () => {
+    const {
+      titan,
+      alpha,
+    } = await titanWithRows()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1160,
+        height: 900,
+      },
+    })
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const cardsOf = ({ column }: { column: string }) =>
+      workspace.locator(`[data-column="${column}"] [data-task]`)
+    await cardsOf({ column: alpha }).nth(1)
+      .waitFor()
+    const [
+      alone,
+      first,
+      second,
+    ] = await Promise.all([
+      cardsOf({ column: 'ideas' }).first()
+        .boundingBox(),
+      cardsOf({ column: alpha }).first()
+        .boundingBox(),
+      cardsOf({ column: alpha }).nth(1)
+        .boundingBox(),
+    ])
+
+    expect(second!.y).toBe(first!.y)
+    expect(alone!.width).toBeCloseTo(first!.width)
+
+    await cardsOf({ column: alpha }).first()
+      .focus()
+    await page.keyboard.press('Enter')
+    await page.locator('[data-floating-card]').waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    expect(await cardsOf({ column: alpha }).first()
+      .boundingBox()).toEqual(first)
+    expect(await cardsOf({ column: alpha }).nth(1)
+      .boundingBox()).toEqual(second)
+  },
+)
+
+test(
   'an Ideas card dragged onto a closed project row moves into that project, and a project card dragged there stays in its own row',
   async () => {
     const {
