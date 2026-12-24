@@ -127,7 +127,7 @@ async function swipeSideways({
   page: Page
   target: Locator
 }) {
-  await target.scrollIntoViewIfNeeded()
+  await target.evaluate(element => element.scrollIntoView({ block: 'center' }))
   const before = await scrolledSideways({ page })
   const bounds = (await target.boundingBox())!
   const session = await page.context().newCDPSession(page)
@@ -135,10 +135,7 @@ async function swipeSideways({
     'Input.synthesizeScrollGesture',
     {
       x: PHONE.width / 2,
-      y: bounds.y + Math.min(
-        bounds.height,
-        ONE_LINE_HEIGHT,
-      ) / 2,
+      y: bounds.y + bounds.height / 2,
       xDistance: -SWIPE,
       gestureSourceType: 'touch',
     },
