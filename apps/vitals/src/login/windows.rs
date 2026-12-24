@@ -1,13 +1,14 @@
 use super::run;
 use std::{
     io,
-    os::windows::process::CommandExt,
+    os::windows::{io::AsRawHandle, process::CommandExt},
     path::Path,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
 use sysinfo::{ProcessesToUpdate, System};
+use windows::Win32::Foundation::{SetHandleInformation, HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT};
 
 pub const WHEN: &str = "It starts by itself when you sign in.";
 
@@ -36,7 +37,21 @@ pub fn remove(program: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Whoever waits for this program's output would otherwise wait for the started one, too.
+fn keep_own_output() {
+    let handles = [
+        io::stdin().as_raw_handle(),
+        io::stdout().as_raw_handle(),
+        io::stderr().as_raw_handle(),
+    ];
+    for handle in handles.into_iter().filter(|handle| !handle.is_null()) {
+        let _console_handles_are_not_passed_on =
+            unsafe { SetHandleInformation(HANDLE(handle), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) };
+    }
+}
+
 pub fn start_without_a_window(program: &Path) -> io::Result<()> {
+    keep_own_output();
     Command::new(program)
         .arg("serve")
         .creation_flags(CREATE_NO_WINDOW)

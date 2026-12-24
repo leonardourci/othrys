@@ -46,7 +46,7 @@ Hot for 14 minutes, last at Dec 24 09:32
 | Linux | the systemd user service `othrys-vitals`. To start it with the computer, before anybody signs in, run `loginctl enable-linger` |
 | Windows | the entry `othrys-vitals` in your user's `Run` key. A window may show for a moment when you sign in |
 
-The computer gives it low priority on Mac and Linux, so your own work goes first.
+It runs at normal priority. With low priority a Mac under load read up to 20 seconds late and lost minutes, and a busy moment is the one worth looking back at.
 
 ## The JSON
 

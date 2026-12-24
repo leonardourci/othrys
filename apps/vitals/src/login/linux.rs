@@ -56,7 +56,6 @@ Description=othrys-vitals, says how this computer is doing
 ExecStart="{program}" serve
 Restart=on-failure
 RestartSec=60
-Nice=19
 
 [Install]
 WantedBy=default.target
