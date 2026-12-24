@@ -431,7 +431,10 @@ test(
       {
         cwd: checkout,
         encoding: 'utf8',
-        env: { ...process.env, NODE_OPTIONS: '' },
+        env: {
+          ...process.env,
+          NODE_OPTIONS: '',
+        },
         shell: true,
       },
     )
