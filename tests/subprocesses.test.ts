@@ -422,10 +422,16 @@ test(
   async () => {
     const first = fakeTool({ name: 'cwd-first' })
     const second = fakeTool({ name: 'cwd-second' })
-    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(first.folder)
+    const cwd = vi.spyOn(
+      process,
+      'cwd',
+    ).mockReturnValue(first.folder)
     const request = {
       command: process.execPath,
-      args: ['-p', 'require("node:fs").realpathSync(process.cwd())'],
+      args: [
+        '-p',
+        'require("node:fs").realpathSync(process.cwd())',
+      ],
       options: {},
       cacheMs: 1000,
     }
