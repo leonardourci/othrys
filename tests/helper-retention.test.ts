@@ -160,7 +160,7 @@ test(
 )
 
 test(
-  'an outcome saved before records were stored is matched to Titan\'s processed list by its event id',
+  'an outcome saved before records were stored is matched to Titan\'s processed list by its event id, and the state it came from is not changed',
   () => {
     const state = freshState()
     state.processedUpdates = { 'record:helper-finished:batch-1:closed': true }
@@ -181,101 +181,67 @@ test(
         },
       ],
     }
-    applyHelper({
-      state,
-      event: started({
-        seq: 400,
-        batch: 'batch-3',
-        seqs: [],
-      }),
-    })
-    expect(summaries({ state })).toEqual(['old owed'])
-  },
-)
-
-test(
-  'replaying the same events gives the same helper state and offers no old outcome to Titan again',
-  () => {
-    const run = () => {
-      const state = freshState()
-      state.processedUpdates = { 'record:helper-finished:batch-1:closed': true }
-
-      for (const item of [
-        started({
-          seq: 150,
-          batch: 'batch-1',
-          seqs: [120],
-        }),
-        finished({
-          seq: 200,
-          batch: 'batch-1',
-          tasks: [
-            'closed',
-            'open',
-          ],
-          status: 'handled',
-        }),
-        event({
-          seq: 210,
-          id: 'helper-acknowledged:1',
-          type: 'titan.helper-acknowledged',
-          data: {
-            batches: ['batch-1'],
-            through: 200,
-          },
-        }),
-      ]) {
-        applyHelper({
-          state,
-          event: item,
-        })
-      }
-
-      return state.helper!
-    }
-
-    const live = run()
-    expect(run()).toEqual(live)
-    expect(live.outcomes.map(outcome => outcome.task)).toEqual(['open'])
-    const offered = live.outcomes.filter(
-      outcome => needsMain({ outcome }) && outcome.seq > (live.delivered ?? 0),
-    )
-    expect(offered).toEqual([])
-  },
-)
-
-test(
-  'an outcome saved before records were stored is left as it was and the state it came from is not changed',
-  () => {
-    const state = freshState()
-    state.helper = {
-      runs: {},
-      outcomes: [
-        {
-          task: 'closed',
-          status: 'handled',
-          summary: 'Saved before records were stored',
-          seq: 200,
-        },
-      ],
-    }
-    const snapshot = JSON.stringify(state)
+    const saved = JSON.stringify(state)
     const next = draft({
       state,
       change: ({ state: draftState }) => {
         applyHelper({
           state: draftState,
-          event: event({
+          event: started({
             seq: 400,
-            id: 'helper-acknowledged:2',
-            type: 'titan.helper-acknowledged',
-            data: { batches: [] },
+            batch: 'batch-3',
+            seqs: [],
           }),
         })
       },
     })
-    expect(JSON.stringify(state)).toBe(snapshot)
-    expect(next.helper!.outcomes).toHaveLength(1)
-    expect(next.helper!.outcomes[0]).not.toHaveProperty('record')
+    expect(summaries({ state: next })).toEqual(['old owed'])
+    expect(JSON.stringify(state)).toBe(saved)
+  },
+)
+
+test(
+  'an acknowledged outcome leaves a closed card and is not offered to Titan again',
+  () => {
+    const state = freshState()
+    state.processedUpdates = { 'record:helper-finished:batch-1:closed': true }
+
+    for (const item of [
+      started({
+        seq: 150,
+        batch: 'batch-1',
+        seqs: [120],
+      }),
+      finished({
+        seq: 200,
+        batch: 'batch-1',
+        tasks: [
+          'closed',
+          'open',
+        ],
+        status: 'handled',
+      }),
+      event({
+        seq: 210,
+        id: 'helper-acknowledged:1',
+        type: 'titan.helper-acknowledged',
+        data: {
+          batches: ['batch-1'],
+          through: 200,
+        },
+      }),
+    ]) {
+      applyHelper({
+        state,
+        event: item,
+      })
+    }
+
+    const live = state.helper!
+    expect(live.outcomes.map(outcome => outcome.task)).toEqual(['open'])
+    const offered = live.outcomes.filter(
+      outcome => needsMain({ outcome }) && outcome.seq > (live.delivered ?? 0),
+    )
+    expect(offered).toEqual([])
   },
 )

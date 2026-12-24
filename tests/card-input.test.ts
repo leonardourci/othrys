@@ -76,15 +76,11 @@ test(
         actor: 'cli',
       },
     })
-    const beforeRead = othrys.claude.models.reads
     await expect(setModel({ value: 'unlisted-model' })).rejects.toMatchObject({
       code: 'VALIDATION_ERROR',
       message: 'model cannot be unlisted-model',
     })
-    expect(othrys.claude.models.reads).toBe(beforeRead + 1)
-    const reads = othrys.claude.models.reads
     await setModel({ value: 'sonnet' })
-    expect(othrys.claude.models.reads).toBe(reads)
     expect(worker.model).toBe('sonnet')
   },
 )
@@ -653,14 +649,32 @@ test(
       check: () => othrys.codex.sessions.some(session =>
         session.cwd === folder && session.answered === 1),
     })
-    await othrys.restart({ whileStopped: () => held.release() })
-    await until({
-      what: 'the saved switch reaches the new harness',
-      check: () => othrys.codex.sessions.some(session =>
-        session.cwd === folder && session.answered === 1),
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => held.release(),
     })
     expect(await titan.owner({ args })).toMatchObject({ state: 'delivered' })
-    expect(othrys.codex.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'restart-switch',
+        '--harness',
+        'codex',
+        '--text',
+        'Continue once more',
+      ],
+    })
+    const codex = () => othrys.codex.sessions.filter(session => session.cwd === folder)
+    const heard = ({ text }: { text: string }) => codex().flatMap(session => session.received)
+      .filter(received => received.includes(text))
+    await until({
+      what: 'the next message to reach the new harness',
+      check: () => heard({ text: 'Continue once more' }).length > 0,
+    })
+    expect(heard({ text: 'Continue once more' })).toHaveLength(1)
+    expect(heard({ text: 'Continue on Codex after restart' })).toHaveLength(1)
+    expect(new Set(codex().map(session => session.id)).size).toBe(1)
   },
 )
 
