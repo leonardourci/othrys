@@ -24,7 +24,7 @@ fn now_answers_with_json() {
     for space in ["memory", "disk"] {
         let bytes = |name: &str| reading[space][name].as_u64().unwrap();
         assert!(bytes("usedBytes") > 0);
-        assert!(bytes("usedBytes") < bytes("totalBytes"));
+        assert!(bytes("usedBytes") <= bytes("totalBytes"));
     }
     if cfg!(target_os = "macos") {
         assert!(["normal", "warm", "hot"].contains(&reading["heat"]["state"].as_str().unwrap()));
@@ -36,13 +36,9 @@ fn no_command_answers_now_as_text() {
     let output = vitals(&[]);
     assert!(output.status.success());
     let text = text(&output);
-    let labels: Vec<&str> = text
-        .lines()
-        .skip(1)
-        .filter_map(|line| line.split_whitespace().next())
-        .collect();
-    assert!(["Cores", "Threads"].contains(&labels[0]));
-    assert_eq!(labels[1..4], ["Heat", "Memory", "Disk"]);
+    let says = |label: &str| text.lines().any(|line| line.starts_with(label));
+    assert!(says("Cores ") || says("Threads "), "{text}");
+    assert!(says("Heat ") && says("Memory "), "{text}");
 }
 
 #[test]

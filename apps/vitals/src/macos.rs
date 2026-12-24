@@ -3,43 +3,32 @@ use crate::{
     smc::Smc,
 };
 use objc2_core_foundation::{CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_foundation::{NSProcessInfo, NSProcessInfoThermalState};
 use objc2_io_kit::{
     IOPSCopyPowerSourcesInfo, IOPSCopyPowerSourcesList, IOPSGetPowerSourceDescription,
 };
 use std::{
-    ffi::{c_char, c_int, c_uint},
+    ffi::{c_int, c_uint},
     ptr, slice,
     time::Instant,
 };
-
-// Named in the macOS SDK, in libkern/OSThermalNotification.h, with the levels below.
-const THERMAL_PRESSURE: &std::ffi::CStr = c"com.apple.system.thermalpressurelevel";
-
-const NOMINAL: u64 = 0;
-const MODERATE: u64 = 1;
 
 const STATES: usize = libc::CPU_STATE_MAX as usize;
 
 unsafe extern "C" {
     static mach_task_self_: libc::mach_port_t;
     fn mach_host_self() -> libc::mach_port_t;
-    fn notify_register_check(name: *const c_char, token: *mut c_int) -> u32;
-    fn notify_get_state(token: c_int, state: *mut u64) -> u32;
 }
 
 pub struct Sensors {
     host: libc::mach_port_t,
-    thermal_pressure: Option<c_int>,
     smc: Option<Smc>,
 }
 
 impl Sensors {
     pub fn open() -> Self {
-        let mut token = 0;
-        let registered = unsafe { notify_register_check(THERMAL_PRESSURE.as_ptr(), &mut token) };
         Self {
             host: unsafe { mach_host_self() },
-            thermal_pressure: (registered == 0).then_some(token),
             smc: Smc::open(),
         }
     }
@@ -51,7 +40,7 @@ impl Sensors {
             heat: HeatSample {
                 celsius: self.smc.as_ref().and_then(Smc::hottest_processor_sensor),
                 limit_celsius: None,
-                signal: self.heat_state().map(HeatSignal::State),
+                signal: heat_state().map(HeatSignal::State),
             },
             battery: battery(),
         }
@@ -88,18 +77,21 @@ impl Sensors {
         }
         times
     }
+}
 
-    fn heat_state(&self) -> Option<HeatState> {
-        let mut level = 0;
-        let answer = unsafe { notify_get_state(self.thermal_pressure?, &mut level) };
-        if answer != 0 {
-            return None;
+fn heat_state() -> Option<HeatState> {
+    state_of(NSProcessInfo::processInfo().thermalState())
+}
+
+// Apple: fair may mean audible fans; from serious on, the Mac may be slower.
+fn state_of(thermal: NSProcessInfoThermalState) -> Option<HeatState> {
+    match thermal {
+        NSProcessInfoThermalState::Nominal => Some(HeatState::Normal),
+        NSProcessInfoThermalState::Fair => Some(HeatState::Warm),
+        NSProcessInfoThermalState::Serious | NSProcessInfoThermalState::Critical => {
+            Some(HeatState::Hot)
         }
-        Some(match level {
-            NOMINAL => HeatState::Normal,
-            MODERATE => HeatState::Warm,
-            _ => HeatState::Hot,
-        })
+        _ => None,
     }
 }
 
@@ -155,7 +147,27 @@ fn number(source: &CFDictionary<CFString, CFType>, key: &str) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::power_state;
+    use super::{power_state, state_of, HeatState};
+    use objc2_foundation::NSProcessInfoThermalState;
+
+    #[test]
+    fn a_mac_is_hot_only_from_serious_on() {
+        let states = [
+            NSProcessInfoThermalState::Nominal,
+            NSProcessInfoThermalState::Fair,
+            NSProcessInfoThermalState::Serious,
+            NSProcessInfoThermalState::Critical,
+        ];
+        assert_eq!(
+            states.map(state_of),
+            [
+                Some(HeatState::Normal),
+                Some(HeatState::Warm),
+                Some(HeatState::Hot),
+                Some(HeatState::Hot),
+            ]
+        );
+    }
 
     #[test]
     fn unknown_power_source_is_not_reported_as_battery_power() {

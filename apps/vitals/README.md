@@ -57,9 +57,9 @@ The program repeats what the computer says and never compares the degrees with a
 
 | Computer | Degrees | Hot |
 | --- | --- | --- |
-| Mac | the Mac's sensor chip | macOS reports heavy thermal pressure or worse. Moderate is `warm`: fans may be heard, nothing is slower |
+| Mac | the Mac's sensor chip | macOS calls its thermal state `serious` or `critical`: fans run at full speed and the Mac may be slower. `fair` is `warm`: fans may be heard |
 | Linux on Intel | `coretemp` | the processor slowed itself down because of heat for at least a tenth of the time, or stays at its own limit |
-| Linux on AMD | `k10temp` | no word, so `null` |
+| Linux on AMD | `k10temp`: the real temperature on Ryzen and newer. Older processors only offer the value their fans follow | no word, so `null` |
 | Linux on ARM | the processor's thermal zone | the system holds the processor back to cool it |
 | Virtual machine | usually none | usually no word |
 
