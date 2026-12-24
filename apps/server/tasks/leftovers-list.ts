@@ -1,0 +1,163 @@
+import { programsInUse } from '#core/process-paths.ts'
+import { loadTitan } from '#core/store.ts'
+import { readSettings } from '#settings/store.ts'
+import { doneSince } from '#tasks/delivery/model.ts'
+import { TitanError } from '#store/errors.ts'
+import { cleanupDeadline } from './cleanup.ts'
+import { folderInUse, leftoversIn, linksTo, taskFolders } from './leftovers.ts'
+import type { Card } from './model.ts'
+import { findCard } from './push-rules.ts'
+import { quietRunner } from './run-quietly.ts'
+
+interface ListedLeftover {
+  task: string
+  path: string
+  kind: string
+  // Left out for a whole folder in use, which is not measured.
+  bytes?: number
+}
+
+function closedCards({
+  titanId,
+  ref,
+}: {
+  titanId: string
+  ref?: string
+}): Card[] {
+  const { state } = loadTitan({ titanId })
+
+  if (ref === undefined) {
+    return Object.values(state.cards).filter(card => doneSince({ card }))
+  }
+
+  const card = findCard({
+    state,
+    ref,
+  })
+
+  if (!doneSince({ card })) {
+    throw new TitanError({
+      message: `${card.id} is not closed, so nothing of it is cleared up`,
+      code: 'VALIDATION_ERROR',
+      help: ['Name a task that is done or cancelled'],
+    })
+  }
+
+  return [card]
+}
+
+function mayGoFrom({ card }: { card: Card }): string {
+  const deadline = cleanupDeadline({
+    card,
+    hours: readSettings().settings.doneAfterHours,
+  })
+
+  if (deadline === undefined) {
+    return 'not while the task works or waits for the owner, or doneAfterHours is off'
+  }
+
+  return deadline <= Date.now() ? 'now' : new Date(deadline).toISOString()
+}
+
+const largestFirst = <T extends ListedLeftover>({ items }: { items: T[] }): T[] => items.sort((
+  left,
+  right,
+) => (right.bytes ?? 0) - (left.bytes ?? 0))
+
+export async function listLeftovers({
+  titanId,
+  task,
+}: {
+  titanId: string
+  task?: string
+}) {
+  const runQuietly = quietRunner()
+  const closed = closedCards({
+    titanId,
+    ref: task,
+  }).map(card => ({
+    card,
+    folders: taskFolders({ card }),
+  }))
+  const links = await linksTo({
+    folders: closed.flatMap(({ folders }) => folders),
+    runQuietly,
+  })
+  const programs = await programsInUse()
+  const goes: (ListedLeftover & { from: string })[] = []
+  const stays: (ListedLeftover & { reason: string })[] = []
+
+  for (const {
+    card,
+    folders,
+  } of closed) {
+    const from = mayGoFrom({ card })
+
+    for (const folder of folders) {
+      const inUse = folderInUse({
+        titanId,
+        task: card.id,
+        folder,
+        programs,
+      })
+
+      if (inUse) {
+        stays.push({
+          task: card.id,
+          path: folder.path,
+          kind: 'whole folder',
+          reason: inUse,
+        })
+        continue
+      }
+
+      const found = await leftoversIn({
+        folder,
+        links,
+        runQuietly,
+      })
+
+      for (const {
+        path,
+        kind,
+        bytes,
+        keep,
+      } of found) {
+        const listed = {
+          task: card.id,
+          path,
+          kind,
+          bytes,
+        }
+
+        if (keep) {
+          stays.push({
+            ...listed,
+            reason: keep,
+          })
+        } else {
+          goes.push({
+            ...listed,
+            from,
+          })
+        }
+      }
+    }
+  }
+
+  const total = ({ items }: { items: ListedLeftover[] }) => items.reduce(
+    (
+      sum,
+      { bytes },
+    ) => sum + (bytes ?? 0),
+    0,
+  )
+
+  return {
+    tasks: closed.length,
+    goes: largestFirst({ items: goes }),
+    goesBytes: total({ items: goes }),
+    stays: largestFirst({ items: stays }),
+    staysBytes: total({ items: stays }),
+  }
+}

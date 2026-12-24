@@ -226,6 +226,9 @@ const COMMAND_REGISTRY = {
   changelog: {
     scope: { reads: [''] },
   },
+  clean: {
+    scope: { reads: [''] },
+  },
   oracle: {
     scope: { reads: [''] },
   },
