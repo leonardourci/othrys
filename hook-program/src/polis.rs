@@ -35,6 +35,8 @@ struct Settings {
     poleis: HashMap<String, Polis>,
     #[serde(default)]
     titans: HashMap<String, Titan>,
+    #[serde(default)]
+    projects: HashMap<String, Project>,
 }
 
 #[derive(Deserialize)]
@@ -45,6 +47,13 @@ struct Polis {
 #[derive(Deserialize)]
 struct Titan {
     polis: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Project {
+    repo: Option<String>,
+    #[serde(default)]
+    titans: Vec<String>,
 }
 
 struct Agent {
@@ -98,32 +107,20 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
         return None;
     }
 
-    let foreign: Vec<(&String, PathBuf)> = settings
-        .poleis
-        .iter()
-        .filter(|(name, _)| *name != own)
-        .flat_map(|(name, polis)| polis.folders.iter().map(move |folder| (name, folder)))
-        .flat_map(|(name, folder)| {
-            let folder = absolute(folder, user, user);
-            let real = folder.canonicalize().ok().filter(|real| *real != folder);
-            [Some(folder), real]
-                .into_iter()
-                .flatten()
-                .map(move |folder| (name, folder))
-        })
-        .collect();
+    let mut foreign = folders_of_poleis(&settings, user);
+    foreign.retain(|(name, _)| *name != own);
 
     let opened = opened(&call, user);
-    let (path, polis) = opened.iter().find_map(|path| {
+    let refused = opened.iter().find_map(|path| {
         let (polis, _) = foreign
             .iter()
             .find(|(_, folder)| path.starts_with(folder))?;
         let once = once_file(agent, polis);
-        let asked = fs::metadata(&once)
-            .and_then(|file| file.modified())
-            .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < ONCE_LASTS));
-        (!asked && !in_setup(path, agent)).then(|| (path, (*polis).clone()))
-    })?;
+        (!is_recent(&once) && !in_setup(path, agent)).then(|| (path, (*polis).clone()))
+    });
+    let Some((path, polis)) = refused else {
+        return memory_warning_once(&opened, &settings, agent);
+    };
 
     let once = once_file(agent, &polis);
     fs::create_dir_all(once.parent()?).ok()?;
@@ -136,6 +133,113 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
         own_folders.join(", "),
         once.display().to_string().replace('\'', "'\\''")
     ))
+}
+
+fn folders_of_poleis<'a>(settings: &'a Settings, user: &Path) -> Vec<(&'a String, PathBuf)> {
+    settings
+        .poleis
+        .iter()
+        .flat_map(|(name, polis)| polis.folders.iter().map(move |folder| (name, folder)))
+        .flat_map(|(name, folder)| {
+            with_real_path(absolute(folder, user, user))
+                .into_iter()
+                .map(move |folder| (name, folder))
+        })
+        .collect()
+}
+
+fn with_real_path(path: PathBuf) -> Vec<PathBuf> {
+    let real = path.canonicalize().ok().filter(|real| *real != path);
+    [Some(path), real].into_iter().flatten().collect()
+}
+
+fn is_recent(file: &Path) -> bool {
+    fs::metadata(file)
+        .and_then(|file| file.modified())
+        .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < ONCE_LASTS))
+}
+
+fn memory_warning_once(opened: &[PathBuf], settings: &Settings, agent: &Agent) -> Option<String> {
+    let homes = with_real_path(agent.home.clone());
+    let mut untold = foreign_memories(settings, agent);
+    untold.retain(|(_, memory)| {
+        let named = homes.iter().any(|home| opened.contains(&home.join(memory)));
+        named && !is_recent(&once_file(agent, memory))
+    });
+    let (polis, memory) = untold.first()?;
+    for (_, memory) in &untold {
+        let told = once_file(agent, memory);
+        fs::create_dir_all(told.parent()?).ok()?;
+        fs::write(told, "").ok()?;
+    }
+    let own = &agent.polis;
+    Some(format!(
+        "{} is a memory of the polis {polis} and you work in {own}: use {}, or repeat this call if you mean this file.",
+        agent.home.join(memory).display(),
+        agent.home.join(polis_memory(own)).display()
+    ))
+}
+
+fn polis_memory(polis: &str) -> String {
+    format!("memory/poleis/{polis}.md")
+}
+
+fn foreign_memories<'a>(settings: &'a Settings, agent: &Agent) -> Vec<(&'a String, String)> {
+    let own = &agent.polis;
+    let folders = folders_of_poleis(settings, &agent.user);
+    let of_poleis = settings
+        .poleis
+        .keys()
+        .map(|polis| (polis, polis_memory(polis)));
+    let of_titans = settings.titans.iter().filter_map(|(id, titan)| {
+        let polis = titan.polis.as_ref()?;
+        Some((polis, format!("titans/{id}/memory.md")))
+    });
+    let of_projects = settings.projects.iter().filter_map(|(name, project)| {
+        let poleis = poleis_of_project(project, settings, &folders, &agent.user);
+        let shared_with_us = poleis.contains(&own);
+        let polis = poleis.into_iter().next().filter(|_| !shared_with_us)?;
+        let folder = project_folder_name(name);
+        Some((polis, format!("projects/{folder}/memory.md")))
+    });
+    of_poleis
+        .chain(of_titans)
+        .chain(of_projects)
+        .filter(|(polis, _)| *polis != own)
+        .collect()
+}
+
+fn poleis_of_project<'a>(
+    project: &Project,
+    settings: &'a Settings,
+    folders: &[(&'a String, PathBuf)],
+    user: &Path,
+) -> Vec<&'a String> {
+    let repo = project.repo.as_ref().map(|repo| absolute(repo, user, user));
+    let of_its_folder = folders
+        .iter()
+        .filter(|(_, folder)| repo.as_ref().is_some_and(|repo| repo.starts_with(folder)))
+        .map(|(polis, _)| *polis);
+    let of_its_titans = project
+        .titans
+        .iter()
+        .filter_map(|id| settings.titans.get(id)?.polis.as_ref());
+    of_its_folder.chain(of_its_titans).collect()
+}
+
+// KEEP: must give the same name as `projectFolderName` in `apps/server/projects/folder-name.ts`, which names the folder on disk.
+fn project_folder_name(name: &str) -> String {
+    let words: Vec<String> = name
+        .to_lowercase()
+        .split(|letter: char| !letter.is_ascii_lowercase() && !letter.is_ascii_digit())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if words.is_empty() {
+        "project".to_owned()
+    } else {
+        words.join("-")
+    }
 }
 
 fn named_files(opened: &[PathBuf], refused: &Path) -> Vec<PathBuf> {
@@ -185,8 +289,8 @@ fn titan_moved_to_another_polis(settings: &Settings, agent: &Agent) -> bool {
     agent.is_titan && now.is_some_and(|polis| *polis != agent.polis)
 }
 
-fn once_file(agent: &Agent, polis: &str) -> PathBuf {
-    let name = [&agent.titan, &agent.actor, polis]
+fn once_file(agent: &Agent, subject: &str) -> PathBuf {
+    let name = [&agent.titan, &agent.actor, subject]
         .iter()
         .map(|part| {
             part.bytes()
@@ -654,6 +758,71 @@ mod tests {
         assert!(file(&agent, "~/projects/app/a.txt").is_some());
         agent.actor = "worker-task-1".into();
         assert!(file(&agent, "~/projects/app/a.txt").is_some());
+    }
+
+    #[test]
+    fn a_memory_of_another_polis_stops_the_first_call_and_the_repeated_one_goes_on() {
+        let mut agent = work_agent();
+        fs::write(
+            agent.home.join("settings.json"),
+            r#"{
+                "poleis":{"personal":{"folders":["~/projects"]},"work":{"folders":["~/granted"]}},
+                "titans":{"t":{"polis":"work"},"p":{"polis":"personal"},"free":{}},
+                "projects":{
+                    "My App":{"repo":"~/projects/app","titans":["p"]},
+                    "api":{"repo":"~/granted/api","titans":["t"]},
+                    "both":{"repo":"~/projects/dev","titans":["t"]},
+                    "nobody":{"titans":[]}
+                }
+            }"#,
+        )
+        .unwrap();
+        let theirs = [
+            "memory/poleis/personal.md",
+            "titans/p/memory.md",
+            "projects/my-app/memory.md",
+        ];
+        let ours = [
+            "memory/owner.md",
+            "memory/workers.md",
+            "memory/poleis/work.md",
+            "titans/t/memory.md",
+            "titans/free/memory.md",
+            "projects/api/memory.md",
+            "projects/both/memory.md",
+            "projects/nobody/memory.md",
+            "projects/my-app/tasks/one/state.md",
+        ];
+        for path in theirs.iter().chain(&ours) {
+            let path = agent.home.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "x").unwrap();
+        }
+        for path in ours {
+            assert_eq!(file(&agent, &format!("~/.othrys/{path}")), None, "{path}");
+        }
+        let instead = agent.home.join("memory/poleis/work.md");
+        let instead = format!("use {}, or repeat this call", instead.display());
+        for path in theirs {
+            let told = file(&agent, &format!("~/.othrys/{path}")).unwrap();
+            assert!(told.contains("is a memory of the polis personal"), "{told}");
+            assert!(told.contains(&instead), "{told}");
+            assert_eq!(file(&agent, &format!("~/.othrys/{path}")), None, "{path}");
+        }
+
+        agent.actor = "worker:task-2".into();
+        let both = "cat ~/.othrys/titans/p/memory.md ~/.othrys/projects/my-app/memory.md";
+        assert!(command(&agent, both).is_some());
+        assert_eq!(command(&agent, both), None);
+        fs::remove_file(agent.home.join(theirs[0])).unwrap();
+        let by_real_path = agent.home.canonicalize().unwrap().join(theirs[0]);
+        assert!(file(&agent, by_real_path.to_str().unwrap()).is_some());
+        assert_eq!(file(&agent, by_real_path.to_str().unwrap()), None);
+
+        agent.actor = "worker:task-3".into();
+        fs::remove_dir_all(agent.home.join("runtime")).unwrap();
+        fs::write(agent.home.join("runtime"), "no folder").unwrap();
+        assert_eq!(file(&agent, "~/.othrys/titans/p/memory.md"), None);
     }
 
     #[test]

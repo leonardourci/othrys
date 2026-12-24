@@ -579,16 +579,11 @@ export const TitanChat = memo(function TitanChat({
   const othrysRuns = !card?.agent || card.agent.host === 'othrys'
   const canStop = ((working || compacting) && card?.agent?.host === 'othrys') || upgradeRunning
   const touch = useTouch()
-  const handed = new Set(state.messageQueue?.handed)
-  const queuedMessages = chatQueue.queued.map(message => ({
-    ...message,
-    handed: handed.has(message.id),
-  }))
   const composerQueue = othrysRuns ? {
     list: (
       <ComposerQueue
         card={TITAN_CARD}
-        messages={queuedMessages}
+        messages={chatQueue.queued}
         held={state.messageQueue?.held?.reason}
         command={command}
         notify={notify}
