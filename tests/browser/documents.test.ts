@@ -163,6 +163,18 @@ test(
     expect(await titles({ polis: 'theirs' })).toEqual(['Named by a task'])
     expect(await titles({ polis: '' })).toContain('Loose')
 
+    write({
+      file: 'belongs/drawing/parts/part.md',
+      content: '# Part of a drawing\n',
+    })
+    write({
+      file: 'belongs/drawing/parts/deep.md',
+      content: '---\ntitle: Written deep down\n---\n',
+    })
+    const shared = await titles({ polis: '' })
+    expect(shared).toContain('Written deep down')
+    expect(shared).not.toContain('Part of a drawing')
+
     const longAgo = new Date('2026-01-01T00:00:00.000Z')
     utimesSync(
       dirname(named),

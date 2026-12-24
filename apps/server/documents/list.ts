@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync } from 'node:fs'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
@@ -15,6 +15,7 @@ import { documentFileSteps, DOCUMENTS, EXTENSIONS, type DocumentFile } from './f
 import { documentsDir } from './folder.ts'
 
 const PAGE = 40
+const FOLDERS_BELOW = 1
 const NAMED = /documents\/[\w./-]+?\.(?:md|html)/g
 
 export interface DocumentEntry {
@@ -109,10 +110,17 @@ function* titansNamingDocuments(): Generator<void, Map<string, string>> {
   return found
 }
 
+// KEEP: deeper files without a header are parts of drawings; other documents link to them.
+const isListed = ({
+  file,
+  head,
+}: DocumentFile) => head.hasHeader || dirname(file).split('/').length <= 1 + FOLDERS_BELOW
+
 const namesNobody = ({ head }: DocumentFile) => !head.titan && !head.project
 
 function* listedSteps(): Generator<void, Listed[]> {
-  const files = yield* documentFileSteps()
+  const all = yield* documentFileSteps()
+  const files = all.filter(isListed)
   const needsNaming = files.some(namesNobody)
   const naming = needsNaming ? yield* titansNamingDocuments() : undefined
   const { document } = readSettingsFile()
