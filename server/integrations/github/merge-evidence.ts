@@ -18,6 +18,7 @@ export type MergeOutcome = {
   commit: string
 } | {
   outcome: 'queued' | 'unknown'
+  confirmedNotMergedOrQueued?: boolean
   detail: string
 }
 
@@ -401,6 +402,7 @@ export async function pullRequestMergeOutcome({ url }: { url: string }): Promise
     }
       : {
         outcome: 'unknown',
+        confirmedNotMergedOrQueued: !details.merged,
         detail: 'GitHub has not confirmed a merge or a queue entry',
       }
   } catch (error) {
