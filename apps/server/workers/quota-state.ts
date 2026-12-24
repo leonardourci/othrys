@@ -78,24 +78,11 @@ export function accountWait({
   }))
 }
 
-export function quotaResetTime({
-  at,
-}: {
-  at:string
-}): string {
-  const reset = new Date(at)
-  const includeDay = reset.toDateString() !== new Date().toDateString()
-
-  return reset.toLocaleString(
-    [],
-    {
-      ...(includeDay ? {weekday:'long'} : {}),
-      hour:'2-digit',
-      minute:'2-digit',
-      hour12:false,
-    },
+export const quotaResetTime = ({ at }: { at: string }): string => new Date(at).toISOString()
+  .replace(
+    /:\d{2}\.\d{3}Z$/,
+    'Z',
   )
-}
 
 export const quotaWaitId = ({
   account,
