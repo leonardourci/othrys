@@ -261,6 +261,9 @@ fn absolute(path: &str, cwd: &Path, user: &Path) -> PathBuf {
 /// and the home's dotfiles link to is the agent's own setup too.
 fn in_setup(path: &Path, agent: &Agent) -> bool {
     let user = &agent.user;
+    if agent.app.as_ref().is_some_and(|app| path.starts_with(app)) {
+        return true;
+    }
     let Ok(real) = path.canonicalize() else {
         return false;
     };
@@ -336,7 +339,6 @@ fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
     paths
 }
 
-/// Adds the paths one command names and gives the folder the next command starts in.
 fn next_folder(words: &[String], cwd: PathBuf, user: &Path, paths: &mut Vec<PathBuf>) -> PathBuf {
     let Some((program, arguments)) = words.split_first() else {
         return cwd;
@@ -506,6 +508,7 @@ mod tests {
         assert!(file(&agent, installed).is_some());
         agent.app = Some(agent.user.join("projects/app"));
         assert_eq!(file(&agent, installed), None);
+        assert_eq!(file(&agent, "~/projects/app/new/folder/file"), None);
         assert!(file(&agent, "~/projects/dev/other.md").is_some());
     }
 
