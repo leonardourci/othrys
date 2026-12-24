@@ -21,7 +21,7 @@
       "default": "./dist/*.js"
     },
     "#voice-scripts/*": "./scripts/voice/*",
-    "#hook-program-scripts/*": "./scripts/hook-program/*"
+    "#hook-program-scripts/*": "./scripts/hook/*"
   },
   "scripts": {
     "build": "node --conditions=source scripts/build/build.ts",
@@ -47,7 +47,7 @@
     "migrate-research-to-documents": "node --conditions=source scripts/migrations/research-to-documents.ts",
     "settings-schema": "node --conditions=source scripts/settings-schema/write.ts",
     "lint:css": "biome lint . --error-on-warnings",
-    "shell:desktop": "node scripts/desktop/build-desktop.ts",
+    "shell:desktop": "node --conditions=source scripts/desktop/build-desktop.ts",
     "shell:android": "node --conditions=source scripts/mobile/build-android.ts",
     "shell:refresh": "node scripts/desktop/refresh-desktop.ts",
     "shell:refresh-android": "node --conditions=source scripts/mobile/build-android.ts --publish",
