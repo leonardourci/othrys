@@ -19,8 +19,7 @@ export interface ChipTarget {
 
 const ACTIVATION_DISTANCE = 6
 
-// Unlike pointerWithin, this leaves out what a scrolled window hides beyond its edge.
-const chipFirst: CollisionDetection = ({
+const visibleChipFirst: CollisionDetection = ({
   droppableContainers,
   pointerCoordinates,
 }) => {
@@ -110,7 +109,7 @@ export function ChipDragArea({
     <DndContext
       sensors={sensors}
       autoScroll={DRAG_AUTO_SCROLL}
-      collisionDetection={chipFirst}
+      collisionDetection={visibleChipFirst}
       onDragStart={({ activatorEvent }: DragStartEvent) => {
         const element = (activatorEvent.target as Element | null)?.closest<HTMLElement>('[data-drag-chip]')
 
