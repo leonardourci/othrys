@@ -9,8 +9,6 @@ use othrys_vitals::{
 use serde_json::{json, Value};
 use std::fs;
 
-const KEEP_DAYS: u32 = 30;
-
 struct Computer {
     folder: tempfile::TempDir,
     watch: Watch,
@@ -22,7 +20,7 @@ impl Computer {
     fn starting(at: &str) -> Self {
         Self {
             folder: tempfile::tempdir().unwrap(),
-            watch: Watch::new(KEEP_DAYS),
+            watch: Watch::default(),
             at: at.parse().unwrap(),
             ticks: 0,
         }
@@ -185,6 +183,34 @@ fn days_past_the_limit_are_deleted_at_the_start_and_when_a_day_begins() {
     );
     computer.run(5, Some(60.0), HeatState::Normal);
     assert_eq!(days(&computer), ["2026-11-25", "2026-12-18"]);
+}
+
+#[test]
+fn a_setting_changes_how_long_minutes_are_kept_and_a_broken_one_deletes_nothing() {
+    for (setting, left) in [
+        (r#"{"keepMinutesDays": 2}"#, vec!["2026-12-22"]),
+        (
+            r#"{"keepMinutesDays": "two"}"#,
+            vec!["2026-12-21", "2026-12-22"],
+        ),
+    ] {
+        let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+        let folder = computer.folder.path();
+        fs::write(folder.join("settings.json"), setting).unwrap();
+        fs::create_dir(folder.join("history")).unwrap();
+        for day in ["2026-12-21", "2026-12-22"] {
+            fs::write(folder.join(format!("history/{day}.jsonl")), "").unwrap();
+        }
+        computer.run(5, Some(60.0), HeatState::Normal);
+        let days: Vec<String> = computer
+            .home()
+            .day_files("history")
+            .iter()
+            .map(|(day, _)| day.to_string())
+            .collect();
+        assert_eq!(days, left);
+        assert_eq!(computer.log().len(), left.len() - 1);
+    }
 }
 
 #[test]

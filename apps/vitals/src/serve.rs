@@ -18,7 +18,6 @@ use std::{
 use tiny_http::{Header, Method, Request, Response, Server};
 
 pub const PORT: u16 = 4748;
-pub const KEEP_DAYS: u32 = 30;
 const READERS: usize = 4;
 const LARGEST_BODY: u64 = 1024;
 const TOO_SLOW: Duration = Duration::from_secs(1);
@@ -40,7 +39,7 @@ struct Refused {
     why: String,
 }
 
-pub fn run(home: Home, port: u16, keep_days: u32) -> io::Result<()> {
+pub fn run(home: Home, port: u16) -> io::Result<()> {
     let server = match listen(port) {
         Ok(server) => Arc::new(server),
         Err(error) => {
@@ -49,7 +48,7 @@ pub fn run(home: Home, port: u16, keep_days: u32) -> io::Result<()> {
         }
     };
     let sensors = Sensors::open();
-    let mut watch = Watch::new(keep_days);
+    let mut watch = Watch::default();
     for sample in crate::two_samples(&sensors) {
         watch.add(sample, &home);
     }

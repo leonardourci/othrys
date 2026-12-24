@@ -15,8 +15,7 @@ Usage: othrys-vitals [command] [--json]
   name                              the name this computer goes by
   name <new name>                   give it another name
   name --reset                      go back to the computer's own name
-  serve [--port 4748] [--keep-days 30]
-                                    watch the computer, keep the history and answer over HTTP
+  serve [--port 4748]               watch the computer, keep the history and answer over HTTP
   logs                              what the program itself did, one JSON line for each action
 
   --json      now, day, history and name as JSON
@@ -85,10 +84,14 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
             })
         }
         "serve" => {
-            let port = take_number(&mut args, "--port")?.unwrap_or(serve::PORT);
-            let keep_days = take_number(&mut args, "--keep-days")?.unwrap_or(serve::KEEP_DAYS);
+            let port = match take_value(&mut args, "--port")? {
+                Some(port) => port
+                    .parse()
+                    .map_err(|_| format!("--port cannot be {port}."))?,
+                None => serve::PORT,
+            };
             nothing_left(&args)?;
-            serve::run(home, port, keep_days)
+            serve::run(home, port)
                 .map_err(|error| format!("Could not start on port {port}: {error}"))?;
             Ok(String::new())
         }
@@ -125,18 +128,6 @@ fn take_value(args: &mut Vec<String>, option: &str) -> Result<Option<String>, Fa
     }
     args.remove(at);
     Ok(Some(args.remove(at)))
-}
-
-fn take_number<T: std::str::FromStr>(
-    args: &mut Vec<String>,
-    option: &str,
-) -> Result<Option<T>, Failure> {
-    take_value(args, option)?
-        .map(|text| {
-            text.parse()
-                .map_err(|_| format!("{option} cannot be {text}.").into())
-        })
-        .transpose()
 }
 
 fn nothing_left(args: &[String]) -> Result<(), Failure> {
