@@ -6,11 +6,12 @@ import { TitanError } from '#store/errors.ts'
 import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading } from './model.ts'
 import { askHistory, askNow, saveName } from './vitals.ts'
 
-const RUNS_VITALS = [
-  'linux',
-  'macOS',
-  'windows',
-]
+// The systems othrys-vitals runs on, as Tailscale calls them, with their own names.
+const SYSTEMS: Partial<Record<string, string>> = {
+  linux: 'Linux',
+  macOS: 'macOS',
+  windows: 'Windows',
+}
 
 const knownMachines = () => machinesIn({ settings: readSettings().settings.machines })
 
@@ -135,7 +136,7 @@ export async function findMachines(): Promise<{
     Peer: peers,
   } = tailnet.status
   const mine = Object.values(peers ?? {}).filter(peer => peer.UserID === self?.UserID
-    && peer.DNSName && RUNS_VITALS.includes(peer.OS ?? ''))
+    && peer.DNSName && SYSTEMS[peer.OS ?? ''])
   const known = knownMachines().map(machine => machine.address)
 
   return {
@@ -152,7 +153,7 @@ export async function findMachines(): Promise<{
       return {
         name: host.split('.')[0]!,
         address,
-        system: peer.OS!,
+        system: SYSTEMS[peer.OS!]!,
         online,
         added: known.includes(address),
         ...(reading ? { reading } : {}),
