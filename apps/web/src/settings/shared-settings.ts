@@ -161,6 +161,8 @@ export function useSharedSettings({ titanId }: { titanId?: string } = {}): Setti
   })
 }
 
+export const useSettingsRevision = () => useSharedSettingsState()?.revision
+
 export function usePoleis(): PageSettings['poleis'] {
   return useSharedSettingsState()?.settings.poleis ?? NO_POLEIS
 }

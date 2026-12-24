@@ -137,6 +137,10 @@ export function AppSettings({
     command,
     navigation,
   } = titan
+  const [
+    asJson,
+    setAsJson,
+  ] = useState(false)
   const shared = useSharedSettings()
   const view = viewFor({
     state,
@@ -182,6 +186,8 @@ export function AppSettings({
           accountSetup={page.request.harness}
           section={navigation.section}
           openSection={page.openSection}
+          asJson={asJson}
+          showAsJson={({ json }) => setAsJson(json)}
           state={state}
           connected={titan.connected}
           view={view}
