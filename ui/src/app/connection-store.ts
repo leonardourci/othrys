@@ -1447,7 +1447,6 @@ export function createTitanConnection() {
     })
 
     if (replace) {
-      // Back keeps the entry's own state, such as the open card that owns it; only Settings keeps where it was opened from.
       const kept = opensSettings || !history.state ? history.state : {
         ...history.state,
         settingsOrigin: undefined,

@@ -431,7 +431,6 @@ export function useTaskNavigation({
     const controller = new AbortController()
     const { signal } = controller
     pendingOpen.current = controller
-    // The card takes focus a few frames later, unless the owner has moved focus elsewhere meanwhile.
     const focusAtOpen = document.activeElement
     // eslint-disable-next-line othrys/object-params -- React state setter callback contract.
     setView(current => showingPage({
@@ -576,7 +575,6 @@ export function useTaskNavigation({
       selected: selected === id ? remaining.at(-1) ?? null : current.selected,
     }))
 
-    // Focus returns to the card in its row, or to the row's heading when the row is folded and its cards hidden.
     requestAnimationFrame(() => {
       const workspace = `[data-titan-workspace="${CSS.escape(titanId)}"]`
       const rowSelector = target && `${workspace} [data-column] [data-card="${CSS.escape(target.id)}"]`
