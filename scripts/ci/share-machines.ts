@@ -64,6 +64,38 @@ export function mainWaits({
     || job.name === 'Test scope' && job.status !== 'COMPLETED'))
 }
 
+const NAMED_GROUP = 0
+const MAIN_GROUP = 1
+const STACKED_GROUP = 2
+
+function groupOf({
+  place,
+  base,
+}: {
+  place: number
+  base: string
+}): number {
+  if (place >= 0) {
+    return NAMED_GROUP
+  }
+
+  return base === 'main' ? MAIN_GROUP : STACKED_GROUP
+}
+
+function suffixOf({
+  group,
+  base,
+}: {
+  group: number
+  base: string
+}): string {
+  if (group === STACKED_GROUP) {
+    return ` (stacked on ${base})`
+  }
+
+  return group === NAMED_GROUP ? ' (named)' : ''
+}
+
 function inOrder({
   waiting,
   first,
@@ -77,7 +109,10 @@ function inOrder({
       const number = pullRequest?.number ?? 0
       const base = pullRequest?.base.ref ?? 'main'
       const place = first.indexOf(number)
-      const group = place >= 0 ? 0 : base === 'main' ? 1 : 2
+      const group = groupOf({
+        place,
+        base,
+      })
 
       return {
         run,
@@ -117,7 +152,10 @@ export function planApprovals({
     base,
     group,
   }) => {
-    const suffix = group === 2 ? ` (stacked on ${base})` : group === 0 ? ' (named)' : ''
+    const suffix = suffixOf({
+      group,
+      base,
+    })
     const decide = ({
       approve,
       reason,
@@ -156,7 +194,7 @@ export function planApprovals({
 
     const needed = (jobs.get(run.id) ?? []).filter(job => job.status === 'WAITING').length || 1
 
-    if (needed > free && group !== 0) {
+    if (needed > free && group !== NAMED_GROUP) {
       blockedBy = number
 
       return decide({
