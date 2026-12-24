@@ -190,7 +190,7 @@ export const Probe = () => [IconRobot, Icon]
 )
 
 test(
-  'every UI file rejects arbitrary values and off-scale sizes, chat files and plain class strings too',
+  'every UI file rejects arbitrary values and off-scale sizes',
   async () => {
     const messages = await messagesFor({
       filePath: plain,
