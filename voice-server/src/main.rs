@@ -12,6 +12,7 @@ Options:
   --language <code>                 The language spoken, such as en; detected when left out
   --json                            Print the answer of a command as JSON
   --exit-without-clients <seconds>  Stop serving once nothing has listened to /voice/events for that long
+  --no-log-files                    Serve without keeping log files, for an app that keeps the lines of /voice/events
   --version                         Print the version";
 
 #[cfg(feature = "engine")]
@@ -20,6 +21,7 @@ async fn main() -> anyhow::Result<()> {
     use othrys_voice_server::{
         cache::Cache,
         commands,
+        log_files::LogFiles,
         service::{router, Service},
         telemetry::Events,
     };
@@ -65,12 +67,12 @@ async fn main() -> anyhow::Result<()> {
     if args.last().map(String::as_str) == Some("--exit-without-clients") {
         anyhow::bail!("--exit-without-clients requires a number of seconds");
     }
-    let events = if exit_without_clients.is_some() {
-        Events::for_an_app()
+    let files = if args.iter().any(|argument| argument == "--no-log-files") {
+        None
     } else {
-        Events::alone()
+        LogFiles::standard()
     };
-    let service = Service::new(Cache::standard()?, events);
+    let service = Service::new(Cache::standard()?, Events::for_a_server(files));
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
     println!(
         "{}",

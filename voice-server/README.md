@@ -36,7 +36,7 @@ Leave `language` out to have it detected. The answer is `{"text":"..."}`. The en
 
 Stop it with Ctrl+C. Started like this it never exits by itself, and Othrys never stops or replaces it. To use it from Othrys, set `global.voice.serverUrl` to `http://127.0.0.1:8080` in `settings.json`. It listens only on this computer and has no login of its own: any program on the computer can use it, and requests from web pages are refused.
 
-An app that starts the program for itself can pass `--exit-without-clients <seconds>` and keep one `POST /voice/events` request open. The program then exits by itself once nothing has listened for that long, so it is never left behind.
+An app that starts the program for itself can pass `--exit-without-clients <seconds>` and keep one `POST /voice/events` request open. The program then exits by itself once nothing has listened for that long, so it is never left behind. With `--no-log-files` it leaves its [log lines](#logs) to that app.
 
 ## Build and run
 
@@ -106,7 +106,7 @@ Every start, stop, model download, check, load, unload, transcription and failur
 | `voice.transcription` | Seconds of audio, decoding and inference time; a `warn` when it took over two seconds and longer than the recording |
 | `voice.error` | A failed `download`, `verify`, `load` or `transcribe` |
 
-The lines go to standard error and to the client of `/voice/events`. A server started by hand, `download` and `transcribe` also write them to a file: `~/Library/Logs/othrys-voice-server/voice.jsonl` on a Mac, `~/.local/state/othrys-voice-server/voice.jsonl` on Linux (or under `$XDG_STATE_HOME`), and `%LOCALAPPDATA%\othrys-voice-server\voice.jsonl` on Windows. At 1 MB a new file starts and one old one stays. `othrys-voice-server logs` prints both. Started by Othrys, it writes there only what no Othrys came back for. While none is connected, the program keeps the last 1,000 and sends them first to the next one, with the time they happened. Othrys writes them into its own logs.
+The lines go to standard error and to the client of `/voice/events`. A server started by hand, `download` and `transcribe` also save them in `~/.othrys-voice-server/logs/`, one file per UTC day that only you can read, such as `2026-12-24.jsonl`. Files older than 7 days are deleted. A day's file takes every line up to 2 MB, then only warnings and errors up to 4 MB. `othrys-voice-server logs` prints them as they were saved, oldest first. With `--no-log-files`, which Othrys passes, the server saves nothing. While no client is connected, the program holds the last 1,000 lines in memory and sends them first to the next one, with the time they happened; they are lost if it ends before that. Othrys writes them into its own logs.
 
 ## Licenses
 

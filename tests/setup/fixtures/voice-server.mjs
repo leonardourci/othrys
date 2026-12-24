@@ -46,6 +46,10 @@ const EVENTS = [
   },
 ]
 
+if (!process.argv.includes('--no-log-files')) {
+  process.exit(1)
+}
+
 const limit = Number(process.argv[process.argv.indexOf('--exit-without-clients') + 1]) * 1000
 let clients = 0
 let abandoned = setTimeout(

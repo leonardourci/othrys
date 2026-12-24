@@ -1,4 +1,4 @@
-use crate::{engine::Metrics, log_file::LogFile};
+use crate::{engine::Metrics, log_files::LogFiles};
 use serde::Serialize;
 use std::{
     collections::VecDeque,
@@ -131,55 +131,38 @@ struct Line {
 pub struct Events {
     live: broadcast::Sender<String>,
     kept: Mutex<VecDeque<String>>,
-    file: Option<LogFile>,
+    files: Option<LogFiles>,
     prints: bool,
 }
 
-
 impl Events {
-    fn new(file: Option<LogFile>, prints: bool) -> Self {
+    fn new(files: Option<LogFiles>, prints: bool) -> Self {
         Self {
             live: broadcast::channel(LIVE_LINES).0,
             kept: Mutex::default(),
-            file,
+            files,
             prints,
         }
     }
 
-    /// For an app that starts the server and follows its events.
-    pub fn for_an_app() -> Self {
-        Self::new(None, true)
-    }
-
-    /// For a server someone started by hand.
-    pub fn alone() -> Self {
-        Self::new(LogFile::standard(), true)
+    pub fn for_a_server(files: Option<LogFiles>) -> Self {
+        Self::new(files, true)
     }
 
     /// For one command, whose output is its answer.
     pub fn for_a_command() -> Self {
-        Self::new(LogFile::standard(), false)
-    }
-
-    /// Saves the lines that no client came back for.
-    pub fn save_kept(&self) {
-        if self.file.is_some() {
-            return;
-        }
-        if let Some(file) = LogFile::standard() {
-            for line in self.kept.lock().unwrap().drain(..) {
-                let _ = file.append(&line);
-            }
-        }
+        Self::new(LogFiles::standard(), false)
     }
 
     /// Writes one log line, in the form of Othrys's own.
     /// Without a client it is kept for the next one.
     pub fn emit(&self, event: Event) {
+        let at = SystemTime::now();
+        let level = event.level();
         let line = Line {
             v: 1,
-            at: humantime::format_rfc3339_millis(SystemTime::now()).to_string(),
-            level: event.level(),
+            at: humantime::format_rfc3339_millis(at).to_string(),
+            level,
             source: "voice-server",
             pid: std::process::id(),
             event,
@@ -191,8 +174,8 @@ impl Events {
             let _ = writeln!(std::io::stderr(), "{line}");
         }
         let mut kept = self.kept.lock().unwrap();
-        if let Some(file) = &self.file {
-            let _ = file.append(&line);
+        if let Some(files) = &self.files {
+            let _ = files.append(at, level, &line);
         }
         if self.live.receiver_count() > 0 {
             let _ = self.live.send(line);
@@ -226,7 +209,7 @@ mod tests {
 
     #[test]
     fn lines_wait_for_a_client_in_order_and_then_arrive_live() {
-        let events = Events::for_an_app();
+        let events = Events::for_a_server(None);
         events.emit(Event::Load { duration_ms: 1.0 });
         events.emit(Event::Unload {
             reason: "idle_policy",

@@ -1,7 +1,7 @@
 use crate::{
     cache::Cache,
     engine::{Engine, MAX_AUDIO_BYTES},
-    log_file::LogFile,
+    log_files::LogFiles,
     telemetry::{failure_code, milliseconds_since, Event, Events},
 };
 use anyhow::{bail, ensure, Context, Result};
@@ -22,11 +22,8 @@ struct Answer {
 pub async fn run(arguments: &[String]) -> bool {
     let as_json = arguments.iter().any(|argument| argument == "--json");
     if arguments.first().is_some_and(|name| name == "logs") {
-        print!(
-            "{}",
-            LogFile::standard().map_or_else(String::new, |log| log.read())
-        );
-        return true;
+        return LogFiles::standard()
+            .is_none_or(|files| files.print(&mut std::io::stdout().lock()).is_ok());
     }
     match answer(arguments).await {
         Ok(answer) if as_json => println!("{}", answer.json),

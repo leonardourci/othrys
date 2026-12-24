@@ -243,6 +243,7 @@ export async function startProcess({
     '0',
     '--exit-without-clients',
     String(EXIT_WITHOUT_OTHRYS_SECONDS),
+    '--no-log-files',
   ]
   const underSystemd = process.platform === 'linux' && process.env.INVOCATION_ID !== undefined
   const scoped = underSystemd ? await launch({

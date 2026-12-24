@@ -47,8 +47,6 @@ fn start(cache: &std::path::Path, options: &[&str]) -> (Running, String) {
         .args(options)
         .env("HF_HUB_CACHE", cache)
         .env("HOME", cache)
-        .env("XDG_STATE_HOME", cache)
-        .env("LOCALAPPDATA", cache)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -71,8 +69,6 @@ fn command(cache: &std::path::Path, arguments: &[&str]) -> std::process::Output 
         .args(arguments)
         .env("HF_HUB_CACHE", cache)
         .env("HOME", cache)
-        .env("XDG_STATE_HOME", cache)
-        .env("LOCALAPPDATA", cache)
         .output()
         .unwrap()
 }
@@ -124,10 +120,14 @@ fn an_unknown_command_shows_the_help_instead_of_starting_a_server() {
 #[tokio::test]
 async fn a_server_on_its_own_keeps_a_log_that_a_command_prints() {
     let cache = tempfile::tempdir().unwrap();
+    let run = |options: &[&str]| {
+        let (mut running, _url) = start(cache.path(), options);
+        unsafe { libc::kill(running.0.id() as i32, libc::SIGTERM) };
+        assert!(running.0.wait().unwrap().success());
+    };
+    run(&["--no-log-files"]);
     assert!(command(cache.path(), &["logs"]).stdout.is_empty());
-    let (mut running, _url) = start(cache.path(), &[]);
-    unsafe { libc::kill(running.0.id() as i32, libc::SIGTERM) };
-    assert!(running.0.wait().unwrap().success());
+    run(&[]);
     let printed = command(cache.path(), &["logs"]).stdout;
     let lines: Vec<Value> = String::from_utf8(printed)
         .unwrap()

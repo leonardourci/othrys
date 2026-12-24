@@ -183,7 +183,6 @@ impl Service {
             reason,
             duration_ms: milliseconds_since(self.started),
         });
-        self.events.save_kept();
     }
 
     fn failed(&self, stage: &'static str, error: &anyhow::Error) {
@@ -734,7 +733,7 @@ mod tests {
             let script = folder.path().join("engine-worker.py");
             fs::write(&script, include_str!("../tests/fixtures/engine-worker.py")).unwrap();
             let cache = Cache::fixture(folder.path().join("hub"));
-            let mut service = Service::new(cache, Events::for_an_app());
+            let mut service = Service::new(cache, Events::for_a_server(None));
             Arc::get_mut(&mut service).unwrap().worker = Some(script);
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let url = format!("http://{}", listener.local_addr().unwrap());
