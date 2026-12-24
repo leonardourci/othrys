@@ -17,7 +17,6 @@ export interface PolisLook {
   color?: string
 }
 
-// The one command that saves a polis's icon or color.
 export const lookCommand = ({
   polis,
   look: {

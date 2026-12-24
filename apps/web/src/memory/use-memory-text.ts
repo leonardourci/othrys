@@ -9,8 +9,7 @@ interface Draft {
   base: string
 }
 
-// Text typed over a file that changed on disk stays here when its window closes, until the owner decides.
-const undecided = new Map<string, Draft>()
+const draftsOverChangedFiles = new Map<string, Draft>()
 
 export function useMemoryText({
   file,
@@ -32,7 +31,7 @@ export function useMemoryText({
   const [
     draft,
     setDraft,
-  ] = useState(() => undecided.get(file))
+  ] = useState(() => draftsOverChangedFiles.get(file))
   const [
     saving,
     setSaving,
@@ -103,7 +102,7 @@ export function useMemoryText({
           base,
         ],
       })
-      undecided.delete(file)
+      draftsOverChangedFiles.delete(file)
       setLoaded(text)
       setDraft(current => !current || current.text === text ? undefined : {
         ...current,
@@ -116,7 +115,7 @@ export function useMemoryText({
       } = failure as Error & { code?: string }
 
       if (code === 'REVISION_CONFLICT') {
-        undecided.set(
+        draftsOverChangedFiles.set(
           file,
           draft,
         )
@@ -129,7 +128,6 @@ export function useMemoryText({
         notify({ text: message })
       }
     } finally {
-      // Reads the file again, so a save the file refused shows both texts.
       setSaving(false)
     }
   }
@@ -148,7 +146,6 @@ export function useMemoryText({
 
       return () => clearTimeout(timer)
     },
-    // Each keystroke makes a new draft, which starts the pause again.
     [
       canSave,
       draft,
@@ -168,7 +165,7 @@ export function useMemoryText({
       })
     },
     takeFile() {
-      undecided.delete(file)
+      draftsOverChangedFiles.delete(file)
       setDraft(undefined)
     },
     finish() {
@@ -179,7 +176,7 @@ export function useMemoryText({
       }
 
       if (changedUnderEdits) {
-        undecided.set(
+        draftsOverChangedFiles.set(
           file,
           draft,
         )
