@@ -2,7 +2,7 @@ use crate::{
     cache::{Cache, ModelInfo, MODEL_BYTES, MODEL_ID},
     engine::Engine,
     idle_expired,
-    telemetry::{Event, Events},
+    telemetry::{failure_code, Event, Events},
 };
 use anyhow::{Context, Result};
 use axum::{
@@ -66,6 +66,7 @@ impl Clients {
 pub struct Service {
     cache: Cache,
     events: Events,
+    started: Instant,
     clients: Mutex<Clients>,
     engine: AsyncMutex<Option<Engine>>,
     verified: AsyncMutex<Option<(PathBuf, SystemTime)>>,
@@ -132,11 +133,16 @@ struct Status {
     lease: Option<String>,
 }
 
+fn milliseconds_since(started: Instant) -> f64 {
+    started.elapsed().as_secs_f64() * 1000.0
+}
+
 impl Service {
     pub fn new(cache: Cache) -> Arc<Self> {
         Arc::new(Self {
             cache,
             events: Events::default(),
+            started: Instant::now(),
             clients: Mutex::new(Clients {
                 connected: 0,
                 changed: Instant::now(),
@@ -168,6 +174,26 @@ impl Service {
             }
             tokio::time::sleep(limit - absent).await;
         }
+    }
+
+    pub fn started(&self) {
+        self.events.emit(Event::ServerStart {
+            version: env!("CARGO_PKG_VERSION"),
+        });
+    }
+
+    pub fn stopped(&self, reason: &'static str) {
+        self.events.emit(Event::ServerStop {
+            reason,
+            duration_ms: milliseconds_since(self.started),
+        });
+    }
+
+    fn failed(&self, stage: &'static str, error: &anyhow::Error) {
+        self.events.emit(Event::Error {
+            stage,
+            code: failure_code(error),
+        });
     }
 
     fn touch(&self) {
@@ -216,21 +242,27 @@ impl Service {
         let mut verified = self.verified.lock().await;
         if verified.as_ref() != Some(&identity) {
             self.phase("verifying", None);
-            self.cache.verify(path.clone()).await.inspect_err(|_| {
-                self.events.emit(Event::Error { stage: "verify" });
-            })?;
+            let started = Instant::now();
+            self.cache
+                .verify(path.clone())
+                .await
+                .inspect_err(|error| self.failed("verify", error))?;
+            self.events.emit(Event::Verify {
+                duration_ms: milliseconds_since(started),
+            });
             *verified = Some(identity);
         }
         self.phase("loading", None);
         self.events.emit(Event::LoadStart);
         let started = Instant::now();
-        let loaded = self.load_engine(&path).await;
+        let loaded = self
+            .load_engine(&path)
+            .await
+            .inspect_err(|error| self.failed("load", error))?;
         self.events.emit(Event::LoadEnd {
-            duration_ms: started.elapsed().as_secs_f64() * 1000.0,
+            duration_ms: milliseconds_since(started),
         });
-        *engine = Some(loaded.inspect_err(|_| {
-            self.events.emit(Event::Error { stage: "load" });
-        })?);
+        *engine = Some(loaded);
         self.touch();
         self.phase("ready", None);
         Ok(())
@@ -340,20 +372,30 @@ async fn status(
     status_with_lease(&service, None)
 }
 
-/// One event per line while the client listens. Blank lines keep a quiet connection open.
+/// One event per line while the client listens, after the ones that waited for a client.
+/// Blank lines keep a quiet connection open.
 /// The stream ends for a client too slow to get every event.
 async fn events(State(service): State<Arc<Service>>) -> Response {
-    let events = service.events.subscribe();
+    let (kept, live) = service.events.subscribe();
     let client = Client::connect(service);
-    let lines = futures_util::stream::unfold((events, client), |(mut events, client)| async move {
-        let heartbeat = Duration::from_secs(HEARTBEAT_SECONDS);
-        let line = match tokio::time::timeout(heartbeat, events.recv()).await {
-            Ok(Ok(line)) => line,
-            Ok(Err(_)) => return None,
-            Err(_) => String::new(),
-        };
-        Some((Ok::<_, Infallible>(format!("{line}\n")), (events, client)))
-    });
+    let lines = futures_util::stream::unfold(
+        (kept, live, client),
+        |(mut kept, mut live, client)| async move {
+            let heartbeat = Duration::from_secs(HEARTBEAT_SECONDS);
+            let line = match kept.pop_front() {
+                Some(line) => line,
+                None => match tokio::time::timeout(heartbeat, live.recv()).await {
+                    Ok(Ok(line)) => line,
+                    Ok(Err(_)) => return None,
+                    Err(_) => String::new(),
+                },
+            };
+            Some((
+                Ok::<_, Infallible>(format!("{line}\n")),
+                (kept, live, client),
+            ))
+        },
+    );
     (
         [(header::CONTENT_TYPE, "application/x-ndjson")],
         Body::from_stream(lines),
@@ -487,6 +529,8 @@ async fn download(State(service): State<Arc<Service>>) -> Result<Json<Status>, F
         let app = service.clone();
         let task = tokio::spawn(async move {
             let mut engine = app.engine.lock().await;
+            app.events.emit(Event::DownloadStart);
+            let started = Instant::now();
             let outcome = app
                 .cache
                 .download(|bytes, phase| {
@@ -497,6 +541,10 @@ async fn download(State(service): State<Arc<Service>>) -> Result<Json<Status>, F
                 .await;
             match outcome {
                 Ok(path) => {
+                    app.events.emit(Event::DownloadEnd {
+                        bytes: MODEL_BYTES,
+                        duration_ms: milliseconds_since(started),
+                    });
                     if let Ok(modified) = path.metadata().and_then(|info| info.modified()) {
                         *app.verified.lock().await = Some((path, modified));
                     }
@@ -505,8 +553,8 @@ async fn download(State(service): State<Arc<Service>>) -> Result<Json<Status>, F
                         app.phase("error", Some("The downloaded model could not be loaded."));
                     }
                 }
-                Err(_) => {
-                    app.events.emit(Event::Error { stage: "download" });
+                Err(error) => {
+                    app.failed("download", &error);
                     app.phase(
                         "error",
                         Some(
@@ -648,6 +696,7 @@ async fn transcribe(
                     audio_seconds: metrics.audio_seconds,
                     decode_ms: metrics.decode_ms,
                     inference_ms: metrics.inference_ms,
+                    duration_ms: metrics.decode_ms + metrics.inference_ms,
                 });
             }
             active.unload_reason = "idle_policy";
@@ -656,10 +705,8 @@ async fn transcribe(
             }
             Ok(Json(serde_json::json!({"text":transcription.text})))
         }
-        Err(_) => {
-            service.events.emit(Event::Error {
-                stage: "transcribe",
-            });
+        Err(error) => {
+            service.failed("transcribe", &error);
             active.unload_reason = "error";
             Err(failure(
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -781,8 +828,9 @@ mod tests {
         }
     }
     #[tokio::test]
-    async fn a_client_hears_the_model_load_and_stops_counting_when_it_leaves() {
+    async fn a_client_hears_what_it_missed_and_the_model_load_and_stops_counting_when_it_leaves() {
         let running = Running::new().await;
+        running.service.started();
         let mut events = running
             .client
             .post(format!("{}/voice/events", running.url))
@@ -798,7 +846,20 @@ mod tests {
             let chunk = events.chunk().await.unwrap().unwrap();
             heard.push_str(std::str::from_utf8(&chunk).unwrap());
         }
-        assert!(heard.starts_with("{\"operation\":\"voice.model.load.start\"}\n"));
+        let heard: Vec<Value> = heard
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let operations: Vec<&Value> = heard.iter().map(|line| &line["operation"]).collect();
+        assert_eq!(
+            operations,
+            [
+                "voice.server.start",
+                "voice.model.verify",
+                "voice.model.load.start",
+                "voice.model.load.end"
+            ]
+        );
         drop(events);
         tokio::time::timeout(Duration::from_secs(5), async {
             while running.service.clients.lock().unwrap().connected > 0 {

@@ -43,14 +43,39 @@ async fn main() -> anyhow::Result<()> {
     std::io::stdout().flush()?;
     let router = othrys_voice_server::service::router(service.clone());
     let server = axum::serve(listener, router).into_future();
-    match exit_without_clients {
-        Some(limit) => tokio::select! {
-            result = server => result?,
-            () = service.abandoned(limit) => {}
-        },
-        None => server.await?,
+    service.started();
+    let limit = exit_without_clients.unwrap_or(Duration::MAX);
+    let reason = tokio::select! {
+        result = server => {
+            result?;
+            "closed"
+        }
+        () = service.abandoned(limit) => "no_clients",
+        () = asked_to_stop() => "signal",
+    };
+    service.stopped(reason);
+    tokio::time::sleep(LAST_LINE_TIME).await;
+    std::process::exit(0)
+}
+
+/// Leaves the last line time to reach a connected client.
+#[cfg(feature = "engine")]
+const LAST_LINE_TIME: std::time::Duration = std::time::Duration::from_millis(100);
+
+#[cfg(feature = "engine")]
+async fn asked_to_stop() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        if let Ok(mut terminate) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = terminate.recv() => {}
+            }
+            return;
+        }
     }
-    Ok(())
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 #[cfg(not(feature = "engine"))]
