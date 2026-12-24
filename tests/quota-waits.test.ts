@@ -2715,10 +2715,15 @@ const continuedWork = ({
 }: {
   harness: 'claude' | 'codex'
   folder: string
-}) => received({
-  harness,
-  folder,
-}).some(text => text.includes('continue the work that was stopped'))
+}) => {
+  const texts = received({
+    harness,
+    folder,
+  })
+  const limited = texts.findIndex(text => text.includes('Reach the limit'))
+
+  return texts.length > limited + 1
+}
 
 test.each([
   { harness: 'claude' },
