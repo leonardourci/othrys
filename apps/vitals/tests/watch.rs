@@ -392,3 +392,15 @@ fn a_line_cut_by_a_power_loss_does_not_take_the_next_one_with_it() {
     computer.run(60, Some(60.0), HeatState::Normal);
     assert_eq!(clock(&computer.minutes()), ["10:00:00", "10:01:00"]);
 }
+
+#[test]
+fn invalid_utf8_in_a_cut_line_does_not_hide_other_minutes() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(65, Some(60.0), HeatState::Normal);
+    let file = computer.folder.path().join("history/2026-12-24.jsonl");
+    let mut bytes = fs::read(&file).unwrap();
+    bytes.extend_from_slice(&[0xc3]);
+    fs::write(&file, bytes).unwrap();
+    computer.run(60, Some(60.0), HeatState::Normal);
+    assert_eq!(clock(&computer.minutes()), ["10:00:00", "10:01:00"]);
+}

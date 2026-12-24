@@ -59,14 +59,13 @@ pub fn between(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Minut
 }
 
 fn minutes_in(file: &Path) -> Vec<Minute> {
-    fs::read_to_string(file)
-        .unwrap_or_default()
+    let bytes = fs::read(file).unwrap_or_default();
+    String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|line| serde_json::from_str(line).ok())
         .collect()
 }
 
-/// Opens an older day only while the heat reaches back to it.
 pub fn hot_since(home: &Home, now: DateTime<Utc>) -> DateTime<Utc> {
     let mut since = now;
     let mut allowance = UNSAVED;
