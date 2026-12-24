@@ -428,7 +428,7 @@ test(
       viewport: PHONE,
     })
     const titanAddress = page.url()
-    const beforeCard = () => page.evaluate(() => history.state?.beforeCard === true)
+    const beforeCard = () => page.evaluate(() => history.state?.beforeCard === true && !history.state?.floatingCard)
     await page.evaluate(() => history.pushState(
       { beforeCard: true },
       '',
@@ -437,6 +437,10 @@ test(
     await openFromRow({
       page,
       id: first!,
+    })
+    await until({
+      what: 'the open card to own the history entry',
+      check: () => page.evaluate(id => history.state?.floatingCard === id, first),
     })
     await page.evaluate(() => history.back())
     await floating({
@@ -456,6 +460,10 @@ test(
     await openFromRow({
       page,
       id: first!,
+    })
+    await until({
+      what: 'the reopened card to own the history entry',
+      check: () => page.evaluate(id => history.state?.floatingCard === id, first),
     })
     await floating({
       page,
@@ -486,6 +494,10 @@ test(
       id: second!,
     })
     expect(await floatingIds({ page })).toEqual([second])
+    await until({
+      what: 'the replacement card to own the history entry',
+      check: () => page.evaluate(id => history.state?.floatingCard === id, second),
+    })
     await page.evaluate(() => history.back())
     await floating({
       page,
