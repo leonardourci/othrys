@@ -1487,3 +1487,106 @@ test(
     })).agent.host).toBe('othrys')
   },
 )
+
+test(
+  'the owner\'s resume leaves done and cancelled tasks asleep and continues a reopened one',
+  async () => {
+    const titan = await app.titan()
+    const keys = [
+      'done',
+      'cancelled',
+      'reopened',
+    ]
+    const folders = new Map<string, string>()
+
+    for (const key of keys) {
+      const held = app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes(`Hold ${key} work`),
+        hold: true,
+      })
+      onTestFinished(() => held.release())
+      const folder = titan.folder({ name: key })
+      folders.set(
+        key,
+        folder,
+      )
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--key',
+          key,
+          '--title',
+          key,
+          '--brief',
+          `Hold ${key} work`,
+          '--folder',
+          folder,
+        ],
+      })
+      const worker = await titan.agent({ cwd: folder })
+      await until({
+        what: 'the worker to start',
+        check: () => worker.received.length > 0,
+      })
+    }
+
+    const received = ({ key }: { key: string }) => app.claude.sessions
+      .filter(session => session.cwd === folders.get(key))
+      .flatMap(session => session.received)
+    await titan.owner({ args: ['pause'] })
+
+    for (const key of keys) {
+      await titan.owner({
+        args: [
+          'outcome',
+          key,
+          key === 'done' ? 'done' : 'cancelled',
+        ],
+      })
+    }
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'reopened',
+        '--clear',
+      ],
+    })
+    await app.restart({ restored: { id: titan.id } })
+    await titan.owner({ args: ['resume'] })
+    await until({
+      what: 'the reopened task to continue',
+      check: () => received({ key: 'reopened' }).some(text => text.includes('Read the current task state and continue')),
+    })
+    expect(received({ key: 'done' })).toHaveLength(1)
+    expect(received({ key: 'cancelled' })).toHaveLength(1)
+    const resumed = readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    })
+      .flatMap(event => event.type === 'titan.message' && event.data.kind === 'divider' && event.data.text === 'Resumed'
+        ? [event.data.task] : [])
+    expect(resumed).toContain((await titan.task({ key: 'reopened' })).id)
+    expect(resumed).not.toContain((await titan.task({ key: 'done' })).id)
+
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'done',
+        '--harness',
+        'claude',
+        '--text',
+        'Explain the finished result',
+      ],
+    })
+    await until({
+      what: 'a message sent on purpose to reach the finished task',
+      check: () => received({ key: 'done' }).some(text => text.includes('Explain the finished result')),
+    })
+    expect(received({ key: 'done' })).toHaveLength(2)
+    expect(received({ key: 'done' })[1]).not.toContain('Resumed after a pause')
+  },
+)
