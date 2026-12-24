@@ -39,6 +39,53 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
+// A crowded polis folds its other Titans out of the bar, so a test that switches Titans there
+// names them and gives them a polis of their own.
+async function nameInPolis({
+  titan,
+  name,
+  polis,
+}: {
+  titan: Titan
+  name: string
+  polis: string
+}) {
+  editSettings({
+    change: ({ document }) => {
+      document.poleis = {
+        ...document.poleis,
+        [polis]: {
+          folders: [],
+          accounts: ['claude:test'],
+        },
+      }
+    },
+  })
+
+  for (const [
+    flag,
+    value,
+  ] of [
+      [
+        '--name',
+        name,
+      ],
+      [
+        '--polis',
+        polis,
+      ],
+    ]) {
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        flag!,
+        value!,
+      ],
+    })
+  }
+}
+
 async function addRevealProjects({ titan }: { titan: Titan }) {
   const projects: string[] = []
 
@@ -208,8 +255,19 @@ test(
   'an inactive Titan cannot finish a project reveal over the selected Titan',
   async () => {
     const titan = await othrys.titan()
-    const projects = await addRevealProjects({ titan })
     const other = await othrys.titan()
+
+    await nameInPolis({
+      titan,
+      name: 'Rhea',
+      polis: 'reveal',
+    })
+    await nameInPolis({
+      titan: other,
+      name: 'Tethys',
+      polis: 'reveal',
+    })
+    const projects = await addRevealProjects({ titan })
     const project = projects.at(-1)!
     const page = await openTitan({
       port: othrys.port(),
@@ -244,7 +302,7 @@ test(
           `[data-titan-workspace="${CSS.escape(detail.other)}"]`,
         )!
         const chip = document.querySelector<HTMLButtonElement>(
-          `button[data-sort-kind="titan"][data-sort-id="${CSS.escape(detail.other)}"]`,
+          'nav[aria-label="Titan navigation"] button[aria-label="Tethys"]',
         )!
         dispatchEvent(new CustomEvent(
           'othrys:workspace-target',
@@ -2783,6 +2841,17 @@ test(
   async () => {
     const titan = await othrys.titan()
     const other = await othrys.titan()
+
+    await nameInPolis({
+      titan,
+      name: 'Mnemosyne',
+      polis: 'forms',
+    })
+    await nameInPolis({
+      titan: other,
+      name: 'Phoebe',
+      polis: 'forms',
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -2817,7 +2886,18 @@ test(
       expect(titles({ id: other.id })).not.toContain('Typed before opening another Titan')
 
       await title({ id: other.id }).fill('Typed before switching back')
-      await page.locator(`button[data-sort-kind="titan"][data-sort-id="${titan.id}"]`).click()
+      await page.getByRole(
+        'navigation',
+        { name: 'Titan navigation' },
+      )
+        .getByRole(
+          'button',
+          {
+            name: 'Mnemosyne',
+            exact: true,
+          },
+        )
+        .click()
       await ideas({ id: titan.id }).click()
       expect(await title({ id: titan.id }).inputValue()).toBe('')
       await until({
