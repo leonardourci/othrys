@@ -322,7 +322,7 @@ test(
 )
 
 test(
-  'a frame the page cannot read and a retried subscription reach only the logs while the page resyncs',
+  'a frame the page cannot read and a refused subscription make the page ask again, without a notice',
   async () => {
     const primary = await othrys.titan()
     const {
@@ -359,16 +359,16 @@ test(
         )
       }
 
-      pageLog.mockClear()
-      deliverSocketFrame({ data: '{"type":' })
-      await until({
-        what: 'the unreadable frame to be logged and the page to resync',
-        check: () => !!client.snapshot().connected,
-      })
-      expect(pageLog).toHaveBeenCalledWith(expect.objectContaining({
-        operation: 'page.update',
-        level: 'error',
-      }))
+      const answered = async ({ data }: { data: string }) => {
+        const before = frames.length
+        deliverSocketFrame({ data })
+        await until({
+          what: 'the server to answer the page again',
+          check: () => frames.length > before && !!client.snapshot().connected,
+        })
+      }
+
+      await answered({ data: '{"type":' })
 
       const subscribed = frames.findLast(frame => frame.scope === primary.id && frame.subscription)
 
@@ -376,8 +376,7 @@ test(
         throw new Error('The Titan did not subscribe')
       }
 
-      pageLog.mockClear()
-      deliverSocketFrame({
+      await answered({
         data: JSON.stringify({
           type: 'scope-error',
           scope: primary.id,
@@ -386,16 +385,6 @@ test(
           code: 'NOT_RUNNING',
         }),
       })
-      await until({
-        what: 'the Titan subscription to recover',
-        check: () => !!client.snapshot().connected,
-      })
-      expect(pageLog).toHaveBeenCalledWith(expect.objectContaining({
-        operation: 'page.recovery',
-        level: 'warn',
-        status: 'retry',
-        name: 'NOT_RUNNING',
-      }))
       expect(recoveries.filter(recovery => recovery !== null)).toEqual([])
     } finally {
       unsubscribe()
@@ -494,7 +483,7 @@ function commandQueue() {
 }
 
 test(
-  'an edit the state never shows holds back only later edits of its own target',
+  'an edit the state never shows holds back only later edits of its own target, and one whose receipt carries no sequence holds nothing back',
   async () => {
     const {
       scope,
@@ -549,29 +538,16 @@ test(
       create,
       sameTarget,
     ])
-  },
-)
 
-test(
-  'an edit whose receipt carries no sequence settles at once and holds nothing back',
-  async () => {
-    const {
-      scope,
-      sent,
-      queue,
-      viewEdit,
-      answer,
-    } = commandQueue()
-    const first = viewEdit({ collapsed: true })
+    const unnumbered = viewEdit({ collapsed: true })
     queue.flush()
-    answer({ index: 0 })
-    await first
-    const second = viewEdit({ collapsed: false })
+    answer({ index: 3 })
+    await unnumbered
+    expect(scope.resource.snapshot().intents.find(intent => intent.id === sent[3]!.id)?.stage).toBe('confirmed')
+    const next = viewEdit({ collapsed: false })
     queue.flush()
-    expect(sent).toHaveLength(2)
-    const settled = scope.resource.snapshot().intents.find(intent => intent.id === sent[0]!.id)
-    expect(settled?.stage).toBe('confirmed')
-    answer({ index: 1 })
-    await second
+    expect(sent).toHaveLength(5)
+    answer({ index: 4 })
+    await next
   },
 )

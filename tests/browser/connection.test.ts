@@ -141,7 +141,7 @@ test(
 )
 
 test(
-  'a server silent for less than a minute is not offline, and a stopped one shows offline and the saving notice until it returns',
+  'a server silent for less than a minute is not offline, a stopped one shows offline and the saving notice until it returns, and a message typed meanwhile reaches Titan once',
   async () => {
     const titan = await othrys.titan()
     let silent = false
@@ -200,5 +200,21 @@ test(
       check: async () => await offlineLabels({ page }).count() === 0
         && await savingNotices({ page }).count() === 0,
     })
+
+    const arrived = ({ text }: { text: string }) => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(received => received.includes(text)).length
+    await until({
+      what: 'the message typed while offline to reach Titan',
+      check: () => arrived({ text: 'Sent while the server is stopped' }) > 0,
+    })
+    await replyBox({ page }).fill('Sent after it is back')
+    await replyBox({ page }).press('Enter')
+    await until({
+      what: 'the next message to reach Titan',
+      check: () => arrived({ text: 'Sent after it is back' }) > 0,
+    })
+    expect(arrived({ text: 'Sent while the server is stopped' })).toBe(1)
   },
 )
