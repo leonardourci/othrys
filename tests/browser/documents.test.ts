@@ -213,13 +213,17 @@ test(
         text: 'You came by the link.',
       }),
     })
+    write({
+      file: 'many/page.html',
+      content: '<p>Written as a page</p>',
+    })
     const newest = write({
       file: 'many/newest.md',
       content: headed({
         title: 'The newest',
         titan: mine.id,
         date: '2026-12-01',
-        text: '![A screen](shot.png)\n\nSee [the other one](other.md) and [a broken address](%E0%A4.md).',
+        text: '![A screen](shot.png)\n\nSee [the other one](other.md) [the page](page.html) and [a broken address](%E0%A4.md).',
       }),
     })
     const archive = 'archive/mine.md'
@@ -282,6 +286,22 @@ test(
       { name: 'the other one' },
     ).click()
     await page.getByText('You came by the link.').waitFor()
+    await page.keyboard.press('Escape')
+
+    await rows.first().getByRole('button')
+      .click()
+    await document.getByRole(
+      'button',
+      { name: 'the page' },
+    ).click()
+    const rawPage = page.getByRole(
+      'textbox',
+      { name: 'page.html text' },
+    )
+    await until({
+      what: 'the page to open as raw text',
+      check: async () => await rawPage.inputValue() === '<p>Written as a page</p>',
+    })
     await page.keyboard.press('Escape')
 
     await rows.first().getByRole('button')
