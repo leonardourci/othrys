@@ -1,0 +1,685 @@
+import { closeSync, existsSync, lstatSync, openSync, readdirSync, readlinkSync, readSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve } from 'node:path'
+import { titanIds } from '#core/home-migration.ts'
+import type { ProgramsInUse } from '#core/process-paths.ts'
+import { loadTitan } from '#core/store.ts'
+import { anotherTaskUsesCopy, copiesDir } from '#projects/copy-pool.ts'
+import { git } from '#projects/git.ts'
+import { canonical, othrysHome, taskRuntimeDir, within } from '#store/paths.ts'
+import type { Card } from './model.ts'
+import type { RunQuietly } from './run-quietly.ts'
+import { taskDone } from './select.ts'
+import { tempFolderName, tempFolderPath } from './temp-folder.ts'
+import { unsavedWork } from './unsaved-work.ts'
+
+const PACKAGES = 'node_modules'
+const BUILDS = [
+  'dist',
+  'build',
+  'target',
+  'coverage',
+  '.next',
+  '.vite',
+  '.cache',
+  'DerivedData',
+]
+const CACHE_MARK = 'CACHEDIR.TAG'
+// The first line of the mark, from https://bford.info/cachedir/.
+const CACHE_SIGNATURE = 'Signature: 8a477f597d28d172789f06886806bc55'
+const PYTHON_MARK = 'pyvenv.cfg'
+const LINKING_FOLDERS = [
+  'documents',
+  'memory',
+  'projects',
+  'titans',
+]
+const LINKING_FILES = [
+  '*.md',
+  '*.html',
+  'task.json',
+  'worker.log',
+]
+export const REMOVING = /\.[a-f0-9-]{36}\.removing$/
+const KIB = 1024
+const OUTSIDE_GIT = 'fatal: not a git repository (or any'
+
+export type LeftoverKind = 'packages' | 'build' | 'cache' | 'python environment' | 'clone' | 'temp files' | 'cut-off cleanup'
+
+export interface Leftover {
+  path: string
+  kind: LeftoverKind
+  bytes: number
+  // Why it stays; nothing when it may go.
+  keep?: string
+}
+
+export interface TaskFolder {
+  path: string
+  // How cards and documents name a path in it, and the start all folders of its sort share: grep takes minutes with a pattern per task.
+  link: string
+  linkStart: string
+  temp: boolean
+}
+
+const isDirectory = ({ path }: { path: string }) => lstatSync(
+  path,
+  { throwIfNoEntry: false },
+)?.isDirectory() === true
+
+export function runtimeFolder({ task }: { task: string }): TaskFolder {
+  const path = taskRuntimeDir({ task })
+
+  return {
+    path: canonical({ path }) ?? path,
+    link: `/${task}/`,
+    linkStart: task.startsWith('task-') ? '/task-' : `/${task}/`,
+    temp: false,
+  }
+}
+
+// The copy is listed only once Othrys kept it: a released one belongs to the pool, whose packages make the next start fast.
+export function taskFolders({ card }: { card: Card }): TaskFolder[] {
+  const folders = [runtimeFolder({ task: card.id })]
+  const temp = tempFolderPath({ task: card.id })
+  folders.push({
+    path: temp,
+    link: `/${basename(dirname(temp))}/${basename(temp)}/`,
+    linkStart: `/${basename(dirname(temp))}/`,
+    temp: true,
+  })
+  const copy = card.copy
+
+  if (copy?.state === 'flagged' && copy.via === 'worktree') {
+    const path = canonical({ path: copy.path }) ?? copy.path
+
+    if (dirname(path) === copiesDir()) {
+      folders.push({
+        path,
+        link: `/${basename(dirname(path))}/${basename(path)}/`,
+        linkStart: `/${basename(dirname(path))}/`,
+        temp: false,
+      })
+    }
+  }
+
+  return folders.filter(isDirectory)
+}
+
+// The lines of cards and documents that name a path in one of the folders.
+export async function linksTo({
+  folders,
+  runQuietly,
+}: {
+  folders: TaskFolder[]
+  runQuietly: RunQuietly
+}): Promise<string> {
+  const searched = LINKING_FOLDERS.map(name => join(
+    othrysHome(),
+    name,
+  )).filter(existsSync)
+
+  if (!folders.length || !searched.length) {
+    return ''
+  }
+
+  try {
+    return await runQuietly({
+      command: 'grep',
+      args: [
+        '-rhF',
+        ...LINKING_FILES.map(name => `--include=${name}`),
+        ...[...new Set(folders.map(({ linkStart }) => linkStart))].flatMap(start => [
+          '-e',
+          start,
+        ]),
+        ...searched,
+      ],
+    })
+  } catch (error) {
+    const noMatch = (error as { code?: unknown }).code === 1
+
+    if (noMatch) {
+      return ''
+    }
+
+    throw error
+  }
+}
+
+function linked({
+  folder,
+  path,
+  aroundToo,
+  links,
+}: {
+  folder: TaskFolder
+  path: string
+  aroundToo: boolean
+  links: string
+}): boolean {
+  const linksInside = links.includes(`${folder.link}${relative(
+    folder.path,
+    path,
+  )}`)
+
+  if (linksInside || !aroundToo) {
+    return linksInside
+  }
+
+  return links.split(folder.link).slice(1)
+    .some(rest => {
+      const link = /^[^\s"'`<>()[\]]+/.exec(rest)?.[0].replace(
+        /[.,;:]+$/,
+        '',
+      )
+
+      return Boolean(link) && within({
+        root: join(
+          folder.path,
+          link!,
+        ),
+        path,
+      })
+    })
+}
+
+function isCache({ path }: { path: string }): boolean {
+  const file = openSync(
+    join(
+      path,
+      CACHE_MARK,
+    ),
+    'r',
+  )
+
+  try {
+    const start = Buffer.alloc(CACHE_SIGNATURE.length)
+    readSync(
+      file,
+      start,
+    )
+
+    return start.toString() === CACHE_SIGNATURE
+  } finally {
+    closeSync(file)
+  }
+}
+
+function kindOf({ path }: { path: string }): LeftoverKind | undefined {
+  const name = basename(path)
+
+  if (!isDirectory({ path })) {
+    return undefined
+  }
+
+  if (name === PACKAGES) {
+    return 'packages'
+  }
+
+  if (existsSync(join(
+    path,
+    PYTHON_MARK,
+  ))) {
+    return 'python environment'
+  }
+
+  if (existsSync(join(
+    path,
+    CACHE_MARK,
+  )) && isCache({ path })) {
+    return 'cache'
+  }
+
+  return BUILDS.includes(name) ? 'build' : undefined
+}
+
+const HOLDS_NOTHING_BUT_PACKAGES: LeftoverKind[] = [
+  'packages',
+  'python environment',
+]
+
+async function reasonToKeep({
+  folder,
+  path,
+  kind,
+  links,
+  runQuietly,
+}: {
+  folder: TaskFolder
+  path: string
+  kind: LeftoverKind
+  links: string
+  runQuietly: RunQuietly
+}): Promise<string | undefined> {
+  // Lists tracked files and new files git does not ignore, so an empty list means nothing in the folder is work.
+  const work = await git({
+    cwd: dirname(path),
+    args: [
+      'ls-files',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+      '--',
+      basename(path),
+    ],
+    // A repository around the Othrys home says nothing about the task's own files.
+    env: { GIT_CEILING_DIRECTORIES: dirname(folder.path) },
+  })
+  const outsideGit = !work.ok && work.err.startsWith(OUTSIDE_GIT)
+
+  if (!work.ok && !outsideGit) {
+    return 'git cannot read its checkout'
+  }
+
+  if (outsideGit && kind === 'build') {
+    return 'no git checkout says it is a build'
+  }
+
+  if (work.out) {
+    return 'git does not ignore it'
+  }
+
+  if (linked({
+    folder,
+    path,
+    aroundToo: kind !== 'packages',
+    links,
+  })) {
+    return 'a card or document links to it'
+  }
+
+  const resultFiles = HOLDS_NOTHING_BUT_PACKAGES.includes(kind) ? [] : [
+    '-o',
+    '-name',
+    '*.log',
+    '-o',
+    '-iname',
+    '*screenshot*',
+  ]
+  const result = await runQuietly({
+    command: 'find',
+    args: [
+      path,
+      '(',
+      '-name',
+      '.git',
+      ...resultFiles,
+      ')',
+      '-print',
+      '-quit',
+    ],
+  })
+
+  return result ? 'it holds a checkout, log or screenshot' : undefined
+}
+
+export async function candidates({
+  folder,
+  runQuietly,
+}: {
+  folder: TaskFolder
+  runQuietly: RunQuietly
+}): Promise<string[]> {
+  const builds = BUILDS.flatMap(name => [
+    '-o',
+    '-name',
+    name,
+  ]).slice(1)
+  const found = await runQuietly({
+    command: 'find',
+    args: [
+      folder.path,
+      '-name',
+      '.git',
+      '-prune',
+      '-print0',
+      '-o',
+      '-type',
+      'd',
+      '(',
+      '-name',
+      PACKAGES,
+      '-o',
+      '-name',
+      '*.removing',
+      ')',
+      '-prune',
+      '-print0',
+      '-o',
+      '-type',
+      'd',
+      '(',
+      ...builds,
+      ')',
+      '-print0',
+      '-o',
+      '-type',
+      'f',
+      '(',
+      '-name',
+      CACHE_MARK,
+      '-o',
+      '-name',
+      PYTHON_MARK,
+      ')',
+      '-print0',
+    ],
+  })
+  const paths = found.split('\0').filter(Boolean)
+    .map(path => [
+      '.git',
+      CACHE_MARK,
+      PYTHON_MARK,
+    ].includes(basename(path)) ? dirname(path) : path)
+
+  return [...new Set(paths)].filter(path => path !== folder.path)
+    .sort((
+      left,
+      right,
+    ) => left.length - right.length)
+}
+
+async function checkoutsIn({
+  path,
+  runQuietly,
+}: {
+  path: string
+  runQuietly: RunQuietly
+}): Promise<{
+  checkouts: string[]
+  bare: boolean
+}> {
+  const found = await runQuietly({
+    command: 'find',
+    args: [
+      path,
+      '-type',
+      'd',
+      '-name',
+      PACKAGES,
+      '-prune',
+      '-o',
+      '-name',
+      '.git',
+      '-prune',
+      '-print0',
+      '-o',
+      '-type',
+      'd',
+      '-name',
+      'objects',
+      '-print0',
+    ],
+  })
+  const paths = found.split('\0').filter(Boolean)
+
+  return {
+    checkouts: paths.filter(found => basename(found) === '.git').map(found => dirname(found)),
+    bare: paths.some(found => basename(found) === 'objects' && existsSync(join(
+      dirname(found),
+      'HEAD',
+    ))),
+  }
+}
+
+async function sizes({
+  items,
+  runQuietly,
+}: {
+  items: Omit<Leftover, 'bytes'>[]
+  runQuietly: RunQuietly
+}): Promise<Leftover[]> {
+  if (!items.length) {
+    return []
+  }
+
+  const listed = await runQuietly({
+    command: 'du',
+    args: [
+      '-sk',
+      ...items.map(({ path }) => path),
+    ],
+  })
+  const kilobytes = new Map(listed.split('\n').filter(Boolean)
+    .map(line => {
+      const tab = line.indexOf('\t')
+
+      return [
+        line.slice(tab + 1),
+        Number.parseInt(
+          line,
+          10,
+        ),
+      ]
+    }))
+
+  return items.map(item => ({
+    ...item,
+    bytes: (kilobytes.get(item.path) ?? 0) * KIB,
+  }))
+}
+
+// Every packages, build, cache or clone folder of a task's folder and every entry of its temp folder, and why it stays.
+export async function leftoversIn({
+  folder,
+  links,
+  runQuietly,
+}: {
+  folder: TaskFolder
+  links: string
+  runQuietly: RunQuietly
+}): Promise<Leftover[]> {
+  const items: Omit<Leftover, 'bytes'>[] = []
+
+  const mayGo = async ({ path }: { path: string }) => {
+    const kind = kindOf({ path })
+
+    return kind !== undefined && await reasonToKeep({
+      folder,
+      path,
+      kind,
+      links,
+      runQuietly,
+    }) === undefined
+  }
+
+  const cloneReason = async ({ path }: { path: string }) => linked({
+    folder,
+    path,
+    aroundToo: false,
+    links,
+  }) ? 'a card or document links to it' : unsavedWork({
+      path,
+      mayGo,
+    })
+
+  const tempReason = async ({ path }: { path: string }) => {
+    if (linked({
+      folder,
+      path,
+      aroundToo: false,
+      links,
+    })) {
+      return 'a card or document links to it'
+    }
+
+    const {
+      checkouts,
+      bare,
+    } = await checkoutsIn({
+      path,
+      runQuietly,
+    })
+
+    if (bare) {
+      return 'it holds a git repository without a checkout'
+    }
+
+    for (const checkout of checkouts) {
+      const reason = await unsavedWork({
+        path: checkout,
+        mayGo,
+      })
+
+      if (reason) {
+        return `${relative(
+          folder.path,
+          checkout,
+        )}: ${reason}`
+      }
+    }
+
+    return undefined
+  }
+
+  if (folder.temp) {
+    for (const name of readdirSync(folder.path)) {
+      const path = join(
+        folder.path,
+        name,
+      )
+      items.push({
+        path,
+        kind: 'temp files',
+        keep: await tempReason({ path }),
+      })
+    }
+
+    return sizes({
+      items,
+      runQuietly,
+    })
+  }
+
+  for (const path of await candidates({
+    folder,
+    runQuietly,
+  })) {
+    const goesWithParent = items.some(item => item.keep === undefined && within({
+      root: item.path,
+      path,
+    }))
+
+    if (goesWithParent) {
+      continue
+    }
+
+    if (REMOVING.test(path)) {
+      items.push({
+        path,
+        kind: 'cut-off cleanup',
+      })
+      continue
+    }
+
+    const kind = kindOf({ path })
+
+    if (kind) {
+      items.push({
+        path,
+        kind,
+        keep: await reasonToKeep({
+          folder,
+          path,
+          kind,
+          links,
+          runQuietly,
+        }),
+      })
+    } else if (isDirectory({
+      path: join(
+        path,
+        '.git',
+      ),
+    })) {
+      items.push({
+        path,
+        kind: 'clone',
+        keep: await cloneReason({ path }),
+      })
+    }
+  }
+
+  return sizes({
+    items,
+    runQuietly,
+  })
+}
+
+const linkedFromAnotherCopy = ({ folder }: { folder: TaskFolder }): boolean => {
+  const copies = copiesDir()
+
+  return dirname(folder.path) === copies && readdirSync(copies).some(name => {
+    const packages = join(
+      copies,
+      name,
+      PACKAGES,
+    )
+    const link = lstatSync(
+      packages,
+      { throwIfNoEntry: false },
+    )?.isSymbolicLink()
+
+    return name !== basename(folder.path) && link === true && within({
+      root: folder.path,
+      path: resolve(
+        dirname(packages),
+        readlinkSync(packages),
+      ),
+    })
+  })
+}
+
+const anotherTaskUsesTemp = ({
+  task,
+  path,
+}: {
+  task: string
+  path: string
+}): boolean => titanIds().some(titanId => {
+  const cards = Object.values(loadTitan({ titanId }).state.cards)
+
+  return cards.some(card => card.id !== task && !taskDone({ card })
+    && tempFolderName({ task: card.id }) === basename(path))
+})
+
+// Why nothing in the folder may go now, whatever it holds.
+export function folderInUse({
+  titanId,
+  task,
+  folder,
+  programs,
+}: {
+  titanId: string
+  task: string
+  folder: TaskFolder
+  programs: ProgramsInUse
+}): string | undefined {
+  const { path } = folder
+  const taken = folder.temp ? anotherTaskUsesTemp({
+    task,
+    path,
+  }) : anotherTaskUsesCopy({
+    titanId,
+    task,
+    path,
+  }) || linkedFromAnotherCopy({ folder })
+
+  if (taken) {
+    return 'another task uses its folder'
+  }
+
+  // A server the task started keeps TMPDIR for all its later children.
+  const namedAsTemp = folder.temp && programs.names({ path })
+  const writtenShort = join(
+    'runtime',
+    'tasks',
+    task,
+  )
+
+  if (namedAsTemp || programs.uses({ path }) || programs.uses({ path: writtenShort })) {
+    return 'a running process uses its folder'
+  }
+
+  return undefined
+}

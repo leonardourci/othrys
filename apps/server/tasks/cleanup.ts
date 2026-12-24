@@ -3,19 +3,17 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { log } from '#core/diagnostics.ts'
 import type { TitanState } from '#core/model.ts'
-import { runFile } from '#core/run-process.ts'
 import type { DoneAfterHours } from '#settings/model.ts'
 import { readSettings } from '#settings/store.ts'
-import { canonical, taskRuntimeDir } from '#store/paths.ts'
+import { taskRuntimeDir } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
-import { cleanFolder, type RunQuietly } from './cleanup-folder.ts'
+import { cleanFolder } from './cleanup-folder.ts'
 import type { Card } from './model.ts'
 import { finishedDeadline, HOUR_MS } from './retention-rules.ts'
+import { quietRunner } from './run-quietly.ts'
 
 const CLEANED_FILE = 'cleaned.json'
 const RETRY_MS = HOUR_MS
-const LOWEST_PRIORITY = '19'
-const OUTPUT_LIMIT = 64 * 1024 * 1024
 
 async function cleanedFor({ folder }: { folder: string }): Promise<string | undefined> {
   try {
@@ -33,7 +31,7 @@ async function cleanedFor({ folder }: { folder: string }): Promise<string | unde
   }
 }
 
-function cleanupDeadline({
+export function cleanupDeadline({
   card,
   hours,
 }: {
@@ -71,26 +69,7 @@ export function createTaskCleanup({
   let running = false
   let current: Promise<void> | undefined
 
-  const runQuietly: RunQuietly = async ({
-    command,
-    args,
-  }) => {
-    const { stdout } = await runFile({
-      command: 'nice',
-      args: [
-        '-n',
-        LOWEST_PRIORITY,
-        command,
-        ...args,
-      ],
-      options: {
-        signal: closing,
-        maxBuffer: OUTPUT_LIMIT,
-      },
-    })
-
-    return stdout
-  }
+  const runQuietly = quietRunner({ signal: closing })
 
   const deadlines = () => {
     const hours = readSettings().settings.doneAfterHours
@@ -194,7 +173,6 @@ export function createTaskCleanup({
       const result = await cleanFolder({
         titanId,
         task,
-        root: canonical({ path: folder }) ?? folder,
         due,
         runQuietly,
       })

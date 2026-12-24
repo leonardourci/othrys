@@ -36,7 +36,7 @@ function ownPrivateFolder({ path }: { path: string }): string {
   return path
 }
 
-function shortId({ task }: { task: string }): string {
+export function tempFolderName({ task }: { task: string }): string {
   const id = task.replace(
     /^task-/,
     '',
@@ -52,23 +52,33 @@ function shortId({ task }: { task: string }): string {
   )
 }
 
-export function taskTempFolder({ task }: { task: string }): string | undefined {
+function tempPaths({ task }: { task: string }) {
   const uid = process.getuid?.()
+  const shared = join(
+    tempRoot(),
+    uid === undefined ? 'othrys' : `othrys-${uid}`,
+  )
 
+  return {
+    shared,
+    folder: join(
+      shared,
+      tempFolderName({ task }),
+    ),
+  }
+}
+
+export const tempFolderPath = ({ task }: { task: string }): string => tempPaths({ task }).folder
+
+export function taskTempFolder({ task }: { task: string }): string | undefined {
   try {
-    const shared = ownPrivateFolder({
-      path: join(
-        tempRoot(),
-        uid === undefined ? 'othrys' : `othrys-${uid}`,
-      ),
-    })
+    const {
+      shared,
+      folder,
+    } = tempPaths({ task })
+    ownPrivateFolder({ path: shared })
 
-    return ownPrivateFolder({
-      path: join(
-        shared,
-        shortId({ task }),
-      ),
-    })
+    return ownPrivateFolder({ path: folder })
   } catch (error) {
     log({
       level: 'warn',
