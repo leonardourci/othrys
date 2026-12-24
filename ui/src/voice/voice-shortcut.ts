@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import type { Voice } from './voice-input.ts'
-import { isVoiceBusy, isVoiceError } from './voice-input.ts'
+import { isCapturing, isVoiceBusy, isVoiceError } from './voice-input.ts'
 import { useCovered } from '#web-shared/covered.tsx'
 import { matchesShortcut, shortcutLabel } from '#web-shared/shortcuts.ts'
 
@@ -15,11 +15,11 @@ type Control = {
 const controls = new Set<Control>()
 
 const canDiscard = ({ voice }: Control) =>
-  voice.phase === 'recording' || voice.phase === 'model-missing' || voice.retryable || isVoiceBusy({ phase: voice.phase })
+  isCapturing({ phase: voice.phase }) || voice.phase === 'model-missing' || voice.retryable || isVoiceBusy({ phase: voice.phase })
 
 function targetFor({ active }: { active: Element | null }) {
   const registered = [...controls]
-  const recording = registered.find(control => control.voice.phase === 'recording')
+  const recording = registered.find(control => isCapturing({ phase: control.voice.phase }))
 
   if (recording) {
     return recording
@@ -47,7 +47,7 @@ function onKeyDown(event: KeyboardEvent) {
 
   if (event.key === 'Escape' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
     const active = [...controls].find(({ voice }) =>
-      voice.phase === 'recording' || voice.phase === 'model-missing' || isVoiceBusy({ phase: voice.phase }))
+      isCapturing({ phase: voice.phase }) || voice.phase === 'model-missing' || isVoiceBusy({ phase: voice.phase }))
     const working = active ?? [...controls].find(canDiscard)
 
     if (working) {

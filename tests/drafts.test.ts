@@ -233,7 +233,7 @@ test(
         'broken',
         JSON.stringify(latest),
       ],
-    })).toMatchObject({ type: 'error' })
+    })).toMatchObject({ type: 'receipt' })
     expect(await restored.send({
       name: 'draft',
       args: [
@@ -242,10 +242,35 @@ test(
       ],
     })).toMatchObject({ type: 'receipt' })
     await until({
-      what: 'valid draft beside malformed file',
-      check: () => restored.read().home.scopes[titan.id]?.drafts['after-broken-file']?.text === 'Laptop edit',
+      what: 'the draft over the malformed file and the one beside it',
+      check: () => [
+        'broken',
+        'after-broken-file',
+      ].every(chat => restored.read().home.scopes[titan.id]?.drafts[chat]?.text === 'Laptop edit'),
     })
+    writeFileSync(
+      join(
+        draftsDir({ titanId: titan.id }),
+        'invalid-file.json',
+      ),
+      JSON.stringify(malformed),
+    )
+    expect(await restored.send({
+      name: 'draft',
+      args: [
+        'invalid-file',
+        JSON.stringify(latest),
+      ],
+    })).toMatchObject({ type: 'receipt' })
     restored.close()
+    await othrys.restart()
+    const reopened = await openHomePage({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    expect(reopened.read().home.scopes[titan.id].drafts.broken).toEqual(latest)
+    expect(reopened.read().home.scopes[titan.id].drafts['invalid-file']).toEqual(latest)
+    reopened.close()
   },
 )
 
