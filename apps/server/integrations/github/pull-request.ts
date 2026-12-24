@@ -1,9 +1,10 @@
-import { githubApi, githubApiPages, githubErrorCode } from './api.ts'
+import { githubApi, githubApiPages, githubErrorCode, githubRefused } from './api.ts'
 import { log } from '#core/diagnostics.ts'
 import type { SourceNote } from '#tasks/model.ts'
 import { failedChecks, pendingChecks, type LinkState, type PendingWorkflow } from '#tasks/delivery/model.ts'
 
 const BODY_MAX = 8000
+// After any other failure the merge may still have happened, so only these allow another try at once.
 const MERGE_REJECTIONS = new Set([
   'AUTH_REQUIRED',
   'FORBIDDEN',
@@ -682,7 +683,7 @@ export async function mergePullRequest({
       ],
     })
   } catch (error) {
-    const rejected = MERGE_REJECTIONS.has(githubErrorCode({ error }) ?? '')
+    const rejected = githubRefused({ error }) || MERGE_REJECTIONS.has(githubErrorCode({ error }) ?? '')
 
     if (rejected) {
       throw new MergeRejectedError((error as Error).message)
