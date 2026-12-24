@@ -99,6 +99,19 @@ for (const engine of [
         'button',
         { name: 'open navigation' },
       )
+      const tapsAtItsEdges = await trigger.evaluate(element => {
+        const box = element.getBoundingClientRect()
+        const middle = box.left + box.width / 2
+
+        return [
+          box.top + 2,
+          box.bottom - 2,
+        ].every(y => element.contains(document.elementFromPoint(
+          middle,
+          y,
+        )))
+      })
+      expect(tapsAtItsEdges).toBe(true)
       await trigger.tap()
       const sheet = page.locator('[aria-label="Navigation"]')
       await sheet.waitFor()
@@ -106,7 +119,7 @@ for (const engine of [
       expect(await sheet.evaluate(element => getComputedStyle(element).animationName)).toBe('none')
       const triggerTarget = await trigger.boundingBox()
       expect(triggerTarget?.width).toBeGreaterThanOrEqual(44)
-      expect(triggerTarget?.height).toBeGreaterThanOrEqual(24)
+      expect(triggerTarget?.height).toBeGreaterThanOrEqual(44)
       const choice = sheet.getByRole(
         'button',
         {

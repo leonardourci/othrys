@@ -18,6 +18,8 @@ const FIT = {
   titanNameless: 5,
 }
 const MOST_FOLDED = FIT.titanNameless
+// Pulls the segment's 44 px touch target over the bar without growing its 26 px look.
+const TOUCH_TARGET = '-my-2.25 h-11 enabled:hover:bg-transparent'
 
 export interface PolisGroup {
   name: string
@@ -180,11 +182,12 @@ function TitanSegment({
   const fill = current ? 'bg-polis/18' : ''
   const opensNavigation = current && navigation
   const label = opensNavigation ? `${titanTitle(titan)}: open navigation` : titanTitle(titan)
+  const height = opensNavigation ? TOUCH_TARGET : 'h-full'
 
   return (
-    <span className={`titan-segment flex h-6.5 items-center border-l border-polis/30 ${fill}`}>
+    <span className={`titan-segment flex h-6.5 items-center border-l border-polis/30 last:rounded-r-full ${fill}`}>
       <Button
-        className="h-full min-h-0 gap-1.5 rounded-none px-2 py-0 font-bold"
+        className={`${height} min-h-0 gap-1.5 rounded-none px-2 py-0 font-bold`}
         aria-current={current ? 'page' : undefined}
         aria-label={label}
         aria-haspopup={opensNavigation ? 'dialog' : undefined}
@@ -296,7 +299,8 @@ function PolisBadge({
   const nameless = current ? level >= FIT.hereNameless : level >= FIT.othersNameless
   const named = !group.icon || !nameless
   const look = current ? 'border-polis bg-polis/7' : 'border-polis/30 bg-surface'
-  const clip = folded ? '' : 'overflow-hidden'
+  const opensSheet = current && !!navigation
+  const clip = folded || opensSheet ? '' : 'overflow-hidden'
   const alone = current && level >= FIT.hereAlone
   const shown = alone ? group.titans.filter(titan => titan.id === selected) : group.titans
 
