@@ -1288,7 +1288,7 @@ export function TitanView({
             document.body,
           )}
           <div className="contents max-phone:sticky max-phone:left-0 max-phone:flex max-phone:w-screen max-phone:flex-col max-phone:gap-2 max-phone:empty:hidden">
-            {!starting && (loading || !loaded || titan.offline) && (
+            {!starting && (!loaded || titan.offline) && (
               <StatusMessage role="status">
                 {titan.offline && 'Connection lost. Reconnecting automatically.'}
                 {!titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
