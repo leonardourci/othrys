@@ -25,7 +25,7 @@ const GAME_ICONS_LICENSE = 'CC BY 3.0'
 export const OTHRYS_AUTHOR = 'Othrys'
 const OTHRYS_LICENSE = 'Apache-2.0'
 const OTHRYS_SOURCE = 'https://github.com/leonardourci/othrys/blob/main/apps/web/src/shared/ui/icons/identity'
-const POLIS_BOX = 24
+const OWN_BOX = 24
 
 export const polisIconId = ({ icon }: { icon: string }) => `polis-${icon}`
 
@@ -445,6 +445,16 @@ const NAMED_ICONS: IdentityIcon[] = [
     kind: 'control',
     bold: true,
   },
+  {
+    id: 'temperature',
+    label: 'Heat',
+    file: 'temperature.svg',
+    author: OTHRYS_AUTHOR,
+    license: OTHRYS_LICENSE,
+    source: `${OTHRYS_SOURCE}/temperature.svg`,
+    kind: 'control',
+    box: OWN_BOX,
+  },
 ]
 
 const POLIS_BORROWED: Record<string, string> = { owl: 'athena' }
@@ -471,7 +481,7 @@ const polisIcon = ({ icon }: { icon: string }): IdentityIcon => {
     license: OTHRYS_LICENSE,
     source: `${OTHRYS_SOURCE}/${id}.svg`,
     kind: 'polis',
-    box: POLIS_BOX,
+    box: OWN_BOX,
   }
 }
 
