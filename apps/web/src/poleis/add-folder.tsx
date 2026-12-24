@@ -24,7 +24,6 @@ export function AddFolder({
 }: {
   folders: string[]
   poleis: Record<string, Pick<Polis, 'folders'>>
-  // The polis that gets the folder; a new one has no name yet.
   polis?: string
   connected: boolean
   add({ folder }: { folder: string }): void
@@ -43,7 +42,6 @@ export function AddFolder({
     repository: '',
     connected,
   })
-  // The last list stays while the next one loads, so the menu does not blink at every letter.
   const listed = useRef<FolderListing>(undefined)
   listed.current = result?.listing ?? listed.current
 
@@ -71,7 +69,6 @@ export function AddFolder({
   }))
   const typed = query.trim()
   const { selected } = listed.current ?? {}
-  // A whole path names its folder; one that ends in a slash asks for what is in it.
   const isWhole = typed !== '' && !typed.endsWith('/') && selected !== undefined
   const items = [
     ...isWhole ? [selected] : [],

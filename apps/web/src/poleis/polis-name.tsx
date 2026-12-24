@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Button, Input } from '#web-shared/ui/controls.tsx'
 
-// A polis's name has no capitals and no spaces, so what the owner types becomes one that fits.
 const fitting = ({ text }: { text: string }) => text.trim().toLowerCase()
   .replace(
     /\s+/g,
@@ -19,7 +18,6 @@ export function PolisName({
     editing,
     setEditing,
   ] = useState(false)
-  // The new name shows at once and gives way when the settings bring it or refuse it.
   const [
     renamed,
     setRenamed,
