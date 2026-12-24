@@ -559,13 +559,15 @@ test(
       },
       model: { installed: true },
     })
+    const followed = async () => ((await call()).body as VoiceStatus & { followed: number }).followed
+    const before = await followed()
     process.kill(
       earlier,
       'SIGUSR2',
     )
     await until({
       what: 'Othrys to listen to the same voice server again',
-      check: async () => ((await call()).body as VoiceStatus & { followed: number }).followed === 2,
+      check: async () => await followed() === before + 1,
     })
     expect((await dictate()).text).toBe('Real proxy response')
     expect(runningPid()).toBe(earlier)
