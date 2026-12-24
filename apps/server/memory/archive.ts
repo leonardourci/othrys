@@ -23,7 +23,17 @@ function projectPolis({
   ] = Object.entries(document.projects)
     .find(([name]) => projectFolderName({ name }) === folder) ?? []
 
-  if (!project?.repo || (project.poleis?.length ?? 0) > 1) {
+  const attached = project?.poleis ?? []
+
+  if (attached.length > 1) {
+    return undefined
+  }
+
+  if (attached.length === 1) {
+    return attached[0]
+  }
+
+  if (!project?.repo) {
     return undefined
   }
 
