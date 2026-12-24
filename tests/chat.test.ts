@@ -4504,3 +4504,49 @@ test(
     })
   },
 )
+
+const titanSessions = ({ titan }: { titan: Titan }) => othrys.claude.sessions
+  .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+
+test(
+  'a Titan turn that restarts keep cutting is resumed three times, then waits for the owner',
+  async () => {
+    const titan = await othrys.titan()
+    const endless = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Count without end',
+      hold: true,
+    })
+    onTestFinished(() => endless.release())
+    await titan.chat({ text: 'Count without end' })
+    const resumes = () => titanSessions({ titan }).flatMap(session => session.received)
+      .filter(text => text.includes('restart cut your last turn')).length
+
+    for (const resumed of [
+      1,
+      2,
+      3,
+    ]) {
+      const held = othrys.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('restart cut your last turn'),
+        hold: true,
+      })
+      onTestFinished(() => held.release())
+      await othrys.restart({ restored: titan })
+      await until({
+        what: `resume ${resumed} to run`,
+        check: () => resumes() === resumed
+          && loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.sessionActivity === 'working',
+      })
+    }
+
+    await othrys.restart({ restored: titan })
+    const after = await titan.chat({ text: 'Stop counting' })
+    await until({
+      what: 'Titan to answer the owner',
+      check: () => after.answered === after.received.length,
+    })
+    expect(resumes()).toBe(3)
+  },
+)
