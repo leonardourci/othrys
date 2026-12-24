@@ -155,8 +155,9 @@ function read<T>({
 }
 
 function useList<T>({ entry }: { entry: Entry }): CachedList<T> {
-  const subscribe = useCallback<Parameters<typeof useSyncExternalStore>[0]>(
-    listener => {
+  const subscribe = useCallback(
+    // eslint-disable-next-line othrys/object-params -- React owns the subscribe signature.
+    (listener: () => void) => {
       entry.listeners.add(listener)
 
       return () => entry.listeners.delete(listener)
