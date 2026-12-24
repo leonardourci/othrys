@@ -1,5 +1,3 @@
-//! Changes what starts at login, so only GitHub's machines run it: cargo test -- --ignored
-
 use std::{
     io::{Read, Write},
     net::TcpStream,

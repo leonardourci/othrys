@@ -28,7 +28,7 @@ pub fn remove(program: &Path) -> io::Result<()> {
         run(Command::new("reg").args(["delete", KEY, "/v", NAME, "/f"]))?;
     }
     let started = Instant::now();
-    while stop_running(program) {
+    while stop_other_processes_started_from(program) {
         if started.elapsed() > PATIENCE {
             return Err(io::Error::other("Windows did not stop the program."));
         }
@@ -61,8 +61,7 @@ pub fn start_without_a_window(program: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Stops only processes started from exactly this file, and never this one.
-fn stop_running(program: &Path) -> bool {
+fn stop_other_processes_started_from(program: &Path) -> bool {
     let Ok(mut system) = System::new() else {
         return false;
     };
