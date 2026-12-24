@@ -7,6 +7,8 @@ const WIDTH = 1000
 const HEIGHT = 72
 const ROOM_ABOVE = 9
 const UNWATCHED_PAUSE_IN_POINTS = 1.5
+const HOT_LEAST_WIDTH = 2
+const ROOM_FOR_TEXT = 20
 
 export interface Scale {
   min: number
@@ -128,9 +130,6 @@ function hotSpans({ points }: { points: ShownPoint[] }): Span[] {
 
   return spans
 }
-
-const HOT_LEAST_WIDTH = 2
-const ROOM_FOR_TEXT = 20
 
 function Lines({
   view,
