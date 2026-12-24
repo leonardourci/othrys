@@ -18,7 +18,7 @@ const panelWidths = ({ panel }: { panel: HTMLElement }): PanelWidths => {
   }
 }
 
-export function WidthGrip({
+export function WidthLine({
   label,
   field,
   inside,
