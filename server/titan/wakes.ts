@@ -12,7 +12,7 @@ import type { AgentRef } from '#workers/model.ts'
 import { readChanges, scanChanges } from '#core/event-log.ts'
 import { TITAN_CARD } from './identity.ts'
 import { MAX_RESUMES, resumesInARow } from '#workers/host.ts'
-import { titanInputDispatched } from './received.ts'
+import { missingFromTitan } from './received.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import type { TitanChatQueue } from './chat-queue.ts'
 
@@ -32,6 +32,7 @@ export interface TitanQueue {
 export const REPLY_RULES = [
   'Reply rules: tell the owner at once in plain words with full links when work is ready for review, merged or landed, findings are in, or a failure or blocker cannot be cleared. Send a decision needed from the owner as a task message with --to-owner; add context in chat only when useful.',
   'A result reply stands alone: say the outcome and what happens next, nothing in between (no running checks, and no retries or re-runs that are under way or passed). Never repeat what waits on the owner; the badges on its task cards show it. Say in one sentence when you decide something small under a standing preference.',
+  'Only the last message of a turn reaches the owner in full. What you write before a tool call can reach the chat as a note of a sentence or two, so put every answer, proposal and question in the last message; never point to words above it.',
   'Respond to worker messages already settled by standing preferences. On the second or plainly recurring snag, add it to the project’s memory file and tell the owner in one sentence.',
 ].join('\n')
 
@@ -93,14 +94,17 @@ export function recapText({
   })
   const sent = (state.titanMessages ?? []).filter(message =>
     (state.eventIds[message.id] ?? 0) > after)
+  const fromOwner = sent.filter(message => !message.toOwner && !message.stopped
+    && !message.queued && ownerActor({ actor: message.actor }))
+  const unsent = fromOwner.filter(message => message.failure)
   // A message whose turn started has been read; worker reports reach Titan in their own wake.
-  const unread = sent.filter(message => !message.toOwner && !message.stopped
-    && !message.failure && !message.queued && ownerActor({ actor: message.actor })
-    && !titanInputDispatched({
+  const unread = fromOwner.filter(message => !message.failure
+    && missingFromTitan({
       state,
       message,
     }))
-  const unreadLines = unread.map(message => {
+
+  const listed = ({ messages }: { messages: typeof sent }) => messages.map(message => {
     const card = message.task ? state.cards[message.task] : undefined
     const task = card ? ` on ${taskMention({
       id: card.id,
@@ -109,14 +113,20 @@ export function recapText({
 
     return `- ${message.at}${task}:\n${sealed({ text: message.text })}`
   })
+
   const reports = sent.filter(message => reportActor({ actor: message.actor })).length
 
   const text = `<othrys-wake>${[
     why ?? `Why you are woken: back after outage. Othrys could not start you from ${since} until now (${minutes} min).`,
-    ...unreadLines.length ? [
+    ...unread.length ? [
       'The owner wrote to you meanwhile and has had no reply; answer these:',
-      ...unreadLines,
-    ] : ['The owner sent you nothing meanwhile.'],
+      ...listed({ messages: unread }),
+    ] : [],
+    ...unsent.length ? [
+      'These messages from the owner did not arrive. The owner sees them as not sent and can send them again, so bring them up instead of acting on them:',
+      ...listed({ messages: unsent }),
+    ] : [],
+    ...unread.length || unsent.length ? [] : ['The owner sent you nothing meanwhile.'],
     ...reports ? [`${reports === 1 ? 'A worker report' : `${reports} worker reports`} and any other changes from meanwhile reach you in your next wake.`] : [],
     `If none of this needs the owner, reply only ${QUIET_REPLY}.`,
     REPLY_RULES,
@@ -144,7 +154,10 @@ export function findTitanTurnToResume({
   const session = state.sessions?.[sessionId({ agent })]
   const lastFinishedSeq = session?.turnFinishedSeq ?? 0
   const deliveryMatchesLastFinish = session?.titanTurn?.finishedThrough === lastFinishedSeq
-  const recordedTurn = deliveryMatchesLastFinish ? session?.titanTurn : session?.turn
+  const delivered = deliveryMatchesLastFinish ? session?.titanTurn : undefined
+  const turn = session?.turn
+  const cutResume = turn?.id.startsWith('resume:') && turn.seq > (delivered?.seq ?? 0)
+  const recordedTurn = cutResume ? turn : delivered ?? turn
   const legacyTurn = recordedTurn ? undefined : scanChanges({
     titanId,
     cardId: TITAN_CARD,

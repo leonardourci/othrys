@@ -50,6 +50,42 @@ const placeAt = ({
   })
 }
 
+const menuItems = ({ panel }: { panel: HTMLElement }) =>
+  [...panel.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')]
+
+function focusStep({
+  panel,
+  key,
+}: {
+  panel: HTMLElement
+  key: string
+}) {
+  const items = menuItems({ panel })
+
+  if (items.length === 0) {
+    return false
+  }
+
+  const at = items.indexOf(document.activeElement as HTMLElement)
+  const targets: Record<string, number> = {
+    ArrowDown: (at + 1) % items.length,
+    ArrowUp: (at <= 0 ? items.length : at) - 1,
+    Home: 0,
+    End: items.length - 1,
+  }
+
+  if (!Object.hasOwn(
+    targets,
+    key,
+  )) {
+    return false
+  }
+
+  items[targets[key]]?.focus()
+
+  return true
+}
+
 export function ContextMenu({
   label,
   at,
@@ -118,6 +154,11 @@ export function ContextMenu({
       onKeyDown={event => {
         if (event.key === 'Escape') {
           event.stopPropagation(); close()
+        } else if (focusStep({
+          panel: event.currentTarget,
+          key: event.key,
+        })) {
+          event.preventDefault()
         }
       }}
       // eslint-disable-next-line othrys/object-params -- React owns the div event signature.

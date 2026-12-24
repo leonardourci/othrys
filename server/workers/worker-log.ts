@@ -480,10 +480,12 @@ export function workerLogPollMs({
   card,
   sessions,
   sessionsWithWorkingChild,
+  quietDelay = QUIET_POLL_MS,
 }: {
   card: Card
   sessions: TitanState['sessions']
   sessionsWithWorkingChild?: ReadonlySet<string>
+  quietDelay?: number
 }): number {
   const activity = agentActivity({
     card,
@@ -494,15 +496,17 @@ export function workerLogPollMs({
   const openTaskBetweenTurns = taskIsOpen && activity === 'finished'
   const pollFast = activity === 'working' || openTaskBetweenTurns
 
-  return pollFast ? WORKING_POLL_MS : QUIET_POLL_MS
+  return pollFast ? WORKING_POLL_MS : quietDelay
 }
 
 export function followWorkerLogs({
   titanId,
   changed,
+  quietDelay,
 }: {
   titanId: string
   changed(): void
+  quietDelay?: number
 }) {
   const watches = new Map<string, ReturnType<typeof watchPath> & { interval: number }>()
   let closed = false
@@ -530,6 +534,7 @@ export function followWorkerLogs({
         card,
         sessions,
         sessionsWithWorkingChild,
+        quietDelay,
       })
       const followed = watches.get(card.id)
 

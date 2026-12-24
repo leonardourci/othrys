@@ -6,6 +6,8 @@ import { withWriter, type Writer } from '#core/writer.ts'
 import type { TitanState } from '#core/model.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { waitsForQuota } from '#titan/received.ts'
+import { queuedTitanMessages } from '#message-queue/state.ts'
 import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { observeAccountQuota } from './account-waits.ts'
 import { effectiveDispatch } from './dispatch-config.ts'
@@ -14,16 +16,68 @@ import type { HostedQuota } from './provider.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { serverCommandText } from '#upgrade/model.ts'
 
+// Pass only inputs that were just refused: a missing receipt does not show that a message was never delivered.
+export function markQuotaWaiting({
+  writer,
+  inputs,
+}: {
+  writer: Writer
+  inputs: readonly string[]
+}): void {
+  const refused = (writer.state.titanMessages ?? []).filter(message => inputs.includes(message.id)
+    && message.action === 'send' && !message.toOwner && ownerActor({ actor: message.actor })
+    && !message.received && !message.stopped && !message.failure
+    && !waitsForQuota({ message }) && !serverCommandText({ text: message.text }))
+
+  for (const message of refused) {
+    applyDecision({
+      writer,
+      decision: titanEvent({
+        state: writer.state,
+        cardId: TITAN_CARD,
+        meta: {
+          actor: 'othrys',
+          at: new Date().toISOString(),
+        },
+        change: {
+          type: 'titan.input',
+          data: {
+            message: message.id,
+            state: 'quota-waiting',
+          },
+        },
+      }),
+    })
+  }
+}
+
+export function keepProvenQuotaWaits({ writer }: { writer: Writer }): void {
+  const { state } = writer
+  const lastTurn = state.sessions?.[state.config?.titan.session ?? '']?.titanTurn
+
+  if (!lastTurn) {
+    return
+  }
+
+  markQuotaWaiting({
+    writer,
+    inputs: (state.titanMessages ?? []).filter(message => message.quotaWaiting === true
+      && state.eventIds[message.id]! > lastTurn.seq).map(message => message.id),
+  })
+}
+
 export function recordQuotaWaitingInput({
   writer,
   task,
   account,
+  inputs = [],
   jobs = [],
   wait: observed,
 }: {
   writer: Writer
   task: string
   account?: string
+  inputs?: readonly string[]
   jobs?: string[]
   wait?: AccountWait
 }): void {
@@ -49,32 +103,13 @@ export function recordQuotaWaitingInput({
   })
 
   if (task === TITAN_CARD) {
-    for (const message of writer.state.titanMessages ?? []) {
-      if (message.action !== 'send' || message.received || message.stopped || message.toOwner
-        || message.failure || !ownerActor({ actor: message.actor }) || message.quotaWaiting
-        || serverCommandText({ text: message.text })) {
-        continue
-      }
-
-      applyDecision({
-        writer,
-        decision: titanEvent({
-          state: writer.state,
-          cardId: TITAN_CARD,
-          meta: {
-            actor: 'othrys',
-            at: new Date().toISOString(),
-          },
-          change: {
-            type: 'titan.input',
-            data: {
-              message: message.id,
-              state: 'quota-waiting',
-            },
-          },
-        }),
-      })
-    }
+    markQuotaWaiting({
+      writer,
+      inputs: [
+        ...inputs,
+        ...queuedTitanMessages({ state: writer.state }).map(message => message.id),
+      ],
+    })
   }
 
   if (!card) {
@@ -117,12 +152,14 @@ export async function recordQuotaObservation({
   task,
   account,
   quota,
+  inputs,
   jobs = [],
 }: {
   titanId: string
   task?: string
   account?: string
   quota: HostedQuota
+  inputs?: readonly string[]
   jobs?: string[]
 }): Promise<void> {
   if (!account) {
@@ -142,6 +179,7 @@ export async function recordQuotaObservation({
           writer,
           account,
           task,
+          inputs,
           jobs,
           wait,
         })
@@ -205,8 +243,8 @@ function quotaNotices({ state }: { state: TitanState }) {
   ]) => {
     const reason = quotaReason({
       account,
+      labels: state.accountLabels,
       wait,
-      provider: state.accountProviders?.[account],
     })
     const episode = quotaWaitId({
       account,
@@ -236,8 +274,8 @@ function quotaNotices({ state }: { state: TitanState }) {
         const resume = selectedWait.until ? ". I'll resume then." : '.'
         const selectedReason = quotaReason({
           account,
+          labels:state.accountLabels,
           wait:selectedWait,
-          provider:state.accountProviders?.[account],
         })
         notices.push({
           id:`${selectedEpisode}:notice`,

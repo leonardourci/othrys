@@ -1,13 +1,44 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { readMemory, saveMemory } from '#memory/files.ts'
-import { settingsPath } from '#settings/file.ts'
-import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { POLIS_ICONS, pickPolis } from '#poleis/looks.ts'
+import { settingsChangesPath, settingsPath } from '#settings/file.ts'
+import { othrys as runOthrys, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
+
+test(
+  'a suggested polis name is unused after the city names are taken',
+  () => {
+    const names = [
+      'athens',
+      'sparta',
+      'delphi',
+      'corinth',
+      'thebes',
+      'rhodes',
+      'piraeus',
+      'epidaurus',
+      'olympia',
+      'syracuse',
+      'knossos',
+      'argos',
+      'lesbos',
+      'mycenae',
+      'miletus',
+      'polis-17',
+    ]
+    const poleis = Object.fromEntries(names.map(name => [
+      name,
+      {},
+    ]))
+
+    expect(pickPolis({ poleis }).name).toBe('polis-18')
+  },
+)
 import { taskStateText } from './setup/task-folder.ts'
 import { git } from './setup/upgrade.ts'
 
@@ -884,6 +915,22 @@ test(
 test(
   'a session Othrys starts refuses a file of another polis, says how to go on when the owner asked, and never stops its own files',
   async () => {
+    expect((await runOthrys({
+      args: [
+        'setup',
+        'hooks',
+        '--harness',
+        'claude',
+        '--allow-custom-home',
+      ],
+      env: process.env,
+    })).status).toBe(0)
+    const spaced = titan.folder({ name: 'my notes' })
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.personal!.folders.push(spaced)
+      },
+    })
     await created({
       key: 'stay-in-work',
       folder: work,
@@ -893,37 +940,50 @@ test(
     const settings = worker.config?.settings as {
       hooks: {
         PreToolUse: {
+          matcher: string
           hooks: {
+            command: string
             args: string[]
-            if: string
+            if?: string
           }[]
         }[]
       }
     }
-    const handlers = settings.hooks.PreToolUse.flatMap(group => group.hooks)
-    expect(handlers.map(handler => handler.if)).toContain(`Read(/${personal}/**)`)
-    expect(handlers.filter(handler => handler.if.includes(work))).toEqual([])
+    const groups = settings.hooks.PreToolUse
+    const handlers = groups.flatMap(group => group.hooks)
+    expect(handlers.map(handler => handler.if)).toEqual(expect.arrayContaining([
+      `Read(/${personal}/**)`,
+      `Write(/${personal}/**)`,
+      `Bash(*${basename(personal)}*)`,
+      'Bash(*my*notes*)',
+    ]))
+    expect(handlers.filter(handler => handler.if?.includes(work))).toEqual([])
 
-    const answer = ({ input }: { input: Record<string, string> }) => {
-      const { stdout } = spawnSync(
-        join(
-          import.meta.dirname,
-          '..',
-          'dist',
-          'hook-program',
-          `${process.platform}-${process.arch}`,
-          'othrys-hook',
-        ),
-        handlers[0]!.args,
+    const answer = ({
+      tool = 'Read',
+      input,
+    }: {
+      tool?: string
+      input: Record<string, string>
+    }) => {
+      const [handler] = groups.find(group => group.matcher.split('|').includes(tool))!.hooks
+      const {
+        error,
+        stdout,
+      } = spawnSync(
+        handler!.command,
+        handler!.args,
         {
           encoding: 'utf8',
           env: worker.env,
           input: JSON.stringify({
             cwd: work,
+            tool_name: tool,
             tool_input: input,
           }),
         },
       )
+      expect(error).toBeUndefined()
 
       return stdout && JSON.parse(stdout).hookSpecificOutput
     }
@@ -936,6 +996,14 @@ test(
       theirs,
       'Personal',
     )
+    const inSpaced = join(
+      spaced,
+      'notes.md',
+    )
+    writeFileSync(
+      inSpaced,
+      'Personal',
+    )
     const ours = join(
       work,
       'notes.md',
@@ -945,8 +1013,64 @@ test(
       'Work',
     )
     expect(answer({ input: { file_path: ours } })).toBe('')
-    expect(answer({ input: { command: `cat ${ours}` } })).toBe('')
-    expect(answer({ input: { command: `cat ${theirs}` } })).toMatchObject({ permissionDecision: 'deny' })
+    expect(answer({
+      tool: 'Bash',
+      input: { command: `cat ${ours}` },
+    })).toBe('')
+
+    for (const [
+      tool,
+      input,
+    ] of [
+        [
+          'Bash',
+          { command: `cat ${theirs}` },
+        ],
+        [
+          'Bash',
+          { command: `cat "${inSpaced}"` },
+        ],
+        [
+          'Bash',
+          {
+            command: `cat ${inSpaced.replaceAll(
+              ' ',
+              '\\ ',
+            )}`,
+          },
+        ],
+        [
+          'Write',
+          {
+            file_path: join(
+              personal,
+              'new',
+              'folder',
+              'notes.md',
+            ),
+          },
+        ],
+        [
+          'Grep',
+          {
+            pattern: 'Personal',
+            path: personal,
+          },
+        ],
+        [
+          'Glob',
+          { pattern: `${personal}/**/*.md` },
+        ],
+      ] as [string, Record<string, string>][]) {
+      expect(
+        answer({
+          tool,
+          input,
+        }),
+        JSON.stringify(input),
+      ).toMatchObject({ permissionDecision: 'deny' })
+    }
+
     const refused = answer({ input: { file_path: theirs } })
     expect(refused.permissionDecision).toBe('deny')
     expect(refused.permissionDecisionReason).toContain('the polis personal')
@@ -969,5 +1093,241 @@ test(
       && session.env.OTHRYS_ACTOR === 'titan')!
     expect(own.env.OTHRYS_POLIS).toBe('personal')
     expect(JSON.stringify(own.config?.settings)).toContain(`Read(/${work}/**)`)
+  },
+)
+
+test(
+  'othrys polis makes a polis and changes one, a create sent again changes nothing, and what settings.json refuses is refused with nothing saved',
+  async () => {
+    settingsKeptAfter()
+    const make = [
+      'polis',
+      '--new',
+      '--name',
+      'athens',
+      '--accounts',
+      'claude:test',
+      '--icon',
+      'owl',
+      '--color',
+      'rose',
+    ]
+    const made = await titan.owner({ args: make })
+    expect(made).toMatchObject({
+      polis: 'athens',
+      changed: ['poleis.athens'],
+    })
+    expect(savedSettings().poleis!.athens).toEqual({
+      folders: [],
+      accounts: ['claude:test'],
+      icon: 'owl',
+      color: 'rose',
+    })
+    expect((await titan.owner({ args: make })).changed).toEqual([])
+
+    const folder = titan.folder({ name: 'athens' })
+    const changed = await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'athens',
+        '--folders',
+        folder,
+        '--color',
+        'teal',
+      ],
+    })
+    expect(changed.changed).toEqual([
+      'poleis.athens.folders',
+      'poleis.athens.color',
+    ])
+    expect(savedSettings().poleis!.athens).toEqual({
+      folders: [folder],
+      accounts: ['claude:test'],
+      icon: 'owl',
+      color: 'teal',
+    })
+    expect(readFileSync(
+      settingsChangesPath(),
+      'utf8',
+    )).toContain('"key":"poleis.athens.color"')
+
+    const before = savedSettings().poleis
+    const refusals: [string[], string][] = [
+      [
+        [
+          '--new',
+          '--name',
+          'work',
+          '--accounts',
+          'claude:test',
+        ],
+        'polis work already exists',
+      ],
+      [
+        [
+          '--name',
+          'nowhere',
+          '--color',
+          'teal',
+        ],
+        'there is no polis nowhere',
+      ],
+      [
+        [
+          '--new',
+          '--name',
+          'delphi',
+        ],
+        'a new polis needs at least one account',
+      ],
+      [
+        [
+          '--new',
+          '--name',
+          'delphi',
+          '--accounts',
+          'claude:nobody',
+        ],
+        'claude:nobody is not a registered account',
+      ],
+      [
+        [
+          '--name',
+          'athens',
+          '--folders',
+          personal,
+        ],
+        'a folder belongs to one polis',
+      ],
+      [
+        [
+          '--name',
+          'athens',
+          '--icon',
+          'nope',
+        ],
+        '--icon nope is not one of',
+      ],
+      [
+        [
+          '--name',
+          'Athens!',
+          '--color',
+          'teal',
+        ],
+        'polis name Athens! is not valid',
+      ],
+    ]
+
+    for (const [
+      args,
+      error,
+    ] of refusals) {
+      const refused = await titan.ownerRefused({
+        args: [
+          'polis',
+          ...args,
+        ],
+      })
+      expect(refused.error).toContain(error)
+    }
+
+    const stale = await titan.ownerRefused({
+      args: [
+        'polis',
+        '--name',
+        'athens',
+        '--color',
+        'slate',
+        '--if-revision',
+        '1',
+      ],
+    })
+    expect(stale.code).toBe('REVISION_CONFLICT')
+    expect(savedSettings().poleis).toEqual(before)
+  },
+)
+
+test(
+  'a new polis is offered the first free city whose own icon is free too, and another free icon only once every city icon is taken',
+  () => {
+    expect(pickPolis({
+      poleis: {
+        personal: {
+          icon: 'temple',
+          color: 'teal',
+        },
+        work: {
+          icon: 'stoa',
+          color: 'violet',
+        },
+      },
+    })).toEqual({
+      name: 'athens',
+      icon: 'owl',
+      color: 'rose',
+    })
+    expect(pickPolis({ poleis: { personal: { icon: 'owl' } } })).toMatchObject({
+      name: 'sparta',
+      icon: 'walls',
+    })
+
+    const allButLyre = Object.fromEntries(POLIS_ICONS.filter(icon => icon !== 'lyre')
+      .map(icon => [
+        `polis-of-${icon}`,
+        { icon },
+      ]))
+    expect(pickPolis({ poleis: allButLyre })).toMatchObject({
+      name: 'lesbos',
+      icon: 'lyre',
+    })
+
+    const every = Object.fromEntries(POLIS_ICONS.map(icon => [
+      `polis-of-${icon}`,
+      { icon },
+    ]))
+    expect(pickPolis({ poleis: every })).toMatchObject({
+      name: 'athens',
+      icon: POLIS_ICONS[0],
+    })
+  },
+)
+
+test(
+  'a polis change sent again with its event id after a later change leaves the later change',
+  async () => {
+    settingsKeptAfter()
+    const recolor = ({
+      color,
+      eventId,
+    }: {
+      color: string
+      eventId: string
+    }) => titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'work',
+        '--color',
+        color,
+        '--event-id',
+        eventId,
+      ],
+    })
+    await recolor({
+      color: 'rose',
+      eventId: 'recolor-work-rose',
+    })
+    await recolor({
+      color: 'teal',
+      eventId: 'recolor-work-teal',
+    })
+    const retried = await recolor({
+      color: 'rose',
+      eventId: 'recolor-work-rose',
+    })
+    expect(retried.changed).toEqual([])
+    expect(savedSettings().poleis!.work!.color).toBe('teal')
   },
 )

@@ -148,10 +148,38 @@ test(
 )
 
 test(
-  'Stop holds the queue until the owner writes again, and a failed turn holds it until the owner sends a queued message now',
+  'Stop holds what is queued until the owner writes again and nothing queued later, and a failed turn holds the queue until the owner sends a message now',
   async () => {
     const titan = await othrys.titan()
     await titan.chat({ text: 'Begin' })
+    await idle({ titan })
+
+    busyTurn({
+      titan,
+      text: 'Count the shelves',
+    })
+    await titan.chat({ text: 'Count the shelves' })
+    await titan.owner({
+      args: [
+        'titan',
+        'stop',
+      ],
+    })
+    await until({
+      what: 'Titan to stop with nothing queued',
+      check: () => chatQueue({ titan })?.working === false,
+    })
+    await queueMessage({
+      titan,
+      text: 'Then label the boxes',
+    })
+    await until({
+      what: 'a message queued after Stop to go at once',
+      check: () => inputsWith({
+        titan,
+        text: 'Then label the boxes',
+      }).length === 1,
+    })
     await idle({ titan })
 
     busyTurn({
@@ -443,43 +471,6 @@ test(
     expect(ask).toBeLessThan(compact)
     expect(compact).toBeLessThan(after)
     expect(inputs[after]).toContain('And post the notes')
-  },
-)
-
-test(
-  'Stop with nothing queued holds nothing: a message queued while Titan is idle goes at once',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.chat({ text: 'Begin the inventory' })
-    await idle({ titan })
-
-    busyTurn({
-      titan,
-      text: 'Count the shelves',
-    })
-    await titan.chat({ text: 'Count the shelves' })
-    await titan.owner({
-      args: [
-        'titan',
-        'stop',
-      ],
-    })
-    await until({
-      what: 'Titan to stop',
-      check: () => chatQueue({ titan })?.working === false,
-    })
-
-    await queueMessage({
-      titan,
-      text: 'Then label the boxes',
-    })
-    await until({
-      what: 'the queued message to go at once',
-      check: () => inputsWith({
-        titan,
-        text: 'Then label the boxes',
-      }).length === 1,
-    })
   },
 )
 
@@ -939,5 +930,100 @@ test(
       }).length === 1,
     })
     expect(state().titanOperation).toBeUndefined()
+  },
+)
+
+test(
+  'a worker\'s failed turn holds its task\'s queue until the owner sends a queued message now',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await titan.startTask({ key: 'failing' })
+    const heard = ({ text }: { text: string }) => othrys.claude.sessions
+      .filter(session => session.cwd === folder)
+      .flatMap(session => session.received)
+      .filter(input => input.includes(text))
+    const failing = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('This turn fails'),
+      hold: true,
+      claudeTurnError: 'API Error: 529 Overloaded',
+    })
+    await sendToTask({
+      titan,
+      key: 'failing',
+      text: 'This turn fails',
+    })
+    await until({
+      what: 'the turn to run',
+      check: () => heard({ text: 'This turn fails' }).length === 1,
+    })
+    const behind = await sendToTask({
+      titan,
+      key: 'failing',
+      text: 'Then sort the shelves',
+      queue: true,
+    })
+    const { id } = await titan.task({ key: 'failing' })
+    failing.release()
+    const queue = await until({
+      what: 'the failed turn to hold the queue',
+      check: () => {
+        const card = loadTitan({ titanId: titan.id }).state.cards[id]
+
+        return card?.sessionActivity !== 'working' && card?.messageQueue
+      },
+    })
+    expect(queue).toMatchObject({ held: { reason: 'failed' } })
+    expect(heard({ text: 'Then sort the shelves' })).toEqual([])
+
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        'failing',
+        behind,
+        '--now',
+      ],
+    })
+    await until({
+      what: 'the message sent now to reach the worker',
+      check: () => heard({ text: 'Then sort the shelves' }).length === 1,
+    })
+  },
+)
+
+test(
+  'a queued message whose hand-over a restart cuts before Titan takes it arrives once afterwards',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    page.close()
+    const heard = () => othrys.codex.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+      .flatMap(session => session.received)
+      .filter(input => input.includes('Plan the garden'))
+    const start = othrys.codex.holdStart({ titan: true })
+    await queueMessage({
+      titan,
+      text: 'Plan the garden',
+    })
+    await until({
+      what: 'Titan\'s start to be held',
+      check: () => start.entered(),
+    })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => start.release(),
+    })
+    await until({
+      what: 'the cut message to reach Titan',
+      check: () => heard().length > 0,
+    })
+    await idle({ titan })
+    expect(heard()).toHaveLength(1)
   },
 )

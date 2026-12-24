@@ -314,6 +314,12 @@ jobs:
           pattern: test-report-*
           path: ${{ runner.temp }}/part-reports
 
+      - name: Add part 1 test report
+        if: env.COVERED != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/part-reports/test-report-1"
+          cp "$RUNNER_TEMP/test-reports/first.json" "$RUNNER_TEMP/part-reports/test-report-1/first.json"
+
       - name: Check that every test file ran once
         if: env.COVERED != 'true'
         env:

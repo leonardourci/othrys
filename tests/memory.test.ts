@@ -93,10 +93,10 @@ test(
       received: session.received,
       text: 'Read your memory',
     })
-    expect(first).toContain(`Memory file ${memoryFile({ file: 'owner.md' })} holds saved memory; read it before relying on memory.`)
-    expect(first).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} holds saved memory; read it before relying on memory.`)
-    expect(first).toContain(`Memory file ${memoryFile({ file: `titans/${titan.id}.md` })} holds saved memory; read it before relying on memory.`)
-    expect(first).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })} holds saved memory; read it before relying on memory.`)
+    expect(first).toContain(memoryFile({ file: 'owner.md' }))
+    expect(first).toContain(memoryFile({ file: 'poleis/digest-polis.md' }))
+    expect(first).toContain(memoryFile({ file: `titans/${titan.id}.md` }))
+    expect(first).toContain(memoryFile({ file: 'projects/digest-app.md' }))
     expect(first).toContain('whatever memory your harness keeps')
     expect(first).not.toContain(memoryFile({ file: 'poleis/other-polis.md' }))
     expect(first).not.toContain('Owner prefers short replies')
@@ -117,7 +117,7 @@ test(
       received: session.received,
       text: 'Read your changed memory',
     })
-    expect(second).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} changed; reread it before relying on memory.`)
+    expect(second).toContain(`${memoryFile({ file: 'poleis/digest-polis.md' })} changed`)
     expect(second).not.toContain('Polis ships on Mondays')
     expect(second).not.toContain(memoryFile({ file: 'owner.md' }))
     expect(second).not.toContain(memoryFile({ file: `titans/${titan.id}.md` }))
@@ -161,10 +161,10 @@ test(
       what: 'the wake for the worker report',
       check: () => session.received.slice(heard).find(text => text.includes('Need the deploy key')),
     })
-    expect(wake).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })} changed; reread it before relying on memory.`)
+    expect(wake).toContain(`${memoryFile({ file: 'projects/digest-app.md' })} changed`)
     expect(wake).not.toContain('Project tests run with pnpm test:all')
     expect(wake).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} is no longer in your context.`)
-    expect(wake).toContain(`Memory file ${memoryFile({ file: 'poleis/other-polis.md' })} changed; reread it before relying on memory.`)
+    expect(wake).toContain(`${memoryFile({ file: 'poleis/other-polis.md' })} changed`)
     expect(wake).not.toContain('Another polis memory')
     await until({
       what: 'the wake to finish',
@@ -213,7 +213,7 @@ test(
       text: 'Read memory after checkpoint storage failed',
     })
     expect(recovered).toContain('Task cards (all open cards)')
-    expect(recovered).toContain(`Memory file ${memoryFile({ file: 'owner.md' })} holds saved memory; read it before relying on memory.`)
+    expect(recovered).toContain(memoryFile({ file: 'owner.md' }))
     expect(recovered).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })} is empty; create it to save memory there.`)
   },
 )

@@ -457,7 +457,13 @@ export async function staysInPool({
   return true
 }
 
-export async function trimPool({ titanId }: { titanId: string }): Promise<void> {
+export async function trimPool({
+  titanId,
+  active,
+}: {
+  titanId: string
+  active(): boolean
+}): Promise<void> {
   const state = loadTitan({ titanId }).state
 
   const projects = repoProjects({ projects: projectsFor({ state }) })
@@ -475,6 +481,10 @@ export async function trimPool({ titanId }: { titanId: string }): Promise<void> 
     const common = await commonDir({ cwd: project.path })
 
     for (const path of pooled) {
+      if (!active()) {
+        return
+      }
+
       if (!await take({
         titanId,
         path,

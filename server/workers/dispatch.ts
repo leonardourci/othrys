@@ -13,7 +13,6 @@ import { LEVELS, LEVELS_COMMAND, levelSetting, orderedModels, requireLevel, type
 import { modelEfforts } from './model-catalog.ts'
 import { spendPriority } from './quota-order.ts'
 import { keepReading, keptReading } from './quota-store.ts'
-import { observeAvailableUsage } from './account-waits.ts'
 import { candidates as parseCandidates, defaultLogin, effectiveDispatch, isDefaultLogin, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type Level, type TitanDispatch } from './dispatch-config.ts'
 
 export interface QuotaReading {
@@ -133,14 +132,6 @@ export async function readQuota({ account }: { account: Account }): Promise<Quot
     quota.models = models.models
   }
 
-  if (quota.auth === 'usable' && (quota.effective?.effectivePercentRemaining ?? 0) > 0) {
-    observeAvailableUsage({
-      account,
-      available: true,
-      readAt: reading.readAt,
-    })
-  }
-
   return quota
 }
 
@@ -168,12 +159,6 @@ export async function readUsage({
   if (reading.failed || reading.auth === 'signed-out') {
     return undefined
   }
-
-  observeAvailableUsage({
-    account,
-    windows: reading.windows,
-    readAt: reading.readAt,
-  })
 
   return {
     ...(reading.plan ? { plan: reading.plan } : {}),

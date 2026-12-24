@@ -20,6 +20,7 @@ const TWO_PLACES = {
   width: 1900,
   height: 900,
 }
+const ROWS_FILL_THE_WINDOW = 3000
 const PHONE = {
   width: 390,
   height: 844,
@@ -27,6 +28,14 @@ const PHONE = {
 
 async function titanWithCards({ titles }: { titles: string[] }) {
   const titan = await othrys.titan()
+  await titan.owner({
+    args: [
+      'view',
+      'set',
+      '--json',
+      JSON.stringify({ rowsWidth: ROWS_FILL_THE_WINDOW }),
+    ],
+  })
   const ids: string[] = []
 
   for (const [
@@ -268,6 +277,69 @@ test(
     await until({
       what: 'one place at a laptop width',
       check: async () => JSON.stringify(await floatingIds({ page })) === JSON.stringify([second]),
+    })
+  },
+)
+
+test(
+  'a wider chat leaves room for fewer floating cards, and none is cut off',
+  async () => {
+    const {
+      titan,
+      ids: [
+        first,
+        second,
+      ],
+    } = await titanWithCards({
+      titles: [
+        'Read the report',
+        'Answer the letter',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: TWO_PLACES,
+    })
+
+    for (const id of [
+      first!,
+      second!,
+    ]) {
+      await openFromRow({
+        page,
+        id,
+      })
+    }
+
+    expect(await floatingIds({ page })).toEqual([
+      first,
+      second,
+    ])
+    const border = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+      'separator',
+      { name: 'Resize Titan panel' },
+    )
+    await border.focus()
+    await page.keyboard.press('End')
+    await until({
+      what: 'only the last opened card to stay, whole and clear of the chat',
+      check: () => page.evaluate(
+        ({
+          titanId,
+          open,
+        }) => {
+          const cards = [...document.querySelectorAll<HTMLElement>('[data-floating-card]')]
+          const chat = document.querySelector(`[data-titan-workspace="${titanId}"] .titan-chat`)!
+
+          return cards.length === 1 && cards[0]!.dataset.floatingCard === open
+            && cards[0]!.getBoundingClientRect().left > chat.getBoundingClientRect().right
+        },
+        {
+          titanId: titan.id,
+          open: second!,
+        },
+      ),
     })
   },
 )

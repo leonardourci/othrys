@@ -2,10 +2,12 @@ import { loadTitan } from '#core/store.ts'
 import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
+import type { Locator } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nextFrames, openTitan } from './page.ts'
 import { chrome, fillComposer } from './chrome.ts'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
+import { nameInPolis } from './titans.ts'
 import { createProject } from '../setup/projects.ts'
 import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts'
 import { git } from '../setup/upgrade.ts'
@@ -208,8 +210,19 @@ test(
   'an inactive Titan cannot finish a project reveal over the selected Titan',
   async () => {
     const titan = await othrys.titan()
-    const projects = await addRevealProjects({ titan })
     const other = await othrys.titan()
+
+    await nameInPolis({
+      titan,
+      name: 'Rhea',
+      polis: 'reveal',
+    })
+    await nameInPolis({
+      titan: other,
+      name: 'Tethys',
+      polis: 'reveal',
+    })
+    const projects = await addRevealProjects({ titan })
     const project = projects.at(-1)!
     const page = await openTitan({
       port: othrys.port(),
@@ -244,7 +257,7 @@ test(
           `[data-titan-workspace="${CSS.escape(detail.other)}"]`,
         )!
         const chip = document.querySelector<HTMLButtonElement>(
-          `button[data-sort-kind="titan"][data-sort-id="${CSS.escape(detail.other)}"]`,
+          'nav[aria-label="Titan navigation"] button[aria-label="Tethys"]',
         )!
         dispatchEvent(new CustomEvent(
           'othrys:workspace-target',
@@ -558,11 +571,20 @@ test(
 
       return across && box.top >= list.top - 1 && box.top < list.bottom
     })
-    await page.locator('.titan-chip[aria-current="page"]').click()
-    await page.getByRole(
-      'menuitem',
-      { name: /^Project-7/ },
-    ).click()
+
+    const revealFinalProject = async () => {
+      await page.locator('.oracle-trigger').click()
+      await page.getByRole(
+        'combobox',
+        { name: 'Oracle' },
+      ).fill('Project-7')
+      await page.getByRole(
+        'option',
+        { name: /^Project-7/ },
+      ).click()
+    }
+
+    await revealFinalProject()
     await until({
       what: 'the requested project to be in view',
       check: inView,
@@ -581,11 +603,7 @@ test(
       ],
     })
     await workspace.locator('.project-rows').waitFor({ state: 'detached' })
-    await page.locator('.titan-chip[aria-current="page"]').click()
-    await page.getByRole(
-      'menuitem',
-      { name: /^Project-7/ },
-    ).click()
+    await revealFinalProject()
     await until({
       what: 'the closed final project to open in view',
       check: async () => await finalRow.isVisible() && await inView()
@@ -859,21 +877,13 @@ test(
   'an open task floats beside the chat at the height of the rows and follows a viewport resize',
   async () => {
     const titan = await othrys.titan()
-    const created = await titan.owner({
+    await titan.owner({
       args: [
         'task',
         'create',
         '--no-start',
         '--title',
         'Read the worker chat',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'view',
-        'set',
-        '--json',
-        JSON.stringify({ cardHeights: { [created.card.id]: 440 } }),
       ],
     })
     const page = await openTitan({
@@ -1138,9 +1148,16 @@ test(
     const result = JSON.parse(await chrome({
       script: `
     await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]');
-    await page.click('[data-titan-workspace="${titan.id}"] .titan-title');
+    await page.eval(() => {
+      const segment = document.querySelector('nav[aria-label="Titan navigation"] [aria-current="page"]');
+      const box = segment.getBoundingClientRect();
+      segment.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + 8, clientY: box.bottom }));
+    });
+    await page.wait('[role="menu"] [role="menuitem"]');
+    await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(item => item.textContent.includes('Rename')).click());
+    await page.wait('[aria-label="Titan name"]');
     const renameAtEmojiBoundary = await page.eval(() => {
-      const field = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Titan name"]');
+      const field = document.querySelector('[aria-label="Titan name"]');
       field.select();
       const clipboardData = new DataTransfer();
       clipboardData.setData('text/plain', ${JSON.stringify(`${name.slice(1)}\n🐉`)});
@@ -1148,15 +1165,15 @@ test(
       return field.value;
     });
     await page.eval(() => {
-      const field = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Titan name"]');
+      const field = document.querySelector('[aria-label="Titan name"]');
       field.select();
       const clipboardData = new DataTransfer();
       clipboardData.setData('text/plain', ${JSON.stringify(name.split('').join('\n'))});
       field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
     });
-    const renameFits = await page.eval(() => { const field = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Titan name"]'); return field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1; });
+    const renameFits = await page.eval(() => { const field = document.querySelector('[aria-label="Titan name"]'); return field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1; });
     await page.press('Enter');
-    await page.wait('[data-titan-workspace="${titan.id}"] .titan-title[aria-label="Edit ${name}"]');
+    await page.wait('nav[aria-label="Titan navigation"] [aria-current="page"][aria-label^="${name}"]');
     ${fillComposer({
       selector: `[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]`,
       text: prose,
@@ -1494,14 +1511,6 @@ test(
         );
       })`
 
-    const fold = ({ item }: { item: string }) => chrome({
-      script: `
-    await page.click('.titan-chip[aria-current="page"]');
-    await page.wait('[role="menu"] [role="menuitem"]');
-    await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(item => (item.getAttribute('aria-label') ?? item.textContent) === ${JSON.stringify(item)}).click());
-  `,
-    })
-
     const expandedWorkspaceWidth = Number(await chrome({
       script: `
     await page.wait('${workspace} [data-column] .running-count');
@@ -1509,7 +1518,14 @@ test(
     console.log(await page.eval(() => document.querySelector('${workspace}').getBoundingClientRect().width));
   `,
     }))
-    await fold({ item: 'Fold Titan' })
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { collapsed: true } }),
+      ],
+    })
     const strip = JSON.parse(await chrome({
       script: `
     await page.wait('${workspace} [aria-label="Unfold Titan"]');
@@ -1659,162 +1675,130 @@ test(
 )
 
 test(
-  'the whole right edge of the Titan panel resizes it',
+  'the border between the chat and the rows drags from any height, stops where a card still fits and keeps its width, and is colored only with the keyboard focus or while dragged',
   async () => {
     const titan = await othrys.titan()
-    const project = titan.folder({ name: 'Edge project' })
-    await titan.owner({
-      args: [
-        'project',
-        'add',
-        project,
-      ],
-    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
-      viewport: {
-        width: 1440,
-        height: 900,
-      },
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
-    await workspace.locator(`[data-column="${columnOf({ path: project })}"]`).waitFor()
-    const edges = [
-      {
-        panel: workspace.locator('.titan-chat'),
-        name: 'Resize Titan panel',
-        edge: 'top',
-      },
-    ]
+    const chat = workspace.locator('.titan-chat')
+    const rows = workspace.getByRole(
+      'list',
+      { name: 'Projects' },
+    )
+    const border = workspace.getByRole(
+      'separator',
+      { name: 'Resize Titan panel' },
+    )
 
-    const requestedWidths = new Map<string, number>()
-
-    for (const {
-      panel,
-      name,
-      edge,
-    } of edges) {
-      const separator = workspace.getByRole(
-        'separator',
-        { name },
-      )
+    const widthOf = async ({ panel }: { panel: Locator }) => {
       const box = await panel.boundingBox()
 
-      if (!box) {
-        throw new Error(`${name} has no panel`)
-      }
+      return Math.round(box!.width)
+    }
 
-      const dragDistance = 40
-      const expectedWidth = Math.round(box.width) - dragDistance
-      requestedWidths.set(
-        name,
-        expectedWidth,
-      )
-      const x = box.x + box.width - 0.5
-      const y = edge === 'top' ? box.y + 0.5 : box.y + box.height - 0.5
-      const lineColor = () => separator.evaluate(element =>
-        getComputedStyle(
-          element,
-          '::after',
-        ).backgroundColor)
-      const restingColor = await lineColor()
+    const chatIs = ({ width }: { width: number }) => until({
+      what: `the chat to be ${width} px wide and saved`,
+      check: async () => await widthOf({ panel: chat }) === width
+        && await border.getAttribute('aria-valuenow') === String(width),
+    })
+    const NOT_DRAWN = 'rgba(0, 0, 0, 0)'
+    const color = () => border.evaluate(element => getComputedStyle(
+      element,
+      '::after',
+    ).backgroundColor)
+
+    const lineAt = async ({ height }: { height: number }) => {
+      const box = (await chat.boundingBox())!
+
+      return {
+        x: box.x + box.width,
+        y: box.y + box.height * height,
+      }
+    }
+
+    const drag = async ({
+      by,
+      height,
+    }: {
+      by: number
+      height: number
+    }) => {
+      const {
+        x,
+        y,
+      } = await lineAt({ height })
       await page.mouse.move(
         x,
         y,
       )
-      await until({
-        what: `${name} to highlight on hover`,
-        check: async () => await lineColor() !== restingColor,
-      })
+      expect(await color()).toBe(NOT_DRAWN)
       await page.mouse.down()
+      expect(await color()).not.toBe(NOT_DRAWN)
       await page.mouse.move(
-        x - dragDistance,
+        x + by,
         y,
       )
-      await until({
-        what: `a drag far from the middle of the edge to narrow ${name}`,
-        check: async () => Math.round(await panel.evaluate(element =>
-          element.getBoundingClientRect().width)) === expectedWidth,
-      })
+      expect(await color()).not.toBe(NOT_DRAWN)
       await page.mouse.up()
-      await until({
-        what: `${name} to retain the requested width after release`,
-        check: async () => await separator.getAttribute('aria-valuenow') === String(expectedWidth),
-      })
-      await page.mouse.move(
-        0,
-        0,
-      )
-      await until({
-        what: `${name} to stop highlighting once the mouse leaves after a drag`,
-        check: async () => await lineColor() === restingColor,
-      })
-      await page.keyboard.press('Tab')
-      const resizedBox = await panel.boundingBox()
-
-      if (!resizedBox) {
-        throw new Error(`${name} has no resized panel`)
-      }
-
-      const resizedX = resizedBox.x + resizedBox.width - 0.5
-      const resizedY = edge === 'top' ? resizedBox.y + 0.5 : resizedBox.y + resizedBox.height - 0.5
-      await page.mouse.move(
-        resizedX,
-        resizedY,
-      )
-      await page.mouse.down()
-      await page.mouse.up()
-      await until({
-        what: `${name} to receive focus from the click`,
-        check: () => separator.evaluate(element => element === document.activeElement),
-      })
-      await page.mouse.move(
-        0,
-        0,
-      )
-      await until({
-        what: `${name} to stop highlighting once the mouse leaves after a click`,
-        check: async () => await lineColor() === restingColor,
-      })
     }
 
-    for (const { name } of edges) {
-      const separator = workspace.getByRole(
-        'separator',
-        { name },
-      )
-      await separator.focus()
-      await page.keyboard.press('Shift+Tab')
-      await page.keyboard.press('Tab')
-      await until({
-        what: `${name} to show the edge highlight on keyboard focus`,
-        check: async () => await separator.evaluate(element => {
-          const color = getComputedStyle(
-            element,
-            '::after',
-          ).backgroundColor
+    await rows.waitFor()
+    const startWidth = await widthOf({ panel: chat })
+    await drag({
+      by: 120,
+      height: 0.1,
+    })
+    await chatIs({ width: startWidth + 120 })
+    await drag({
+      by: -200,
+      height: 0.95,
+    })
+    await chatIs({ width: startWidth - 80 })
 
-          return element.matches(':focus-visible') && color !== 'rgba(0, 0, 0, 0)'
-        }),
-      })
-    }
-
+    await drag({
+      by: 5000,
+      height: 0.5,
+    })
+    const narrowestRows = await widthOf({ panel: rows })
+    expect(narrowestRows).toBeGreaterThan(380)
+    const widestChat = await widthOf({ panel: chat })
+    await chatIs({ width: widestChat })
     await page.reload()
+    await chatIs({ width: widestChat })
+    expect(await widthOf({ panel: rows })).toBe(narrowestRows)
 
-    for (const [
-      name,
-      width,
-    ] of requestedWidths) {
-      const separator = workspace.getByRole(
-        'separator',
-        { name },
-      )
-      await until({
-        what: `${name} to restore the saved width after reload`,
-        check: async () => await separator.getAttribute('aria-valuenow') === String(width),
-      })
-    }
+    await page.setViewportSize({
+      width: 1000,
+      height: 900,
+    })
+    await until({
+      what: 'the chat to give way in a narrower window',
+      check: async () => await widthOf({ panel: rows }) === narrowestRows
+        && await widthOf({ panel: chat }) < widestChat,
+    })
+
+    const {
+      x,
+      y,
+    } = await lineAt({ height: 0.3 })
+    await page.mouse.dblclick(
+      x,
+      y,
+    )
+    await chatIs({ width: startWidth })
+    await page.mouse.move(
+      0,
+      0,
+    )
+    await chat.locator('.composer-text').focus()
+    expect(await color()).toBe(NOT_DRAWN)
+    await border.focus()
+    await page.keyboard.press('ArrowRight')
+    await chatIs({ width: startWidth + 8 })
+    expect(await color()).not.toBe(NOT_DRAWN)
   },
 )
 
@@ -2803,6 +2787,17 @@ test(
   async () => {
     const titan = await othrys.titan()
     const other = await othrys.titan()
+
+    await nameInPolis({
+      titan,
+      name: 'Dione',
+      polis: 'forms',
+    })
+    await nameInPolis({
+      titan: other,
+      name: 'Phoebe',
+      polis: 'forms',
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -2837,7 +2832,18 @@ test(
       expect(titles({ id: other.id })).not.toContain('Typed before opening another Titan')
 
       await title({ id: other.id }).fill('Typed before switching back')
-      await page.locator(`button[data-sort-kind="titan"][data-sort-id="${titan.id}"]`).click()
+      await page.getByRole(
+        'navigation',
+        { name: 'Titan navigation' },
+      )
+        .getByRole(
+          'button',
+          {
+            name: 'Dione',
+            exact: true,
+          },
+        )
+        .click()
       await ideas({ id: titan.id }).click()
       expect(await title({ id: titan.id }).inputValue()).toBe('')
       await until({

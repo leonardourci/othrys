@@ -15,7 +15,7 @@ import { resolveSkillReferences } from './skill-invocation.ts'
 import { withWriter } from '#core/writer.ts'
 import { applyDecision } from '#core/decision.ts'
 import { TITAN_CARD } from './identity.ts'
-import { failTitanInput } from './received.ts'
+import { failTitanInput, waitsForQuota } from './received.ts'
 import { agentRequest } from '#core/request-context.ts'
 import { finishQuotaProbe, probeAccountQuota } from '#workers/account-waits.ts'
 import { recordQuotaWaitingInput } from '#workers/quota-observation.ts'
@@ -221,6 +221,7 @@ export async function titanSend({
           writer,
           task: TITAN_CARD,
           account: chosen.account,
+          inputs: [message.id],
         }),
       })
     }
@@ -251,8 +252,7 @@ export async function titanSend({
 
     const messages = loadTitan({ titanId }).state.titanMessages ?? []
     const pending = messages.filter(input => probing && input.id !== message.id
-      && input.action === 'send' && !input.toOwner && !input.received && !input.queued
-      && !input.stopped && !input.failure && ownerActor({ actor: input.actor }))
+      && waitsForQuota({ message: input }) && !input.queued)
     const text = [
       ...pending,
       message,

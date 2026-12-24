@@ -16,6 +16,8 @@ const GLOB: [char; 5] = ['*', '?', '[', '{', '$'];
 #[derive(Deserialize)]
 struct Call {
     cwd: PathBuf,
+    #[serde(default)]
+    tool_name: String,
     tool_input: Input,
 }
 
@@ -24,6 +26,8 @@ struct Input {
     file_path: Option<String>,
     notebook_path: Option<String>,
     command: Option<String>,
+    path: Option<String>,
+    pattern: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -109,7 +113,8 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
         })
         .collect();
 
-    let (path, polis) = opened(&call, user).into_iter().find_map(|path| {
+    let opened = opened(&call, user);
+    let (path, polis) = opened.iter().find_map(|path| {
         let (polis, _) = foreign
             .iter()
             .find(|(_, folder)| path.starts_with(folder))?;
@@ -117,12 +122,12 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
         let asked = fs::metadata(&once)
             .and_then(|file| file.modified())
             .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < ONCE_LASTS));
-        (!asked && !in_setup(&path, agent)).then(|| (path, (*polis).clone()))
+        (!asked && !in_setup(path, agent)).then(|| (path, (*polis).clone()))
     })?;
 
     let once = once_file(agent, &polis);
     fs::create_dir_all(once.parent()?).ok()?;
-    let same = same_file(&named_files(&call, &path, user), own_folders, user)
+    let same = same_file(&named_files(&opened, path), own_folders, user)
         .map(|file| format!("use the same file at {}, or ", file.display()))
         .unwrap_or_default();
     Some(format!(
@@ -133,14 +138,11 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
     ))
 }
 
-fn named_files(call: &Call, refused: &Path, user: &Path) -> Vec<PathBuf> {
-    if refused.is_file() {
-        return vec![refused.to_owned()];
-    }
-    words(call.tool_input.command.as_deref().unwrap_or_default())
+fn named_files(opened: &[PathBuf], refused: &Path) -> Vec<PathBuf> {
+    opened
         .iter()
-        .map(|word| absolute(word, refused, user))
         .filter(|path| path.starts_with(refused) && path.is_file())
+        .cloned()
         .collect()
 }
 
@@ -205,20 +207,32 @@ fn once_file(agent: &Agent, polis: &str) -> PathBuf {
 fn opened(call: &Call, user: &Path) -> Vec<PathBuf> {
     let input = &call.tool_input;
     if let Some(command) = &input.command {
-        return words(command)
-            .iter()
-            .map(|word| word.split(GLOB).next().unwrap_or_default().to_owned())
-            .filter(|word| word.contains('/') || word.starts_with('~'))
-            .map(|word| absolute(&word, &call.cwd, user))
-            .filter(|path| path.exists())
-            .collect();
+        return paths_in(command, &call.cwd, user);
     }
+    let searched = input
+        .path
+        .as_ref()
+        .map(|path| absolute(path, &call.cwd, user))
+        .or_else(|| (call.tool_name == "Grep").then(|| call.cwd.clone()));
+    let glob = input
+        .pattern
+        .as_ref()
+        .filter(|_| call.tool_name == "Glob")
+        .map(|pattern| {
+            let folder = searched.as_deref().unwrap_or(&call.cwd);
+            absolute(before_glob(pattern), folder, user)
+        });
     [&input.file_path, &input.notebook_path]
         .into_iter()
         .flatten()
         .map(|path| absolute(path, &call.cwd, user))
-        .filter(|path| path.exists() || path.parent().is_some_and(Path::exists))
+        .chain(searched)
+        .chain(glob)
         .collect()
+}
+
+fn before_glob(path: &str) -> &str {
+    path.split(GLOB).next().unwrap_or_default()
 }
 
 /// Expands `~` and takes `.` and `..` out without following links: a path through a link in the
@@ -247,6 +261,9 @@ fn absolute(path: &str, cwd: &Path, user: &Path) -> PathBuf {
 /// and the home's dotfiles link to is the agent's own setup too.
 fn in_setup(path: &Path, agent: &Agent) -> bool {
     let user = &agent.user;
+    if agent.app.as_ref().is_some_and(|app| path.starts_with(app)) {
+        return true;
+    }
     let Ok(real) = path.canonicalize() else {
         return false;
     };
@@ -269,23 +286,24 @@ fn in_setup(path: &Path, agent: &Agent) -> bool {
         .any(|target| real.starts_with(target))
 }
 
-/// The words of a shell command that could be paths. Quoted text with spaces and heredocs are
-/// prose or scripts, and an `othrys` command names folders without opening them.
-fn words(command: &str) -> Vec<String> {
+/// Quoted text with spaces is a path only as a whole, heredocs are scripts, and an `othrys`
+/// command names folders without opening them.
+fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
     let command = without_heredocs(command);
+    let mut paths = Vec::new();
+    let mut cwd = cwd.to_owned();
+    let mut outer = Vec::new();
     let mut words = Vec::new();
     let mut word = String::new();
-    let mut quoted_prose = false;
     let mut quote = None;
-    let mut first = true;
-    let mut skipping = false;
+    let mut quoted_space = false;
     let mut letters = command.chars().chain(['\n']);
     while let Some(letter) = letters.next() {
         if let Some(open) = quote {
             if letter == open {
                 quote = None;
             } else {
-                quoted_prose |= letter.is_whitespace();
+                quoted_space |= letter.is_whitespace();
                 word.push(letter);
             }
             continue;
@@ -295,25 +313,49 @@ fn words(command: &str) -> Vec<String> {
             '\\' => word.extend(letters.next().filter(|next| *next != '\n')),
             _ if letter.is_whitespace() || ";|&()<>`".contains(letter) => {
                 if !word.is_empty() {
-                    if first {
-                        skipping = word == "othrys";
-                    }
-                    first = false;
-                    if !quoted_prose && !skipping {
-                        words.push(path_part(&word));
-                    }
+                    let named = path_part(&word);
+                    words.push(if quoted_space {
+                        named
+                    } else {
+                        before_glob(&named).to_owned()
+                    });
                 }
                 word.clear();
-                quoted_prose = false;
+                quoted_space = false;
                 if "\n;|&()`".contains(letter) {
-                    first = true;
-                    skipping = false;
+                    cwd = next_folder(&words, cwd, user, &mut paths);
+                    words.clear();
+                }
+                match letter {
+                    '(' => outer.push(cwd.clone()),
+                    ')' => cwd = outer.pop().unwrap_or(cwd),
+                    _ => {}
                 }
             }
             _ => word.push(letter),
         }
     }
-    words
+    paths.retain(|path| path.exists());
+    paths
+}
+
+fn next_folder(words: &[String], cwd: PathBuf, user: &Path, paths: &mut Vec<PathBuf>) -> PathBuf {
+    let Some((program, arguments)) = words.split_first() else {
+        return cwd;
+    };
+    if program == "othrys" {
+        return cwd;
+    }
+    let named = |word: &String| absolute(word, &cwd, user);
+    paths.extend(words.iter().filter(|word| !word.is_empty()).map(named));
+    if program != "cd" {
+        return cwd;
+    }
+    if arguments.is_empty() {
+        return user.to_owned();
+    }
+    let folder = arguments.iter().map(named).find(|path| path.is_dir());
+    folder.unwrap_or(cwd)
 }
 
 fn path_part(word: &str) -> String {
@@ -369,6 +411,7 @@ mod tests {
         for folder in [
             "projects/app",
             "projects/dev/skills/commit",
+            "projects/my app",
             "granted/api",
             ".claude/skills",
             ".agents",
@@ -381,6 +424,7 @@ mod tests {
             "projects/dev/AGENTS.md",
             "projects/dev/other.md",
             "projects/dev/skills/commit/SKILL.md",
+            "projects/my app/a.txt",
             "granted/api/a.txt",
         ] {
             fs::write(user.join(file), "x").unwrap();
@@ -411,6 +455,11 @@ mod tests {
         refusal(call.to_string().as_bytes(), agent)
     }
 
+    fn search(agent: &Agent, tool: &str, input: serde_json::Value) -> Option<String> {
+        let call = serde_json::json!({"cwd": agent.user.join("granted"), "tool_name": tool, "tool_input": input});
+        refusal(call.to_string().as_bytes(), agent)
+    }
+
     fn command(agent: &Agent, command: &str) -> Option<String> {
         let command = command.replace("<user>", agent.user.to_str().unwrap());
         let call = serde_json::json!({"cwd": agent.user.join("granted"), "tool_input": {"command": command}});
@@ -424,13 +473,13 @@ mod tests {
         assert!(refused.contains("belongs to the polis personal and you work in work"));
         assert!(refused.contains("if the owner asked for it, run `touch "));
         assert!(file(&agent, "~/projects/app/new.txt").is_some());
+        assert!(file(&agent, "~/projects/new/folder/a.txt").is_some());
         for path in [
             "~/granted/api/a.txt",
             "~/.othrys/settings.json",
             "~/.zshrc",
             "/tmp/x",
             "~/projects-old/a.txt",
-            "~/projects/gone/a.txt",
         ] {
             assert_eq!(file(&agent, path), None, "{path}");
         }
@@ -459,6 +508,7 @@ mod tests {
         assert!(file(&agent, installed).is_some());
         agent.app = Some(agent.user.join("projects/app"));
         assert_eq!(file(&agent, installed), None);
+        assert_eq!(file(&agent, "~/projects/app/new/folder/file"), None);
         assert!(file(&agent, "~/projects/dev/other.md").is_some());
     }
 
@@ -467,6 +517,7 @@ mod tests {
         let agent = work_agent();
         let setup = agent.user.join("projects/dev/AGENTS.md");
         symlink(&setup, agent.user.join(".agents/AGENTS.md")).unwrap();
+        fs::create_dir_all(agent.user.join("granted/cd")).unwrap();
         assert!(command(&agent, "cat ~/projects/dev/AGENTS.md ~/projects/app/a.txt").is_some());
         for text in [
             "cat ~/projects/app/a.txt",
@@ -475,6 +526,13 @@ mod tests {
             "grep -rn x \"<user>/projects/app\" | head",
             "ls ~/projects/*",
             "cat ../projects/app/a.txt",
+            "cat \"<user>/projects/my app/a.txt\"",
+            "cat ~/projects/my\\ app/a.txt",
+            "cd ~ && cat projects/app/a.txt",
+            "cd && cat projects/app/a.txt",
+            "cd ../projects && cat app/a.txt",
+            "cd ~; ls projects",
+            "(cd ~/.othrys && ls); cat ../projects/app/a.txt",
         ] {
             assert!(command(&agent, text).is_some(), "{text}");
         }
@@ -482,13 +540,55 @@ mod tests {
             "cat api/a.txt",
             "git commit -m \"move it out of ~/projects/app soon\"",
             "cat <<'E' >note.md\nsee ~/projects/app/a.txt\nE",
+            "git commit -m \"~/projects/app is where it was\"",
+            "grep -o '<user>/projects/app/[^ ,]*' api/a.txt",
             "othrys task create --folder ~/projects/app --title x",
+            "cd ~ && othrys task create --folder projects/app",
+            "(cd ~ && ls); ls projects",
             "ls ~/.othrys/projects ~/projects-old",
             "cat ~/projects/gone 2>/dev/null",
             "echo \"unclosed ~/projects/app",
         ] {
             assert_eq!(command(&agent, text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn a_search_is_refused_for_the_folder_it_looks_in_and_not_for_the_text_it_looks_for() {
+        let agent = work_agent();
+        let theirs = agent.user.join("projects/app");
+        let ours = agent.user.join("granted/api");
+        for (tool, input) in [
+            ("Grep", serde_json::json!({"pattern": "x", "path": theirs})),
+            (
+                "Glob",
+                serde_json::json!({"pattern": "*.txt", "path": "../projects"}),
+            ),
+            (
+                "Glob",
+                serde_json::json!({"pattern": theirs.join("**/*.txt")}),
+            ),
+            (
+                "Glob",
+                serde_json::json!({"pattern": "projects/*", "path": agent.user}),
+            ),
+        ] {
+            assert!(search(&agent, tool, input.clone()).is_some(), "{input}");
+        }
+        for (tool, input) in [
+            ("Grep", serde_json::json!({"pattern": theirs})),
+            ("Grep", serde_json::json!({"pattern": theirs, "path": ours})),
+            ("Glob", serde_json::json!({"pattern": "**/*.txt"})),
+            (
+                "Glob",
+                serde_json::json!({"pattern": "*.txt", "path": ours}),
+            ),
+        ] {
+            assert_eq!(search(&agent, tool, input.clone()), None, "{input}");
+        }
+        let call =
+            serde_json::json!({"cwd": theirs, "tool_name": "Grep", "tool_input": {"pattern": "x"}});
+        assert!(refusal(call.to_string().as_bytes(), &agent).is_some());
     }
 
     #[test]

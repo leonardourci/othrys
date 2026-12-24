@@ -82,7 +82,7 @@
     },
     "resetWidths": {
       "type": "object",
-      "description": "Restore the default chat width in every Titan.",
+      "description": "Restore the default widths of the chat and the project rows in every Titan.",
       "title": "Reset widths",
       "x-page": {
         "section": "layout",
@@ -265,7 +265,7 @@
         },
         "fontSize": {
           "type": "integer",
-          "description": "Cards and their tags, columns, menus and labels.",
+          "description": "Project rows, cards and their tags, menus and labels.",
           "minimum": 12,
           "maximum": 20,
           "default": 14,
@@ -544,7 +544,7 @@
           ]
         },
         "doneAfterHours": {
-          "description": "Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle.",
+          "description": "Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle. The packages and builds they left behind are removed at the same time.",
           "default": 1,
           "oneOf": [
             {
@@ -1309,7 +1309,7 @@
           },
           "icon": {
             "type": "string",
-            "description": "The icon the page shows for the polis; leave it out for none.",
+            "description": "The icon the page shows for the polis: temple, walls, harbour, column, theatre, amphora, trireme, lighthouse, acropolis, stoa, lyre, owl. Leave it out for none.",
             "minLength": 1
           },
           "color": {
@@ -1328,28 +1328,28 @@
     },
     "projects": {
       "type": "object",
-      "description": "The board columns by name, the same name as each one’s memory file, projects/<name>/memory.md.",
+      "description": "The projects by name, the same name as each one’s memory file, projects/<name>/memory.md.",
       "propertyNames": {
         "type": "string",
         "pattern": "\\S"
       },
       "additionalProperties": {
         "type": "object",
-        "description": "One column",
+        "description": "One project",
         "additionalProperties": true,
         "properties": {
           "repo": {
             "type": "string",
-            "description": "The column’s repository folder, an absolute path. A column without one only tracks, asks about and closes its tasks.",
+            "description": "The project’s repository folder, an absolute path. A project without one only tracks, asks about and closes its tasks.",
             "minLength": 1,
             "pattern": "^\\/",
             "affects": [
-              "task copies, pull request follow-up, landing and merging for the column"
+              "task copies, pull request follow-up, landing and merging for the project"
             ]
           },
           "github": {
             "type": "array",
-            "description": "The GitHub repositories, as owner/repo, whose pull requests belong to this column. List each repository once, regardless of case. If multiple columns claim a repository, its pull requests are not assigned automatically.",
+            "description": "The GitHub repositories, as owner/repo, whose pull requests belong to this project. List each repository once, regardless of case. If multiple projects claim a repository, its pull requests are not assigned automatically.",
             "items": {
               "type": "string",
               "description": "A GitHub repository as owner/repo",
@@ -1360,7 +1360,7 @@
           },
           "titans": {
             "type": "array",
-            "description": "The Titans whose boards show the column; an empty list detaches it everywhere and keeps its settings.",
+            "description": "The Titans that show the project’s row; an empty list detaches it everywhere and keeps its settings.",
             "items": {
               "type": "string",
               "description": "A Titan id",
@@ -1370,7 +1370,7 @@
             "uniqueItems": true,
             "default": [],
             "affects": [
-              "which Titans’ boards, memory lists and task pickers show the column"
+              "which Titans’ rows, memory lists and task pickers show the project"
             ]
           },
           "landing": {
@@ -1413,7 +1413,7 @@
           },
           "startCommand": {
             "type": "object",
-            "description": "A named command that starts this column’s workers.",
+            "description": "A named command that starts this project’s workers.",
             "additionalProperties": true,
             "required": [
               "name",

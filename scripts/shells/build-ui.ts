@@ -2,7 +2,7 @@ import { rename } from 'node:fs/promises'
 import { build } from 'vite'
 
 export async function buildShellUi() {
-  await build({
+  const output = await build({
     configFile: 'ui/shell.vite.config.ts',
     configLoader: 'native',
   })
@@ -10,4 +10,6 @@ export async function buildShellUi() {
     'shells/.build/ui/shell.html',
     'shells/.build/ui/index.html',
   )
+
+  return output
 }

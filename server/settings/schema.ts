@@ -213,7 +213,7 @@ const RAW_GLOBAL_SCHEMA = {
     default: DEFAULT_SETTINGS.theme,
   }),
   fontSize: fontSize({
-    description: 'Cards and their tags, columns, menus and labels.',
+    description: 'Project rows, cards and their tags, menus and labels.',
     key: 'fontSize',
   }),
   chatFontSize: fontSize({
@@ -315,7 +315,7 @@ const RAW_GLOBAL_SCHEMA = {
     affects: ['the model and effort of Titans created from now on'],
   },
   doneAfterHours: {
-    description: 'Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle.',
+    description: 'Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle. The packages and builds they left behind are removed at the same time.',
     default: DEFAULT_SETTINGS.doneAfterHours,
     oneOf: [
       {
@@ -582,14 +582,14 @@ export const TITAN_SCHEMA = noted({ schema: RAW_TITAN_SCHEMA })
 const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   repo: {
     ...text({
-      description: 'The column’s repository folder, an absolute path. A column without one only tracks, asks about and closes its tasks.',
+      description: 'The project’s repository folder, an absolute path. A project without one only tracks, asks about and closes its tasks.',
       pattern: /^\//,
     }),
-    affects: ['task copies, pull request follow-up, landing and merging for the column'],
+    affects: ['task copies, pull request follow-up, landing and merging for the project'],
   },
   github: {
     type: 'array',
-    description: 'The GitHub repositories, as owner/repo, whose pull requests belong to this column. List each repository once, regardless of case. If multiple columns claim a repository, its pull requests are not assigned automatically.',
+    description: 'The GitHub repositories, as owner/repo, whose pull requests belong to this project. List each repository once, regardless of case. If multiple projects claim a repository, its pull requests are not assigned automatically.',
     items: text({
       description: 'A GitHub repository as owner/repo',
       pattern: /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/,
@@ -597,8 +597,8 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
     uniqueItems: true,
   },
   titans: {
-    ...titanIds({ description: 'The Titans whose boards show the column; an empty list detaches it everywhere and keeps its settings.' }),
-    affects: ['which Titans’ boards, memory lists and task pickers show the column'],
+    ...titanIds({ description: 'The Titans that show the project’s row; an empty list detaches it everywhere and keeps its settings.' }),
+    affects: ['which Titans’ rows, memory lists and task pickers show the project'],
   },
   landing: {
     ...choice({
@@ -629,7 +629,7 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   },
   startCommand: {
     type: 'object',
-    description: 'A named command that starts this column’s workers.',
+    description: 'A named command that starts this project’s workers.',
     additionalProperties: true,
     required: [
       'name',
@@ -788,14 +788,14 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
     poleis: POLEIS_SCHEMA,
     projects: {
       type: 'object',
-      description: 'The board columns by name, the same name as each one’s memory file, projects/<name>/memory.md.',
+      description: 'The projects by name, the same name as each one’s memory file, projects/<name>/memory.md.',
       propertyNames: {
         type: 'string',
         pattern: NON_BLANK.source,
       },
       additionalProperties: {
         ...object({
-          description: 'One column',
+          description: 'One project',
           properties: PROJECT_SCHEMA,
         }),
         dependentRequired: Object.fromEntries([

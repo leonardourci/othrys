@@ -1,12 +1,14 @@
 import { refreshConfirmedProject, refreshTarget } from '#projects/refresh-confirmed.ts'
 import { log } from '#core/diagnostics.ts'
-import { mergeObservation } from './merge-observation.ts'
+import { attemptFailed, mergeObservation } from './merge-observation.ts'
+import { announceAutoMerge } from './announce-auto-merge.ts'
+import { OTHRYS_ACTOR } from '#core/actors.ts'
 import { sendReply } from '#workers/reply.ts'
 import { decideLink } from './links.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
-import { failedChecks, newChangeRequests, newlyConflicting, type Link } from './model.ts'
+import { failedChecks, newChangeRequests, newlyConflicting, ranChecks, type Link } from './model.ts'
 import { liveTask, taskDone } from '#tasks/select.ts'
 import { githubErrorCode, githubRefused } from '#integrations/github/api.ts'
 import { pullRequestChangeRequests, pullRequestRef, pullRequestObservation, type PullRequestMergeability, type PullRequestObservation } from '#integrations/github/pull-request.ts'
@@ -96,7 +98,7 @@ function workerNews({
 
   const finished = checks && link.checks !== undefined
     && link.checks !== checks.summary
-    && checks.pending === 0 && checks.failed === 0
+    && ranChecks({ checks: checks.summary }) && checks.pending === 0 && checks.failed === 0
 
   if (finished && (card.sessionActivity ?? card.activity) !== 'working') {
     news.push(`Checks finished on ${observed.url}: ${checks.summary}.`)
@@ -433,6 +435,11 @@ export async function followPullRequests({
     const workflowTimingUnavailable = status.pendingWorkflows === null
     const checksHead = checks ? status.head : link.checksHead
     const at = new Date().toISOString()
+    const mergeFailed = link.mergeAttempt && outcome && attemptFailed({
+      attempt: link.mergeAttempt,
+      outcome,
+      at,
+    })
 
     const workflowsFor = ({ current }: { current: Link }) => {
       if (!checks) {
@@ -459,7 +466,7 @@ export async function followPullRequests({
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
       && link.reviewedReviewCount === reviewedReviewCount
       && (status.title === undefined || link.title === status.title)
-      && sameOutcome && !link.unread && pendingStateUnchanged
+      && sameOutcome && !mergeFailed && !link.unread && pendingStateUnchanged
       && link.checksHead === checksHead
       && Boolean(link.checksVerificationUnavailable) === !checks
       && (!checks || Boolean(link.workflowTimingUnavailable) === workflowTimingUnavailable)
@@ -570,6 +577,14 @@ export async function followPullRequests({
           confirmedAt: at,
         },
       })
+
+      if (recorded.link.mergeAttempt?.by === OTHRYS_ACTOR) {
+        await announceAutoMerge({
+          titanId,
+          task: card.id,
+          url: recorded.link.url,
+        })
+      }
     }
 
     const news = workerNews({

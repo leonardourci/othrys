@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { git } from './setup/upgrade.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 const INSTALLATION = join(
   import.meta.dirname,
@@ -1447,13 +1448,7 @@ test(
           config,
           before,
         )
-        rmSync(
-          folder,
-          {
-            recursive: true,
-            force: true,
-          },
-        )
+        removeScratch({ path: folder })
         writeFileSync(
           folder,
           'Not a folder',
@@ -1464,6 +1459,47 @@ test(
       config,
       'utf8',
     )).toBe(before)
+  },
+)
+
+test(
+  'setup check names gh-axi as missing until it is a file that can run',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'gh-axi-check' })
+    const file = join(
+      folder,
+      'gh-axi',
+    )
+    writeFileSync(
+      file,
+      '',
+    )
+    const missing = async ({ ghAxi }: { ghAxi: string }) => (parsed(await operation({
+      env: {
+        ...process.env,
+        OTHRYS_GH_AXI: ghAxi,
+      },
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })).missing ?? []).map((item: { name: string }) => item.name)
+
+    for (const ghAxi of [
+      join(
+        folder,
+        'absent',
+      ),
+      folder,
+      file,
+    ]) {
+      expect(await missing({ ghAxi })).toContain('gh-axi')
+    }
+
+    expect(await missing({ ghAxi: process.execPath })).not.toContain('gh-axi')
   },
 )
 

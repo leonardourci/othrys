@@ -1589,7 +1589,7 @@ test.each([
       'region',
       { name: 'Titan conversation' },
     )
-    await page.locator('[data-titan-workspace][data-active=true] .titan-head').getByRole(
+    await page.locator('header[aria-label="Othrys navigation"]').getByRole(
       'button',
       {
         name: 'Stop everything',
@@ -1636,7 +1636,7 @@ test.each([
     expect(await pauseNotice.count()).toBe(1)
     await workerNotice.waitFor()
     expect(await workerNotice.count()).toBe(1)
-    await page.locator('[data-titan-workspace][data-active=true] .titan-head').getByRole(
+    await page.locator('header[aria-label="Othrys navigation"]').getByRole(
       'button',
       {
         name: 'Resume',

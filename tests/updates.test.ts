@@ -72,7 +72,7 @@ const reportWake = ({
 })
 
 test(
-  'a report stays listed after a quiet turn and a restart until Titan processes its ID',
+  'a report stays listed after a quiet turn and a restart until Titan processes its ID, and a restart does not bring it back',
   async () => {
     const titan = await othrys.titan()
     const { session } = await turn({
@@ -139,11 +139,12 @@ test(
       expect(run.output).toMatchObject({ processed })
     }
 
+    await othrys.restart({ restored: titan })
     const final = await turn({
       titan,
       text: 'And now?',
     })
-    expect(final.heard).not.toContain('Export written')
+    expect(final.session.received.join('\n')).not.toContain('Export written')
     expect(final.heard).toContain(`- record ${JSON.stringify(idOf({
       text: later,
       report: 'Upload needs a password',

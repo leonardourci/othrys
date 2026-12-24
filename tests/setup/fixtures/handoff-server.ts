@@ -27,7 +27,7 @@ if (crashAfterCommit) {
     target,
     cwd: crashAfterCommit,
     branch: 'iris/target-2',
-    cut: process.env.OTHRYS_CRASH_SCOPE_CUT === 'first' ? 'first' : 'both',
+    cut: 'first',
     after: ({ first }) => {
       if (process.env.OTHRYS_CRASH_PROOF) {
         writeRecord({

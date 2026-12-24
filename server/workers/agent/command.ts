@@ -28,7 +28,7 @@ const profile = ({ env }: { env: NodeJS.ProcessEnv }) => {
   return config
 }
 
-export function commandProvider(): Provider {
+export function commandProvider({ stopGrace }: { stopGrace?: number } = {}): Provider {
   return {
     async models({ env }) {
       return profile({ env }).models.map(value => ({
@@ -86,7 +86,10 @@ export function commandProvider(): Provider {
       const close = () => {
         if (active) {
           stopped = true
-          stopChild({ child: active })
+          stopChild({
+            child: active,
+            grace: stopGrace,
+          })
         }
       }
 
