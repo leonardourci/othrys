@@ -1,3 +1,4 @@
+import { withDeviceTimes } from '#web-shared/time.ts'
 import { runBlocker, projectPause } from '#pauses/gate.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
@@ -59,10 +60,11 @@ export function observedStatus({
   })
 
   if (pause) {
+    const reason = withDeviceTimes({ text: pause.reason })
     let text = 'Paused · conversation kept'
 
     if (pause.account) {
-      text = `Waiting · ${pause.reason}`
+      text = `Waiting · ${reason}`
     } else if (state?.pause) {
       text = 'Waiting · Titan is stopped'
     } else if (card?.project && projectPause({
@@ -75,7 +77,7 @@ export function observedStatus({
     return {
       kind: 'paused',
       text,
-      details: pause.reason,
+      details: reason,
     }
   }
 

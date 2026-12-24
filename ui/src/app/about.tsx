@@ -1,5 +1,5 @@
 import type { UpgradeStatus } from '#upgrade/model.ts'
-import { clock } from '#web-titan/chat.ts'
+import { clock } from '#web-shared/time.ts'
 import { versionName } from '#cli/version-name.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Disclosure } from '#web-shared/ui/disclosure.tsx'
