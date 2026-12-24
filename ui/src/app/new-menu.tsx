@@ -349,7 +349,7 @@ function NewPolisForm({
   command: Command
   close(): void
 }) {
-  const [look] = useState(() => pickPolis({ taken: Object.keys(poleis) }))
+  const [look] = useState(() => pickPolis({ poleis }))
   const [
     name,
     setName,

@@ -85,31 +85,35 @@ const POLIS_CITIES = [
   ],
 ] as const
 
-const FALLBACK_ICON = 'temple'
+type Looks = Record<string, {
+  icon?: string
+  color?: string
+}>
 
-export function pickPolis({
-  taken,
-  random = Math.random,
-}: {
-  taken: string[]
-  random?(): number
-}): {
+// A new polis takes a Greek city no polis is named after, the city's icon when no polis has it, else the first free
+// icon, and the color fewest poleis use, so nothing it suggests is taken while something is free.
+export function pickPolis({ poleis }: { poleis: Looks }): {
   name: string
   icon: string
   color: string
 } {
-  const unused = POLIS_CITIES.filter(([name]) => !taken.includes(name))
-  const [
-    name,
-    icon,
-  ] = unused[Math.floor(random() * unused.length)] ?? [
-    `polis-${taken.length + 1}`,
-    FALLBACK_ICON,
-  ]
-  const color = POLIS_COLORS[Math.floor(random() * POLIS_COLORS.length)]!
+  const names = Object.keys(poleis)
+  const icons = Object.values(poleis).map(polis => polis.icon)
+  const colors = Object.values(poleis).map(polis => polis.color)
+  const unnamed = POLIS_CITIES.filter(([name]) => !names.includes(name))
+  const city = unnamed.find(([
+    , icon,
+  ]) => !icons.includes(icon)) ?? unnamed[0]
+  const freeIcon = POLIS_ICONS.find(icon => !icons.includes(icon)) ?? POLIS_ICONS[0]!
+  const icon = city && !icons.includes(city[1]) ? city[1] : freeIcon
+  const uses = ({ color }: { color: string }) => colors.filter(used => used === color).length
+  const color = POLIS_COLORS.reduce((
+    least,
+    next,
+  ) => uses({ color: next }) < uses({ color: least }) ? next : least)
 
   return {
-    name,
+    name: city?.[0] ?? `polis-${names.length + 1}`,
     icon,
     color,
   }
