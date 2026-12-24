@@ -208,6 +208,17 @@ async function onlyWideBoxesMove({
       scrollers: 0,
     })
 
+    for (const selector of OWN_SCROLL.split(', ')) {
+      const own = within.locator(selector).first()
+      await expect.poll(() => own.evaluate(element => {
+        element.scrollLeft = 100
+        const moved = element.scrollLeft > 0
+        element.scrollLeft = 0
+
+        return moved
+      })).toBe(true)
+    }
+
     // Playwright can send a real swipe only to Chromium.
     if (page.context().browser()!.browserType()
       .name() !== 'chromium') {
