@@ -14,7 +14,6 @@ const recorded = ({ name }: { name: string }) => JSON.parse(readFileSync(
   'utf8',
 )) as Record<string, unknown>
 
-// Stands in for othrys-vitals with answers the real program gave.
 export async function fakeVitals({ history = 'history' }: { history?: 'history' | 'history-before-pages' } = {}) {
   const asked: string[] = []
   let name = 'studio'

@@ -37,7 +37,6 @@ export interface MachineReading {
 export interface Machine {
   address: string
   reach: 'here' | 'tailscale' | 'address'
-  // Missing while othrys-vitals does not answer there.
   reading?: MachineReading
 }
 
@@ -69,7 +68,6 @@ export interface HistoryPoint {
 export interface MachineHistory {
   from: string
   to: string
-  // A time nobody watched has no point.
   points: HistoryPoint[]
   hottest: {
     at: string

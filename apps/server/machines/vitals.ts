@@ -31,13 +31,12 @@ const unreachable = ({
 async function ask({
   address,
   path,
-  name,
+  rename,
   timeoutMs = ANSWER_MS,
 }: {
   address: string
   path: string
-  // Sent with PUT; without it the request only reads.
-  name?: { name: string | null }
+  rename?: { name: string | null }
   timeoutMs?: number
 }): Promise<Fields> {
   let response: Response
@@ -50,10 +49,10 @@ async function ask({
         address,
       ),
       {
-        ...(name ? {
+        ...(rename ? {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(name),
+          body: JSON.stringify(rename),
         } : {}),
         redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs),
@@ -238,7 +237,7 @@ export async function saveName({
   const saved = await ask({
     address,
     path: '/v1/name',
-    name: { name: name.trim() || null },
+    rename: { name: name.trim() || null },
   })
 
   return {

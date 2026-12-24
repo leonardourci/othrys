@@ -341,11 +341,10 @@ test(
     const realFetch = fetch
     vi.stubGlobal(
       'fetch',
-      // eslint-disable-next-line othrys/object-params -- fetch owns this signature.
-      (
-        input: URL | string,
-        init?: RequestInit,
-      ) => {
+      (...[
+        input,
+        init,
+      ]: Parameters<typeof fetch>) => {
         const url = String(input)
 
         return realFetch(
