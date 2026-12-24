@@ -133,7 +133,7 @@ function appendTaskChat({
         return 0
       }
 
-      // Times come first: a stop between the two writes repeats a command, which reading ignores, and never loses one.
+      // KEEP: times come first: a stop between the two writes repeats a command, which reading ignores, and never loses one.
       const timesSaved = saveCommandTimes({
         titanId,
         task,

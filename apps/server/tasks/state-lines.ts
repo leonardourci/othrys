@@ -6,8 +6,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { NOT_STARTED, stateChanges, type SavedStatus, type StateChange } from './state-changes.ts'
 import { appendTimes, changeOf } from './times-file.ts'
 
-// Lines queued but not saved yet, so the next change compares with them and not with the state on disk.
-const queued = new WeakMap<NativeHome, Map<string, SavedStatus>>()
+const unsavedStatuses = new WeakMap<NativeHome, Map<string, SavedStatus>>()
 
 const taskOf = ({ scope }: { scope: string }) => scope === TITAN_CARD ? undefined : scope
 
@@ -55,7 +54,6 @@ async function saveStateLine({
   }
 }
 
-// Queued behind the commit that changed the cards, which never waits for it. A line lost here is written by the next change.
 export function queueStateLines({
   home,
   titan,
@@ -71,8 +69,8 @@ export function queueStateLines({
   events: readonly TitanEvent[]
   movedIn: ReadonlyMap<string, unknown>
 }): void {
-  const waiting = queued.get(home) ?? new Map<string, SavedStatus>()
-  queued.set(
+  const waiting = unsavedStatuses.get(home) ?? new Map<string, SavedStatus>()
+  unsavedStatuses.set(
     home,
     waiting,
   )

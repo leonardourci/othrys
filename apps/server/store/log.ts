@@ -10,7 +10,7 @@ const READ_BYTES = 64 * 1024
 const LOG_VERSION = 1
 export const CHAT_KIND = 'chat'
 export const STATE_KIND = 'state'
-// Builds from before state lines skip a version they do not know, so these lines never change how they number records.
+// KEEP: builds from before state lines skip a version they do not know, so these lines never change how they number records.
 const STATE_LINE_VERSION = 2
 const CHAT_PREFIX = new RegExp(`^\\{"n":(\\d+),"v":\\d+,"t":"${CHAT_KIND}",`)
 const CHAT_PREFIX_BYTES = 40

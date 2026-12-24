@@ -444,7 +444,7 @@ function* replayFileSteps<Value>({
         }),
       })
 
-      // A state line is no record of its own: numbering it would shift the numbers other records get at a restart.
+      // KEEP: a state line is no record of its own: numbering it would shift the numbers other records get at a restart.
       if (entry.t === STATE_KIND) {
         replayed += 1
         yield

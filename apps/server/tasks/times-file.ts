@@ -462,7 +462,7 @@ async function rebuildTimes({
   }
 }
 
-// A rebuild takes its turn with the chat lines saved to the same log, so it never replaces a command it did not read.
+// KEEP: a rebuild takes its turn with the chat lines saved to the same log, so it never replaces a command it did not read.
 export async function taskTimes({ ...source }: TimesSource): Promise<TaskTimes> {
   return keptTimes(source) ?? await queueChatWrite({
     path: join(

@@ -233,7 +233,6 @@ function catchUp({
 
   for (const source of sources) {
     let cursor = getCursor.get(source.key) as unknown as Cursor | undefined
-    // Chat and state lines can follow the last record, so the cursor may stand past it.
     const lastRecord = cursor && source.accepted.get(cursor.event)
     const belongs = !cursor || (cursor.pos <= source.position.bytes
       && lastRecord !== undefined && lastRecord.n <= cursor.n)
