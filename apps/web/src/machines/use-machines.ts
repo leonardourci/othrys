@@ -27,17 +27,26 @@ export function useMachines({
   const [
     answers,
     setAnswers,
-  ] = useState<ReadonlyMap<string, Pick<ShownMachine, 'reading' | 'state'>>>(new Map())
+  ] = useState<ReadonlyMap<string, Pick<ShownMachine, 'program' | 'reading' | 'state'>>>(new Map())
 
   const read = useCallback(
     async ({ address }: { address: string }) => {
-      const keep = ({ reading }: Pick<Machine, 'reading'>) => setAnswers(old => new Map(old).set(
-        address,
-        {
-          reading: reading ?? old.get(address)?.reading,
-          state: reading ? 'answers' : 'away',
-        },
-      ))
+      const keep = ({
+        reading,
+        program,
+      }: Partial<Machine>) => setAnswers(old => {
+        const removed = program?.installed === false
+        const last = removed ? undefined : old.get(address)?.reading
+
+        return new Map(old).set(
+          address,
+          {
+            reading: reading ?? last,
+            program: program ?? old.get(address)?.program,
+            state: reading ? 'answers' : 'away',
+          },
+        )
+      })
 
       try {
         const { machines } = await command({
@@ -47,7 +56,7 @@ export function useMachines({
             address,
           ],
         }) as unknown as { machines: Machine[] }
-        keep({ reading: machines[0]?.reading })
+        keep(machines[0] ?? {})
       } catch {
         keep({})
       }
