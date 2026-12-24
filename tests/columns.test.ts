@@ -63,6 +63,14 @@ const publish = ({
   state?: 'open' | 'merged'
   checks?: string
   mergeBehavior?: 'queued'
+  head?: string
+  branch?: string
+  notes?: string[]
+  checksAfterPush?: readonly never[]
+  statusesAfterPush?: readonly {
+    context: string
+    state: string
+  }[]
   lostAnswer?: {
     error: string
     merged?: boolean
@@ -571,5 +579,105 @@ test(
     expect(confirmed.merge).toBe('merged')
     expect(lines).toHaveLength(1)
     expect(submissions({ number: 73 })).toBe(1)
+  },
+)
+
+test(
+  'a merge that dates the note waits for the new commit\'s checks: none registered yet and a pending status both count as running',
+  async () => {
+    useFakeClock({
+      now: '2026-12-23T10:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    await task({
+      titan,
+      key: 'dated',
+    })
+    const fake = ({ number }: { number: number }) => pullRequestFile({
+      repository: 'shop',
+      number,
+    })
+    const merge = ({ number }: { number: number }) => [
+      'task',
+      'merge',
+      'dated',
+      '--url',
+      url({ number }),
+    ]
+
+    for (const [
+      number,
+      afterPush,
+    ] of [
+        [
+          75,
+          { checksAfterPush: [] },
+        ],
+        [
+          76,
+          {
+            statusesAfterPush: [
+              {
+                context: 'preview',
+                state: 'pending',
+              },
+            ],
+          },
+        ],
+      ] as const) {
+      publish({
+        number,
+        // The fake finds a commit's pull request by its head and branch.
+        head: String(number).repeat(20),
+        branch: `pr-${number}`,
+        notes: [`2026-12-21-${number}-cart.md`],
+        checksAfterPush: [],
+        ...afterPush,
+      })
+      await titan.owner({
+        args: [
+          'link',
+          'dated',
+          '--url',
+          url({ number }),
+        ],
+      })
+      expect(await titan.ownerRefused({ args: merge({ number }) })).toMatchObject({
+        code: 'MERGE_FAILED',
+        error: expect.stringContaining('still running'),
+      })
+      const dated = JSON.parse(readFileSync(
+        fake({ number }),
+        'utf8',
+      ))
+      expect(dated).toMatchObject({
+        state: 'open',
+        notes: [`2026-12-23-${number}-cart.md`],
+      })
+      expect(submissions({ number })).toBe(0)
+
+      writeRecord({
+        file: fake({ number }),
+        content: JSON.stringify({
+          ...dated,
+          statuses: [],
+          timingChecks: [
+            {
+              name: 'Lint',
+              status: 'completed',
+              conclusion: 'success',
+              app: { id: 1 },
+              head_sha: dated.head,
+            },
+          ],
+        }),
+      })
+      expect(await titan.owner({ args: merge({ number }) })).toMatchObject({
+        merge: 'merged',
+        head: dated.head,
+      })
+      expect(submissions({ number })).toBe(1)
+    }
   },
 )
