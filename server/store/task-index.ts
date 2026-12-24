@@ -271,14 +271,13 @@ const isStray = ({ dir }: { dir: string }) => [
 function unusedPath({ path }: { path: string }): string {
   let unused = path
 
-  for (let copy = 2; existsSync(unused); copy += 1) {
+  for (let copy = 2; lstatSync(unused, { throwIfNoEntry: false }); copy += 1) {
     unused = `${path}.${copy}`
   }
 
   return unused
 }
 
-// A home served through a symlink used to keep a task's full outputs in a folder of their own, away from the task.
 function adoptStrayFiles({
   stray,
   dir,
@@ -345,7 +344,6 @@ function adoptStrayFiles({
     })
   }
 
-  // A worker may still write to the report path it was given, so that file stays and the marker explains the folder.
   if (reports) {
     writeFileSync(
       join(
