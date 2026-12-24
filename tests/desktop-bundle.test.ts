@@ -7,7 +7,7 @@ import { expect, onTestFinished, test } from 'vitest'
 const SDK = '@anthropic-ai/claude-agent-sdk'
 const bundler = join(
   import.meta.dirname,
-  '../scripts/shells/bundle-server.ts',
+  '../scripts/desktop/bundle-server.ts',
 )
 
 test(
@@ -412,7 +412,13 @@ test(
           checkout,
           path,
         ),
-        { recursive: true },
+        {
+          recursive: true,
+          filter: source => source !== join(
+            root,
+            'apps/desktop/build',
+          ),
+        },
       )
     }
 

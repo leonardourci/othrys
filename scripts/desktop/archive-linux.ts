@@ -39,7 +39,7 @@ Terminal=false
       'othrys.svg',
     ),
   )
-  const tools = resolve('shells/desktop/build/tools')
+  const tools = resolve('apps/desktop/build/tools')
   await mkdir(
     tools,
     { recursive: true },
@@ -68,7 +68,7 @@ Terminal=false
     ],
   )
   const artifact = resolve(
-    'shells/desktop/build',
+    'apps/desktop/build',
     `Othrys-linux-${architecture}.AppImage`,
   )
   execFileSync(
