@@ -68,8 +68,7 @@ export function usePointerTime({
     return plot !== null
   }
 
-  // eslint-disable-next-line othrys/object-params -- The browser owns the event signature.
-  const wheeled = useEffectEvent((event: WheelEvent) => {
+  const wheeled = useEffectEvent(({ event }: { event: WheelEvent }) => {
     const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY)
 
     if (!drag || !sideways || !measure({ target: event.target })) {
@@ -87,10 +86,11 @@ export function usePointerTime({
       const observer = new ResizeObserver(() => {
         box.current = null
       })
+      const listener = (event: WheelEvent) => wheeled({ event })
       observer.observe(element)
       element.addEventListener(
         'wheel',
-        wheeled,
+        listener,
         { passive: false },
       )
 
@@ -98,7 +98,7 @@ export function usePointerTime({
         observer.disconnect()
         element.removeEventListener(
           'wheel',
-          wheeled,
+          listener,
         )
         cancelAnimationFrame(frame.current)
       }
@@ -106,13 +106,16 @@ export function usePointerTime({
     [],
   )
 
-  const point = ({ event }: { event: PointerEvent }) => {
+  const point = ({
+    target,
+    clientX,
+  }: Pick<PointerEvent, 'target' | 'clientX'>) => {
     if (heldAt.current !== null) {
-      draggedBy.current += heldAt.current - event.clientX
-      heldAt.current = event.clientX
+      draggedBy.current += heldAt.current - clientX
+      heldAt.current = clientX
       soon()
-    } else if (measure({ target: event.target })) {
-      pointedAt.current = event.clientX
+    } else if (measure({ target })) {
+      pointedAt.current = clientX
       soon()
     }
   }
@@ -124,17 +127,29 @@ export function usePointerTime({
   return {
     plots,
     handlers: {
-      // eslint-disable-next-line othrys/object-params -- React owns the event signature.
-      onPointerDown: (event: PointerEvent) => {
-        if (drag && measure({ target: event.target })) {
-          heldAt.current = event.clientX
-          event.currentTarget.setPointerCapture(event.pointerId)
+      onPointerDown: ({
+        target,
+        clientX,
+        currentTarget,
+        pointerId,
+      }: PointerEvent) => {
+        if (drag && measure({ target })) {
+          heldAt.current = clientX
+          currentTarget.setPointerCapture(pointerId)
         } else {
-          point({ event })
+          point({
+            target,
+            clientX,
+          })
         }
       },
-      // eslint-disable-next-line othrys/object-params -- React owns the event signature.
-      onPointerMove: (event: PointerEvent) => point({ event }),
+      onPointerMove: ({
+        target,
+        clientX,
+      }: PointerEvent) => point({
+        target,
+        clientX,
+      }),
       onPointerUp: release,
       onPointerCancel: release,
     },
