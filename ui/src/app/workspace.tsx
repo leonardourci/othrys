@@ -1068,18 +1068,13 @@ export function TitanView({
               />
             </ProfileSurface>
           )}
-          bar={({ openSheet }) => (
+          bar={({ navigation: phoneNavigation }) => (
             <PolisBar
               titans={edits.titans}
               poleis={poleis}
               selected={page === 'settings' ? undefined : navigation.titanId}
+              navigation={phoneNavigation}
               open={({ titan: id }) => {
-                if (openSheet && id === navigation.titanId) {
-                  openSheet()
-
-                  return
-                }
-
                 navigate({ url: `/titan/${encodeURIComponent(id)}/` })
                   .catch((error: Error) => notify({ text: error.message }))
               }}

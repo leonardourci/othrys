@@ -7,6 +7,7 @@ import type { TitanSummary } from '#core/server-titans.ts'
 import { BottomSheet } from '#web-shared/ui/bottom-sheet.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { NavChip } from './nav-chip.tsx'
+import type { PhoneNavigation } from './polis-bar.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
 import { openUsage } from '#web-usage/usage-open.ts'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
@@ -88,7 +89,7 @@ export function Panel({
   waiting: number
   sheet({ close }: { close(): void }): ReactNode
   // A phone has no room for a separate navigation button, so its bar opens the sheet itself.
-  bar({ openSheet }: { openSheet?(): void }): ReactNode
+  bar({ navigation }: { navigation?: PhoneNavigation }): ReactNode
 }) {
   const peeking = useTopEdgePeek({ enabled: shown && hidden && !phone })
   const [
@@ -188,7 +189,12 @@ export function Panel({
                 setSheetOpen(true)
               }}
             />
-          ) : bar({ openSheet: () => setSheetOpen(true) })}
+          ) : bar({
+            navigation: {
+              open: () => setSheetOpen(true),
+              expanded: sheetOpen,
+            },
+          })}
           {offline && <span className="offline text-meta text-red" role="status">offline</span>}
           {mainPages}
         </header>

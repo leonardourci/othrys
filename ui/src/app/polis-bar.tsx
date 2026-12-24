@@ -29,6 +29,12 @@ export interface PolisGroup {
   titans: TitanSummary[]
 }
 
+// On a phone the bar has no room for a separate navigation button, so the Titan you are in opens the sheet.
+export interface PhoneNavigation {
+  open(): void
+  expanded: boolean
+}
+
 export type ChangeLooks = ({
   polis,
   icon,
@@ -167,22 +173,38 @@ function TitanSegment({
   named,
   open,
   stop,
+  navigation,
 }: {
   titan: TitanSummary
   current: boolean
   named: boolean
   open({ titan }: { titan: string }): void
   stop: ReactNode
+  navigation?: PhoneNavigation
 }) {
   const fill = current ? 'bg-polis/18' : ''
+  const opensNavigation = current && navigation
+  const label = opensNavigation ? `${titanTitle(titan)}: open navigation` : titanTitle(titan)
 
   return (
     <span className={`titan-segment flex h-6.5 items-center border-l border-polis/30 ${fill}`}>
       <Button
         className="h-full min-h-0 gap-1.5 rounded-none px-2 py-0 font-bold"
         aria-current={current ? 'page' : undefined}
-        aria-label={titanTitle(titan)}
-        onClick={() => open({ titan: titan.id })}
+        aria-label={label}
+        aria-haspopup={opensNavigation ? 'dialog' : undefined}
+        aria-expanded={opensNavigation ? navigation.expanded : undefined}
+        onClick={({ currentTarget }) => {
+          if (!opensNavigation) {
+            open({ titan: titan.id })
+
+            return
+          }
+
+          // WebKit does not focus a tapped button, and the sheet gives focus back to what had it.
+          currentTarget.focus({ preventScroll: true })
+          navigation.open()
+        }}
       >
         <span className="inline-flex text-muted group-data-current/polis:text-polis"><Icon name={titan.icon ?? TITAN_MARK} size={ICON_SIZE.control} /></span>
         {named && <span className="titan-label whitespace-nowrap text-muted group-data-current/polis:text-ink">{titanTitle(titan)}</span>}
@@ -265,6 +287,7 @@ function PolisBadge({
   open,
   stop,
   changeLooks,
+  navigation,
 }: {
   group: PolisGroup
   selected?: string
@@ -272,6 +295,7 @@ function PolisBadge({
   open({ titan }: { titan: string }): void
   stop: ReactNode
   changeLooks: ChangeLooks
+  navigation?: PhoneNavigation
 }) {
   const current = group.titans.some(titan => titan.id === selected)
   const folded = !current && level >= FIT.othersFolded
@@ -305,6 +329,7 @@ function PolisBadge({
           named={titan.id === selected ? level < FIT.titanNameless : level < FIT.hereNameless}
           open={open}
           stop={stop}
+          navigation={navigation}
         />
       ))}
     </div>
@@ -320,6 +345,7 @@ export function PolisBar({
   stop,
   create,
   changeLooks,
+  navigation,
 }: {
   titans: TitanSummary[]
   poleis: Record<string, Polis>
@@ -328,6 +354,7 @@ export function PolisBar({
   stop: ReactNode
   create: ReactNode
   changeLooks: ChangeLooks
+  navigation?: PhoneNavigation
 }) {
   const groups = polisGroups({
     titans,
@@ -367,6 +394,7 @@ export function PolisBar({
           open={open}
           stop={stop}
           changeLooks={changeLooks}
+          navigation={navigation}
         />
       ))}
       {create}
