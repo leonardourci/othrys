@@ -177,3 +177,13 @@ sys/class/thermal/cooling_device0/type:cpufreq-cpu0
 sys/class/thermal/cooling_device0/cur_state:2";
     assert_eq!(heat(&samples(before, after)).state, Some(HeatState::Hot));
 }
+
+#[test]
+fn cooling_state_is_available_when_temperature_is_unavailable() {
+    let files = "sys/class/thermal/thermal_zone0/type:cpu-thermal
+sys/class/thermal/cooling_device0/type:cpufreq-cpu0
+sys/class/thermal/cooling_device0/cur_state:2";
+    let reading = heat(&samples(files, files));
+    assert_eq!(reading.celsius, None);
+    assert_eq!(reading.state, Some(HeatState::Hot));
+}

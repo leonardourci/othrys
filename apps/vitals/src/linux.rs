@@ -79,11 +79,15 @@ impl Sensors {
                 limit: passive_trip(zone),
             })
         });
-        let sensor = sensors.max_by(Sensor::compare)?;
+        let sensor = sensors.max_by(Sensor::compare);
+        let signal = self.cooling().map(HeatSignal::State);
+        if sensor.is_none() && signal.is_none() {
+            return None;
+        }
         Some(HeatSample {
-            celsius: Some(sensor.celsius),
-            limit_celsius: sensor.limit,
-            signal: self.cooling().map(HeatSignal::State),
+            celsius: sensor.as_ref().map(|sensor| sensor.celsius),
+            limit_celsius: sensor.and_then(|sensor| sensor.limit),
+            signal,
         })
     }
 
