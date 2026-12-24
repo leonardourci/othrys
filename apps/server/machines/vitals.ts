@@ -1,0 +1,248 @@
+import { TitanError } from '#store/errors.ts'
+import type { HistoryPoint, MachineHistory, MachineReading, Space } from './model.ts'
+
+const ANSWER_MS = 3_000
+const HISTORY_MS = 10_000
+const REFUSAL_LENGTH = 200
+
+type Fields = Record<string, unknown>
+
+const fieldsOf = ({ value }: { value: unknown }): Fields =>
+  typeof value === 'object' && value !== null ? value as Fields : {}
+
+const numberOf = ({ value }: { value: unknown }): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null
+
+const textOf = ({ value }: { value: unknown }): string | null => typeof value === 'string' ? value : null
+
+const unreachable = ({
+  address,
+  cause,
+}: {
+  address: string
+  cause?: unknown
+}) => new TitanError({
+  message: `othrys-vitals does not answer at ${address}`,
+  code: 'MACHINE_UNREACHABLE',
+  help: ['Check that the machine is on and that othrys-vitals runs there'],
+  cause,
+})
+
+async function ask({
+  address,
+  path,
+  name,
+  timeoutMs = ANSWER_MS,
+}: {
+  address: string
+  path: string
+  // Sent with PUT; without it the request only reads.
+  name?: { name: string | null }
+  timeoutMs?: number
+}): Promise<Fields> {
+  let response: Response
+  let answer: unknown
+
+  try {
+    response = await fetch(
+      new URL(
+        path,
+        address,
+      ),
+      {
+        ...(name ? {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(name),
+        } : {}),
+        redirect: 'error',
+        signal: AbortSignal.timeout(timeoutMs),
+      },
+    )
+    answer = await response.json()
+  } catch (error) {
+    throw unreachable({
+      address,
+      cause: error,
+    })
+  }
+
+  const fields = fieldsOf({ value: answer })
+
+  if (response.ok) {
+    return fields
+  }
+
+  const refusal = textOf({ value: fields.error })
+
+  if (refusal === null) {
+    throw unreachable({ address })
+  }
+
+  throw new TitanError({
+    message: refusal.slice(
+      0,
+      REFUSAL_LENGTH,
+    ),
+    code: response.status === 404 ? 'VITALS_TOO_OLD' : 'VALIDATION_ERROR',
+  })
+}
+
+function spaceOf({ value }: { value: unknown }): Space | null {
+  const fields = fieldsOf({ value })
+  const totalBytes = numberOf({ value: fields.totalBytes })
+  const usedBytes = numberOf({ value: fields.usedBytes })
+
+  return totalBytes === null || usedBytes === null ? null : {
+    totalBytes,
+    usedBytes,
+  }
+}
+
+const HEAT_STATES = [
+  'normal',
+  'warm',
+  'hot',
+] as const
+
+export async function askNow({ address }: { address: string }): Promise<MachineReading> {
+  const answer = await ask({
+    address,
+    path: '/v1/now',
+  })
+  const cores = fieldsOf({ value: answer.cores })
+  const heat = fieldsOf({ value: answer.heat })
+  const version = textOf({ value: answer.version })
+  const at = textOf({ value: answer.at })
+  const total = numberOf({ value: cores.total })
+  const inUse = numberOf({ value: cores.inUse })
+
+  if (version === null || at === null || total === null || inUse === null) {
+    throw unreachable({ address })
+  }
+
+  return {
+    version,
+    at,
+    name: textOf({ value: answer.name }),
+    computer: textOf({ value: answer.computer }),
+    system: textOf({ value: answer.system }),
+    cores: {
+      total,
+      inUse,
+      unit: cores.unit === 'threads' ? 'threads' : 'cores',
+    },
+    heat: {
+      celsius: numberOf({ value: heat.celsius }),
+      limitCelsius: numberOf({ value: heat.limitCelsius }),
+      state: HEAT_STATES.find(state => state === heat.state) ?? null,
+      hotSince: textOf({ value: heat.hotSince }),
+    },
+    memory: spaceOf({ value: answer.memory }),
+    disk: spaceOf({ value: answer.disk }),
+  }
+}
+
+function pointOf({ value }: { value: unknown }): HistoryPoint | undefined {
+  const point = fieldsOf({ value })
+  const cores = fieldsOf({ value: point.cores })
+  const heat = fieldsOf({ value: point.heat })
+  const at = textOf({ value: point.at })
+  const minutes = numberOf({ value: point.minutes })
+  const total = numberOf({ value: cores.total })
+  const inUse = numberOf({ value: cores.inUse })
+
+  if (at === null || minutes === null || total === null || inUse === null) {
+    return undefined
+  }
+
+  return {
+    at,
+    minutes,
+    cores: {
+      total,
+      inUse,
+      most: numberOf({ value: cores.most }) ?? inUse,
+    },
+    heat: {
+      celsius: numberOf({ value: heat.celsius }),
+      mostCelsius: numberOf({ value: heat.mostCelsius }),
+      hotMinutes: numberOf({ value: heat.hotMinutes }),
+    },
+    memory: spaceOf({ value: point.memory }),
+  }
+}
+
+export async function askHistory({
+  address,
+  from,
+  to,
+  points,
+}: {
+  address: string
+  from: string
+  to?: string
+  points: number
+}): Promise<MachineHistory> {
+  const query = new URLSearchParams({
+    from,
+    ...(to === undefined ? {} : { to }),
+    points: String(points),
+  })
+  const answer = await ask({
+    address,
+    path: `/v1/history?${query}`,
+    timeoutMs: HISTORY_MS,
+  })
+
+  const start = textOf({ value: answer.from })
+  const end = textOf({ value: answer.to })
+
+  if (!Array.isArray(answer.points) || start === null || end === null) {
+    throw new TitanError({
+      message: 'othrys-vitals on this machine is too old to show its history',
+      code: 'VITALS_TOO_OLD',
+      help: ['Install the newest othrys-vitals there'],
+    })
+  }
+
+  const hottest = fieldsOf({ value: answer.hottest })
+  const hottestAt = textOf({ value: hottest.at })
+  const celsius = numberOf({ value: hottest.celsius })
+  const hot = fieldsOf({ value: answer.hot })
+
+  return {
+    from: start,
+    to: end,
+    points: answer.points.map(value => pointOf({ value })).filter(point => point !== undefined),
+    hottest: hottestAt === null || celsius === null ? null : {
+      at: hottestAt,
+      celsius,
+    },
+    hot: {
+      times: numberOf({ value: hot.times }) ?? 0,
+      minutes: numberOf({ value: hot.minutes }) ?? 0,
+      first: textOf({ value: hot.first }),
+    },
+    since: textOf({ value: answer.since }),
+  }
+}
+
+export async function saveName({
+  address,
+  name,
+}: {
+  address: string
+  name: string
+}): Promise<Pick<MachineReading, 'name' | 'computer'>> {
+  const saved = await ask({
+    address,
+    path: '/v1/name',
+    name: { name: name.trim() || null },
+  })
+
+  return {
+    name: textOf({ value: saved.name }),
+    computer: textOf({ value: saved.computer }),
+  }
+}
