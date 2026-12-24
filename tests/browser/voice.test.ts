@@ -1189,7 +1189,8 @@ test(
     )
     const loudest = () => page.evaluate(() => Math.max(...Array.from(
       document.querySelectorAll('.voice-wave i'),
-    ).map(bar => new DOMMatrixReadOnly(getComputedStyle(bar).transform).d)))
+    ).filter(bar => bar.getClientRects().length)
+      .map(bar => new DOMMatrixReadOnly(getComputedStyle(bar).transform).d)))
     const timer = workspace.locator('.voice-time')
     await page.clock.install({ time: new Date('2026-01-05T10:00:00Z') })
     await page.clock.pauseAt(new Date('2026-01-05T10:00:01Z'))
@@ -1439,6 +1440,23 @@ for (const width of [
         expect(button.x).toBeGreaterThanOrEqual(frame.x)
         expect(button.x + button.width).toBeLessThanOrEqual(frame.x + frame.width)
         expect(button.x + button.width).toBeLessThanOrEqual(width)
+        const crowded = await workspace.locator(within).first()
+          .evaluate(element => {
+            const boxes = Array.from(element.querySelectorAll('button'))
+              .map(item => item.getBoundingClientRect())
+              .filter(box => box.width > 0)
+
+            return boxes.some((
+              box,
+              index,
+            ) => boxes.slice(index + 1).some(other => {
+              const sideBySide = box.right <= other.left + 1 || other.right <= box.left + 1
+              const stacked = box.bottom <= other.top + 1 || other.bottom <= box.top + 1
+
+              return !sideBySide && !stacked
+            }))
+          })
+        expect(crowded).toBe(false)
       }
 
       await composer.click()
