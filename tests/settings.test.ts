@@ -344,7 +344,7 @@ test(
 )
 
 test(
-  'layout reset restores the chat width and keeps card heights',
+  'layout reset restores the chat width and keeps what a card shows',
   async () => {
     const titan = await othrys.titan()
     const task = await titan.owner({
@@ -353,7 +353,7 @@ test(
         'create',
         '--no-start',
         '--title',
-        'Sized card',
+        'Card with tool calls',
       ],
     })
     const { defaults } = await titan.owner({
@@ -369,7 +369,7 @@ test(
         '--json',
         JSON.stringify({
           titanWidth: defaults.titan + 44,
-          cardHeights: { [task.card.id]: 640 },
+          cardTraceOverrides: { [task.card.id]: { tools: true } },
         }),
       ],
     })
@@ -394,7 +394,7 @@ test(
       ],
     })
     expect(view.titanWidth).toBe(defaults.titan)
-    expect(view.cardHeights[task.card.id]).toBe(640)
+    expect(view.cardTraceOverrides[task.card.id]).toEqual({ tools: true })
   },
 )
 

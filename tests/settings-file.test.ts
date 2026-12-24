@@ -1772,5 +1772,12 @@ test(
       ],
     })
     expect((await shown()).foldedProjects).toEqual([])
+    const { view } = await titan.owner({
+      args: [
+        'view',
+        'show',
+      ],
+    })
+    expect(view).not.toHaveProperty('cardHeights')
   },
 )

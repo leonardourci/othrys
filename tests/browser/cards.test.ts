@@ -926,21 +926,13 @@ test(
   'an open task floats beside the chat at the height of the rows and follows a viewport resize',
   async () => {
     const titan = await othrys.titan()
-    const created = await titan.owner({
+    await titan.owner({
       args: [
         'task',
         'create',
         '--no-start',
         '--title',
         'Read the worker chat',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'view',
-        'set',
-        '--json',
-        JSON.stringify({ cardHeights: { [created.card.id]: 440 } }),
       ],
     })
     const page = await openTitan({
