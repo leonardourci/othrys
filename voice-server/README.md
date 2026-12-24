@@ -81,7 +81,7 @@ An empty `serverUrl` selects the managed server. Custom addresses are base URLs,
 | `GET /voice/status` | Model information (including Apache-2.0 license), installed flag, phase and download byte progress. Othrys sends the saved policy in the `X-Othrys-Idle-Unload` header to its managed server; ordinary status reads never change it. A policy change applies to the loaded model without a recording lease. |
 | `POST /voice/warm` | `{}` starts loading in the background and returns a recording lease with status. Renew with `{ "lease": "..." }` while recording. |
 | `POST /voice/warm` | `{ "lease": "...", "release": true }` ends recording; add `discard: true` for cancellation. |
-| `POST /voice/events` | Stays open and sends one JSON event per line: model loads and unloads, transcription times and errors, never audio or text. Blank lines keep a quiet connection open. A client that falls behind is disconnected instead of missing events unnoticed. |
+| `POST /voice/events` | Stays open and sends one JSON log line per event, first the ones nobody was connected for, up to 1,000. See [Logs](#logs). Blank lines keep a quiet connection open. A client that falls behind is disconnected instead of missing events unnoticed. |
 | `POST /voice/download` | Starts or resumes the pinned model download, verifies its size/SHA256 and loads it; status reaches `ready` on success. |
 | `DELETE /voice/model` | Cancels a download and deletes the selected cached model. Active recording/transcription refuses deletion. |
 
@@ -91,10 +91,25 @@ Recording leases expire after 60 seconds without renewal; the UI renews every 20
 
 Downloads use the pinned Hugging Face revision and SHA256, shared cache locks, resumable `.incomplete` files and atomic publication. Explicit Download repairs a corrupt pinned blob and its pinned snapshot link only after the replacement verifies; unrelated revisions and blobs are preserved. An interrupted or corrupt file cannot be selected as a completed model. Deletion is scoped to the selected model's snapshot links and blob; other cached models remain intact.
 
+## Logs
+
+Every start, stop, model download, check, load, unload, transcription and failure is one JSON line, in the form of [Othrys's own logs](../docs/development.md#diagnostic-logs): `v`, `at` (UTC), `level`, `source`, `pid` and `operation`, with `ms` for how long it took. No line holds audio, text, paths or error messages; a failure has the step in `action` and its cause in `code`, such as `TIMEOUT`, `HTTP_503`, `IO_NOTFOUND` or `VOICE_ENGINE_FAILED`.
+
+| Operation | Says |
+| --- | --- |
+| `voice.server.start` · `voice.server.stop` | The version that started (`name`); why it stopped (`action`: `signal`, `no_clients`) and how long it ran |
+| `voice.model.download.start` · `.end` | The model download, with its size and duration |
+| `voice.model.verify` | How long checking the model's checksum took |
+| `voice.model.load.start` · `.end` · `voice.model.unload` | The model entering and leaving memory, and why it left |
+| `voice.transcription` | Seconds of audio, decoding and inference time; a `warn` when it took over two seconds and longer than the recording |
+| `voice.error` | A failed `download`, `verify`, `load` or `transcribe` |
+
+The lines go to standard error and to the client of `/voice/events`. While none is connected, the program keeps the last 1,000 and sends them first to the next one, with the time they happened. Othrys writes them into its own logs.
+
 ## Licenses
 
 This program is Apache-2.0. The [engine and Rust bindings](https://github.com/handy-computer/transcribe.cpp) are MIT. Symphonia is MPL-2.0, and libopus is BSD-3-Clause; their sources and license notices are in the pinned Cargo dependencies. The [Cohere base model](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) and [GGUF conversion](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) declare Apache-2.0. Model weights are downloaded separately, with their license shown before download.
 
-Model load start/end, unload reasons and per-clip audio seconds, decode and inference milliseconds are emitted as bounded metadata events. Othrys writes these through its existing diagnostic log formatter and retention settings, alongside the standard HTTP request events. No audio, transcript text, model paths or error-message bodies are included. The loopback service rejects browser-origin requests; browsers use the authenticated Othrys pass-through.
+The loopback service rejects browser-origin requests; browsers use the authenticated Othrys pass-through.
 
 Native lifecycle tests require Python 3 for a controlled outer engine fixture. They use a five-byte checksum-verified scratch artifact and never download or load the speech model.
