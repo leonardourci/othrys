@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { loadTitan } from '#core/store.ts'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsFile } from '#settings/file.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
@@ -110,6 +111,131 @@ test(
       JSON.stringify(repaired),
     )
     expect(await settings({ titan })).toMatchObject({ theme: 'dark' })
+  },
+)
+
+test(
+  'a start that cannot read settings.json says where it is wrong, starts no agent and goes on by itself once the file is right',
+  async () => {
+    const stopped = await othrys.titan()
+    await stopped.owner({ args: ['pause'] })
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'cut-by-restart' })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep this turn open'),
+      hold: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'cut',
+        '--title',
+        'Cut by the restart',
+        '--brief',
+        'Keep this turn open',
+        '--folder',
+        folder,
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the held turn to start',
+      check: () => worker.received.length > 0,
+    })
+    const right = readFileSync(
+      settingsPath(),
+      'utf8',
+    )
+    onTestFinished(() => {
+      turn.release()
+      writeFileSync(
+        settingsPath(),
+        right,
+      )
+    })
+    const recorded = changeLines().length
+    const started = othrys.claude.sessions.length
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => writeFileSync(
+        settingsPath(),
+        right.replace(
+          ',\n',
+          '\n',
+        ),
+      ),
+    })
+
+    const notice = await until({
+      what: 'Titan’s chat to name the broken line',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages
+        ?.find(message => /\(line \d+ column \d+\)/.test(message.text)),
+    })
+    expect(notice.text).toContain(settingsPath())
+    expect(notice.text).toContain('settings-changes.jsonl')
+
+    for (const client of [
+      titan,
+      stopped,
+    ]) {
+      expect(await client.ownerRefused({ args: ['resume'] })).toMatchObject({
+        code: 'CONFLICT',
+        error: expect.stringContaining(settingsPath()),
+      })
+    }
+
+    expect((await titan.ownerRefused({
+      args: [
+        'send',
+        '--text',
+        'Are you there',
+      ],
+    })).code).toBe('CONFLICT')
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'The page stays usable',
+        '--key',
+        'usable',
+      ],
+    })
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'usable',
+      ],
+    })).code).toBe('PAUSED')
+    expect(othrys.claude.sessions).toHaveLength(started)
+
+    writeFileSync(
+      settingsPath(),
+      right,
+    )
+    const heard = ({ text }: { text: string }) => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .some(session => session.received.some(received => received.includes(text)))
+    await until({
+      what: 'the cut worker to go on',
+      check: () => heard({ text: 'continue the work that was stopped' }),
+    })
+    await until({
+      what: 'Titan to hear that work goes on',
+      check: () => heard({ text: 'Work resumed. Restarted workers: ' }),
+    })
+    expect(await stopped.owner({
+      args: [
+        'pause',
+        '--check',
+      ],
+    })).toMatchObject({ mayRun: false })
+    expect(changeLines()).toHaveLength(recorded)
   },
 )
 
