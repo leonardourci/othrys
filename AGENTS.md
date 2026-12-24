@@ -6,17 +6,17 @@ Vocabulary: Othrys is the app, a **Titan** holds its tasks (always say Titan), a
 
 ## Platform code
 
-Share one UI in `ui/` across platforms. Use platform-specific code only when needed.
+Share one UI in `apps/web/` across platforms. Use platform-specific code only when needed.
 
 | When | Rule |
 | --- | --- |
 | A platform needs a separate implementation | Put `.web.ts`, `.android.ts`, `.ios.ts` or `.desktop.ts` variants beside the base `.ts` file and give them the same public contract. Use `.tsx` for components and `.desktop` for Electron. Import the base path including its extension, for example `./device-feedback.ts`. |
-| A line or a few props vary by platform | Keep the difference inline and put all platform detection in `ui/src/core/platform.ts`. |
+| A line or a few props vary by platform | Keep the difference inline and put all platform detection in `apps/web/src/core/platform.ts`. |
 | Layout changes with screen size | Choose the layout by width through one shared hook. |
 | A control appears on hover | Keep the control visible when hover is unavailable and make it usable by touch. |
-| A platform needs a native shell | Put Electron in `shells/desktop/` and Capacitor in `shells/mobile/`. Limit shells to host integration and keep screens and components in `ui/`. |
+| A platform needs a native shell | Put Electron in `shells/desktop/` and Capacitor in `shells/mobile/`. Limit shells to host integration and keep screens and components in `apps/web/`. |
 
-Othrys runs in the browser, in a Mac Electron app that bundles or attaches to the local server, and in a Capacitor Android shell that loads the interface from the owner’s server. The shared connection/offline page lives in `ui/src/shell/`; shell folders hold only host integration. Build with `pnpm shell:desktop` or `pnpm shell:android`; see [App shells](docs/shells.md). iOS, `ui/src/core/platform.ts` and platform file resolution are still unimplemented. Add them only when needed and verify that imports select the correct implementation.
+Othrys runs in the browser, in a Mac Electron app that bundles or attaches to the local server, and in a Capacitor Android shell that loads the interface from the owner’s server. The shared connection/offline page lives in `apps/web/src/shell/`; shell folders hold only host integration. Build with `pnpm shell:desktop` or `pnpm shell:android`; see [App shells](docs/shells.md). iOS, `apps/web/src/core/platform.ts` and platform file resolution are still unimplemented. Add them only when needed and verify that imports select the correct implementation.
 
 ## Build and test
 
@@ -57,6 +57,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
 | `apps/server/message-queue/` | the owner's queued messages for Titan and for task workers: when they go, holding them after Stop or a failed turn, and the `titan queue` and `task queued` commands |
 | `apps/server/chat/` | Titan chat capture from open pages, startup recovery from events and transcripts, the log writer, pager and `titan chat` command |
+| `apps/server/machines/` | the owner's machines: `machines.service.ts` reads each one from the `othrys-vitals` on it, and finds, adds and names them; it saves only their addresses, in `settings.json` |
 | `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `apps/server/documents/` | the shared `documents/` folder, its header template and the migration from `research/` |
 | `apps/server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
@@ -72,8 +73,8 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/upgrade/` | `/upgrade`: the queue, runner and restart |
 | `apps/server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
 | `apps/server/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `apps/server/integrations/cli.ts` |
-| `ui/` | the React + Vite + Tailwind Titan: its page shell in `ui/src/app/`, shared UI primitives in `ui/src/shared/ui/`, and one folder per feature beside them |
-| `shells/` | Electron desktop and Capacitor Android hosts; UI stays in `ui/` |
+| `apps/web/` | the React + Vite + Tailwind Titan: its page shell in `apps/web/src/app/`, shared UI primitives in `apps/web/src/shared/ui/`, and one folder per feature beside them |
+| `shells/` | Electron desktop and Capacitor Android hosts; UI stays in `apps/web/` |
 | `hook-program/` | the hook Othrys installs in Claude Code and Codex, one small Rust program |
 | `apps/vitals/` | `othrys-vitals`, a small Rust program of its own that says how a computer is doing: cores, heat, memory, disk and battery |
 | `setup/` | example account and dispatch settings |
@@ -91,7 +92,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 
 Repo skills for contributors live in `.agents/skills/`; `.claude/skills` links to it. Before adding or changing a hook, read [othrys-write-hooks](.agents/skills/othrys-write-hooks/SKILL.md). Before adding or changing a log line, read [write-logs](.agents/skills/write-logs/SKILL.md). Before adding a program that Othrys starts or asks, read [build-integration](.agents/skills/build-integration/SKILL.md). Before adding a script or making one faster, read [write-script](.agents/skills/write-script/SKILL.md). For pull requests, follow [write-pull-request](.agents/skills/write-pull-request/SKILL.md). When the owner asks for a release, follow [ship-release](.agents/skills/ship-release/SKILL.md). Run `pnpm deslop` on committed work pushed to an open PR before readiness. It reviews and fixes the branch with the instructions in `deslop.config.json`, runs the quick local checks, waits for required CI and marks the commit; see [Development](docs/development.md#verification).
 
-Every review, your own pre-PR pass included, has three parts that all block the merge: bugs, tests (each test fails when its behaviour breaks, nothing user-facing uncovered) and simpler (the clearest way to get the result: no copy of what exists, no dead code, one place for each rule, nothing the stack already provides, nothing that needs a comment to follow). A "looks off" item you can't prove still blocks: fix it or write in the PR why it stays. `write-front-end` also applies to changes under `ui/`, with the rules in [UI standards](docs/ui-standards.md).
+Every review, your own pre-PR pass included, has three parts that all block the merge: bugs, tests (each test fails when its behaviour breaks, nothing user-facing uncovered) and simpler (the clearest way to get the result: no copy of what exists, no dead code, one place for each rule, nothing the stack already provides, nothing that needs a comment to follow). A "looks off" item you can't prove still blocks: fix it or write in the PR why it stays. `write-front-end` also applies to changes under `apps/web/`, with the rules in [UI standards](docs/ui-standards.md).
 
 CodeRabbit is the on-request challenger before merge, replacing a separate agent challenger review, and reviews all three parts. Once a PR is green and ready for review, only the owner or Titan requests it; resolve or answer its comments. The configured review skills still apply. Follow the [CodeRabbit review flow](CONTRIBUTING.md#coderabbit-challenger-review); `pnpm deslop` neither requests nor requires CodeRabbit.
 
@@ -103,7 +104,7 @@ CodeRabbit is the on-request challenger before merge, replacing a separate agent
 - The reducer is pure and deterministic: no I/O, clock or randomness inside it. Applying the same changes to the same starting state gives the same Titan. Restart loads a snapshot and each log tail, then reads each transcript from its last saved turn record.
 - No AI model calls or model tokens anywhere in the Titan's logic. Oracle searches tasks, events and notes with a derived SQLite index, never agent transcripts. Queries catch up only unread events; no index work runs in the background. The server's only token is a local per-install auth token for writes. The browser reads Titan state, shared settings, agent activity, conversation pages and command receipts through one authenticated WebSocket. Reconnect resumes retained home changes by epoch and sequence, with a fresh snapshot when the cursor is unavailable.
 - Hooks are fast and always exit 0, and they never wait on a network call, browser or model. They print nothing, with two exceptions: the session-start hook prints a short summary of the Titan's open work for the session's project, and a rule that blocks a tool call prints the harness's own denial with its reason.
-- GitHub is called only through `githubApi` in `apps/server/integrations/github/api.ts`: `gh api -i` for REST reads, so an unchanged answer costs nothing and a refusal is waited out, and `gh-axi` for GraphQL and writes.
+- GitHub is called only through `githubApi` in `apps/server/integrations/github/api.ts`: every call is one `gh api -i`, so an unchanged REST read costs nothing, a refusal is waited out and an error carries GitHub's own status. Canary builds are downloaded with `gh run download`.
 - The CLI handles immediate actions with plain text output and optional `--json`. Titan and workers read each task's derived `state.md` first. For history, they read `titan.log`, `tasks/<task>/task.log` (a new task's folder is `<YYYY-MM-DD>-<HHMM>--<uuid>`, a sub-task's sits in its parent's `subtasks/`), the relevant `activity.log`, `worker.log` and the optional snapshot. Workers append their assigned `worker.log`.
 
 ## Runtime data

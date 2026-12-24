@@ -605,6 +605,25 @@ test(
       'group',
       { name: 'Which model on codex:test?' },
     )
+    await until({
+      what: 'the page to take clicks again after the drop',
+      check: () => choices.evaluate(menu => {
+        let arrived = false
+        menu.addEventListener(
+          'click',
+          () => {
+            arrived = true
+          },
+          { once: true },
+        )
+        menu.dispatchEvent(new MouseEvent(
+          'click',
+          { bubbles: true },
+        ))
+
+        return arrived
+      }),
+    })
     await choices.getByRole(
       'button',
       { name: /gpt/ },

@@ -88,7 +88,7 @@ function prepare({
       env: {
         ...process.env,
         GITHUB_OUTPUT: output,
-        ...fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
+        ...fakeGithubTools({ answers: 'upgrade-gh-answers.mjs' }),
         OTHRYS_FAKE_UPGRADE_ARTIFACT: config,
       },
     },

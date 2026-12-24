@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { connectionRequest } from '../ui/src/shell/connection.ts'
+import { connectionRequest } from '../apps/web/src/shell/connection.ts'
 import { archiveDesktop } from '../scripts/shells/archive-desktop.ts'
 import { limitPermissions } from '../shells/desktop/permissions.ts'
 import { execFileSync } from 'node:child_process'

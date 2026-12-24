@@ -168,7 +168,7 @@ try {
           '--configLoader',
           'native',
           '--config',
-          'ui/vite.config.ts',
+          'apps/web/vite.config.ts',
           '--outDir',
           web,
         ],

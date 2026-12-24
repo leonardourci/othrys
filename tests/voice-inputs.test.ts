@@ -126,7 +126,7 @@ test(
     expect(second).toMatchObject({ voiceProgram: first.voiceProgram })
     change({
       root,
-      path: 'ui/src/message.ts',
+      path: 'apps/web/src/message.ts',
       text: 'export const message = "Updated"\n',
     })
     const third = await buildVersion({ root })
