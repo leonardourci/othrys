@@ -49,7 +49,7 @@ Not covered: Codex, where a hook would run on every command in your own terminal
 
 On a Mac, `pkill` reads every word after the first pattern as one more pattern, so `pkill -f "deslop run" -u $USER -n` stops nearly everything the user runs. Agents that Othrys starts, Titans and workers on Claude Code, Codex and Pi, therefore find Othrys's own `pkill`, `killall` and `tmux` first in `PATH`, in `runtime/bin/` of the Othrys home. The server writes them each time it starts an agent, for the programs the computer has.
 
-- `pkill` and `killall` match what the real ones match, then signal only what the same task's agent started: programs below it, background programs that outlived their shell, and what runs in its tmux sessions. The shell that called them and the agent itself are spared. For `killall`, only the signal, user, ignore-case and pattern options count.
+- `pkill` and `killall` match what the real ones match, then signal only what the same task's agent started: programs below it, background programs that outlived their shell, and what runs in its tmux sessions. The shell that called them and everything above it, up to the agent itself, is spared. For `killall`, only the signal, user, ignore-case and pattern options count.
 - `tmux new-session` marks the session with the agent that started it. `tmux kill-server` ends the sessions carrying the agent's mark instead of the server everybody shares. Every other tmux command goes straight to tmux.
 - One line on stderr names what was signalled and what was left alone. The exit code is 0 when something was signalled and 1 when nothing was.
 
