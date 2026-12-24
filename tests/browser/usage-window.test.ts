@@ -118,7 +118,7 @@ test(
     const titan = await app.titan()
     const folder = titan.folder({ name: 'pressed-twice' })
     let saves = 0
-    const reads: string[] = []
+    const postSaveReads: string[] = []
     const held: (() => void)[] = []
     const page = await openTitan({
       port: app.port(),
@@ -143,7 +143,7 @@ test(
               if (name === 'rule' && args?.[0] === 'apply') {
                 saves += 1
               } else if (name === 'rule' && args?.[0] === 'show' && saves) {
-                reads.push(id)
+                postSaveReads.push(id)
               }
 
               server.send(message)
@@ -151,8 +151,9 @@ test(
             server.onMessage(message => {
               const { id } = JSON.parse(String(message)) as { id?: string }
 
-              // The first read after the save lists the account, and the form waits for the next one.
-              if (id !== undefined && reads.indexOf(id) > 0) {
+              const formCompletionRead = id !== undefined && postSaveReads.indexOf(id) > 0
+
+              if (formCompletionRead) {
                 held.push(() => socket.send(message))
               } else {
                 socket.send(message)
