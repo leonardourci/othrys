@@ -387,7 +387,10 @@ for (const engine of ENGINES) {
         })
         await until({
           what: `the card title to fit at ${width}px`,
-          check: () => title.evaluate(({ clientWidth, scrollWidth }) => clientWidth > 0 && scrollWidth === clientWidth),
+          check: () => title.evaluate(({
+            clientWidth,
+            scrollWidth,
+          }) => clientWidth > 0 && scrollWidth === clientWidth),
         })
       }
 
