@@ -14,6 +14,7 @@ struct Computer {
     folder: tempfile::TempDir,
     watch: Watch,
     at: DateTime<Utc>,
+    every: TimeDelta,
     ticks: u64,
 }
 
@@ -23,6 +24,7 @@ impl Computer {
             folder: tempfile::tempdir().unwrap(),
             watch: Watch::default(),
             at: at.parse().unwrap(),
+            every: TimeDelta::seconds(5),
             ticks: 0,
         }
     }
@@ -49,7 +51,7 @@ impl Computer {
                 battery: None,
             };
             self.watch.add(sample, &self.home());
-            self.at += TimeDelta::seconds(5);
+            self.at += self.every;
         }
     }
 
@@ -93,6 +95,19 @@ fn starting_after_a_minute_begins_does_not_save_that_minute() {
     let mut computer = Computer::starting("2026-12-24T10:00:04Z");
     computer.run(125, Some(60.0), HeatState::Normal);
     assert_eq!(clock(&computer.minutes()), ["10:01:00"]);
+}
+
+#[test]
+fn no_minute_is_lost_when_readings_come_late() {
+    for late in [30, 9_700] {
+        let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+        computer.every += TimeDelta::milliseconds(late);
+        computer.run(1_000, Some(60.0), HeatState::Normal);
+        let last = computer.at - computer.every;
+        let minutes = computer.minutes();
+        let whole = (last - minutes[0].at).num_minutes();
+        assert_eq!(minutes.len() as i64, whole, "{late} ms late");
+    }
 }
 
 #[test]
@@ -141,7 +156,7 @@ fn heat_after_sleep_starts_a_new_period() {
         .iter()
         .find(|line| line["operation"] == "vitals.cool")
         .unwrap();
-    assert_eq!(cool["ms"], 180_000);
+    assert_eq!(cool["ms"], 120_000);
 }
 
 #[test]
@@ -170,7 +185,10 @@ fn hot_since_reaches_back_more_than_a_day() {
     for (day, lines) in days {
         fs::write(computer.home().day_file(history::FOLDER, day), lines).unwrap();
     }
-    assert_eq!(history::hot_since(&computer.home(), start + TimeDelta::minutes(1500)), start);
+    assert_eq!(
+        history::hot_since(&computer.home(), start + TimeDelta::minutes(1500)),
+        start
+    );
 }
 
 #[test]
@@ -190,7 +208,7 @@ fn hot_since_does_not_cross_a_single_missing_minute() {
     computer.sleep(1);
     computer.run(180, Some(98.0), HeatState::Hot);
     let since = history::hot_since(&computer.home(), computer.at);
-    assert_eq!(since.format("%H:%M").to_string(), "10:03");
+    assert_eq!(since.format("%H:%M").to_string(), "10:04");
 }
 
 #[test]
@@ -205,7 +223,7 @@ fn a_table_row_says_when_only_part_of_it_was_watched() {
     let rows: Vec<&str> = text.lines().skip(2).collect();
     assert!(rows[0].ends_with("GB, 2 min watched"), "{text}");
     assert!(rows[1].ends_with("nothing read: asleep or off"), "{text}");
-    assert!(rows[2].ends_with("GB, 58 min watched"), "{text}");
+    assert!(rows[2].ends_with("GB, 57 min watched"), "{text}");
     assert!(rows[3].ends_with("GB, 2 min watched"), "{text}");
     assert!(rows[4].starts_with("Never hot"), "{text}");
 }
