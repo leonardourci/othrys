@@ -3,8 +3,9 @@ import type { Meta } from '#core/command-meta.ts'
 import { readSettings, saveSettings } from '#settings/store.ts'
 import { tailnetStatus, type TailnetStatus } from '#setup/tailscale.ts'
 import { TitanError } from '#store/errors.ts'
-import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading } from './model.ts'
+import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading, type RanRow } from './model.ts'
 import { machineProgram } from './program.ts'
+import { ranOn } from './ran.ts'
 import { askHistory, askNow, saveName } from './vitals.ts'
 
 const VITALS_SYSTEM_NAMES: Partial<Record<string, string>> = {
@@ -108,6 +109,19 @@ export const machineHistory = ({
   points: number
 }): Promise<MachineHistory> => askHistory({
   address: knownMachine({ address }).address,
+  ...span,
+})
+
+export const ranOnMachine = ({
+  address,
+  ...span
+}: {
+  address: string
+  from: string
+  to: string
+  parts?: number
+}): Promise<RanRow[]> => ranOn({
+  machine: knownMachine({ address }),
   ...span,
 })
 
