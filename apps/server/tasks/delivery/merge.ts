@@ -367,9 +367,9 @@ export async function mergeCommand({
   let attempt = waitsForEarlier ? earlier : undefined
 
   if (status.state !== 'merged' && !waitsForEarlier) {
-    const asked = owner || meta.actor === TITAN_ACTOR
+    const ownerOrTitan = owner || meta.actor === TITAN_ACTOR
 
-    if (asked) {
+    if (ownerOrTitan) {
       refuseUnexpectedBase({
         status,
         expected: card.copy?.base ?? status.defaultBranch,
@@ -377,7 +377,7 @@ export async function mergeCommand({
       })
     }
 
-    if (asked && status.draft && status.state === 'open') {
+    if (ownerOrTitan && status.draft && status.state === 'open') {
       await readyDraft({ status })
     }
 
