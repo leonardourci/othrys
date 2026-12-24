@@ -16,6 +16,14 @@ const LAYOUTS = [
     place: 'the current Titan’s segment of the top bar',
   },
   {
+    width: 900,
+    place: 'the current Titan’s segment of the top bar',
+  },
+  {
+    width: 899,
+    place: 'the navigation sheet and not the top bar',
+  },
+  {
     width: PHONE_WIDTH,
     place: 'the navigation sheet and not the top bar',
   },
@@ -28,7 +36,7 @@ for (const {
   test(
     `Titan Stop everything asks first and remains available while idle and paused at width ${width}, in ${place}`,
     async () => {
-      const phone = width === PHONE_WIDTH
+      const phone = width < 900
       const titan = await app.titan()
       const page = await openTitan({
         port: app.port(),
@@ -92,6 +100,9 @@ for (const {
       }
 
       await stop.click()
+      if (phone) {
+        await sheet.waitFor({ state: 'hidden' })
+      }
       const stopping = page.getByRole(
         'dialog',
         { name: 'Stop everything?' },
