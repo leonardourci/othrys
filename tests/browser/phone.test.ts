@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -40,7 +41,7 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys({
     upgradeRoot: join(
-      process.env.TMPDIR!,
+      tmpdir(),
       LONG_WORD,
     ),
   })
@@ -354,7 +355,13 @@ for (const engine of ENGINES) {
         text: title,
         within: card,
       })
-      expect(await title.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+      for (const width of CHAT_WIDTHS) {
+        await page.setViewportSize({
+          width,
+          height: PHONE.height,
+        })
+        expect(await title.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+      }
       await card.getByRole(
         'button',
         { name: 'Close' },
