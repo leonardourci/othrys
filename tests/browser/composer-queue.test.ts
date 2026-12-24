@@ -782,10 +782,10 @@ async function expectMenuAboveSendInside({
     chat.locator('.composer-send'),
     chat,
   ].map(async locator => (await locator.boundingBox())!))
-  expect(opened!.y + opened!.height).toBeLessThanOrEqual(send!.y)
-  expect(opened!.x).toBeGreaterThanOrEqual(region!.x)
-  expect(opened!.y).toBeGreaterThanOrEqual(region!.y)
-  expect(opened!.x + opened!.width).toBeLessThanOrEqual(region!.x + region!.width)
+  expect(opened.y + opened.height).toBeLessThanOrEqual(send.y)
+  expect(opened.x).toBeGreaterThanOrEqual(region.x)
+  expect(opened.y).toBeGreaterThanOrEqual(region.y)
+  expect(opened.x + opened.width).toBeLessThanOrEqual(region.x + region.width)
 }
 
 test(
