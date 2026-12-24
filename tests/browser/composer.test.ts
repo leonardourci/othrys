@@ -614,6 +614,65 @@ for (const {
 }
 
 test(
+  'a message waits for its image, and an image that cannot be uploaded says so and leaves the text',
+  async () => {
+    const titan = await othrys.titan()
+    const upload = Promise.withResolvers<void>()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.route(
+          '**/attachments',
+          async route => {
+            await upload.promise
+            await route.fulfill({
+              status: 507,
+              json: { error: 'No space left for the image.' },
+            })
+          },
+        )
+      },
+    })
+    const composer = composerOf({ page })
+    await composer.click()
+    await page.keyboard.type('Look at this ')
+    await composer.evaluate(field => {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(new File(
+        ['image'],
+        'shot.png',
+        { type: 'image/png' },
+      ))
+      field.dispatchEvent(new ClipboardEvent(
+        'paste',
+        {
+          bubbles: true,
+          cancelable: true,
+          clipboardData,
+        },
+      ))
+    })
+    const waiting = composer.locator('[data-source*="/pending-image/"]')
+    await waiting.waitFor()
+    await page.keyboard.press('Enter')
+    await page.getByText('Images are still loading. Send once they are in.').waitFor()
+    expect(await composer.innerText()).toContain('Look at this')
+
+    upload.resolve()
+    await page.getByText('No space left for the image.').waitFor()
+    await waiting.waitFor({ state: 'detached' })
+    expect((await composer.innerText()).trim()).toBe('Look at this')
+    await page.keyboard.press('Enter')
+    await until({
+      what: 'the text to reach Titan without the image',
+      check: () => othrys.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(received => received.includes('Look at this'))),
+    })
+  },
+)
+
+test(
   'phone mention and skill pickers stay above the composer inside a shrinking visual viewport and still pick by touch',
   async () => {
     const titan = await othrys.titan()

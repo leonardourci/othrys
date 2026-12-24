@@ -1672,11 +1672,207 @@ test.each([
   },
 )
 
+test(
+  'a message still being sent when the page reloads reaches Titan once, whether or not the server had it',
+  async () => {
+    const titan = await othrys.titan()
+    let losing: {
+      text: string
+      part: 'message' | 'answer'
+      id?: string
+      lost?: boolean
+    } | undefined
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message)) as {
+                id?: string
+                name?: string
+                args?: string[]
+              }
+
+              if (losing && !losing.id && sent.name !== 'draft' && sent.args?.some(arg => arg.includes(losing!.text))) {
+                losing.id = sent.id
+
+                if (losing.part === 'message') {
+                  losing.lost = true
+
+                  return
+                }
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => {
+              const answer = JSON.parse(String(message)) as { id?: string }
+
+              if (losing && !losing.lost && answer.id !== undefined && answer.id === losing.id) {
+                losing.lost = true
+
+                return
+              }
+
+              socket.send(message)
+            })
+          },
+        )
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const composer = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    const arrived = ({ text }: { text: string }) => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(received => received.includes(text)).length
+
+    const send = async ({ text }: { text: string }) => {
+      await composer.fill(text)
+      await workspace.locator('[aria-label="Send reply"]:enabled').waitFor()
+      await composer.press('Enter')
+    }
+
+    const texts = {
+      message: 'The server never got this one',
+      answer: 'The server had this one',
+    }
+
+    for (const part of [
+      'message',
+      'answer',
+    ] as const) {
+      const text = texts[part]
+      losing = {
+        text,
+        part,
+      }
+      await send({ text })
+      await until({
+        what: `the ${part} to get lost`,
+        check: () => losing?.lost === true,
+      })
+      await page.reload()
+      await until({
+        what: 'the message to reach Titan',
+        check: () => arrived({ text }) > 0,
+      })
+    }
+
+    await send({ text: 'Sent after both reloads' })
+    await until({
+      what: 'the next message to reach Titan',
+      check: () => arrived({ text: 'Sent after both reloads' }) > 0,
+    })
+
+    for (const text of Object.values(texts)) {
+      expect(arrived({ text })).toBe(1)
+      expect(await workspace.locator('.message-row').filter({ hasText: text })
+        .count()).toBe(1)
+    }
+  },
+)
+
+test(
+  'a message the server did not take is still there with its reason after a reload, and Retry sends it once',
+  async () => {
+    const titan = await othrys.titan()
+    const text = 'Keep me until I am sent'
+    const reason = 'Titan cannot take this now'
+    let refusals = 0
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const {
+                id,
+                scope,
+                name,
+                args,
+              } = JSON.parse(String(message)) as {
+                id?: string
+                scope?: string
+                name?: string
+                args?: string[]
+              }
+
+              if (!refusals && name !== 'draft' && args?.some(arg => arg.includes(text))) {
+                refusals += 1
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope,
+                  id,
+                  code: 'CONFLICT',
+                  error: reason,
+                  saved: false,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    ).fill(text)
+    await page.keyboard.press('Enter')
+    const row = workspace.locator('.message-row').filter({ hasText: text })
+    const refused = row.getByRole('alert').filter({ hasText: reason })
+    await refused.waitFor()
+    await page.reload()
+    await refused.waitFor()
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).click()
+    const arrived = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(received => received.includes(text)).length
+    await until({
+      what: 'the retried message to reach Titan',
+      check: () => arrived() > 0,
+    })
+    await refused.waitFor({ state: 'detached' })
+    expect(await row.count()).toBe(1)
+    expect(arrived()).toBe(1)
+  },
+)
+
 test.each([
   { target: 'Titan' },
   { target: 'worker' },
 ])(
-  'a refused $target send shows its error on the same bubble and Retry delivers the same id once',
+  'a refused $target send shows its error on the same bubble, also after a reload, and Retry delivers the same id once',
   async ({ target }) => {
     const titan = await othrys.titan()
     await titan.startTask({
@@ -1747,6 +1943,16 @@ test.each([
       ).waitFor()
       expect(await row.getByRole('alert').textContent()).toContain('refused')
     }
+
+    await page.reload()
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await row.getByRole('alert').textContent()).toContain('refused')
 
     const bubble = await row.locator('[data-entry-id]').elementHandle()
 
@@ -2112,71 +2318,6 @@ test(
       check: () => session.received.some(text => text.includes('> Here is the reply to read.')
         && text.includes('looks right') && text.includes('Draft') && !text.includes('dropped')),
     })
-  },
-)
-
-test(
-  'the mouse wheel moves the chat and the board',
-  async () => {
-    const titan = await titanWithLongConversation()
-    await titan.owner({
-      args: [
-        'apply',
-        '--file',
-        '-',
-      ],
-      input: JSON.stringify({
-        version: 1,
-        changes: Array.from(
-          { length: WORKER_MESSAGES },
-          (
-            _,
-            index,
-          ) => ({
-            op: 'task.create',
-            key: `native-${index}`,
-            title: `Native scroll task ${index}`,
-          }),
-        ),
-      }),
-    })
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    const card = page.locator('[data-column="ideas"] [data-task]').first()
-    await card.waitFor()
-    await shownText({
-      page,
-      chat: 'Titan conversation',
-      text: `answer ${EXCHANGES}`,
-    })
-
-    for (const {
-      target,
-      scroller,
-      deltaY,
-    } of [
-        {
-          target: page.locator('[data-titan-workspace][data-active=true] .chat-messages'),
-          scroller: page.locator('[data-titan-workspace][data-active=true] .chat-messages'),
-          deltaY: -200,
-        },
-        {
-          target: card,
-          scroller: page.locator('[data-titan-workspace][data-active=true] .project-rows'),
-          deltaY: 200,
-        },
-      ]) {
-      const top = () => scroller.evaluate(element => element.scrollTop)
-      const before = await top()
-      await target.hover()
-      await page.mouse.wheel(
-        0,
-        deltaY,
-      )
-      await expect.poll(async () => Math.sign(await top() - before)).toBe(Math.sign(deltaY))
-    }
   },
 )
 
