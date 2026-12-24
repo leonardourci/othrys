@@ -386,7 +386,13 @@ test(
       tmpdir(),
       'desktop-build-',
     ))
-    onTestFinished(() => rmSync(checkout, { recursive: true, force: true }))
+    onTestFinished(() => rmSync(
+      checkout,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
     const root = join(
       import.meta.dirname,
       '..',
