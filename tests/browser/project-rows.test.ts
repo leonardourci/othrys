@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from 'vitest'
-import type { Locator, Page } from 'playwright-core'
+import type { CDPSession, Locator, Page } from 'playwright-core'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { columnOf } from '../setup/settings-file.ts'
 import { nextFrames, openTitan } from './page.ts'
@@ -173,7 +173,7 @@ const dragOnto = async ({
 }
 
 test(
-  'a closed project row is one line with only its counts, and its header opens and closes it by keyboard without losing focus',
+  'a closed project row is one line with only its counts, its header opens and closes it by click and Enter without losing focus, and Space does it on Ideas',
   async () => {
     const {
       titan,
@@ -214,12 +214,22 @@ test(
     expect(closed.text).not.toContain('Which option?')
     expect(await row.locator('[aria-label="1 waiting for you"]').isVisible()).toBe(true)
 
-    await page.keyboard.press('Space')
+    await page.keyboard.press('Enter')
     await until({
-      what: 'Space to open the row',
+      what: 'Enter to open the row',
       check: async () => await toggle.getAttribute('aria-expanded') === 'true',
     })
     expect(await focusedIn({ target: toggle })).toBe(true)
+    await toggle.click()
+    await until({
+      what: 'a click to close the row',
+      check: async () => await toggle.getAttribute('aria-expanded') === 'false',
+    })
+    await toggle.click()
+    await until({
+      what: 'a click to open the row',
+      check: async () => await toggle.getAttribute('aria-expanded') === 'true',
+    })
     await row.getByText(
       'Alpha question',
       { exact: true },
@@ -232,6 +242,14 @@ test(
     }
 
     expect(await focusedIn({ target: firstCard })).toBe(true)
+
+    const ideas = page.locator(`[data-titan-workspace="${titan.id}"] [data-column="ideas"] [data-column-heading]`)
+    await ideas.focus()
+    await page.keyboard.press('Space')
+    await until({
+      what: 'Space to close Ideas, which never moves',
+      check: async () => await ideas.getAttribute('aria-expanded') === 'false',
+    })
   },
 )
 
@@ -306,7 +324,7 @@ test(
 )
 
 test(
-  'dragging a project row reorders the rows and the order survives a reload; Ideas stays first and the keyboard reorders from the grip without losing focus',
+  'dragging a project row by its header reorders the rows and the order survives a reload; Ideas stays first and the keyboard reorders from the header without losing focus or toggling the row',
   async () => {
     const {
       titan,
@@ -330,8 +348,6 @@ test(
         beta,
       ]),
     })
-    expect(await workspace.locator('[data-column="ideas"] [data-drag-handle]').count()).toBe(0)
-
     const moved = JSON.stringify([
       'ideas',
       beta,
@@ -368,13 +384,14 @@ test(
       check: async () => await shownOrder() === moved,
     })
 
-    const grip = workspace.locator(`[data-column="${beta}"] [data-drag-handle]`)
+    const header = workspace.locator(`[data-column="${beta}"] [data-column-heading]`)
     const back = JSON.stringify([
       'ideas',
       alpha,
       beta,
     ])
-    await grip.focus()
+    const openBefore = await header.getAttribute('aria-expanded')
+    await header.focus()
     await page.keyboard.press('Space')
     await page.locator('[data-drag-preview]').waitFor()
     // dnd-kit starts listening for arrow keys just after it shows the preview.
@@ -391,8 +408,213 @@ test(
     await page.locator('[data-drag-preview]').waitFor({ state: 'detached' })
     expect(await shownOrder()).toBe(back)
     await until({
-      what: 'focus to stay on the moved row’s grip',
-      check: () => focusedIn({ target: grip }),
+      what: 'focus to stay on the moved row’s header',
+      check: () => focusedIn({ target: header }),
+    })
+    expect(await header.getAttribute('aria-expanded')).toBe(openBefore)
+  },
+)
+
+const PHONE = {
+  width: 390,
+  height: 844,
+}
+const SWIPE_MOVES = 6
+const SWIPE_STEP_PX = -50
+
+const touch = ({
+  cdp,
+  type,
+  at,
+}: {
+  cdp: CDPSession
+  type: 'touchStart' | 'touchMove' | 'touchEnd'
+  at?: {
+    x: number
+    y: number
+  }
+}) => cdp.send(
+  'Input.dispatchTouchEvent',
+  {
+    type,
+    touchPoints: at ? [at] : [],
+  },
+)
+
+const centerOf = async ({ target }: { target: Locator }) => {
+  const box = await target.boundingBox()
+
+  if (!box) {
+    throw new Error('The row header is hidden')
+  }
+
+  return {
+    x: box.x + Math.min(
+      40,
+      box.width / 2,
+    ),
+    y: box.y + box.height / 2,
+  }
+}
+
+test(
+  'on a touch screen a long press on a project row header drags the row and saves the order, while a quick swipe over a header scrolls the rows and a tap opens and closes the row',
+  async () => {
+    const {
+      titan,
+      alpha,
+      beta,
+    } = await titanWithRows()
+
+    for (let index = 0; index < 6; index++) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          `beta-${index}`,
+          '--title',
+          `Beta chore ${index}`,
+          '--project',
+          beta,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: PHONE,
+      touch: true,
+      reducedMotion: true,
+    })
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const rows = workspace.locator('.project-rows')
+    const alphaHeading = workspace.locator(`[data-column="${alpha}"] [data-column-heading]`)
+    const betaHeading = workspace.locator(`[data-column="${beta}"] [data-column-heading]`)
+    const shownOrder = async () => JSON.stringify(await rowOrder({
+      page,
+      titan,
+    }))
+    const first = JSON.stringify([
+      'ideas',
+      alpha,
+      beta,
+    ])
+    await until({
+      what: 'the rows with every beta card',
+      check: async () => await shownOrder() === first
+        && await workspace.locator(`[data-column="${beta}"] .card`).count() === 6,
+    })
+    await alphaHeading.scrollIntoViewIfNeeded()
+
+    const cdp = await page.context().newCDPSession(page)
+    const scrolledFrom = await rows.evaluate(element => element.scrollTop)
+    const swipeStart = await centerOf({ target: alphaHeading })
+    await touch({
+      cdp,
+      type: 'touchStart',
+      at: swipeStart,
+    })
+
+    for (let move = 1; move <= SWIPE_MOVES; move++) {
+      await nextFrames({
+        page,
+        count: 1,
+      })
+      await touch({
+        cdp,
+        type: 'touchMove',
+        at: {
+          x: swipeStart.x,
+          y: swipeStart.y + move * SWIPE_STEP_PX,
+        },
+      })
+    }
+
+    await touch({
+      cdp,
+      type: 'touchEnd',
+    })
+    await until({
+      what: 'the swipe to scroll the rows',
+      check: async () => await rows.evaluate(element => element.scrollTop) > scrolledFrom,
+    })
+    expect(await page.locator('[data-drag-preview]').count()).toBe(0)
+    expect(await shownOrder()).toBe(first)
+
+    await alphaHeading.scrollIntoViewIfNeeded()
+    const openBefore = await alphaHeading.getAttribute('aria-expanded')
+    await page.touchscreen.tap(
+      swipeStart.x,
+      (await centerOf({ target: alphaHeading })).y,
+    )
+    await until({
+      what: 'a tap to open or close the row',
+      check: async () => await alphaHeading.getAttribute('aria-expanded') !== openBefore,
+    })
+    await page.touchscreen.tap(
+      swipeStart.x,
+      (await centerOf({ target: alphaHeading })).y,
+    )
+    await until({
+      what: 'a second tap to put the row back',
+      check: async () => await alphaHeading.getAttribute('aria-expanded') === openBefore,
+    })
+
+    await betaHeading.scrollIntoViewIfNeeded()
+    const moved = JSON.stringify([
+      'ideas',
+      beta,
+      alpha,
+    ])
+    const pressAt = await centerOf({ target: betaHeading })
+    await touch({
+      cdp,
+      type: 'touchStart',
+      at: pressAt,
+    })
+    await page.locator('[data-drag-preview]').waitFor()
+    const target = await centerOf({ target: alphaHeading })
+
+    for (let move = 1; move <= SETTLING_FRAMES; move++) {
+      await nextFrames({
+        page,
+        count: 1,
+      })
+      await touch({
+        cdp,
+        type: 'touchMove',
+        at: {
+          x: pressAt.x,
+          y: pressAt.y + (target.y - pressAt.y) * move / SETTLING_FRAMES,
+        },
+      })
+    }
+
+    await until({
+      what: 'the long-pressed row to move above alpha',
+      check: async () => await shownOrder() === moved,
+    })
+    await touch({
+      cdp,
+      type: 'touchEnd',
+    })
+    await page.locator('[data-drag-preview]').waitFor({ state: 'detached' })
+    await until({
+      what: 'the touch-dragged row order to be saved',
+      check: async () => {
+        const { view } = await titan.owner({
+          args: [
+            'view',
+            'show',
+          ],
+        })
+        const order: string[] = view.workspace.projectOrder
+
+        return order.indexOf(beta) >= 0 && order.indexOf(beta) < order.indexOf(alpha)
+      },
     })
   },
 )
