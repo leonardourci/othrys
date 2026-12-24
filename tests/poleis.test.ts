@@ -1155,3 +1155,41 @@ test(
     expect(savedSettings().poleis).toEqual(before)
   },
 )
+
+test(
+  'a polis change sent again with its event id after a later change leaves the later change',
+  async () => {
+    settingsKeptAfter()
+    const recolor = ({
+      color,
+      eventId,
+    }: {
+      color: string
+      eventId: string
+    }) => titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'work',
+        '--color',
+        color,
+        '--event-id',
+        eventId,
+      ],
+    })
+    await recolor({
+      color: 'rose',
+      eventId: 'recolor-work-rose',
+    })
+    await recolor({
+      color: 'teal',
+      eventId: 'recolor-work-teal',
+    })
+    const retried = await recolor({
+      color: 'rose',
+      eventId: 'recolor-work-rose',
+    })
+    expect(retried.changed).toEqual([])
+    expect(savedSettings().poleis!.work!.color).toBe('teal')
+  },
+)

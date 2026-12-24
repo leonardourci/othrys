@@ -9,6 +9,9 @@ import type { Polis } from './schema.ts'
 
 export type PolisChange = Partial<Pick<Polis, 'folders' | 'accounts' | 'icon' | 'color'>>
 
+// A change sent again with its event ID after a lost answer must not undo a later change to the same polis.
+const appliedIds = new Set<string>()
+
 const refuse = ({
   message,
   help,
@@ -49,10 +52,10 @@ export function savePolis({
   name: string
   create: boolean
   change: PolisChange
-  meta: Pick<Meta, 'actor' | 'at'>
+  meta: Pick<Meta, 'actor' | 'at' | 'id'>
   ifRevision?: number
 }): {
-  polis: Polis
+  polis?: Polis
   changed: string[]
   revision: number
 } {
@@ -64,6 +67,16 @@ export function savePolis({
   }
 
   checkLooks({ change })
+
+  if (meta.id !== undefined && appliedIds.has(meta.id)) {
+    const current = readSettingsFile()
+
+    return {
+      polis: current.document.poleis?.[name],
+      changed: [],
+      revision: current.revision,
+    }
+  }
 
   const saved = updateSettingsFile({
     meta,
@@ -127,6 +140,10 @@ export function savePolis({
       }
     },
   })
+
+  if (meta.id !== undefined) {
+    appliedIds.add(meta.id)
+  }
 
   return {
     polis: saved.after.poleis![name]!,
