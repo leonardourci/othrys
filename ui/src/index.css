@@ -191,6 +191,9 @@
   --spacing-safe-top: env(safe-area-inset-top);
   --spacing-window-top: max(env(safe-area-inset-top), env(titlebar-area-height, 0px));
   --spacing-safe-bottom: env(safe-area-inset-bottom);
+  --spacing-screen-card-top: calc(var(--spacing-window-top) + --spacing(2.25));
+  --spacing-screen-card-actions: calc(var(--spacing-window-top) + --spacing(1.5));
+  --spacing-screen-card-bottom: calc(var(--spacing-safe-bottom) + --spacing(2.5));
   --spacing-oracle-height: min(660px, calc(100dvh - var(--spacing-oracle-top) - var(--spacing-oracle-bottom)));
   --spacing-menu: 180px;
   --spacing-model-menu: min(330px, calc(100vw - 64px));
