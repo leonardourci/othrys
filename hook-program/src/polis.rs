@@ -369,6 +369,7 @@ mod tests {
         for folder in [
             "projects/app",
             "projects/dev/skills/commit",
+            "projects/my app",
             "granted/api",
             ".claude/skills",
             ".agents",
@@ -381,6 +382,7 @@ mod tests {
             "projects/dev/AGENTS.md",
             "projects/dev/other.md",
             "projects/dev/skills/commit/SKILL.md",
+            "projects/my app/a.txt",
             "granted/api/a.txt",
         ] {
             fs::write(user.join(file), "x").unwrap();
@@ -411,6 +413,11 @@ mod tests {
         refusal(call.to_string().as_bytes(), agent)
     }
 
+    fn search(agent: &Agent, tool: &str, input: serde_json::Value) -> Option<String> {
+        let call = serde_json::json!({"cwd": agent.user.join("granted"), "tool_name": tool, "tool_input": input});
+        refusal(call.to_string().as_bytes(), agent)
+    }
+
     fn command(agent: &Agent, command: &str) -> Option<String> {
         let command = command.replace("<user>", agent.user.to_str().unwrap());
         let call = serde_json::json!({"cwd": agent.user.join("granted"), "tool_input": {"command": command}});
@@ -424,13 +431,13 @@ mod tests {
         assert!(refused.contains("belongs to the polis personal and you work in work"));
         assert!(refused.contains("if the owner asked for it, run `touch "));
         assert!(file(&agent, "~/projects/app/new.txt").is_some());
+        assert!(file(&agent, "~/projects/new/folder/a.txt").is_some());
         for path in [
             "~/granted/api/a.txt",
             "~/.othrys/settings.json",
             "~/.zshrc",
             "/tmp/x",
             "~/projects-old/a.txt",
-            "~/projects/gone/a.txt",
         ] {
             assert_eq!(file(&agent, path), None, "{path}");
         }
@@ -475,6 +482,11 @@ mod tests {
             "grep -rn x \"<user>/projects/app\" | head",
             "ls ~/projects/*",
             "cat ../projects/app/a.txt",
+            "cat \"<user>/projects/my app/a.txt\"",
+            "cat ~/projects/my\\ app/a.txt",
+            "cd ~ && cat projects/app/a.txt",
+            "cd ~; ls projects",
+            "(cd ~/.othrys && ls); cat ../projects/app/a.txt",
         ] {
             assert!(command(&agent, text).is_some(), "{text}");
         }
@@ -482,12 +494,51 @@ mod tests {
             "cat api/a.txt",
             "git commit -m \"move it out of ~/projects/app soon\"",
             "cat <<'E' >note.md\nsee ~/projects/app/a.txt\nE",
+            "git commit -m \"~/projects/app is where it was\"",
+            "grep -o '<user>/projects/app/[^ ,]*' api/a.txt",
             "othrys task create --folder ~/projects/app --title x",
+            "cd ~ && othrys task create --folder projects/app",
+            "(cd ~ && ls); ls projects",
             "ls ~/.othrys/projects ~/projects-old",
             "cat ~/projects/gone 2>/dev/null",
             "echo \"unclosed ~/projects/app",
         ] {
             assert_eq!(command(&agent, text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_search_is_refused_for_the_folder_it_looks_in_and_not_for_the_text_it_looks_for() {
+        let agent = work_agent();
+        let theirs = agent.user.join("projects/app");
+        let ours = agent.user.join("granted/api");
+        for (tool, input) in [
+            ("Grep", serde_json::json!({"pattern": "x", "path": theirs})),
+            (
+                "Glob",
+                serde_json::json!({"pattern": "*.txt", "path": "../projects"}),
+            ),
+            (
+                "Glob",
+                serde_json::json!({"pattern": theirs.join("**/*.txt")}),
+            ),
+            (
+                "Glob",
+                serde_json::json!({"pattern": "projects/*", "path": agent.user}),
+            ),
+        ] {
+            assert!(search(&agent, tool, input.clone()).is_some(), "{input}");
+        }
+        for (tool, input) in [
+            ("Grep", serde_json::json!({"pattern": theirs})),
+            ("Grep", serde_json::json!({"pattern": theirs, "path": ours})),
+            ("Glob", serde_json::json!({"pattern": "**/*.txt"})),
+            (
+                "Glob",
+                serde_json::json!({"pattern": "*.txt", "path": ours}),
+            ),
+        ] {
+            assert_eq!(search(&agent, tool, input.clone()), None, "{input}");
         }
     }
 
