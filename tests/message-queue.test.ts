@@ -988,26 +988,22 @@ test(
 )
 
 test(
-  'a queued message sent now to a stopped task resumes it and reaches the worker once',
+  'a queued message sent now to a paused task resumes it and reaches the worker once',
   async () => {
     const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'oven' })
+    const { folder } = await titan.startTask({ key: 'oven' })
     const { id } = await titan.task({ key: 'oven' })
-    const busy = othrys.claude.plan({
-      titan: titan.id,
-      hold: true,
-    })
-    await sendToTask({
-      titan,
-      key: 'oven',
-      text: 'Heat the oven',
-    })
-    await until({
-      what: 'the worker\'s turn to be held',
-      check: () => heardBy({
-        worker,
-        text: 'Heat the oven',
-      }).length === 1,
+    const pause = () => loadTitan({ titanId: titan.id }).state.cards[id]?.pause
+    const heard = () => othrys.claude.sessions
+      .filter(session => session.cwd === folder)
+      .flatMap(session => session.received)
+      .filter(input => input.includes('Then bake the loaf'))
+    await titan.owner({
+      args: [
+        'pause',
+        '--task',
+        'oven',
+      ],
     })
     const waiting = await sendToTask({
       titan,
@@ -1015,14 +1011,9 @@ test(
       text: 'Then bake the loaf',
       queue: true,
     })
-    await titan.owner({
-      args: [
-        'task',
-        'stop',
-        'oven',
-      ],
-    })
-    busy.release()
+    expect(pause()).toBeTruthy()
+    expect(heard()).toEqual([])
+
     await titan.owner({
       args: [
         'task',
@@ -1032,14 +1023,11 @@ test(
         '--now',
       ],
     })
+    expect(pause()).toBeFalsy()
     await until({
       what: 'the message sent now to reach the worker',
-      check: () => heardBy({
-        worker,
-        text: 'Then bake the loaf',
-      }).length === 1,
+      check: () => heard().length === 1,
     })
-    expect(loadTitan({ titanId: titan.id }).state.cards[id]?.pause).toBeFalsy()
   },
 )
 
