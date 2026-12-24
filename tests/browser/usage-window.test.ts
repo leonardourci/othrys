@@ -575,7 +575,9 @@ test(
     )
     await until({
       what: 'the held chip to scroll the window to its end',
-      check: () => body.evaluate(element => element.scrollTop > 0 && element.scrollTop + element.clientHeight >= element.scrollHeight - 1),
+      check: () => body.evaluate(element => (
+        element.scrollTop > 0 && element.scrollTop + element.clientHeight >= element.scrollHeight - 1
+      )),
     })
     await hover({ target: level({ name: 'simple' }).locator('.level-description') })
     await usage.locator('[data-drop]').filter({ has: page.locator('.level-row[data-level="simple"]') })
