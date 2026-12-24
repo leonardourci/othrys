@@ -463,13 +463,14 @@ test(
           ).includes('voice.transcription'))
         },
       })
-      const logged = logFiles().flatMap(file => readFileSync(
+      const readLogged = (): Record<string, unknown>[] => logFiles().flatMap(file => readFileSync(
         file.path,
         'utf8',
       ).trim()
         .split('\n')
         .filter(Boolean)
         .map(line => JSON.parse(line)))
+      const logged = readLogged()
       expect(logged).toContainEqual(expect.objectContaining({
         operation: 'voice.model.load.end',
         ms: 125,
@@ -489,10 +490,23 @@ test(
         record,
         'utf8',
       ))
-      expect(logged).toContainEqual(expect.objectContaining({
-        operation: 'voice.transcription',
+      const slow = logged.find(line => line.operation === 'voice.transcription')
+      expect(slow).toMatchObject({
         provider: 'voice-server',
-        pid: process.pid,
+        level: 'warn',
+        pid: 4242,
+      })
+      const connected = logged.find(line => line.operation === 'voice.process.connect')
+      expect(connected).toMatchObject({
+        action: 'started',
+        pid,
+      })
+      expect(Date.parse(String(slow?.at))).toBeLessThan(Date.parse(String(connected?.at)))
+      expect(logged).toContainEqual(expect.objectContaining({
+        operation: 'voice.error',
+        action: 'transcribe',
+        level: 'error',
+        code: 'IO_NOTFOUND',
       }))
       rmSync(record)
       await server.restart()
@@ -518,6 +532,13 @@ test(
           }
         },
       })
+      expect(readLogged().filter(line => /^voice\.process\./.test(String(line.operation)))
+        .map(line => `${line.operation} ${line.action} ${line.pid === pid}`)).toEqual([
+        'voice.process.connect started true',
+        'voice.process.leave kept true',
+        'voice.process.connect found true',
+        'voice.process.leave stopped true',
+      ])
       pid = undefined
     } finally {
       await server.stop()

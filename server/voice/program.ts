@@ -77,7 +77,7 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
     return (options.programPaths ?? programPaths()).find(path => existsSync(path))
   }
 
-  const fail = () => {
+  const fail = ({ error }: { error: unknown }) => {
     state = {
       ...state,
       phase: 'error',
@@ -89,7 +89,8 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
       operation: 'voice.program.error',
       level: 'error',
       code: 'VOICE_UNAVAILABLE',
-      error: new Error('Voice program setup failed'),
+      action: state.updating ? 'update' : 'install',
+      error,
     })
   }
 
@@ -167,6 +168,7 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
   }
 
   const install = async ({ ready }: { ready: Ready }) => {
+    const since = performance.now()
     let path = await inspect()
 
     if (!path) {
@@ -200,6 +202,13 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
         installed: true,
         phase: 'ready',
       }
+      log({
+        operation: 'voice.program.download',
+        action: state.updating ? 'update' : 'install',
+        name: asset.version,
+        bytes: asset.bytes,
+        ms: performance.now() - since,
+      })
     }
 
     if (state.updating) {
@@ -226,8 +235,14 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
           phase: 'error',
           error: error.message,
         }
+        log({
+          operation: 'voice.program.unavailable',
+          level: 'warn',
+          code: 'VOICE_UNAVAILABLE',
+          error,
+        })
       } else {
-        fail()
+        fail({ error })
       }
     })
       .finally(() => {
@@ -247,8 +262,8 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
         if (!await inspect() && !installation) {
           await discover()
         }
-      } catch {
-        fail()
+      } catch (error) {
+        fail({ error })
       }
 
       if (state.updating) {
@@ -284,8 +299,8 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
 
       try {
         outdated = await cache.outdated()
-      } catch {
-        fail()
+      } catch (error) {
+        fail({ error })
 
         return
       }
