@@ -86,16 +86,20 @@ async function run({
   await current
 }
 
-export async function installProgram(): Promise<void> {
-  const program = ownProgram()
-
+const refuseUnmanaged = () => {
   if (!managed()) {
     throw new TitanError({
       message: 'machines.here in settings.json names another othrys-vitals',
       code: 'VALIDATION_ERROR',
-      help: ['Empty machines.here to let Othrys install its own'],
+      help: ['Empty machines.here to let Othrys manage its own'],
     })
   }
+}
+
+export async function installProgram(): Promise<void> {
+  const program = ownProgram()
+
+  refuseUnmanaged()
 
   if (!program) {
     throw new TitanError({
@@ -111,6 +115,8 @@ export async function installProgram(): Promise<void> {
 }
 
 export async function removeProgram(): Promise<void> {
+  refuseUnmanaged()
+
   const installed = installedProgram()
 
   if (!existsSync(installed)) {

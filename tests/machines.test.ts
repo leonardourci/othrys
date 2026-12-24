@@ -519,6 +519,9 @@ test(
 
     expect(program.calls()).toEqual(['install'])
     expect(await titan.ownerRefused(machine({ step: 'install' }))).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await titan.ownerRefused(machine({ step: 'uninstall' }))).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(program.installed()).toBeDefined()
+    expect(program.calls()).toEqual(['install'])
     expect((await titan.owner({ args: ['machines'] })).machines[0].program).toBeUndefined()
   },
 )
