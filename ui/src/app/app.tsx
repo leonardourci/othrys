@@ -86,6 +86,10 @@ export function App() {
   const anchor = useRef<() => void>(undefined)
   const alignment = useRef<AbortController | null>(null)
   const ownerAxisScroll = useRef(false)
+  const press = useRef<{
+    x: number
+    y: number
+  } | null>(null)
   useEffect(
     () => () => alignment.current?.abort(),
     [],
@@ -368,12 +372,11 @@ export function App() {
 
       let previous: {
         left: number
-        width: number
         range: number
         available: number
         scroll: number
       } | undefined
-      let clamped = false
+      let whole = true
       let phonePage: {
         width: number
         index: number
@@ -430,6 +433,10 @@ export function App() {
 
         if (left === previous.left && available === previous.available) {
           previous.scroll = surface.scrollLeft
+
+          if (!press.current) {
+            whole = titanInView({ titan: group })
+          }
         }
       }
 
@@ -455,14 +462,27 @@ export function App() {
         const layoutChanged = lastPosition !== undefined
           && (left !== lastPosition.left || available !== lastPosition.available)
         const scroll = layoutChanged ? lastPosition.scroll : actualScroll
-        const settles = previous === undefined || clamped
-        const settled = titanInView({ titan: group }) ? actualScroll : left
-        const grewOutOfView = previous !== undefined
-          && group.offsetWidth > previous.width
-          && !titanInView({ titan: group })
-        const destination = settles || grewOutOfView
-          ? settled : scroll + left - (previous?.left ?? 0)
-        clamped = available < left
+        const kept = previous ? scroll + left - previous.left : actualScroll
+        const start = left - Math.max(
+          0,
+          Math.min(
+            available,
+            kept,
+          ),
+        )
+        const leavesView = start < 0 || start + group.offsetWidth > surface.clientWidth
+        const settles = whole && leavesView
+        whole ||= !leavesView
+
+        if (settles && press.current) {
+          addEventListener(
+            'pointerup',
+            align,
+            { once: true },
+          )
+        }
+
+        const destination = settles && !press.current ? left : kept
 
         if (destination !== actualScroll) {
           surface.scrollTo({ left: destination })
@@ -470,7 +490,6 @@ export function App() {
 
         previous = {
           left,
-          width: group.offsetWidth,
           range,
           available,
           scroll: surface.scrollLeft,
@@ -493,6 +512,10 @@ export function App() {
         surface.removeEventListener(
           'scroll',
           rememberScroll,
+        )
+        removeEventListener(
+          'pointerup',
+          align,
         )
         anchor.current = undefined
         observer.disconnect()
@@ -535,16 +558,11 @@ export function App() {
         }
       }
 
-      let pressed: {
-        x: number
-        y: number
-      } | null = null
-
       // Opening a Titan can scroll it, so a press opens it only once released.
       const use = (event: Event) => {
         const used = (event.target as Element).closest<HTMLElement>('[data-titan-workspace]')?.dataset.titanWorkspace
 
-        if (pressed || !used || used === current || titan.navigation.page !== 'titan') {
+        if (press.current || !used || used === current || titan.navigation.page !== 'titan') {
           return
         }
 
@@ -565,7 +583,7 @@ export function App() {
       }
 
       const down = (event: PointerEvent) => {
-        pressed = {
+        press.current = {
           x: event.clientX,
           y: event.clientY,
         }
@@ -576,14 +594,17 @@ export function App() {
       }
 
       const move = (event: PointerEvent) => {
-        if (pressed && !surface.dataset.dragging
-          && Math.abs(event.clientX - pressed.x) > Math.abs(event.clientY - pressed.y)) {
+        const from = press.current
+        const sideways = from !== null
+          && Math.abs(event.clientX - from.x) > Math.abs(event.clientY - from.y)
+
+        if (sideways && !surface.dataset.dragging) {
           ownerAxisScroll.current = true
         }
       }
 
       const up = () => {
-        pressed = null
+        press.current = null
       }
 
       const controller = new AbortController()
@@ -732,7 +753,7 @@ export function App() {
             <motion.div
               onBeforeLayoutMeasure={() => anchor.current?.()}
               ref={axis}
-              className="workspace-axis flex h-dvh snap-x snap-proximity items-stretch overflow-x-auto overflow-y-hidden overscroll-x-contain pt-topbar-height pb-safe-bottom data-[dragging]:cursor-grabbing data-[page=memory]:overflow-hidden data-[page=settings]:overflow-hidden max-phone:snap-none! max-phone:overflow-x-hidden [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none!"
+              className="workspace-axis flex h-dvh snap-x snap-proximity items-stretch overflow-x-auto overflow-y-hidden overscroll-x-contain pt-topbar-height pb-safe-bottom has-[[data-resizing=true]]:snap-none data-[dragging]:cursor-grabbing data-[page=memory]:overflow-hidden data-[page=settings]:overflow-hidden max-phone:snap-none! max-phone:overflow-x-hidden [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none!"
               data-page={titan.navigation.page}
               aria-label="Titans"
             >
