@@ -273,10 +273,12 @@ export type MessageQueue = ReturnType<typeof createMessageQueue>
 async function resumeForOwner({
   titanId,
   scope,
+  pause,
   meta,
 }: {
   titanId: string
   scope: PauseScope
+  pause: string
   meta: Meta
 }) {
   const fromOwner = !agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')
@@ -286,6 +288,7 @@ async function resumeForOwner({
       titanId,
       scope,
       resume: true,
+      ifPaused: pause,
       meta: {
         at: meta.at,
         actor: meta.actor,
@@ -348,6 +351,7 @@ export async function titanQueueCommand({
     }
   }
 
+  let pauseWhenSent: string | undefined
   const result = await commit({
     titanId,
     meta: m,
@@ -356,6 +360,7 @@ export async function titanQueueCommand({
       card: TITAN_CARD,
     },
     decide: ({ state }) => {
+      pauseWhenSent = state.pause?.id
       const queue = queuedTitanMessages({ state })
 
       if (!queue.some(message => message.id === id)) {
@@ -419,10 +424,11 @@ export async function titanQueueCommand({
     },
   })
 
-  if (values.now && !result.duplicate && loadTitan({ titanId }).state.pause) {
+  if (values.now && !result.duplicate && pauseWhenSent) {
     await resumeForOwner({
       titanId,
       scope: { titan: true },
+      pause: pauseWhenSent,
       meta: m,
     })
   }
@@ -467,6 +473,7 @@ export async function taskQueueCommand({
   const m = commandMeta({ values })
   requireStopAuthority({ meta: m })
 
+  let pauseWhenSent: string | undefined
   const result = await commit({
     titanId,
     meta: m,
@@ -479,6 +486,7 @@ export async function taskQueueCommand({
         state,
         ref: cardRef,
       })
+      pauseWhenSent = card.pause?.id
       const queue = queuedCardReplies({ card })
       const reply = card.replies?.find(item => item.id === id)
 
@@ -553,19 +561,13 @@ export async function taskQueueCommand({
     },
   })
 
-  if (values.now && !result.duplicate) {
-    const card = findCard({
-      state: loadTitan({ titanId }).state,
-      ref: cardRef,
+  if (values.now && !result.duplicate && pauseWhenSent) {
+    await resumeForOwner({
+      titanId,
+      scope: { task: cardRef },
+      pause: pauseWhenSent,
+      meta: m,
     })
-
-    if (card.pause) {
-      await resumeForOwner({
-        titanId,
-        scope: { task: card.id },
-        meta: m,
-      })
-    }
   }
 
   return result
