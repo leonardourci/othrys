@@ -511,10 +511,15 @@ export function messageReceipts({
   // recorded time, it shows no receipt.
   let laterReceived = false
 
+  const newestFirst = owned.toReversed().toSorted((
+    a,
+    b,
+  ) => b.message.at.localeCompare(a.message.at))
+
   for (const {
     message,
     entry,
-  } of owned.toReversed()) {
+  } of newestFirst) {
     entry.sent = message.at
 
     if (serverCommandText({ text: message.text })) {
