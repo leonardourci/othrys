@@ -18,7 +18,7 @@ export const fieldsProblem = ({ fields }: { fields: AccountFields }) => {
   return accountLabelProblem({ label: fields.label }) ?? folderProblem
 }
 
-const failureText = ({ error }: { error: unknown }) =>
+export const failureText = ({ error }: { error: unknown }) =>
   error instanceof Error ? error.message : String(error)
 
 export const handleEditKey = ({
@@ -153,7 +153,6 @@ export function AccountRow({
   fields,
   writes,
   status,
-  tag,
   nameChip,
   notify,
   children,
@@ -162,7 +161,6 @@ export function AccountRow({
   fields: AccountFields
   writes: AccountWrites
   status?: ReactNode
-  tag?: ReactNode
   nameChip?({ chip }: { chip: ReactNode }): ReactNode
   notify({ text }: { text: string }): void
   children?: ReactNode
@@ -171,9 +169,27 @@ export function AccountRow({
     editing,
     setEditing,
   ] = useState(false)
-  const editable = writes.ready && fields.provider !== 'agent'
+  const configured = fields.provider === 'agent'
+  const editable = writes.ready && !configured
   const provider = providerFor({ harness: fields.provider })
   const nameLabel = <b className="account-chip truncate rounded-full border border-line bg-raised px-2 py-px font-mono text-meta">{fields.label}</b>
+  const chip = nameChip ? nameChip({ chip: nameLabel }) : nameLabel
+  const main = configured ? (
+    <span className="account-main flex min-w-0 flex-1 items-center gap-2 max-phone:flex-col max-phone:items-start max-phone:gap-0">
+      {chip}
+      <span className="truncate text-meta text-muted">Configured in settings.json</span>
+    </span>
+  ) : (
+    <Button
+      className="account-main min-h-0 min-w-0 flex-1 cursor-text justify-start gap-2 p-0 text-left normal-case max-phone:flex-col max-phone:items-start max-phone:gap-0"
+      aria-label={`Edit ${fields.label}`}
+      disabled={!editable}
+      onClick={() => setEditing(true)}
+    >
+      {chip}
+      <span className="truncate font-mono text-meta text-muted">{fields.folder}</span>
+    </Button>
+  )
 
   return (
     <li className="account-row flex flex-col gap-1.5 border-t border-subtle py-2.5 first:border-t-0" data-account={name}>
@@ -188,18 +204,7 @@ export function AccountRow({
               account: next,
             })}
           />
-        ) : (
-          <Button
-            className="account-main min-h-0 min-w-0 flex-1 cursor-text justify-start gap-2 p-0 text-left normal-case max-phone:flex-col max-phone:items-start max-phone:gap-0"
-            aria-label={`Edit ${fields.label}`}
-            disabled={!editable}
-            onClick={() => setEditing(true)}
-          >
-            {nameChip ? nameChip({ chip: nameLabel }) : nameLabel}
-            <span className="truncate font-mono text-meta text-muted">{fields.folder}</span>
-            {tag}
-          </Button>
-        )}
+        ) : main}
         {!editing && status && <span className="account-row-status shrink-0 max-phone:order-last max-phone:basis-full max-phone:pl-5.5">{status}</span>}
         {editable && !editing && (
           <span className="account-remove">

@@ -75,7 +75,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'layout',
     icon: 'reset',
     widget: 'reset-widths',
-    widgetDescription: 'Restore saved widths in every Titan.',
+    widgetDescription: 'Restore the default chat width in every Titan.',
     keywords: 'restore default size',
   },
   lastMessageOnCards: {
@@ -127,7 +127,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     icon: 'model',
     widget: 'models',
     widgetDescription: 'Your accounts, the four dispatch levels and the routine helper.',
-    keywords: 'accounts login provider home folder register claude codex pi dispatch levels simple medium hard premium models effort workers agents routing routine helper cheaper wakes',
+    keywords: 'accounts login provider home folder register claude codex pi dispatch levels simple medium hard premium models effort workers agents routing routine helper cheaper wakes defaults orchestrator opus sonnet fast starting account',
   },
   quotaWarningPercent: {
     title: 'Quota warning',
@@ -307,6 +307,7 @@ export const SETTINGS_SECTIONS = [
     id: 'layout',
     label: 'Layout',
     icon: 'columns',
+    note: 'Set the default chat width beside the project rows.',
   },
   {
     id: 'cards',

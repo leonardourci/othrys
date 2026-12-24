@@ -22,7 +22,8 @@ import { SearchBar } from '#web-shared/ui/search-bar.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SettingRow, SettingStack, SettingsRows } from '#web-shared/ui/setting-row.tsx'
-import { saveSharedSettings, useSharedSettings } from './shared-settings.ts'
+import { useSharedSettings } from './shared-settings.ts'
+import { helperForEveryTitan } from '#web-models/save-helper.ts'
 import { ModelsSettings } from '#web-models/models-settings.tsx'
 import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, SendMenuPreview, ThemePreview } from './previews.tsx'
 import { Help, HideDone } from './titan-settings.tsx'
@@ -161,7 +162,7 @@ export function SettingPreview({
     case 'codeFontSize':
       return <CodeTextPreview view={view} />
     case 'defaultTitanWidth':
-      return <TitanPreview state={state} view={view} mark="chat" />
+      return <TitanPreview state={state} view={view} />
     case 'resetWidths':
       return <ResetPreview state={state} view={view} />
     case 'lastMessageOnCards':
@@ -260,7 +261,7 @@ function ResetWidths({
           onConfirm={reset}
           close={() => setConfirming(false)}
         >
-          Every Titan goes back to its default widths.
+          Every Titan goes back to its default chat width.
         </ConfirmDialog>
       )}
     </>
@@ -281,8 +282,7 @@ export function SettingControl({
   accountSetup,
   saveHelper,
 }: Saving & Titan & {
-  // Settings saves the helper to every Titan; the Oracle's preview has only its own Titan's save.
-  saveHelper?({ helper }: { helper: HelperSetting }): void
+  saveHelper({ helper }: { helper: HelperSetting }): void
   entry: SettingEntry
   state: TitanState
   slide: Slide
@@ -452,7 +452,7 @@ export function SettingControl({
           command={command}
           connected={connected}
           settings={settings}
-          saveHelper={saveHelper ?? (({ helper }) => void save({ patch: { helper } }))}
+          saveHelper={saveHelper}
           notify={notify}
           addProvider={accountSetup}
         />
@@ -550,14 +550,11 @@ export function SettingsPage({
   ] = useState<Record<string, unknown>>({})
   const settings = useSharedSettings({ titanId: state.config?.id }) ?? DEFAULT_SETTINGS
 
-  // The routine helper is one for the app but still saved per Titan, so a change goes to every Titan.
-  const saveHelper = ({ helper }: { helper: HelperSetting }) => {
-    Promise.all(titans.map(titan => saveSharedSettings({
-      command: commandFor({ id: titan.id }),
-      patch: { helper },
-      titanId: titan.id,
-    }))).catch(error => notify({ text: error instanceof Error ? error.message : String(error) }))
-  }
+  const saveHelper = helperForEveryTitan({
+    titanIds: titans.map(titan => titan.id),
+    commandFor,
+    notify,
+  })
 
   // Previews draw what a slider shows while it moves, before the value saves.
   const shownView = patchView({

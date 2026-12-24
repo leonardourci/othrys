@@ -6,16 +6,14 @@ import { logDay, logged, type LogLine, type LogMode } from '#core/log-line.ts'
 import { keptDays } from '#diagnostics/retention.ts'
 import { type DoneAfterHours, type SendWay } from '#settings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { projectWidth } from '#web-tasks/project-layout.ts'
 import { columnsFor } from '#web-tasks/view.ts'
 import { SendWayItem, sendKey, sendWays } from '#web-titan/composer-queue.tsx'
 
 // The Titan preview draws a 1440 px screen this many times smaller.
 const TITAN_SCALE = 0.175
 const SCREEN = 1440
-// The gaps and padding a real Titan spends beside the chat and between columns.
 const CHAT_GAP = 20
-const COLUMN_GAP = 12
+const PREVIEW_ROWS = 5
 
 function PreviewCard({
   variant = 'card',
@@ -70,14 +68,14 @@ function PreviewTrace({ ...props }: ComponentProps<'div'>) {
 }
 
 function MiniPanel({
-  column = false,
+  rows = false,
   ...props
-}: ComponentProps<'div'> & { column?: boolean }) {
-  const appearance = column
-    ? 'preview-titan-column flex flex-col gap-0.75 border-subtle bg-background p-0.75 data-dragged:border-dashed data-dragged:border-muted [&>i]:block [&>i]:h-3.5 [&>i]:rounded-xs [&>i]:border [&>i]:border-t-2 [&>i]:border-line [&>i]:border-t-blue [&>i]:bg-surface'
-    : 'preview-titan-chat border-line bg-surface'
+}: ComponentProps<'div'> & { rows?: boolean }) {
+  const appearance = rows
+    ? 'preview-titan-rows flex min-w-0 flex-1 flex-col gap-0.75 border-subtle bg-background p-0.75 [&>i]:block [&>i]:h-2 [&>i]:rounded-xs [&>i]:border [&>i]:border-line [&>i]:bg-surface'
+    : 'preview-titan-chat shrink-0 border-line bg-surface'
 
-  return <div {...props} className={`relative shrink-0 rounded-preview border transition-width duration-base ease-ui ${appearance}`} />
+  return <div {...props} className={`relative rounded-preview border transition-width duration-base ease-ui ${appearance}`} />
 }
 
 function TimelineLabel({
@@ -213,86 +211,26 @@ export function CodeTextPreview({ view }: { view: ViewPreferences }) {
   )
 }
 
-interface Widths {
-  chat: number
-  columns: {
-    id: string
-    width: number
-    dragged: boolean
-  }[]
-}
-
-const fitting = ({ widths }: { widths: Widths }) => {
-  let room = SCREEN - widths.chat - CHAT_GAP
-  let count = 0
-
-  for (const column of widths.columns) {
-    const needed = column.width + COLUMN_GAP
-
-    if (room < needed) {
-      return count + Math.max(
-        0,
-        room / needed,
-      )
-    }
-
-    count++
-    room -= needed
-  }
-
-  return count
-}
-
-// The same widths drive the Titan and the live Settings preview.
-function titanWidths({
-  state,
-  view,
-  dragged,
-}: {
-  state: TitanState
-  view: ViewPreferences
-  dragged: boolean
-}): Widths {
-  return {
-    chat: dragged ? view.titanWidth : view.defaultTitanWidth,
-    columns: columnsFor({ state }).map(column => {
-      const own = dragged ? view.workspace.projectWidths[column.id] : undefined
-
-      return {
-        id: column.id,
-        width: projectWidth({
-          id: column.id,
-          widths: dragged ? view.workspace.projectWidths : {},
-          viewport: SCREEN,
-        }).width,
-        dragged: own !== undefined,
-      }
-    }),
-  }
-}
-
 function MiniTitan({
-  widths,
+  state,
+  chat,
   mark,
 }: {
-  widths: Widths
-  mark: 'columns' | 'chat' | 'none'
+  state: TitanState
+  chat: number
+  mark: 'rows' | 'chat' | 'none'
 }) {
+  const rows = columnsFor({ state }).slice(
+    0,
+    PREVIEW_ROWS,
+  )
+
   return (
-    <div className="preview-titan relative flex h-23 gap-0.75 overflow-hidden rounded-compact bg-raised p-0.75 [&_[data-marked]]:outline-2 [&_[data-marked]]:-outline-offset-1 [&_[data-marked]]:outline-gold">
-      <MiniPanel data-marked={mark === 'chat' || undefined} style={runtimeStyle({ width: widths.chat * TITAN_SCALE })} />
-      {widths.columns.map(column => (
-        <MiniPanel
-          column
-          key={column.id}
-          data-marked={mark === 'columns' || undefined}
-          data-dragged={column.dragged || undefined}
-          style={runtimeStyle({ width: column.width * TITAN_SCALE })}
-        >
-          <i /><i />
-        </MiniPanel>
-      ))}
-      <span className="preview-titan-screen absolute top-0 bottom-0 w-0.5 bg-red opacity-70" style={runtimeStyle({ left: SCREEN * TITAN_SCALE })} />
+    <div className="preview-titan relative flex h-23 gap-0.75 overflow-hidden rounded-compact bg-raised p-0.75 [&_[data-marked]]:outline-2 [&_[data-marked]]:-outline-offset-1 [&_[data-marked]]:outline-gold" style={runtimeStyle({ width: SCREEN * TITAN_SCALE })}>
+      <MiniPanel data-marked={mark === 'chat' || undefined} style={runtimeStyle({ width: chat * TITAN_SCALE })} />
+      <MiniPanel rows data-marked={mark === 'rows' || undefined}>
+        {rows.map(row => <i key={row.id} />)}
+      </MiniPanel>
     </div>
   )
 }
@@ -300,25 +238,19 @@ function MiniTitan({
 export function TitanPreview({
   state,
   view,
-  mark,
 }: {
   state: TitanState
   view: ViewPreferences
-  mark: 'columns' | 'chat'
 }) {
-  const widths = titanWidths({
-    state,
-    view,
-    dragged: true,
-  })
-  const fit = fitting({ widths }).toFixed(1)
-  const caption = mark === 'columns'
-    ? `On a 1440 px screen, ${fit} columns fit beside the chat.`
-    : `A ${view.titanWidth} px chat leaves room for ${fit} columns. The red line is the edge of a 1440 px screen.`
+  const chat = view.defaultTitanWidth
+  const rows = Math.max(
+    0,
+    SCREEN - chat - CHAT_GAP,
+  )
 
   return (
-    <Preview caption={caption}>
-      <MiniTitan widths={widths} mark={mark} />
+    <Preview caption={`On a 1440 px screen, a ${chat} px chat leaves ${rows} px for the project rows.`}>
+      <MiniTitan state={state} chat={chat} mark="chat" />
     </Preview>
   )
 }
@@ -644,39 +576,18 @@ export function ResetPreview({
   state: TitanState
   view: ViewPreferences
 }) {
-  const now = titanWidths({
-    state,
-    view,
-    dragged: true,
-  })
-  const after = titanWidths({
-    state,
-    view,
-    dragged: false,
-  })
-  const moved = now.chat !== after.chat || now.columns.some((
-    column,
-    index,
-  ) => column.width !== after.columns[index]?.width)
-  let left = 3
-  const outlines = [
-    after.chat,
-    ...after.columns.map(column => column.width),
-  ].map(width => {
-    const outline = {
-      left,
-      width: width * TITAN_SCALE,
-    }
-    left += width * TITAN_SCALE + 3
-
-    return outline
-  })
+  const now = view.titanWidth
+  const after = view.defaultTitanWidth
+  const outline = {
+    left: 3,
+    width: after * TITAN_SCALE,
+  }
 
   return (
-    <Preview caption={moved ? 'Dashed outlines: where Reset puts each pane.' : 'Widths match the saved settings.'}>
+    <Preview caption={now === after ? 'The chat width matches the saved settings.' : 'Dashed outline: where Reset puts the chat edge.'}>
       <div className="preview-titan-frame relative">
-        <MiniTitan widths={now} mark="none" />
-        {outlines.map(outline => <span key={outline.left} className="preview-titan-ghost pointer-events-none absolute top-0.75 bottom-0.75 rounded-preview border border-dashed border-gold" style={runtimeStyle(outline)} />)}
+        <MiniTitan state={state} chat={now} mark="none" />
+        {now !== after && <span className="preview-titan-ghost pointer-events-none absolute top-0.75 bottom-0.75 rounded-preview border border-dashed border-gold" style={runtimeStyle(outline)} />}
       </div>
     </Preview>
   )

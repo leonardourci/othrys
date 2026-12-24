@@ -64,9 +64,6 @@
   --color-shadow: #00000018;
   --color-control: #808080;
   --color-composer: #ffffff;
-  /* Keep column colors stable when the page and app accent change. */
-  --color-column-background: #f5f4f0;
-  --color-column-line: #d5d2ca;
   --color-column-needs-you: #72500e;
   --color-card-label-base: #ffffff;
   --card-surface-opacity: 100%;
@@ -382,11 +379,11 @@ kbd {
 
 :root { color-scheme: light; font-family: var(--font-sans); font-synthesis: none; letter-spacing: normal; background: var(--color-background); color: var(--color-ink); }
 
-:root[data-theme="dark"] { color-scheme: dark; --color-background: var(--color-dark-background); --color-surface: var(--color-dark-surface); --color-raised: var(--color-dark-raised); --color-hover: var(--color-dark-hover); --color-line: var(--color-dark-line); --color-subtle: var(--color-dark-subtle); --color-ink: var(--color-dark-ink); --color-muted: var(--color-dark-muted); --color-gold: var(--color-dark-gold); --color-gold-line: var(--color-dark-gold); --color-gold-wash: var(--color-dark-gold-wash); --color-slate: var(--color-dark-slate); --color-rose: var(--color-dark-rose); --color-teal: var(--color-dark-teal); --color-coral: var(--color-dark-coral); --color-blue: var(--color-dark-blue); --color-green: var(--color-dark-green); --color-purple: var(--color-dark-purple); --color-red: var(--color-dark-red); --color-shadow: var(--color-dark-shadow); --color-control: var(--color-dark-control); --color-composer: var(--color-dark-raised); --color-column-background: var(--color-dark-background); --color-column-line: var(--color-dark-line); --color-column-needs-you: var(--color-dark-column-needs-you); --color-card-label-base: transparent; --card-surface-opacity: 75%; }
+:root[data-theme="dark"] { color-scheme: dark; --color-background: var(--color-dark-background); --color-surface: var(--color-dark-surface); --color-raised: var(--color-dark-raised); --color-hover: var(--color-dark-hover); --color-line: var(--color-dark-line); --color-subtle: var(--color-dark-subtle); --color-ink: var(--color-dark-ink); --color-muted: var(--color-dark-muted); --color-gold: var(--color-dark-gold); --color-gold-line: var(--color-dark-gold); --color-gold-wash: var(--color-dark-gold-wash); --color-slate: var(--color-dark-slate); --color-rose: var(--color-dark-rose); --color-teal: var(--color-dark-teal); --color-coral: var(--color-dark-coral); --color-blue: var(--color-dark-blue); --color-green: var(--color-dark-green); --color-purple: var(--color-dark-purple); --color-red: var(--color-dark-red); --color-shadow: var(--color-dark-shadow); --color-control: var(--color-dark-control); --color-composer: var(--color-dark-raised); --color-column-needs-you: var(--color-dark-column-needs-you); --color-card-label-base: transparent; --card-surface-opacity: 75%; }
 
 @media (prefers-color-scheme: dark) {
 
-:root:not([data-theme="light"]) { color-scheme: dark; --color-background: var(--color-dark-background); --color-surface: var(--color-dark-surface); --color-raised: var(--color-dark-raised); --color-hover: var(--color-dark-hover); --color-line: var(--color-dark-line); --color-subtle: var(--color-dark-subtle); --color-ink: var(--color-dark-ink); --color-muted: var(--color-dark-muted); --color-gold: var(--color-dark-gold); --color-gold-line: var(--color-dark-gold); --color-gold-wash: var(--color-dark-gold-wash); --color-slate: var(--color-dark-slate); --color-rose: var(--color-dark-rose); --color-teal: var(--color-dark-teal); --color-coral: var(--color-dark-coral); --color-blue: var(--color-dark-blue); --color-green: var(--color-dark-green); --color-purple: var(--color-dark-purple); --color-red: var(--color-dark-red); --color-shadow: var(--color-dark-shadow); --color-control: var(--color-dark-control); --color-composer: var(--color-dark-raised); --color-column-background: var(--color-dark-background); --color-column-line: var(--color-dark-line); --color-column-needs-you: var(--color-dark-column-needs-you); --color-card-label-base: transparent; --card-surface-opacity: 75%; } }
+:root:not([data-theme="light"]) { color-scheme: dark; --color-background: var(--color-dark-background); --color-surface: var(--color-dark-surface); --color-raised: var(--color-dark-raised); --color-hover: var(--color-dark-hover); --color-line: var(--color-dark-line); --color-subtle: var(--color-dark-subtle); --color-ink: var(--color-dark-ink); --color-muted: var(--color-dark-muted); --color-gold: var(--color-dark-gold); --color-gold-line: var(--color-dark-gold); --color-gold-wash: var(--color-dark-gold-wash); --color-slate: var(--color-dark-slate); --color-rose: var(--color-dark-rose); --color-teal: var(--color-dark-teal); --color-coral: var(--color-dark-coral); --color-blue: var(--color-dark-blue); --color-green: var(--color-dark-green); --color-purple: var(--color-dark-purple); --color-red: var(--color-dark-red); --color-shadow: var(--color-dark-shadow); --color-control: var(--color-dark-control); --color-composer: var(--color-dark-raised); --color-column-needs-you: var(--color-dark-column-needs-you); --color-card-label-base: transparent; --card-surface-opacity: 75%; } }
 
 .column-queued { --column-color: var(--color-slate); }
 .column-in_progress, .column-workers_on_it { --column-color: var(--color-blue); }
@@ -532,7 +529,7 @@ kbd {
 @utility leading-browser { --tw-leading: normal; line-height: normal; }
 
 @utility skip-offscreen-row { content-visibility: auto; contain-intrinsic-size: auto var(--spacing-chat-row); }
-.column-cards { container-type: size; }
+.project-rows { container-type: size; }
 
 .messages :is(.comment-card, .comment-pill, .comment-annotations, .code-language, .trace summary) { user-select: none; }
 ::highlight(othrys-comments) { background-color: var(--comment-highlight); }

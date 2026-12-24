@@ -285,6 +285,10 @@ export function optimisticState({
       })
     }
 
+    if (action === 'project') {
+      return update({ patch: { project: option({ flag: '--project' }) } })
+    }
+
     if (action === 'hide') {
       return update({ patch: { hidden: true } })
     }

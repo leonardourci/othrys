@@ -640,7 +640,6 @@ test(
     )
       .waitFor({ state: 'visible' })
 
-    // "card" names the Cards and chat section and matches a setting in Titans.
     await search.fill('card')
     await page.getByRole(
       'region',
@@ -966,6 +965,172 @@ test(
 )
 
 test(
+  'Settings Models lists settings-defined command agents as configured in settings.json without edits, and adding a login keeps the default logins',
+  async () => {
+    const titan = await othrys.titan()
+    const previous = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = previous.accounts
+        document.dispatch = previous.dispatch
+        document.global.agents = previous.global.agents
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = {}
+        document.dispatch.main = undefined
+        document.dispatch.workers = {}
+        document.global.agents = {
+          settingscli: {
+            label: 'Settings-defined CLI',
+            command: [
+              'printf',
+              'synthetic',
+            ],
+            models: ['tiny'],
+          },
+        }
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/models/`)
+    const accounts = page.locator('#settings-models').getByRole(
+      'region',
+      {
+        name: 'Accounts',
+        exact: true,
+      },
+    )
+    const commandAgent = accounts.locator('[data-account="agent:settingscli"]')
+
+    const commandAgentIsReadOnly = async () => {
+      await commandAgent.getByText(
+        'Settings-defined CLI',
+        { exact: true },
+      ).waitFor()
+      await commandAgent.getByText(
+        'Configured in settings.json',
+        { exact: true },
+      ).waitFor()
+      expect(await commandAgent.getByRole('button').count()).toBe(0)
+    }
+
+    await commandAgentIsReadOnly()
+
+    for (const login of [
+      'claude:default',
+      'codex:default',
+      'pi:default',
+    ]) {
+      await accounts.getByText(
+        login,
+        { exact: true },
+      ).waitFor()
+    }
+
+    await accounts.getByRole(
+      'button',
+      {
+        name: 'Add account',
+        exact: true,
+      },
+    ).click()
+    await accounts.getByRole(
+      'combobox',
+      {
+        name: 'Account provider',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'option',
+      {
+        name: 'Claude Code',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await page.getByRole(
+      'option',
+      {
+        name: 'Command agent',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await accounts.getByRole(
+      'textbox',
+      {
+        name: 'Account name',
+        exact: true,
+      },
+    ).fill('Named native login')
+    const folder = accounts.getByRole(
+      'textbox',
+      {
+        name: 'Home folder',
+        exact: true,
+      },
+    )
+    await folder.fill(process.env.CLAUDE_CONFIG_DIR!)
+    await folder.press('Enter')
+    await until({
+      what: 'the named login saves alongside the implicit native logins',
+      check: () => Object.values(savedSettings().accounts).some(account => account.label === 'Named native login'),
+    })
+    expect(savedSettings().accounts).toMatchObject({
+      'claude:default': { provider: 'claude' },
+      'codex:default': { provider: 'codex' },
+      'pi:default': { provider: 'pi' },
+    })
+    await accounts.getByText(
+      'Named native login',
+      { exact: true },
+    ).waitFor()
+    await commandAgentIsReadOnly()
+
+    await page.getByRole(
+      'button',
+      {
+        name: 'Close Settings',
+        exact: true,
+      },
+    ).click()
+    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'button',
+      { name: /^Model: / },
+    )
+      .click()
+    const providers = page.getByRole(
+      'listbox',
+      {
+        name: 'Providers',
+        exact: true,
+      },
+    )
+
+    for (const provider of [
+      'Claude Code',
+      'Codex',
+      'Pi',
+    ]) {
+      await providers.getByRole(
+        'button',
+        {
+          name: provider,
+          exact: true,
+        },
+      ).waitFor()
+    }
+  },
+)
+
+test(
   'Mod+, opens Settings from the focused composer and closes it back to the chat with the draft kept, and the gear names the shortcut',
   async () => {
     const titan = await othrys.titan()
@@ -1034,7 +1199,6 @@ test(
   'Settings Models shows a routine helper list as its models, and removing one keeps the list and its effort for every Titan',
   async () => {
     const titan = await othrys.titan()
-    // Another Titan starts on a different helper; the row shows this Titan's and the next change makes them equal.
     const other = await othrys.titan()
     await titan.owner({
       args: [

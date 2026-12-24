@@ -20,7 +20,7 @@ const settings = async ({ titan }: { titan: Titan }) => (await titan.owner({
 
 const pageSettings = () => othrys.home().settings.settings
 
-const projectWidth = async ({ titan }: { titan: Titan }) => {
+const chatWidth = async ({ titan }: { titan: Titan }) => {
   const { view } = await titan.owner({
     args: [
       'view',
@@ -28,11 +28,11 @@ const projectWidth = async ({ titan }: { titan: Titan }) => {
     ],
   })
 
-  return view.workspace.projectWidths.ideas ?? null
+  return view.titanWidth
 }
 
 test(
-  'shared settings reach other Titans and their pages, saved 24-hour retention survives a restart, and dragged widths stay local',
+  'shared settings reach other Titans and their pages, saved 24-hour retention survives a restart, and a dragged chat width stays local',
   async () => {
     const first = await othrys.titan()
     const second = await othrys.titan()
@@ -75,17 +75,17 @@ test(
     })
     page.close()
 
-    const defaultWidth = await projectWidth({ titan: second })
+    const defaultWidth = await chatWidth({ titan: second })
     await first.owner({
       args: [
         'view',
         'set',
         '--json',
-        '{"workspace":{"projectWidths":{"ideas":600}}}',
+        '{"titanWidth":600}',
       ],
     })
-    expect(await projectWidth({ titan: first })).toBe(600)
-    expect(await projectWidth({ titan: second })).toBe(defaultWidth)
+    expect(await chatWidth({ titan: first })).toBe(600)
+    expect(await chatWidth({ titan: second })).toBe(defaultWidth)
 
     await first.owner({
       args: [
@@ -104,7 +104,7 @@ test(
       what: 'the page settings to show 24-hour retention after restart',
       check: () => pageSettings()?.doneAfterHours === 24,
     })
-    expect(await projectWidth({ titan: first })).toBe(600)
+    expect(await chatWidth({ titan: first })).toBe(600)
   },
 )
 
@@ -344,7 +344,7 @@ test(
 )
 
 test(
-  'layout reset removes project widths and keeps card heights',
+  'layout reset restores the chat width and keeps card heights',
   async () => {
     const titan = await othrys.titan()
     const task = await titan.owner({
@@ -356,13 +356,19 @@ test(
         'Sized card',
       ],
     })
+    const { defaults } = await titan.owner({
+      args: [
+        'layout',
+        'show',
+      ],
+    })
     await titan.owner({
       args: [
         'view',
         'set',
         '--json',
         JSON.stringify({
-          workspace: { projectWidths: { ideas: 944 } },
+          titanWidth: defaults.titan + 44,
           cardHeights: { [task.card.id]: 640 },
         }),
       ],
@@ -372,9 +378,7 @@ test(
         'layout',
         'show',
       ],
-    })).toMatchObject({
-      widths: { projects: { ideas: 944 } },
-    })
+    })).toEqual(expect.objectContaining({ widths: { titan: defaults.titan + 44 } }))
     const reset = await titan.owner({
       args: [
         'layout',
@@ -389,7 +393,7 @@ test(
         'show',
       ],
     })
-    expect(view.workspace.projectWidths).toEqual({})
+    expect(view.titanWidth).toBe(defaults.titan)
     expect(view.cardHeights[task.card.id]).toBe(640)
   },
 )
@@ -616,6 +620,9 @@ test(
       'routine helper',
       'routing',
       'levels',
+      'orchestrator',
+      'opus',
+      'starting account',
     ]) {
       expect(
         labels({ query }),

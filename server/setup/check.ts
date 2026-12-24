@@ -8,8 +8,10 @@ import { delimiter, join, sep } from 'node:path'
 import { ghAxi } from '#integrations/github/pull-request.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
-import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Harness } from '#workers/dispatch-config.ts'
-import { detectedHarnesses, hookStatus, setupHooks } from './hooks.ts'
+import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Account, type Harness } from '#workers/dispatch-config.ts'
+import { accountEnvironment } from '#workers/dispatch.ts'
+import { hookStatus } from './hook-program.ts'
+import { hookLogins, setupHooks } from './hooks.ts'
 import { skillStatus } from './skills.ts'
 import { sharingTitans } from '#projects/read.ts'
 import { serviceFile } from './service.ts'
@@ -95,12 +97,15 @@ export function setupCheck({
   for (const {
     polis,
     problem,
-  } of poleisWarnings({ poleis: document.poleis ?? {} })) {
+  } of document.poleis ? poleisWarnings({
+      poleis: document.poleis,
+      titans: document.titans,
+    }) : []) {
     items.push({
       name: `polis:${polis}`,
       missing: problem,
       by: 'titan',
-      fix: `correct or remove it in poleis.${polis} in settings.json`,
+      fix: `correct poleis.${polis}, or the Titan's polis, in settings.json`,
     })
   }
 
@@ -160,8 +165,8 @@ export function setupCheck({
 
   try {
     const script = hookStatus()
-    const missing = script === 'current' ? detectedHarnesses().map(harness => setupHooks({
-      harness,
+    const missing = script === 'current' ? hookLogins().map(login => setupHooks({
+      ...login,
       opts: {
         remove: false,
         preview: true,
@@ -174,7 +179,7 @@ export function setupCheck({
     if (script !== 'current' || missing.length) {
       items.push({
         name: 'hooks',
-        missing: script === 'current' ? `reporting hooks not installed in ${missing.join(', ')}` : `hook script ${script}`,
+        missing: script === 'current' ? `reporting hooks not installed in ${missing.join(', ')}` : `hook program ${script}`,
         by: 'owner',
         fix: `othrys setup hooks --titan ${titanId}`,
       })
@@ -415,31 +420,21 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
 
   const authenticated = ({
     name,
-    folder,
+    account,
   }: {
     name: Harness
-    folder?: string
-  }) => {
-    const args = name === 'claude' ? [
+    account?: Account
+  }) => probeTool({
+    name,
+    args: name === 'claude' ? [
       'auth',
       'status',
     ] : [
       'login',
       'status',
-    ]
-    const env = { ...process.env }
-
-    if (folder !== undefined) {
-      const environmentKey = name === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'
-      env[environmentKey] = folder
-    }
-
-    return probeTool({
-      name,
-      args,
-      env,
-    })
-  }
+    ],
+    env: account ? accountEnvironment({ account }) : { ...process.env },
+  })
 
   const accounts = Object.entries(readSettingsFile().document.accounts ?? {})
   const accountChecks = accounts.map(async ([
@@ -454,7 +449,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
 
     if (!await authenticated({
       name: account.provider,
-      folder,
+      account,
     })) {
       return {
         name: `auth:${name}`,

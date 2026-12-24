@@ -218,16 +218,6 @@ export const viewFor = ({
   }
 }
 
-export const resetLayoutWidths = ({ view }: { view: ViewPreferences }) => ({
-  titanWidth: null,
-  workspace: {
-    projectWidths: Object.fromEntries(Object.keys(view.workspace.projectWidths).map(id => [
-      id,
-      null,
-    ])),
-  },
-})
-
 const invalid = ({ detail }: { detail: string }): never => {
   throw new TitanError({
     message: `invalid view preference: ${detail}`,

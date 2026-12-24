@@ -47,16 +47,17 @@ import type { Card } from '#tasks/model.ts'
 import { decidePush } from '#tasks/push.ts'
 import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
-import { accountFor, harnessAccount } from '#workers/account-choice.ts'
+import { harnessAccount } from '#workers/account-choice.ts'
 import { moveNativeSession } from '#workers/session-move.ts'
 import type { trackChildren } from '#workers/children.ts'
 import { COMPACT_COMMAND, compactCommand } from '#workers/compaction/state.ts'
 import type { CompactInput } from '#workers/compaction/model.ts'
-import { accountEnvironment, titanUse } from '#workers/dispatch.ts'
+import { requireAccount, titanDispatch } from '#workers/titan-dispatch.ts'
+import { accountEnvironment } from '#workers/dispatch.ts'
 import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
-import { decideUseWarning } from './use-warning.ts'
+import { decidePolisWarning } from './polis-warning.ts'
 import type { AgentRef, SessionObservation } from '#workers/model.ts'
 import type { HostedSession, Provider } from '#workers/provider.ts'
 import { harnessOf, providerIdOf } from '#workers/providers.ts'
@@ -545,6 +546,7 @@ export function createTitanTurns({
 
     const keepsLastAgent = !ownerActor({ actor }) && !startsFromSummary({ state: queuedState })
     const chosenAgent = withAccount({
+      state: queuedState,
       agent: selected ?? (keepsLastAgent ? queuedState.titanAgent : undefined) ?? titanCandidate({
         state: queuedState,
         dispatch: effectiveDispatch().dispatch,
@@ -737,8 +739,8 @@ export function createTitanTurns({
         const {
           name: main,
           account,
-        } = accountFor({
-          effective: effectiveDispatch(),
+        } = requireAccount({
+          effective: titanDispatch({ state }),
           harness: candidate.harness,
           prefer: candidate.account,
         })
@@ -890,7 +892,6 @@ export function createTitanTurns({
             loginFolder: dispatch.folder,
           } : {}),
         }
-        const use = titanUse({ titanId })
         const claimed = await write({
           fn: ({ writer }) => {
             const meta = {
@@ -920,11 +921,7 @@ export function createTitanTurns({
               }),
             })
             const titanCard = writer.state.cards[TITAN_CARD]
-            const ranBefore = titanCard?.agent ? {
-              provider: titanCard.agent.provider,
-              account: titanCard.agent.account,
-              model: titanCard.settings?.model,
-            } : undefined
+            const ranBefore = titanCard?.agent?.account
             applyDecision({
               writer,
               decision: decideSessionFacts({
@@ -945,12 +942,10 @@ export function createTitanTurns({
                 meta,
               }),
             })
-            const warning = decideUseWarning({
+            const warning = decidePolisWarning({
               state: writer.state,
               titanId,
-              use,
-              agent: ref,
-              model: settings?.model,
+              running: ref.account,
               ranBefore,
               deliveryId,
               at: meta.at,

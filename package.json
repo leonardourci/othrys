@@ -20,7 +20,8 @@
       "source": "./server/*.ts",
       "default": "./dist/*.js"
     },
-    "#voice-scripts/*": "./scripts/voice/*"
+    "#voice-scripts/*": "./scripts/voice/*",
+    "#hook-program-scripts/*": "./scripts/hook-program/*"
   },
   "scripts": {
     "build": "node --conditions=source scripts/build/build.ts",

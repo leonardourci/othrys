@@ -1,3 +1,4 @@
+import type { HelperSetting } from '#settings/model.ts'
 import { SearchBadgeLabel } from '#web-shared/ui/search-bar.tsx'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
@@ -235,6 +236,7 @@ export interface SettingProps {
   notify({ text }: { text: string }): void
   upgrade?: UpgradeStatus
   startUpgrade(): void
+  saveHelper({ helper }: { helper: HelperSetting }): void
 }
 
 function SettingResult({
