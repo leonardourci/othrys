@@ -672,7 +672,6 @@ function threadEvents({
     }
     const sent = numbered.type === 'card.replied' ? sentFromQueue.get(numbered.data.reply) : undefined
 
-    // The queued event holds the words and time of queueing, which the owner may have changed before it was sent.
     return numbered.type === 'card.replied' && sent?.sentAt ? {
       ...numbered,
       at: sent.sentAt,

@@ -126,7 +126,6 @@ export function createMessageQueue({
       },
     })
 
-  // The oldest message the owner sent now that the agent was not given yet.
   const nowBatch: Pick = ({ state }) => {
     const {
       handed = [],
@@ -271,7 +270,6 @@ export function createMessageQueue({
 
 export type MessageQueue = ReturnType<typeof createMessageQueue>
 
-// A queued message sent now restarts work the owner stopped, as a message they type does.
 async function resumeForOwner({
   titanId,
   scope,

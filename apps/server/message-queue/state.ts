@@ -193,7 +193,6 @@ export function queuedTitanMessages({ state }: { state: TitanState }): TitanMess
     .map(({ message }) => message)
 }
 
-// A message sent now or handed to the agent has left the owner's queue, though the agent may not have read it yet.
 export function leftTitanQueue({
   state,
   message,
@@ -277,7 +276,6 @@ export function holdMessageQueue({
   })
 }
 
-// A message that leaves the queue takes its place in the chat when it is sent, not when it was queued.
 function sentFromQueue({
   state,
   message,
