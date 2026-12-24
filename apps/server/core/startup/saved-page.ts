@@ -1,3 +1,4 @@
+import { readTaskEvents } from './saved-events.ts'
 import { restoreTurns } from '#core/activity-log.ts'
 import { titanThreadView } from '#titan/thread-view.ts'
 import { wireThread } from '#titan/thread-wire.ts'
@@ -21,9 +22,14 @@ import { readSettingsFile } from '#settings/file.ts'
 import type { TitanState } from '#core/model.ts'
 import type { HomePage, StartingPage } from '#core/socket-state.ts'
 
+interface SavedTitan {
+  state: TitanState
+  ids: NativePositions
+}
+
 export async function readSavedHome(): Promise<{
   home: HomePage
-  states: Map<string, TitanState>
+  titans: Map<string, SavedTitan>
 }> {
   const home: HomePage = {
     titans: [],
@@ -35,7 +41,7 @@ export async function readSavedHome(): Promise<{
     memory: [],
     scopes: {},
   }
-  const states = new Map<string, TitanState>()
+  const titans = new Map<string, SavedTitan>()
   const settings = readSettingsFile()
 
   function* read() {
@@ -125,9 +131,12 @@ export async function readSavedHome(): Promise<{
         titanId: id,
         read: settings,
       })
-      states.set(
+      titans.set(
         id,
-        state,
+        {
+          state,
+          ids: positions,
+        },
       )
       home.titans.push(summarize({
         id,
@@ -158,7 +167,7 @@ export async function readSavedHome(): Promise<{
 
   return {
     home,
-    states,
+    titans,
   }
 }
 
@@ -171,7 +180,8 @@ export function savedPage({
   scope: string
   cards: string[]
 }): StartingPage {
-  const state = saved.states.get(scope)
+  const titan = saved.titans.get(scope)
+  const state = titan?.state
   const pages = []
 
   for (const id of [
@@ -180,7 +190,7 @@ export function savedPage({
   ]) {
     const card = state?.cards[state.keys[id] ?? id]
 
-    if (state && card) {
+    if (titan && state && card) {
       const visibility = traces({
         view: effectiveView({ state }),
         card: card.id,
@@ -189,7 +199,10 @@ export function savedPage({
         titanId: scope,
         state,
         card,
-        saved: true,
+        savedEvents: ({ ...selection }) => readTaskEvents({
+          ...titan,
+          selection,
+        }),
       })
       const prepared = card.id === TITAN_CARD ? titanThreadView({
         state,
