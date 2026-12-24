@@ -85,19 +85,11 @@ test(
       'Missing task',
       'Unreadable task',
     ]) {
-      const created = await titan.owner({
-        args: [
-          'task',
-          'create',
-          '--no-start',
-          '--title',
-          title,
-        ],
+      const created = await create({
+        titan,
+        title,
       })
-      paths.push(join(
-        taskFolder({ task: created.card.id as string }),
-        'state.md',
-      ))
+      paths.push(created.state)
     }
 
     const contents = paths.map(path => readFileSync(path))
@@ -324,19 +316,11 @@ test(
     const paths: string[] = []
 
     for (let count = 0; count < 20; count += 1) {
-      const created = await titan.owner({
-        args: [
-          'task',
-          'create',
-          '--no-start',
-          '--title',
-          `Piece ${count}`,
-        ],
+      const created = await create({
+        titan,
+        title: `Piece ${count}`,
       })
-      paths.push(join(
-        taskFolder({ task: created.card.id as string }),
-        'state.md',
-      ))
+      paths.push(created.state)
     }
 
     const home = nativeHome()
