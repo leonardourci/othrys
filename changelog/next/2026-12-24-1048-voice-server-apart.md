@@ -5,6 +5,7 @@ Nothing.
 ## Improved
 
 - **Voice stays warm through a restart.** The voice server keeps running with its model while Othrys restarts or upgrades. It didn't notice you were gone.
+- **Dictation goes on after an upgrade.** While the new voice program is not ready yet, Othrys keeps using the one you have.
 
 ## Fixed
 
