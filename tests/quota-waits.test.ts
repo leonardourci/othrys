@@ -1689,6 +1689,122 @@ test(
 )
 
 test(
+  'a low limit shows once in the chat of each worker on that account, with the Titan\'s words, and in no other worker\'s chat',
+  async () => {
+    const titan = await app.titan()
+    const quota = ({ used }: { used: number }) => ({
+      status: 'allowed_warning' as const,
+      utilization: used,
+      rateLimitType: 'five_hour' as const,
+      resetsAt: Date.parse('2099-01-01T21:00:00Z') / 1000,
+    })
+    const early = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for early'),
+      hold: true,
+    })
+    const elsewhere = app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for elsewhere'),
+      hold: true,
+    })
+    onTestFinished(() => {
+      early.release()
+      elsewhere.release()
+    })
+    await startWorker({
+      titan,
+      key: 'early',
+    })
+    await startWorker({
+      titan,
+      key: 'elsewhere',
+      harness: 'codex',
+    })
+    const tasks = Object.fromEntries(await Promise.all([
+      'early',
+      'elsewhere',
+    ].map(async key => [
+      (await titan.task({ key })).id,
+      key,
+    ])))
+    const lines = () => readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    }).flatMap(event => event.type === 'titan.message' && event.data.text.includes('% left of its ') ? [
+      {
+        chat: event.data.task ? tasks[event.data.task] ?? 'late' : 'titan',
+        text: event.data.text,
+      },
+    ] : [])
+    const words = 'claude:test has 10% left of its 5-hour limit (resets 2099-01-01T21:00Z)'
+    app.claude.plan({
+      titan: titan.id,
+      text: 'Reach the low limit',
+      quota: quota({ used: 0.9 }),
+    })
+    await titan.chat({ text: 'Reach the low limit' })
+    await until({
+      what: 'the line in both chats of the account',
+      check: () => lines().length === 2,
+    })
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for late'),
+      quota: quota({ used: 0.93 }),
+    })
+    const { worker: late } = await startWorker({
+      titan,
+      key: 'late',
+    })
+    await until({
+      what: 'the late worker to finish',
+      check: () => late.answered === 1,
+    })
+    expect(lines()).toEqual([
+      'titan',
+      'early',
+      'late',
+    ].map(chat => ({
+      chat,
+      text: words,
+    })))
+    const told = () => late.received.filter(text => text.includes(words))
+    expect(told()).toEqual([])
+
+    for (const text of [
+      'First note for late',
+      'Second note for late',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'send',
+          'late',
+          '--harness',
+          'claude',
+          '--text',
+          text,
+        ],
+      })
+      await until({
+        what: `the late worker to answer: ${text}`,
+        check: () => {
+          const heard = late.received.some(input => input.includes(text))
+
+          return heard && late.answered === late.received.length
+        },
+      })
+    }
+
+    expect(told()).toHaveLength(1)
+    expect(told()[0]).toContain('First note for late')
+    const pending = loadTitan({ titanId: titan.id }).state.contextNotes ?? []
+    expect(pending.filter(note => note.text.includes('% left of its '))).toEqual([])
+  },
+)
+
+test(
   'the existing Titan agent picker releases waiting messages on another account immediately',
   async () => {
     const titan = await app.titan()
