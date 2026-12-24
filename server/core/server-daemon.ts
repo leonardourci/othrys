@@ -59,6 +59,7 @@ import { logPageLines } from '#diagnostics/page-lines.ts'
 import { startServerLogs } from '#diagnostics/server-logs.ts'
 import { flushLogs, log } from './diagnostics.ts'
 import { titanExists, loadTitan } from './store.ts'
+import { setProbeTimeout } from '#setup/check.ts'
 import { setMergeChecksTiming } from '#tasks/delivery/merge.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
@@ -112,6 +113,7 @@ export async function startServer({
     delay: number
     limit: number
   }
+  probeTimeout?: number
   taskFilesRecheckMs?: number
   voice?: VoiceProgramOptions
   build?: string
@@ -120,6 +122,10 @@ export async function startServer({
 
   if (options.mergeChecks) {
     setMergeChecksTiming(options.mergeChecks)
+  }
+
+  if (options.probeTimeout !== undefined) {
+    setProbeTimeout({ timeout: options.probeTimeout })
   }
 
   ensureHomeFormat()

@@ -72,6 +72,9 @@ export interface TitanMountOptions {
   retryDelays?: number[]
   followDelay?: number
   queueDelay?: number
+  spoolDelay?: number
+  quietLogDelay?: number
+  stopGrace?: number
   recoveryPause?: number
   reminderScheduler?: ReminderScheduler
   stallNow?(): number
@@ -106,6 +109,9 @@ export async function mountOwnedTitan({
     retryDelays,
     followDelay = FOLLOW_POLL_MS,
     queueDelay = QUEUE_POLL_MS,
+    spoolDelay,
+    quietLogDelay,
+    stopGrace,
     recoveryPause,
     stallNow,
     reminderScheduler = systemReminderScheduler,
@@ -398,6 +404,7 @@ export async function mountOwnedTitan({
       pump,
       followDelay,
       queueDelay,
+      spoolDelay,
       reminderScheduler,
       runWorker,
       triedResends,
@@ -409,6 +416,7 @@ export async function mountOwnedTitan({
     const workerLogs = followWorkerLogs({
       titanId,
       changed: tick.kick,
+      quietDelay: quietLogDelay,
     })
     const gitFollow = followGit({ changed: tick.refreshLinks })
     const { kick } = tick
@@ -424,6 +432,7 @@ export async function mountOwnedTitan({
       stallDelay,
       busyDelay,
       idleDelay,
+      stopGrace,
       stallNow,
       compactionDelay,
       retryDelays,

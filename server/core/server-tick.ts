@@ -46,6 +46,7 @@ export function createServerTick({
   pump,
   followDelay,
   queueDelay,
+  spoolDelay = SPOOL_BATCH_MS,
   reminderScheduler,
   runWorker,
   triedResends,
@@ -61,6 +62,7 @@ export function createServerTick({
   pump(): void
   followDelay: number
   queueDelay: number
+  spoolDelay?: number
   reminderScheduler: ReminderScheduler
   runWorker: ServerWorkers['runWorker']
   triedResends: ServerWorkers['triedResends']
@@ -154,7 +156,7 @@ export function createServerTick({
           spoolTimer = undefined
           spoolDirty = false
           spoolDrainRunning = true
-          spoolDrainDueAt = Date.now() + SPOOL_BATCH_MS
+          spoolDrainDueAt = Date.now() + spoolDelay
 
           try {
             await ingestSpool({

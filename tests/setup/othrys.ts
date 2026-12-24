@@ -327,6 +327,8 @@ export interface OthrysOptions {
   idleDelay?: number
   stallNow?(): number
   upgradeCheckNow?(): number
+  stopGrace?: number
+  probeTimeout?: number
   taskFilesRecheckMs?: number
   build?: string
   keepHelperOff?: boolean
@@ -346,6 +348,8 @@ export async function startOthrys({
   idleDelay,
   stallNow,
   upgradeCheckNow,
+  stopGrace,
+  probeTimeout,
   taskFilesRecheckMs,
   build,
   keepHelperOff = true,
@@ -382,6 +386,8 @@ export async function startOthrys({
       // Retries wait longer than a test file, so only the owner's messages try a failed start again.
       retryDelays: [600_000],
       followDelay: 100,
+      spoolDelay: 50,
+      quietLogDelay: 500,
       mergeChecks: {
         delay: 50,
         limit: 500,
@@ -398,6 +404,8 @@ export async function startOthrys({
       idleDelay,
       stallNow,
       upgradeCheckNow,
+      stopGrace,
+      probeTimeout,
       taskFilesRecheckMs,
       build,
       keepHelperOff,
