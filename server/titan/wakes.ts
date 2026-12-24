@@ -93,14 +93,17 @@ export function recapText({
   })
   const sent = (state.titanMessages ?? []).filter(message =>
     (state.eventIds[message.id] ?? 0) > after)
+  const fromOwner = sent.filter(message => !message.toOwner && !message.stopped
+    && !message.queued && ownerActor({ actor: message.actor }))
+  const unsent = fromOwner.filter(message => message.failure)
   // A message whose turn started has been read; worker reports reach Titan in their own wake.
-  const unread = sent.filter(message => !message.toOwner && !message.stopped
-    && !message.failure && !message.queued && ownerActor({ actor: message.actor })
+  const unread = fromOwner.filter(message => !message.failure
     && missingFromTitan({
       state,
       message,
     }))
-  const unreadLines = unread.map(message => {
+
+  const listed = ({ messages }: { messages: typeof sent }) => messages.map(message => {
     const card = message.task ? state.cards[message.task] : undefined
     const task = card ? ` on ${taskMention({
       id: card.id,
@@ -109,14 +112,20 @@ export function recapText({
 
     return `- ${message.at}${task}:\n${sealed({ text: message.text })}`
   })
+
   const reports = sent.filter(message => reportActor({ actor: message.actor })).length
 
   const text = `<othrys-wake>${[
     why ?? `Why you are woken: back after outage. Othrys could not start you from ${since} until now (${minutes} min).`,
-    ...unreadLines.length ? [
+    ...unread.length ? [
       'The owner wrote to you meanwhile and has had no reply; answer these:',
-      ...unreadLines,
-    ] : ['The owner sent you nothing meanwhile.'],
+      ...listed({ messages: unread }),
+    ] : [],
+    ...unsent.length ? [
+      'These messages from the owner did not arrive. The owner sees them as not sent and can send them again, so bring them up instead of acting on them:',
+      ...listed({ messages: unsent }),
+    ] : [],
+    ...unread.length || unsent.length ? [] : ['The owner sent you nothing meanwhile.'],
     ...reports ? [`${reports === 1 ? 'A worker report' : `${reports} worker reports`} and any other changes from meanwhile reach you in your next wake.`] : [],
     `If none of this needs the owner, reply only ${QUIET_REPLY}.`,
     REPLY_RULES,

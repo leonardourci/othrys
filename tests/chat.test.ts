@@ -4390,10 +4390,12 @@ test(
       what: 'Titan to be up again',
       check: () => status()?.state === 'up',
     })
-    await until({
+    const recap = await until({
       what: 'Titan to be told of the outage',
-      check: () => session.received.some(text => text.includes('back after outage')),
+      check: () => session.received.find(text => text.includes('back after outage')),
     })
+    expect(recap).toMatch(/did not arrive.*not sent[^]*Write the release notes/)
+    expect(recap).not.toContain('The owner sent you nothing')
     const { messages } = await titan.owner({
       args: [
         'titan',
