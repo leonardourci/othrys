@@ -24,7 +24,7 @@ const GAME_ICONS_LICENSE = 'CC BY 3.0'
 // Icons drawn for Othrys are under the repository's own license and need no credit line.
 export const OTHRYS_AUTHOR = 'Othrys'
 const OTHRYS_LICENSE = 'Apache-2.0'
-const OTHRYS_SOURCE = 'https://github.com/leonardourci/othrys/blob/main/ui/src/shared/ui/icons/identity'
+const OTHRYS_SOURCE = 'https://github.com/leonardourci/othrys/blob/main/apps/web/src/shared/ui/icons/identity'
 const POLIS_BOX = 24
 
 export const polisIconId = ({ icon }: { icon: string }) => `polis-${icon}`
@@ -383,7 +383,7 @@ const NAMED_ICONS: IdentityIcon[] = [
     file: 'oracle.svg',
     author: OTHRYS_AUTHOR,
     license: 'Apache-2.0',
-    source: 'https://github.com/leonardourci/othrys/blob/main/ui/src/shared/ui/icons/identity/oracle.svg',
+    source: 'https://github.com/leonardourci/othrys/blob/main/apps/web/src/shared/ui/icons/identity/oracle.svg',
     kind: 'control',
   },
   {
