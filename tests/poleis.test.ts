@@ -1449,6 +1449,7 @@ test(
     ] = files as [string, string, string]
     editSettings({
       change: ({ document }) => {
+        document.titans[titan.id]!.name = 'Argus'
         document.projects['Client App'] = {
           repo: join(
             work,
@@ -1472,6 +1473,7 @@ test(
     const section = ({ heading }: { heading: string }) => `## ${heading}\n\n- About ${heading}\n`
     const headings = [
       `titans/${titan.id}.md (12-08 pass)`,
+      'inscribe pass (Argus)',
       'projects/client-app/memory.md',
       'poleis/work.md',
       'projects/common.md',
@@ -1497,11 +1499,15 @@ test(
       .filter(heading => readMemory({ file }).includes(section({ heading }).trimEnd()))
     const [
       ofTitan,
+      namingTitan,
       ofProject,
       ofPolis,
       ...rest
     ] = headings
-    expect(placed({ file: ofPersonal })).toEqual([ofTitan])
+    expect(placed({ file: ofPersonal })).toEqual([
+      ofTitan,
+      namingTitan,
+    ])
     expect(placed({ file: ofWork })).toEqual([
       ofProject,
       ofPolis,
