@@ -59,7 +59,7 @@ export default defineConfig({
   },
   build: {
     sourcemap: process.env.VITE_OTHRYS_PROFILE === '1',
-    outDir: '../dist/ui',
+    outDir: '../../dist/ui',
     emptyOutDir: true,
   },
   server: {

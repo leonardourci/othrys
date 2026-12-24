@@ -34,7 +34,7 @@ beforeAll(async () => {
     .flatMap(result => 'output' in result ? result.output : [])
     .flatMap(file => file.type === 'chunk' ? file.moduleIds : [])
   server = await preview({
-    configFile: 'ui/shell.vite.config.ts',
+    configFile: 'apps/web/shell.vite.config.ts',
     configLoader: 'native',
     preview: {
       host: '127.0.0.1',

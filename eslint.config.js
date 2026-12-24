@@ -11,7 +11,7 @@ import tailwind from 'eslint-plugin-better-tailwindcss'
 
 // A specifier into another folder: one that climbs with ../ or descends with ./<folder>/.
 const OTHER_FOLDER = /^(\.\.\/|\.\/.*\/)/
-const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for apps/server/, #web-<folder>/<file> for ui/src/.'
+const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for apps/server/, #web-<folder>/<file> for apps/web/src/.'
 
 const ICON_PACKAGES = /^(?!@tabler\u002ficons-react(?:\u002f|$))(?:lucide(?:-react)?|phosphor-react|react-feather|@fortawesome|(?![.#])[^\u002f]*icon[^\u002f]*|@[^\u002f]+\u002f[^\u002f]*icon[^\u002f]*)/
 const ICON_LIBRARIES = new RegExp(`${ICON_PACKAGES.source}(?:\\u002f|$)`)
@@ -77,7 +77,7 @@ const HOT_PATH = [
   'apps/server/core/server-state.ts',
 ]
 
-const STYLED_WEB = ['ui/**/*.{ts,tsx}']
+const STYLED_WEB = ['apps/web/**/*.{ts,tsx}']
 
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose'
 const PALETTE_COLOR = `(?:(?:${PALETTE})-\\d+|white|black)`
@@ -162,9 +162,9 @@ const CHIP_RESTRICTION = {
   message: 'Use Chip, ChipButton, ChipLink or AddChip from #web-shared/ui/chip.tsx instead of writing a chip by hand.',
 }
 
-const RUNTIME_STYLE = 'ui/src/shared/ui/runtime-style.ts'
-const CLIPBOARD = 'ui/src/shared/clipboard.ts'
-const SHORTCUTS = 'ui/src/shared/shortcuts.ts'
+const RUNTIME_STYLE = 'apps/web/src/shared/ui/runtime-style.ts'
+const CLIPBOARD = 'apps/web/src/shared/clipboard.ts'
+const SHORTCUTS = 'apps/web/src/shared/shortcuts.ts'
 
 const CLOCK_MESSAGE = "Give the code a fixed time (new Date('2026-01-05T10:00:00Z') or a now option): the real clock makes the result depend on when the test runs."
 const SLEEP_MESSAGE = 'Wait for the condition itself (until with a check, expect.poll or a promise the code settles), not for time: a fixed delay passes or fails with machine load.'
@@ -236,7 +236,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['ui/**'],
+    files: ['apps/web/**'],
     languageOptions: { globals: globals.browser },
   },
   {
@@ -244,7 +244,7 @@ export default tseslint.config(
     plugins: { 'better-tailwindcss': tailwind },
     settings: {
       'better-tailwindcss': {
-        entryPoint: './ui/src/index.css',
+        entryPoint: './apps/web/src/index.css',
         selectors: {
           extends: [
             {
@@ -489,7 +489,7 @@ export default tseslint.config(
   },
   {
     // The app reads best with one JSX prop per line once an element spans lines.
-    files: ['ui/**/*.tsx'],
+    files: ['apps/web/**/*.tsx'],
     rules: {
       '@stylistic/jsx-max-props-per-line': [
         'error',
@@ -526,7 +526,7 @@ export default tseslint.config(
   {
     files: [
       'apps/server/**',
-      'ui/src/**',
+      'apps/web/src/**',
       'scripts/**',
     ],
     rules: {
@@ -596,7 +596,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['ui/**'],
+    files: ['apps/web/**'],
     ignores: [CLIPBOARD],
     rules: {
       'no-restricted-properties': [
