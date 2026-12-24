@@ -86,7 +86,8 @@ function segmentsOf({
       value,
       scale: measure.scale,
     }).toFixed(1)
-    const follows = last && point.from - last.from <= (last.to - last.from) * UNWATCHED_PAUSE_IN_POINTS
+    const pause = last ? point.from - last.from : 0
+    const follows = last && pause <= (last.to - last.from) * UNWATCHED_PAUSE_IN_POINTS
     const segment = segments.at(-1)
     last = point
 
