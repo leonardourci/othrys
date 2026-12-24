@@ -62,7 +62,6 @@ export interface ThreadEntry {
   waiting?: string
   // A stopped message the owner already sent again.
   sentAgain?: boolean
-  queued?: boolean
   removed?: boolean
   delivery?: {
     agent?: {
@@ -657,14 +656,32 @@ function threadEvents({
   })
 
   const moved = history.some(entry => entry.titan !== titanId)
+  const sentFromQueue = new Map(card.replies?.filter(reply => reply.sentAt)
+    .map(reply => [
+      reply.id,
+      reply,
+    ]))
 
   return history.reverse().map((
     { event },
     index,
-  ) => ({
-    ...event,
-    seq: moved ? index + 1 : event.seq,
-  }))
+  ) => {
+    const numbered = {
+      ...event,
+      seq: moved ? index + 1 : event.seq,
+    }
+    const sent = numbered.type === 'card.replied' ? sentFromQueue.get(numbered.data.reply) : undefined
+
+    // The queued event holds the words and time of queueing, which the owner may have changed before it was sent.
+    return numbered.type === 'card.replied' && sent?.sentAt ? {
+      ...numbered,
+      at: sent.sentAt,
+      data: {
+        ...numbered.data,
+        text: sent.text,
+      },
+    } : numbered
+  })
 }
 
 export function threadAction({
@@ -1292,7 +1309,7 @@ function readThreadPage(
   })
   const logged = saved ? [] : threadEvents({
     titanId,
-    card,
+    card: state.cards[card.id] ?? card,
   })
   const echoes = replyEchoes({
     card: card.id,

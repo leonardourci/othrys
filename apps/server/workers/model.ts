@@ -71,6 +71,8 @@ export interface Reply {
   detail?: string
   // When the agent's harness confirmed it took the message.
   received?: string
+  // When it left the owner's queue; a failed one goes back there.
+  sentAt?: string
 }
 
 export interface SteeringClaim {
