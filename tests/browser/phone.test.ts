@@ -21,6 +21,10 @@ const CHAT_WIDTHS = [
   360,
   390,
 ]
+const COMPUTER_WIDTHS = [
+  880,
+  1440,
+]
 const LONG_WORD = 'unbroken'.repeat(12)
 const WIDE_ROW = `| ${`${LONG_WORD} | `.repeat(4)}`
 const WIDE_TEXT = `${LONG_WORD}\n\n\`\`\`text\n${LONG_WORD}\n\`\`\`\n\n${WIDE_ROW}\n|${' --- |'.repeat(4)}\n${WIDE_ROW}`.trim()
@@ -120,7 +124,6 @@ const scrolledSideways = ({ page }: { page: Page }) => page.evaluate(
   OWN_SCROLL,
 )
 
-// Only Chromium can be sent a real swipe; `sideways` checks the same boxes in WebKit.
 async function swipeSideways({
   page,
   target,
@@ -133,7 +136,6 @@ async function swipeSideways({
     page,
     count: 2,
   })
-  const before = await scrolledSideways({ page })
   const bounds = (await target.boundingBox())!
   const session = await page.context().newCDPSession(page)
   await session.send(
@@ -146,7 +148,6 @@ async function swipeSideways({
     },
   )
   await session.detach()
-  expect(await scrolledSideways({ page })).toEqual(before)
 }
 
 async function onlyWideBoxesMove({
@@ -168,11 +169,17 @@ async function onlyWideBoxesMove({
       scrollers: 0,
     })
 
+    // Playwright can send a real swipe only to Chromium.
     if (page.context().browser()!.browserType()
       .name() !== 'chromium') {
       continue
     }
 
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    const before = await scrolledSideways({ page })
     await swipeSideways({
       page,
       target: text,
@@ -185,8 +192,13 @@ async function onlyWideBoxesMove({
         page,
         target: own,
       })
-      expect(await own.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+      await until({
+        what: `${selector} to scroll inside its own box at ${width}px`,
+        check: () => own.evaluate(element => element.scrollLeft > 0),
+      })
     }
+
+    expect(await scrolledSideways({ page })).toEqual(before)
   }
 }
 
@@ -236,7 +248,7 @@ const fitsOneLine = async ({ bar }: { bar: Locator }) => {
 
 for (const engine of ENGINES) {
   test(
-    `${engine} phone: the chat fills the screen under the top bar, nothing scrolls sideways, and the sheet opens each project's row in the rows screen, even when the row was closed`,
+    `${engine} phone: the chat fills the screen under the top bar, only wide code and tables scroll sideways, on a computer too, and the sheet opens each project's row in the rows screen, even when the row was closed`,
     async () => {
       const {
         titan,
@@ -393,6 +405,17 @@ for (const engine of ENGINES) {
         what: 'the chat to come back',
         check: async () => (await box({ target: messages })).left === 0,
       })
+
+      for (const width of COMPUTER_WIDTHS) {
+        await page.setViewportSize({
+          width,
+          height: PHONE.height,
+        })
+        await until({
+          what: `the chat to be as wide as its box at ${width}px`,
+          check: () => messages.evaluate(element => element.clientWidth > 0 && element.scrollWidth === element.clientWidth),
+        })
+      }
     },
   )
 }
