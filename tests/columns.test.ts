@@ -1,7 +1,7 @@
 import { fakeGithubTools } from './setup/github.ts'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { writeRecord } from './setup/fixtures/write-record.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -71,6 +71,8 @@ const publish = ({
     context: string
     state: string
   }[]
+  draft?: boolean
+  timingChecks?: readonly object[]
   lostAnswer?: {
     error: string
     merged?: boolean
@@ -336,6 +338,63 @@ test(
   },
 )
 
+const watch = async ({
+  titan,
+  key,
+  link,
+}: {
+  titan: Titan
+  key: string
+  link: string
+}) => {
+  await titan.owner({
+    args: [
+      'link',
+      key,
+      '--url',
+      link,
+    ],
+  })
+  await titan.owner({
+    args: [
+      'task',
+      'refresh-links',
+      key,
+    ],
+  })
+}
+
+const automaticTask = async ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => {
+  const path = await createProject({
+    titan,
+    landing: 'pr',
+    remote: 'https://github.com/o/shop.git',
+  })
+  await titan.owner({
+    args: [
+      'project',
+      'set',
+      path,
+      '--merge',
+      'auto',
+    ],
+  })
+  await task({
+    titan,
+    key,
+    args: [
+      '--project',
+      columnOf({ path })!,
+    ],
+  })
+}
+
 test(
   'under the automatic rule Othrys merges a green pull request by itself without waking Titan and leaves one routine line in its chat',
   async () => {
@@ -345,43 +404,15 @@ test(
       what: 'the first turn to finish',
       check: () => session.answered === 1,
     })
-    const path = await createProject({
-      titan,
-      landing: 'pr',
-      remote: 'https://github.com/o/shop.git',
-    })
-    await titan.owner({
-      args: [
-        'project',
-        'set',
-        path,
-        '--merge',
-        'auto',
-      ],
-    })
-    await task({
+    await automaticTask({
       titan,
       key: 'auto',
-      args: [
-        '--project',
-        columnOf({ path })!,
-      ],
     })
     publish({ number: 71 })
-    await titan.owner({
-      args: [
-        'link',
-        'auto',
-        '--url',
-        url({ number: 71 }),
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'refresh-links',
-        'auto',
-      ],
+    await watch({
+      titan,
+      key: 'auto',
+      link: url({ number: 71 }),
     })
     await until({
       what: 'Othrys to merge the green pull request',
@@ -426,46 +457,183 @@ const mergedLines = ({
 
 const automaticMerge = async ({ number }: { number: number }) => {
   const titan = await othrys.titan()
-  const path = await createProject({
-    titan,
-    landing: 'pr',
-    remote: 'https://github.com/o/shop.git',
-  })
-  await titan.owner({
-    args: [
-      'project',
-      'set',
-      path,
-      '--merge',
-      'auto',
-    ],
-  })
-  await task({
+  await automaticTask({
     titan,
     key: 'lost',
-    args: [
-      '--project',
-      columnOf({ path })!,
-    ],
   })
-  await titan.owner({
-    args: [
-      'link',
-      'lost',
-      '--url',
-      url({ number }),
-    ],
-  })
-  await titan.owner({
-    args: [
-      'task',
-      'refresh-links',
-      'lost',
-    ],
+  await watch({
+    titan,
+    key: 'lost',
+    link: url({ number }),
   })
 
   return titan
 }
+
+test(
+  'the automatic rule leaves a draft alone, and a pull request whose checks failed, still run, have not run or miss a required one',
+  async () => {
+    const titan = await othrys.titan()
+    await automaticTask({
+      titan,
+      key: 'held',
+    })
+    const rules = join(
+      github,
+      'o',
+      'shop',
+      'evidence.json',
+    )
+    writeRecord({
+      file: rules,
+      content: JSON.stringify({
+        rules: [
+          {
+            type: 'required_status_checks',
+            parameters: { required_status_checks: [{ context: 'Build' }] },
+          },
+        ],
+      }),
+    })
+    onTestFinished(() => rmSync(rules))
+
+    const checked = ({
+      number,
+      name = 'Build',
+      status = 'completed',
+      conclusion = 'success',
+      ...answers
+    }: {
+      number: number
+      name?: string
+      status?: string
+      conclusion?: string
+      checks?: string
+      draft?: boolean
+    }) => {
+      const head = String(number).repeat(20)
+      publish({
+        number,
+        head,
+        timingChecks: [
+          {
+            name,
+            status,
+            conclusion: status === 'completed' ? conclusion : null,
+            app: { id: 1 },
+            head_sha: head,
+          },
+        ],
+        ...answers,
+      })
+
+      return url({ number })
+    }
+
+    const noChecks = {
+      repository: 'other',
+      number: 80,
+    }
+    publish({
+      ...noChecks,
+      checks: '0 passed, 0 failed, 0 total',
+    })
+    const held = [
+      url(noChecks),
+      checked({
+        number: 81,
+        checks: '0 passed, 1 failed, 1 total',
+        conclusion: 'failure',
+      }),
+      checked({
+        number: 82,
+        checks: '0 passed, 0 failed, 1 total',
+        status: 'in_progress',
+      }),
+      checked({
+        number: 83,
+        draft: true,
+      }),
+      checked({
+        number: 84,
+        name: 'Lint',
+      }),
+    ]
+
+    for (const link of held) {
+      await watch({
+        titan,
+        key: 'held',
+        link,
+      })
+    }
+
+    const links = async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        'held',
+        '--full',
+      ],
+    })).task.links as {
+      url: string
+      state?: string
+      checkedAt?: string
+    }[]
+    await until({
+      what: 'Othrys to read every held pull request',
+      check: async () => (await links()).every(link => link.checkedAt),
+    })
+
+    const green = checked({ number: 85 })
+    await watch({
+      titan,
+      key: 'held',
+      link: green,
+    })
+    await until({
+      what: 'Othrys to merge the green pull request after passing the held ones',
+      check: async () => (await links()).some(link => link.url === green && link.state === 'merged'),
+    })
+    expect((await links()).filter(link => link.state === 'open').map(link => link.url)).toEqual(held)
+  },
+)
+
+test(
+  'two merges of one pull request asked at the same moment submit it once',
+  async () => {
+    const titan = await othrys.titan()
+    await task({
+      titan,
+      key: 'twice',
+    })
+    publish({ number: 86 })
+    await titan.owner({
+      args: [
+        'link',
+        'twice',
+        '--url',
+        url({ number: 86 }),
+      ],
+    })
+    const merge = () => titan.owner({
+      args: [
+        'task',
+        'merge',
+        'twice',
+        '--url',
+        url({ number: 86 }),
+      ],
+    })
+    const answers = await Promise.all([
+      merge(),
+      merge(),
+    ])
+
+    expect(answers.map(answer => answer.merge)).toContain('merged')
+    expect(submissions({ number: 86 })).toBe(1)
+  },
+)
 
 test(
   'an automatic merge whose answer was lost is submitted again by itself, and says it merged only once GitHub did',
