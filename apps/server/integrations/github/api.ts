@@ -3,6 +3,8 @@ import { runFile } from '#core/run-process.ts'
 import { resolve } from 'node:path'
 
 const CALL_TIMEOUT_MS = 30_000
+// A page of 100 workflow runs is over 1 MB, where Node would cut it.
+const ANSWER_BUFFER = 64 * 1024 * 1024
 const API_PAGE_SIZE = 100
 const KEPT_ANSWERS = 500
 const MS_PER_SECOND = 1000
@@ -228,7 +230,10 @@ async function runGh({
       ],
       input: body === undefined ? undefined : JSON.stringify(body),
       cacheMs,
-      options: { timeout: CALL_TIMEOUT_MS },
+      options: {
+        timeout: CALL_TIMEOUT_MS,
+        maxBuffer: ANSWER_BUFFER,
+      },
     })
     output = result.stdout
   } catch (error) {
