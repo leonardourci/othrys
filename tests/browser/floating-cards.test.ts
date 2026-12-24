@@ -385,14 +385,15 @@ test(
       page,
       id: card!,
     })
-    await page.getByRole(
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByRole(
       'button',
       {
         name: 'New task in Ideas',
         exact: true,
       },
     ).click()
-    await page.getByRole(
+    await workspace.getByRole(
       'textbox',
       {
         name: 'Task title',
