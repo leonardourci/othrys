@@ -544,7 +544,7 @@ async function chooseCandidate({
 
   harness = harness ?? requested?.provider
   const label = level ?? rule ?? 'default'
-  const limit = once ? { polis: polisLimit.polis } : polisLimit
+  const limit: PolisLimit = once ? { polis: polisLimit.polis } : polisLimit
   const takesFirstUsable = level !== undefined && !ownerOverride
 
   if (once && !override?.account) {
@@ -894,8 +894,9 @@ async function chooseCandidate({
     ...chosen,
     skipped,
     lastGood,
-    ...(chosen.warnings?.length || note || fallback ? {
+    ...(chosen.warnings?.length || note || fallback || limit.warning ? {
       warnings: [
+        ...limit.warning ? [limit.warning] : [],
         ...chosen.warnings ?? [],
         ...note ? [note] : [],
         ...fallback ? [fallback.warning] : [],
