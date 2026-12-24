@@ -368,6 +368,7 @@ export function App() {
 
       let previous: {
         left: number
+        width: number
         range: number
         available: number
         scroll: number
@@ -456,7 +457,8 @@ export function App() {
         const scroll = layoutChanged ? lastPosition.scroll : actualScroll
         const settles = previous === undefined || clamped
         const settled = titanInView({ titan: group }) ? actualScroll : left
-        const destination = settles ? settled : scroll + left - (previous?.left ?? 0)
+        const grewOutOfView = previous !== undefined && group.offsetWidth > previous.width && !titanInView({ titan: group })
+        const destination = settles || grewOutOfView ? settled : scroll + left - (previous?.left ?? 0)
         clamped = available < left
 
         if (destination !== actualScroll) {
@@ -465,6 +467,7 @@ export function App() {
 
         previous = {
           left,
+          width: group.offsetWidth,
           range,
           available,
           scroll: surface.scrollLeft,

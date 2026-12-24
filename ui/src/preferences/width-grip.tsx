@@ -4,18 +4,17 @@ import { Resize, type PanelWidths } from '#web-shared/ui/resize.tsx'
 
 const px = ({ value }: { value: string }) => parseFloat(value)
 
-// A panel grows into the free window; the chat may also take what the rows can give.
 const panelWidths = ({ panel }: { panel: HTMLElement }): PanelWidths => {
   const titan = panel.closest<HTMLElement>('.titan-workspace')!
   const rows = titan.querySelector<HTMLElement>('.titan-main')!
-  const free = innerWidth - titan.offsetWidth
+  const freeWindowWidth = innerWidth - titan.offsetWidth
   const rowsMin = px({ value: getComputedStyle(rows).minWidth })
-  const fromRows = panel === rows ? 0 : rows.offsetWidth - rowsMin
+  const availableRowsWidth = panel === rows ? 0 : rows.offsetWidth - rowsMin
 
   return {
     now: panel.offsetWidth,
     min: px({ value: getComputedStyle(panel).minWidth }),
-    max: panel.offsetWidth + free + fromRows,
+    max: panel.offsetWidth + freeWindowWidth + availableRowsWidth,
   }
 }
 
