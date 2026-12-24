@@ -380,6 +380,19 @@ for (const engine of ENGINES) {
         expect(await title.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
       }
 
+      for (const width of COMPUTER_WIDTHS) {
+        await page.setViewportSize({
+          width,
+          height: PHONE.height,
+        })
+        await until({
+          what: `the card title to fit at ${width}px`,
+          check: () => title.evaluate(({ clientWidth, scrollWidth }) => clientWidth > 0 && scrollWidth === clientWidth),
+        })
+      }
+
+      await page.setViewportSize(PHONE)
+
       await card.getByRole(
         'button',
         { name: 'Close' },
