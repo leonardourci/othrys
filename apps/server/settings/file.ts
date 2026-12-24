@@ -37,6 +37,7 @@ export interface ProjectSettings {
   repo?: string
   github?: string[]
   titans: string[]
+  poleis?: string[]
   landing?: Landing
   merge?: Merger
   copy?: string

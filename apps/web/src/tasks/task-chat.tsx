@@ -38,6 +38,7 @@ import { CommandFailure, createPendingResource } from '#web-shared/pending-inten
 type WorkerMessage = ChatEntry & {
   targetAgent?: AgentConfig
   toTitan?: boolean
+  queued?: boolean
 }
 
 type ReplyResource = ReturnType<typeof createPendingResource<WorkerMessage[], WorkerMessage>>
@@ -80,7 +81,6 @@ function workerQueue({
   const messages = queuedCardReplies({ card }).map(reply => ({
     id: reply.id,
     text: reply.text ?? '',
-    handed: !!reply.worker?.session,
   }))
 
   return {

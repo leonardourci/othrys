@@ -2,6 +2,7 @@ export interface PolisLimit {
   polis: string
   folder?: string
   accounts?: string[]
+  warning?: string
 }
 
 export const inPolis = ({

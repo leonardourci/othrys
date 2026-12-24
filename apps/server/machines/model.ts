@@ -8,6 +8,10 @@ export const DEFAULT_MACHINES: MachinesSettings = {
   others: [],
 }
 
+export const VITALS_PORT = 4748
+export const TAILNET_NAME = '.ts.net'
+const HERE = `http://127.0.0.1:${VITALS_PORT}`
+
 export interface Space {
   totalBytes: number
   usedBytes: number
@@ -39,6 +43,20 @@ export interface Machine {
   reach: 'here' | 'tailscale' | 'address'
   reading?: MachineReading
 }
+
+const reachOf = ({ address }: { address: string }): Machine['reach'] =>
+  URL.parse(address)?.hostname.endsWith(TAILNET_NAME) ? 'tailscale' : 'address'
+
+export const machinesIn = ({ settings }: { settings: MachinesSettings }): Machine[] => [
+  {
+    address: settings.here || HERE,
+    reach: 'here',
+  },
+  ...settings.others.map(address => ({
+    address,
+    reach: reachOf({ address }),
+  })),
+]
 
 export interface FoundMachine {
   name: string
