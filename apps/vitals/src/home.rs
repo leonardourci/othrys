@@ -2,7 +2,10 @@ use chrono::{Days, NaiveDate};
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
 };
+
+static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 
 pub struct Home(PathBuf);
 
@@ -35,7 +38,8 @@ impl Home {
 
     pub fn replace(&self, name: &str, text: &str) -> io::Result<()> {
         self.create_private("")?;
-        let unfinished = self.path(&format!("{name}.{}.tmp", std::process::id()));
+        let sequence = NEXT_TEMPORARY.fetch_add(1, Ordering::Relaxed);
+        let unfinished = self.path(&format!("{name}.{}.{sequence}.tmp", std::process::id()));
         fs::write(&unfinished, text)?;
         fs::rename(&unfinished, self.path(name))
     }
@@ -59,7 +63,9 @@ impl Home {
     }
 
     pub fn delete_older_days(&self, folder: &str, today: NaiveDate, keep: u32) -> io::Result<()> {
-        let oldest = today - Days::new(keep.into());
+        let oldest = today.checked_sub_days(Days::new(keep.into())).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "retention is out of range")
+        })?;
         for (day, file) in self.day_files(folder) {
             if day < oldest {
                 remove(&file)?;

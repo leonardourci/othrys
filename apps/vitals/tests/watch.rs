@@ -137,6 +137,54 @@ fn hot_since_does_not_reach_across_a_gap() {
 }
 
 #[test]
+fn hot_since_does_not_cross_a_single_missing_minute() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(125, Some(98.0), HeatState::Hot);
+    computer.sleep(1);
+    computer.run(180, Some(98.0), HeatState::Hot);
+    let since = history::hot_since(&computer.home(), computer.at);
+    assert_eq!(since.format("%H:%M").to_string(), "10:04");
+}
+
+#[test]
+fn table_marks_missing_minutes_inside_a_summary_row() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(125, Some(60.0), HeatState::Normal);
+    computer.sleep(1);
+    computer.run(180, Some(60.0), HeatState::Normal);
+    let from = "2026-12-24T10:00:00Z".parse().unwrap();
+    let to = from + TimeDelta::hours(24);
+    let text = othrys_vitals::table::of("computer", &computer.minutes(), from, to);
+    assert!(text.contains("nothing read: asleep or off"), "{text}");
+}
+
+#[test]
+fn an_out_of_range_retention_does_not_delete_history() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    let folder = computer.folder.path();
+    fs::write(folder.join("settings.json"), r#"{"keepMinutesDays":4294967295}"#).unwrap();
+    fs::create_dir(folder.join("history")).unwrap();
+    let history = folder.join("history/2026-01-01.jsonl");
+    fs::write(&history, "").unwrap();
+    computer.run(5, Some(60.0), HeatState::Normal);
+    assert!(history.exists());
+}
+
+#[test]
+fn simultaneous_names_are_saved_without_sharing_a_temporary_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = Home::at(folder.path());
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| othrys_vitals::name::save(&home, "First"));
+        let second = scope.spawn(|| othrys_vitals::name::save(&home, "Second"));
+        first.join().unwrap().unwrap();
+        second.join().unwrap().unwrap();
+    });
+    let saved = othrys_vitals::name::names(&home).name.unwrap();
+    assert!(saved == "First" || saved == "Second");
+}
+
+#[test]
 fn a_sensor_that_stops_answering_is_logged_once_and_when_it_is_back() {
     let mut computer = Computer::starting("2026-12-24T10:00:00Z");
     computer.run(20, Some(60.0), HeatState::Normal);

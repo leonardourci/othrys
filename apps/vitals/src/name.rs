@@ -55,10 +55,10 @@ pub fn save(home: &Home, name: &str) -> Result<(), Refusal> {
 }
 
 fn clean(name: &str) -> Result<Option<String>, Refusal> {
-    let name = name.trim();
     if name.chars().any(breaks_the_line) {
         return Err(Refusal::MoreThanOneLine);
     }
+    let name = name.trim();
     if name.chars().count() > LONGEST {
         return Err(Refusal::TooLong);
     }
