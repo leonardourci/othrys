@@ -224,7 +224,11 @@ export function PoleisSettings({
   )
   useEffect(
     () => {
-      const card = document.getElementById(location.hash.slice(1))
+      const cards = [...document.querySelectorAll('section[id]')]
+      const card = cards.find(({ id }) => new URL(
+        `#${id}`,
+        location.href,
+      ).hash === location.hash)
       card?.scrollIntoView()
     },
     [location.hash],
