@@ -1,6 +1,6 @@
 import { log } from '#core/diagnostics.ts'
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { titanDir } from '#core/home-migration.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
@@ -43,18 +43,53 @@ function draftPath({
   )
 }
 
-function readDraft({ path }: { path: string }) {
-  const value: unknown = JSON.parse(readFileSync(
+function logUnreadDraft({
+  titanId,
+  name,
+  error,
+}: {
+  titanId: string
+  name: string
+  error: unknown
+}) {
+  log({
+    level: 'error',
+    operation: 'draft.read',
+    titanId,
+    name,
+    error,
+  })
+}
+
+function readDraft({
+  titanId,
+  path,
+}: {
+  titanId: string
+  path: string
+}): ComposerDraft | undefined {
+  const text = readFileSync(
     path,
     'utf8',
-  ))
-  const draft = draftValue({ value })
+  )
 
-  if (!draft) {
-    throw new Error('Invalid composer draft file')
+  try {
+    const draft = draftValue({ value: JSON.parse(text) as unknown })
+
+    if (!draft) {
+      throw new Error('Invalid composer draft file')
+    }
+
+    return draft
+  } catch (error) {
+    logUnreadDraft({
+      titanId,
+      name: basename(path),
+      error,
+    })
+
+    return undefined
   }
-
-  return draft
 }
 
 export function readDrafts({ titanId }: { titanId: string }): Record<string, ComposerDraft> {
@@ -90,11 +125,16 @@ export function readDrafts({ titanId }: { titanId: string }): Record<string, Com
         continue
       }
 
-      drafts[chat] = readDraft({ path })
+      const draft = readDraft({
+        titanId,
+        path,
+      })
+
+      if (draft) {
+        drafts[chat] = draft
+      }
     } catch (error) {
-      log({
-        level: 'error',
-        operation: 'draft.read',
+      logUnreadDraft({
         titanId,
         name: entry.name,
         error,
@@ -133,7 +173,12 @@ export function saveDraft({
     path,
     { throwIfNoEntry: false },
   )
-  const current = file?.isFile() ? readDraft({ path }) : undefined
+  const current = file?.isFile()
+    ? readDraft({
+      titanId,
+      path,
+    })
+    : undefined
 
   if (current && !newerDraft({
     incoming: draft,
