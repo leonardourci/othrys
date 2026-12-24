@@ -316,6 +316,11 @@ test(
 test(
   'a rate-limited Canary update check stays nonfatal and can retry',
   async () => {
+    const warning = vi.spyOn(
+      console,
+      'warn',
+    ).mockImplementation(() => {})
+    onTestFinished(() => warning.mockRestore())
     expect(await updateFeed({
       channel: 'canary',
       architecture: 'arm64',
@@ -324,6 +329,7 @@ test(
         { status: 403 },
       ),
     })).toBeUndefined()
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('retry later'))
     expect(await updateFeed({
       channel: 'canary',
       architecture: 'arm64',
