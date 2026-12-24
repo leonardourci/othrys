@@ -290,11 +290,10 @@ fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     let mut cwd = cwd.to_owned();
     let mut outer = Vec::new();
+    let mut words = Vec::new();
     let mut word = String::new();
     let mut quote = None;
     let mut quoted_space = false;
-    let mut program: Option<String> = None;
-    let mut cd_has_argument = false;
     let mut letters = command.chars().chain(['\n']);
     while let Some(letter) = letters.next() {
         if let Some(open) = quote {
@@ -311,38 +310,23 @@ fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
             '\\' => word.extend(letters.next().filter(|next| *next != '\n')),
             _ if letter.is_whitespace() || ";|&()<>`".contains(letter) => {
                 if !word.is_empty() {
-                    let is_program = program.is_none();
-                    let program = program.get_or_insert_with(|| word.clone());
-                    if program == "cd" && !is_program {
-                        cd_has_argument = true;
-                    }
                     let named = path_part(&word);
-                    let named = if quoted_space {
-                        named.as_str()
+                    words.push(if quoted_space {
+                        named
                     } else {
-                        before_glob(&named)
-                    };
-                    if program != "othrys" && !named.is_empty() {
-                        let path = absolute(named, &cwd, user);
-                        if program == "cd" && !is_program && path.is_dir() {
-                            cwd.clone_from(&path);
-                        }
-                        paths.push(path);
-                    }
+                        before_glob(&named).to_owned()
+                    });
                 }
                 word.clear();
                 quoted_space = false;
-                if "\n;|&()`".contains(letter) && program.as_deref() == Some("cd") && !cd_has_argument {
-                    cwd = user.to_owned();
+                if "\n;|&()`".contains(letter) {
+                    cwd = next_folder(&words, cwd, user, &mut paths);
+                    words.clear();
                 }
                 match letter {
                     '(' => outer.push(cwd.clone()),
                     ')' => cwd = outer.pop().unwrap_or(cwd),
                     _ => {}
-                }
-                if "\n;|&()`".contains(letter) {
-                    program = None;
-                    cd_has_argument = false;
                 }
             }
             _ => word.push(letter),
@@ -350,6 +334,26 @@ fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
     }
     paths.retain(|path| path.exists());
     paths
+}
+
+/// Adds the paths one command names and gives the folder the next command starts in.
+fn next_folder(words: &[String], cwd: PathBuf, user: &Path, paths: &mut Vec<PathBuf>) -> PathBuf {
+    let Some((program, arguments)) = words.split_first() else {
+        return cwd;
+    };
+    if program == "othrys" {
+        return cwd;
+    }
+    let named = |word: &String| absolute(word, &cwd, user);
+    paths.extend(words.iter().filter(|word| !word.is_empty()).map(named));
+    if program != "cd" {
+        return cwd;
+    }
+    if arguments.is_empty() {
+        return user.to_owned();
+    }
+    let folder = arguments.iter().map(named).find(|path| path.is_dir());
+    folder.unwrap_or(cwd)
 }
 
 fn path_part(word: &str) -> String {
