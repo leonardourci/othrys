@@ -4351,21 +4351,20 @@ test(
   'a message to a Titan that cannot start shows as not sent, and once it starts again Titan and the owner hear of the outage',
   async () => {
     const titan = await othrys.titan()
-    const folder = join(
+    const blockedAgentFolder = join(
       titanDir({ titanId: titan.id }),
       'agent',
     )
     const removeFolder = () => rmSync(
-      folder,
+      blockedAgentFolder,
       {
         recursive: true,
         force: true,
       },
     )
     removeFolder()
-    // A file where Titan's folder belongs makes every start fail.
     writeFileSync(
-      folder,
+      blockedAgentFolder,
       '',
     )
     const status = () => loadTitan({ titanId: titan.id }).state.titanStatus
