@@ -544,7 +544,17 @@ test(
 
     await heading.click()
     await expect.poll(() => heading.getAttribute('aria-expanded')).toBe('false')
-    await floating({ page, id: card! }).getByRole('button', { name: 'Close', exact: true }).click()
+    await floating({
+      page,
+      id: card!,
+    }).getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    )
+      .click()
     await until({
       what: 'focus on the folded row heading after closing the card',
       check: () => heading.evaluate(element => element === document.activeElement),
