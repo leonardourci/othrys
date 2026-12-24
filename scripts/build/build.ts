@@ -1,7 +1,7 @@
 import { bundleVoice } from '#voice-scripts/bundle.ts'
 import { bundleHookProgram } from '#hook-program-scripts/bundle.ts'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, chmodSync, cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { buildVersion, writeBuildVersion } from '#cli/version.ts'
@@ -82,27 +82,25 @@ try {
           out,
         ],
       })
-      copyFileSync(
-        join(
-          root,
-          'apps/server/store/home-format.json',
-        ),
-        join(
-          out,
-          'store/home-format.json',
-        ),
-      )
-      cpSync(
-        join(
-          root,
-          'setup/config',
-        ),
-        join(
-          out,
-          'workers',
-        ),
-        { recursive: true },
-      )
+
+      for (const file of [
+        'store/home-format.json',
+        'workers/titan-accounts.example.json',
+        'workers/titan-dispatch.example.json',
+      ]) {
+        copyFileSync(
+          join(
+            root,
+            'apps/server',
+            file,
+          ),
+          join(
+            out,
+            file,
+          ),
+        )
+      }
+
       chmodSync(
         join(
           out,

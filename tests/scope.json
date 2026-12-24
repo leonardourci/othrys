@@ -52,7 +52,6 @@
     "apps/server/voice": [],
     "apps/server/workers": ["agent-priority", "browser/agent-icons", "browser/refresh", "browser/status", "card-input", "chat", "command-agents", "conversation", "handoffs", "history", "needs-you", "pi", "quota-waits", "replies", "session-close", "subprocesses", "task-runtime", "transcript-uuids", "watch", "worker-scope"],
     "settings.schema.json": ["settings", "settings-file"],
-    "setup": ["hooks"],
     "apps/desktop": ["android-updates", "browser/shells", "desktop*", "release-assets", "shells"],
     "apps/mobile": ["android-updates", "browser/shells", "desktop*", "release-assets", "shells"],
     "skills": ["chat", "hooks", "inscribe", "workers"],

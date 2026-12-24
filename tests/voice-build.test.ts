@@ -55,8 +55,8 @@ test(
       'apps/server/store/installation.ts',
       'apps/server/store/paths.ts',
       'apps/server/store/storage.ts',
-      'setup/config/titan-accounts.example.json',
-      'setup/config/titan-dispatch.example.json',
+      'apps/server/workers/titan-accounts.example.json',
+      'apps/server/workers/titan-dispatch.example.json',
     ]) {
       const destination = join(
         root,

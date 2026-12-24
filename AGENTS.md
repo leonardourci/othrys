@@ -77,7 +77,6 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/desktop/`, `apps/mobile/` | Electron desktop and Capacitor Android hosts; UI stays in `apps/web/` |
 | `apps/hook/` | the hook Othrys installs in Claude Code and Codex, one small Rust program |
 | `apps/vitals/` | `othrys-vitals`, a small Rust program of its own that says how a computer is doing: cores, heat, memory, disk and battery |
-| `setup/` | example account and dispatch settings |
 | `skills/` | the agent skills shipped with the CLI: `othrys-use-cli`, `othrys-report-progress`, and Titan's `othrys-orchestrate` contract with its detail skills (`othrys-manage-workers`, `othrys-arrange-columns`, `inscribe`, `othrys-set-up`, `othrys-set-up-remote-access`, `othrys-change-settings`) |
 | `scripts/build/` | `pnpm run build`, which builds beside `dist` and replaces it only after the build passed |
 | `scripts/hook/` | puts the hook program's copies in a build |
