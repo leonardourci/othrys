@@ -4,9 +4,9 @@ import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { useTouch } from '#web-shared/screen.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button, Input } from '#web-shared/ui/controls.tsx'
+import { Chip } from '#web-shared/ui/chip.tsx'
 import { providerFor } from '#web-workers/account-model-picker.tsx'
 import { accountLabelProblem, FOLDER_EXAMPLES } from '#web-workers/account-settings.tsx'
-import { AccountChip } from './account-chip.tsx'
 import { ConfirmRemove } from './confirm-remove.tsx'
 import type { AccountFields, AccountWrites } from './account-writes.ts'
 import { TouchKeys } from './touch-keys.tsx'
@@ -173,7 +173,7 @@ export function AccountRow({
   const configured = fields.provider === 'agent'
   const editable = writes.ready && !configured
   const provider = providerFor({ harness: fields.provider })
-  const nameLabel = <AccountChip name={fields.label} />
+  const nameLabel = <Chip>{fields.label}</Chip>
   const chip = nameChip ? nameChip({ chip: nameLabel }) : nameLabel
   const main = configured ? (
     <span className="account-main flex min-w-0 flex-1 items-center gap-2 max-phone:flex-col max-phone:items-start max-phone:gap-0">

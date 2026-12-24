@@ -4,7 +4,9 @@ import type { Candidate, EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { LEVEL_DESCRIPTIONS, LEVELS, type LevelName } from '#workers/levels.ts'
 import type { LevelNow } from '#workers/dispatch.ts'
 import { hasIcon, ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { AccountModelPicker } from '#web-workers/account-model-picker.tsx'
+import { AddChip, ChipList } from '#web-shared/ui/chip.tsx'
+import { SelectionMenu } from '#web-workers/account-model-picker.tsx'
+import { ModelPicker } from '#web-workers/model-menu.tsx'
 import { LEVEL_TEXT, LevelBars } from './level-bars.tsx'
 import { ModelChip, type ChipActions } from './model-chip.tsx'
 import { levelIn, type Levels } from './use-levels.ts'
@@ -179,18 +181,18 @@ export function AddModelChip({
   }
 
   return (
-    <span className="add-model-chip inline-flex rounded-full border border-line bg-raised [&_.button]:min-h-6 [&_.button]:rounded-full [&_.button]:px-1.75 [&_.button]:py-0.5">
-      <AccountModelPicker
-        label={label}
-        modelLabel="Model"
-        agent={{ harness: 'claude' }}
-        effective={effective}
-        command={command}
-        connected={connected}
-        trigger={<Icon name="plus" size={ICON_SIZE.badge} />}
-        change={({ next }) => add({ candidate: modelLine({ candidate: next }) })}
-      />
-    </span>
+    <ModelPicker as={AddChip} label={label} className="add-model-chip flex">
+      {({ close }) => (
+        <SelectionMenu
+          agent={{ harness: 'claude' }}
+          effective={effective}
+          command={command}
+          connected={connected}
+          change={({ next }) => add({ candidate: modelLine({ candidate: next }) })}
+          close={close}
+        />
+      )}
+    </ModelPicker>
   )
 }
 
@@ -239,7 +241,7 @@ export function LevelRow({
         <Effort value={effort} />
       </span>
       <span className="level-description text-meta text-muted">{LEVEL_DESCRIPTIONS[level]}</span>
-      <span className="level-models flex flex-wrap items-center gap-1.5" aria-label={`${level} models`}>
+      <ChipList className="level-models" aria-label={`${level} models`}>
         {models.map((
           candidate,
           index,
@@ -299,7 +301,7 @@ export function LevelRow({
               ],
           })}
         />
-      </span>
+      </ChipList>
       {nothingStarts && <span className="level-blocked text-meta text-red">Can't start now: {now.reason}</span>}
       {children}
     </div>

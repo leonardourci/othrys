@@ -3,7 +3,7 @@ import { LEVELS, type LevelName } from '#workers/levels.ts'
 import { accountLabel } from '#workers/account-choice.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
-import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { Chip, ChipTrigger } from '#web-shared/ui/chip.tsx'
 import { Popover } from '#web-shared/ui/popover.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { providerFor } from '#web-workers/account-model-picker.tsx'
@@ -15,8 +15,6 @@ const PROVIDER_SHORT: Record<Harness, string> = {
   codex: 'Codex',
   pi: 'Pi',
 }
-
-const CHIP = 'model-chip inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-line bg-raised py-0.5 pr-0.5 pl-2 text-meta data-now:border-green'
 
 export const shortModel = ({ model }: { model?: string }) => model?.replace(
   /^claude-/,
@@ -151,19 +149,25 @@ export function ModelChip({
   const uses = usable.length ? `Runs on ${usable.join(', then ')}` : `No ${PROVIDER_SHORT[candidate.harness]} account in the polis`
 
   return (
-    <span
-      className={CHIP}
+    <Chip
+      className="model-chip"
+      look={startsNow ? 'selected' : 'plain'}
       data-now={startsNow || undefined}
       data-model={candidate.model}
+      remove={{
+        label: `Remove ${model} on ${account}`,
+        run: actions.remove,
+      }}
     >
-      {startsNow && <span className="inline-flex text-green" aria-label="Starts now"><Icon name="check" size={ICON_SIZE.badge} /></span>}
+      {startsNow && <span className="inline-flex text-gold" aria-label="Starts now"><Icon name="check" size={ICON_SIZE.badge} /></span>}
       <Icon name={provider.icon} size={ICON_SIZE.badge} />
       <Popover
         label={`${model} on ${account}: account, levels and order. ${uses}`}
-        className="[&>.button]:min-h-0 [&>.button]:gap-1 [&>.button]:p-0 [&>.button]:text-meta"
+        as={ChipTrigger}
+        className="flex self-stretch"
         trigger={(
           <>
-            <span className="truncate font-mono">{model}</span>
+            <span className="truncate">{model}</span>
             <span className="truncate text-muted">{account}</span>
           </>
         )}
@@ -185,13 +189,6 @@ export function ModelChip({
           <span className="model-chip-effort text-muted" tabIndex={0}>{effort.runs}</span>
         </Tooltip>
       )}
-      <IconButton
-        size="compact"
-        icon="close"
-        iconSize={ICON_SIZE.badge}
-        label={`Remove ${model} on ${account}`}
-        onClick={actions.remove}
-      />
-    </span>
+    </Chip>
   )
 }
