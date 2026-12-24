@@ -14,7 +14,7 @@ import { loadTitan } from '#core/store.ts'
 import type { Writer } from '#core/writer.ts'
 import { ownerActor } from '#core/actors.ts'
 import { TitanError } from '#store/errors.ts'
-import { failTitanInput, titanDeliveryId, titanInputDispatched } from './received.ts'
+import { failTitanInput, missingFromTitan, titanDeliveryId } from './received.ts'
 import type { Card } from '#tasks/model.ts'
 import { decidePush } from '#tasks/push.ts'
 import type { AgentRef } from '#workers/model.ts'
@@ -69,7 +69,7 @@ const arrivedSince = ({
   state: TitanState
   after: number
 }) => (state.titanMessages ?? []).some(message => (state.eventIds[message.id] ?? 0) > after
-  && !titanInputDispatched({
+  && missingFromTitan({
     state,
     message,
   }) && !message.stopped && !message.failure && !message.queued

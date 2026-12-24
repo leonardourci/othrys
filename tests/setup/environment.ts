@@ -153,6 +153,7 @@ const removeRoot = () => rmSync(
   {
     recursive: true,
     force: true,
+    maxRetries: 20,
   },
 )
 

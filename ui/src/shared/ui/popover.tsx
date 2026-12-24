@@ -28,7 +28,6 @@ export function Popover({
   disabled?: boolean
   invalid?: boolean
   describedBy?: string
-  // Opens as soon as it shows, for a choice the owner already asked to make.
   defaultOpen?: boolean
 }) {
   const [

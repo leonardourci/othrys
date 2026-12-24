@@ -565,7 +565,7 @@ test(
   },
 )
 
-const orderIn = ({
+const orderIn = async ({
   page,
   name,
   titans,
@@ -573,19 +573,20 @@ const orderIn = ({
   page: Page
   name: string
   titans: string[]
-}) => polis({
-  page,
-  name,
-}).getByRole('button')
-  .evaluateAll(
-    // eslint-disable-next-line othrys/object-params -- Playwright passes the elements and the argument.
-    (
-      elements,
-      names,
-    ) => elements.map(element => element.getAttribute('aria-label') ?? '')
-      .filter(label => names.includes(label)),
-    titans,
-  )
+}) => {
+  const buttons = await polis({
+    page,
+    name,
+  }).getByRole('button')
+    .all()
+  const labels: string[] = []
+
+  for (const button of buttons) {
+    labels.push(await button.getAttribute('aria-label') ?? '')
+  }
+
+  return labels.filter(label => titans.includes(label))
+}
 
 const savedOrder = ({ titans }: { titans: string[] }) => othrys.home().titans
   .filter(titan => titans.includes(titan.name))
@@ -798,7 +799,6 @@ test(
       what: 'Space to pick Artemis up',
       check: async () => await dragging() === 'titan',
     })
-    // The held Titan moves only when it is put down, and the keys reach the drag a task after the pick-up.
     await nextFrames({
       page,
       count: 2,

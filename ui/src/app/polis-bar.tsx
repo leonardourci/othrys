@@ -26,7 +26,6 @@ const FIT = {
 const MOST_FOLDED = FIT.titanNameless
 const SEGMENT_BUTTON = 'min-h-0 touch-none gap-1.5 rounded-none px-2 py-0 font-bold any-pointer-coarse:touch-auto'
 const EXPANDED_TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
-// The name field is as wide as the name on one line, so even a 40-character one stays readable while it is typed.
 const EDITED_SEGMENT = '[&_.input]:h-6 [&_.input]:w-auto! [&_.input]:min-w-24 [&_.input]:py-0! [&_.input]:whitespace-nowrap [&_.titan-name-note]:hidden'
 const DRAGGED_SEGMENT = '[[data-drag-preview]_&]:rounded-full [[data-drag-preview]_&]:border [[data-drag-preview]_&]:border-line [[data-drag-preview]_&]:bg-surface'
 
@@ -49,7 +48,6 @@ interface Editing {
   pickIcon: boolean
 }
 
-// What a Titan's segment can do, shared by every segment of the bar.
 interface SegmentActions {
   surface: string
   open({ titan }: { titan: string }): void
@@ -196,7 +194,6 @@ function useFitLevel({ content }: { content: string }) {
   }
 }
 
-// A long touch opens the menu, since touch starts no drag; the tap that ends it then does nothing else.
 function useLongPress({ open }: {
   open({
     at,
@@ -238,8 +235,7 @@ function useLongPress({ open }: {
       )
     },
     release,
-    // Whether the click that ends a long press should be dropped, which it is once.
-    swallow: () => {
+    consumeLongPressClick: () => {
       const done = hold.current.done
       hold.current.done = false
 
@@ -261,7 +257,6 @@ function TitanSegment({
   current: boolean
   named: boolean
   actions: SegmentActions
-  // The navigation sheet this segment opens when it is the open Titan's, as its badge decides.
   sheet?: NavigationSheet
 }) {
   const editing = actions.editing?.titan === titan.id ? actions.editing : undefined
@@ -288,7 +283,6 @@ function TitanSegment({
       titan: titan.id,
     },
     disabledSort: !!editing,
-    // The drag preview copies this button alone, so there it draws its own pill.
     className: `${height} ${SEGMENT_BUTTON} ${DRAGGED_SEGMENT}`,
   })
   const segment = `titan-segment flex h-6.5 items-center border-l border-polis/30 last:rounded-r-full ${fill}`
@@ -354,7 +348,7 @@ function TitanSegment({
           sortable.onKeyDown?.(event)
         }}
         onClick={({ currentTarget }) => {
-          if (press.swallow()) {
+          if (press.consumeLongPressClick()) {
             return
           }
 
@@ -488,7 +482,6 @@ function PolisBadge({
         changeLooks={changeLooks}
       />
       {!folded && (
-        // One sort group per polis, so a drag reorders Titans only inside their own polis.
         <SortGroup id={`polis-bar:${actions.surface}:${group.name}`} items={shown.map(titan => titan.id)}>
           {shown.map(titan => (
             <TitanSegment
@@ -529,7 +522,6 @@ export function PolisBar({
   changeLooks: ChangeLooks
   navigation: NavigationSheet
   surface: string
-  // What the old Titan dropdown held for this Titan: its projects, Add project and, for the open one, Fold and Hide.
   menu({ titan }: { titan: TitanSummary }): ReactNode
   rename: SegmentActions['rename']
 }) {

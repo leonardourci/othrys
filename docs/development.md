@@ -168,6 +168,11 @@ When a pull request's `Tests` run passes, the `Carry deslop review` workflow run
 
 The PR controls the workflow, selector spec and config, so changes to those files need owner review. The read-only token, absence of secrets and approval-gated tests limit what untrusted code can do.
 
+Every push to a pull request cancels its running tests. On 2026-12-23 that lost 451 machine minutes in about an hour, most of them to pull requests taking in their base branch. Two rules keep it down:
+
+- A stacked pull request takes in its base once, right before its final run, not each time the base moves.
+- While tests run, or when a push would cancel a run, run `pnpm deslop --local` before the push. It reviews and commits without pushing, so its fixes go out together with yours. Its one local command is `pnpm lint:changed` too: it never runs Othrys's tests, full lint or build on your machine.
+
 For CI approval:
 
 1. Push committed work to the PR branch and run `pnpm deslop`.

@@ -12,7 +12,6 @@ export interface TitanMenuPlace {
     x: number
     y: number
   }
-  // The segment that opened the menu, which gets focus back when the menu closes.
   opener: HTMLElement
 }
 
@@ -20,7 +19,6 @@ function MenuTitle({ titan }: { titan: TitanSummary }) {
   return <p className="px-2.5 pt-1 pb-1.5 text-meta font-bold tracking-eyebrow text-muted uppercase">{titanTitle(titan)}</p>
 }
 
-// Another Titan's projects: choosing one opens that Titan on it.
 export function OtherTitanMenu({
   titan,
   connected,
@@ -73,7 +71,6 @@ export function OtherTitanMenu({
   )
 }
 
-// The menu of a Titan's segment: rename and change icon in place, then what the old Titan dropdown held.
 export function TitanMenu({
   titan,
   at,

@@ -2158,6 +2158,75 @@ test(
 )
 
 test(
+  'a worker hears that the checks of its push finished, and nothing while none has run yet',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'pushed' })
+    const url = 'https://github.com/o/shop/pull/63'
+
+    const publish = ({ checks }: { checks: string }) => writeRecord({
+      file: join(
+        github,
+        'o/shop/63.json',
+      ),
+      content: JSON.stringify({
+        state: 'open',
+        checks,
+      }),
+    })
+
+    const seen = async ({ checks }: { checks: string }) => {
+      publish({ checks })
+      await titan.owner({
+        args: [
+          'task',
+          'refresh-links',
+          'pushed',
+        ],
+      })
+      await until({
+        what: `Othrys to read "${checks}"`,
+        check: async () => (await titan.owner({
+          args: [
+            'task',
+            'show',
+            'pushed',
+            '--full',
+          ],
+        })).task.links[0]?.checks === checks,
+      })
+    }
+
+    publish({ checks: '3 passed, 0 failed, 3 total' })
+    await titan.owner({
+      args: [
+        'link',
+        'pushed',
+        '--url',
+        url,
+      ],
+    })
+
+    for (const checks of [
+      '3 passed, 0 failed, 3 total',
+      '0 passed, 0 failed',
+      '0 passed, 0 failed, 1 skipped, 1 total',
+      '0 passed, 0 failed, 1 skipped, 4 total',
+      '3 passed, 0 failed, 1 skipped, 4 total',
+    ]) {
+      await seen({ checks })
+    }
+
+    const heard = () => worker.received.filter(text => text.includes('Checks finished on'))
+    await until({
+      what: 'the worker to hear that the checks finished',
+      check: () => heard().some(text => text.includes(`${url}: 3 passed, 0 failed, 1 skipped, 4 total`)),
+    })
+    expect(heard()).toHaveLength(1)
+  },
+)
+
+test(
   'each read of a followed pull request is one GitHub call that also brings its conflicts',
   async () => {
     const titan = await othrys.titan()

@@ -830,7 +830,6 @@ export function TitanView({
     ] : []
   }))
 
-  // A touch screen has no keyboard to press the shortcut on, so it shows none, as the composer drops its ⌘L hint.
   const hideLabel = touch ? 'Hide the nav' : `Hide the nav (${NAV_SHORTCUT_LABEL})`
   const hideText = touch ? 'Hide' : `Hide ${NAV_SHORTCUT_LABEL}`
   const pinnedColumns = columns.filter(column => column.id === IDEAS_COLUMN)
