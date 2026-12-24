@@ -316,6 +316,8 @@ function examineDocument({ value }: { value: unknown }): {
   }
 }
 
+export const settingIssues = ({ value }: { value: unknown }) => examineDocument({ value }).issues
+
 function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument {
   const {
     document,
@@ -762,6 +764,62 @@ export function updateSettingsFile({
         before,
         after,
         changed: found.map(change => change.key),
+      }
+    },
+  })
+}
+
+export function settingsFileText(): {
+  text: string
+  revision: number
+} {
+  const { revision } = fileStat()
+
+  return {
+    text: readFileSync(
+      settingsPath(),
+      'utf8',
+    ),
+    revision,
+  }
+}
+
+export function replaceSettingsText({
+  text,
+  revision,
+  meta,
+}: {
+  text: string
+  revision: number
+  meta: Pick<Meta, 'actor' | 'at'>
+}): {
+  before: SettingsDocument
+  after: SettingsDocument
+} {
+  return withRegistryLock({
+    fn: () => {
+      const { document: before } = readSettingsFile()
+      const source = fileStat()
+
+      if (source.revision !== revision) {
+        throw new TitanError({
+          message: 'settings.json changed since you opened it',
+          code: 'REVISION_CONFLICT',
+          help: ['Read it again and repeat your change'],
+        })
+      }
+
+      const after = checkSettingsDocument({ value: JSON.parse(text) as unknown })
+      writeDocument({
+        before,
+        after,
+        sourceKey: source.key,
+        meta,
+      })
+
+      return {
+        before,
+        after,
       }
     },
   })
