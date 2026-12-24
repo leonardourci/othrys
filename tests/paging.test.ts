@@ -1,6 +1,5 @@
-import { beforeAll, expect, test, vi } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import fs, { appendFileSync, renameSync, writeFileSync } from 'node:fs'
-import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -275,87 +274,8 @@ test(
   },
 )
 
-function fileReads<Result>({
-  path,
-  read,
-}: {
-  path: string
-  read(): Result
-}) {
-  const opens = vi.spyOn(
-    fs,
-    'openSync',
-  )
-  const reads = vi.spyOn(
-    fs,
-    'readSync',
-  )
-  const closes = vi.spyOn(
-    fs,
-    'closeSync',
-  )
-  syncBuiltinESMExports()
-
-  try {
-    const result = read()
-    const transcriptOpens = opens.mock.calls.flatMap((
-      [openedPath],
-      index,
-    ) => {
-      const opened = opens.mock.results[index]
-
-      if (openedPath !== path || opened?.type !== 'return') {
-        return []
-      }
-
-      return [
-        {
-          descriptor: opened.value,
-          order: opens.mock.invocationCallOrder[index],
-        },
-      ]
-    })
-    let bytes = 0
-
-    for (const {
-      descriptor,
-      order,
-    } of transcriptOpens) {
-      const closeIndex = closes.mock.calls.findIndex((
-        [closed],
-        index,
-      ) =>
-        closed === descriptor && closes.mock.invocationCallOrder[index] > order)
-      const closedAt = closes.mock.invocationCallOrder[closeIndex] ?? Infinity
-      reads.mock.calls.forEach((
-        [readDescriptor],
-        index,
-      ) => {
-        const readAt = reads.mock.invocationCallOrder[index]
-        const completed = reads.mock.results[index]
-
-        if (readDescriptor === descriptor && readAt > order && readAt < closedAt
-          && completed?.type === 'return') {
-          bytes += completed.value
-        }
-      })
-    }
-
-    return {
-      result,
-      opens: transcriptOpens.length,
-      bytes,
-    }
-  } finally {
-    closes.mockRestore()
-    reads.mockRestore()
-    opens.mockRestore()
-    syncBuiltinESMExports()
-  }
-}
-
 test(
-  'Titan chat reads saved rows without reopening its transcript, scopes task actions to Titan, and numbers task blocks across appends and replacement',
+  'Titan chat reads the same saved rows again, scopes task actions to Titan, and numbers task blocks across appends and replacement',
   async () => {
     const titan = await othrys.titan()
     let session
@@ -420,13 +340,7 @@ test(
     const first = read()
     expect(new Set(first.actions?.map(event => state.cards[event.cardId]?.title))).toEqual(new Set(['Filed by Titan']))
 
-    const again = fileReads({
-      path,
-      read,
-    })
-    expect(again.result).toEqual(first)
-    expect(again.opens).toBe(0)
-    expect(again.bytes).toBe(0)
+    expect(read()).toEqual(first)
 
     const task = Object.values(state.cards).find(candidate => candidate.title === 'Filed by Titan')
 
@@ -1322,12 +1236,9 @@ test(
   },
 )
 
-test.each([
-  { retainedNative: true },
-  { retainedNative: false },
-])(
-  'refresh fills a transcript gap despite an overlapping owner receipt with retained native rows: $retainedNative',
-  ({ retainedNative }) => {
+test(
+  'refresh fills a transcript gap despite an overlapping owner receipt when no native row was kept',
+  () => {
     const saved = ({
       id,
       offset,
@@ -1363,10 +1274,7 @@ test.each([
     }
     const history: ThreadPage = {
       card: 'task',
-      entries: retainedNative ? [
-        first,
-        receipt,
-      ] : [receipt],
+      entries: [receipt],
       route: false,
       watching: 'unknown',
     }

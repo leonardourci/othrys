@@ -141,6 +141,7 @@ export function createHost({
   stallDelay = STALL_MS,
   busyDelay = BUSY_MS,
   idleDelay = IDLE_MS,
+  stopGrace,
   stallNow,
   compactionDelay = COMPACTION_DEADLINE_MS,
   retryDelays = RETRY_MS,
@@ -174,7 +175,8 @@ export function createHost({
   stallDelay?: number
   busyDelay?: number
   idleDelay?: number
-  stallNow?(): number
+  stopGrace?: number
+  stallNow?({ titanId }: { titanId: string }): number
   compactionDelay?: number
   retryDelays?: number[]
   helperBound?: number
@@ -183,10 +185,11 @@ export function createHost({
   upgradeRoot?: string
   restart?(): void | Promise<void>
 }): Host {
+  const commandAgents = commandProvider({ stopGrace })
   const providers = {
     [PROVIDERS.claude.provider]: claudeProvider({ query }),
     [PROVIDERS.codex.provider]: codexProvider({ spawnCodex }),
-    [PROVIDERS.agent.provider]: commandProvider(),
+    [PROVIDERS.agent.provider]: commandAgents,
     [PROVIDERS.pi.provider]: piProvider({ spawnPi }),
   }
   const children = trackChildren({ titanId })
@@ -780,7 +783,7 @@ export function createHost({
   const helperProviders = {
     [PROVIDERS.claude.provider]: providerOf({ provider: PROVIDERS.claude.provider }),
     [PROVIDERS.codex.provider]: providerOf({ provider: PROVIDERS.codex.provider }),
-    [PROVIDERS.agent.provider]: commandProvider(),
+    [PROVIDERS.agent.provider]: commandAgents,
     [PROVIDERS.pi.provider]: providerOf({ provider: PROVIDERS.pi.provider }),
   }
 
@@ -1032,7 +1035,7 @@ export function createHost({
     titanId,
     stallDelay,
     busyDelay,
-    now: stallNow,
+    now: stallNow && (() => stallNow({ titanId })),
     live,
     closing,
     armWake,

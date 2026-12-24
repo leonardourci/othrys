@@ -187,6 +187,7 @@ export function SuggestionPicker<T extends PickerItem>({
   empty = 'Nothing in this Titan matches.',
   footer,
   className = '',
+  inline = false,
 }: {
   id: string
   anchor: RefObject<HTMLElement | null>
@@ -198,6 +199,7 @@ export function SuggestionPicker<T extends PickerItem>({
   empty?: string
   footer?: ReactNode
   className?: string
+  inline?: boolean
 }) {
   const [
     rendered,
@@ -217,7 +219,7 @@ export function SuggestionPicker<T extends PickerItem>({
       const element = root.current
       const field = anchor.current
 
-      if (!element || !field) {
+      if (!element || !field || inline) {
         return
       }
 
@@ -342,7 +344,10 @@ export function SuggestionPicker<T extends PickerItem>({
         )
       }
     },
-    [anchor],
+    [
+      anchor,
+      inline,
+    ],
   )
   useEffect(
     () => {
@@ -384,8 +389,8 @@ export function SuggestionPicker<T extends PickerItem>({
   return (
     <FloatingPanel
       ref={root}
-      popover="manual"
-      className={`mention-menu group/suggestions z-8 max-h-80 rounded-panel border-gold-line! p-2.5 shadow-suggestions data-outside-viewport:invisible data-positioning:top-0! data-positioning:left-0! [&_mark]:rounded-sm [&_mark]:bg-comment-emphasis [&_mark]:p-0 [&_mark]:text-inherit [&_p]:text-meta [&_p]:text-muted ${className}`}
+      popover={inline ? undefined : 'manual'}
+      className={`mention-menu ${inline ? 'static!' : ''} group/suggestions z-8 max-h-80 rounded-panel border-gold-line! p-2.5 shadow-suggestions data-outside-viewport:invisible data-positioning:top-0! data-positioning:left-0! [&_mark]:rounded-sm [&_mark]:bg-comment-emphasis [&_mark]:p-0 [&_mark]:text-inherit [&_p]:text-meta [&_p]:text-muted ${className}`}
       // eslint-disable-next-line othrys/object-params -- React owns the pointer event signature.
       onMouseDown={event => event.preventDefault()}
     >

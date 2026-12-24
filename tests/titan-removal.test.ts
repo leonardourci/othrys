@@ -13,6 +13,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { legacyDuplicate } from './setup/legacy.ts'
 import { git } from './setup/upgrade.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
@@ -826,17 +827,13 @@ test(
     })
     await othrys.restart({
       whileStopped: () => {
-        rmSync(
-          join(
+        removeScratch({
+          path: join(
             process.env.OTHRYS_HOME!,
             'titans',
             legacy.id,
           ),
-          {
-            recursive: true,
-            force: true,
-          },
-        )
+        })
       },
     })
     expect(existsSync(locked)).toBe(false)
@@ -1064,7 +1061,7 @@ process.exit(result.status ?? 1)
 const { spawnSync } = require('node:child_process')
 const { writeFileSync } = require('node:fs')
 const args = process.argv.slice(2)
-if (args.includes('worktree') && args.includes('remove') && args.at(-1) === ${JSON.stringify(copy)}) {
+if (args.includes('worktree') && args.includes('move') && args.at(-2) === ${JSON.stringify(copy)}) {
   writeFileSync(${JSON.stringify(lateWork)}, 'Keep the late edit')
 }
 const result = spawnSync('/usr/bin/git', args)

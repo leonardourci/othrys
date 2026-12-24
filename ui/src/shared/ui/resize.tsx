@@ -1,32 +1,41 @@
 import { useRef, useState } from 'react'
 import { clampViewSize } from '#preferences/view.ts'
 
+const KEY_STEP = 8
+const SHIFT_KEY_STEP = 32
+const KEYS = [
+  'ArrowLeft',
+  'ArrowRight',
+  'Home',
+  'End',
+]
+
+export interface PanelWidths {
+  now: number
+  min: number
+  max: number
+}
+
 export function Resize({
   label,
+  inside = false,
   value,
   min,
-  max,
-  axis = 'x',
-  reverse = false,
-  grows = false,
-  edge = false,
-  tabIndex = 0,
+  measure,
   onPreview,
   onCommit,
-  className = '',
+  onReset,
 }: {
-  className?: string
   label: string
+  // Keeps the drag area within the panel, for a panel that can end at the window's edge.
+  inside?: boolean
   value: number
   min: number
-  max?: number
-  axis?: 'x' | 'y'
-  reverse?: boolean
-  grows?: boolean
-  edge?: boolean
-  tabIndex?: number
+  // Read when a gesture starts: the panel may show narrower than its saved width, and its room changes with the window.
+  measure({ panel }: { panel: HTMLElement }): PanelWidths
   onPreview({ value }: { value: number | null }): void
   onCommit({ value }: { value: number }): unknown
+  onReset(): unknown
 }) {
   const [
     preview,
@@ -36,106 +45,104 @@ export function Resize({
     pointerFocused,
     setPointerFocused,
   ] = useState(false)
+  const [
+    dragging,
+    setDragging,
+  ] = useState(false)
   const current = useRef<number | null>(null)
-  const baseline = useRef<number | null>(null)
+  const widths = useRef<PanelWidths | null>(null)
   const drag = useRef<{
     pointer: number
     start: number
-    value: number
   } | null>(null)
 
-  const previewAt = ({ size: n }: { size: number }) => {
-    const next = clampViewSize({
-      value: n,
-      min,
-      max,
-    })
-    current.current = next
-    setPreview(next)
-    onPreview({ value: next })
+  const begin = ({ handle }: { handle: HTMLElement }) => {
+    const started = measure({ panel: handle.parentElement! })
+    widths.current = started
+
+    return started
   }
 
-  const finish = ({ cancel = false }: { cancel?: boolean } = {}) => {
-    const n = current.current
-    const startedAt = baseline.current
-    baseline.current = null
-    current.current = null
-    drag.current = null
-    setPreview(null)
-    onPreview({ value: null })
+  const show = ({ width }: { width: number | null }) => {
+    current.current = width
+    setPreview(width)
+    onPreview({ value: width })
+  }
 
-    if (!cancel && n !== null && startedAt !== null && n !== startedAt) {
-      void onCommit({
-        value: clampViewSize({
-          value: n,
-          min,
-          max,
-        }),
-      })
+  const showWithin = ({
+    width,
+    limits,
+  }: {
+    width: number
+    limits: PanelWidths
+  }) => show({
+    width: clampViewSize({
+      value: width,
+      min: limits.min,
+      max: limits.max,
+    }),
+  })
+
+  const finish = ({ cancel = false }: { cancel?: boolean } = {}) => {
+    const width = current.current
+    widths.current = null
+    drag.current = null
+    setDragging(false)
+    show({ width: null })
+
+    if (!cancel && width !== null && width !== value) {
+      void onCommit({ value: width })
     }
   }
 
-  const edgeHandle = axis === 'x' && edge
-  const widthHandle = edgeHandle
-    ? '-inset-y-px -right-2.25 w-2.25 cursor-col-resize after:inset-y-3 after:left-0 after:w-0.5'
-    : 'top-resize-handle -right-1.25 h-16 w-2.25 cursor-col-resize after:top-resize-grip after:left-0.75 after:h-11 after:w-0.5'
-  const shape = axis === 'x' ? widthHandle : 'inset-x-0 -bottom-0.75 h-2.25 cursor-row-resize after:top-0.5 after:left-resize-grip after:h-0.5 after:w-11'
-  const grip = edgeHandle ? '' : 'after:bg-muted after:opacity-70'
-  const keyboardFocus = edgeHandle && !pointerFocused ? 'focus-visible:after:bg-gold' : ''
+  const place = inside ? '-right-px w-2.25 after:right-0' : '-right-2.25 w-2.5 after:left-px'
+  const keyboardFocus = pointerFocused ? '' : 'focus-visible:after:bg-gold'
 
   return (
     <div
       role="separator"
-      tabIndex={tabIndex}
+      tabIndex={0}
       aria-label={label}
-      aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
+      aria-orientation="vertical"
       aria-valuemin={min}
-      aria-valuemax={max ?? Number.MAX_SAFE_INTEGER}
-      aria-valuetext={max === undefined ? `${preview ?? value} pixels` : undefined}
+      aria-valuemax={Number.MAX_SAFE_INTEGER}
+      aria-valuetext={`${preview ?? value} pixels`}
       aria-valuenow={preview ?? value}
-      data-resizing={preview !== null}
-      className={`resize resize-${axis} absolute z-6 touch-none outline-none after:absolute after:block after:rounded-sm after:transition-colors after:duration-base hover:after:bg-gold hover:after:opacity-100 data-[resizing=true]:after:bg-gold data-[resizing=true]:after:opacity-100 ${shape} ${grip} ${keyboardFocus} ${className}`}
+      data-resizing={dragging || preview !== null}
+      className={`absolute inset-y-0 z-6 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:w-px data-[resizing=true]:after:bg-gold max-phone:hidden ${place} ${keyboardFocus}`}
       onPointerDown={e => {
         if (e.button !== 0 || !e.isPrimary) {
           return
         }
 
         e.preventDefault()
-
-        if (edgeHandle) {
-          setPointerFocused(true)
-        }
-
+        setPointerFocused(true)
+        setDragging(true)
         e.currentTarget.focus()
         e.currentTarget.setPointerCapture(e.pointerId)
-        const panel = grows ? e.currentTarget.parentElement : null
-        const dimension = axis === 'x' ? 'offsetWidth' : 'offsetHeight'
-        baseline.current = value
+        begin({ handle: e.currentTarget })
         drag.current = {
           pointer: e.pointerId,
-          start: axis === 'x' ? e.clientX : e.clientY,
-          value: panel?.[dimension] ?? value,
+          start: e.clientX,
         }
       }}
       onPointerMove={e => {
         const captured = drag.current?.pointer === e.pointerId
           && e.currentTarget.hasPointerCapture(e.pointerId)
 
-        if (drag.current && captured && e.buttons === 1) {
-          const position = axis === 'x' ? e.clientX : e.clientY
-          const delta = (position - drag.current.start) * (reverse ? -1 : 1)
+        if (!drag.current || !widths.current || !captured || e.buttons !== 1) {
+          return
+        }
 
-          if (delta === 0) {
-            if (current.current !== null) {
-              current.current = null
-              setPreview(null)
-              onPreview({ value: null })
-            }
+        const delta = e.clientX - drag.current.start
 
-            return
-          }
-
-          previewAt({ size: drag.current.value + delta })
+        if (delta !== 0) {
+          showWithin({
+            width: widths.current.now + delta,
+            limits: widths.current,
+          })
+        } else if (current.current !== null) {
+          show({ width: null })
         }
       }}
       onPointerUp={e => {
@@ -143,7 +150,7 @@ export function Resize({
           && e.currentTarget.hasPointerCapture(e.pointerId)
 
         if (captured) {
-          finish({})
+          finish()
         }
       }}
       onPointerCancel={e => {
@@ -156,6 +163,7 @@ export function Resize({
           finish({ cancel: true })
         }
       }}
+      onDoubleClick={onReset}
       onBlur={() => {
         setPointerFocused(false)
         finish({ cancel: drag.current !== null })
@@ -163,50 +171,37 @@ export function Resize({
       onKeyDown={e => {
         setPointerFocused(false)
 
-        if (e.key === 'Escape' && baseline.current !== null) {
-          e.preventDefault(); e.stopPropagation(); finish({ cancel: true })
+        if (e.key === 'Escape' && widths.current) {
+          e.preventDefault()
+          e.stopPropagation()
+          finish({ cancel: true })
 
           return
         }
 
-        if (drag.current) {
+        if (drag.current || !KEYS.includes(e.key)) {
           return
         }
 
-        const keys = axis === 'x' ? [
-          'ArrowLeft',
-          'ArrowRight',
-        ] : [
-          'ArrowUp',
-          'ArrowDown',
-        ]
-
-        if (![
-          ...keys,
-          'Home',
-          ...(max === undefined ? [] : ['End']),
-        ].includes(e.key)) {
-          return
+        e.preventDefault()
+        e.stopPropagation()
+        const limits = widths.current ?? begin({ handle: e.currentTarget })
+        const from = current.current ?? limits.now
+        const step = e.shiftKey ? SHIFT_KEY_STEP : KEY_STEP
+        const targets: Record<string, number> = {
+          ArrowLeft: from - step,
+          ArrowRight: from + step,
+          Home: limits.min,
+          End: limits.max,
         }
-
-        e.preventDefault(); e.stopPropagation()
-
-        if (baseline.current === null) {
-          baseline.current = value
-        }
-
-        previewAt({ size: e.key === 'Home' ? min : e.key === 'End' && max !== undefined ? max : (current.current ?? value) + (e.key === keys[1] ? 1 : -1) * (reverse ? -1 : 1) * (e.shiftKey ? 32 : 8) })
+        showWithin({
+          width: targets[e.key]!,
+          limits,
+        })
       }}
       onKeyUp={e => {
-        if (!drag.current && [
-          'ArrowLeft',
-          'ArrowRight',
-          'ArrowUp',
-          'ArrowDown',
-          'Home',
-          'End',
-        ].includes(e.key)) {
-          finish({ })
+        if (!drag.current && KEYS.includes(e.key)) {
+          finish()
         }
       }}
     />

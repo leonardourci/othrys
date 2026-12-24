@@ -570,7 +570,7 @@ export const EVENT_TYPES: readonly EventType[] = [
 
 export interface TitanState {
   messageQueue?: import('#message-queue/state.ts').MessageQueueState
-  accountProviders?: Record<string, import('#workers/providers.ts').Harness>
+  accountLabels?: Record<string, string>
   accountWaits?: Record<string, import('#workers/quota-state.ts').AccountWait>
   accountProbes?: Record<string, import('#workers/quota-state.ts').AccountProbe>
   pauseChanges?: Record<string, string>

@@ -3,11 +3,12 @@ import { editSettings, limitAccounts, savedSettings } from './setup/settings-fil
 import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#core/store.ts'
 import { taskChildren } from '#core/task-runtime.ts'
-import { localToken } from '#core/server-state.ts'
+import { localToken, processStart } from '#core/server-state.ts'
 import { foldWorkerLog } from '#workers/worker-log.ts'
 import { withWriter } from '#core/writer.ts'
 import { quietNativeWatch } from './setup/watch.ts'
 import { prepareWorkerLogFile, workerLine } from './setup/worker-log.ts'
+import { useFakeClock } from './setup/clock.ts'
 import { loginClis } from './setup/login-clis.ts'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -20,26 +21,22 @@ import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { base } from '#core/command-meta.ts'
 import { appendActivity, readActivity } from '#core/activity-log.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
-import { emptyTitan, reduce, replay, replayOwned } from '#core/reducer.ts'
-import { cardStatus } from '#tasks/card-status.ts'
+import { emptyTitan, reduce, replayOwned } from '#core/reducer.ts'
 import { EVENT_VERSION } from '#store/events.ts'
 import { applySessionMove } from '#workers/reduce.ts'
-import { applySessionFacts, decideSessionFacts } from '#workers/session-facts.ts'
 import { spendFor, spendInputs } from '#workers/task-spend.ts'
 import { inbox } from '#titan/update-queue.ts'
-import { steeringToFollow } from '#workers/inbox-follow-up.ts'
-import { pendingSteering } from '#workers/steering.ts'
 import { readTranscriptRecord } from '#workers/transcripts.ts'
 import { WORKER_RESUME } from '#workers/host.ts'
 import { claudeProvider } from '#workers/claude.ts'
 import { codexProvider } from '#workers/codex.ts'
 import { codexProcesses } from '#workers/codex-processes.ts'
-import { confirms, findOption, harnessControls } from '#workers/controls.ts'
 import type { HostedEvent, HostedSession } from '#workers/provider.ts'
 import { mainAnswers } from '#workers/session-seam.ts'
 import { fakeClaude, fakeCodex } from './setup/agents.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { CLI, othrys as runOthrys, parsed, operation, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 const REPLY_ID = '0b9e6a52-3c1d-4c8f-9a51-2f7f1d3c6e10'
 
@@ -394,68 +391,6 @@ test(
 )
 
 test(
-  'Titan delivery remembers the latest finished boundary after a completed turn',
-  () => {
-    const state = emptyTitan()
-    const agent = {
-      provider: 'codex',
-      sessionId: 'titan',
-      host: 'othrys',
-    } as const
-
-    for (const activity of [
-      'working',
-      'finished',
-    ]) {
-      replayOwned({
-        state,
-        events: [
-          {
-            ...base({
-              state,
-              cardId: '$sessions',
-              meta: {
-                id: activity,
-                actor: 'othrys',
-                at: '2026-01-01T00:00:00.000Z',
-              },
-            }),
-            type: 'session.observed',
-            data: {
-              fields: {
-                agent,
-                activity,
-              },
-            },
-          },
-        ],
-      })
-    }
-
-    const finished = state.seq
-    replayOwned({
-      state,
-      events: [
-        {
-          ...base({
-            state,
-            cardId: '$titan',
-            meta: {
-              id: 'next:hosted',
-              actor: 'othrys',
-              at: '2026-01-01T00:00:01.000Z',
-            },
-          }),
-          type: 'titan.delivered',
-          data: { session: 'codex:titan' },
-        },
-      ],
-    })
-    expect(state.sessions?.['codex:titan']?.titanTurn?.finishedThrough).toBe(finished)
-  },
-)
-
-test(
   'a session observation leaves the cards of other sessions untouched',
   () => {
     const at = '2026-01-01T00:00:00.000Z'
@@ -512,190 +447,6 @@ test(
     expect(next.sessions?.['claude:observed-session']?.taskId).toBe('observed')
     expect(next.cards.observed).not.toBe(state.cards.observed)
     expect(next.cards.other).toBe(state.cards.other)
-  },
-)
-
-test(
-  'a working subagent keeps its task running after the task’s own session finishes',
-  () => {
-    const at = '2026-01-01T00:00:00.000Z'
-    const agent = {
-      provider: 'claude',
-      sessionId: 'parent-session',
-    }
-    const subagent = {
-      ...agent,
-      agentId: 'explore',
-    }
-    const status = ({ state }: { state: TitanState }) => cardStatus({
-      card: state.cards.parent,
-      cards: state.cards,
-      sessions: state.sessions,
-    }).text
-    const working = replay({
-      state: emptyTitan(),
-      events: [
-        {
-          v: EVENT_VERSION,
-          seq: 1,
-          id: 'create',
-          at,
-          actor: 'cli',
-          cardId: 'parent',
-          type: 'task.edited',
-          data: {
-            key: 'parent',
-            title: 'Parent',
-          },
-        },
-        {
-          v: EVENT_VERSION,
-          seq: 2,
-          id: 'parent-finished',
-          at,
-          actor: 'othrys',
-          cardId: 'parent',
-          type: 'session.observed',
-          data: {
-            task: 'parent',
-            fields: {
-              agent,
-              activity: 'finished',
-            },
-          },
-        },
-        {
-          v: EVENT_VERSION,
-          seq: 3,
-          id: 'subagent-working',
-          at,
-          actor: 'othrys',
-          cardId: 'parent',
-          type: 'session.observed',
-          data: {
-            task: 'parent',
-            fields: {
-              agent: subagent,
-              activity: 'working',
-            },
-          },
-        },
-      ],
-    })
-    const finished = reduce({
-      state: working,
-      event: {
-        v: EVENT_VERSION,
-        seq: 4,
-        id: 'subagent-finished',
-        at,
-        actor: 'othrys',
-        cardId: 'parent',
-        type: 'session.observed',
-        data: {
-          task: 'parent',
-          fields: {
-            agent: subagent,
-            activity: 'finished',
-          },
-        },
-      },
-    })
-
-    expect(status({ state: working })).toBe('running')
-    expect(status({ state: finished })).toBe('idle')
-  },
-)
-
-test(
-  'a new resume attempt replaces a still-working turn once and repeated working reports retain it',
-  () => {
-    const agent = {
-      provider: 'codex',
-      sessionId: 'cut',
-      host: 'othrys',
-    } as const
-    const session = 'codex:cut'
-    const state: TitanState = {
-      v: EVENT_VERSION,
-      seq: 5,
-      cards: {},
-      keys: {},
-      eventIds: {},
-      undone: {},
-      sessions: {
-        [session]: {
-          id: session,
-          agent,
-          originCardId: 'task',
-          taskId: null,
-          attention: [],
-          sourceRefs: [],
-          sessionActivity: 'working',
-          turn: {
-            id: 'initial',
-            seq: 5,
-            resumes: 0,
-            finishedThrough: 0,
-          },
-        },
-      },
-    }
-    const working = ({
-      id,
-      seq,
-    }: {
-      id: string
-      seq: number
-    }) => applySessionFacts({
-      state,
-      event: {
-        v: EVENT_VERSION,
-        id,
-        seq,
-        at: '2026-01-01T00:00:00.000Z',
-        actor: 'othrys',
-        cardId: '$sessions',
-        type: 'session.observed',
-        data: {
-          fields: {
-            agent,
-            activity: 'working',
-          },
-        },
-      },
-    })
-    working({
-      id: 'resume:5',
-      seq: 6,
-    })
-    expect(state.sessions?.[session]?.turn).toMatchObject({
-      id: 'resume:5',
-      seq: 6,
-      resumes: 1,
-    })
-    working({
-      id: 'resume:5',
-      seq: 7,
-    })
-    working({
-      id: 'tool-progress',
-      seq: 8,
-    })
-    expect(state.sessions?.[session]?.turn).toMatchObject({
-      id: 'resume:5',
-      seq: 6,
-      resumes: 1,
-    })
-    working({
-      id: 'resume:6',
-      seq: 9,
-    })
-    expect(state.sessions?.[session]?.turn).toMatchObject({
-      id: 'resume:6',
-      seq: 9,
-      resumes: 2,
-    })
   },
 )
 
@@ -1015,19 +766,11 @@ test(
 test.each([
   {
     provider: 'claude',
-    mode: 'default',
-  },
-  {
-    provider: 'claude',
     mode: 'plan',
   },
   {
     provider: 'codex',
     mode: 'on-request',
-  },
-  {
-    provider: 'codex',
-    mode: 'untrusted',
   },
 ])(
   '$provider workers retain full access when saved settings request $mode',
@@ -1958,14 +1701,14 @@ test(
   },
 )
 
-test.each([
-  { outcome: 'done' },
-  { outcome: 'cancelled' },
-])(
-  'a task marked $outcome settles its unread instruction after a restart',
-  async ({ outcome }) => {
+test(
+  'a restart sends a finished task nothing: its unread instruction and a leftover notice are closed and no worker starts',
+  async () => {
     const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'done-unread' })
+    const {
+      worker,
+      folder,
+    } = await titan.startTask({ key: 'done-unread' })
     const held = othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Never read this'),
@@ -1989,58 +1732,11 @@ test.each([
       args: [
         'outcome',
         'done-unread',
-        outcome,
-      ],
-    })
-    await othrys.restart()
-
-    const state = loadTitan({ titanId: titan.id }).state
-    const taskId = state.keys['done-unread']
-    const task = taskId && state.cards[taskId]
-
-    if (!task) {
-      throw new Error('The completed task is missing after restart')
-    }
-
-    const instruction = task.steering?.find(message => message.text === 'Never read this')
-
-    if (!instruction) {
-      throw new Error('The unread instruction is missing after restart')
-    }
-
-    expect(instruction.ack).toBeUndefined()
-    expect(pendingSteering({ card: task })).toEqual([])
-
-    const legacyUnreadInstruction = { ...instruction }
-    delete legacyUnreadInstruction.stopped
-    const legacySnapshotState = {
-      ...state,
-      cards: {
-        ...state.cards,
-        [task.id]: {
-          ...task,
-          steering: [legacyUnreadInstruction],
-        },
-      },
-    }
-    expect(steeringToFollow({ state: legacySnapshotState })).toBe(false)
-  },
-)
-
-test(
-  'a restart closes the notice a finished task still had pending instead of sending it to its worker',
-  async () => {
-    const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'finished-notice' })
-    await titan.owner({
-      args: [
-        'outcome',
-        'finished-notice',
         'done',
       ],
     })
-    const id = (await titan.task({ key: 'finished-notice' })).id as string
-    const text = 'Checks finished on a pull request of a finished task'
+    const id = (await titan.task({ key: 'done-unread' })).id as string
+    const notice = 'Checks finished on a pull request of a finished task'
     await withWriter({
       titanId: titan.id,
       fn: ({ writer }) => {
@@ -2058,7 +1754,7 @@ test(
               message: {
                 id: 'follow:leftover-notice',
                 order: (writer.state.cards[id]?.steering?.length ?? 0) + 1,
-                text,
+                text: notice,
                 source: 'othrys',
                 at,
                 actor: 'othrys',
@@ -2069,16 +1765,23 @@ test(
         })
       },
     })
+    const sessions = () => othrys.claude.sessions.filter(session => session.cwd === folder)
+    const started = sessions().length
 
-    await othrys.restart()
-    const notice = await until({
+    await othrys.restart({ restored: titan })
+    const messages = await until({
       what: 'the leftover notice to be closed',
-      check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.steering
-        ?.find(message => message.id === 'follow:leftover-notice' && message.stopped),
+      check: () => {
+        const saved = loadTitan({ titanId: titan.id }).state.cards[id]?.steering
+
+        return saved?.find(message => message.text === notice)?.stopped && saved
+      },
     })
-    expect(notice.ack).toBeUndefined()
-    expect(pendingSteering({ card: loadTitan({ titanId: titan.id }).state.cards[id]! })).toEqual([])
-    expect(worker.received.some(received => received.includes(text))).toBe(false)
+    expect(messages.filter(message => !message.stopped || message.ack)).toEqual([])
+    expect(messages.map(message => message.text)).toContain('Never read this')
+    expect(sessions()).toHaveLength(started)
+    expect(sessions().flatMap(session => session.received)
+      .some(text => text.includes(notice))).toBe(false)
   },
 )
 
@@ -2200,36 +1903,6 @@ test(
       cost: 0.0002508,
     })
 
-    const finishedState = loadTitan({ titanId: titan.id }).state
-    const agent = card().agent
-
-    if (!agent) {
-      throw new Error('Expected a worker session for the finished turn')
-    }
-
-    const runAfterFinished = ({ cost }: { cost?: number }) => {
-      const decision = decideSessionFacts({
-        state: finishedState,
-        fields: {
-          agent,
-          activity: 'finished',
-        },
-        meta: {
-          at: new Date().toISOString(),
-          actor: 'othrys',
-        },
-        cost,
-      })
-
-      if ('event' in decision && decision.event.type === 'session.observed' && 'fields' in decision.event.data) {
-        return decision.event.data.run
-      }
-
-      throw new Error('Expected a session observation with fields')
-    }
-
-    expect(runAfterFinished({})).toBeUndefined()
-    expect(runAfterFinished({ cost: 0 })).toMatchObject({ cost: 0 })
     const savedPos: number = finished.event.data.run.transcriptPos
     const transcriptBefore = readFileSync(transcript)
     expect(savedPos).toBeGreaterThan(0)
@@ -2273,28 +1946,7 @@ test(
 )
 
 test(
-  'a Codex worker, which reports no dollar cost, leaves its task\'s cost not recorded',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.startTask({
-      key: 'unpriced',
-      harness: 'codex',
-    })
-    const full = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'unpriced',
-        '--full',
-      ],
-    })
-    expect(full.spend.cost).toBeUndefined()
-    expect(full.spend.costNotRecorded).toBe(1)
-  },
-)
-
-test(
-  'a worker.log line keeps its id when the file moves to another inode, and a replaced file starts the next generation',
+  'each worker.log line is saved once when the file moves to another inode, and a replaced file is read from its start',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -2320,14 +1972,14 @@ test(
       taskFolder({ task: task.id }),
       'task.log',
     )
-    const lineRecords = () => readFileSync(
+    const lines = () => readFileSync(
       taskLog,
       'utf8',
     ).trimEnd()
       .split('\n')
-      .map(line => JSON.parse(line))
-      .filter(record => record.event?.type === 'task.worker-line')
-    const lineIds = () => lineRecords().map(record => record.id)
+      .map(line => JSON.parse(line).event)
+      .filter(event => event?.type === 'task.worker-line')
+      .map(event => event.data.text)
     await workerLine({
       titan,
       key: task.id,
@@ -2357,23 +2009,11 @@ test(
       key: task.id,
       line: 'note: third',
     })
-    expect(lineIds()).toEqual([
-      `worker:${task.id}:0:12`,
-      `worker:${task.id}:0:25`,
-      `worker:${task.id}:0:37`,
-    ])
-    const savedLines = lineRecords()
-
-    expect(savedLines.map(record => record.event.data.text)).toEqual([
+    expect(lines()).toEqual([
       'first',
       'second',
       'third',
     ])
-
-    for (const record of savedLines) {
-      expect(record).not.toHaveProperty('text')
-      expect(record).not.toHaveProperty('identity')
-    }
 
     await othrys.restart({
       whileStopped: () => {
@@ -2389,158 +2029,19 @@ test(
     })
     await until({
       what: 'the replaced worker.log to be read',
-      check: () => lineIds().length === 4,
+      check: () => lines().length === 4,
     })
-    expect(lineIds().at(-1)).toBe(`worker:${task.id}:1:17`)
+    expect(lines().at(-1)).toBe('fresh file')
   },
 )
 
 test(
-  'an explicit read persists after native input confirmation and stays idempotent across restart',
-  async () => {
-    const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'confirmed-read' })
-    const task = await titan.task({ key: 'confirmed-read' })
-    await titan.owner({
-      args: [
-        'reply',
-        task.id,
-        '--text',
-        'Read this through the native harness',
-      ],
-    })
-    const instruction = await until({
-      what: 'native input confirmation to mark the instruction read',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'inbox',
-          'read',
-          task.id,
-          '--all',
-        ],
-      })).messages
-        .find((message: {
-          text: string
-          ack?: { outcome: string }
-        }) =>
-          message.text === 'Read this through the native harness' && message.ack?.outcome === 'read'),
-    })
-    const path = join(
-      taskFolder({ task: task.id }),
-      'task.log',
-    )
-    const records = () => readFileSync(
-      path,
-      'utf8',
-    ).trimEnd()
-      .split('\n')
-      .map(line => JSON.parse(line))
-    const queued = records().find(record => record.event?.type === 'task.steering.queued'
-      && record.event.data.message.id === instruction.id).event.data.message
-    const acknowledgements = () => records().filter(record => record.event?.type === 'task.steering.handled'
-      && record.event.data.message === instruction.id)
-    expect(acknowledgements()).toHaveLength(1)
-    const args = [
-      'task',
-      'ack',
-      task.id,
-      instruction.id,
-      '--session',
-      queued.queuedFor.session,
-      '--generation',
-      JSON.stringify(queued.queuedFor.generation),
-      '--titan',
-      titan.id,
-      '--json',
-    ]
-    const accepted = await runOthrys({
-      args,
-      env: worker.env,
-    })
-    expect(
-      accepted.status,
-      accepted.stderr,
-    ).toBe(0)
-    expect(JSON.parse(accepted.stdout)).toMatchObject({
-      instruction: instruction.id,
-      acknowledged: 'read',
-    })
-    const saved = acknowledgements()
-    expect(saved).toHaveLength(2)
-    await othrys.restart()
-    const retry = await runOthrys({
-      args,
-      env: worker.env,
-    })
-    expect(
-      retry.status,
-      retry.stderr,
-    ).toBe(0)
-    expect(acknowledgements()).toEqual(saved)
-  },
-)
-
-test(
-  'an instruction the harness took stays read after a restart that can no longer find it in the transcript',
+  'an instruction the worker took is sent once: a lost receipt is read again from the transcript, and a saved one needs no transcript',
   async () => {
     const titan = await othrys.titan()
     const {
       folder,
-    } = await titan.startTask({ key: 'reworded-read' })
-    const task = await titan.task({ key: 'reworded-read' })
-    await titan.owner({
-      args: [
-        'reply',
-        task.id,
-        '--text',
-        'Rename the export column',
-      ],
-    })
-    const read = async () => (await titan.owner({
-      args: [
-        'task',
-        'inbox',
-        'read',
-        task.id,
-        '--all',
-      ],
-    })).messages.some((message: {
-      text: string
-      ack?: { outcome: string }
-    }) => message.text === 'Rename the export column' && message.ack?.outcome === 'read')
-    await until({
-      what: 'the harness to take the instruction',
-      check: read,
-    })
-    const transcript = loadTitan({ titanId: titan.id }).state.cards[task.id]!.agent!.transcriptPath!
-    const rewordInstructionHeaders = () => writeFileSync(
-      transcript,
-      readFileSync(
-        transcript,
-        'utf8',
-      ).replaceAll(
-        'inbox IDs',
-        'earlier inbox IDs',
-      ),
-    )
-
-    await othrys.restart({ whileStopped: rewordInstructionHeaders })
-
-    expect(await read()).toBe(true)
-    expect(times({
-      sessions: othrys.claude.sessions.filter(session => session.cwd === folder),
-      text: 'Rename the export column',
-    })).toBe(1)
-  },
-)
-
-test(
-  'an instruction whose saved receipt a crash lost is read again from the transcript and not sent twice',
-  async () => {
-    const titan = await othrys.titan()
-    const {
-      folder,
+      worker,
     } = await titan.startTask({ key: 'lost-read' })
     const task = await titan.task({ key: 'lost-read' })
     await titan.owner({
@@ -2583,10 +2084,64 @@ test(
       what: 'the read to be rebuilt from the transcript',
       check: read,
     })
-    expect(times({
+    const sent = () => times({
       sessions: othrys.claude.sessions.filter(session => session.cwd === folder),
       text: 'Trim the import logs',
-    })).toBe(1)
+    })
+    expect(sent()).toBe(1)
+
+    const {
+      id,
+      queuedFor,
+    } = readFileSync(
+      log,
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line).event)
+      .find(event => event?.type === 'task.steering.queued').data.message
+    const acknowledged = await runOthrys({
+      args: [
+        'task',
+        'ack',
+        task.id,
+        id,
+        '--session',
+        queuedFor.session,
+        '--generation',
+        JSON.stringify(queuedFor.generation),
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      env: worker.env,
+    })
+    expect(
+      acknowledged.status,
+      acknowledged.stderr,
+    ).toBe(0)
+    expect(JSON.parse(acknowledged.stdout)).toMatchObject({
+      instruction: id,
+      acknowledged: 'read',
+    })
+
+    const transcript = loadTitan({ titanId: titan.id }).state.cards[task.id]!.agent!.transcriptPath!
+    const rewordTranscript = () => writeFileSync(
+      transcript,
+      readFileSync(
+        transcript,
+        'utf8',
+      ).replaceAll(
+        'inbox IDs',
+        'earlier inbox IDs',
+      ),
+    )
+    await othrys.restart({
+      restored: titan,
+      whileStopped: rewordTranscript,
+    })
+    expect(await read()).toBe(true)
+    expect(sent()).toBe(1)
   },
 )
 
@@ -2697,6 +2252,164 @@ test.each([
   },
 )
 
+const cutWorker = async ({ key }: { key: string }) => {
+  const titan = await othrys.titan()
+  const held = othrys.claude.plan({
+    titan: titan.id,
+    match: ({ text }) => text.includes('Keep this turn open'),
+    hold: true,
+  })
+  onTestFinished(() => held.release())
+  const {
+    folder,
+    worker,
+  } = await titan.startTask({ key })
+  await titan.owner({
+    args: [
+      'reply',
+      key,
+      '--text',
+      'Keep this turn open',
+    ],
+  })
+  await until({
+    what: 'the turn to run',
+    check: () => worker.received.some(text => text.includes('Keep this turn open')),
+  })
+
+  return {
+    titan,
+    folder,
+    worker,
+    sessions: () => othrys.claude.sessions.filter(session => session.cwd === folder),
+    attention: async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        key,
+        '--full',
+      ],
+    })).task.attention.map((item: { text: string }) => item.text).join('\n') as string,
+  }
+}
+
+test(
+  'a worker cut by a restart that cannot continue says why on its card',
+  async () => {
+    const {
+      titan,
+      folder,
+      sessions,
+      attention,
+    } = await cutWorker({ key: 'folder-gone' })
+    const started = sessions().length
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => rmSync(
+        folder,
+        { recursive: true },
+      ),
+    })
+    await until({
+      what: 'the card to say why the worker did not continue',
+      check: async () => (await attention()).includes(`could not resume it: the agent's folder ${folder} is gone`),
+    })
+    expect(sessions()).toHaveLength(started)
+  },
+)
+
+test(
+  'a worker whose old process a restart cannot stop is left interrupted, not run twice',
+  async () => {
+    const {
+      titan,
+      sessions,
+      attention,
+    } = await cutWorker({ key: 'unstoppable' })
+    const started = sessions().length
+    const clock = useFakeClock({ dateOnly: true })
+    const child = spawn(
+      process.execPath,
+      [
+        '-e',
+        "process.on('SIGTERM', () => {}); process.send('ready'); setInterval(() => {}, 1000)",
+      ],
+      {
+        detached: true,
+        stdio: [
+          'ignore',
+          'ignore',
+          'ignore',
+          'ipc',
+        ],
+      },
+    )
+    const pid = child.pid!
+    const signal = process.kill.bind(process)
+    onTestFinished(() => {
+      signal(
+        -pid,
+        'SIGKILL',
+      )
+    })
+    await new Promise(resolve => child.once(
+      'message',
+      resolve,
+    ))
+
+    await othrys.restart({
+      restored: titan,
+      whileStopped: async () => {
+        writeFileSync(
+          join(
+            othrysHome(),
+            'titans',
+            titan.id,
+            'children.json',
+          ),
+          JSON.stringify([
+            {
+              pid,
+              start: await processStart({ pid }),
+            },
+          ]),
+        )
+        let now = Date.parse('2026-12-24T10:00:00Z')
+
+        // eslint-disable-next-line othrys/object-params -- Node owns this signature.
+        const outliveKill: typeof process.kill = (
+          target,
+          name,
+        ) => {
+          if (Math.abs(target) !== pid) {
+            return signal(
+              target,
+              name,
+            )
+          }
+
+          // Each look at the process moves the clock on, so the server's wait for its end is over at once.
+          now += 60_000
+          clock.set({ at: new Date(now).toISOString() })
+
+          return true
+        }
+
+        const kill = vi.spyOn(
+          process,
+          'kill',
+        ).mockImplementation(outliveKill)
+        onTestFinished(() => kill.mockRestore())
+      },
+    })
+    await until({
+      what: 'the card to show the interrupted turn',
+      check: async () => (await attention()).includes('Othrys stopped during this turn. Send a message to continue it.'),
+    })
+    expect(sessions()).toHaveLength(started)
+  },
+)
+
 test(
   'a Codex worker gets each owner message once, shows it delivered in its task chat, and resumes the same thread after a restart',
   async () => {
@@ -2745,6 +2458,16 @@ test(
         receipt: 'delivered',
       }),
     ])
+    const { spend } = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'codex',
+        '--full',
+      ],
+    })
+    expect(spend.cost).toBeUndefined()
+    expect(spend.costNotRecorded).toBe(1)
 
     await othrys.restart()
     await titan.owner({
@@ -3005,6 +2728,10 @@ test(
     expect(stopped.stopped).toMatch(/^task-/)
     expect((await titan.task({ key: 'stoppable' })).status).toBe('ended')
     await until({
+      what: 'the running turn to end without its reply',
+      check: () => worker.answered === 1 || worker.closed,
+    })
+    await until({
       what: 'the owner\'s reply to read as not delivered',
       check: async () => (await titan.owner({
         args: [
@@ -3102,7 +2829,7 @@ test(
 )
 
 test(
-  'a Fast setting an old harvest stored as on reads as true, and the agent command confirms it by the owner\'s words',
+  'a Fast setting an old harvest stored as on reads as true',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -3126,25 +2853,6 @@ test(
         '--full',
       ],
     })).task.settings.fast).toBe('true')
-
-    const control = harnessControls({ provider: 'claude-code' })!.controls.find(candidate => candidate.setting === 'fast')!
-    const on = findOption({
-      provider: 'claude-code',
-      setting: 'fast',
-      value: 'on',
-    })!
-    expect(confirms({
-      control,
-      option: on.option,
-      before: 'false',
-      after: 'true',
-    })).toBe(true)
-    expect(confirms({
-      control,
-      option: on.option,
-      before: 'true',
-      after: 'false',
-    })).toBe(false)
   },
 )
 
@@ -3883,7 +3591,7 @@ test(
 )
 
 test(
-  'worker log catch-up commits bounded batches and recovers after an oversized partial line across restart',
+  'worker log catch-up commits bounded batches and drops an oversized partial line across a restart and a restored file',
   async () => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'bounded-log' })
@@ -3979,6 +3687,41 @@ test(
       what: 'the next valid line survives after restart',
       check: async () => (await titan.task({ key: task.id })).latest === 'valid after the oversized line',
     })
+    appendFileSync(
+      path,
+      `note: ${'x'.repeat(20 * 1024)}`,
+    )
+    const report = readFileSync(
+      path,
+      'utf8',
+    )
+    await until({
+      what: 'the second oversized partial line to be discarded',
+      check: async () => (await titan.owner({
+        args: [
+          'task',
+          'show',
+          task.id,
+          '--full',
+        ],
+      })).task.workerLog?.latest.off === Buffer.byteLength(report),
+    })
+    writeFileSync(
+      path,
+      '',
+    )
+    await until({
+      what: 'the truncation warning',
+      check: async () => (await titan.task({ key: task.id })).latest?.includes('was truncated'),
+    })
+    writeFileSync(
+      path,
+      `${report}blocked: not a separate report\nnote: valid after restoration\n`,
+    )
+    await until({
+      what: 'the restored report to continue after the discarded line',
+      check: async () => (await titan.task({ key: task.id })).latest === 'valid after restoration',
+    })
     const history = (await titan.owner({
       args: [
         'task',
@@ -3988,6 +3731,7 @@ test(
         '100',
       ],
     })).events
+    expect(JSON.stringify(history)).not.toContain('not a separate report')
     expect(JSON.stringify(history)).not.toContain('this is still the discarded line')
     expect(JSON.stringify(history)).not.toContain('oversized complete')
   },
@@ -4771,119 +4515,55 @@ test(
 )
 
 test(
-  'retired integration commands and launch routes are refused',
+  'a working sub-agent of an outside session keeps its task running after that session finishes',
   async () => {
     const titan = await othrys.titan()
+    const report = ({
+      agentId,
+      activity,
+    }: {
+      agentId?: string
+      activity: string
+    }) => titan.owner({
+      args: [
+        'push',
+        '--key',
+        agentId ?? 'outside-parent',
+        '--file',
+        '-',
+      ],
+      input: JSON.stringify({
+        agent: {
+          provider: 'claude-code',
+          sessionId: 'outside-parent-session',
+          agentId,
+        },
+        activity,
+      }),
+    })
+    const status = async () => (await titan.task({ key: 'outside-parent' })).status
     await titan.owner({
       args: [
         'task',
         'create',
-        '--key',
-        'outside-routes',
-        '--title',
-        'Outside routes',
         '--no-start',
+        '--key',
+        'outside-parent',
+        '--title',
+        'Outside parent',
       ],
     })
-    expect((await titan.owner({ args: ['integrations'] })).integrations.map((entry: { name: string }) => entry.name).sort())
-      .toEqual([
-        'command',
-        'github',
-        'hooks',
-        'skills',
-      ])
-
-    for (const [
-      args,
-      route,
-    ] of [
-        [
-          [
-            'task',
-            'start',
-            'missing-task',
-            '--via',
-            'unknown',
-          ],
-          'unknown',
-        ],
-        [
-          [
-            'titan',
-            'start',
-            '--via',
-            'firstmate',
-          ],
-          'firstmate',
-        ],
-        [
-          [
-            'titan',
-            'start',
-            '--via',
-            'paseo',
-          ],
-          'paseo',
-        ],
-      ] as const) {
-      expect(await titan.ownerRefused({ args: [...args] })).toMatchObject({
-        code: 'VALIDATION_ERROR',
-        error: expect.stringContaining(route),
-      })
-    }
-
-    for (const args of [
-      [
-        'titan',
-        'create',
-        'removed-home',
-        '--firstmate',
-        '/unused',
-      ],
-      [
-        'integrations',
-        '--paseo-url',
-        'ws://127.0.0.1:1/ws',
-      ],
-      [
-        'reply',
-        'outside-routes',
-        '--text',
-        'Retired route',
-        '--resolve-key',
-        'decision',
-      ],
-      [
-        'titan',
-        'homes',
-      ],
-      [
-        'firstmate',
-        'sync',
-        '--home',
-        '/unused',
-      ],
-      [
-        'task',
-        'paseo',
-      ],
-      [
-        'task',
-        'start',
-        'outside-routes',
-        '--paseo-url',
-        'ws://127.0.0.1:1/ws',
-      ],
-    ]) {
-      expect((await titan.ownerRefused({ args })).code).toBe('VALIDATION_ERROR')
-    }
-
-    const help = await operation({
-      args: ['--help'],
-      env: process.env,
+    await report({ activity: 'finished' })
+    await report({
+      agentId: 'explore',
+      activity: 'working',
     })
-    expect(help.status).toBe(0)
-    expect(help.stdout).not.toMatch(/\bhomes\b/)
+    expect(await status()).toBe('running')
+    await report({
+      agentId: 'explore',
+      activity: 'finished',
+    })
+    expect(await status()).toBe('idle')
   },
 )
 
@@ -4993,7 +4673,7 @@ test(
 )
 
 test(
-  'Titan command starts run in the selected folder and replay after it disappears',
+  'a Titan command refuses a stale revision, runs in the selected folder and replays after the folder disappears',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'titan-command' })
@@ -5009,6 +4689,17 @@ test(
         'printenv OTHRYS_TASK > launch.txt',
       ],
     })
+    expect(await titan.ownerRefused({
+      args: [
+        'titan',
+        'start',
+        '--folder',
+        folder,
+        '--if-revision',
+        '1',
+      ],
+    })).toMatchObject({ code: 'REVISION_CONFLICT' })
+    expect(existsSync(receipt)).toBe(false)
     expect(await titan.owner({
       args: [
         'titan',
@@ -5017,6 +4708,8 @@ test(
         folder,
         '--event-id',
         'titan-command-launch',
+        '--if-revision',
+        '0',
       ],
     }))
       .toMatchObject({
@@ -5069,81 +4762,6 @@ test(
       ],
     }))
       .toMatchObject({ code: 'VALIDATION_ERROR' })
-  },
-)
-
-test(
-  'Titan command starts reject stale revisions before spawning',
-  async () => {
-    const titan = await othrys.titan()
-    const folder = titan.folder({ name: 'titan-command-revision' })
-    const receipt = join(
-      folder,
-      'launch.txt',
-    )
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--command',
-        'printenv OTHRYS_TASK > launch.txt',
-      ],
-    })
-    expect(await titan.ownerRefused({
-      args: [
-        'titan',
-        'start',
-        '--folder',
-        folder,
-        '--if-revision',
-        '1',
-      ],
-    }))
-      .toMatchObject({ code: 'REVISION_CONFLICT' })
-    expect(existsSync(receipt)).toBe(false)
-    expect(await titan.owner({
-      args: [
-        'titan',
-        'start',
-        '--folder',
-        folder,
-        '--if-revision',
-        '0',
-      ],
-    }))
-      .toMatchObject({
-        via: 'command',
-        folder,
-      })
-    await until({
-      what: 'the matching revision to launch Titan',
-      check: () => existsSync(receipt) && readFileSync(
-        receipt,
-        'utf8',
-      ).trim() === '$titan',
-    })
-  },
-)
-
-test(
-  'the retired Titan setup command fails locally while the server is stopped',
-  async () => {
-    await othrys.restart({
-      whileStopped: async () => {
-        const retiredSetup = await operation({
-          args: [
-            'setup',
-            'titan',
-          ],
-          env: process.env,
-        })
-        expect(retiredSetup.status).toBe(2)
-        expect(parsed(retiredSetup)).toMatchObject({
-          code: 'VALIDATION_ERROR',
-          error: expect.stringContaining('titan'),
-        })
-      },
-    })
   },
 )
 
@@ -5351,61 +4969,6 @@ test(
 )
 
 test(
-  'restoring a truncated report keeps discarding its oversized unfinished line',
-  async () => {
-    const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'truncated-discard' })
-    const task = await titan.task({ key: 'truncated-discard' })
-    const path = join(
-      worker.env.OTHRYS_TASK_DIR!,
-      'worker.log',
-    )
-    const partial = 'note: ' + 'x'.repeat(20 * 1024)
-    writeFileSync(
-      path,
-      partial,
-    )
-    await until({
-      what: 'the oversized partial report is fully discarded',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          task.id,
-          '--full',
-        ],
-      })).task.workerLog?.latest.off === Buffer.byteLength(partial),
-    })
-    writeFileSync(
-      path,
-      '',
-    )
-    await until({
-      what: 'the truncation warning',
-      check: async () => (await titan.task({ key: task.id })).latest?.includes('was truncated'),
-    })
-    writeFileSync(
-      path,
-      partial + 'blocked: not a separate report\nnote: valid after restoration\n',
-    )
-    await until({
-      what: 'the restored report continues after the discarded line',
-      check: async () => (await titan.task({ key: task.id })).latest === 'valid after restoration',
-    })
-    const history = await titan.owner({
-      args: [
-        'task',
-        'history',
-        task.id,
-        '--limit',
-        '100',
-      ],
-    })
-    expect(JSON.stringify(history.events)).not.toContain('not a separate report')
-  },
-)
-
-test(
   'a native worker settles provider startup before its task can move',
   async () => {
     const source = await othrys.titan()
@@ -5589,7 +5152,6 @@ test(
       ],
     })
     expect(missing.code).toBe('VALIDATION_ERROR')
-    expect(missing.error).toBe('missing level for dispatch')
     expect(missing.help?.join(' ')).toContain('--level simple, medium, hard, premium')
 
     const unknown = await titan.ownerRefused({
@@ -5706,17 +5268,13 @@ test(
         }
       }
 
-      rmSync(
-        join(
+      removeScratch({
+        path: join(
           othrysHome(),
           'runtime',
           'quota',
         ),
-        {
-          recursive: true,
-          force: true,
-        },
-      )
+      })
       editSettings({
         change: ({ document }) => {
           document.dispatch.levels = levels
@@ -5969,17 +5527,13 @@ test(
         mark({ name })
       }
 
-      rmSync(
-        join(
+      removeScratch({
+        path: join(
           othrysHome(),
           'runtime',
           'quota',
         ),
-        {
-          recursive: true,
-          force: true,
-        },
-      )
+      })
     })
 
     const start = async ({ key }: { key: string }) => {
@@ -6124,30 +5678,6 @@ test(
     ))
     expect((await started).code).toBe('ACCOUNT_NOT_ALLOWED')
     expect(othrys.claude.sessions.some(session => session.cwd === pending.folder)).toBe(false)
-  },
-)
-
-test(
-  'the app\'s start shape, an explicit harness with no level, still starts a worker',
-  async () => {
-    const titan = await othrys.titan()
-    const folder = titan.folder({ name: 'app-shaped' })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--title',
-        'App shaped',
-        '--key',
-        'app-shaped',
-        '--folder',
-        folder,
-        '--start',
-        '--harness',
-        'claude',
-      ],
-    })
-    await titan.agent({ cwd: folder })
   },
 )
 

@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path'
 import { log } from '#core/diagnostics.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
-import { othrysHome } from '#store/storage.ts'
+import { configuredHome } from '#store/paths.ts'
 import { defaultLogin, loginFolder } from '#workers/dispatch-config.ts'
 import type { Harness } from '#integrations/hooks/observe.ts'
 import { hookProgramPath, hookRules, installHookProgram } from './hook-program.ts'
@@ -54,7 +54,7 @@ const OTHRYS_COMMAND = /[\\/]othrys-hook(?:\.sh|\.exe)?(?:['"\s]|$)/
 
 const homeCommand = () => quote({
   value: join(
-    othrysHome(),
+    configuredHome(),
     'hooks',
     'othrys-hook',
   ),

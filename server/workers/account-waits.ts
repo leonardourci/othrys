@@ -3,7 +3,9 @@ import { join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
 import type { TitanState } from '#core/model.ts'
+import type { AccountReading } from '#usage/reading.ts'
 import type { HostedQuota, PlanWindow } from './provider.ts'
+import { keptUsage } from './quota-store.ts'
 import { effectiveDispatch, loginFolder, type Account } from './dispatch-config.ts'
 import { accountWait, quotaLimits, quotaLimitApplies, quotaModelFamily, type QuotaLimitWait, type AccountWait, type AccountProbe } from './quota-state.ts'
 
@@ -123,6 +125,40 @@ function saveLimits({
   save({current})
 }
 
+const ACCOUNT_WINDOWS = [
+  'session',
+  'week',
+]
+
+function exhaustedReset({
+  limit,
+  windows = [],
+  at,
+}: {
+  limit: string
+  windows?: PlanWindow[]
+  at: string
+}): string | undefined {
+  const labels = limit === 'account' ? ACCOUNT_WINDOWS : [limit.toLowerCase()]
+  const resets = windows
+    .filter(window => window.used >= 100 && labels.includes(window.label.toLowerCase()))
+    .map(window => Date.parse(window.resetsAt ?? ''))
+    .filter(Number.isFinite)
+  const last = Math.max(...resets)
+
+  return Number.isFinite(last) && last > Date.parse(at) ? new Date(last).toISOString() : undefined
+}
+
+function lastWindows({ account }: { account: string }): PlanWindow[] | undefined {
+  const configured = effectiveDispatch().accounts[account]
+
+  return configured && keptUsage({
+    account,
+    folder: loginFolder({ account: configured }),
+    provider: configured.provider,
+  })?.good?.windows
+}
+
 export function observeAccountQuota({
   account,
   quota,
@@ -170,10 +206,15 @@ export function observeAccountQuota({
   }
 
   const futureReset = quota.until && Date.parse(quota.until)>Date.parse(at)
+  const until = futureReset ? quota.until : exhaustedReset({
+    limit: quota.limit,
+    windows: lastWindows({ account }),
+    at,
+  })
   const wait: QuotaLimitWait = {
     seenAt: previous?.seenAt ?? at,
     limit: quota.limit,
-    ...(futureReset ? {until:quota.until} : {}),
+    ...(until ? {until} : {}),
   }
   saveLimits({
     current,
@@ -187,18 +228,19 @@ export function observeAccountQuota({
   return wait
 }
 
-export function observeAvailableUsage({
+export function observeAccountReading({
   account,
-  windows,
-  available = false,
-  readAt,
+  reading,
 }: {
   account: Account
-  windows?: PlanWindow[]
-  available?: boolean
-  readAt: number
+  reading: AccountReading
 }): void {
   const current = accounts()
+  const {
+    windows,
+    readAt,
+  } = reading
+  const available = (reading.effective?.effectivePercentRemaining ?? 0) > 0
 
   for (const [
     name,
@@ -221,9 +263,9 @@ export function observeAvailableUsage({
         continue
       }
 
-      const matching = windows?.find(window =>
+      const matching = windows.find(window =>
         window.label.toLowerCase()===wait.limit.toLowerCase())
-      let relevant = windows
+      let relevant: PlanWindow[] | undefined = windows
 
       if (wait.limit !== 'account') {
         relevant = matching ? [matching] : undefined
@@ -241,6 +283,25 @@ export function observeAvailableUsage({
             blocked:false,
             limit:wait.limit,
           },
+        })
+        continue
+      }
+
+      const until = wait.until ? undefined : exhaustedReset({
+        limit:wait.limit,
+        windows,
+        at:new Date().toISOString(),
+      })
+
+      if (until) {
+        saveLimits({
+          current,
+          account:name,
+          limits:quotaLimits({wait:current.waits[name]}).map(saved =>
+            saved.limit === wait.limit ? {
+              ...saved,
+              until,
+            } : saved),
         })
       }
     }

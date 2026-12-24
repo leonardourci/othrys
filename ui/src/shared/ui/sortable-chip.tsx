@@ -1,9 +1,8 @@
 import type { ComponentProps, KeyboardEventHandler } from 'react'
-import { Chip } from './chip.tsx'
 import { Button } from './controls.tsx'
 import { useSortItem, type SortItem } from './sortable.tsx'
 
-function useSortableProps({
+export function useSortableProps({
   item,
   disabledSort,
   className,
@@ -29,24 +28,6 @@ function useSortableProps({
     'data-sort-kind': item.kind,
     'data-sort-scope': item.scope,
   }
-}
-
-export function SortableChip({
-  item,
-  disabledSort = false,
-  className = '',
-  ...props
-}: ComponentProps<typeof Chip> & {
-  item: SortItem
-  disabledSort?: boolean
-}) {
-  const sortable = useSortableProps({
-    item,
-    disabledSort,
-    className,
-  })
-
-  return <Chip {...props} {...sortable} />
 }
 
 export function SortableMenuItem({

@@ -9,22 +9,19 @@ export interface ViewPreferences {
   fontSize: number
   chatFontSize: number
   codeFontSize: number
-  panelPlacement: 'right' | 'inline'
-  panelWidth: number
   titanWidth: number
-  cardHeight: number
-  cardColors: boolean
+  rowsWidth: number
   toolDetails: boolean
   thinkingDetails: boolean
-  cardHeights: Record<string, number>
-  closedCardHeights: Record<string, number>
   cardTraceOverrides: Record<string, {
     tools?: boolean
     thinking?: boolean
   }>
 }
 
-export type SavedView = Omit<ViewPreferences, 'titanWidth'> & Partial<Pick<ViewPreferences, 'titanWidth'>>
+type OwnWidth = 'titanWidth' | 'rowsWidth'
+
+export type SavedView = Omit<ViewPreferences, OwnWidth> & Partial<Pick<ViewPreferences, OwnWidth>>
 
 export type ViewEvent = EventBase & {
   type: 'titan.view'

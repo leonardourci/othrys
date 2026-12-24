@@ -346,6 +346,7 @@ function gitData({
         ...run,
         head_sha: body.sha,
       })),
+      statuses: pr.statusesAfterPush,
       holdAfterPush: undefined,
     }),
   })
@@ -361,6 +362,18 @@ function gitData({
   }
 
   payload({ value: { object: { sha: body.sha } } })
+}
+
+const loseAnswer = ({ lostAnswer }) => {
+  if (lostAnswer.error) {
+    console.log(lostAnswer.error)
+    process.exit(1)
+  }
+
+  process.kill(
+    process.pid,
+    'SIGKILL',
+  )
 }
 
 if (args[0] === 'api') {
@@ -458,18 +471,42 @@ if (args[0] === 'api') {
         process.exit(1)
       }
 
-      pr.merges = (pr.merges ?? 0) + 1
+      const { lostAnswer } = pr
 
-      if (pr.mergeBehavior === 'queued') {
-        pr.queued = true
-      } else {
-        pr.state = 'merged'
+      if (!lostAnswer || lostAnswer.merged) {
+        pr.merges = (pr.merges ?? 0) + 1
+
+        if (pr.mergeBehavior === 'queued') {
+          pr.queued = true
+        } else {
+          pr.state = 'merged'
+        }
+
+        writeRecord({
+          file,
+          content: JSON.stringify(pr),
+        })
       }
 
-      writeRecord({
-        file,
-        content: JSON.stringify(pr),
-      })
+      if (lostAnswer?.held) {
+        const gate = join(
+          root,
+          'merge-gate.json',
+        )
+        writeRecord({
+          file: gate,
+          content: JSON.stringify({ route }),
+        })
+        await waitForGate({
+          gate,
+          value: route,
+        })
+      }
+
+      if (lostAnswer) {
+        loseAnswer({ lostAnswer })
+      }
+
       payload({
         value: {
           merged: pr.state === 'merged',
@@ -503,7 +540,7 @@ if (args[0] === 'api') {
           mergeable: pr.state === 'open' && pr.conflicts !== null ? !pr.conflicts : null,
           merged,
           merged_at: merged ? pr.mergedAt ?? null : null,
-          merge_commit_sha: merged ? MERGE : null,
+          merge_commit_sha: merged ? pr.mergeCommit ?? MERGE : null,
           state: pr.state === 'open' ? 'open' : 'closed',
           draft: Boolean(pr.draft),
         },
@@ -611,7 +648,17 @@ if (args[0] === 'api') {
       repo,
       `${queued[1]}.json`,
     )
-    const isInMergeQueue = Boolean(read({ file }).queued)
+    const {
+      queued: isQueued,
+      queueError,
+    } = read({ file })
+
+    if (queueError) {
+      console.log(queueError)
+      process.exit(1)
+    }
+
+    const isInMergeQueue = Boolean(isQueued)
     payload({ value: { data: { repository: { pullRequest: { isInMergeQueue } } } } })
   } else if (args.includes('graphql') && !query.includes('pullRequests(')) {
     const branchProtectionRule = evidence.classicRule ?? null
@@ -691,7 +738,19 @@ if (args[0] === 'api') {
   } else if (route?.includes('/check-runs')) {
     payload({ value: { check_runs: evidence.checkRuns ?? [] } })
   } else if (route?.includes('/statuses')) {
-    payload({ value: [] })
+    const sha = route.split('/').at(-1)
+      .split('?')[0]
+    const folder = join(
+      root,
+      repo,
+    )
+    payload({
+      value: apiPage({
+        items: readPullRequests({ folder }).filter(pr => pr.head === sha)
+          .flatMap(pr => pr.statuses ?? []),
+        route,
+      }),
+    })
   } else if (route?.match(/^\/repos\/[^/]+\/[^/]+\/pulls$/) || (args.includes('graphql') && query.includes('pullRequests('))) {
     const graphql = args.includes('graphql')
     const head = args.find(arg => arg.startsWith('head='))?.slice(5)

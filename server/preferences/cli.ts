@@ -140,9 +140,13 @@ export const layout = guard({
       const view = effectiveView({ state: loadTitan({ titanId }).state })
 
       return {
-        widths: { titan: view.titanWidth },
+        widths: {
+          titan: view.titanWidth,
+          rows: view.rowsWidth,
+        },
         defaults: {
           titan: view.defaultTitanWidth,
+          rows: DEFAULT_VIEW.rowsWidth,
         },
       }
     }
@@ -165,7 +169,10 @@ export const layout = guard({
       },
       decide: ({ state }) => decideView({
         state,
-        patch: { titanWidth: null },
+        patch: {
+          titanWidth: null,
+          rowsWidth: null,
+        },
         meta: m,
       }),
     })

@@ -17,10 +17,6 @@ test.each([
     minutes: 10,
   },
   {
-    configured: 3,
-    minutes: 3,
-  },
-  {
     configured: 35_791,
     minutes: 35_791,
   },

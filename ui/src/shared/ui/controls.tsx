@@ -350,7 +350,7 @@ export interface Option {
   group?: string
 }
 
-const HOLD_MS = 500
+export const HOLD_MS = 500
 const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
 export function Select({

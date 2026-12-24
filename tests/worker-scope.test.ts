@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { WAIT_MS } from './setup/until.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { beforeAll, expect, test } from 'vitest'
-import { CLI, operation, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
+import { CLI, operation, parsed, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
 let titan: Titan
@@ -708,8 +708,11 @@ test(
 )
 
 test(
-  'a worker\'s own link, progress message and sources work, and it reads any task, Titan and setting',
+  'a worker\'s own link, progress message and sources work, and it reads any task, Titan and setting, without a scope notice',
   async () => {
+    const scopeNotices = ({ notices = [] }: { notices?: { reason: string }[] }) => notices
+      .map(notice => notice.reason)
+      .filter(reason => /worker/i.test(reason))
     await workerLine({
       titan,
       key: 'mine',
@@ -721,16 +724,15 @@ test(
       key: 'mine',
       line: 'note: Still on it',
     })
-    await asWorker.run({
-      args: [
+
+    for (const args of [
+      [
         'link',
         'mine',
         '--url',
         'https://github.com/example/repo/pull/1',
       ],
-    })
-    await asWorker.run({
-      args: [
+      [
         'titan',
         'send',
         '--task',
@@ -738,30 +740,29 @@ test(
         '--text',
         'Halfway',
       ],
-    })
-    await asWorker.run({
-      args: [
+      [
         'task',
         'refresh-links',
         'mine',
       ],
-    })
-    await asWorker.run({
-      args: [
+      [
         'task',
         'source',
         'list',
         'mine',
       ],
-    })
-    await asWorker.run({
-      args: [
+      [
         'task',
         'inbox',
         'read',
         'mine',
       ],
-    })
+    ]) {
+      expect(
+        scopeNotices(await asWorker.run({ args })),
+        args.join(' '),
+      ).toEqual([])
+    }
 
     for (const args of [
       [
@@ -794,6 +795,10 @@ test(
         run.status,
         `${args.join(' ')}:\n${run.stdout}`,
       ).toBe(0)
+      expect(
+        scopeNotices(parsed(run)),
+        args.join(' '),
+      ).toEqual([])
     }
   },
 )

@@ -46,7 +46,7 @@ const STATE_SOURCE = {
   note: "Worker's status note",
 }
 
-const FLOATING_SHELL = 'h-full max-phone:rounded-none max-phone:border-0 max-phone:pt-window-top max-phone:pb-safe-bottom'
+const FLOATING_SHELL = 'h-full max-phone:rounded-none max-phone:border-0 max-phone:pt-screen-card-top max-phone:pb-screen-card-bottom'
 const FLOATING_SOURCE = 'border-gold-line!'
 const CHAT_ONLY_LAYOUT = 'grid-cols-1 grid-rows-1 [&>.task-chat]:border-l-0'
 const STACKED_DETAILS_AND_CHAT = 'grid-rows-2 gap-y-0 [&>.card-details]:mb-2 [&>.task-chat]:border-t [&>.task-chat]:border-l-0 [&>.task-chat]:pt-2'
@@ -924,7 +924,7 @@ export const TitanCard = memo(function TitanCard({
       </CardContent>
       {floating === selected && (
         <>
-          <span className="card-actions-trigger absolute top-1.5 right-1.5 z-2 hidden bg-card-fill touch:flex">
+          <span className={`card-actions-trigger absolute top-1.5 right-1.5 z-2 hidden bg-card-fill touch:flex ${floating ? 'max-phone:top-screen-card-actions' : ''}`}>
             <IconButton
               label="Card actions"
               icon="more"

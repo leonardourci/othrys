@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
+import { configuredHome } from '#store/paths.ts'
 import { canonical } from '#store/paths.ts'
 import { DEFAULT_PORT } from '#core/server-state.ts'
 import { SOURCE_CONDITIONS } from '#core/source-conditions.ts'
@@ -88,7 +89,7 @@ export function serviceFile({
   platform?: NodeJS.Platform
   configHome?: string
 } = {}) {
-  const label = `local.othrys.server.${createHash('sha256').update(othrysHome())
+  const label = `local.othrys.server.${createHash('sha256').update(configuredHome())
     .digest('hex')
     .slice(
       0,
@@ -720,7 +721,7 @@ export function setupService({
     })
   }
 
-  const home = othrysHome()
+  const home = configuredHome()
   const {
     label,
     path,

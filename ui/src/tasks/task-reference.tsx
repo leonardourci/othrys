@@ -3,7 +3,7 @@ import { createStore, useStore, type StoreApi } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
 import { ReferenceBadge } from '#web-titan/reference-badge.tsx'
-import { CHIP_SPACE } from '#web-titan/draft.ts'
+import { CHIP_SPACE, WORD_JOINER } from '#web-titan/draft.ts'
 import { CHIP_SOURCE } from '#web-titan/message-selection.ts'
 
 const stateIcons: Record<string, string> = {
@@ -214,7 +214,7 @@ export function TaskReference({
         data-kind="task"
       ><span className="task-reference-title">{label}</span>
       </ReferenceBadge>
-      <span className="task-reference-space">{CHIP_SPACE}</span>
+      <span className="task-reference-space">{WORD_JOINER}{CHIP_SPACE}{WORD_JOINER}</span>
     </InlineButton>
   )
 }

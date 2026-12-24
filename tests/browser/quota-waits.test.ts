@@ -74,14 +74,14 @@ test.each([
     const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
     const notice = chat.getByRole(
       'separator',
-      { name: /Claude is out until Thursday .+switch my agent below/ },
+      { name: /claude:test has 0% left of its week \(resets Thursday .+switch my agent below/ },
     )
 
     await notice.waitFor({ state: 'visible' })
 
-    await page.locator(`[data-task="${created.card.id}"]`).getByText(/^Waiting · Claude is out until Thursday /)
+    await page.locator(`[data-task="${created.card.id}"]`).getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday /)
       .waitFor()
-    await chat.getByText(/^Waiting · Claude is out until Thursday /).waitFor()
+    await chat.getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday /).waitFor()
     await titan.owner({
       args: [
         'send',

@@ -9,6 +9,7 @@ interface RequiredCheck {
 export interface MergeEvidence {
   head: string
   problems: string[]
+  reportedChecks: number
 }
 
 export type MergeOutcome = {
@@ -18,6 +19,7 @@ export type MergeOutcome = {
   commit: string
 } | {
   outcome: 'queued' | 'unknown'
+  confirmedNotMergedOrQueued?: boolean
   detail: string
 }
 
@@ -238,7 +240,9 @@ async function readCommitStatuses({
 
     seen.add(status.context)
 
-    if (status.state !== 'success') {
+    if (status.state === 'pending') {
+      problems.push(`commit status still pending: ${status.context}`)
+    } else if (status.state !== 'success') {
       problems.push(`commit status is not green: ${status.context}`)
     }
 
@@ -351,6 +355,7 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
   return {
     head: details.head,
     problems,
+    reportedChecks: reported.length,
   }
 }
 
@@ -401,6 +406,7 @@ export async function pullRequestMergeOutcome({ url }: { url: string }): Promise
     }
       : {
         outcome: 'unknown',
+        confirmedNotMergedOrQueued: !details.merged,
         detail: 'GitHub has not confirmed a merge or a queue entry',
       }
   } catch (error) {

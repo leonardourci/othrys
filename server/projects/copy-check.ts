@@ -5,7 +5,14 @@ import type { Card } from '#tasks/model.ts'
 import { runProcess } from '#core/run-process.ts'
 import { isFolder } from '#workers/folders.ts'
 import { canonical, within } from '#store/paths.ts'
-import { relative } from 'node:path'
+import { join, relative } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { existsSync, lstatSync, readdirSync, renameSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { log } from '#core/diagnostics.ts'
+
+const LEFTOVER = /\.[0-9a-f-]{36}\.(?:checking|removing)$/
+const inProgress = new Set<string>()
 
 type UnsafeCopy = {
   gone?: undefined
@@ -360,22 +367,222 @@ export async function removeCopy({
       return 'the copy is no longer available for removal'
     }
 
-    const run = await runProcess({
-      command: 'git',
-      args: [
-        `--git-dir=${common}`,
-        'worktree',
-        'remove',
-        ...(force ? ['--force'] : []),
-        path,
-      ],
-      timeout: COPY_TIMEOUT_MS,
+    const failure = await removeWorktree({
+      common,
+      path,
+      copyPath: copy.path,
+      force,
     })
 
-    if (run.status !== 0) {
-      return `git could not remove ${path}: ${run.stderr.trim().slice(-300)}`
+    if (failure) {
+      return `git could not remove ${path}: ${failure}`
     }
   }
 
   return undefined
+}
+
+const worktreeCommand = ({
+  common,
+  args,
+}: {
+  common: string
+  args: string[]
+}) => runProcess({
+  command: 'git',
+  args: [
+    `--git-dir=${common}`,
+    'worktree',
+    ...args,
+  ],
+  timeout: COPY_TIMEOUT_MS,
+})
+
+// Only a folder checked after it left its old path is named `.removing`, so that name alone allows the deletion.
+async function removeWorktree({
+  common,
+  path,
+  copyPath,
+  force,
+}: {
+  common: string
+  path: string
+  copyPath: string
+  force: boolean
+}): Promise<string | undefined> {
+  const id = randomUUID()
+  const checking = `${path}.${id}.checking`
+  const leaving = `${copyPath}.${id}.removing`
+
+  const rename = async ({
+    from,
+    to,
+  }: {
+    from: string
+    to: string
+  }) => {
+    const move = await worktreeCommand({
+      common,
+      args: [
+        'move',
+        from,
+        to,
+      ],
+    })
+
+    return move.status === 0 ? undefined : move.stderr.trim().slice(-300) || 'git could not rename its folder'
+  }
+
+  inProgress.add(checking)
+  inProgress.add(leaving)
+
+  try {
+    const refused = await rename({
+      from: path,
+      to: checking,
+    })
+
+    if (refused) {
+      return refused
+    }
+
+    const status = force ? undefined : await git({
+      cwd: checking,
+      args: [
+        'status',
+        '--porcelain',
+        '--ignore-submodules=none',
+      ],
+    })
+
+    if (status && (!status.ok || status.out !== '')) {
+      const stuck = await rename({
+        from: checking,
+        to: path,
+      })
+
+      return stuck ? `it has uncommitted changes and is now at ${checking}: ${stuck}` : 'it has uncommitted changes'
+    }
+
+    const stuck = await rename({
+      from: checking,
+      to: leaving,
+    })
+
+    if (stuck) {
+      return `it is now at ${checking}: ${stuck}`
+    }
+
+    const removal = await worktreeCommand({
+      common,
+      args: [
+        'remove',
+        '--force',
+        leaving,
+      ],
+    })
+
+    if (removal.status !== 0) {
+      log({
+        level: 'error',
+        operation: 'deleting removed copy',
+        file: leaving,
+        error: new Error(removal.stderr.trim().slice(-300) || 'git was stopped before it finished'),
+      })
+    }
+
+    return undefined
+  } finally {
+    inProgress.delete(checking)
+    inProgress.delete(leaving)
+  }
+}
+
+async function putBack({ path }: { path: string }): Promise<void> {
+  const original = path.replace(
+    LEFTOVER,
+    '',
+  )
+
+  if (existsSync(original)) {
+    throw new Error(`${original} is taken; its copy stays at ${path}`)
+  }
+
+  renameSync(
+    path,
+    original,
+  )
+  const repaired = await git({
+    cwd: original,
+    args: [
+      'worktree',
+      'repair',
+    ],
+  })
+
+  if (!repaired.ok) {
+    throw new Error(`git could not take ${original} back: ${repaired.err}`)
+  }
+}
+
+export async function finishRemovals({
+  folder,
+  active,
+}: {
+  folder: string
+  active(): boolean
+}): Promise<void> {
+  const found = lstatSync(
+    folder,
+    { throwIfNoEntry: false },
+  )
+
+  if (!found?.isDirectory()) {
+    return
+  }
+
+  const leftovers = readdirSync(
+    folder,
+    { withFileTypes: true },
+  )
+    .filter(entry => entry.isDirectory() && LEFTOVER.test(entry.name))
+    .map(entry => join(
+      folder,
+      entry.name,
+    ))
+
+  for (const path of leftovers) {
+    if (!active()) {
+      return
+    }
+
+    if (inProgress.has(path)) {
+      continue
+    }
+
+    inProgress.add(path)
+
+    try {
+      if (path.endsWith('.checking')) {
+        await putBack({ path })
+      } else {
+        await rm(
+          path,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+      }
+    } catch (error) {
+      log({
+        level: 'error',
+        operation: 'finishing copy removal',
+        file: path,
+        error,
+      })
+    } finally {
+      inProgress.delete(path)
+    }
+  }
 }

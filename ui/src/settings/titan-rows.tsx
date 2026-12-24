@@ -178,7 +178,7 @@ export function TitanRows({
     removingId,
     setRemovingId,
   ] = useState<string>()
-  const heading = useRef<HTMLHeadingElement>(null)
+  const list = useRef<HTMLElement>(null)
   const removing = titans.find(titan => titan.id === removingId)
   const workspaceOf = ({ id }: { id: string }) =>
     workspaces.find(workspace => workspace.navigation.titanId === id)
@@ -186,9 +186,13 @@ export function TitanRows({
   const survivor = titans.find(titan => titan.id !== removingId)
 
   return (
-    <section className="titan-rows my-3 rounded-xl border border-gold-line p-4" aria-label="Titans">
-      <h2 ref={heading} tabIndex={-1}>Titans</h2>
-      <ul className="mt-2">
+    <section
+      ref={list}
+      tabIndex={-1}
+      className="titan-rows my-3 rounded-xl border border-line px-4 py-2 outline-none"
+      aria-label="Titans"
+    >
+      <ul>
         {titans.map(titan => (
           <TitanRow
             key={titan.id}
@@ -233,7 +237,7 @@ export function TitanRows({
             id,
           })}
           close={() => setRemovingId(undefined)}
-          removed={() => heading.current?.focus()}
+          removed={() => list.current?.focus()}
         />
       )}
     </section>

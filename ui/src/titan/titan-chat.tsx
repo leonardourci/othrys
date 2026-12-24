@@ -1,4 +1,3 @@
-import { PauseControl } from '#web-pauses/pause-control.tsx'
 import { liveStatusLabel, observedStatus } from '#web-tasks/observed-status.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
 import { kept } from '#web-shared/stable.ts'
@@ -11,10 +10,10 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
-import { VIEW_SIZE_LIMITS, traces } from '#preferences/view.ts'
+import { traces } from '#preferences/view.ts'
 import type { Command } from '#web-app/connection.ts'
 import { firstTextShown, forgetSend, markSend } from '#web-app/log.ts'
-import { Resize } from '#web-shared/ui/resize.tsx'
+import { WidthLine } from '#web-preferences/width-line.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { UpgradeRow } from '#web-upgrade/upgrade-row.tsx'
@@ -36,8 +35,6 @@ import { useComposerSources } from './composer-sources.tsx'
 import { Composer } from './composer.tsx'
 import { TitanAgent } from './titan-agent.tsx'
 import { TitanHead } from './titan-head.tsx'
-import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
-import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { type TitanIdentity } from './titan-title.tsx'
 import { TraceTexts, useTraceReader } from './trace-texts.ts'
 import { Messages,type ChatEntry } from './messages.tsx'
@@ -599,7 +596,6 @@ export const TitanChat = memo(function TitanChat({
     ),
   } : { unavailable: QUEUE_UNAVAILABLE }
   const down = titanDown({ status: state.titanStatus })
-  const phone = phoneLayout({ width: useWorkspaceViewport().width })
   const showsTools = traces({
     view,
     card: TITAN_CARD,
@@ -625,14 +621,14 @@ export const TitanChat = memo(function TitanChat({
 
   return (
     <aside
-      className={`titan-chat relative flex min-h-0 flex-col overflow-visible rounded-xl border border-line bg-surface max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
+      className={`titan-chat relative flex min-h-0 flex-col overflow-visible bg-(--chat-ground) max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
       aria-label="Titan’s chat"
       style={runtimeStyle({
         width: width ?? view.titanWidth,
         flexBasis: width ?? view.titanWidth,
       })}
     >
-      {(!phone || down) && (
+      {down && (
         <TitanHead
           name={identity?.name ?? config.name}
           icon={identity?.icon}
@@ -640,19 +636,7 @@ export const TitanChat = memo(function TitanChat({
           editTitan={editTitan}
           connected={connected}
         >
-          {!phone && (
-            <span className="ml-auto flex items-center gap-2">
-              <PauseControl
-                scope={{ titan: true }}
-                paused={Boolean(state.pause)}
-                command={command}
-                connected={connected}
-                notify={notify}
-                cards={state.cards}
-              />
-            </span>
-          )}
-          {down && <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>}
+          <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>
         </TitanHead>
       )}
       <TraceTexts.Provider value={readTraces}>
@@ -730,19 +714,12 @@ export const TitanChat = memo(function TitanChat({
           />
         )}
       />
-      <Resize
-        className="max-phone:hidden"
+      <WidthLine
         label="Resize Titan panel"
-        grows
-        edge
-        value={view.titanWidth}
-        min={VIEW_SIZE_LIMITS.titanWidth.min}
-        onPreview={({ value }) => setWidth(value)}
-        onCommit={({ value }) => save({ patch: { titanWidth: value } }).then(saved => {
-          setWidth(null)
-
-          return saved
-        })}
+        field="titanWidth"
+        view={view}
+        save={save}
+        preview={({ value }) => setWidth(value)}
       />
     </aside>
   )

@@ -8,7 +8,7 @@ import { within } from '#store/paths.ts'
 import type { Card } from '#tasks/model.ts'
 import { realFolder } from './folders.ts'
 import { inPolis, type PolisLimit } from './limit.ts'
-import { DEFAULT_POLIS } from './schema.ts'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 
 export function polisFor({
   titanId,

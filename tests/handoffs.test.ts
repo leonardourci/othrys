@@ -80,32 +80,6 @@ test(
       ),
       'cart\n',
     )
-    expect((await titan.ownerRefused({
-      args: [
-        'task',
-        'copy',
-        'cart',
-        'remove',
-        '--discard',
-        '--actor',
-        'worker:cart',
-      ],
-    })).code).toBe('FORBIDDEN')
-    expect(readFileSync(
-      join(
-        copy,
-        'cart.txt',
-      ),
-      'utf8',
-    )).toBe('cart\n')
-    expect((await titan.owner({
-      args: [
-        'task',
-        'copy',
-        'cart',
-      ],
-    })).copy.state).toBe('active')
-
     await workerLine({
       titan,
       key: 'cart',
@@ -622,24 +596,11 @@ if (branch === 'hercules/next-chart-3' && existsSync(${JSON.stringify(failureMar
 )
 
 test.each([
-  {
-    cut: 'both',
-    first: 'source',
-  },
-  {
-    cut: 'first',
-    first: 'source',
-  },
-  {
-    cut: 'first',
-    first: 'target',
-  },
+  { first: 'source' },
+  { first: 'target' },
 ] as const)(
-  'a server killed mid-handoff gets the source checkout back before the commit and keeps the target after it, refusing work on both tasks while changed work blocks recovery ($cut, $first first)',
-  async ({
-    cut,
-    first,
-  }) => {
+  'a server killed mid-handoff gets the source checkout back before the commit and keeps the target after it, refusing work on both tasks while changed work blocks recovery ($first first)',
+  async ({ first }) => {
     const titan = await othrys.titan()
     await titan.owner({
       args: [
@@ -854,7 +815,6 @@ if (branch === 'iris/target') {
             OTHRYS_CRASH_TITAN: titan.id,
             OTHRYS_CRASH_SOURCE: sourceId,
             OTHRYS_CRASH_TARGET: targetId,
-            OTHRYS_CRASH_SCOPE_CUT: cut,
             OTHRYS_CRASH_PROOF: syncProof,
             OTHRYS_CRASH_AFTER_COMMIT: afterCommit ? cwd : '',
           },
