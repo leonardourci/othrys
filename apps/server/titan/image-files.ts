@@ -18,8 +18,6 @@ const inside = ({
   root: string
 }) => path.startsWith(root + sep)
 
-// The image files a page may load: a Titan's stored attachments, images inside its task copies, and images
-// among the home's documents.
 // A link or `..` that leads outside the folder, another file type, an oversized or a missing file is refused.
 export function titanImageFile({
   dir,

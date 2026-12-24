@@ -38,7 +38,6 @@ type TaskLink = {
   images?: Map<string, string>
 }
 
-// A link from one document to another opens it in the same window; any other address without a scheme stays text.
 function DocumentLink({
   href,
   children,

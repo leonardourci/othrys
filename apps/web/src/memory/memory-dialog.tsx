@@ -23,7 +23,6 @@ const VIEWS = [
   },
 ]
 
-// The list a document is opened from shows what its header says.
 const withoutHeader = ({ text }: { text: string }) => text.replace(
   /^---\n[\s\S]*?\n---\n/,
   '',
@@ -35,7 +34,6 @@ export interface OpenMemory {
   icon: string
 }
 
-// A page is written in HTML, which Markdown would show as its code.
 const isPage = ({ file }: { file: string }) => file.endsWith('.html')
 
 export function MemoryDialog({
@@ -48,7 +46,6 @@ export function MemoryDialog({
   close,
 }: {
   memory: OpenMemory
-  // What the home says about a memory file; a document has none.
   entry?: MemoryFile
   command: Command
   connected: boolean
