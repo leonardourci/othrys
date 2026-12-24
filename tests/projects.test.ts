@@ -82,7 +82,6 @@ beforeEach(async () => {
     ),
     { recursive: true },
   )
-  // Pull request state comes from this fake gh, never GitHub.
   process.env.OTHRYS_FAKE_GITHUB = github
   Object.assign(
     process.env,

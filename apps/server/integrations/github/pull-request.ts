@@ -4,7 +4,6 @@ import type { SourceNote } from '#tasks/model.ts'
 import { failedChecks, pendingChecks, type LinkState, type PendingWorkflow } from '#tasks/delivery/model.ts'
 
 const BODY_MAX = 8000
-// Answers after which GitHub has surely not merged; after any other failure the merge may still have happened.
 const MERGE_REJECTIONS = new Set([
   'AUTH_REQUIRED',
   'FORBIDDEN',
@@ -63,9 +62,6 @@ function description({ body }: { body: string }): string {
   )}…` : text
 }
 
-// The pull request as a context note, or null when it is not a GitHub pull request
-// URL or GitHub does not give it. The ref carries the text, so an edited description
-// becomes a new note and the earlier one stays.
 export async function pullRequestNote({ url }: { url: string }): Promise<SourceNote | null> {
   const pr = PR_URL.exec(url)
 
@@ -285,7 +281,6 @@ export interface PullRequestStatus extends PullRequestObservation {
   checks: PullRequestChecks
 }
 
-// The checks line ("3 passed, 1 failed, 1 skipped, 6 total").
 function checkCounts({ summary }: { summary: string }): PullRequestChecks {
   return {
     summary,

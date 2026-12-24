@@ -281,7 +281,6 @@ function keep({
   }
 }
 
-// GitHub's JSON, or its error as one Othrys error; a used-up limit also stops later calls on that allowance.
 function answerValue({
   answer,
   allowance,
@@ -312,7 +311,6 @@ function answerValue({
   })
 }
 
-// GraphQL answers 200 with a list of errors when it could not do what was asked.
 function graphqlValue({ answer }: { answer: Answer }): unknown {
   const value = answerValue({
     answer,
@@ -378,7 +376,6 @@ async function readGithub({
   return value
 }
 
-// Reads take one path; anything else is a method, a route and gh's own field flags.
 export async function githubApi({
   args,
   fresh = false,
@@ -413,6 +410,8 @@ export async function githubApi({
   }
 
   if (route !== 'graphql') {
+    assertAnswering({ allowance: 'rest' })
+
     return answerValue({
       answer: await runGh(request),
       allowance: 'rest',
