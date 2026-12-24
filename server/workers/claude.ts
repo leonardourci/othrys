@@ -1458,7 +1458,6 @@ function countPriorBlocks({
   }
 }
 
-// The 'updates' display empties reasoning, so any words under it are a note; other displays only mark the note.
 function progressNote({
   entry,
   value,
@@ -1467,9 +1466,12 @@ function progressNote({
   value: unknown
 }): string | undefined {
   const block = object({ value })
-  const holdsNote = entry.thinkingDisplay === 'updates' || entry.staysIfReplyIsCut === true
+  const updatesDisplayHidesReasoning = entry.thinkingDisplay === 'updates'
+  const markedAsNote = entry.staysIfReplyIsCut === true
 
-  return block.type === 'thinking' && holdsNote ? transcriptString({ value: block.thinking }) : undefined
+  return block.type === 'thinking' && (updatesDisplayHidesReasoning || markedAsNote)
+    ? transcriptString({ value: block.thinking })
+    : undefined
 }
 
 export const readClaudeTranscript: TranscriptReader = ({

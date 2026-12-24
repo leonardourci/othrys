@@ -3398,6 +3398,7 @@ test(
     })
     const { worker } = await titan.startTask({ key: 'noted' })
     const note = 'Tasks will get their own width handle and keep the width you set.'
+    const markedNote = 'The layout will remain usable on smaller screens.'
     const reasoning = 'Checking whether the width survives a reload.'
     const thinking = ({
       text,
@@ -3436,6 +3437,12 @@ test(
         text: `${note}\n\n`,
         fields: {
           thinkingDisplay: 'updates',
+        },
+      }),
+      thinking({
+        text: markedNote,
+        fields: {
+          thinkingDisplay: 'summarized',
           staysIfReplyIsCut: true,
         },
       }),
@@ -3499,8 +3506,13 @@ test(
         kind: 'message',
         text: note,
       }))
+      expect.soft(progress).toContainEqual(expect.objectContaining({
+        kind: 'message',
+        text: markedNote,
+      }))
       const logged = JSON.stringify(await chat({ titan }))
       expect.soft(logged).toContain(note)
+      expect.soft(logged).toContain(markedNote)
       expect.soft(logged).not.toContain(reasoning)
     } finally {
       page.close()
@@ -3520,6 +3532,7 @@ test(
     const messages = thread.entries.filter(entry => entry.kind === 'message').map(entry => entry.text)
     expect(messages).toContain('My proposal is above.')
     expect(messages).toContain(note)
+    expect(messages).toContain(markedNote)
     expect(messages).not.toContain(reasoning)
   },
 )
