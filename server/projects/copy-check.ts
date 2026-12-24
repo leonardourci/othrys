@@ -7,12 +7,12 @@ import { isFolder } from '#workers/folders.ts'
 import { canonical, within } from '#store/paths.ts'
 import { join, relative } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { lstatSync, readdirSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, renameSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { log } from '#core/diagnostics.ts'
 
-const REMOVING = /\.[0-9a-f-]{36}\.removing$/
-const removing = new Set<string>()
+const LEFTOVER = /\.[0-9a-f-]{36}\.(?:checking|removing)$/
+const inProgress = new Set<string>()
 
 type UnsafeCopy = {
   gone?: undefined
@@ -433,36 +433,37 @@ async function removeWorktree({
     return move.status === 0 ? undefined : move.stderr.trim().slice(-300) || 'git could not rename its folder'
   }
 
-  const refused = await rename({
-    from: path,
-    to: checking,
-  })
-
-  if (refused) {
-    return refused
-  }
-
-  const status = force ? undefined : await git({
-    cwd: checking,
-    args: [
-      'status',
-      '--porcelain',
-      '--ignore-submodules=none',
-    ],
-  })
-
-  if (status && (!status.ok || status.out !== '')) {
-    const stuck = await rename({
-      from: checking,
-      to: path,
-    })
-
-    return stuck ? `it has uncommitted changes and is now at ${checking}: ${stuck}` : 'it has uncommitted changes'
-  }
-
-  removing.add(leaving)
+  inProgress.add(checking)
+  inProgress.add(leaving)
 
   try {
+    const refused = await rename({
+      from: path,
+      to: checking,
+    })
+
+    if (refused) {
+      return refused
+    }
+
+    const status = force ? undefined : await git({
+      cwd: checking,
+      args: [
+        'status',
+        '--porcelain',
+        '--ignore-submodules=none',
+      ],
+    })
+
+    if (status && (!status.ok || status.out !== '')) {
+      const stuck = await rename({
+        from: checking,
+        to: path,
+      })
+
+      return stuck ? `it has uncommitted changes and is now at ${checking}: ${stuck}` : 'it has uncommitted changes'
+    }
+
     const stuck = await rename({
       from: checking,
       to: leaving,
@@ -492,7 +493,35 @@ async function removeWorktree({
 
     return undefined
   } finally {
-    removing.delete(leaving)
+    inProgress.delete(checking)
+    inProgress.delete(leaving)
+  }
+}
+
+async function putBack({ path }: { path: string }): Promise<void> {
+  const original = path.replace(
+    LEFTOVER,
+    '',
+  )
+
+  if (existsSync(original)) {
+    throw new Error(`${original} is taken; its copy stays at ${path}`)
+  }
+
+  renameSync(
+    path,
+    original,
+  )
+  const repaired = await git({
+    cwd: original,
+    args: [
+      'worktree',
+      'repair',
+    ],
+  })
+
+  if (!repaired.ok) {
+    throw new Error(`git could not take ${original} back: ${repaired.err}`)
   }
 }
 
@@ -516,7 +545,7 @@ export async function finishRemovals({
     folder,
     { withFileTypes: true },
   )
-    .filter(entry => entry.isDirectory() && REMOVING.test(entry.name))
+    .filter(entry => entry.isDirectory() && LEFTOVER.test(entry.name))
     .map(entry => join(
       folder,
       entry.name,
@@ -527,29 +556,33 @@ export async function finishRemovals({
       return
     }
 
-    if (removing.has(path)) {
+    if (inProgress.has(path)) {
       continue
     }
 
-    removing.add(path)
+    inProgress.add(path)
 
     try {
-      await rm(
-        path,
-        {
-          recursive: true,
-          force: true,
-        },
-      )
+      if (path.endsWith('.checking')) {
+        await putBack({ path })
+      } else {
+        await rm(
+          path,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+      }
     } catch (error) {
       log({
         level: 'error',
-        operation: 'deleting removed copy',
+        operation: 'finishing copy removal',
         file: path,
         error,
       })
     } finally {
-      removing.delete(path)
+      inProgress.delete(path)
     }
   }
 }
