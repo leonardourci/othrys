@@ -31,10 +31,7 @@ test(
       { mode: 0o755 },
     )
 
-    for (const directory of [
-      'skills',
-      'setup',
-    ]) {
+    for (const directory of ['skills']) {
       mkdirSync(join(
         root,
         directory,
@@ -269,7 +266,6 @@ test(
     for (const name of [
       'package.json',
       'skills',
-      'setup',
       'node_modules',
     ]) {
       cpSync(
