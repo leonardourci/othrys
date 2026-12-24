@@ -431,6 +431,8 @@ export function useTaskNavigation({
     const controller = new AbortController()
     const { signal } = controller
     pendingOpen.current = controller
+    // The card takes focus a few frames later, unless the owner has moved focus elsewhere meanwhile.
+    const focusAtOpen = document.activeElement
     // eslint-disable-next-line othrys/object-params -- React state setter callback contract.
     setView(current => showingPage({
       view: current,
@@ -498,8 +500,10 @@ export function useTaskNavigation({
         signal,
       })
       const panel = element?.querySelector<HTMLElement>(VISIBLE_TAB_PANEL)
+      const focused = document.activeElement
+      const focusStayed = focused === focusAtOpen || focused === document.body
 
-      if (focusPanel) {
+      if (focusPanel && focusStayed) {
         panel?.focus({ preventScroll: true })
       }
 
