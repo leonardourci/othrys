@@ -38,9 +38,15 @@ export interface MachineReading {
   disk: Space | null
 }
 
+export interface MachineProgram {
+  installed: boolean
+  offered: boolean
+}
+
 export interface Machine {
   address: string
   reach: 'here' | 'tailscale' | 'address'
+  program?: MachineProgram
   reading?: MachineReading
 }
 
