@@ -70,7 +70,7 @@ Remove a Titan through the UI so its task copies and running work are settled be
 
 Othrys stores task history, messages, attachments, project paths, saved memory and its diagnostic logs on your machine. Treat the Othrys data folder and backups as private: transcript redaction does not make every message or attachment safe to publish. The local write token protects server writes; keep it private too.
 
-Agents use the harness and provider you configure, so their prompts and tool results follow that provider's data policy. The GitHub integration contacts GitHub through `gh-axi`. Account configuration stores login folder paths rather than provider tokens.
+Agents use the harness and provider you configure, so their prompts and tool results follow that provider's data policy. The GitHub integration contacts GitHub through `gh`. Account configuration stores login folder paths rather than provider tokens.
 
 ## Uninstall
 
