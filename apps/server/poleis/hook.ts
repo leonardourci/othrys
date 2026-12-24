@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
 import { readSettingsFile } from '#settings/file.ts'
 import { hookProgramPath } from '#setup/hook-program.ts'
 import { OTHRYS_ROOT } from '#store/installation.ts'
-import { expandHome } from '#store/paths.ts'
+import { configuredHome, expandHome, othrysHome } from '#store/paths.ts'
 import { realFolder } from './folders.ts'
 
 const FILE_TOOLS = [
@@ -11,6 +11,11 @@ const FILE_TOOLS = [
   'Edit',
   'Write',
   'NotebookEdit',
+]
+const MEMORY_FILES = [
+  'memory/**',
+  'titans/*/memory.md',
+  'projects/*/memory.md',
 ]
 const TIMEOUT_SECONDS = 3
 
@@ -25,6 +30,25 @@ interface HookGroup {
   }[]
 }
 
+const fileRules = ({ files }: { files: string }) => FILE_TOOLS.map(tool => `${tool}(/${files})`)
+
+// These start the program for every memory file. It reads settings.json then, so a polis made later counts too.
+function memoryRules(): string[] {
+  const homes = [
+    configuredHome(),
+    othrysHome(),
+  ]
+  const files = homes.flatMap(home => MEMORY_FILES.map(file => join(
+    home,
+    file,
+  )))
+
+  return [
+    ...files.flatMap(file => fileRules({ files: file })),
+    'Bash(*memory*)',
+  ]
+}
+
 // Claude Code starts the program without a shell, which could read a damaged one as a script and stop the agent.
 export function polisHook({ polis }: { polis?: string }): HookGroup[] {
   const poleis = readSettingsFile().document.poleis ?? {}
@@ -33,14 +57,18 @@ export function polisHook({ polis }: { polis?: string }): HookGroup[] {
     return []
   }
 
-  const folders = Object.entries(poleis)
-    .filter(([name]) => name !== polis)
-    .flatMap(([
-      , { folders },
-    ]) => folders.flatMap(folder => [
-      expandHome({ path: folder }),
-      realFolder({ path: folder }),
-    ]))
+  const others = Object.entries(poleis).filter(([name]) => name !== polis)
+
+  if (!others.length) {
+    return []
+  }
+
+  const folders = others.flatMap(([
+    , { folders },
+  ]) => folders.flatMap(folder => [
+    expandHome({ path: folder }),
+    realFolder({ path: folder }),
+  ]))
     .filter(folder => existsSync(folder))
   const command = {
     type: 'command' as const,
@@ -52,21 +80,25 @@ export function polisHook({ polis }: { polis?: string }): HookGroup[] {
     ],
     timeout: TIMEOUT_SECONDS,
   }
-  const rules = folders.flatMap(folder => [
-    ...FILE_TOOLS.map(tool => `${tool}(/${folder}/**)`),
+  const folderRules = folders.flatMap(folder => [
+    ...fileRules({ files: `${folder}/**` }),
     `Bash(*${basename(folder).replaceAll(
       /\s+/g,
       '*',
     )}*)`,
   ])
+  const rules = new Set([
+    ...folderRules,
+    ...memoryRules(),
+  ])
 
-  return rules.length ? [
+  return [
     {
       matcher: [
         ...FILE_TOOLS,
         'Bash',
       ].join('|'),
-      hooks: [...new Set(rules)].map(rule => ({
+      hooks: [...rules].map(rule => ({
         ...command,
         if: rule,
       })),
@@ -76,5 +108,5 @@ export function polisHook({ polis }: { polis?: string }): HookGroup[] {
       matcher: 'Grep|Glob',
       hooks: [command],
     },
-  ] : []
+  ]
 }
