@@ -48,7 +48,7 @@
     "server/upgrade": ["android-updates", "browser/whats-new", "changelog", "changelog-notes", "desktop-distribution", "desktop-updates", "release-assets", "server-startup", "task-runtime", "titan-removal", "voice-build", "voice-canary", "voice-reuse"],
     "server/usage": ["browser/quota-waits", "browser/refresh", "quota-waits", "usage", "workers"],
     "server/voice": [],
-    "server/workers": ["agent-priority", "browser/agent-icons", "browser/refresh", "browser/status", "card-input", "chat", "command-agents", "conversation", "handoffs", "history", "needs-you", "pi", "quota-waits", "replies", "session-close", "subprocesses", "task-runtime", "transcript-uuids", "watch", "worker-scope"],
+    "server/workers": ["agent-priority", "browser/agent-icons", "browser/refresh", "browser/status", "card-input", "chat", "command-agents", "conversation", "handoffs", "history", "needs-you", "own-stops", "pi", "quota-waits", "replies", "session-close", "subprocesses", "task-runtime", "transcript-uuids", "watch", "worker-scope"],
     "settings.schema.json": ["settings", "settings-file"],
     "setup": ["hooks"],
     "shells": ["android-updates", "browser/shells", "desktop*", "release-assets", "shells"],
