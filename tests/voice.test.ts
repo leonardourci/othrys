@@ -328,7 +328,13 @@ test(
     })
     await warm({ body: {} })
     expect(await busy()).toBe(true)
-    await warm({ body: { lease: 'recording', release: true, discard: true } })
+    await warm({
+      body: {
+        lease: 'recording',
+        release: true,
+        discard: true,
+      },
+    })
     expect(await busy()).toBe(false)
   },
 )
