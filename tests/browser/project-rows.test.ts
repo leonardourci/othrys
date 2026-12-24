@@ -260,6 +260,19 @@ test(
       titan,
       alpha,
     } = await titanWithRows()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'third',
+        '--title',
+        'Third alpha task',
+        '--project',
+        alpha,
+      ],
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -272,12 +285,13 @@ test(
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
     const cardsOf = ({ column }: { column: string }) =>
       workspace.locator(`[data-column="${column}"] [data-task]`)
-    await cardsOf({ column: alpha }).nth(1)
+    await cardsOf({ column: alpha }).nth(2)
       .waitFor()
     const [
       alone,
       first,
       second,
+      last,
     ] = await Promise.all([
       cardsOf({ column: 'ideas' }).first()
         .boundingBox(),
@@ -285,14 +299,18 @@ test(
         .boundingBox(),
       cardsOf({ column: alpha }).nth(1)
         .boundingBox(),
+      cardsOf({ column: alpha }).nth(2)
+        .boundingBox(),
     ])
 
-    if (!alone || !first || !second) {
+    if (!alone || !first || !second || !last) {
       throw new Error('A project card is hidden')
     }
 
     expect(second.y).toBe(first.y)
+    expect(last.y).toBeGreaterThan(first.y)
     expect(alone.width).toBeCloseTo(first.width)
+    expect(last.width).toBeCloseTo(first.width)
 
     await cardsOf({ column: alpha }).first()
       .focus()
@@ -302,6 +320,8 @@ test(
       .boundingBox()).toEqual(first)
     expect(await cardsOf({ column: alpha }).nth(1)
       .boundingBox()).toEqual(second)
+    expect(await cardsOf({ column: alpha }).nth(2)
+      .boundingBox()).toEqual(last)
   },
 )
 
