@@ -12,6 +12,38 @@ export const polisIconOf = ({ id }: { id: string }) =>
 export const polisTone = ({ color }: { color?: string }) =>
   color && POLIS_COLORS.includes(color) ? `polis-${color}` : 'polis-slate'
 
+export interface PolisLook {
+  icon?: string
+  color?: string
+}
+
+// The one command that saves a polis's icon or color.
+export const lookCommand = ({
+  polis,
+  look: {
+    icon,
+    color,
+  },
+}: {
+  polis: string
+  look: PolisLook
+}) => ({
+  name: 'polis',
+  args: [
+    '--name',
+    polis,
+    ...(icon ? [
+      '--icon',
+      icon,
+    ] : [
+      '--color',
+      color ?? '',
+    ]),
+    '--event-id',
+    crypto.randomUUID(),
+  ],
+})
+
 function ColorChoice({
   color,
   chosen,

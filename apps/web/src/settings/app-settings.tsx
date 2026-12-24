@@ -160,6 +160,7 @@ export function AppSettings({
           key={`${navigation.section}:${page.request.query}`}
           titans={navigation.titans}
           workspaces={titan.workspaces}
+          memory={titan.memory}
           commandFor={titan.commandFor}
           leaveTitan={({
             id,

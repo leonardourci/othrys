@@ -17,7 +17,7 @@ beforeAll(async () => {
 })
 
 test(
-  'on a phone the Memory view opens a file from the nav sheet, follows edits on disk until the owner types, keeps the owner\'s text and saves it',
+  'on a phone Memory opens the poleis from the nav sheet, a file follows edits on disk until the owner types, saves by itself, and a file that changed under the text asks which one stays',
   async () => {
     const path = memoryFilePath({ file: 'projects/phone.md' })
     mkdirSync(
@@ -56,14 +56,24 @@ test(
       .click()
     await page.getByRole(
       'region',
-      { name: 'Projects' },
+      { name: 'Shared by all' },
     )
       .getByRole(
         'button',
         { name: /^projects\/phone\.md/ },
       )
       .click()
-    const text = page.getByRole(
+    const dialog = page.getByRole(
+      'dialog',
+      { name: 'projects/phone.md' },
+    )
+    await dialog.getByRole('document').getByText('first')
+      .waitFor()
+    await dialog.getByRole(
+      'radio',
+      { name: 'Raw' },
+    ).click()
+    const text = dialog.getByRole(
       'textbox',
       { name: 'projects/phone.md text' },
     )
@@ -89,26 +99,45 @@ test(
     )
     await shows({ value: 'agent' })
 
+    const saved = ({ value }: { value: string }) => until({
+      what: `"${value}" on disk`,
+      check: () => readFileSync(
+        path,
+        'utf8',
+      ) === value,
+    })
     await text.fill('mine')
+    await saved({ value: 'mine' })
+
+    await text.fill('mine again')
     writeFileSync(
       path,
       'third, from an agent',
     )
-    await page.getByText('This file changed on disk while you edited it.').waitFor()
-    await expect(text.inputValue()).resolves.toBe('mine')
-
+    await dialog.getByText('This file changed on disk while you edited it.').waitFor()
+    await expect(text.inputValue()).resolves.toBe('mine again')
+    await dialog.getByRole(
+      'button',
+      { name: 'Close' },
+    ).click()
     await page.getByRole(
       'button',
-      { name: 'Save' },
+      { name: /^projects\/phone\.md/ },
     ).click()
-    await until({
-      what: 'the owner\'s text on disk',
-      check: () => readFileSync(
-        path,
-        'utf8',
-      ) === 'mine',
-    })
-    await page.getByText('Unsaved changes').waitFor({ state: 'hidden' })
-    await expect(text.inputValue()).resolves.toBe('mine')
+    await dialog.getByRole(
+      'button',
+      { name: 'Keep mine' },
+    ).click()
+    await saved({ value: 'mine again' })
+    await dialog.getByText('This file changed on disk while you edited it.').waitFor({ state: 'hidden' })
+
+    await dialog.getByRole(
+      'radio',
+      { name: 'Raw' },
+    ).click()
+    await text.fill('typed and closed at once')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    await saved({ value: 'typed and closed at once' })
   },
 )

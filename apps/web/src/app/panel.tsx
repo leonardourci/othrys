@@ -134,7 +134,6 @@ export function Panel({
 
   const settings = page === 'settings'
   const settingsLabel = settings ? 'Close Settings' : 'Settings'
-  const memory = page === 'memory'
   const navigation = ({
     onlyWhenTitansHidden,
   }: { onlyWhenTitansHidden: boolean }): NavigationSheet => ({
@@ -156,12 +155,7 @@ export function Panel({
       <IconButton label="Usage" icon="quota" onClick={openUsage} />
       {oracle}
       {!(compact && phone) && (
-        <IconButton
-          label={memory ? 'Close Memory' : 'Memory'}
-          aria-pressed={memory}
-          onClick={() => navigate({ page: memory ? 'titan' : 'memory' })}
-          icon={memory ? 'close' : 'inscribe'}
-        />
+        <IconButton label="Memory" onClick={() => navigate({ page: 'memory' })} icon="inscribe" />
       )}
       <IconButton
         label={settingsLabel}
@@ -184,9 +178,6 @@ export function Panel({
     return createPortal(
       <>
         <header className={`${BAR} phone-header`} aria-label="Othrys navigation">
-          {memory && (
-            <IconButton label="Back" icon="chevron_left" onClick={() => navigate({ page: 'titan' })} />
-          )}
           {settings ? (
             <IconButton
               className="phone-titan min-h-11 min-w-11"
