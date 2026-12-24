@@ -1,3 +1,4 @@
+import { polisHook } from '#poleis/poleis.service.ts'
 import { claudeTools } from './claude-tools.ts'
 import { SESSION_TITLE, type Note, type SourceNote } from '#tasks/model.ts'
 import type { FoundSettings, TranscriptRecord, TranscriptReader, TranscriptSource } from './provider.ts'
@@ -127,11 +128,18 @@ export const transcriptPath = ({
 function sdkOptions({
   settings,
   restricted,
+  polis,
 }: {
   settings: AgentSettings
   restricted?: { enabledPlugins: Record<string, boolean> }
+  polis?: string
 }): Partial<Options> {
   const sessionSettings: Settings = { autoCompactWindow: MAX_AUTO_COMPACT_WINDOW }
+  const otherPoleis = polisHook({ polis })
+
+  if (otherPoleis.length) {
+    sessionSettings.hooks = { PreToolUse: otherPoleis }
+  }
 
   if (restricted) {
     sessionSettings.enabledPlugins = restricted.enabledPlugins
@@ -533,6 +541,7 @@ export function claudeProvider({
               ...sdkOptions({
                 settings,
                 restricted,
+                polis: env.OTHRYS_POLIS,
               }),
             },
           })

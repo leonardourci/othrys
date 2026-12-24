@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { loadTitan } from '#core/store.ts'
@@ -877,5 +878,96 @@ test(
         .includes('account claude:test of this worker is outside polis personal'),
     })
     expect(started({ cwd: listed })).toHaveLength(before)
+  },
+)
+
+test(
+  'a session Othrys starts refuses a file of another polis, says how to go on when the owner asked, and never stops its own files',
+  async () => {
+    await created({
+      key: 'stay-in-work',
+      folder: work,
+    })
+    await titan.owner({ args: startArgs({ key: 'stay-in-work' }) })
+    const worker = await titan.agent({ cwd: work })
+    const settings = worker.config?.settings as {
+      hooks: {
+        PreToolUse: {
+          hooks: {
+            args: string[]
+            if: string
+          }[]
+        }[]
+      }
+    }
+    const handlers = settings.hooks.PreToolUse.flatMap(group => group.hooks)
+    expect(handlers.map(handler => handler.if)).toContain(`Read(/${personal}/**)`)
+    expect(handlers.filter(handler => handler.if.includes(work))).toEqual([])
+
+    const answer = ({ input }: { input: Record<string, string> }) => {
+      const { stdout } = spawnSync(
+        join(
+          import.meta.dirname,
+          '..',
+          'dist',
+          'hook-program',
+          `${process.platform}-${process.arch}`,
+          'othrys-hook',
+        ),
+        handlers[0]!.args,
+        {
+          encoding: 'utf8',
+          env: worker.env,
+          input: JSON.stringify({
+            cwd: work,
+            tool_input: input,
+          }),
+        },
+      )
+
+      return stdout && JSON.parse(stdout).hookSpecificOutput
+    }
+
+    const theirs = join(
+      personal,
+      'notes.md',
+    )
+    writeFileSync(
+      theirs,
+      'Personal',
+    )
+    const ours = join(
+      work,
+      'notes.md',
+    )
+    writeFileSync(
+      ours,
+      'Work',
+    )
+    expect(answer({ input: { file_path: ours } })).toBe('')
+    expect(answer({ input: { command: `cat ${ours}` } })).toBe('')
+    expect(answer({ input: { command: `cat ${theirs}` } })).toMatchObject({ permissionDecision: 'deny' })
+    const refused = answer({ input: { file_path: theirs } })
+    expect(refused.permissionDecision).toBe('deny')
+    expect(refused.permissionDecisionReason).toContain('the polis personal')
+
+    const [
+      , whenAsked,
+    ] = /`([^`]+)`/.exec(refused.permissionDecisionReason)!
+    spawnSync(
+      'sh',
+      [
+        '-c',
+        whenAsked!,
+      ],
+      { env: worker.env },
+    )
+    expect(answer({ input: { file_path: theirs } })).toBe('')
+
+    await titan.chat({ text: 'Which polis are you in?' })
+    const own = othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+      && session.env.OTHRYS_ACTOR === 'titan')!
+    expect(own.env.OTHRYS_POLIS).toBe('personal')
+    expect(JSON.stringify(own.config?.settings)).toContain(`Read(/${work}/**)`)
   },
 )
