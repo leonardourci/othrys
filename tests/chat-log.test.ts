@@ -3382,3 +3382,157 @@ test(
     expect(saved).not.toContain(secret)
   },
 )
+
+test(
+  'the note Claude leaves for words written before a tool call shows as progress for Titan and a worker, and reasoning does not',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await converse({
+      titan,
+      turns: [
+        {
+          text: 'first question',
+          reply: 'first answer',
+        },
+      ],
+    })
+    const { worker } = await titan.startTask({ key: 'noted' })
+    const note = 'Tasks will get their own width handle and keep the width you set.'
+    const markedNote = 'The layout will remain usable on smaller screens.'
+    const reasoning = 'Checking whether the width survives a reload.'
+    const thinking = ({
+      text,
+      fields,
+    }: {
+      text: string
+      fields: Record<string, unknown>
+    }) => ({
+      type: 'assistant' as const,
+      content: [
+        {
+          type: 'thinking',
+          thinking: text,
+          signature: 'signed',
+        },
+      ],
+      fields: {
+        thinkingDurationMs: 1,
+        ...fields,
+      },
+      message: {
+        id: 'msg_noted',
+        stop_reason: 'tool_use',
+      },
+    })
+    const records = [
+      {
+        type: 'user' as const,
+        content: 'Propose a width handle',
+      },
+      thinking({
+        text: reasoning,
+        fields: { thinkingDisplay: 'summarized' },
+      }),
+      thinking({
+        text: `${note}\n\n`,
+        fields: {
+          thinkingDisplay: 'updates',
+        },
+      }),
+      thinking({
+        text: markedNote,
+        fields: {
+          thinkingDisplay: 'summarized',
+          staysIfReplyIsCut: true,
+        },
+      }),
+      {
+        type: 'assistant' as const,
+        content: [
+          {
+            type: 'tool_use',
+            id: 'toolu_noted',
+            name: 'Bash',
+            input: { command: 'echo noted' },
+          },
+        ],
+        message: {
+          id: 'msg_noted',
+          stop_reason: 'tool_use',
+        },
+      },
+      {
+        type: 'user' as const,
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: 'toolu_noted',
+            content: 'noted',
+          },
+        ],
+      },
+      {
+        type: 'assistant' as const,
+        content: [
+          {
+            type: 'text',
+            text: 'My proposal is above.',
+          },
+        ],
+        message: { stop_reason: 'end_turn' },
+      },
+    ]
+    const page = await titan.page()
+
+    try {
+      await page.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      })
+      await appendRecords({
+        session,
+        records,
+      })
+      await until({
+        what: 'the reply after the note in the chat log',
+        check: async () => JSON.stringify(await chat({ titan })).includes('My proposal is above.'),
+      })
+      const { thread } = await page.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      }) as unknown as { thread: ThreadPage }
+      const progress = Object.values(thread.conversation?.folds ?? {}).flatMap(fold => fold.notes)
+      expect.soft(progress).toContainEqual(expect.objectContaining({
+        kind: 'message',
+        text: note,
+      }))
+      expect.soft(progress).toContainEqual(expect.objectContaining({
+        kind: 'message',
+        text: markedNote,
+      }))
+      const logged = JSON.stringify(await chat({ titan }))
+      expect.soft(logged).toContain(note)
+      expect.soft(logged).toContain(markedNote)
+      expect.soft(logged).not.toContain(reasoning)
+    } finally {
+      page.close()
+    }
+
+    await appendRecords({
+      session: worker,
+      records,
+    })
+    const { thread } = await titan.owner({
+      args: [
+        'task',
+        'chat',
+        'noted',
+      ],
+    }) as { thread: ThreadPage }
+    const messages = thread.entries.filter(entry => entry.kind === 'message').map(entry => entry.text)
+    expect(messages).toContain('My proposal is above.')
+    expect(messages).toContain(note)
+    expect(messages).toContain(markedNote)
+    expect(messages).not.toContain(reasoning)
+  },
+)
