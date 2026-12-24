@@ -1,5 +1,7 @@
 import { VoiceSettingsEditor } from './voice.tsx'
-import { TitanRows, type TitanWorkspace } from './titan-rows.tsx'
+import type { MemoryFile } from '#memory/files.ts'
+import { PoleisSettings } from '#web-poleis/poleis-settings.tsx'
+import type { TitanWorkspace } from '#web-poleis/titan-dialog.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanState } from '#core/model.ts'
@@ -13,8 +15,7 @@ import type { Command } from '#web-app/connection.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { SettingsFrame, SettingsSection } from './settings-frame.tsx'
 import { SettingsLayout } from './settings-layout.tsx'
-import { lastSection, rememberSection } from './section-route.ts'
-import { RepositoryOwnership } from '#web-projects/ownership.tsx'
+import { lastSection, POLEIS_SECTION, rememberSection } from './section-route.ts'
 import { About } from '#web-app/about.tsx'
 import { Button, NumberField, Switch } from '#web-shared/ui/controls.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
@@ -22,7 +23,7 @@ import { SearchBar } from '#web-shared/ui/search-bar.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SettingRow, SettingStack, SettingsRows } from '#web-shared/ui/setting-row.tsx'
-import { useSharedSettings } from './shared-settings.ts'
+import { usePoleis, useSharedSettings } from './shared-settings.ts'
 import { helperForEveryTitan } from '#web-models/save-helper.ts'
 import { ModelsSettings } from '#web-models/models-settings.tsx'
 import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, SendMenuPreview, ThemePreview } from './previews.tsx'
@@ -103,10 +104,13 @@ const CAPTIONS: Record<Toggle, string> = {
   thinkingDetails: 'Expanded',
 }
 
+const WIDE_SETTING = 'settings-wide min-w-0 px-5 py-4 has-[>.models-settings]:p-0 has-[>.voice-settings]:p-0'
+const BARE_ROWS = 'rounded-none border-0 bg-transparent'
 const MOVED_SECTIONS: Record<string, string> = {
   accounts: 'models',
   routine: 'models',
-  rechecks: 'titans',
+  rechecks: POLEIS_SECTION,
+  titans: POLEIS_SECTION,
 }
 
 interface Saving {
@@ -490,6 +494,7 @@ function Empty({
 export function SettingsPage({
   titans,
   workspaces,
+  memory,
   commandFor,
   leaveTitan,
   openCard,
@@ -508,6 +513,7 @@ export function SettingsPage({
 }: Saving & {
   titans: TitanSummary[]
   workspaces: TitanWorkspace[]
+  memory: MemoryFile[]
   commandFor({ id }: { id: string }): Command
   leaveTitan({
     id,
@@ -549,6 +555,7 @@ export function SettingsPage({
     setLive,
   ] = useState<Record<string, unknown>>({})
   const settings = useSharedSettings({ titanId: state.config?.id }) ?? DEFAULT_SETTINGS
+  const poleis = usePoleis()
 
   const saveHelper = helperForEveryTitan({
     titanIds: titans.map(titan => titan.id),
@@ -613,7 +620,7 @@ export function SettingsPage({
     matches,
     ({ entry }) => entry.section,
   )
-  const listsTitans = matches.some(({ entry }) => entry.id === 'titanList')
+  const listsPoleis = matches.some(({ entry }) => entry.id === 'titanList')
   const sections = SETTINGS_SECTIONS
     .filter(item => (searching || item.id === current) && bySection.has(item.id))
 
@@ -685,33 +692,30 @@ export function SettingsPage({
           icon={item.icon}
           note={'note' in item ? item.note : undefined}
         >
-          <SettingsRows>
+          <SettingsRows className={item.id === POLEIS_SECTION ? BARE_ROWS : undefined}>
             {bySection.get(item.id)?.map(match => {
-              if (match.entry.id === 'reviewMinutes' && listsTitans) {
+              if (match.entry.id === 'reviewMinutes' && listsPoleis) {
                 return null
               }
 
               if (match.entry.id === 'titanList' || match.entry.id === 'reviewMinutes') {
                 return (
-                  <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4">
-                    <TitanRows
-                      titans={titans}
-                      workspaces={workspaces}
-                      hidden={settings.hiddenTitans}
-                      commandFor={commandFor}
-                      leaveTitan={leaveTitan}
-                      openCard={openCard}
-                      save={save}
-                      notify={notify}
-                      connected={connected}
-                      expanded={searching}
-                    />
-                    <RepositoryOwnership
-                      titans={titans}
-                      commandFor={commandFor}
-                      connected={connected}
-                    />
-                  </div>
+                  <PoleisSettings
+                    key={match.entry.id}
+                    titans={titans}
+                    poleis={poleis}
+                    workspaces={workspaces}
+                    hidden={settings.hiddenTitans}
+                    memory={memory}
+                    accountLabels={state.accountLabels ?? {}}
+                    command={command}
+                    commandFor={commandFor}
+                    leaveTitan={leaveTitan}
+                    openCard={openCard}
+                    save={save}
+                    notify={notify}
+                    connected={connected}
+                  />
                 )
               }
 
@@ -737,7 +741,7 @@ export function SettingsPage({
                 'models',
                 'voice',
               ].includes(match.entry.id)) {
-                return <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4 has-[>.models-settings]:p-0 has-[>.voice-settings]:p-0">{control}</div>
+                return <div key={match.entry.id} className={WIDE_SETTING}>{control}</div>
               }
 
               return (
@@ -809,7 +813,9 @@ export function SettingsPage({
 function rememberedSection() {
   const saved = lastSection() ?? ''
 
-  return SETTINGS_SECTIONS.find(item => item.id === (MOVED_SECTIONS[saved] ?? saved))?.id ?? 'titans'
+  const id = MOVED_SECTIONS[saved] ?? saved
+
+  return SETTINGS_SECTIONS.find(item => item.id === id)?.id ?? POLEIS_SECTION
 }
 
 function SidebarItem({

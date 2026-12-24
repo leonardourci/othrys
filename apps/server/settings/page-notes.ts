@@ -21,12 +21,12 @@ interface PageText extends Omit<PageNote, 'order' | 'keywords'> {
 
 const PAGE_TEXT: Record<string, PageText> = {
   titanList: {
-    title: 'Titans',
-    section: 'titans',
-    icon: 'titan',
+    title: 'Poleis',
+    section: 'poleis',
+    icon: 'polis-temple',
     widget: 'titan-list',
-    widgetDescription: 'Open a Titan for its recheck interval and chat width, hide or remove it, and see which repositories more than one Titan claims.',
-    keywords: 'hide show remove delete repository repositories ownership list switcher width',
+    widgetDescription: 'Each polis with its Titans, projects, accounts and memories. Open a Titan for its recheck interval and chat width, or to hide or remove it, and see which repositories more than one Titan claims.',
+    keywords: 'titan titans hide show remove delete repository repositories ownership list switcher width memory memories inscribe icon color folder folders',
   },
   voice: {
     title: 'Voice input',
@@ -108,7 +108,7 @@ const PAGE_TEXT: Record<string, PageText> = {
   },
   doneAfterHours: {
     title: 'Hide Done cards',
-    section: 'titans',
+    section: 'cards',
     icon: 'done',
     widget: 'done-cards',
     examples: ['Off'],
@@ -116,7 +116,7 @@ const PAGE_TEXT: Record<string, PageText> = {
   },
   reviewMinutes: {
     title: 'Recheck interval',
-    section: 'titans',
+    section: 'poleis',
     icon: 'reminder',
     widget: 'review-minutes',
     keywords: 'timer interval minutes often check rechecks',
@@ -282,10 +282,9 @@ export const ACCOUNTS_DESCRIPTION = 'Agent logins from homes you already use. Ti
 
 export const SETTINGS_SECTIONS = [
   {
-    id: 'titans',
-    label: 'Titans',
-    icon: 'titan',
-    note: 'Each Titan’s own settings, and when finished cards hide.',
+    id: 'poleis',
+    label: 'Poleis and projects',
+    icon: 'polis-temple',
   },
   {
     id: 'models',

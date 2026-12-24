@@ -17,6 +17,8 @@ const SURFACES = [
   'oracle',
   'sortable',
   'task',
+  'usage',
+  'machines',
 ] as const
 export type UISurface = (typeof SURFACES)[number]
 type Sample = PageLine & {
@@ -58,6 +60,12 @@ const interactions = new Map<number, Sample>()
 let endDrag: (() => void) | undefined
 
 const measuring = () => enabled && write !== undefined
+
+const surfaceOfOpenDialog = (): UISurface => {
+  const named = document.querySelector('dialog [data-ui-surface]')?.getAttribute('data-ui-surface') as UISurface | undefined
+
+  return named && SURFACES.includes(named) ? named : 'workspace'
+}
 
 export function noteUIMetricsWork({ since }: { since: number }) {
   if (!measuring()) {
@@ -501,7 +509,7 @@ export function startUIMetrics({ log }: { log: typeof pageLog }): () => void {
             record({
               sample: {
                 operation: 'page.slow-frame',
-                surface: 'workspace',
+                surface: surfaceOfOpenDialog(),
                 ms: frame.duration,
                 blockingMs: frame.blockingDuration,
                 script: longest?.invoker?.slice(
@@ -514,7 +522,7 @@ export function startUIMetrics({ log }: { log: typeof pageLog }): () => void {
             record({
               sample: {
                 operation: 'page.long-task',
-                surface: 'workspace',
+                surface: surfaceOfOpenDialog(),
                 ms: entry.duration,
               },
             })
