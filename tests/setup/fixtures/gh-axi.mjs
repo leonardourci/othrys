@@ -363,6 +363,19 @@ function gitData({
   payload({ value: { object: { sha: body.sha } } })
 }
 
+// Ends as gh-axi does when GitHub's answer to a merge never arrives: with the error it prints, or killed at the call limit.
+const loseAnswer = ({ lostAnswer }) => {
+  if (lostAnswer.error) {
+    console.log(lostAnswer.error)
+    process.exit(1)
+  }
+
+  process.kill(
+    process.pid,
+    'SIGKILL',
+  )
+}
+
 if (args[0] === 'api') {
   const query = args.find(arg => arg.startsWith('query=')) ?? ''
   const route = args.find(arg => arg.startsWith('/'))
@@ -458,6 +471,27 @@ if (args[0] === 'api') {
         process.exit(1)
       }
 
+      const { lostAnswer } = pr
+
+      if (lostAnswer?.held) {
+        const gate = join(
+          root,
+          'merge-gate.json',
+        )
+        writeRecord({
+          file: gate,
+          content: JSON.stringify({ route }),
+        })
+        await waitForGate({
+          gate,
+          value: route,
+        })
+      }
+
+      if (lostAnswer && !lostAnswer.merged) {
+        loseAnswer({ lostAnswer })
+      }
+
       pr.merges = (pr.merges ?? 0) + 1
 
       if (pr.mergeBehavior === 'queued') {
@@ -470,6 +504,11 @@ if (args[0] === 'api') {
         file,
         content: JSON.stringify(pr),
       })
+
+      if (lostAnswer) {
+        loseAnswer({ lostAnswer })
+      }
+
       payload({
         value: {
           merged: pr.state === 'merged',
@@ -611,7 +650,17 @@ if (args[0] === 'api') {
       repo,
       `${queued[1]}.json`,
     )
-    const isInMergeQueue = Boolean(read({ file }).queued)
+    const {
+      queued: isQueued,
+      queueError,
+    } = read({ file })
+
+    if (queueError) {
+      console.log(queueError)
+      process.exit(1)
+    }
+
+    const isInMergeQueue = Boolean(isQueued)
     payload({ value: { data: { repository: { pullRequest: { isInMergeQueue } } } } })
   } else if (args.includes('graphql') && !query.includes('pullRequests(')) {
     const branchProtectionRule = evidence.classicRule ?? null
