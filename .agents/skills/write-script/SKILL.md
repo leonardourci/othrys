@@ -10,7 +10,7 @@ description: Add or change a script or small program in the Othrys repository, s
 This holds for scripts and for small programs that are part of Othrys.
 
 - [ ] Look first whether something does it already: an `othrys` command, a `package.json` script, or a tool the project has.
-- [ ] Remove waste before choosing a faster language. Measure, and split the time into starting the program, our own code, and waiting for Git, GitHub, the network or the disk. Then ask again only after something changed, make one call instead of ten, or keep the answer. Another language does not shorten the waiting.
+- [ ] Remove waste before choosing a faster language. Measure, and split the time into starting the program, our own code, and waiting for Git, GitHub, the network or the disk. Then make it run less: ask again only after something changed, make one call instead of ten, or keep the answer. Another language does not shorten the waiting.
 - [ ] Keep what people see in the web page, so the phone, the browser and the desktop app all get it.
 
 Then take the first one that is enough:
