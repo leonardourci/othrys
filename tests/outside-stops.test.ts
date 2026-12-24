@@ -118,8 +118,16 @@ test(
       ...more
     ] = notices({ titan })
     expect(more).toEqual([])
-    expect(notice).toContain('stopped 4 agents at once')
-    expect(notice).toContain('Task claude-job')
+    expect(notice).toContain('several agents at once')
+
+    for (const name of [
+      'Titan',
+      'Task claude-job',
+      'Task codex-job',
+      'Task idle-job',
+    ]) {
+      expect(notice).toContain(name)
+    }
     await until({
       what: 'the resumed turns to finish with nothing left to ask',
       check: () => {

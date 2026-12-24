@@ -39,7 +39,7 @@ function announce({ agents }: { agents: EndedAgent[] }): void {
         titanId,
         id: `outside-stop:${at}`,
         at,
-        text: `Something outside Othrys stopped ${own.length} agents at once, here ${names.join(', ')}. The ones that were working go on by themselves.`,
+        text: `Something outside Othrys stopped several agents at once, here ${names.join(', ')}. The ones that were working go on by themselves.`,
         multiline: true,
       }),
     })
