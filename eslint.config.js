@@ -156,6 +156,12 @@ const DOM_STYLE_RESTRICTION = {
   message: 'Use classes for fixed values and applyRuntimeStyle for computed DOM geometry.',
 }
 
+const CHIP_CLASSES = /^(?=(?:.*\s)?rounded-full(?:\s|$))(?=(?:.*\s)?border(?:-|\s|$))(?=(?:.*\s)?px-)/
+const CHIP_RESTRICTION = {
+  selector: `:matches(Literal[value=${CHIP_CLASSES}], TemplateElement[value.raw=${CHIP_CLASSES}])`,
+  message: 'Use Chip, ChipButton, ChipLink or AddChip from #web-shared/ui/chip.tsx instead of writing a chip by hand.',
+}
+
 const RUNTIME_STYLE = 'apps/web/src/shared/ui/runtime-style.ts'
 const CLIPBOARD = 'apps/web/src/shared/clipboard.ts'
 const SHORTCUTS = 'apps/web/src/shared/shortcuts.ts'
@@ -572,6 +578,7 @@ export default tseslint.config(
         'error',
         ...IMPORT_RESTRICTIONS,
         ...STYLE_RESTRICTIONS,
+        CHIP_RESTRICTION,
         DOM_STYLE_RESTRICTION,
         HOVER_RESTRICTION,
       ],

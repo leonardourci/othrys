@@ -5,9 +5,8 @@ import type { Polis } from '#poleis/poleis.service.ts'
 import { pickName } from '#titan/titan-names.ts'
 import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
 import type { Command } from '#web-app/connection.ts'
-import { AccountChip } from '#web-models/account-chip.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Chip } from '#web-shared/ui/chip.tsx'
+import { AddChip, Chip, ChipList } from '#web-shared/ui/chip.tsx'
 import { Button, Input, useBusy } from '#web-shared/ui/controls.tsx'
 import { IconPicker } from '#web-shared/ui/icon-picker.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
@@ -205,19 +204,20 @@ function FolderChips({
   }
 
   return (
-    <div className="flex min-h-7.5 flex-wrap items-center gap-1.5">
+    <ChipList className="min-h-7.5">
       {folders.map(folder => (
         <Chip
           key={folder}
-          aria-label={`Remove ${folder}`}
-          className="font-mono"
-          onClick={() => change({ folders: folders.filter(other => other !== folder) })}
-        >
-          <Icon name="project" size={ICON_SIZE.badge} />{folder}
+          icon="project"
+          remove={{
+            label: `Remove ${folder}`,
+            run: () => change({ folders: folders.filter(other => other !== folder) }),
+          }}
+        >{folder}
         </Chip>
       ))}
       {draft === undefined ? (
-        <Chip className="font-mono" onClick={() => setDraft('')}><Icon name="plus" size={ICON_SIZE.badge} />folder</Chip>
+        <AddChip aria-label="Add folder" onClick={() => setDraft('')} />
       ) : (
         <Input
           autoFocus
@@ -241,7 +241,7 @@ function FolderChips({
           }}
         />
       )}
-    </div>
+    </ChipList>
   )
 }
 
@@ -270,12 +270,12 @@ function AccountsSelect({
     <>
       <Button
         variant="surface"
-        className="min-h-7.5 flex-wrap justify-start gap-1 bg-surface px-2 py-1"
+        className="min-h-7.5 flex-wrap justify-start gap-1.5 bg-surface px-2 py-1"
         aria-label="Accounts"
         aria-expanded={open}
         onClick={() => setOpen(value => !value)}
       >
-        {chosen.length ? chosen.map(account => <AccountChip key={account} name={account} />) : <span className="text-muted">Accounts</span>}
+        {chosen.length ? chosen.map(account => <Chip key={account}>{account}</Chip>) : <span className="text-muted">Accounts</span>}
       </Button>
       {open && (
         <div
@@ -290,11 +290,11 @@ function AccountsSelect({
               role="option"
               aria-selected={chosen.includes(account)}
               variant="menu-choice"
-              className="min-h-8 flex-none"
+              className="min-h-8 flex-none py-1"
               onClick={() => toggle({ account })}
             >
               <span className="inline-flex w-3.5 flex-none! text-green">{chosen.includes(account) && <Icon name="check" size={ICON_SIZE.badge} />}</span>
-              <AccountChip name={account} />
+              <Chip className="flex-none!">{account}</Chip>
             </Button>
           ))}
         </div>
@@ -463,8 +463,8 @@ export function NewMenu({
       label="New Titan or polis"
       below
       disabled={!connected}
-      className="new-menu flex-none [&>.button]:size-7 [&>.button]:min-h-0 [&>.button]:rounded-full [&>.button]:border-dashed [&>.button]:border-line [&>.button]:p-0 [&>.button]:text-muted"
-      trigger={<Icon name="plus" size={ICON_SIZE.control} />}
+      className="new-menu flex flex-none"
+      as={AddChip}
     >
       {({ close }) => {
         const done = () => {
