@@ -925,6 +925,12 @@ test(
       ],
       env: process.env,
     })).status).toBe(0)
+    const spaced = titan.folder({ name: 'my notes' })
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.personal!.folders.push(spaced)
+      },
+    })
     await created({
       key: 'stay-in-work',
       folder: work,
@@ -949,6 +955,7 @@ test(
       `Read(/${personal}/**)`,
       `Write(/${personal}/**)`,
       `Bash(*${basename(personal)}*)`,
+      'Bash(*my*notes*)',
     ]))
     expect(handlers.filter(handler => handler.if?.includes(work))).toEqual([])
 
