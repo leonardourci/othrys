@@ -14,6 +14,7 @@ import { fireReminders } from '#tasks/fire-reminders.ts'
 import { resumeWaits, waitResumesPending, notifyWaitResumes } from '#tasks/resume-waits.ts'
 import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { reminderDeadline } from '#tasks/reminders.ts'
+import { createTaskCleanup } from '#tasks/cleanup.ts'
 import { hideDone } from '#tasks/retention.ts'
 import { doneDeadline } from '#tasks/retention-rules.ts'
 import { advanceQueues } from '#workers/advance-queue.ts'
@@ -41,6 +42,7 @@ export function createServerTick({
   titanId,
   state,
   closed,
+  closing,
   pump,
   followDelay,
   queueDelay,
@@ -55,6 +57,7 @@ export function createServerTick({
   titanId: string
   state(): TitanState
   closed(): boolean
+  closing: AbortSignal
   pump(): void
   followDelay: number
   queueDelay: number
@@ -408,6 +411,8 @@ export function createServerTick({
           settling = settle()
         }
 
+        cleanup.start()
+
         lastSuccessAt = new Date().toISOString()
         lastSuccessSeq = state().seq
       } catch (error) {
@@ -434,6 +439,7 @@ export function createServerTick({
         const deadlines = [
           sourceDeadline({ state: state() }),
           sources().deadline(),
+          cleanup.deadline(),
           doneDeadline({
             state: state(),
             hours: readSettings().settings.doneAfterHours,
@@ -488,6 +494,13 @@ export function createServerTick({
       pass = runDue()
     })
   }
+
+  const cleanup = createTaskCleanup({
+    titanId,
+    state,
+    changed: kick,
+    closing,
+  })
 
   return {
     spooled() {
@@ -547,6 +560,7 @@ export function createServerTick({
       'pull request discovery': discoveryRun,
       'repository refresh': repoStateRun,
       'copy cleanup': settling,
+      'task folder cleanup': cleanup.current(),
     }),
     get expiryTimer() {
       return expiryTimer

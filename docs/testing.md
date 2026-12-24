@@ -174,6 +174,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `memory-files.test.ts`: the page's memory file list, reads and saves, refused paths outside the memory folder, and an agent's edit on disk reaching the page and the server's memory listeners.
 - `native-store.test.ts`: durable receipts, task folder moves, corrupt logs and read-only setup.
 - `tasks.test.ts`: the Titan's tasks, dependencies, holds, undo and `apply`.
+- `task-cleanup.test.ts`: which packages and builds leave a finished task's folder and what stays, that open, reopened and busy tasks are left alone, and that a cleaned task is cleaned again only after it is finished again.
 - `upgrade.test.ts`: `/upgrade` and `titan upgrade`, its channels, the version each upgrade names, its checkout notices, the checks that stop an upgrade before it changes anything, its rollback, its restart and the message to workers whose background jobs it stopped.
 - `upgrade-activation.test.ts`: a separate installed server serves the old UI after an upgrade is prepared, then switches server version and served UI together on restart, for both downloaded and locally built versions.
 - `upgrade-artifacts.test.ts`: verified CLI/UI archives, missing/login/expiry fallback, untrusted workflows, checksum and commit rejection, public stable assets, CI packaging and activation after the idle wait.

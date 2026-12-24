@@ -394,6 +394,7 @@ export async function mountOwnedTitan({
       titanId,
       state: () => state,
       closed: () => closed() || !recovered,
+      closing: closing.signal,
       pump,
       followDelay,
       queueDelay,
