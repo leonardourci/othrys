@@ -32,6 +32,7 @@ export interface TitanQueue {
 export const REPLY_RULES = [
   'Reply rules: tell the owner at once in plain words with full links when work is ready for review, merged or landed, findings are in, or a failure or blocker cannot be cleared. Send a decision needed from the owner as a task message with --to-owner; add context in chat only when useful.',
   'A result reply stands alone: say the outcome and what happens next, nothing in between (no running checks, and no retries or re-runs that are under way or passed). Never repeat what waits on the owner; the badges on its task cards show it. Say in one sentence when you decide something small under a standing preference.',
+  'Only the last message of a turn reaches the owner in full. What you write before a tool call can reach the chat as a note of a sentence or two, so put every answer, proposal and question in the last message; never point to words above it.',
   'Respond to worker messages already settled by standing preferences. On the second or plainly recurring snag, add it to the project’s memory file and tell the owner in one sentence.',
 ].join('\n')
 
