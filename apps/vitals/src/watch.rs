@@ -4,6 +4,7 @@ use crate::{
     log::{self, Line},
     reading::{self, Reading, Unit},
     sample::{HeatState, Sample},
+    settings::Settings,
 };
 use chrono::{DateTime, DurationRound, NaiveDate, TimeDelta, Utc};
 use std::{io, time::Duration};
@@ -13,25 +14,15 @@ const MINUTE: TimeDelta = TimeDelta::minutes(1);
 /// Longer without a sample means that the computer slept or its clock was set.
 const GAP: TimeDelta = TimeDelta::seconds(20);
 
+#[derive(Default)]
 pub struct Watch {
     samples: Vec<Sample>,
-    keep_days: u32,
     cleaned: Option<NaiveDate>,
     hot_minutes: u32,
     lost: Vec<&'static str>,
 }
 
 impl Watch {
-    pub fn new(keep_days: u32) -> Self {
-        Self {
-            samples: Vec::new(),
-            keep_days,
-            cleaned: None,
-            hot_minutes: 0,
-            lost: Vec::new(),
-        }
-    }
-
     /// Nothing right after a gap, because core use needs two samples.
     pub fn now(&self, home: &Home) -> Option<Reading> {
         (self.samples.len() > 1).then(|| Reading::of(&self.samples, home))
@@ -89,8 +80,10 @@ impl Watch {
             return;
         }
         self.cleaned = Some(today);
-        let cleaned = home
-            .delete_older_days(history::FOLDER, today, self.keep_days)
+        let cleaned = Settings::read(home)
+            .and_then(|settings| {
+                home.delete_older_days(history::FOLDER, today, settings.keep_minutes_days)
+            })
             .and_then(|()| home.delete_older_days(log::FOLDER, today, log::KEEP_DAYS));
         self.notice("vitals.cleanup", cleaned, home);
     }

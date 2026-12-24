@@ -127,6 +127,7 @@ fn a_name_that_cannot_be_shown_is_refused() {
     let long = "x".repeat(61);
     for body in [
         r#"{"name":"two\nlines"}"#.to_owned(),
+        r#"{"name":"Homelab\n"}"#.to_owned(),
         json!({ "name": long }).to_string(),
         r#"{"name":7}"#.to_owned(),
         "Homelab".to_owned(),
