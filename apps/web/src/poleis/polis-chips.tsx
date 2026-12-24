@@ -1,6 +1,5 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Chip, ChipList } from '#web-shared/ui/chip.tsx'
-import type { ReactNode } from 'react'
 import { AddMenu } from './add-menu.tsx'
 
 export function NameChips({

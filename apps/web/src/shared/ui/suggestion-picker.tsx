@@ -20,7 +20,6 @@ export interface PickerItem {
   key: string
   title: string
   detail: string
-  // The folder around the item, shown beside its name.
   place?: string
   excerpt?: string
   icons?: string[]
