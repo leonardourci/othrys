@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { DocumentEntry } from '#documents/list.ts'
+import { memoryPath, saveMemory } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
@@ -163,7 +164,7 @@ test(
 )
 
 test(
-  'the documents of a polis open newest first, load as they scroll, and one shows its picture, leads to another and saves what is typed',
+  'a polis shows its archive, and its documents open newest first, load as they scroll, and one shows its picture, leads to another and saves what is typed',
   async () => {
     const { mine } = await inPoleis()
 
@@ -200,22 +201,32 @@ test(
         text: '![A screen](shot.png)\n\nSee [the other one](other.md).',
       }),
     })
+    const archive = 'archive/mine.md'
+    saveMemory({
+      file: archive,
+      text: '# Archive\n',
+    })
+    onTestFinished(() => rmSync(memoryPath({ file: archive })))
     const page = await openTitan({
       port: othrys.port(),
       titanId: mine.id,
     })
     await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
-    await page.getByRole(
+    const card = page.getByRole(
       'region',
       {
         name: 'mine',
         exact: true,
       },
-    ).getByRole(
+    )
+    await card.getByRole(
+      'button',
+      { name: /^Archive/ },
+    ).waitFor()
+    await card.getByRole(
       'button',
       { name: /^Documents/ },
-    )
-      .click()
+    ).click()
     const list = page.getByRole(
       'dialog',
       { name: 'Documents of mine' },
