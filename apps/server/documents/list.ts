@@ -1,4 +1,4 @@
-import { closeSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { basename, extname, join, relative, sep } from 'node:path'
 import { parseDocument } from 'yaml'
 import { titanIds } from '#core/home-migration.ts'
@@ -24,7 +24,6 @@ const NAMED = /documents\/[\w./-]+?\.(?:md|html)/g
 const TITLE = /^# (.+)$|<title>([^<]+)<\/title>/m
 
 export interface DocumentEntry {
-  // The path the memory command reads and saves it by.
   file: string
   title: string
   titan?: string
@@ -172,8 +171,7 @@ function poleisOfProject({
   }) ?? [])
 }
 
-// A document without a header belongs to the Titan whose task names its path, as a worker's link line does.
-function namingTitans(): Map<string, string> {
+function titansNamingDocuments(): Map<string, string> {
   const found = new Map<string, string>()
 
   for (const titanId of titanIds()) {
@@ -194,7 +192,11 @@ function allDocuments(): Listed[] {
   const root = documentsDir({ home: othrysHome() })
   const { document } = readSettingsFile()
   const poleis = Object.keys(document.poleis ?? {})
-  const naming = namingTitans()
+  const naming = titansNamingDocuments()
+
+  if (!existsSync(root)) {
+    return []
+  }
 
   return readdirSync(
     root,
@@ -249,7 +251,6 @@ function allDocuments(): Listed[] {
     ) => b.date.localeCompare(a.date) || b.changed - a.changed)
 }
 
-// The documents of a polis, newest first; without one, those that belong to none.
 export function listDocuments({
   polis,
   after,
@@ -283,7 +284,6 @@ export function listDocuments({
   }
 }
 
-// How many documents each polis has; the ones that belong to none count under an empty name.
 export function countDocuments(): Record<string, number> {
   const counts: Record<string, number> = {}
 

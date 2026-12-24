@@ -60,7 +60,6 @@ type Opened = {
 } | {
   kind: 'memory'
   memory: OpenMemory
-  // The polis whose list of documents it was opened from.
   from?: string
 } | {
   kind: 'documents'
@@ -288,6 +287,12 @@ export function PoleisSettings({
 
   const windowFor = (): ReactNode => {
     if (opened?.kind === 'memory') {
+      const { from } = opened
+      const backToList = from === undefined ? close : () => setOpened({
+        kind: 'documents',
+        polis: from,
+      })
+
       return (
         <MemoryDialog
           key={opened.memory.file}
@@ -298,12 +303,9 @@ export function PoleisSettings({
           notify={notify}
           openDocument={({ file }) => openDocument({
             file,
-            from: opened.from ?? '',
+            from: from ?? '',
           })}
-          close={opened.from === undefined ? close : () => setOpened({
-            kind: 'documents',
-            polis: opened.from!,
-          })}
+          close={backToList}
         />
       )
     }
