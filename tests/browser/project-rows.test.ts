@@ -327,6 +327,50 @@ test(
 )
 
 test(
+  'the buttons of a hovered card cover neither its first line nor the buttons of its row, and an open row without cards takes only its header',
+  async () => {
+    const {
+      titan,
+      alpha,
+      beta,
+    } = await titanWithRows()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const row = workspace.locator(`[data-column="${alpha}"]`)
+    const card = row.locator('[data-task]').first()
+    await card.hover({
+      position: {
+        x: 40,
+        y: 60,
+      },
+    })
+    await until({
+      what: 'the buttons between the row header and the first line of the card',
+      check: async () => {
+        const buttons = await page.locator('.card-menu:popover-open').boundingBox()
+        const firstLine = await card.locator('.card-state').boundingBox()
+        const newTask = await row.getByRole(
+          'button',
+          { name: /^New task in / },
+        ).boundingBox()
+
+        return !!buttons && buttons.y + buttons.height <= firstLine!.y
+          && buttons.y >= newTask!.y + newTask!.height
+      },
+    })
+
+    const empty = workspace.locator(`[data-column="${beta}"]`)
+    expect(await empty.getAttribute('data-open')).toBe('true')
+    const header = await empty.locator('.project-row-heading').boundingBox()
+    expect((await empty.boundingBox())!.height).toBe(header!.height)
+  },
+)
+
+test(
   'an Ideas card dragged onto a closed project row moves into that project, and a project card dragged there stays in its own row',
   async () => {
     const {

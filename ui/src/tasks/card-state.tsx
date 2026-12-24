@@ -18,18 +18,20 @@ const STATE_COLORS: Record<string, string> = {
 // The card and the Oracle's preview share it so their status never drifts apart.
 function StatePill({
   status,
+  cancelled,
   text,
   compact,
   progress,
   focusable = false,
 }: {
   status: ObservedStatus
+  cancelled: boolean
   text: string
   compact: boolean
   progress?: string
   focusable?: boolean
 }) {
-  const color = STATE_COLORS[status.kind] ?? 'text-muted'
+  const color = cancelled ? 'text-muted' : STATE_COLORS[status.kind] ?? 'text-muted'
 
   return (
     <span className={`agent-activity activity-${status.kind} flex max-w-full min-w-0 items-center overflow-hidden rounded-full bg-activity-fill py-0.5 text-meta font-bold whitespace-nowrap ${color} ${compact ? 'gap-1 px-1.25' : 'gap-1.5 px-1.75'}`} aria-label={text} tabIndex={focusable ? 0 : undefined}>
@@ -72,6 +74,7 @@ export function CardState({
   const pill = (
     <StatePill
       status={status}
+      cancelled={status.kind === 'done' && card.outcome?.state === 'cancelled'}
       text={text}
       compact={compact}
       progress={progress}

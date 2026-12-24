@@ -642,6 +642,73 @@ test(
 )
 
 test(
+  'phone: a long task name in a message wraps like the text around it, with the punctuation after it on its last line',
+  async () => {
+    const titan = await othrys.titan()
+    const title = 'Write the bring-a-friend and one-account-per-person design'
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        title,
+      ],
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'What waits?',
+      reply: `Waiting for you:\n\n- ${title}: at sign-up or at the first payment?`,
+    })
+    await titan.chat({ text: 'What waits?' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      viewport: PHONE,
+      touch: true,
+      reducedMotion: true,
+    })
+    const name = page.locator('.titan-chat li .task-reference-title')
+    await name.waitFor()
+    const lines = await name.evaluate(element => {
+      const item = element.closest('li')!
+      const walker = document.createTreeWalker(
+        item,
+        NodeFilter.SHOW_TEXT,
+      )
+      const range = document.createRange()
+
+      while (walker.nextNode()) {
+        const at = walker.currentNode.textContent!.indexOf(':')
+
+        if (at >= 0) {
+          range.setStart(
+            walker.currentNode,
+            at,
+          )
+          range.setEnd(
+            walker.currentNode,
+            at + 1,
+          )
+        }
+      }
+
+      const boxes = [...element.getClientRects()]
+      const lastLine = boxes.at(-1)!
+      const colon = range.getBoundingClientRect()
+
+      return {
+        count: boxes.length,
+        colonOnLastLine: colon.top < lastLine.bottom && colon.bottom > lastLine.top,
+      }
+    })
+    expect(lines.count).toBeGreaterThan(1)
+    expect(lines.colonOnLastLine).toBe(true)
+  },
+)
+
+test(
   'phone: a card shows its agent beside the actions button, in its row and open',
   async () => {
     const titan = await othrys.titan()
