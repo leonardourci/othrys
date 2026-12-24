@@ -6,7 +6,7 @@ import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { columnOf } from '../setup/settings-file.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { workerLine } from '../setup/worker-log.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 const PHONE = {
   width: 390,
@@ -129,6 +129,10 @@ async function swipeSideways({
   target: Locator
 }) {
   await target.evaluate(element => element.scrollIntoView({ block: 'center' }))
+  await nextFrames({
+    page,
+    count: 2,
+  })
   const before = await scrolledSideways({ page })
   const bounds = (await target.boundingBox())!
   const session = await page.context().newCDPSession(page)
