@@ -171,7 +171,13 @@ pub fn memory() -> Option<Space> {
 }
 
 pub fn home_disk() -> Option<Space> {
-    let home = std::env::home_dir()?.canonicalize().ok()?;
+    let home = std::env::home_dir()?;
+    // On Windows this would turn C:\ into \\?\C:\, which no disk is called.
+    let home = if cfg!(windows) {
+        home
+    } else {
+        home.canonicalize().ok()?
+    };
     let disks = Disks::new_with_refreshed_list().ok()?;
     let disk = disks
         .iter()

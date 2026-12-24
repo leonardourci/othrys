@@ -19,6 +19,9 @@ objc2-core-foundation = "0.3"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo"] }
 objc2-io-kit = "0.3"
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Wdk_System_SystemInformation", "Win32_System_Power", "Win32_System_WindowsProgramming"] }
+
 [dev-dependencies]
 tempfile = "3"
 

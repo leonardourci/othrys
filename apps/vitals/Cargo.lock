@@ -382,6 +382,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "tiny_http",
+ "windows",
 ]
 
 [[package]]

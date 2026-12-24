@@ -12,6 +12,8 @@ pub mod serve;
 pub mod smc;
 pub mod table;
 pub mod watch;
+#[cfg(windows)]
+pub mod windows;
 
 use home::Home;
 #[cfg(target_os = "linux")]
@@ -21,6 +23,8 @@ use macos::Sensors;
 use reading::Reading;
 use sample::Sample;
 use std::{thread, time::Duration};
+#[cfg(windows)]
+use windows::Sensors;
 
 const CORE_SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
 
