@@ -10,10 +10,10 @@ export const FAKE_GH = join(
   'gh.mjs',
 )
 
-export const fakeGithubTools = ({ ghAxi }: { ghAxi: string }) => ({
+export const fakeGithubTools = ({ answers }: { answers: string }) => ({
   OTHRYS_GH: FAKE_GH,
-  OTHRYS_GH_AXI: join(
+  OTHRYS_FAKE_GH_ANSWERS: join(
     FIXTURES,
-    ghAxi,
+    answers,
   ),
 })
