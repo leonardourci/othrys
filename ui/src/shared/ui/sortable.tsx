@@ -451,8 +451,8 @@ class LongPressTouchSensor extends TouchSensor {
   static activators: typeof TouchSensor.activators = [
     {
       eventName: 'onTouchStart',
-      handler: (...args) => {
-        const [event] = args
+      handler: function () {
+        const event = arguments[0]
         const target = event.nativeEvent.target
         const opted = target instanceof Element && target.closest('[data-touch-drag]')
         const control = target instanceof Element ? target.closest(CONTROLS) : null
@@ -461,7 +461,11 @@ class LongPressTouchSensor extends TouchSensor {
           return false
         }
 
-        return TouchSensor.activators[0]?.handler(...args) ?? false
+        return TouchSensor.activators[0]?.handler(
+          event,
+          arguments[1],
+          arguments[2],
+        ) ?? false
       },
     },
   ]
