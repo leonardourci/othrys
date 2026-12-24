@@ -1,13 +1,29 @@
 #[cfg(feature = "engine")]
+const USAGE: &str = "Local speech-to-text. Audio is only kept in memory.
+
+Usage:
+  othrys-voice-server [--port <0-65535>]     Serve the HTTP API on 127.0.0.1
+  othrys-voice-server status                 Say whether the speech model is downloaded
+  othrys-voice-server download               Download the speech model
+  othrys-voice-server transcribe <file>      Print what a recording says
+
+Options:
+  --language <code>                 The language spoken, such as en; detected when left out
+  --json                            Print the answer of a command as JSON
+  --exit-without-clients <seconds>  Stop serving once nothing has listened to /voice/events for that long
+  --version                         Print the version";
+
+#[cfg(feature = "engine")]
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    use othrys_voice_server::commands;
     use std::{future::IntoFuture, io::Write, num::NonZeroU64, time::Duration};
     let args: Vec<String> = std::env::args().collect();
     if args
         .iter()
         .any(|argument| argument == "--help" || argument == "-h")
     {
-        println!("Usage: othrys-voice-server [--port <0-65535>] [--exit-without-clients <seconds>]\n\nLocal speech-to-text HTTP server. Models download on demand to the Hugging Face cache.\nAudio is kept only in request memory. The listener binds to 127.0.0.1.\nWith --exit-without-clients, it exits once nothing has listened to /voice/events for that long.");
+        println!("{USAGE}");
         return Ok(());
     }
     if args.iter().any(|argument| argument == "--version") {
@@ -19,6 +35,12 @@ async fn main() -> anyhow::Result<()> {
             args.get(2)
                 .ok_or_else(|| anyhow::anyhow!("model path required"))?,
         ));
+    }
+    if args
+        .get(1)
+        .is_some_and(|name| commands::NAMES.contains(&name.as_str()))
+    {
+        std::process::exit(if commands::run(&args[1..]).await { 0 } else { 1 });
     }
     let value = |name: &str| {
         args.windows(2)

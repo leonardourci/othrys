@@ -63,6 +63,47 @@ fn start(cache: &std::path::Path, options: &[&str]) -> (Running, String) {
     (running, ready["url"].as_str().unwrap().to_owned())
 }
 
+fn command(cache: &std::path::Path, arguments: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_othrys-voice-server"))
+        .args(arguments)
+        .env("HF_HUB_CACHE", cache)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn commands_answer_people_in_text_and_agents_in_json() {
+    let cache = tempfile::tempdir().unwrap();
+    let recording = cache.path().join("recording.wav");
+    std::fs::write(&recording, b"audio").unwrap();
+    let recording = recording.to_str().unwrap();
+
+    let status = command(cache.path(), &["status"]);
+    assert!(status.status.success());
+    let text = String::from_utf8(status.stdout).unwrap();
+    assert!(text.contains("not downloaded, 2.35 GB"), "{text}");
+    let status = command(cache.path(), &["status", "--json"]);
+    let answer: Value = serde_json::from_slice(&status.stdout).unwrap();
+    assert_eq!(answer["model"]["installed"], false);
+
+    for (arguments, reason) in [
+        (vec!["transcribe", recording], "The model is not downloaded"),
+        (vec!["transcribe", "missing.wav"], "could not be read"),
+        (vec!["transcribe"], "Name the recording"),
+        (vec!["status", "--language", "en"], "no option --language"),
+        (vec!["status", recording], "does not take"),
+    ] {
+        let refused = command(cache.path(), &arguments);
+        assert!(!refused.status.success());
+        assert!(String::from_utf8_lossy(&refused.stderr).contains(reason));
+        assert!(refused.stdout.is_empty());
+        let refused = command(cache.path(), &[&arguments[..], &["--json"]].concat());
+        assert!(!refused.status.success());
+        let answer: Value = serde_json::from_slice(&refused.stdout).unwrap();
+        assert!(answer["error"].as_str().unwrap().contains(reason));
+    }
+}
+
 #[test]
 fn exit_without_clients_requires_a_duration() {
     let output = Command::new(env!("CARGO_BIN_EXE_othrys-voice-server"))

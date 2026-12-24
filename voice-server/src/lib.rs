@@ -24,6 +24,8 @@ mod tests {
 pub mod audio;
 pub mod cache;
 #[cfg(feature = "engine")]
+pub mod commands;
+#[cfg(feature = "engine")]
 pub mod engine;
 #[cfg(feature = "engine")]
 pub mod service;
