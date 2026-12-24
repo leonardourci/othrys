@@ -344,7 +344,10 @@ test(
       'utf8',
     )).global as { agents: { local: { command: string[] } } }
     expect(agents.local.command).toEqual([
-      join(bin, 'agent'),
+      join(
+        bin,
+        'agent',
+      ),
       '--print',
     ])
     const commands = [
