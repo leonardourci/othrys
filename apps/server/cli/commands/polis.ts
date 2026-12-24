@@ -1,8 +1,8 @@
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { integer, meta } from '#core/cli-support.ts'
 import { requestEnv } from '#core/request-context.ts'
-import { POLIS_COLORS, POLIS_ICONS } from '#poleis/looks.ts'
 import { polisFile } from '#memory/files.ts'
+import { POLIS_COLORS, POLIS_ICONS } from '#poleis/looks.ts'
 import { removePolis, renamePolis, savePolis, type PolisChange } from '#poleis/poleis.service.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 

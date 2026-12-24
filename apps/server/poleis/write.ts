@@ -64,8 +64,7 @@ function checkName({ name }: { name: string }): void {
   }
 }
 
-// Saves one change to the poleis; a change sent again with its event id does nothing.
-function writePoleis({
+function writePoleisOncePerEventId({
   name,
   meta,
   ifRevision,
@@ -134,7 +133,7 @@ export function savePolis({
   checkName({ name })
   checkLooks({ change })
 
-  return writePoleis({
+  return writePoleisOncePerEventId({
     name,
     meta,
     ifRevision,
@@ -209,7 +208,7 @@ export function renamePolis({
   const from = polisFile({ polis: name })
   const target = polisFile({ polis: to })
   let titans: string[] = []
-  const saved = writePoleis({
+  const saved = writePoleisOncePerEventId({
     name: to,
     meta,
     ifRevision,
@@ -279,7 +278,7 @@ export const removePolis = ({
   name,
   meta,
   ifRevision,
-}: PolisWrite): SavedPolis => writePoleis({
+}: PolisWrite): SavedPolis => writePoleisOncePerEventId({
   name,
   meta,
   ifRevision,
