@@ -278,6 +278,10 @@ Read [othrys-write-hooks](../.agents/skills/othrys-write-hooks/SKILL.md) before 
 
 The `Hook program` workflow gives the server build and releases all five copies: Mac arm64 and x64, static Linux x64 and arm64, and Windows x64. It compiles them only when the program, `rust-toolchain.toml` or the workflow changed and takes them from the CI cache otherwise, and it fails when the copies pass 5 MiB together. After packaging, the `Server build` workflow unpacks the finished archive, sets up the Claude Code and Codex hooks from it in an empty home and fires one of each (`scripts/hook-program/check-package.ts`). Tests use the local build, so only this step sees what an upgrade downloads. It runs on Linux, since no Mac job runs once the package exists. A pull request that changes the program also runs its formatting, Clippy and tests on Mac, Linux and Windows, after `ci` approval, and builds all the copies. Run `cargo test` in `hook-program/` for the same tests locally.
 
+## Vitals program
+
+`apps/vitals/` is `othrys-vitals`, a Rust program of its own that says how a computer is doing. It shares no code with Othrys, and its [README](../apps/vitals/README.md) covers its commands, JSON and tests. The `Vitals` workflow runs its formatting, Clippy and tests on Mac and Linux, both arm64 and x64, for pull requests that change more than its Markdown, after `ci` approval. It has a workflow of its own because no other check depends on the program.
+
 ## Settings schema
 
 `settings.schema.json` is written from `apps/server/settings/schema.ts`, which builds it from the constants the code validates with. Run `pnpm settings-schema` after changing a setting; a test fails while the checked-in file differs from the code.
