@@ -209,7 +209,10 @@ fn opened(call: &Call, user: &Path) -> Vec<PathBuf> {
     if let Some(command) = &input.command {
         return paths_in(command, &call.cwd, user);
     }
-    let searched = input.path.as_ref().map(|path| absolute(path, &call.cwd, user))
+    let searched = input
+        .path
+        .as_ref()
+        .map(|path| absolute(path, &call.cwd, user))
         .or_else(|| (call.tool_name == "Grep").then(|| call.cwd.clone()));
     let glob = input
         .pattern
@@ -280,6 +283,8 @@ fn in_setup(path: &Path, agent: &Agent) -> bool {
         .any(|target| real.starts_with(target))
 }
 
+/// Quoted text with spaces is a path only as a whole, heredocs are scripts, and an `othrys`
+/// command names folders without opening them.
 fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
     let command = without_heredocs(command);
     let mut paths = Vec::new();
