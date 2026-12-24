@@ -70,7 +70,7 @@ export function taskReceipt({
   reply: string
   // When Titan took the copy of a task message sent to it.
   titanReceived?: string
-}): Pick<ThreadEntry, 'receipt' | 'received' | 'waiting' | 'delivery' | 'targetAgent' | 'queued'> | undefined {
+}): Pick<ThreadEntry, 'receipt' | 'received' | 'waiting' | 'delivery' | 'targetAgent'> | undefined {
   const receipt = card.replies?.find(r => r.id === reply)
 
   if (!receipt) {
@@ -94,14 +94,10 @@ export function taskReceipt({
     waiting = queuedAgentLabel({ agent: receipt.worker.agent })
   }
 
-  const entry: Pick<ThreadEntry, 'receipt' | 'received' | 'waiting' | 'delivery' | 'targetAgent' | 'queued'> = { receipt: state }
+  const entry: Pick<ThreadEntry, 'receipt' | 'received' | 'waiting' | 'delivery' | 'targetAgent'> = { receipt: state }
 
   if (receipt.worker) {
     entry.targetAgent = receipt.worker.agent
-  }
-
-  if (receipt.worker?.afterTurn) {
-    entry.queued = true
   }
 
   if (received) {

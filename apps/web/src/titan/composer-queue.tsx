@@ -110,7 +110,6 @@ export const waitsInQueue = ({
 interface QueuedMessage {
   id: string
   text: string
-  handed?: boolean
 }
 
 type QueueChange = { text: string } | { before: string } | 'last' | 'now' | 'remove'
@@ -335,16 +334,12 @@ function QueueEdit({
 }
 
 function QueueActions({
-  message,
   edit,
   run,
 }: {
-  message: QueuedMessage
   edit(): void
   run({ change }: { change: QueueChange }): Promise<boolean>
 }) {
-  const locked = message.handed ? 'Already sent to the agent' : undefined
-
   return (
     <>
       <IconButton
@@ -352,8 +347,6 @@ function QueueActions({
         icon="edit"
         iconSize={ICON_SIZE.inline}
         label="Edit queued message"
-        title={locked}
-        disabled={message.handed}
         onClick={edit}
       />
       <IconButton
@@ -361,8 +354,6 @@ function QueueActions({
         icon="send"
         iconSize={ICON_SIZE.inline}
         label="Send queued message now"
-        title={locked}
-        disabled={message.handed}
         onClick={() => void run({ change: 'now' })}
       />
       <IconButton
@@ -370,8 +361,6 @@ function QueueActions({
         icon="trash"
         iconSize={ICON_SIZE.inline}
         label="Remove queued message"
-        title={locked}
-        disabled={message.handed}
         onClick={() => void run({ change: 'remove' })}
       />
     </>
@@ -402,14 +391,13 @@ function QueuedMessageLine({
       <Button
         data-queue-message
         aria-expanded={touch ? revealed : undefined}
-        disabled={message.handed && !touch}
         className="min-h-6 min-w-0 flex-1 justify-start gap-1 px-1 py-0 text-left"
         onClick={press}
       >
         {held && <span className="shrink-0 text-muted">Held ·</span>}
         <span className="min-w-0 truncate">{queuedLine({ text: message.text })}</span>
       </Button>
-      {showsActions && <QueueActions message={message} edit={edit} run={run} />}
+      {showsActions && <QueueActions edit={edit} run={run} />}
     </>
   )
 }
@@ -444,7 +432,6 @@ function QueueRow({
     isDragging,
   } = useSortable({
     id: message.id,
-    disabled: message.handed,
     transition: null,
     // The list grows upwards, so a row that changes size also moves the rows above it.
     resizeObserverConfig: { updateMeasurementsFor: rows },
@@ -467,7 +454,6 @@ function QueueRow({
         icon="grip"
         iconSize={ICON_SIZE.inline}
         label="Reorder queued message"
-        disabled={message.handed}
         className="cursor-grab touch-none"
       />
       {editing ? (
