@@ -1,6 +1,7 @@
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Locator } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
@@ -411,5 +412,192 @@ test(
         },
       )
       .waitFor()
+  },
+)
+
+test(
+  'in the usage window a model drags inside its level and to another one, an account drags to a level scrolled into view, and no drag closes the window',
+  async () => {
+    const titan = await app.titan()
+    const previous = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = previous.dispatch
+      },
+    }))
+    const claude = {
+      harness: 'claude' as const,
+      account: 'claude:test',
+    }
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels = {
+          premium: {
+            effort: 'medium',
+            models: [claude],
+          },
+          hard: {
+            effort: 'medium',
+            models: [
+              claude,
+              { harness: 'codex' },
+            ],
+          },
+          medium: {
+            effort: 'medium',
+            models: [claude],
+          },
+          simple: {
+            effort: 'medium',
+            models: [claude],
+          },
+        }
+      },
+    })
+    const harnesses = ({ level }: { level: 'premium' | 'hard' | 'medium' | 'simple' }) =>
+      savedSettings().dispatch.levels?.[level]?.models.map(model => model.harness)
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1280,
+        height: 620,
+      },
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    const level = ({ name }: { name: string }) => usage.locator(`.level-row[data-level="${name}"]`)
+    const chips = ({ name }: { name: string }) => level({ name }).locator('[data-drag-chip]')
+    const body = usage.locator('.usage-body')
+
+    const boxOf = async ({ target }: { target: Locator }) => {
+      const box = await target.boundingBox()
+
+      if (!box) {
+        throw new Error('The dragged chip and its target must be laid out')
+      }
+
+      return box
+    }
+
+    const lift = async ({ chip }: { chip: Locator }) => {
+      const box = await boxOf({ target: chip })
+      const x = box.x + 8
+      const y = box.y + box.height / 2
+      await page.mouse.move(
+        x,
+        y,
+      )
+      await page.mouse.down()
+      await page.mouse.move(
+        x + 12,
+        y,
+        { steps: 3 },
+      )
+    }
+
+    const hover = async ({ target }: { target: Locator }) => {
+      const box = await boxOf({ target })
+      await page.mouse.move(
+        box.x + 8,
+        box.y + box.height / 2,
+        { steps: 5 },
+      )
+    }
+
+    const showHard = () => level({ name: 'hard' }).evaluate(element => element.scrollIntoView({ block: 'center' }))
+    await chips({ name: 'hard' }).nth(1)
+      .waitFor()
+
+    await showHard()
+    await lift({ chip: chips({ name: 'hard' }).nth(1) })
+    await hover({ target: chips({ name: 'hard' }).first() })
+    await usage.locator('[data-drop-before]').waitFor()
+    await page.mouse.up()
+    await until({
+      what: 'codex saved first in hard',
+      check: () => harnesses({ level: 'hard' })?.join() === 'codex,claude',
+    })
+    await chips({ name: 'hard' }).first()
+      .getByRole(
+        'button',
+        { name: /^Remove .*codex/ },
+      )
+      .waitFor()
+
+    await showHard()
+    await lift({ chip: chips({ name: 'hard' }).first() })
+    await page.keyboard.press('Escape')
+    await page.locator('[data-drop]').waitFor({ state: 'detached' })
+    await page.mouse.up()
+    expect(await usage.isVisible()).toBe(true)
+
+    await lift({ chip: chips({ name: 'hard' }).first() })
+    const frame = await boxOf({ target: usage })
+    await page.mouse.move(
+      frame.x + 40,
+      frame.y + frame.height + 20,
+      { steps: 5 },
+    )
+    await page.locator('[data-drop]').waitFor({ state: 'detached' })
+    await page.mouse.up()
+    expect(await usage.isVisible()).toBe(true)
+    expect(harnesses({ level: 'hard' })).toEqual([
+      'codex',
+      'claude',
+    ])
+
+    await level({ name: 'premium' }).evaluate(element => element.scrollIntoView({ block: 'start' }))
+    await lift({ chip: chips({ name: 'hard' }).first() })
+    await hover({ target: chips({ name: 'premium' }).first() })
+    await usage.locator('[data-drop-before]').waitFor()
+    await page.mouse.up()
+    await until({
+      what: 'codex moved from hard to the start of premium',
+      check: () => harnesses({ level: 'premium' })?.join() === 'codex,claude' && harnesses({ level: 'hard' })?.join() === 'claude',
+    })
+
+    await body.evaluate(element => element.scrollTo({ top: 0 }))
+    await lift({ chip: usage.locator('[data-account="codex:test"] [data-drag-chip]') })
+    const view = await boxOf({ target: body })
+    await page.mouse.move(
+      view.x + view.width / 2,
+      view.y + view.height - 6,
+      { steps: 5 },
+    )
+    await until({
+      what: 'the window to scroll to its last level under the held chip',
+      check: async () => {
+        const simple = await boxOf({ target: level({ name: 'simple' }) })
+
+        return simple.y + simple.height < view.y + view.height
+      },
+    })
+    await hover({ target: level({ name: 'simple' }) })
+    await usage.locator('[data-drop]').filter({ has: page.locator('.level-row[data-level="simple"]') })
+      .waitFor()
+    await page.mouse.up()
+    const choices = usage.getByRole(
+      'group',
+      { name: 'Which model on codex:test?' },
+    )
+    await choices.getByRole(
+      'button',
+      { name: /gpt/ },
+    ).first()
+      .click()
+    await until({
+      what: 'the codex account saved at the end of simple',
+      check: () => savedSettings().dispatch.levels?.simple?.models.at(-1)?.account === 'codex:test',
+    })
+    expect(await usage.isVisible()).toBe(true)
   },
 )
