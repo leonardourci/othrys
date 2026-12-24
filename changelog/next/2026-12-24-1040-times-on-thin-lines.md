@@ -9,6 +9,7 @@ Nothing.
 ## Fixed
 
 - **No more mystery "Resumed".** A project's stop or resume names the project, and a single task's shows only in that task's own chat.
+
 - **Levels hold still after an edit.** Changing one level no longer makes the others jump while Othrys checks again what can start.
 
 ## Upgrade notes
