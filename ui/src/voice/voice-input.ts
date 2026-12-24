@@ -376,13 +376,14 @@ export function useVoiceInput<Saved>({
       move({ to: 'recording' })
       const id = attempt.current
       const resumeId = ++resumeAttempt.current
+      const isRecording = () => phaseRef.current === 'recording'
       const warmed = await warm().catch(() => undefined)
 
       if (!warmed) {
         return
       }
 
-      if (id === attempt.current && resumeId === resumeAttempt.current && phaseRef.current === 'recording') {
+      if (id === attempt.current && resumeId === resumeAttempt.current && isRecording()) {
         warming.current = warmed.phase === 'loading'
         keepLease({ id: warmed.lease })
       } else {
