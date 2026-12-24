@@ -10,7 +10,6 @@ const KEPT_DAYS: u32 = 7;
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_BYTES_WITH_FAILURES: u64 = 4 * 1024 * 1024;
 
-/// The log of a program that runs without Othrys: one file per UTC day.
 pub struct LogFiles {
     folder: PathBuf,
 }
@@ -27,7 +26,6 @@ impl LogFiles {
         ))
     }
 
-    /// Adds a line to its day's file. A full file still takes warnings and errors.
     pub fn append(&self, at: SystemTime, level: &str, line: &str) -> io::Result<()> {
         let path = self.folder.join(file_name(at));
         if !path.exists() {

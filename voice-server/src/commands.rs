@@ -18,7 +18,6 @@ struct Answer {
     json: Value,
 }
 
-/// Runs one command and prints its answer. Returns whether it worked.
 pub async fn run(arguments: &[String]) -> bool {
     let as_json = arguments.iter().any(|argument| argument == "--json");
     if arguments.first().is_some_and(|name| name == "logs") {

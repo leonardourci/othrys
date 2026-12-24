@@ -6,7 +6,6 @@ import type { VoiceService } from './service.ts'
 
 const REQUEST_TIMEOUT_MS = 30_000
 
-// The voice service of the server these commands run in.
 export const runningVoice = { service: undefined as VoiceService | undefined }
 
 const unavailable = () => new TitanError({
