@@ -284,7 +284,7 @@ test(
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
     const cardsOf = ({ column }: { column: string }) =>
-      workspace.locator(`[data-column="${column}"] [data-task]`)
+      workspace.locator(`[data-column="${column}"] [data-family]`)
     await cardsOf({ column: alpha }).nth(2)
       .waitFor()
     const [
