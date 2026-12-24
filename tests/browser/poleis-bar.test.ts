@@ -9,6 +9,10 @@ const PHONE = {
   width: 390,
   height: 844,
 }
+const SMALL_PHONE = {
+  width: 320,
+  height: 640,
+}
 const LAPTOP = {
   width: 1280,
   height: 800,
@@ -351,6 +355,45 @@ test(
     const sheet = phone.locator('[aria-label="Navigation"]')
     await sheet.waitFor()
     expect(await opener.getAttribute('aria-expanded')).toBe('true')
+  },
+)
+
+test(
+  'on a phone the poleis that do not fit become one badge with their count and what waits in them, which opens the navigation sheet',
+  async () => {
+    editSettings({
+      change: ({ document }) => {
+        for (const name of MORE_POLEIS) {
+          document.poleis![name] = {
+            folders: [],
+            accounts: ['claude:test'],
+          }
+        }
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: poseidon.id,
+      viewport: SMALL_PHONE,
+      touch: true,
+    })
+    const more = button({
+      within: titanBar({ page }),
+      name: /^\d+ more poleis, \d+ waiting for you$/,
+    })
+    await more.waitFor()
+    await fitsWithoutScrolling({ page })
+    await button({
+      within: titanBar({ page }),
+      name: 'New Titan or polis',
+    }).waitFor()
+
+    await more.tap()
+    await page.locator('[aria-label="Navigation"]').getByText(
+      'Hades',
+      { exact: true },
+    )
+      .waitFor()
   },
 )
 

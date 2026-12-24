@@ -23,10 +23,11 @@ const FIT = {
   hereAlone: 4,
   titanNameless: 5,
 }
-const MOST_FOLDED = FIT.titanNameless
+const FEWEST_HIDDEN = 2
 const SEGMENT_BUTTON = 'min-h-0 touch-none gap-1.5 rounded-none px-2 py-0 font-bold any-pointer-coarse:touch-auto'
 const EXPANDED_TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
 const EDITED_SEGMENT = '[&_.input]:h-6 [&_.input]:w-auto! [&_.input]:min-w-24 [&_.input]:py-0! [&_.input]:whitespace-nowrap [&_.titan-name-note]:hidden'
+const CORNER = 'absolute -top-1.5 -right-1.5'
 const DRAGGED_SEGMENT = '[[data-drag-preview]_&]:rounded-full [[data-drag-preview]_&]:border [[data-drag-preview]_&]:border-line [[data-drag-preview]_&]:bg-surface'
 
 interface PolisGroup {
@@ -138,7 +139,38 @@ function PolisIcon({
   return icon ? <span className="inline-flex text-muted group-data-current/polis:text-polis"><Icon name={polisIconId({ icon })} size={size} /></span> : null
 }
 
-function useFitLevel({ content }: { content: string }) {
+const hiddenPoleis = ({ level }: { level: number }) => {
+  const steps = level - FIT.titanNameless
+
+  return steps > 0 ? steps + FEWEST_HIDDEN - 1 : 0
+}
+
+const mostFolded = ({ others }: { others: number }) => {
+  const hidingSteps = Math.max(
+    0,
+    others - FEWEST_HIDDEN + 1,
+  )
+  const dropsOpenPolisHead = 1
+
+  return FIT.titanNameless + hidingSteps + dropsOpenPolisHead
+}
+
+const waitingIn = ({ groups }: { groups: PolisGroup[] }) =>
+  groups.flatMap(group => group.titans).reduce(
+    (
+      count,
+      titan,
+    ) => count + titanWaiting({ titan }),
+    0,
+  )
+
+function useFitLevel({
+  content,
+  most,
+}: {
+  content: string
+  most: number
+}) {
   const ref = useRef<HTMLElement>(null)
   const [
     width,
@@ -175,7 +207,7 @@ function useFitLevel({ content }: { content: string }) {
       const element = ref.current
       const overflows = !!element && element.scrollWidth > element.clientWidth
 
-      if (overflows && level < MOST_FOLDED) {
+      if (overflows && level < most) {
         setFit({
           key,
           level: level + 1,
@@ -185,6 +217,7 @@ function useFitLevel({ content }: { content: string }) {
     [
       key,
       level,
+      most,
     ],
   )
 
@@ -388,14 +421,8 @@ function PolisHead({
   open({ titan }: { titan: string }): void
   changeLooks: ChangeLooks
 }) {
-  const waiting = group.titans.reduce(
-    (
-      count,
-      titan,
-    ) => count + titanWaiting({ titan }),
-    0,
-  )
-  const countPlace = corner ? 'absolute -top-1.5 -right-1.5' : 'inline-flex'
+  const waiting = waitingIn({ groups: [group] })
+  const countPlace = corner ? CORNER : 'inline-flex'
   const changeable = current && group.saved
   const icon = changeable ? (
     <PolisLooks
@@ -443,12 +470,14 @@ function PolisBadge({
   group,
   selected,
   level,
+  headless,
   changeLooks,
   actions,
 }: {
   group: PolisGroup
   selected?: string
   level: number
+  headless: boolean
   changeLooks: ChangeLooks
   actions: SegmentActions
 }) {
@@ -472,15 +501,17 @@ function PolisBadge({
       data-current={current || undefined}
       className={`polis-badge group/polis flex flex-none items-center rounded-full border p-px ${polisTone(group)} ${look} ${clip}`}
     >
-      <PolisHead
-        group={group}
-        current={current}
-        named={named}
-        folded={folded}
-        corner={folded && level >= FIT.hereAlone}
-        open={actions.open}
-        changeLooks={changeLooks}
-      />
+      {!(current && headless) && (
+        <PolisHead
+          group={group}
+          current={current}
+          named={named}
+          folded={folded}
+          corner={folded && level >= FIT.hereAlone}
+          open={actions.open}
+          changeLooks={changeLooks}
+        />
+      )}
       {!folded && (
         <SortGroup id={`polis-bar:${actions.surface}:${group.name}`} items={shown.map(titan => titan.id)}>
           {shown.map(titan => (
@@ -497,6 +528,32 @@ function PolisBadge({
         </SortGroup>
       )}
     </div>
+  )
+}
+
+function MorePoleis({
+  groups,
+  navigation,
+}: {
+  groups: PolisGroup[]
+  navigation: NavigationSheet
+}) {
+  const waiting = waitingIn({ groups })
+  const waitingWords = waiting > 0 ? `, ${waiting} waiting for you` : ''
+
+  return (
+    <Button
+      className="relative h-7.5 min-h-0 flex-none rounded-full border border-line bg-surface px-2 py-0 text-meta font-bold text-muted"
+      aria-label={`${groups.length} more poleis${waitingWords}`}
+      aria-haspopup="dialog"
+      aria-expanded={navigation.expanded}
+      onClick={({ currentTarget }) => {
+        currentTarget.focus({ preventScroll: true })
+        navigation.open()
+      }}
+    >+{groups.length}
+      <span className={CORNER}><WaitingCount count={waiting} /></span>
+    </Button>
   )
 }
 
@@ -562,6 +619,8 @@ export function PolisBar({
     stopEditing: () => setEditing(undefined),
     taken: ({ titan: id }) => titans.filter(titan => titan.id !== id).map(titan => titan.name),
   }
+  const others = groups.filter(group => group.name !== selectedPolis)
+  const most = mostFolded({ others: others.length })
   const content = JSON.stringify([
     selected,
     groups.map(group => [
@@ -579,7 +638,16 @@ export function PolisBar({
   const {
     ref,
     level,
-  } = useFitLevel({ content })
+  } = useFitLevel({
+    content,
+    most,
+  })
+  const shownOthers = Math.max(
+    0,
+    others.length - hiddenPoleis({ level }),
+  )
+  const hidden = others.slice(shownOthers)
+  const shown = groups.filter(group => !hidden.includes(group))
 
   return (
     <nav
@@ -589,16 +657,18 @@ export function PolisBar({
       className="polis-bar flex min-w-0 flex-1 items-center gap-1.5 self-stretch overflow-hidden"
       aria-label="Titan navigation"
     >
-      {groups.map(group => (
+      {shown.map(group => (
         <PolisBadge
           key={group.name}
           group={group}
           selected={selected}
           level={level}
+          headless={level === most}
           changeLooks={changeLooks}
           actions={actions}
         />
       ))}
+      {hidden.length > 0 && <MorePoleis groups={hidden} navigation={navigation} />}
       {create}
       {place && menuTitan && (
         <TitanMenu
