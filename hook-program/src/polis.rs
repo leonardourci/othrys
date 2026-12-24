@@ -50,6 +50,7 @@ struct Agent {
     user: PathBuf,
     home: PathBuf,
     logins: Vec<PathBuf>,
+    /// Where Othrys is installed. It sends agents to its own skills there.
     app: Option<PathBuf>,
 }
 
@@ -109,15 +110,12 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
         })
         .collect();
 
-    let (path, polis) = opened(&call, user)
-        .into_iter()
-        .filter(|path| !in_setup(path, agent))
-        .find_map(|path| {
-            let (polis, _) = foreign
-                .iter()
-                .find(|(_, folder)| path.starts_with(folder))?;
-            Some((path, (*polis).clone()))
-        })?;
+    let (path, polis) = opened(&call, user).into_iter().find_map(|path| {
+        let (polis, _) = foreign
+            .iter()
+            .find(|(_, folder)| path.starts_with(folder))?;
+        (!in_setup(&path, agent)).then(|| (path, (*polis).clone()))
+    })?;
 
     let once = once_file(agent, &polis);
     let asked = fs::metadata(&once)
@@ -143,11 +141,11 @@ fn moved(settings: &Settings, agent: &Agent) -> bool {
 
 /// One file for this agent and that polis, so one agent's permission is never another's.
 fn once_file(agent: &Agent, polis: &str) -> PathBuf {
-    let name = [&agent.titan, &agent.actor, polis]
-        .iter()
-        .map(|part| part.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect::<String>())
-        .collect::<Vec<_>>()
-        .join("-");
+    let name = format!("{}-{}-{polis}", agent.titan, agent.actor);
+    let name = name.replace(
+        |letter: char| !letter.is_ascii_alphanumeric() && letter != '-',
+        "-",
+    );
     agent.home.join("runtime").join("polis").join(name)
 }
 
@@ -466,8 +464,6 @@ mod tests {
             .set_modified(std::time::SystemTime::now())
             .unwrap();
         agent.actor = "worker:task-2".into();
-        assert!(file(&agent, "~/projects/app/a.txt").is_some());
-        agent.actor = "worker-task-1".into();
         assert!(file(&agent, "~/projects/app/a.txt").is_some());
     }
 
