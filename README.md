@@ -70,6 +70,7 @@ To use GitHub integration, install [GitHub CLI](https://cli.github.com/) and [gh
 - [Open Othrys from your phone](docs/remote-access.md): remote access with Tailscale.
 - [Hooks and sessions](docs/hooks-and-sessions.md): attach existing agents and deliver replies.
 - [Data, privacy and uninstall](docs/data.md): local storage, retained history and removal.
+- [Logging](docs/logging.md): what Othrys logs, where the files are and how to read them.
 - [Development](docs/development.md): builds, tests, upgrades and releases.
 - [Contributing](CONTRIBUTING.md): propose a change and open a pull request.
 - [Security](SECURITY.md): report a vulnerability privately.
