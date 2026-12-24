@@ -5,8 +5,6 @@ import { motion } from 'motion/react'
 import { createPortal } from 'react-dom'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { BottomSheet } from '#web-shared/ui/bottom-sheet.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
-import { DisclosureChevron } from '#web-shared/ui/disclosure-chevron.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { NavChip } from './nav-chip.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
@@ -76,7 +74,6 @@ export function Panel({
   page,
   navigate,
   oracle,
-  stop,
   phone,
   hidden,
   reveal,
@@ -92,7 +89,6 @@ export function Panel({
   page: string
   navigate({ page }: { page: string }): void
   oracle: ReactNode
-  stop: ReactNode
   phone: boolean
   hidden: boolean
   reveal(): void
@@ -152,7 +148,6 @@ export function Panel({
   )
   const mainPages = (
     <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
-      {phone && stop}
       <IconButton label="Usage" icon="quota" onClick={openUsage} />
       {oracle}
       {!(compact && phone) && (
@@ -187,19 +182,18 @@ export function Panel({
           {memory && (
             <IconButton label="Back" icon="chevron_left" onClick={() => navigate({ page: 'titan' })} />
           )}
-          <Button
-            className="phone-titan min-h-11 min-w-11 gap-1.5 px-1.5 font-bold"
-            aria-label="Open navigation"
+          {settings ? <span className="px-1.5 font-bold">Settings</span> : children}
+          <IconButton
+            className="phone-titan min-h-11 min-w-11"
+            label="Open navigation"
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
+            icon="chevron_down"
             onClick={({ currentTarget }) => {
               currentTarget.focus({ preventScroll: true })
               setSheetOpen(true)
             }}
-          >
-            {settings ? 'Settings' : titanLabel}
-            <DisclosureChevron expanded={sheetOpen} />
-          </Button>
+          />
           {offline && <span className="offline text-meta text-red" role="status">offline</span>}
           {connected && news}
           {mainPages}
