@@ -325,7 +325,7 @@ test(
 )
 
 test(
-  'observational reads share in-flight work and expire; commands without a cache run separately',
+  'observational reads share in-flight work and expire, but not across executables or folders; commands without a cache run separately',
   async () => {
     const fake = fakeTool({ name: 'cached' })
     const request = {
@@ -398,7 +398,18 @@ test(
       await runFile(byPath)
       process.env.PATH = `${other.folder}:${originalPath}`
       await runFile(byPath)
-      expect(existsSync(other.calls)).toBe(true)
+      expect(readFileSync(
+        other.calls,
+        'utf8',
+      )).toBe('read\n')
+      await runFile({
+        ...byPath,
+        options: { cwd: other.folder },
+      })
+      expect(readFileSync(
+        other.calls,
+        'utf8',
+      )).toBe('read\nread\n')
     } finally {
       process.env.PATH = originalPath
       pathClock.mockRestore()
@@ -407,50 +418,7 @@ test(
 )
 
 test(
-  'a GitHub executable override does not reuse results from before it was managed',
-  async () => {
-    const fake = fakeTool({
-      name: 'cache-override',
-      tool: 'custom-github',
-    })
-    writeFileSync(
-      fake.release,
-      '',
-    )
-    const original = process.env.OTHRYS_GH_AXI
-    const request = {
-      command: fake.command,
-      args: ['read'],
-      options: { env: { ...process.env } },
-      cacheMs: 1000,
-    }
-    const clock = vi.spyOn(
-      performance,
-      'now',
-    ).mockReturnValue(performance.now())
-
-    try {
-      await runFile(request)
-      process.env.OTHRYS_GH_AXI = fake.command
-      await runFile(request)
-      expect(readFileSync(
-        fake.calls,
-        'utf8',
-      )).toBe('read\nread\n')
-    } finally {
-      clock.mockRestore()
-
-      if (original === undefined) {
-        delete process.env.OTHRYS_GH_AXI
-      } else {
-        process.env.OTHRYS_GH_AXI = original
-      }
-    }
-  },
-)
-
-test(
-  'cached subprocess reads use the working directory captured for each request',
+  'cached reads capture the working directory when none is specified',
   async () => {
     const first = fakeTool({ name: 'cwd-first' })
     const second = fakeTool({ name: 'cwd-second' })

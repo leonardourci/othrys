@@ -375,7 +375,11 @@ export async function startOthrys({
 
   const start = async ({
     queueDelay: resumedQueueDelay = queueDelay,
-  }: { queueDelay?: number } = {}) => {
+    followDelay = 100,
+  }: {
+    queueDelay?: number
+    followDelay?: number
+  } = {}) => {
     server = await startServer({
       voice,
       port,
@@ -385,7 +389,7 @@ export async function startOthrys({
       wakeDelay: 50,
       // Retries wait longer than a test file, so only the owner's messages try a failed start again.
       retryDelays: [600_000],
-      followDelay: 100,
+      followDelay,
       spoolDelay: 50,
       quietLogDelay: 500,
       mergeChecks: {
@@ -469,17 +473,22 @@ export async function startOthrys({
     restart: async ({
       whileStopped,
       queueDelay,
+      followDelay,
       restored,
     }: {
       whileStopped?(): void | Promise<void>
       queueDelay?: number
+      followDelay?: number
       restored?: { id: string }
     } = {}) => {
       await stop()
       await closeNativeHomes()
       forgetFinishedTitans()
       await whileStopped?.()
-      const restarted = await start({ queueDelay })
+      const restarted = await start({
+        queueDelay,
+        followDelay,
+      })
 
       if (restored) {
         await restarted.open({ id: restored.id })
