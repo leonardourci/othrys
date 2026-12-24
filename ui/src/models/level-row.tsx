@@ -205,14 +205,12 @@ export function LevelRow({
   levels,
   command,
   connected,
-  draggable = false,
   children,
 }: {
   level: LevelName
   levels: Levels
   command: Command
   connected: boolean
-  draggable?: boolean
   children?: ReactNode
 }) {
   const document = levels.document
@@ -276,7 +274,6 @@ export function LevelRow({
               level,
               index,
             }}
-            disabled={!draggable}
           >
             <ModelChip
               candidate={candidate}

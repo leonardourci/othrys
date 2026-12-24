@@ -1,5 +1,12 @@
 import { useLayoutEffect, useRef } from 'react'
 
+export const DRAG_AUTO_SCROLL = {
+  threshold: {
+    x: 0.02,
+    y: 0.08,
+  },
+}
+
 export function dragSnapshot({ element }: { element: HTMLElement }) {
   const snapshot = element.cloneNode(true) as HTMLElement
 
