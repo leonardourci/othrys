@@ -11,7 +11,7 @@ import { lstatSync, readdirSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { log } from '#core/diagnostics.ts'
 
-const CHECKED_FOR_REMOVAL = /\.[0-9a-f-]{36}\.removing$/
+const REMOVING = /\.[0-9a-f-]{36}\.removing$/
 const removing = new Set<string>()
 
 type UnsafeCopy = {
@@ -370,7 +370,7 @@ export async function removeCopy({
     const failure = await removeWorktree({
       common,
       path,
-      aside: `${copy.path}.${randomUUID()}.removing`,
+      copyPath: copy.path,
       force,
     })
 
@@ -398,47 +398,78 @@ const worktreeCommand = ({
   timeout: COPY_TIMEOUT_MS,
 })
 
-// Only a checked folder gets the `aside` name, so whatever carries it may be deleted without asking again.
+// Only a folder checked after it left its old path is named `.removing`, so that name alone allows the deletion.
 async function removeWorktree({
   common,
   path,
-  aside,
+  copyPath,
   force,
 }: {
   common: string
   path: string
-  aside: string
+  copyPath: string
   force: boolean
 }): Promise<string | undefined> {
-  if (!force) {
-    const status = await git({
-      cwd: path,
-      args: [
-        'status',
-        '--porcelain',
-        '--ignore-submodules=none',
-      ],
-    })
+  const id = randomUUID()
+  const checking = `${path}.${id}.checking`
+  const leaving = `${copyPath}.${id}.removing`
 
-    if (!status.ok || status.out !== '') {
-      return 'it has uncommitted changes'
-    }
-  }
-
-  removing.add(aside)
-
-  try {
+  const rename = async ({
+    from,
+    to,
+  }: {
+    from: string
+    to: string
+  }) => {
     const move = await worktreeCommand({
       common,
       args: [
         'move',
-        path,
-        aside,
+        from,
+        to,
       ],
     })
 
-    if (move.status !== 0) {
-      return move.stderr.trim().slice(-300) || 'its folder could not be renamed'
+    return move.status === 0 ? undefined : move.stderr.trim().slice(-300) || 'git could not rename its folder'
+  }
+
+  const refused = await rename({
+    from: path,
+    to: checking,
+  })
+
+  if (refused) {
+    return refused
+  }
+
+  const status = force ? undefined : await git({
+    cwd: checking,
+    args: [
+      'status',
+      '--porcelain',
+      '--ignore-submodules=none',
+    ],
+  })
+
+  if (status && (!status.ok || status.out !== '')) {
+    const stuck = await rename({
+      from: checking,
+      to: path,
+    })
+
+    return stuck ? `it has uncommitted changes and is now at ${checking}: ${stuck}` : 'it has uncommitted changes'
+  }
+
+  removing.add(leaving)
+
+  try {
+    const stuck = await rename({
+      from: checking,
+      to: leaving,
+    })
+
+    if (stuck) {
+      return `it is now at ${checking}: ${stuck}`
     }
 
     const removal = await worktreeCommand({
@@ -446,7 +477,7 @@ async function removeWorktree({
       args: [
         'remove',
         '--force',
-        aside,
+        leaving,
       ],
     })
 
@@ -454,14 +485,14 @@ async function removeWorktree({
       log({
         level: 'error',
         operation: 'deleting removed copy',
-        file: aside,
+        file: leaving,
         error: new Error(removal.stderr.trim().slice(-300) || 'git was stopped before it finished'),
       })
     }
 
     return undefined
   } finally {
-    removing.delete(aside)
+    removing.delete(leaving)
   }
 }
 
@@ -485,7 +516,7 @@ export async function finishRemovals({
     folder,
     { withFileTypes: true },
   )
-    .filter(entry => entry.isDirectory() && CHECKED_FOR_REMOVAL.test(entry.name))
+    .filter(entry => entry.isDirectory() && REMOVING.test(entry.name))
     .map(entry => join(
       folder,
       entry.name,

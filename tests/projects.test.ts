@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { fakeGithubTools } from './setup/github.ts'
 import { symlinkSync as linkCopyFolder, unlinkSync as unlinkCopyFolder } from 'node:fs'
@@ -5841,5 +5842,57 @@ test(
       ),
       'utf8',
     )).toBe('draft\n')
+  },
+)
+
+test(
+  'a copy the server was killed while checking for removal is back in its place, with its work, after the next start',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['half-checked'],
+    })
+    await othrys.stop()
+    const checking = `${copy!.path}.${randomUUID()}.checking`
+    git({
+      cwd: project,
+      args: [
+        'worktree',
+        'move',
+        copy!.path,
+        checking,
+      ],
+    })
+    await othrys.start()
+    await until({
+      what: 'the next start to put the copy back',
+      check: () => existsSync(join(
+        copy!.path,
+        'draft.txt',
+      )),
+    })
+    expect(existsSync(checking)).toBe(false)
+    expect(git({
+      cwd: project,
+      args: [
+        'worktree',
+        'list',
+      ],
+    })).toContain(`${copy!.path} `)
+    expect((await titan.owner({
+      args: [
+        'task',
+        'copy',
+        'half-checked',
+      ],
+    })).copy).toMatchObject({
+      state: 'flagged',
+      reason: UNCOMMITTED,
+    })
   },
 )
