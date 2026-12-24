@@ -2,7 +2,7 @@ import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
 import { requireMayRun, runBlocker, workToResume } from '#pauses/gate.ts'
 import { markQuotaWaiting, recordQuotaObservation } from './quota-observation.ts'
 import { finishQuotaProbe } from './account-waits.ts'
-import { recordQuotaWarnings } from './quota-warning.ts'
+import { recordQuotaWarnings, untoldLimits } from './quota-warning.ts'
 import { REFUSED_TURN } from './activity.ts'
 import { titansDir } from '#core/home-migration.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
@@ -436,6 +436,7 @@ export function createLiveSessions({
         owner: boolean
       }[] = []
       const resumedInputs = new Map<string, string>()
+      const limitInputs = new Map<string, string[]>()
 
       const input = async function* () {
         for await (const item of entry.input) {
@@ -632,6 +633,24 @@ export function createLiveSessions({
             )
           }
 
+          const telling = new Set([...limitInputs.values()].flat())
+          const limits = item.text.startsWith('/') ? [] : untoldLimits({
+            state,
+            task: card.id,
+            account: card.agent.account,
+          }).filter(line => !telling.has(line.id))
+
+          if (limits.length) {
+            item.text = [
+              item.text,
+              ...limits.map(line => `Othrys: ${line.text}.`),
+            ].join('\n\n')
+            limitInputs.set(
+              inputId,
+              limits.map(line => line.id),
+            )
+          }
+
           const probe = card.agent.account && state.accountProbes?.[card.agent.account]
 
           if (probe && inputs.includes(probe.input)) {
@@ -808,6 +827,32 @@ export function createLiveSessions({
         if (receipt && (receipt.phase === 'confirmed' || receipt.phase === 'refused')) {
           const pause = resumedInputs.get(receipt.inputId)
           resumedInputs.delete(receipt.inputId)
+          const told = receipt.phase === 'confirmed' ? limitInputs.get(receipt.inputId) ?? [] : []
+          limitInputs.delete(receipt.inputId)
+
+          for (const message of told) {
+            note({
+              fn: ({ writer }) => applyDecision({
+                writer,
+                decision: titanEvent({
+                  state: writer.state,
+                  cardId: TITAN_CARD,
+                  meta: {
+                    actor: 'othrys',
+                    at: at(),
+                    id: `${message}:told`,
+                  },
+                  change: {
+                    type: 'titan.received',
+                    data: {
+                      message,
+                      at: at(),
+                    },
+                  },
+                }),
+              }),
+            })
+          }
 
           if (pause && receipt.phase === 'confirmed') {
             note({

@@ -5,9 +5,37 @@ import { withWriter } from '#core/writer.ts'
 import { readSettings } from '#settings/store.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import type { TitanMessage } from '#titan/model.ts'
 import { agentActivity } from './activity.ts'
 import { quotaLeft, quotaLimitApplies } from './quota-state.ts'
 import type { PlanWindow } from './provider.ts'
+
+const warningPrefix = ({ account }: { account: string }) => `quota-warning:${account}:`
+
+const RESET_IN_TEXT = /\(resets ([^)]+)\)$/
+
+// The lines in a worker's chat that its agent has not read yet, for windows still open.
+export function untoldLimits({
+  state,
+  task,
+  account,
+}: {
+  state: TitanState
+  task: string
+  account?: string
+}): TitanMessage[] {
+  if (!account) {
+    return []
+  }
+
+  return (state.titanMessages ?? []).filter(message => {
+    const warning = message.task === task && message.id.startsWith(warningPrefix({ account }))
+    const reset = RESET_IN_TEXT.exec(message.text)?.[1]
+    const over = reset !== undefined && Date.parse(reset) <= Date.now()
+
+    return warning && !message.received && !over
+  })
+}
 
 function workersOn({
   state,
@@ -73,7 +101,7 @@ export async function recordQuotaWarnings({
       continue
     }
 
-    const id = `quota-warning:${account}:${encodeURIComponent(limit.label)}:${window}`
+    const id = `${warningPrefix({ account })}${encodeURIComponent(limit.label)}:${window}`
 
     const state = loadTitan({ titanId }).state
     const lines = [
