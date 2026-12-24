@@ -144,7 +144,7 @@ test(
       titan,
       text: 'And now?',
     })
-    expect(final.heard).not.toContain('Export written')
+    expect(final.session.received.join('\n')).not.toContain('Export written')
     expect(final.heard).toContain(`- record ${JSON.stringify(idOf({
       text: later,
       report: 'Upload needs a password',
