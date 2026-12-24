@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { DocumentEntry } from '#documents/list.ts'
@@ -41,7 +41,10 @@ const write = ({
     path,
     content,
   )
-  onTestFinished(() => rmSync(path))
+  onTestFinished(() => rmSync(
+    path,
+    { force: true },
+  ))
 
   return path
 }
@@ -91,7 +94,7 @@ const inPoleis = async () => {
 }
 
 test(
-  'a document belongs to the polis its header names, else to the one of the task that names it, else to no polis, and nothing outside the folder opens',
+  'a document belongs to the polis its header names, else to the one of the task that names it, else to no polis, also after either changes, and nothing outside the folder opens',
   async () => {
     const {
       mine,
@@ -139,6 +142,14 @@ test(
         '--no-start',
       ],
     })
+    const titles = async ({ polis }: { polis: string }) => (await documents({
+      args: [
+        'list',
+        polis,
+        '0',
+      ],
+    }) as unknown as { documents: DocumentEntry[] }).documents.map(({ title }) => title)
+    expect(await titles({ polis: 'theirs' })).toEqual([])
     await theirs.owner({
       args: [
         'outcome',
@@ -148,16 +159,38 @@ test(
         `Written down in ${named}`,
       ],
     })
-    const titles = async ({ polis }: { polis: string }) => (await documents({
-      args: [
-        'list',
-        polis,
-        '0',
-      ],
-    }) as unknown as { documents: DocumentEntry[] }).documents.map(({ title }) => title)
     expect(await titles({ polis: 'mine' })).toEqual(['Headed'])
     expect(await titles({ polis: 'theirs' })).toEqual(['Named by a task'])
     expect(await titles({ polis: '' })).toContain('Loose')
+
+    const longAgo = new Date('2026-01-01T00:00:00.000Z')
+    utimesSync(
+      dirname(named),
+      longAgo,
+      longAgo,
+    )
+    expect(await titles({ polis: 'mine' })).toEqual(['Headed'])
+    write({
+      file: 'belongs/later.md',
+      content: headed({
+        title: 'Written later',
+        titan: mine.id,
+        date: '2026-11-03',
+      }),
+    })
+    write({
+      file: 'belongs/loose.md',
+      content: headed({
+        title: 'Claimed',
+        titan: mine.id,
+        date: '2026-11-01',
+      }),
+    })
+    expect(await titles({ polis: 'mine' })).toEqual([
+      'Written later',
+      'Headed',
+      'Claimed',
+    ])
     expect(await documents({
       args: [
         'list',
@@ -287,6 +320,7 @@ test(
     ).click()
     await page.getByText('You came by the link.').waitFor()
     await page.keyboard.press('Escape')
+    expect(await rows.count()).toBeGreaterThan(MORE_THAN_A_PAGE)
 
     await rows.first().getByRole('button')
       .click()

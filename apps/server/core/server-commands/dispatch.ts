@@ -347,7 +347,7 @@ export function createServerCommands({
             send,
           })
         } else if (name === 'documents') {
-          documentsCommand({
+          await documentsCommand({
             ws,
             id,
             args,

@@ -2,7 +2,7 @@ import { countDocuments, listDocuments } from '#documents/list.ts'
 import { TitanError } from '#store/errors.ts'
 import type { CommandRequest } from './dispatch.ts'
 
-export function documentsCommand({
+export async function documentsCommand({
   ws,
   id,
   args,
@@ -25,7 +25,7 @@ export function documentsCommand({
       message: {
         type: 'receipt',
         id,
-        counts: countDocuments(),
+        counts: await countDocuments(),
       },
     })
 
@@ -44,7 +44,7 @@ export function documentsCommand({
     message: {
       type: 'receipt',
       id,
-      ...listDocuments({
+      ...await listDocuments({
         polis,
         after: offset,
       }),
