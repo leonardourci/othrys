@@ -187,6 +187,7 @@ export function SuggestionPicker<T extends PickerItem>({
   empty = 'Nothing in this Titan matches.',
   footer,
   className = '',
+  below = false,
 }: {
   id: string
   anchor: RefObject<HTMLElement | null>
@@ -198,6 +199,8 @@ export function SuggestionPicker<T extends PickerItem>({
   empty?: string
   footer?: ReactNode
   className?: string
+  // Opens under its field, for a field near the top of the screen; otherwise above the composer.
+  below?: boolean
 }) {
   const [
     rendered,
@@ -245,7 +248,8 @@ export function SuggestionPicker<T extends PickerItem>({
           composerTop,
           viewportBottom,
         )
-        const availableHeight = anchorTop - viewportTop
+        const fieldBottom = fieldBounds.bottom - fixedOriginInClient.top
+        const availableHeight = below ? viewportBottom - fieldBottom : anchorTop - viewportTop
         const gutters = PICKER_GUTTER * 2
         applyRuntimeStyle({
           element,
@@ -281,7 +285,7 @@ export function SuggestionPicker<T extends PickerItem>({
                 viewportRight - panel.width - PICKER_GUTTER,
               ),
             ),
-            top: anchorTop - panel.height,
+            top: below ? fieldBottom : anchorTop - panel.height,
           },
         })
       }
@@ -342,7 +346,10 @@ export function SuggestionPicker<T extends PickerItem>({
         )
       }
     },
-    [anchor],
+    [
+      anchor,
+      below,
+    ],
   )
   useEffect(
     () => {
