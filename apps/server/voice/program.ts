@@ -286,14 +286,13 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
         fail({ error })
       }
 
-      const updatePhase = state.phase === 'ready' ? 'verifying' : state.phase
-
       if (earlierServes) {
         return {
           ...state,
           installed: true,
           available: true,
-          phase: state.updating ? updatePhase : 'ready',
+          updating: undefined,
+          phase: 'ready',
           error: undefined,
         }
       }
@@ -302,7 +301,7 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
         return {
           ...state,
           installed: false,
-          phase: updatePhase,
+          phase: state.phase === 'ready' ? 'verifying' : state.phase,
         }
       }
 
