@@ -14,10 +14,75 @@ const recorded = ({ name }: { name: string }) => JSON.parse(readFileSync(
   'utf8',
 )) as Record<string, unknown>
 
-export async function fakeVitals({ history = 'history' }: { history?: 'history' | 'history-before-pages' } = {}) {
+const MINUTE_MS = 60_000
+const HOT_AT = 13
+
+function readingsRisingAndFalling({ url }: { url: string }) {
+  const asked = new URL(
+    url,
+    'http://vitals',
+  ).searchParams
+  const from = Date.parse(asked.get('from')!)
+  const to = Date.parse(asked.get('to')!)
+  const step = Math.max(
+    MINUTE_MS,
+    Math.ceil((to - from) / Number(asked.get('points')) / MINUTE_MS) * MINUTE_MS,
+  )
+  const starts = Array.from(
+    { length: Math.ceil((to - from) / step) },
+    (
+      _,
+      index,
+    ) => from + index * step,
+  )
+  const at = ({ time }: { time: number }) => new Date(time).toISOString()
+
+  return {
+    from: at({ time: from }),
+    to: at({ time: to }),
+    points: starts.map((
+      time,
+      index,
+    ) => {
+      const load = Math.abs(index % 24 - 12) + 2
+
+      return {
+        at: at({ time }),
+        minutes: step / MINUTE_MS,
+        cores: {
+          total: 15,
+          inUse: load,
+          most: load,
+        },
+        heat: {
+          celsius: 40 + load,
+          mostCelsius: 40 + load,
+          hotMinutes: load > HOT_AT ? 1 : 0,
+        },
+        memory: {
+          totalBytes: 51_539_607_552,
+          usedBytes: load * 2 ** 30,
+        },
+      }
+    }),
+    hottest: {
+      at: at({ time: from }),
+      celsius: 54,
+    },
+    hot: {
+      times: 1,
+      minutes: 1,
+      first: at({ time: from }),
+    },
+    since: '2020-01-01T00:00:00Z',
+  }
+}
+
+export async function fakeVitals({ history = 'history' }: { history?: 'history' | 'history-before-pages' | 'filled' } = {}) {
   const asked: string[] = []
   let name = 'studio'
   let awake = true
+  let held: Promise<void> | undefined
 
   const server = createServer(async (
     req,
@@ -62,9 +127,20 @@ export async function fakeVitals({ history = 'history' }: { history?: 'history' 
       })
     }
 
+    if (!req.url?.startsWith('/v1/history')) {
+      return answer({
+        body: {
+          ...recorded({ name: 'now' }),
+          name,
+        },
+      })
+    }
+
+    await held
+
     return answer({
       body: {
-        ...recorded({ name: req.url?.startsWith('/v1/history') ? history : 'now' }),
+        ...history === 'filled' ? readingsRisingAndFalling({ url: req.url }) : recorded({ name: history }),
         name,
       },
     })
@@ -87,6 +163,15 @@ export async function fakeVitals({ history = 'history' }: { history?: 'history' 
     },
     wake: () => {
       awake = true
+    },
+    holdHistory: () => {
+      const {
+        promise,
+        resolve,
+      } = Promise.withResolvers<void>()
+      held = promise
+
+      return resolve
     },
   }
 }
