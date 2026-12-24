@@ -429,6 +429,11 @@ test(
       })
       const scrolled = await list.evaluate(async list => {
         const missing = new Set<string>()
+        list.scrollIntoView({
+          inline: 'start',
+          behavior: 'instant',
+        })
+        await new Promise(requestAnimationFrame)
         const screen = list.getBoundingClientRect()
         const step = list.clientHeight / 2
         const rows = list.querySelectorAll<HTMLElement>('[data-column], [data-task]')
