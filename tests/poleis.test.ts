@@ -10,12 +10,35 @@ import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
-test('a suggested polis name is unused after the city names are taken', () => {
-  const names = ['athens', 'sparta', 'delphi', 'corinth', 'thebes', 'rhodes', 'piraeus', 'epidaurus', 'olympia', 'syracuse', 'knossos', 'argos', 'lesbos', 'mycenae', 'miletus', 'polis-17']
-  const poleis = Object.fromEntries(names.map(name => [name, {}]))
+test(
+  'a suggested polis name is unused after the city names are taken',
+  () => {
+    const names = [
+      'athens',
+      'sparta',
+      'delphi',
+      'corinth',
+      'thebes',
+      'rhodes',
+      'piraeus',
+      'epidaurus',
+      'olympia',
+      'syracuse',
+      'knossos',
+      'argos',
+      'lesbos',
+      'mycenae',
+      'miletus',
+      'polis-17',
+    ]
+    const poleis = Object.fromEntries(names.map(name => [
+      name,
+      {},
+    ]))
 
-  expect(pickPolis({ poleis }).name).toBe('polis-18')
-})
+    expect(pickPolis({ poleis }).name).toBe('polis-18')
+  },
+)
 import { taskStateText } from './setup/task-folder.ts'
 import { git } from './setup/upgrade.ts'
 
