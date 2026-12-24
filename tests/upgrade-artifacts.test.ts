@@ -188,7 +188,7 @@ const activeUi = () => {
   return readFileSync(
     join(
       directory,
-      'apps/web/index.html',
+      'ui/index.html',
     ),
     'utf8',
   )
