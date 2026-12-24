@@ -5,6 +5,8 @@ import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
 
+const FULL_TIME = /^\w+day, \w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s[AP]M, São Paulo$/
+
 let app: Othrys
 beforeAll(async () => {
   app = await startOthrys()
@@ -43,6 +45,7 @@ test.each([
         height: 900,
       },
       touch: width === 390,
+      timezone: 'America/Sao_Paulo',
       reducedMotion: true,
     })
     app.claude.plan({
@@ -74,14 +77,26 @@ test.each([
     const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
     const notice = chat.getByRole(
       'separator',
-      { name: /claude:test has 0% left of its week \(resets Thursday .+switch my agent below/ },
+      { name: /claude:test has 0% left of its week \(resets Thursday 6:00 PM\)\. .+switch my agent below/ },
     )
 
     await notice.waitFor({ state: 'visible' })
 
-    await page.locator(`[data-task="${created.card.id}"]`).getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday /)
+    await page.locator(`[data-task="${created.card.id}"]`).getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday 6:00 PM\)$/)
       .waitFor()
-    await chat.getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday /).waitFor()
+    await chat.getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday 6:00 PM\)$/).waitFor()
+    const time = notice.locator('time')
+    expect(await time.textContent()).toMatch(/^\d{1,2}:\d{2}\s[AP]M$/)
+
+    if (width === 390) {
+      await time.tap()
+      await notice.getByText(FULL_TIME).waitFor()
+    } else {
+      await time.hover()
+      await page.getByRole('tooltip').filter({ hasText: FULL_TIME })
+        .waitFor()
+    }
+
     await titan.owner({
       args: [
         'send',
@@ -94,6 +109,12 @@ test.each([
       { exact: true },
     ).waitFor()
     expect(await notice.count()).toBe(1)
+    await page.clock.setFixedTime(new Date('2099-01-01T15:00:00Z'))
+    await page.reload()
+    await chat.getByRole(
+      'separator',
+      { name: /\(resets 6:00 PM\)/ },
+    ).waitFor()
     expect(await chat.getByText(/^queued$/i).count()).toBe(0)
     expect(await chat.getByText(
       'Not sent',
