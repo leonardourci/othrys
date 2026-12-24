@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { MachineReading } from '#machines/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
-import { Chip } from '#web-shared/ui/chip.tsx'
+import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { HotLine } from './hot-line.tsx'
 import { MachineCharts } from './machine-charts.tsx'
@@ -46,9 +46,15 @@ function Facts({
 
   return (
     <>
-      {hottest && <Chip onClick={() => go({ at: hottest.at })}>Hottest: {Math.round(hottest.celsius)} °C {isLong({ id: range }) ? 'on' : 'at'} {moment}</Chip>}
+      {hottest && (
+        <ChipButton onClick={() => go({ at: hottest.at })}>
+          {`Hottest: ${Math.round(hottest.celsius)} °C ${isLong({ id: range }) ? 'on' : 'at'} ${moment}`}
+        </ChipButton>
+      )}
       {firstHot !== undefined && (
-        <Chip className="text-red" onClick={() => go({ at: firstHot })}>Slowed down {times}, {lengthText({ minutes: hot.minutes })}</Chip>
+        <ChipButton icon="temperature" className="text-red!" onClick={() => go({ at: firstHot })}>
+          {`Slowed down ${times}, ${lengthText({ minutes: hot.minutes })}`}
+        </ChipButton>
       )}
       {saysWhenHot && hot.times === 0 && <span className="text-meta text-muted">Never slowed down in this time.</span>}
     </>
@@ -181,7 +187,7 @@ function MachineTimeline({
 
   return (
     <>
-      <div className={`machine-facts mt-3 mb-3.5 flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1.5 ${pale ? 'opacity-40' : ''}`}>
+      <ChipList className={`machine-facts mt-3 mb-3.5 min-h-8 ${pale ? 'opacity-40' : ''}`}>
         <Facts
           view={view}
           range={range}
@@ -189,7 +195,7 @@ function MachineTimeline({
           go={show}
         />
         {range === 'all' && <Pager view={view} back={back} goBack={goBack} />}
-      </div>
+      </ChipList>
       <MachineCharts
         view={view}
         range={range}
