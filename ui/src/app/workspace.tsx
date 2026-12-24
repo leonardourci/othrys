@@ -51,7 +51,7 @@ import { Detail } from '#web-tasks/detail.tsx'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 import { TaskCreate } from '#web-tasks/task-create.tsx'
 import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
-import { FloatingCards, floatingPlaces, useBackClosesCard } from '#web-tasks/floating-cards.tsx'
+import { FloatingCards, useBackClosesCard, useFloatingPlaces } from '#web-tasks/floating-cards.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { useInstallationPending } from '#web-workers/dispatch-resource.ts'
@@ -232,6 +232,10 @@ export function TitanView({
   const viewport = useWorkspaceViewport()
   const phone = phoneLayout({ width: viewport.width })
   const [
+    rowList,
+    setRowList,
+  ] = useState<HTMLDivElement | null>(null)
+  const [
     columnRequest,
     setColumnRequest,
   ] = useState<{
@@ -272,7 +276,8 @@ export function TitanView({
       page: 'titan',
     },
     setView: setPageView,
-    places: floatingPlaces({
+    places: useFloatingPlaces({
+      rows: rowList,
       width: viewport.width,
       phone,
     }),
@@ -409,10 +414,6 @@ export function TitanView({
         key: ({ item }) => item.id,
       }),
     })) : orderedColumns
-  const [
-    rowList,
-    setRowList,
-  ] = useState<HTMLDivElement | null>(null)
   const titanFolded = view.workspace.collapsed && !phone
   const chatFolded = view.workspace.chatCollapsed && !phone
   const requestedProject = columnRequest
@@ -1307,14 +1308,14 @@ export function TitanView({
           {workspaceReady && (
             <KeepWhileCovered covered={covered}>
               <div className="titan-page flex h-full min-h-0 flex-row gap-2.5 overflow-visible max-phone:gap-0">
-                <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full ${chatFolded ? 'collapsed w-10 flex-none rounded-card border border-line [&>.chat-fold]:inset-x-1.25' : 'flex flex-none'}`}>
+                <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full ${chatFolded ? 'collapsed w-10 flex-none rounded-card border border-line [&>.chat-fold]:inset-x-1.25' : 'flex min-w-0 max-phone:flex-none'}`}>
                   <IconButton
                     className="chat-fold absolute top-3 right-1.75 z-4 p-1 max-phone:hidden"
                     label={chatFolded ? 'Unfold chat' : 'Fold chat'}
                     onClick={toggleChat}
                     icon={chatFolded ? 'chevron_right' : 'chevron_left'}
                   />
-                  <FoldContent open={!chatFolded} className="chat-content flex h-full grow [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 [&>.titan-chat]:shrink-0 [&>.titan-chat]:rounded-xl [&>.titan-chat]:border [&>.titan-chat]:border-line max-phone:[&>.titan-chat]:min-w-0 max-phone:[&>.titan-chat]:rounded-none max-phone:[&>.titan-chat]:border-0">
+                  <FoldContent open={!chatFolded} className="chat-content flex h-full min-w-0 grow [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 [&>.titan-chat]:rounded-xl [&>.titan-chat]:border [&>.titan-chat]:border-line max-phone:[&>.titan-chat]:min-w-0 max-phone:[&>.titan-chat]:rounded-none max-phone:[&>.titan-chat]:border-0">
                     <ProfileSurface name="chat" titanId={navigation.titanId}>
                       <TitanChat
                         titanId={navigation.titanId}
@@ -1342,7 +1343,7 @@ export function TitanView({
                 </div>
 
                 <TaskReferencesProvider references={references} openTask={revealTask}>
-                  <div className="titan-main relative flex min-h-0 min-w-0 flex-1 flex-col max-phone:w-screen max-phone:flex-none">
+                  <div className="titan-main relative flex min-h-0 min-w-rows-min flex-1 flex-col max-phone:w-screen max-phone:min-w-0 max-phone:flex-none">
                     <FloatingCards
                       shown={active || !phone}
                       active={active}

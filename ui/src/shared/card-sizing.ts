@@ -9,6 +9,7 @@ const closedMinimumHeight = parseFloat(
   styles?.getPropertyValue('--spacing-card-closed-height') ?? '',
 )
 const subtaskIndent = parseFloat(styles?.getPropertyValue('--spacing-subtask-indent') ?? '')
+const floatingWidth = parseFloat(styles?.getPropertyValue('--spacing-floating-card') ?? '')
 const phoneBreakpoint = parseFloat(styles?.getPropertyValue('--breakpoint-phone') ?? '')
 
 export const WORKSPACE_SIZING = {
@@ -28,6 +29,26 @@ export const CARD_SIZING = {
     dropScale: 0.12,
   },
 } as const
+
+const FLOATING_CARDS = {
+  width: Number.isFinite(floatingWidth) ? floatingWidth : 380,
+  gap: unit * 3,
+  padding: unit * 2,
+} as const
+
+export const floatingCardsFitting = ({ width }: { width: number }) => {
+  const {
+    width: card,
+    gap,
+    padding,
+  } = FLOATING_CARDS
+  const room = width - padding * 2
+
+  return Math.max(
+    1,
+    Math.floor((room + gap) / (card + gap)),
+  )
+}
 
 function cardGrid({
   width,
