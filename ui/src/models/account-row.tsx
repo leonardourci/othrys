@@ -176,13 +176,13 @@ export function AccountRow({
   const nameLabel = <Chip>{fields.label}</Chip>
   const chip = nameChip ? nameChip({ chip: nameLabel }) : nameLabel
   const main = configured ? (
-    <span className="account-main flex min-w-0 flex-1 items-center gap-2 max-phone:flex-col max-phone:items-start max-phone:gap-0">
+    <span className="account-main flex min-w-0 flex-1 items-center gap-2 max-phone:flex-col max-phone:items-start max-phone:gap-1">
       {chip}
       <span className="truncate text-meta text-muted">Configured in settings.json</span>
     </span>
   ) : (
     <Button
-      className="account-main min-h-0 min-w-0 flex-1 cursor-text justify-start gap-2 p-0 text-left normal-case max-phone:flex-col max-phone:items-start max-phone:gap-0"
+      className="account-main min-h-0 min-w-0 flex-1 cursor-text justify-start gap-2 p-0 text-left normal-case max-phone:flex-col max-phone:items-start max-phone:gap-1"
       aria-label={`Edit ${fields.label}`}
       disabled={!editable}
       onClick={() => setEditing(true)}
