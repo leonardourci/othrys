@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MemoryFile } from '#memory/files.ts'
 import type { Command } from '#web-app/connection.ts'
+import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
 
 const AUTOSAVE_MS = 800
 
@@ -25,10 +26,6 @@ export function useMemoryText({
   notify({ text }: { text: string }): void
 }) {
   const [
-    loaded,
-    setLoaded,
-  ] = useState<string>()
-  const [
     draft,
     setDraft,
   ] = useState(() => unsavedDrafts.get(file))
@@ -37,47 +34,35 @@ export function useMemoryText({
     setSaving,
   ] = useState(false)
   const [
-    error,
+    saveError,
     setError,
   ] = useState('')
+  const key = `memory-text:${file}`
+  const revision = entry?.revision
+  const readRevision = useRef(revision)
+  const list = useCachedList<string>({
+    key,
+    connected: connected && !saving,
+    open: true,
+    fetch: async () => String((await command({
+      name: 'memory',
+      args: [
+        'read',
+        file,
+      ],
+    })).text ?? ''),
+  })
+  const loaded = list.value
+  const error = saveError || list.error || ''
 
   useEffect(
     () => {
-      if (!connected || saving) {
-        return
-      }
-
-      let current = true
-      command({
-        name: 'memory',
-        args: [
-          'read',
-          file,
-        ],
-      }).then(
-        receipt => {
-          if (current) {
-            setLoaded(String(receipt.text ?? ''))
-          }
-        },
-        (failure: Error) => {
-          if (current) {
-            setError(failure.message)
-          }
-        },
-      )
-
-      return () => {
-        current = false
+      if (readRevision.current !== revision) {
+        readRevision.current = revision
+        list.reload()
       }
     },
-    [
-      file,
-      entry?.revision,
-      connected,
-      command,
-      saving,
-    ],
+    [revision],
   )
 
   const draftAtClose = useRef<Draft>(undefined)
@@ -101,7 +86,10 @@ export function useMemoryText({
         ],
       })
       unsavedDrafts.delete(file)
-      setLoaded(text)
+      receiveValue({
+        key,
+        value: text,
+      })
       setDraft(current => !current || current.text === text ? undefined : {
         ...current,
         base: text,

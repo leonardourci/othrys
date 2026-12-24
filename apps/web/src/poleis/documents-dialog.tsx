@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DocumentEntry } from '#documents/list.ts'
 import type { Command } from '#web-app/connection.ts'
+import { useCachedList } from '#web-shared/cached-list.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 
 const ROWS_BEFORE_END = '400px'
+
+interface DocumentsPage {
+  documents: DocumentEntry[]
+  total: number
+}
 
 export function DocumentsDialog({
   polis,
@@ -21,46 +27,57 @@ export function DocumentsDialog({
   open({ document }: { document: DocumentEntry }): void
   close(): void
 }) {
+  const read = async ({ after }: { after: number }) => await command({
+    name: 'documents',
+    args: [
+      'list',
+      polis,
+      String(after),
+    ],
+  }) as unknown as DocumentsPage
+  const newest = useCachedList<DocumentsPage>({
+    key: `documents:${polis}`,
+    connected: true,
+    open: true,
+    fetch: () => read({ after: 0 }),
+  })
   const [
-    documents,
-    setDocuments,
-  ] = useState<DocumentEntry[]>([])
+    older,
+    setOlder,
+  ] = useState<{
+    below?: DocumentsPage
+    documents: DocumentEntry[]
+  }>({ documents: [] })
   const [
-    total,
-    setTotal,
-  ] = useState<number>()
-  const [
-    error,
+    olderError,
     setError,
   ] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const loading = useRef(false)
-  const more = total === undefined || documents.length < total
+  const first = newest.value
+  const documents = [
+    ...first?.documents ?? [],
+    ...older.below === first ? older.documents : [],
+  ]
+  const error = olderError || newest.error
+  const more = !first || documents.length < first.total
 
   const load = async () => {
-    if (loading.current) {
+    if (loading.current || !first) {
       return
     }
 
     loading.current = true
 
     try {
-      const page = await command({
-        name: 'documents',
-        args: [
-          'list',
-          polis,
-          String(documents.length),
+      const page = await read({ after: documents.length })
+      setOlder({
+        below: first,
+        documents: [
+          ...documents.slice(first.documents.length),
+          ...page.documents,
         ],
-      }) as unknown as {
-        documents: DocumentEntry[]
-        total: number
-      }
-      setDocuments(shown => [
-        ...shown,
-        ...page.documents,
-      ])
-      setTotal(page.total)
+      })
     } catch (failure) {
       setError((failure as Error).message)
     } finally {
@@ -92,7 +109,8 @@ export function DocumentsDialog({
       return () => observer.disconnect()
     },
     [
-      documents,
+      first,
+      older,
       more,
       error,
     ],

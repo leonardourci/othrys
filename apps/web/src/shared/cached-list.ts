@@ -124,8 +124,25 @@ function read<T>({
       })
     }
 
+    const before = entry.list.value
+
     try {
       const next = await fetch({ refresh })
+
+      // A value the page received meanwhile, such as a save, is newer than this answer.
+      if (entry.list.value !== before) {
+        publish({
+          key,
+          entry,
+          list: {
+            ...entry.list,
+            reloading: false,
+          },
+        })
+
+        return
+      }
+
       const same = JSON.stringify(next) === JSON.stringify(entry.list.value)
       publish({
         key,

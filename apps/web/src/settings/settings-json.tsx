@@ -3,6 +3,7 @@ import type { SettingsText } from '#settings/text.ts'
 import type { Command } from '#web-app/connection.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { matchesShortcut, REDO_LABEL, shortcutLabel, UNDO_LABEL } from '#web-shared/shortcuts.ts'
+import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
 import { useTouch } from '#web-shared/screen.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Keycap } from '#web-shared/ui/keycap.tsx'
@@ -10,6 +11,7 @@ import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { changedLines } from './json-changes.ts'
 import { useSettingsRevision } from './shared-settings.ts'
 
+const SETTINGS_TEXT = 'settings-text'
 const TOKENS = /("(?:[^"\\]|\\.)*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?/g
 const LINE = 'block min-h-5 px-3 data-changed:bg-gold-wash data-wrong:bg-red/8'
 const NUMBER = 'block h-5 px-2.5 text-right data-changed:text-ink data-changed:shadow-changed-line data-wrong:font-bold data-wrong:text-red'
@@ -101,23 +103,36 @@ export function SettingsJson({
   const field = useRef<HTMLTextAreaElement>(null)
   const touch = useTouch()
   const revision = useSettingsRevision()
+  const file = useCachedList<SettingsText>({
+    key: SETTINGS_TEXT,
+    connected,
+    open: true,
+    fetch: async () => withoutLastBreak({
+      answer: await command({
+        name: 'settings-text',
+        args: ['read'],
+      }),
+    }),
+  })
+  const readRevision = useRef(revision)
   const [
     saved,
     setSaved,
-  ] = useState<SettingsText>()
+  ] = useState(file.value)
   const [
     typed,
     setTyped,
-  ] = useState(unsaved ?? '')
+  ] = useState(unsaved ?? file.value?.text ?? '')
   const [first] = useState(typed)
   const [
     mistakes,
     setMistakes,
-  ] = useState<SettingsText['mistakes']>([])
+  ] = useState<SettingsText['mistakes']>(unsaved === undefined ? file.value?.mistakes ?? [] : [])
   const [
-    error,
+    saveError,
     setError,
   ] = useState('')
+  const error = saveError || file.error
   const [
     saving,
     setSaving,
@@ -135,32 +150,32 @@ export function SettingsJson({
     }
   }
 
-  const read = async () => {
-    const next = withoutLastBreak({
-      answer: await command({
-        name: 'settings-text',
-        args: ['read'],
-      }),
-    })
+  useEffect(
+    () => {
+      const next = file.value
 
-    if (unsaved !== undefined && unsaved !== next.text) {
-      setSaved(next)
-      setMistakes([])
-    } else {
-      show({ next })
-    }
-  }
+      if (!next || next === saved) {
+        return
+      }
+
+      if (unsaved !== undefined && unsaved !== next.text) {
+        setSaved(next)
+        setMistakes([])
+      } else {
+        show({ next })
+      }
+    },
+    [file.value],
+  )
 
   useEffect(
     () => {
-      if (connected) {
-        read().catch((failure: Error) => setError(failure.message))
+      if (readRevision.current !== revision) {
+        readRevision.current = revision
+        file.reload()
       }
     },
-    [
-      connected,
-      revision,
-    ],
+    [revision],
   )
 
   const lines = useMemo(
@@ -232,6 +247,10 @@ export function SettingsJson({
         setMistakes(next.mistakes)
         showLine({ index: next.mistakes[0]!.line - 1 })
       } else {
+        receiveValue({
+          key: SETTINGS_TEXT,
+          value: next,
+        })
         show({ next })
       }
     } catch (failure) {
@@ -242,7 +261,7 @@ export function SettingsJson({
 
       if (code === 'REVISION_CONFLICT') {
         setError('settings.json changed meanwhile. Your text stays, and the marks now show how it differs from the new file.')
-        await read()
+        file.reload()
       } else {
         setError(message)
       }
