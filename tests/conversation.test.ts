@@ -752,6 +752,8 @@ describe(
         } = written({ budget: 100_000 })
 
         expect(transcript.length).toBeGreaterThan(2)
+        expect(transcript.every(record => typeof record.uuid === 'string' && record.uuid.length > 0)).toBe(true)
+        expect(new Set(transcript.map(record => record.uuid)).size).toBe(transcript.length)
         expect(transcript.map(record => record.parentUuid)).toEqual([
           null,
           ...transcript.slice(
