@@ -340,6 +340,7 @@ test(
     })
     const realFetch = fetch
 
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
     const reroutedFetch: typeof fetch = (
       input,
       init,
