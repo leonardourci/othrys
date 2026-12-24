@@ -1,6 +1,6 @@
-import { appendFileSync, closeSync, existsSync, fstatSync, openSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, fstatSync, openSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { chatFileLines, readAt, type ChatLine } from '#chat/log.ts'
+import { chatFileLines, queueChatWrite, readAt, type ChatLine } from '#chat/log.ts'
 import { log } from '#core/diagnostics.ts'
 import type { TitanEvent } from '#core/model.ts'
 import type { LogEntry } from '#store/log.ts'
@@ -77,6 +77,11 @@ export function appendTimes({
     )
   }
 }
+
+export const removeTimes = ({ dir }: { dir: string }) => rmSync(
+  timesPath({ dir }),
+  { force: true },
+)
 
 export const changeOf = ({ line }: { line: StateLine }): TimeChange => ({
   at: line.at,
@@ -382,35 +387,34 @@ const upToDate = ({
   status?: SavedStatus
 }) => !status || (changes.at(-1)?.state === status.state && changes.at(-1)?.at === status.at)
 
-export async function taskTimes({
-  titan,
-  task,
-  dir,
-  decisions,
-  from,
-  status,
-}: {
+interface TimesSource {
   titan: string
   task: string
   dir: string
   decisions: string
   from?: string
   status(): SavedStatus | undefined
-}): Promise<TaskTimes> {
-  const kept = readTimes({
-    titan,
-    task,
-    dir,
-    from,
-  })
+}
 
-  if (kept && upToDate({
+function keptTimes({
+  status,
+  ...source
+}: TimesSource): TaskTimes | undefined {
+  const kept = readTimes(source)
+
+  return kept && upToDate({
     changes: kept.changes,
     status: status(),
-  })) {
-    return kept
-  }
+  }) ? kept : undefined
+}
 
+async function rebuildTimes({
+  titan,
+  task,
+  dir,
+  decisions,
+  status,
+}: TimesSource): Promise<TaskTimes> {
   const started = performance.now()
   const built = await buildTimes({
     dir,
@@ -456,4 +460,15 @@ export async function taskTimes({
     ...built,
     bytes: 0,
   }
+}
+
+// A rebuild takes its turn with the chat lines saved to the same log, so it never replaces a command it did not read.
+export async function taskTimes({ ...source }: TimesSource): Promise<TaskTimes> {
+  return keptTimes(source) ?? await queueChatWrite({
+    path: join(
+      source.dir,
+      source.decisions,
+    ),
+    run: async () => keptTimes(source) ?? await rebuildTimes(source),
+  })
 }

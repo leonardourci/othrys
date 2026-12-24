@@ -7,7 +7,7 @@ import { loadTitan } from '#core/store.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 import { CHAT_KIND, type LogFact } from '#store/log.ts'
-import { appendTimes, longCommands } from '#tasks/times-file.ts'
+import { appendTimes, longCommands, removeTimes } from '#tasks/times-file.ts'
 import { nativeSources, nativeWindow } from '#titan/native-window.ts'
 import { CATCH_UP_OVERLAP_MS, eventEntries, inConversationOrder, transcriptChat } from './capture.ts'
 import { alreadyInLog, ensureOutputs, flushOutputs, load, queueChatWrite, shapeEntry, type ChatInput, type PendingOutputs } from './log.ts'
@@ -23,6 +23,37 @@ const taskFolder = ({
   titan: titanId,
   task,
 })
+
+function saveCommandTimes({
+  titanId,
+  task,
+  dir,
+  chat,
+}: {
+  titanId: string
+  task: string
+  dir: string
+  chat: ChatInput[]
+}): boolean {
+  try {
+    appendTimes({
+      dir,
+      lines: longCommands({ lines: chat }),
+    })
+
+    return true
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'times.append',
+      titanId,
+      taskId: task,
+      error,
+    })
+
+    return false
+  }
+}
 
 function appendTaskChat({
   titanId,
@@ -102,25 +133,22 @@ function appendTaskChat({
         return 0
       }
 
+      // Times come first: a stop between the two writes repeats a command, which reading ignores, and never loses one.
+      const timesSaved = saveCommandTimes({
+        titanId,
+        task,
+        dir,
+        chat,
+      })
+
       await nativeHome().files.changeTask({
         titan: titanId,
         task,
         decide: () => [...facts.values()],
       })
 
-      try {
-        appendTimes({
-          dir,
-          lines: longCommands({ lines: chat }),
-        })
-      } catch (error) {
-        log({
-          level: 'error',
-          operation: 'times.append',
-          titanId,
-          taskId: task,
-          error,
-        })
+      if (!timesSaved) {
+        removeTimes({ dir })
       }
 
       for (const fact of facts.values()) {
