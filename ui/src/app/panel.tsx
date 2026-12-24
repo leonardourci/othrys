@@ -7,7 +7,7 @@ import type { TitanSummary } from '#core/server-titans.ts'
 import { BottomSheet } from '#web-shared/ui/bottom-sheet.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { NavChip } from './nav-chip.tsx'
-import type { PhoneNavigation } from './polis-bar.tsx'
+import type { NavigationSheet } from './polis-bar.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
 import { openUsage } from '#web-usage/usage-open.ts'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
@@ -88,7 +88,7 @@ export function Panel({
   titan?: TitanSummary
   waiting: number
   sheet({ close }: { close(): void }): ReactNode
-  bar({ navigation }: { navigation?: PhoneNavigation }): ReactNode
+  bar({ navigation }: { navigation: NavigationSheet }): ReactNode
 }) {
   const peeking = useTopEdgePeek({ enabled: shown && hidden && !phone })
   const [
@@ -98,14 +98,13 @@ export function Panel({
   const compact = hidden && (phone || !peeking)
   const touch = useTouch()
   const navOverlay = hidden && !phone && !touch
-  const phoneHeader = shown && phone && compact
   useEffect(
-    () => {
-      if (!phoneHeader) {
-        setSheetOpen(false)
-      }
-    },
-    [phoneHeader],
+    () => setSheetOpen(false),
+    [
+      shown,
+      phone,
+      compact,
+    ],
   )
   useLayoutEffect(
     () => {
@@ -136,6 +135,18 @@ export function Panel({
   const settings = page === 'settings'
   const settingsLabel = settings ? 'Close Settings' : 'Settings'
   const memory = page === 'memory'
+  const navigation = ({
+    onlyWhenTitansHidden,
+  }: { onlyWhenTitansHidden: boolean }): NavigationSheet => ({
+    open: () => setSheetOpen(true),
+    expanded: sheetOpen,
+    onlyWhenTitansHidden,
+  })
+  const navigationSheet = sheetOpen && (
+    <BottomSheet label="Navigation" close={() => setSheetOpen(false)}>
+      {sheet}
+    </BottomSheet>
+  )
   const titanLabel = titan && (
     <TitanLabel name={titan.name} icon={titan.icon} size={ICON_SIZE.control} />
   )
@@ -188,35 +199,29 @@ export function Panel({
                 setSheetOpen(true)
               }}
             />
-          ) : bar({
-            navigation: {
-              open: () => setSheetOpen(true),
-              expanded: sheetOpen,
-            },
-          })}
+          ) : bar({ navigation: navigation({ onlyWhenTitansHidden: false }) })}
           {offline && <span className="offline text-meta text-red" role="status">offline</span>}
           {mainPages}
         </header>
-        {sheetOpen && (
-          <BottomSheet label="Navigation" close={() => setSheetOpen(false)}>
-            {sheet}
-          </BottomSheet>
-        )}
+        {navigationSheet}
       </>,
       document.body,
     )
   }
 
   return createPortal(
-    <motion.header
-      layoutScroll
-      className={BAR}
-      aria-label="Othrys navigation"
-    >
-      <Brand offline={offline} />
-      {bar({})}
-      {mainPages}
-    </motion.header>,
+    <>
+      <motion.header
+        layoutScroll
+        className={BAR}
+        aria-label="Othrys navigation"
+      >
+        <Brand offline={offline} />
+        {bar({ navigation: navigation({ onlyWhenTitansHidden: true }) })}
+        {mainPages}
+      </motion.header>
+      {navigationSheet}
+    </>,
     document.body,
   )
 }

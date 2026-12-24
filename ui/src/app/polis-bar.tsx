@@ -24,7 +24,8 @@ const FIT = {
   titanNameless: 5,
 }
 const MOST_FOLDED = FIT.titanNameless
-const SEGMENT_BUTTON = 'h-full min-h-0 touch-none gap-1.5 rounded-none px-2 py-0 font-bold any-pointer-coarse:touch-auto'
+const SEGMENT_BUTTON = 'min-h-0 touch-none gap-1.5 rounded-none px-2 py-0 font-bold any-pointer-coarse:touch-auto'
+const EXPANDED_TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
 // The name field grows with the name, so a long one stays readable while it is typed.
 const EDITED_SEGMENT = '[&_.input]:h-6 [&_.input]:w-auto! [&_.input]:max-w-80 [&_.input]:min-w-24 [&_.input]:py-0 [&_.input]:field-sizing-content [&_.titan-name-note]:hidden'
 const DRAGGED_SEGMENT = '[[data-drag-preview]_&]:rounded-full [[data-drag-preview]_&]:border [[data-drag-preview]_&]:border-line [[data-drag-preview]_&]:bg-surface'
@@ -37,9 +38,10 @@ export interface PolisGroup {
   titans: TitanSummary[]
 }
 
-export interface PhoneNavigation {
+export interface NavigationSheet {
   open(): void
   expanded: boolean
+  onlyWhenTitansHidden: boolean
 }
 
 interface Editing {
@@ -52,7 +54,7 @@ interface SegmentActions {
   surface: string
   open({ titan }: { titan: string }): void
   stop: ReactNode
-  navigation?: PhoneNavigation
+  navigation: NavigationSheet
   openMenu({ place }: { place: TitanMenuPlace }): void
   editing?: Editing
   rename({
@@ -252,17 +254,21 @@ function TitanSegment({
   current,
   named,
   actions,
+  sheet,
 }: {
   titan: TitanSummary
   polis: string
   current: boolean
   named: boolean
   actions: SegmentActions
+  // The navigation sheet this segment opens when it is the open Titan's, as its badge decides.
+  sheet?: NavigationSheet
 }) {
   const editing = actions.editing?.titan === titan.id ? actions.editing : undefined
   const fill = current ? 'bg-polis/18' : ''
-  const navigation = current ? actions.navigation : undefined
+  const navigation = current ? sheet : undefined
   const label = navigation ? `${titanTitle(titan)}: open navigation` : titanTitle(titan)
+  const height = navigation ? EXPANDED_TOUCH_TARGET : 'h-full'
   const openMenu = ({
     at,
     opener,
@@ -283,9 +289,9 @@ function TitanSegment({
     },
     disabledSort: !!editing,
     // The drag preview copies this button alone, so there it draws its own pill.
-    className: `${SEGMENT_BUTTON} ${DRAGGED_SEGMENT}`,
+    className: `${height} ${SEGMENT_BUTTON} ${DRAGGED_SEGMENT}`,
   })
-  const segment = `titan-segment flex h-6.5 items-center border-l border-polis/30 ${fill}`
+  const segment = `titan-segment flex h-6.5 items-center border-l border-polis/30 last:rounded-r-full ${fill}`
 
   if (editing) {
     return (
@@ -457,9 +463,13 @@ function PolisBadge({
   const nameless = current ? level >= FIT.hereNameless : level >= FIT.othersNameless
   const named = !group.icon || !nameless
   const look = current ? 'border-polis bg-polis/7' : 'border-polis/30 bg-surface'
-  const clip = folded ? '' : 'overflow-hidden'
   const alone = current && level >= FIT.hereAlone
   const shown = alone ? group.titans.filter(titan => titan.id === selected) : group.titans
+  const titansHidden = shown.length < group.titans.length
+  const { navigation } = actions
+  const sheet = titansHidden || !navigation.onlyWhenTitansHidden ? navigation : undefined
+  const opensSheet = current && !!sheet
+  const clip = folded || opensSheet ? '' : 'overflow-hidden'
 
   return (
     <div
@@ -488,6 +498,7 @@ function PolisBadge({
               current={titan.id === selected}
               named={titan.id === selected ? level < FIT.titanNameless : level < FIT.hereNameless}
               actions={actions}
+              sheet={sheet}
             />
           ))}
         </SortGroup>
@@ -516,7 +527,7 @@ export function PolisBar({
   stop: ReactNode
   create: ReactNode
   changeLooks: ChangeLooks
-  navigation?: PhoneNavigation
+  navigation: NavigationSheet
   surface: string
   // What the old Titan dropdown held for this Titan: its projects, Add project and, for the open one, Fold and Hide.
   menu({ titan }: { titan: TitanSummary }): ReactNode

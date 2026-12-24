@@ -99,6 +99,19 @@ for (const engine of [
         'button',
         { name: 'open navigation' },
       )
+      const tapsAtItsEdges = await trigger.evaluate(element => {
+        const box = element.getBoundingClientRect()
+        const middle = box.left + box.width / 2
+
+        return [
+          box.top + 2,
+          box.bottom - 2,
+        ].every(y => element.contains(document.elementFromPoint(
+          middle,
+          y,
+        )))
+      })
+      expect(tapsAtItsEdges).toBe(true)
       await trigger.tap()
       const sheet = page.locator('[aria-label="Navigation"]')
       await sheet.waitFor()
@@ -106,7 +119,7 @@ for (const engine of [
       expect(await sheet.evaluate(element => getComputedStyle(element).animationName)).toBe('none')
       const triggerTarget = await trigger.boundingBox()
       expect(triggerTarget?.width).toBeGreaterThanOrEqual(44)
-      expect(triggerTarget?.height).toBeGreaterThanOrEqual(24)
+      expect(triggerTarget?.height).toBeGreaterThanOrEqual(44)
       const choice = sheet.getByRole(
         'button',
         {
@@ -369,7 +382,7 @@ test(
     await bar.waitFor({ state: 'detached' })
     await page.setViewportSize(PHONE)
     await titanChips.waitFor()
-    await expect(phoneNav.count()).resolves.toBe(0)
+    await expect(page.locator('.phone-header').count()).resolves.toBe(0)
   },
 )
 
@@ -554,21 +567,18 @@ test(
       viewport: WIDE,
       touch: true,
     })
-    const bar = topBar({ page })
-    await bar.getByRole(
+    const titanChips = topBar({ page }).getByRole(
       'navigation',
       { name: 'Titan navigation' },
-    ).waitFor()
+    )
+    await titanChips.waitFor()
     await page.keyboard.press('ControlOrMeta+s')
-    await bar.waitFor({ state: 'detached' })
+    await titanChips.waitFor({ state: 'detached' })
     await page.getByRole(
       'button',
       { name: 'Show the nav' },
     ).tap()
-    await bar.getByRole(
-      'navigation',
-      { name: 'Titan navigation' },
-    ).waitFor()
+    await titanChips.waitFor()
   },
 )
 

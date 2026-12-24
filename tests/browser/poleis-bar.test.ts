@@ -1,5 +1,5 @@
 import type { Locator, Page } from 'playwright-core'
-import { beforeAll, beforeEach, expect, test } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
@@ -13,13 +13,18 @@ const LAPTOP = {
   width: 1280,
   height: 800,
 }
+const NARROW_DESKTOP = {
+  width: 900,
+  height: 800,
+}
+const NAME_OUTSIDE_RANDOM_TITAN_NAMES = 'Agrotera'
 const MORE_POLEIS = [
-  'lab',
-  'clinic',
-  'studio',
-  'garden',
-  'forge',
-  'harbour',
+  'laboratory',
+  'west-clinic',
+  'east-studio',
+  'rose-garden',
+  'iron-forge',
+  'old-harbour',
 ]
 
 let othrys: Othrys
@@ -165,6 +170,23 @@ const button = ({
     exact: typeof name === 'string',
   },
 )
+
+async function rename({
+  titan,
+  name,
+}: {
+  titan: Titan
+  name: string
+}) {
+  await titan.owner({
+    args: [
+      'titan',
+      'set',
+      '--name',
+      name,
+    ],
+  })
+}
 
 async function fitsWithoutScrolling({ page }: { page: Page }) {
   const bar = titanBar({ page })
@@ -314,6 +336,64 @@ test(
     const sheet = phone.locator('[aria-label="Navigation"]')
     await sheet.waitFor()
     expect(await opener.getAttribute('aria-expanded')).toBe('true')
+  },
+)
+
+test(
+  'when a narrow desktop window hides the open polis’s other Titans, its open Titan opens the navigation sheet that reaches them',
+  async () => {
+    editSettings({
+      change: ({ document }) => {
+        for (const name of MORE_POLEIS) {
+          document.poleis![name] = {
+            folders: [],
+            accounts: ['claude:test'],
+          }
+        }
+      },
+    })
+    await rename({
+      titan: artemis,
+      name: NAME_OUTSIDE_RANDOM_TITAN_NAMES,
+    })
+    onTestFinished(() => rename({
+      titan: artemis,
+      name: 'Artemis',
+    }))
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: poseidon.id,
+      viewport: NARROW_DESKTOP,
+    })
+    const personal = polis({
+      page,
+      name: 'personal',
+    })
+    const opener = button({
+      within: personal,
+      name: 'Poseidon: open navigation',
+    })
+    await opener.waitFor()
+    expect(await button({
+      within: titanBar({ page }),
+      name: NAME_OUTSIDE_RANDOM_TITAN_NAMES,
+    }).count()).toBe(0)
+    expect(await opener.getAttribute('aria-haspopup')).toBe('dialog')
+    expect(await opener.getAttribute('aria-expanded')).toBe('false')
+
+    await opener.click()
+    const sheet = page.getByRole(
+      'dialog',
+      { name: 'Navigation' },
+    )
+    await sheet.waitFor()
+    expect(await opener.getAttribute('aria-expanded')).toBe('true')
+    await button({
+      within: sheet,
+      name: NAME_OUTSIDE_RANDOM_TITAN_NAMES,
+    }).click()
+    await page.waitForURL(`http://127.0.0.1:${othrys.port()}/titan/${artemis.id}/`)
+    await sheet.waitFor({ state: 'detached' })
   },
 )
 
