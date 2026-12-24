@@ -39,6 +39,7 @@
     "apps/server/pauses": ["browser/phone", "quota-waits"],
     "apps/server/poleis": ["browser/polis-warning", "cli", "helper-models", "poleis", "settings-file", "workers"],
     "apps/server/preferences": ["browser/nav", "browser/project-rows", "browser/titan-widths", "memory-migration", "settings", "settings-file"],
+    "apps/server/programs": ["browser/voice*", "voice*"],
     "apps/server/projects": ["browser/pickers", "columns", "copy-root", "handoffs", "pickers", "subprocesses"],
     "apps/server/routine-helper": ["helper-models", "helper-retention", "stalls", "updates", "usage"],
     "apps/server/runner": ["runner-link"],

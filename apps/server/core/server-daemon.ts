@@ -1528,7 +1528,7 @@ export async function startServer({
   ).unref()
   let upgradeTimer: NodeJS.Timeout | undefined
 
-  const close = async () => {
+  const close = async ({ restarting }: { restarting?: boolean } = {}) => {
     const stopping = performance.now()
     closed = true
     log({
@@ -1540,7 +1540,7 @@ export async function startServer({
     const deadline = Date.now() + BACKGROUND_STOP_MS
     await waitForWork({
       work: {
-        'voice server': voice.close(),
+        'voice server': voice.close({ restarting }),
         'runner connections': runnerHub?.close(),
       },
       deadline,
@@ -1743,10 +1743,10 @@ export async function startServer({
   })
 
   background({
-    name: 'voice program update',
+    name: 'voice server',
     run: async () => {
       if (!closed && !readSettings().settings.voice.serverUrl) {
-        await voice.updateProgram()
+        await voice.resume()
       }
     },
   })
