@@ -85,6 +85,14 @@ const openFromRow = async ({
     page,
     id,
   }).waitFor()
+  // The card takes focus once it is laid out; acting before then would race that focus.
+  await until({
+    what: 'focus inside the opened card',
+    check: () => floating({
+      page,
+      id,
+    }).evaluate(card => card.contains(document.activeElement)),
+  })
 }
 
 const floatingIds = ({ page }: { page: Page }) => page.evaluate(() =>
