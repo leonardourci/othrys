@@ -192,7 +192,7 @@ othrys-vitals logs | jq -c 'select(.level != "info")'
 - Apple does not document its sensor chip, so a new macOS can take the degrees away. The word for heat does not depend on it.
 - A Mac does not say at how many degrees it slows down, so `limitCelsius` is `null` there.
 - In a container it shows the whole computer, not the container's share. Docker hides the slowdown count, so `heat.state` is `null` there on Intel.
-- On Windows only the build, the tests and the install on GitHub's machines have been tried, not a real computer at a desk. It counts at most 64 processors there.
+- On Windows only the build, the tests and the install on GitHub's machines have been tried, not a real computer at a desk. With more than 64 processors, which Windows splits into groups, it may show only some of them.
 
 ## Build and test
 

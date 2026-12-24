@@ -10,7 +10,7 @@ use windows::{
     },
 };
 
-const MOST_PROCESSORS: usize = 64;
+const ROOM_FOR_PROCESSORS: usize = 1024;
 const NO_BATTERY: u8 = 128;
 const UNKNOWN: u8 = 255;
 
@@ -32,13 +32,13 @@ impl Sensors {
 }
 
 fn cores() -> Vec<CoreTimes> {
-    let mut processors = [Processor::default(); MOST_PROCESSORS];
+    let mut processors = vec![Processor::default(); ROOM_FOR_PROCESSORS];
     let mut written = 0;
     let answer = unsafe {
         NtQuerySystemInformation(
             SystemProcessorPerformanceInformation,
             processors.as_mut_ptr().cast(),
-            size_of_val(&processors) as u32,
+            size_of_val(processors.as_slice()) as u32,
             &mut written,
         )
     };
@@ -53,7 +53,7 @@ fn core_times(processor: &Processor) -> CoreTimes {
     let time = |time: i64| time.unsigned_abs();
     let total = time(processor.KernelTime) + time(processor.UserTime);
     CoreTimes {
-        busy: total - time(processor.IdleTime),
+        busy: total.saturating_sub(time(processor.IdleTime)),
         total,
     }
 }

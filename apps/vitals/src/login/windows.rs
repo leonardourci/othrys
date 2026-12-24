@@ -37,8 +37,7 @@ pub fn remove(program: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Whoever waits for this program's output would otherwise wait for the started one, too.
-fn keep_own_output() {
+fn keep_output_from_started_program() {
     let handles = [
         io::stdin().as_raw_handle(),
         io::stdout().as_raw_handle(),
@@ -51,7 +50,7 @@ fn keep_own_output() {
 }
 
 pub fn start_without_a_window(program: &Path) -> io::Result<()> {
-    keep_own_output();
+    keep_output_from_started_program();
     Command::new(program)
         .arg("serve")
         .creation_flags(CREATE_NO_WINDOW)
