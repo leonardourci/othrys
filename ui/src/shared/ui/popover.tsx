@@ -15,6 +15,7 @@ export function Popover({
   disabled = false,
   invalid = false,
   describedBy,
+  defaultOpen = false,
 }: {
   label: string
   trigger: ReactNode
@@ -27,11 +28,13 @@ export function Popover({
   disabled?: boolean
   invalid?: boolean
   describedBy?: string
+  // Opens as soon as it shows, for a choice the owner already asked to make.
+  defaultOpen?: boolean
 }) {
   const [
     open,
     setOpen,
-  ] = useState(false)
+  ] = useState(defaultOpen)
   const root = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const id = useId()

@@ -62,12 +62,15 @@ export function TitanNameEditor({
   saved,
   taken,
   iconSize = ICON_SIZE.heading,
+  pickIcon = false,
   save,
   cancel,
 }: {
   saved: TitanIdentity
   taken: string[]
   iconSize?: number
+  // Opens with its icon grid shown, for Change icon.
+  pickIcon?: boolean
   save({
     name,
     icon,
@@ -87,9 +90,11 @@ export function TitanNameEditor({
   const done = useRef(false)
   useEffect(
     () => {
-      input.current?.focus(); input.current?.select()
+      if (!pickIcon) {
+        input.current?.focus(); input.current?.select()
+      }
     },
-    [],
+    [pickIcon],
   )
   const name = draft.trim()
   const isDuplicate = !!name && duplicate({
@@ -133,6 +138,7 @@ export function TitanNameEditor({
         value={icon}
         choices={TITAN_ICONS}
         size={iconSize}
+        defaultOpen={pickIcon}
         pick={({ icon }) => {
           setIcon(icon); input.current?.focus()
         }}

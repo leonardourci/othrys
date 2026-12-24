@@ -10,6 +10,7 @@ export function IconPicker({
   size = ICON_SIZE.control,
   pick,
   footer,
+  defaultOpen,
 }: {
   value: string
   choices: string[]
@@ -17,11 +18,13 @@ export function IconPicker({
   size?: number
   pick({ icon }: { icon: string }): void
   footer?: ReactNode
+  defaultOpen?: boolean
 }) {
   return (
     <Popover
       label={label}
       below
+      defaultOpen={defaultOpen}
       className="icon-picker [&_.popover-panel]:w-icon-menu [&_.popover-panel]:p-1.5 [&>.button]:min-h-0 [&>.button]:px-1 [&>.button]:py-0.75"
       trigger={<Icon name={value} size={size} />}
     >
