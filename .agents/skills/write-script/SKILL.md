@@ -1,21 +1,23 @@
 ---
 name: write-script
-description: Add or change a script in Othrys, such as a build step, CI helper, migration, cleanup or a command a person or agent runs by hand. Covers whether a script is needed, how to find what makes one slow, choosing shell, TypeScript or Rust, and what a script must have before it moves or deletes anything. Read before adding a file under scripts/ or making a script faster.
+description: Add or change a script or small program in the Othrys repository, such as a build step, CI helper, migration, cleanup or a command a person or agent runs by hand. Covers whether one is needed, choosing shell, TypeScript or a small Rust program, what to do before rewriting something to make it faster, and what a script must have before it moves or deletes anything. Read before adding a file under scripts/, making a script faster or moving code to Rust.
 ---
 
 # Write a script
 
-## Is a script needed?
+## Choose what fits the job
 
-- [ ] Look first for an `othrys` command, a `package.json` script or a tool the project already has.
-- [ ] When it runs often, make it run less: ask again only after something changed, make one call instead of ten, or keep the answer.
-- [ ] Measure before making a script faster. Split its time into starting the program, our own code, and waiting for Git, GitHub, the network or the disk. Another language shortens only the first two.
+This holds for scripts and for small programs that are part of Othrys.
 
-## Choose the language
+- [ ] Look first whether something does it already: an `othrys` command, a `package.json` script, or a tool the project has.
+- [ ] Remove waste before choosing a faster language. Measure, and split the time into starting the program, our own code, and waiting for Git, GitHub, the network or the disk. Then ask again only after something changed, make one call instead of ten, or keep the answer. Another language does not shorten the waiting.
+- [ ] Keep what people see in the web page, so the phone, the browser and the desktop app all get it.
 
-1. **Shell** for a few commands in a row, with no data to parse and nothing to remember between runs. Once it needs a list, JSON, a retry or a test, use TypeScript.
-2. **TypeScript** for everything else. It shares the server's code, types and tests. Add no script in another language, such as Python.
-3. **Rust** when the program must work without Node, or when measurements show that TypeScript is too slow for one that starts very often while somebody waits or runs all the time. Try to put it in a Rust program the repository already ships, such as the [hook program](../othrys-write-hooks/SKILL.md). A new one must be built for every system, checked, downloaded, updated and logged, so ask the owner first and follow [build-integration](../build-integration/SKILL.md).
+Then take the first one that is enough:
+
+1. **Shell** for a few commands in a row.
+2. **TypeScript** for reading and changing data, JSON, retries, one-off work and anything that needs a test. It shares the server's code and types. Add no script in another language, such as Python.
+3. **A small Rust program** when it runs all the time, starts very often, reads very many files, must not lose data, or must run where nothing is installed. Othrys talks to it through its own small commands or API, as it does with the hook, the voice server and vitals. Try to put the work in one of those first. A new program must be built for every system, checked, downloaded, updated and logged, so ask the owner first and follow [build-integration](../build-integration/SKILL.md).
 
 ## Every script
 
