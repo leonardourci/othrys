@@ -996,6 +996,14 @@ test(
       theirs,
       'Personal',
     )
+    const inSpaced = join(
+      spaced,
+      'notes.md',
+    )
+    writeFileSync(
+      inSpaced,
+      'Personal',
+    )
     const ours = join(
       work,
       'notes.md',
@@ -1017,6 +1025,19 @@ test(
         [
           'Bash',
           { command: `cat ${theirs}` },
+        ],
+        [
+          'Bash',
+          { command: `cat "${inSpaced}"` },
+        ],
+        [
+          'Bash',
+          {
+            command: `cat ${inSpaced.replaceAll(
+              ' ',
+              '\\ ',
+            )}`,
+          },
         ],
         [
           'Write',
@@ -1046,7 +1067,7 @@ test(
           tool,
           input,
         }),
-        tool,
+        JSON.stringify(input),
       ).toMatchObject({ permissionDecision: 'deny' })
     }
 
