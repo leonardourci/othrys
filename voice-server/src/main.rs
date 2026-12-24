@@ -35,6 +35,7 @@ async fn main() -> anyhow::Result<()> {
     }
     let service =
         othrys_voice_server::service::Service::new(othrys_voice_server::cache::Cache::standard()?);
+    let stop = asked_to_stop()?;
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
     println!(
         "{}",
@@ -51,7 +52,7 @@ async fn main() -> anyhow::Result<()> {
             "closed"
         }
         () = service.abandoned(limit) => "no_clients",
-        () = asked_to_stop() => "signal",
+        () = stop => "signal",
     };
     service.stopped(reason);
     tokio::time::sleep(LAST_LINE_TIME).await;
@@ -62,19 +63,22 @@ async fn main() -> anyhow::Result<()> {
 const LAST_LINE_TIME: std::time::Duration = std::time::Duration::from_millis(100);
 
 #[cfg(feature = "engine")]
-async fn asked_to_stop() {
+fn asked_to_stop() -> std::io::Result<impl std::future::Future<Output = ()>> {
     #[cfg(unix)]
-    {
-        use tokio::signal::unix::{signal, SignalKind};
-        if let Ok(mut terminate) = signal(SignalKind::terminate()) {
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    Ok(async move {
+        #[cfg(unix)]
+        {
             tokio::select! {
                 _ = tokio::signal::ctrl_c() => {}
                 _ = terminate.recv() => {}
             }
-            return;
         }
-    }
-    let _ = tokio::signal::ctrl_c().await;
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+        }
+    })
 }
 
 #[cfg(not(feature = "engine"))]
