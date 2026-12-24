@@ -2,9 +2,9 @@ import { createContext, Fragment, useContext, useLayoutEffect, useMemo, useRef, 
 import { createStore, useStore, type StoreApi } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
-import { ReferenceBadge } from '#web-titan/reference-badge.tsx'
-import { CHIP_SPACE, WORD_JOINER } from '#web-titan/draft.ts'
-import { CHIP_SOURCE } from '#web-titan/message-selection.ts'
+import { ReferenceBadge } from '#web-chat/reference-badge.tsx'
+import { CHIP_SPACE, WORD_JOINER } from '#web-chat/draft.ts'
+import { CHIP_SOURCE } from '#web-chat/message-selection.ts'
 
 const stateIcons: Record<string, string> = {
   working: 'in_progress',

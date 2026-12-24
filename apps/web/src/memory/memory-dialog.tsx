@@ -7,7 +7,7 @@ import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
-import { DocumentPlaceContext } from '#web-titan/document-place.ts'
+import { DocumentPlaceContext } from '#web-chat/document-place.ts'
 import { useMemoryText } from './use-memory-text.ts'
 import { usePaste } from './use-paste.ts'
 
