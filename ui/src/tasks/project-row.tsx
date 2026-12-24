@@ -43,7 +43,7 @@ export function ProjectRows({
     <div
       ref={ref}
       data-sort-surface={`project-rows:${titanId}`}
-      className="project-rows flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto rounded-xl border border-line bg-raised p-2 max-phone:rounded-none max-phone:border-0"
+      className="project-rows flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto p-2 max-phone:bg-raised"
       role="list"
       aria-label="Projects"
     >

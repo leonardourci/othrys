@@ -100,7 +100,7 @@ export function Resize({
       aria-valuetext={`${preview ?? value} pixels`}
       aria-valuenow={preview ?? value}
       data-resizing={preview !== null}
-      className={`absolute -inset-y-px -right-4.25 z-6 w-4.25 cursor-col-resize touch-none outline-none after:absolute after:top-resize-grip after:left-1 after:block after:h-11 after:w-1 after:rounded-sm after:bg-muted after:opacity-70 after:transition-colors hover:after:bg-gold hover:after:opacity-100 data-[resizing=true]:after:bg-gold data-[resizing=true]:after:opacity-100 max-phone:hidden ${keyboardFocus}`}
+      className={`absolute inset-y-0 -right-2.25 z-6 w-3 cursor-col-resize touch-none outline-none after:absolute after:top-resize-grip after:left-0.5 after:block after:h-11 after:w-1 after:rounded-sm after:bg-muted after:opacity-70 after:transition-colors hover:after:bg-gold hover:after:opacity-100 data-[resizing=true]:after:bg-gold data-[resizing=true]:after:opacity-100 max-phone:hidden ${keyboardFocus}`}
       onPointerDown={e => {
         if (e.button !== 0 || !e.isPrimary) {
           return

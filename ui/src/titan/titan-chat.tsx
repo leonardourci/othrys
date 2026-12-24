@@ -632,7 +632,7 @@ export const TitanChat = memo(function TitanChat({
 
   return (
     <aside
-      className={`titan-chat relative flex min-h-0 flex-col overflow-visible rounded-xl border border-line bg-surface max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
+      className={`titan-chat relative flex min-h-0 flex-col overflow-visible bg-(--chat-ground) max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
       aria-label="Titan’s chat"
       style={runtimeStyle({
         width: width ?? view.titanWidth,
