@@ -844,6 +844,7 @@ test(
         )
       },
     })
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
     const nav = page.getByRole(
       'button',
       { name: 'open navigation' },
@@ -933,12 +934,11 @@ test(
     ).tap()
     await until({
       what: 'the rows to fill the screen',
-      check: async () => (await box({ target: page.locator('.project-rows') })).left === 0,
+      check: async () => (await box({ target: workspace.locator('.project-rows') })).left === 0,
     })
     await refusedStopFits()
     dropConnection()
-    const connection = page.locator(`[data-titan-workspace="${titan.id}"]`)
-      .getByText('Connection lost. Reconnecting automatically.')
+    const connection = workspace.getByText('Connection lost. Reconnecting automatically.')
     await connection.waitFor()
     await until({
       what: 'the connection status to be inside the screen',
