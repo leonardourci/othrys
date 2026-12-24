@@ -29,7 +29,13 @@ const LONG_WORD = 'unbroken'.repeat(12)
 const WIDE_ROW = `| ${`${LONG_WORD} | `.repeat(4)}`
 const WIDE_TEXT = `${LONG_WORD}\n\n\`\`\`text\n${LONG_WORD}\n\`\`\`\n\n${WIDE_ROW}\n|${' --- |'.repeat(4)}\n${WIDE_ROW}`.trim()
 const OWN_SCROLL = '.code-block pre, .markdown-table'
-const SWIPE = 150
+const SWIPE_XS = [
+  300,
+  260,
+  220,
+  180,
+  140,
+]
 const WIDE_SCREEN_WIDTH = 1440
 const ONE_LINE_HEIGHT = 24
 const SUBPIXEL = 1
@@ -138,15 +144,42 @@ async function swipeSideways({
   })
   const bounds = (await target.boundingBox())!
   const session = await page.context().newCDPSession(page)
-  await session.send(
-    'Input.synthesizeScrollGesture',
+  const y = bounds.y + bounds.height / 2
+  const touch = ({
+    type,
+    x,
+  }: {
+    type: 'touchStart' | 'touchMove' | 'touchEnd'
+    x?: number
+  }) => session.send(
+    'Input.dispatchTouchEvent',
     {
-      x: PHONE.width / 2,
-      y: bounds.y + bounds.height / 2,
-      xDistance: -SWIPE,
-      gestureSourceType: 'touch',
+      type,
+      touchPoints: x === undefined ? [] : [
+        {
+          x,
+          y,
+        },
+      ],
     },
   )
+  await touch({
+    type: 'touchStart',
+    x: SWIPE_XS[0],
+  })
+
+  for (const x of SWIPE_XS.slice(1)) {
+    await touch({
+      type: 'touchMove',
+      x,
+    })
+    await nextFrames({
+      page,
+      count: 1,
+    })
+  }
+
+  await touch({ type: 'touchEnd' })
   await session.detach()
 }
 
