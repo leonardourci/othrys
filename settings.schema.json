@@ -58,7 +58,7 @@
   "x-widgets": {
     "titanList": {
       "type": "object",
-      "description": "Each polis with its Titans, projects, folders, accounts and memories. Open a Titan for its recheck interval and chat width, or to hide or remove it, and see which repositories more than one Titan claims.",
+      "description": "Each polis with its Titans, projects, accounts and memories. Open a Titan for its recheck interval and chat width, or to hide or remove it, and see which repositories more than one Titan claims.",
       "title": "Poleis",
       "x-page": {
         "section": "poleis",
@@ -82,7 +82,9 @@
           "memories",
           "inscribe",
           "icon",
-          "color"
+          "color",
+          "folder",
+          "folders"
         ]
       }
     },
