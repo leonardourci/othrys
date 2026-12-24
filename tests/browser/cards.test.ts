@@ -2878,7 +2878,7 @@ test(
 
     await nameInPolis({
       titan,
-      name: 'Mnemosyne',
+      name: 'Dione',
       polis: 'forms',
     })
     await nameInPolis({
@@ -2927,7 +2927,7 @@ test(
         .getByRole(
           'button',
           {
-            name: 'Mnemosyne',
+            name: 'Dione',
             exact: true,
           },
         )
