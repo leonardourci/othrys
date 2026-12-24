@@ -7,7 +7,9 @@ import { useTouch } from '#web-shared/screen.ts'
 import { clock, fullTime, withDeviceTimes } from '#web-shared/time.ts'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { skillIcon } from './skill-icons.ts'
-import { TouchLineTime } from './chat-line-touch.tsx'
+import { splitAccountUsers } from '#workers/account-users.ts'
+import { cloneElement, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
+import { TouchLineDetail } from './chat-line-touch.tsx'
 
 export const POLIS_WARNING_ICON = 'warning'
 
@@ -48,14 +50,51 @@ function MilestoneText({
   return <Tooltip content={commit}><span tabIndex={0}>{text}</span></Tooltip>
 }
 
-function LineTime({ at }: { at: string }) {
+function LineDetail({
+  detail,
+  children,
+}: {
+  detail: ReactNode
+  children: ReactElement<HTMLAttributes<HTMLElement>>
+}) {
   const touch = useTouch()
 
-  return touch ? <TouchLineTime at={at} /> : (
-    <Tooltip asChild content={fullTime({ at })}>
-      <time dateTime={at} tabIndex={0}>{clock({ at })}</time>
+  return touch ? <TouchLineDetail detail={detail}>{children}</TouchLineDetail> : (
+    <Tooltip asChild content={detail}>
+      {cloneElement(
+        children,
+        { tabIndex: 0 },
+      )}
     </Tooltip>
   )
+}
+
+function LineTime({ at }: { at: string }) {
+  return (
+    <LineDetail detail={fullTime({ at })}>
+      <time dateTime={at}>{clock({ at })}</time>
+    </LineDetail>
+  )
+}
+
+function AccountUsers({
+  users,
+  tasks,
+}: {
+  users: string
+  tasks: string[]
+}) {
+  const detail = (
+    <>
+      {`${users}:`}
+      {tasks.map((
+        title,
+        index,
+      ) => <span className="block" key={index}>{title}</span>)}
+    </>
+  )
+
+  return <LineDetail detail={detail}><span>{users}</span></LineDetail>
 }
 
 export function ChatLine({
@@ -67,7 +106,9 @@ export function ChatLine({
   at?: string
   commit?: string
 }) {
-  const shown = withDeviceTimes({ text: namedVersions({ text }) })
+  const written = withDeviceTimes({ text: namedVersions({ text }) })
+  const limit = splitAccountUsers({ text: written })
+  const shown = limit ? `${limit.before}${limit.users}${limit.after}` : written
 
   return (
     <div
@@ -77,7 +118,9 @@ export function ChatLine({
     >
       <MilestoneIcon text={text} />
       <span className="text-center">
-        <MilestoneText text={shown} commit={commit} />
+        {limit
+          ? <>{limit.before}<AccountUsers users={limit.users} tasks={limit.tasks} />{limit.after}</>
+          : <MilestoneText text={shown} commit={commit} />}
         {at && <>{' ·\u00a0'}<LineTime at={at} /></>}
       </span>
     </div>

@@ -59,7 +59,7 @@ jobs:
         if: steps.publisher.outputs.available == 'true'
         with:
           name: hook-program
-          path: hook-program/built
+          path: apps/hook/built
       - uses: actions/download-artifact@v4
         if: steps.publisher.outputs.available == 'true'
         with:
@@ -83,7 +83,7 @@ jobs:
           fi
       - name: Set up the hooks from the finished package
         if: steps.publisher.outputs.available == 'true'
-        run: node --conditions=source scripts/hook-program/check-package.ts server-build/*.tar.gz
+        run: node --conditions=source scripts/hook/check-package.ts server-build/*.tar.gz
       - name: Find every othrys-vitals in the finished package
         if: steps.publisher.outputs.available == 'true'
         run: test "$(tar -tzf server-build/*.tar.gz | grep -cE 'dist/vitals/[a-z0-9-]+/othrys-vitals(\.exe)?$')" -eq 5

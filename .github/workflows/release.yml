@@ -116,7 +116,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: hook-program
-          path: hook-program/built
+          path: apps/hook/built
       - uses: actions/download-artifact@v4
         with:
           name: othrys-vitals
@@ -180,7 +180,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: hook-program
-          path: hook-program/built
+          path: apps/hook/built
       - uses: actions/download-artifact@v4
         with:
           name: othrys-vitals
