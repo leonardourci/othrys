@@ -15,7 +15,7 @@ description: Add or change a script in Othrys, such as a build step, CI helper, 
 
 1. **Shell** for a few commands in a row, with no data to parse and nothing to remember between runs. Once it needs a list, JSON, a retry or a test, use TypeScript.
 2. **TypeScript** for everything else. It shares the server's code, types and tests. Add no script in another language, such as Python.
-3. **Rust** only when measurements show that TypeScript is too slow, and the program starts very often while somebody waits, runs all the time, or must work without Node. Try to put it in a Rust program the repository already ships, such as the [hook program](../othrys-write-hooks/SKILL.md). A new one must be built for every system, checked, downloaded, updated and logged, so ask the owner first.
+3. **Rust** only when measurements show that TypeScript is too slow, and the program starts very often while somebody waits, runs all the time, or must work without Node. Try to put it in a Rust program the repository already ships, such as the [hook program](../othrys-write-hooks/SKILL.md). A new one must be built for every system, checked, downloaded, updated and logged, so ask the owner first and follow [build-integration](../build-integration/SKILL.md).
 
 ## Every script
 
