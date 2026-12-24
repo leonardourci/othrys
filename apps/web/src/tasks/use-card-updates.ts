@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
+import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
 import { UPDATES_PAGE } from '#tasks/updates.ts'
 import { withNewest, withOlder, type UpdatesList, type UpdatesRead } from './updates-paging.ts'
 
@@ -24,13 +25,8 @@ export function useCardUpdates({
   connected: boolean
   through: number
 }): CardUpdates {
-  const [
-    held,
-    setHeld,
-  ] = useState<{
-    task: string
-    list?: UpdatesList
-  }>({ task })
+  const key = `card-updates:${task}`
+  const list = useReceivedValue<UpdatesList>({ key })
   const [
     error,
     setError,
@@ -43,8 +39,13 @@ export function useCardUpdates({
     attempt,
     setAttempt,
   ] = useState(0)
-  const list = held.task === task ? held.list : undefined
-  const latest = useRef(held)
+  const latest = useRef<{
+    task: string
+    list?: UpdatesList
+  }>({
+    task,
+    list,
+  })
   const readingOlder = useRef(false)
   const [
     loadingOlder,
@@ -88,12 +89,14 @@ export function useCardUpdates({
   }
 
   const publish = ({ list }: { list: UpdatesList }) => {
-    const history = {
+    latest.current = {
       task,
       list,
     }
-    latest.current = history
-    setHeld(history)
+    receiveValue({
+      key,
+      value: list,
+    })
   }
 
   const loadOlder = async () => {
@@ -141,7 +144,15 @@ export function useCardUpdates({
       }
 
       let cancelled = false
-      const previous = latest.current.task === task ? latest.current.list : undefined
+
+      if (latest.current.task !== task) {
+        latest.current = {
+          task,
+          list,
+        }
+      }
+
+      const previous = latest.current.list
 
       const loadHistory = async () => {
         try {
@@ -203,7 +214,7 @@ export function useCardUpdates({
 
   return {
     list,
-    loading: loading || loadingOlder,
+    loading: (loading && !list) || loadingOlder,
     error: error ?? olderError,
     loadOlder,
     retry: () => {

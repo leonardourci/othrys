@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { HistoryPoint, MachineHistory } from '#machines/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import { failureText } from '#web-models/account-row.tsx'
+import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
 import { MINUTE_MS, rangeOf, type RangeId, type Span } from './ranges.ts'
 
 export interface ShownPoint extends HistoryPoint {
@@ -292,6 +293,24 @@ export function useHistory({
     ],
   )
 
+  const lastViewKey = `machine-history:${address}:${points}:${range}`
+  const lastView = useReceivedValue<HistoryView>({ key: lastViewKey })
+  useEffect(
+    () => {
+      if (view && back === 0) {
+        receiveValue({
+          key: lastViewKey,
+          value: view,
+        })
+      }
+    },
+    [
+      back,
+      lastViewKey,
+      view,
+    ],
+  )
+
   if (view && view !== shown?.view) {
     setShown({
       address,
@@ -300,7 +319,12 @@ export function useHistory({
     })
   }
 
-  const last = shown?.address === address ? shown : undefined
+  const opened = lastView && {
+    range,
+    view: lastView,
+  }
+  const drawn = shown?.address === address ? shown : undefined
+  const last = drawn?.range === range ? drawn : opened ?? drawn
 
   return {
     view: view ?? last?.view,
