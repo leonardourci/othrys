@@ -6,7 +6,7 @@ import { decideLink } from './links.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
-import { failedChecks, newChangeRequests, newlyConflicting, type Link } from './model.ts'
+import { failedChecks, newChangeRequests, newlyConflicting, ranChecks, type Link } from './model.ts'
 import { liveTask, taskDone } from '#tasks/select.ts'
 import { githubErrorCode, githubRefused } from '#integrations/github/api.ts'
 import { pullRequestChangeRequests, pullRequestRef, pullRequestObservation, type PullRequestMergeability, type PullRequestObservation } from '#integrations/github/pull-request.ts'
@@ -96,7 +96,7 @@ function workerNews({
 
   const finished = checks && link.checks !== undefined
     && link.checks !== checks.summary
-    && checks.pending === 0 && checks.failed === 0
+    && ranChecks({ checks: checks.summary }) && checks.pending === 0 && checks.failed === 0
 
   if (finished && (card.sessionActivity ?? card.activity) !== 'working') {
     news.push(`Checks finished on ${observed.url}: ${checks.summary}.`)
