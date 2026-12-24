@@ -2,8 +2,9 @@ import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#core/command-meta.ts'
 import { POLIS_NAME } from '#memory/owner-polis.ts'
 import { agentAccounts, readSettingsFile, updateSettingsFile } from '#settings/file.ts'
+import { issuesText } from '#settings/schema-check.ts'
 import { TitanError } from '#store/errors.ts'
-import { poleisIssue } from './check.ts'
+import { poleisIssues } from './check.ts'
 import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
 import type { Polis } from './schema.ts'
 
@@ -118,7 +119,7 @@ export function savePolis({
           ...change,
         },
       }
-      const issue = poleisIssue({
+      const issues = poleisIssues({
         poleis,
         accounts: {
           ...document.accounts,
@@ -126,9 +127,9 @@ export function savePolis({
         },
       })
 
-      if (issue) {
+      if (issues.length) {
         refuse({
-          message: issue,
+          message: issuesText({ issues }),
           help: 'Register a new account in Settings › Models first, and give each folder to one polis',
         })
       }

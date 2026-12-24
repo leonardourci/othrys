@@ -6,6 +6,7 @@ import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsFile } from '#settings/file.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
 import { schemaText } from '#settings/schema-file.ts'
+import type { SettingsText } from '#settings/text.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { appendOldCardProject, appendOldProject, appendOldView } from './setup/old-home.ts'
@@ -111,6 +112,191 @@ test(
       JSON.stringify(repaired),
     )
     expect(await settings({ titan })).toMatchObject({ theme: 'dark' })
+  },
+)
+
+test(
+  'the page saves the whole settings text only when nothing in it is wrong, and names every mistake with its line',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    const send = async ({ args }: { args: string[] }) => await page.send({
+      name: 'settings-text',
+      args,
+    }) as SettingsText & {
+      type: string
+      code?: string
+    }
+    const save = ({
+      text,
+      revision,
+    }: Pick<SettingsText, 'text' | 'revision'>) => send({
+      args: [
+        'save',
+        text,
+        String(revision),
+      ],
+    })
+    const lineOf = ({
+      text,
+      part,
+    }: {
+      text: string
+      part: string
+    }) => text.split('\n').findIndex(line => line.includes(part)) + 1
+    const onDisk = () => readFileSync(
+      settingsPath(),
+      'utf8',
+    )
+    const before = onDisk()
+    onTestFinished(() => writeFileSync(
+      settingsPath(),
+      before,
+    ))
+    editSettings({
+      change: ({ document }) => {
+        document.global.logDays = 21
+        document.global.logMaxMB = 333
+        document.poleis = {
+          home: {
+            folders: ['~/one'],
+            accounts: ['claude:test'],
+          },
+        }
+      },
+    })
+    const opened = await send({ args: ['read'] })
+    expect(opened).toMatchObject({
+      text: onDisk(),
+      mistakes: [],
+    })
+    const {
+      text,
+      revision,
+    } = opened
+
+    const wrong = text.replace(
+      '"logDays": 21',
+      '"logDays": 0',
+    ).replace(
+      '"logMaxMB": 333',
+      '"logMaxMB": "big"',
+    )
+    expect((await save({
+      text: wrong,
+      revision,
+    })).mistakes).toEqual(expect.arrayContaining([
+      {
+        line: lineOf({
+          text: wrong,
+          part: '"logMaxMB"',
+        }),
+        problem: 'takes a whole number',
+      },
+      {
+        line: lineOf({
+          text: wrong,
+          part: '"logDays"',
+        }),
+        problem: 'takes at least 1',
+      },
+    ]))
+
+    const unknownAccount = text.replace(
+      '"accounts": [\n        "claude:test"',
+      '"accounts": [\n        "claude:gone"',
+    )
+    expect((await save({
+      text: unknownAccount,
+      revision,
+    })).mistakes).toEqual([
+      {
+        line: lineOf({
+          text: unknownAccount,
+          part: '"claude:gone"',
+        }),
+        problem: expect.stringContaining('claude:gone is not a registered account'),
+      },
+    ])
+
+    for (const broken of [
+      '"logDays": 21 "gone":',
+      '"logDays": many,',
+      '"logDays": \'21\',',
+      '"logDays" 21,',
+    ]) {
+      const unreadable = text.replace(
+        /"logDays": 21,?/,
+        broken,
+      )
+      expect((await save({
+        text: unreadable,
+        revision,
+      })).mistakes).toEqual([
+        {
+          line: lineOf({
+            text: unreadable,
+            part: broken,
+          }),
+          problem: expect.any(String),
+        },
+      ])
+    }
+
+    const withoutComma = text.replace(
+      '"logDays": 21,',
+      '"logDays": 21',
+    )
+    expect((await save({
+      text: withoutComma,
+      revision,
+    })).mistakes.map(({ line }) => line)).toEqual([
+      lineOf({
+        text: withoutComma,
+        part: '"logDays"',
+      }),
+    ])
+    expect(onDisk()).toBe(text)
+
+    const saved = await save({
+      text: text.replace(
+        '"logDays": 21',
+        '"logDays": 22',
+      ),
+      revision,
+    })
+    expect(saved).toMatchObject({
+      text: onDisk(),
+      mistakes: [],
+    })
+    expect(await settings({ titan })).toMatchObject({ logDays: 22 })
+    expect(changeLines()).toContainEqual(expect.objectContaining({
+      actor: 'owner',
+      key: 'global.logDays',
+      before: 21,
+      after: 22,
+    }))
+    expect(await save({
+      text,
+      revision,
+    })).toMatchObject({
+      type: 'error',
+      code: 'REVISION_CONFLICT',
+    })
+    expect(await settings({ titan })).toMatchObject({ logDays: 22 })
+
+    writeFileSync(
+      settingsPath(),
+      withoutComma,
+    )
+    const unreadable = await send({ args: ['read'] })
+    expect(unreadable.text).toBe(withoutComma)
+    expect(unreadable.mistakes).toHaveLength(1)
+    expect((await save({
+      text,
+      revision: unreadable.revision,
+    })).mistakes).toEqual([])
+    expect(await settings({ titan })).toMatchObject({ logDays: 21 })
   },
 )
 
@@ -832,7 +1018,7 @@ test(
     })).toBeUndefined()
 
     const unknown = await issueWith({ poleis: { work: polis({ accounts: ['claude:gone'] }) } })
-    expect(unknown).toContain('poleis.work.accounts: claude:gone is not a registered account')
+    expect(unknown).toContain('poleis.work.accounts[0]: claude:gone is not a registered account')
     expect(unknown).toContain('claude:test')
     expect(unknown).toContain('codex:test')
     expect(await issueWith({ poleis: { work: polis({ accounts: [] }) } }))
