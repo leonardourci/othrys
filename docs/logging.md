@@ -95,7 +95,7 @@ What failed in the last hour, most often first?
 jq -Rr 'fromjson? | select(.at > (now - 3600 | todate) and (.level == "error" or .level == "warn")) | "\(.level) \(.operation) \(.name // "") \(.code // .error.code // "")"' *.jsonl | sort | uniq -c | sort -rn
 ```
 
-Everything of one task, by its full id:
+Everything of one task, by its full id? For one Titan, use `.titanId` instead.
 
 ```sh
 jq -Rc --arg id task-… 'fromjson? | select(.taskId == $id)' *.jsonl
