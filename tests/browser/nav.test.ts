@@ -399,21 +399,18 @@ test(
       viewport: WIDE,
       touch: true,
     })
-    const bar = topBar({ page })
-    await bar.getByRole(
+    const titanChips = topBar({ page }).getByRole(
       'navigation',
       { name: 'Titan navigation' },
-    ).waitFor()
+    )
+    await titanChips.waitFor()
     await page.keyboard.press('ControlOrMeta+s')
-    await bar.waitFor({ state: 'detached' })
+    await titanChips.waitFor({ state: 'detached' })
     await page.getByRole(
       'button',
       { name: 'Show the nav' },
     ).tap()
-    await bar.getByRole(
-      'navigation',
-      { name: 'Titan navigation' },
-    ).waitFor()
+    await titanChips.waitFor()
   },
 )
 
