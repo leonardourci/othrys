@@ -325,7 +325,7 @@ export interface OthrysOptions {
   restart?(): void | Promise<void>
   stallDelay?: number
   idleDelay?: number
-  stallNow?(): number
+  stallNow?({ titanId }: { titanId: string }): number
   upgradeCheckNow?(): number
   stopGrace?: number
   probeTimeout?: number

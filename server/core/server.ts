@@ -77,7 +77,8 @@ export interface TitanMountOptions {
   stopGrace?: number
   recoveryPause?: number
   reminderScheduler?: ReminderScheduler
-  stallNow?(): number
+  // The time a Titan's stall check sees; called once at the start of each check.
+  stallNow?({ titanId }: { titanId: string }): number
   upgradeRoot?: string
   restart?(): void | Promise<void>
   keepHelperOff?: boolean

@@ -168,7 +168,7 @@ export function createHost({
   busyDelay?: number
   idleDelay?: number
   stopGrace?: number
-  stallNow?(): number
+  stallNow?({ titanId }: { titanId: string }): number
   compactionDelay?: number
   retryDelays?: number[]
   helperBound?: number
@@ -1027,7 +1027,7 @@ export function createHost({
     titanId,
     stallDelay,
     busyDelay,
-    now: stallNow,
+    now: stallNow && (() => stallNow({ titanId })),
     live,
     closing,
     armWake,
