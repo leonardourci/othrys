@@ -574,14 +574,10 @@ test(
       { steps: 5 },
     )
     await until({
-      what: 'the window to scroll to its last level under the held chip',
-      check: async () => {
-        const simple = await boxOf({ target: level({ name: 'simple' }) })
-
-        return simple.y + simple.height < view.y + view.height
-      },
+      what: 'the held chip to scroll the window to its end',
+      check: () => body.evaluate(element => element.scrollTop > 0 && element.scrollTop + element.clientHeight >= element.scrollHeight - 1),
     })
-    await hover({ target: level({ name: 'simple' }) })
+    await hover({ target: level({ name: 'simple' }).locator('.level-description') })
     await usage.locator('[data-drop]').filter({ has: page.locator('.level-row[data-level="simple"]') })
       .waitFor()
     await page.mouse.up()
