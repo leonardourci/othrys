@@ -83,6 +83,7 @@ jobs:
               path === 'package.json' ||
               path === 'pnpm-lock.yaml' ||
               path === '.github/workflows/voice-build.yml' ||
+              path === '.github/workflows/voice-programs.yml' ||
               path === '.github/workflows/tests.yml' ||
               path === '.github/workflows/release.yml')
             const hooks = paths.some(path => path.startsWith('hook-program/') || path === '.github/workflows/hook-program.yml')
@@ -443,11 +444,11 @@ jobs:
         run: npm install --prefix "${{ runner.temp }}/voice-tools" --no-save --ignore-scripts gh-axi@0.1.53
       - name: Record voice build inputs
         run: node --conditions=source scripts/voice/prepare.ts prepare
-      - name: Check voice program reuse
+      - name: Look up the voice programs
         env:
           GH_TOKEN: ${{ github.token }}
           OTHRYS_GH_AXI: ${{ runner.temp }}/voice-tools/node_modules/gh-axi/dist/bin/gh-axi.js
-        run: node --conditions=source scripts/voice/prepare.ts reuse
+        run: node --conditions=source scripts/voice/prepare.ts missing
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy

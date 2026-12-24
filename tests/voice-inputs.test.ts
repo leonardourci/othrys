@@ -11,7 +11,7 @@ const inputs = {
   'scripts/voice/build.ts': 'build()\n',
   'server/voice/protocol.ts': 'export const VOICE_API_VERSION = 1\n',
   'server/cli/voice-inputs.ts': 'fingerprint()\n',
-  '.github/workflows/voice-build.yml': 'name: Voice program build\n',
+  '.github/workflows/voice-programs.yml': 'name: Voice programs\n',
 }
 
 function repository() {

@@ -8,7 +8,7 @@ const INPUTS = [
   'scripts/voice',
   'server/voice/protocol.ts',
   'server/cli/voice-inputs.ts',
-  '.github/workflows/voice-build.yml',
+  '.github/workflows/voice-programs.yml',
 ]
 
 export async function voiceProgramFingerprint({
