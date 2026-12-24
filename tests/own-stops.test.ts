@@ -338,10 +338,17 @@ test(
     const marker = `job-${randomUUID()}`
     const job = await start({
       env: process.env,
-      args: ['-e', IDLE, marker],
+      args: [
+        '-e',
+        IDLE,
+        marker,
+      ],
     })
     const stopped = run({
-      env: { ...worker.env, TMUX: 'unknown' },
+      env: {
+        ...worker.env,
+        TMUX: 'unknown',
+      },
       command: `pkill -f ${marker}`,
     })
 
