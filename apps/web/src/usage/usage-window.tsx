@@ -1,216 +1,122 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
-import type { PlanWindow } from '#workers/provider.ts'
+import { MachinesTab } from '#web-machines/machines-tab.tsx'
+import type { RangeId } from '#web-machines/ranges.ts'
+import { isHot } from '#web-machines/readings.ts'
+import { useMachines } from '#web-machines/use-machines.ts'
+import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
-import { RefreshButton } from '#web-shared/ui/refresh-button.tsx'
-import { Tooltip, TooltipPanel } from '#web-shared/ui/tooltip.tsx'
-import { useTouch } from '#web-shared/screen.ts'
-import { ICON_SIZE } from '#web-shared/icons.tsx'
-import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
-import { Segmented } from '#web-shared/ui/segmented.tsx'
-import { AccountsAndLevels } from '#web-models/accounts-and-levels.tsx'
-import { checksAgain, quotaTone, TONE_BAR, useQuotaWarning, type AccountView } from '#web-models/account-status.tsx'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { panelId, tabId, Tabs } from '#web-shared/ui/tabs.tsx'
+import { AccountsActions, AccountsTab, useAccounts } from './accounts-tab.tsx'
 import { closeUsage, useUsageOpen } from './usage-open.ts'
-import { SpentLists, type Spent } from './spent.tsx'
-import { HelperSpentBlock } from './helper-spent.tsx'
-import { Bar, bindingWindow, PlanWindowList } from './plan-windows.tsx'
-import { TouchPlanWindows } from './plan-windows-touch.tsx'
 
-const PERIOD_OPTIONS = [
-  {
-    value: 'today',
-    label: 'Today',
-  },
-  {
-    value: 'week',
-    label: 'Week',
-  },
-  {
-    value: 'month',
-    label: 'Month',
-  },
-]
+const PREFIX = 'usage'
+const ACCOUNTS = 'accounts'
+const MACHINES = 'machines'
 
-function PlanWindows({ windows }: { windows: PlanWindow[] }) {
+function MachinesLabel({ hot }: { hot: boolean }) {
   return (
-    <TooltipPanel>
-      <PlanWindowList windows={windows} className="w-full max-w-(--spacing-usage-content) p-3" />
-    </TooltipPanel>
-  )
-}
-
-function PlanBar({ account }: { account: AccountView }) {
-  const warnAt = useQuotaWarning()
-  const touch = useTouch()
-  const binding = bindingWindow({ windows: account.windows })
-
-  if (!binding) {
-    return null
-  }
-
-  const tone = quotaTone({
-    left: account.left,
-    warnAt,
-  })
-  const bar = <Bar used={binding.used} label={`${binding.label} used`} tone={TONE_BAR[tone]} />
-
-  return touch ? <TouchPlanWindows windows={account.windows} bar={bar} /> : (
-    <Tooltip
-      asChild
-      interactive
-      label="Plan windows"
-      content={<PlanWindows windows={account.windows} />}
-    >
-      <span className="usage-account-bar" tabIndex={0}>{bar}</span>
-    </Tooltip>
-  )
-}
-
-function AccountPlan({ account }: { account: AccountView }) {
-  return (
-    <>
-      <PlanBar account={account} />
-      {account.nextReadAt && <span className="usage-next-read text-meta text-muted">{checksAgain({ at: account.nextReadAt })}</span>}
-    </>
+    <span className="inline-flex items-center gap-1.5">
+      Machines
+      {hot && <span className="text-red" role="img" aria-label="A machine is slowing down because of heat"><Icon name="temperature" size={ICON_SIZE.toolbar} /></span>}
+    </span>
   )
 }
 
 export function UsageWindow({ command }: { command: Command }) {
   const open = useUsageOpen()
-  const latestLoad = useRef(0)
   const [
-    accounts,
-    setAccounts,
-  ] = useState<AccountView[]>()
+    tab,
+    setTab,
+  ] = useState(ACCOUNTS)
   const [
-    error,
-    setError,
+    range,
+    setRange,
+  ] = useState<RangeId>('hour')
+  const [
+    opened,
+    setOpened,
   ] = useState<string>()
-  const [
-    period,
-    setPeriod,
-  ] = useState('week')
-  const [
-    spent,
-    setSpent,
-  ] = useState<Spent>()
+  const machines = useMachines({
+    command,
+    active: open,
+  })
 
-  const load = useCallback(
-    async ({ refresh = false }: { refresh?: boolean } = {}) => {
-      const loadId = ++latestLoad.current
-
-      try {
-        const receipt = await command({
-          name: 'usage',
-          args: [
-            '--period',
-            period,
-            ...refresh ? ['--refresh'] : [],
-          ],
-        })
-
-        if (loadId === latestLoad.current) {
-          setAccounts(receipt.accounts as AccountView[])
-          setSpent(receipt.spent as Spent)
-          setError(undefined)
-        }
-      } catch (failure) {
-        if (loadId === latestLoad.current) {
-          setError(failure instanceof Error ? failure.message : String(failure))
-        }
-      }
-    },
-    [
-      command,
-      period,
-    ],
-  )
-
-  useEffect(
-    () => {
-      if (open) {
-        void load()
-      }
-    },
-    [
-      open,
-      load,
-    ],
-  )
-
-  useEffect(
-    () => {
-      if (!open) {
-        return
-      }
-
-      const reload = () => void load()
-      window.addEventListener(
-        DISPATCH_CHANGED,
-        reload,
-      )
-
-      return () => window.removeEventListener(
-        DISPATCH_CHANGED,
-        reload,
-      )
-    },
-    [
-      open,
-      load,
-    ],
-  )
+  const accounts = useAccounts({
+    command,
+    active: open,
+  })
 
   if (!open) {
     return null
   }
 
+  const showsMachines = tab === MACHINES
+  const back = (
+    <IconButton
+      size="small"
+      icon="arrow_left"
+      iconSize={ICON_SIZE.inline}
+      label="All machines"
+      onClick={() => setOpened(undefined)}
+    />
+  )
+
   return (
     <Dialog
       title="Usage"
-      className="usage-window max-phone:m-0 max-phone:h-dvh max-phone:max-h-none max-phone:w-screen max-phone:max-w-none max-phone:rounded-none"
+      className="usage-window h-usage-window-height! max-h-none! w-usage-window! max-phone:m-0 max-phone:h-dvh! max-phone:w-screen! max-phone:max-w-none! max-phone:rounded-none"
+      lead={showsMachines && opened !== undefined ? back : undefined}
+      actions={showsMachines ? undefined : <AccountsActions accounts={accounts} />}
+      divider={false}
       close={closeUsage}
-      actions={(
-        <>
-          <Segmented
-            label="Period"
-            value={period}
-            options={PERIOD_OPTIONS}
-            onChange={({ value }) => {
-              if (value === period) {
-                return
-              }
-
-              latestLoad.current++
-              setSpent(undefined)
-              setPeriod(value)
-            }}
-          />
-          <RefreshButton
-            size="small"
-            iconSize={ICON_SIZE.inline}
-            label="Read accounts again"
-            refresh={() => load({ refresh: true })}
-          />
-        </>
-      )}
     >
-      <div className="usage-body flex min-h-0 flex-col gap-4 overflow-auto px-4 pt-2 pb-4">
-        <AccountsAndLevels
-          command={command}
-          connected
-          accounts={accounts}
-          error={error}
-          notify={({ text }) => setError(text)}
-          accountDetails={({ account }) => <AccountPlan account={account} />}
+      <div className="border-b border-line px-4 pt-1.5 text-ui">
+        <Tabs
+          tabs={[
+            {
+              id: ACCOUNTS,
+              label: 'Accounts',
+            },
+            {
+              id: MACHINES,
+              label: <MachinesLabel hot={machines.machines.some(isHot)} />,
+            },
+          ]}
+          selected={tab}
+          select={({ id }) => {
+            setTab(id)
+            setOpened(undefined)
+          }}
+          prefix={PREFIX}
+          label="Usage"
+          divider={false}
         />
-        {spent && <HelperSpentBlock helper={spent.helper} />}
-        {spent && (
-          <section className="usage-spent flex flex-col" aria-label="Spent">
-            <h3 className="eyebrow">Spent</h3>
-            <SpentLists spent={spent} />
-          </section>
-        )}
+      </div>
+      <div
+        className="usage-body flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 pt-3 pb-4"
+        role="tabpanel"
+        id={panelId({
+          prefix: PREFIX,
+          id: tab,
+        })}
+        aria-labelledby={tabId({
+          prefix: PREFIX,
+          id: tab,
+        })}
+        data-ui-surface={showsMachines ? 'machines' : 'usage'}
+      >
+        {showsMachines ? (
+          <MachinesTab
+            command={command}
+            machines={machines}
+            range={range}
+            setRange={({ range: next }) => setRange(next)}
+            opened={opened}
+            open={({ address }) => setOpened(address)}
+          />
+        ) : <AccountsTab command={command} accounts={accounts} />}
       </div>
     </Dialog>
   )
