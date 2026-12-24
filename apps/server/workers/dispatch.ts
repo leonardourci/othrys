@@ -958,7 +958,6 @@ const lastQuota: ReadQuota = ({
 
 export interface LevelNow {
   level: LevelName
-  // The level's models this was found for, as the settings list them; candidate and efforts follow their order.
   models: Candidate[]
   candidate?: number
   account?: string

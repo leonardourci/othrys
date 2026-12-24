@@ -2,7 +2,6 @@ import { canonical, type DispatchDocument } from '#workers/dispatch-check.ts'
 import type { LevelNow } from '#workers/dispatch.ts'
 import { levelSetting } from '#workers/levels.ts'
 
-// An edit shows at once: until the server says what starts now, each model keeps the mark it had.
 export const startsNow = ({
   levels,
   document,

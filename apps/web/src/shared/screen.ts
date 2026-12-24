@@ -5,7 +5,6 @@ const TOUCH_SCREEN = '(pointer: coarse) and (hover: none)'
 
 const isTouch = () => matchMedia(TOUCH_SCREEN).matches
 
-// eslint-disable-next-line othrys/object-params -- React owns the subscribe signature.
 const subscribeToVisibility: Parameters<typeof useSyncExternalStore>[0] = update => {
   document.addEventListener(
     'visibilitychange',

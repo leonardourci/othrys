@@ -61,7 +61,6 @@ export function useTitanDispatch({ command }: { command: Command }) {
   const listed = dispatch?.effective
   let effective = listed
 
-  // An account saved in Settings reaches the saved document before this view follows; the newer accounts win.
   if (listed && saved && saved.revision >= dispatch.revision
     && hasNativeAccounts({ accounts: saved.document.accounts })) {
     effective = {

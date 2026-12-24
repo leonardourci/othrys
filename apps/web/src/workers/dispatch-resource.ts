@@ -39,7 +39,6 @@ export function receiveDispatch({ home }: { home: Pick<HomePage, 'dispatch' | 's
   }
 }
 
-// A Titan the page is still creating has no dispatch yet and shows another Titan's.
 export function useDispatch({ titanId = '' }: { titanId?: string }): PageDispatch | undefined {
   const own = useReceivedValue<PageDispatch>({ key: dispatchKey({ titanId }) })
   const any = useReceivedValue<PageDispatch>({ key: ANY_TITAN })
@@ -50,7 +49,6 @@ export function useDispatch({ titanId = '' }: { titanId?: string }): PageDispatc
 export const useStarts = ({ titanId = '' }: { titanId?: string }) =>
   useReceivedValue<LevelNow[]>({ key: startsKey({ titanId }) })
 
-// The editable document as rule show prints it; a write is the merge patch rule apply takes.
 type DispatchPatch = Record<string, unknown>
 
 const documents = new Map<string, ReturnType<typeof createDocument>>()

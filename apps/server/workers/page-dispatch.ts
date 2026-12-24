@@ -25,7 +25,6 @@ export interface PageDispatch {
 
 export interface TitanDispatchPage {
   dispatch: PageDispatch
-  // What each level starts on now, apart from the dispatch that every card reads.
   starts?: LevelNow[]
 }
 
@@ -94,7 +93,6 @@ export function dispatchOf({ state }: { state: TitanState }): PageDispatch {
   }
 }
 
-// One Titan's dispatch as its page shows it, from the last account readings; it never reads an account.
 export function createPageDispatch({
   titanId,
   changed,

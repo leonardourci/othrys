@@ -22,7 +22,6 @@ function dueAt({ accounts }: { accounts: PageAccounts }): number {
   return Math.min(...accounts.list.map(account => account.dueAt ?? Infinity))
 }
 
-// Asks for a new reading once one is due; the answer reaches every window with the page's state.
 export function useFreshReadings({
   command,
   connected,

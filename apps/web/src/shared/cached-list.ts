@@ -171,7 +171,6 @@ function useList<T>({ entry }: { entry: Entry }): CachedList<T> {
   ) as CachedList<T>
 }
 
-// What the server sends without being asked, kept beside the lists the page reads.
 export function receiveValue({
   key,
   value,

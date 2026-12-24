@@ -53,7 +53,6 @@ let version = 0
 
 export const accountsVersion = () => version
 
-// Call after anything changed that the page shows about an account: its reading, its login or its models.
 export const accountsChanged = () => {
   version++
 
@@ -470,7 +469,6 @@ export const readAccountModels = readQuotaAxiModels
 export const lastReading = ({ account }: { account: Account }): AccountReading | undefined =>
   existsSync(loginFolder({ account })) ? entryFor({ account }).reading : signedOut()
 
-// A model can have a window of its own. Its reading follows the account's, and quota-axi answers it from the one just taken.
 async function readModelWindows({
   name,
   account,
@@ -589,7 +587,6 @@ export const keptUsages = (): AccountUsage[] =>
 
 export interface PageAccount extends Omit<AccountView, 'state'> {
   state: AccountView['state'] | 'reading'
-  // When a page showing the account may ask for a new reading; absent when it has no plan to read.
   dueAt?: number
 }
 
