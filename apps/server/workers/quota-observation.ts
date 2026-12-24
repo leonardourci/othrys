@@ -229,7 +229,6 @@ function waitingQuotaCards({
   return Object.values(state.cards).filter(card => card.id !== TITAN_CARD && !card.hidden
     && card.agent?.account === account && workerNeedsAccount({
     card,
-    cards: state.cards,
     sessions: state.sessions,
   }) && mayRun({
     state,

@@ -51,16 +51,13 @@ export const workToResume = ({ card }: { card: Card }) =>
 // An idle worker keeps its account but neither runs on it nor waits for it.
 export function workerNeedsAccount({
   card,
-  cards,
   sessions,
 }: {
   card: Card
-  cards?: Record<string, Card>
   sessions?: Record<string, AgentSession>
 }): boolean {
   const working = agentActivity({
     card,
-    cards,
     sessions,
     ownSessionOnly: true,
   }) === 'working'
