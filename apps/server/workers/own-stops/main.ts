@@ -138,10 +138,14 @@ function ancestry({
 }): number[] {
   const line: number[] = []
   const seen = new Set<number>()
+  let at = pid
+  let row = rows.get(at)
 
-  for (let at = pid, row = rows.get(at); row && !seen.has(at); at = row.parent, row = rows.get(at)) {
+  while (row && !seen.has(at)) {
     seen.add(at)
     line.push(at)
+    at = row.parent
+    row = rows.get(at)
   }
 
   return line
