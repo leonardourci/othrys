@@ -38,7 +38,8 @@ export function titanInputDispatched({
   state: TitanState
   message: TitanMessage
 }) {
-  return Object.hasOwn(
+  // The delivery record lasts until a restart and names only the first message of a block.
+  return message.received !== undefined || Object.hasOwn(
     state.eventIds,
     titanDeliveryId({ message }),
   )
