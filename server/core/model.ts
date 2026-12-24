@@ -1,7 +1,7 @@
 import type { Ask } from '#store/legacy-questions.ts'
 import type { SourceObservation } from '#tasks/observations.ts'
 import { EVENT_VERSION, type EventBase } from '#store/events.ts'
-import type { ViewEvent, ViewPreferences } from '#preferences/model.ts'
+import type { ViewEvent, SavedView } from '#preferences/model.ts'
 import type { TitanProject, TaskCopy } from '#projects/model.ts'
 import type { OwnerAsk, AnswerMessage, PushedEvent, ObservedEvent, RepliedEvent, NotedEvent, SavedLabelColor, Card, ReminderRepeat } from '#tasks/model.ts'
 import type { LandingRule, LinkedEvent, OutcomeEvent } from '#tasks/delivery/model.ts'
@@ -570,7 +570,7 @@ export const EVENT_TYPES: readonly EventType[] = [
 
 export interface TitanState {
   messageQueue?: import('#message-queue/state.ts').MessageQueueState
-  accountProviders?: Record<string, import('#workers/providers.ts').Harness>
+  accountLabels?: Record<string, string>
   accountWaits?: Record<string, import('#workers/quota-state.ts').AccountWait>
   accountProbes?: Record<string, import('#workers/quota-state.ts').AccountProbe>
   pauseChanges?: Record<string, string>
@@ -623,7 +623,7 @@ export interface TitanState {
     since: string
     seq: number
   }
-  view?: ViewPreferences
+  view?: SavedView
   viewRevision?: number
   v: typeof EVENT_VERSION
   seq: number

@@ -16,6 +16,8 @@ export async function appendRecords({
   records: {
     type: 'assistant' | 'user'
     content: unknown
+    fields?: Record<string, unknown>
+    message?: Record<string, unknown>
   }[]
 }) {
   const start = Date.now()
@@ -30,7 +32,9 @@ export async function appendRecords({
       id: `msg_${randomUUID()}`,
       role: record.type,
       content: record.content,
+      ...record.message,
     },
+    ...record.fields,
   }))
   appendFileSync(
     transcriptPath({

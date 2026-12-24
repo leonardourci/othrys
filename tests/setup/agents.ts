@@ -85,6 +85,7 @@ interface TurnPlan {
   beforeStop?(): void
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
+  withoutReceipt?: boolean
   claudeTurnError?: string
   earlierTurnEndsBeforeReceivingInput?: boolean
   tool?: {
@@ -737,7 +738,7 @@ export function fakeClaude() {
             yield {
               ...recorded,
               session_id: id,
-              user_message_uuids: [
+              user_message_uuids: plan?.withoutReceipt ? [] : [
                 message.uuid,
                 ...foldedUuids.splice(0),
               ],

@@ -11,7 +11,7 @@ import type { Writer } from '#core/writer.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Pause, PauseScope } from './model.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
-import { scopeIncludes } from './gate.ts'
+import { scopeIncludes, workToResume } from './gate.ts'
 import type { Card } from '#tasks/model.ts'
 import { pendingSteering } from '#workers/steering.ts'
 
@@ -86,7 +86,7 @@ const needsDivider = ({
   resume: boolean
   stoppedTasks: Set<string>
 }) => {
-  if (resume && card.interruptedWork) {
+  if (resume && workToResume({ card })) {
     return true
   }
 

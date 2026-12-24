@@ -1,69 +1,74 @@
-import { ProjectPauseControl } from '#web-pauses/pause-control.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
+import { showTitan } from './titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
 import { afterTaskLayout, afterSteadyLayout } from '#web-tasks/scroll-task.ts'
-import { WORKSPACE_SIZING, phoneLayout } from '#web-shared/card-sizing.ts'
+import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { ProjectTasks } from '#web-tasks/project-tasks.tsx'
 import { ProfileSurface } from './profile-surface.tsx'
 import { FoldContent } from '#web-shared/ui/fold-content.tsx'
 import { StatusNotice, StatusMessage, ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { createPortal } from 'react-dom'
-import { TITAN_MARK, pickName } from '#titan/titan-names.ts'
+import { TITAN_MARK } from '#titan/titan-names.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { taskMention } from '#titan/mentions.ts'
 import { patchView, viewFor } from '#preferences/view.ts'
 import { pickView } from '#settings/settings.ts'
 import type { Card } from '#tasks/model.ts'
-import { UPGRADE_COMMAND } from '#upgrade/model.ts'
+import { useStartUpgrade } from '#web-upgrade/start-upgrade.ts'
 import { useChatDrafts } from '#web-titan/chat-drafts.ts'
 import { TitanComposerSources } from '#web-titan/composer-sources.tsx'
 import { TitanChat } from '#web-titan/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { storageKey } from '#web-titan/outbox.ts'
 import { Oracle } from '#web-oracle/oracle.tsx'
-import { PauseControl } from '#web-pauses/pause-control.tsx'
+import { helperForEveryTitan } from '#web-models/save-helper.ts'
+import { ProjectPauseControl, StopEverythingButton, StopEverythingRow, useStopEverything } from '#web-pauses/pause-control.tsx'
 import { workspaceSearch } from '#web-oracle/workspaces.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
 import { useSaveView } from '#web-preferences/save-view.ts'
 import { useViewTheme } from '#web-preferences/view-theme.ts'
 import { useProjectIntents } from '#web-projects/project-resource.ts'
-import { SettingsPage } from '#web-settings/settings-page.tsx'
-import { sectionUrl } from '#web-settings/section-route.ts'
+import type { useSettingsPage } from '#web-settings/app-settings.tsx'
 import { MemoryPage } from '#web-memory/memory-page.tsx'
-import { useSharedSettings } from '#web-settings/shared-settings.ts'
+import { usePoleis, useSharedSettings } from '#web-settings/shared-settings.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { useKept,useStableActions } from '#web-shared/stable.ts'
 import { KeepWhileCovered } from '#web-shared/covered.tsx'
 import { useScrollingClass } from '#web-shared/use-scrolling-class.ts'
+import { timeUIFlow, finishAfterPaint } from './ui-metrics.ts'
 import { TitanCard } from '#web-tasks/card.tsx'
 import { ProjectCounts, ProjectRowLabel } from '#web-tasks/project-counts.tsx'
-import { ProjectColumn } from '#web-tasks/project-column.tsx'
+import { RowsPanel } from '#web-tasks/rows-panel.tsx'
+import { ProjectRow, ProjectRows } from '#web-tasks/project-row.tsx'
 import { TaskChat } from '#web-tasks/task-chat.tsx'
 import { TaskFamily, type FamilyCard } from '#web-tasks/task-family.tsx'
-import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
-import { expandedTaskWidth } from '#web-tasks/project-layout.ts'
-import { projectColumns, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
+import { projectColumns, ideasDestination, taskSortScope, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { Detail } from '#web-tasks/detail.tsx'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 import { TaskCreate } from '#web-tasks/task-create.tsx'
 import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
-import { refreshTaskModal, showTaskModal, useModalTask } from '#web-tasks/presentation.ts'
+import { FloatingCards, useBackClosesCard, useFloatingPlaces } from '#web-tasks/floating-cards.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
-import { ACCOUNT_SETTINGS } from '#web-workers/account-model-picker.tsx'
 import { useInstallationPending } from '#web-workers/dispatch-resource.ts'
 import { useCallback,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
 import { useTitan } from './connection.ts'
 import { useTitanEdits } from './titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
-import { TitanChips, MenuTitle, titanWaiting } from './titan-chips.tsx'
+import { PolisBar, titanWaiting } from './polis-bar.tsx'
+import { OtherTitanMenu } from './titan-menu.tsx'
+import { shortcutLabel } from '#web-shared/shortcuts.ts'
+import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
+import { useTouch } from '#web-shared/screen.ts'
+import { NewMenu } from './new-menu.tsx'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { useNavHidden } from './nav-visibility.ts'
-import { shortcutLabel, useShortcut } from '#web-shared/shortcuts.ts'
+import { onWorkspaceTarget, openWorkspaceTarget, type WorkspaceTarget } from './workspace-target.ts'
 import { Chip } from '#web-shared/ui/chip.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
@@ -71,7 +76,6 @@ import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
 import { WhatsNew } from '#web-whats-new/whats-new.tsx'
 import { askForUpgradeCheck } from '#web-upgrade/check-upgrade.ts'
-import type { Harness } from '#workers/providers.ts'
 
 const NAV_SHORTCUT_LABEL = shortcutLabel({ id: 'hide-nav' })
 
@@ -82,13 +86,15 @@ export function TitanView({
   edits,
   preview,
   navigatePage,
+  settings,
 }: {
-  titan: ReturnType<typeof useTitan>
+  titan: Omit<ReturnType<typeof useTitan>, 'select'>
   navigatePage: ReturnType<typeof useTitan>['navigate']
   active: boolean
   covered: boolean
   edits: ReturnType<typeof useTitanEdits>
   preview: SortMove | null
+  settings: Pick<ReturnType<typeof useSettingsPage>, 'open' | 'close' | 'search'>
 }) {
   const {
     state,
@@ -134,10 +140,7 @@ export function TitanView({
   const [
     pageView,
     setPageView,
-  ] = useState(() => openingView({
-    restored,
-    titanId: navigation.titanId,
-  }))
+  ] = useState(() => openingView({ restored }))
   const {
     expanded,
     revealed,
@@ -188,70 +191,17 @@ export function TitanView({
     projectRequest,
     setProjectRequest,
   ] = useState(active && new URLSearchParams(location.search).has('add-project'))
-  const [
-    settingsQuery,
-    setSettingsQuery,
-  ] = useState('')
-
-  const beforeSettings = useRef('titan')
 
   const openPage = ({ page: nextPage }: { page: string }) => {
-    if (nextPage === 'settings' && page !== 'settings') {
-      beforeSettings.current = page
+    if (nextPage === 'settings') {
+      settings.open()
+    } else if (page === 'settings' && nextPage === 'titan') {
+      settings.close()
+    } else {
+      setPage({ page: nextPage })
     }
-
-    setSettingsQuery(''); setPage({ page: nextPage })
   }
 
-  useShortcut({
-    id: 'settings',
-    enabled: active,
-    run: () => {
-      openPage({ page: page === 'settings' ? beforeSettings.current : 'settings' })
-    },
-  })
-  const [
-    accountSetup,
-    setAccountSetup,
-  ] = useState<Harness>()
-  useEffect(
-    () => {
-      const open = (event: Event) => {
-        if (!active) {
-          return
-        }
-
-        const requested = (event as CustomEvent<{ harness?: Harness }>).detail.harness
-        setAccountSetup(requested ?? 'claude')
-        setSettingsQuery('Accounts')
-        setPage({ page: 'settings' })
-      }
-
-      window.addEventListener(
-        ACCOUNT_SETTINGS,
-        open,
-      )
-
-      return () => window.removeEventListener(
-        ACCOUNT_SETTINGS,
-        open,
-      )
-    },
-    [
-      active,
-      navigation.titanId,
-      navigation.page,
-      navigatePage,
-    ],
-  )
-  useEffect(
-    () => {
-      if (page !== 'settings') {
-        setAccountSetup(undefined)
-      }
-    },
-    [page],
-  )
   const [
     layer,
     setLayer,
@@ -280,11 +230,12 @@ export function TitanView({
     [],
   )
   useScrollingClass()
-  const modalTask = useModalTask({ titanId: navigation.titanId })
-  useLayoutEffect(
-    refreshTaskModal,
-    [covered],
-  )
+  const viewport = useWorkspaceViewport()
+  const phone = phoneLayout({ width: viewport.width })
+  const [
+    rowList,
+    setRowList,
+  ] = useState<HTMLDivElement | null>(null)
   const [
     columnRequest,
     setColumnRequest,
@@ -312,6 +263,8 @@ export function TitanView({
     open,
     revealTask,
     close,
+    used,
+    typed,
   } = useTaskNavigation({
     state,
     titanId: navigation.titanId,
@@ -324,6 +277,11 @@ export function TitanView({
       page: 'titan',
     },
     setView: setPageView,
+    places: useFloatingPlaces({
+      rows: rowList,
+      width: viewport.width,
+      phone,
+    }),
   })
   usePersistView({
     workspace: navigation.titanId,
@@ -337,6 +295,8 @@ export function TitanView({
     seq: state.seq,
   })
   const shared = useSharedSettings()
+  const touch = useTouch()
+  const poleis = usePoleis()
   const [
     startingView,
     setStartingView,
@@ -364,21 +324,10 @@ export function TitanView({
     active,
   })
 
-  const startUpgrade = async () => {
-    try {
-      await command({
-        name: 'titan',
-        args: [
-          'send',
-          `--text=${UPGRADE_COMMAND}`,
-          '--event-id',
-          crypto.randomUUID(),
-        ],
-      })
-    } catch (error) {
-      notify({ text: (error as Error).message })
-    }
-  }
+  const startUpgrade = useStartUpgrade({
+    command,
+    notify,
+  })
 
   const shownTitan = edits.titans.find(h => h.id === navigation.titanId)
   const persistView = useSaveView({
@@ -466,37 +415,6 @@ export function TitanView({
         key: ({ item }) => item.id,
       }),
     })) : orderedColumns
-  const viewport = useWorkspaceViewport()
-  const expandedProjectWidths = new Map<string, number>()
-
-  for (const id of expandedIds) {
-    const card = state.cards[id]
-
-    if (!card) {
-      continue
-    }
-
-    const project = taskProjectGroup({
-      state,
-      card,
-    })
-    const width = expandedTaskWidth({ card })
-    const previous = expandedProjectWidths.get(project) ?? 0
-    expandedProjectWidths.set(
-      project,
-      Math.max(
-        previous,
-        width,
-      ),
-    )
-  }
-
-  const phone = phoneLayout({ width: viewport.width })
-  const [
-    kanban,
-    setKanban,
-  ] = useState<HTMLDivElement | null>(null)
-  const revealPadding = phone ? 0 : WORKSPACE_SIZING.frameMargin / 2
   const titanFolded = view.workspace.collapsed && !phone
   const chatFolded = view.workspace.chatCollapsed && !phone
   const requestedProject = columnRequest
@@ -514,13 +432,11 @@ export function TitanView({
         return
       }
 
-      const scroller = viewport.axis.current
-
-      if (!columnRequest || !requestedColumnId || !kanban || !scroller) {
+      if (!columnRequest || !requestedColumnId || !rowList) {
         return
       }
 
-      const target = kanban.querySelector<HTMLElement>(`[data-column="${CSS.escape(requestedColumnId)}"]`)
+      const target = rowList.querySelector<HTMLElement>(`[data-column="${CSS.escape(requestedColumnId)}"]`)
 
       if (!target) {
         return
@@ -538,20 +454,17 @@ export function TitanView({
           return
         }
 
-        const viewport = scroller.getBoundingClientRect()
-        const bounds = target.getBoundingClientRect()
-        const availablePadding = Math.max(
-          0,
-          scroller.clientWidth - bounds.width,
-        )
-        const padding = Math.min(
-          revealPadding,
-          availablePadding,
-        )
-        const viewportLeft = viewport.left + scroller.clientLeft
-        const left = scroller.scrollLeft + bounds.left - viewportLeft - padding
-        scroller.scrollTo({
-          left,
+        if (phone) {
+          rowList.scrollIntoView({
+            inline: 'start',
+            block: 'nearest',
+            behavior: 'instant',
+          })
+        }
+
+        target.scrollIntoView({
+          block: 'start',
+          inline: 'nearest',
           behavior: 'instant',
         })
 
@@ -564,10 +477,10 @@ export function TitanView({
     },
     [
       active,
-      kanban,
+      rowList,
       columnRequest,
       requestedColumnId,
-      revealPadding,
+      phone,
     ],
   )
 
@@ -585,6 +498,16 @@ export function TitanView({
 
     setPage({ page: 'titan' })
     setProjectRequest(true)
+  }
+
+  const closeCard = ({ id }: { id: string }) => {
+    const finish = timeUIFlow({
+      surface: 'workspace',
+      titanId: navigation.titanId,
+      action: 'card.close',
+    })
+    close({ id })
+    finishAfterPaint({ finish })
   }
 
   const discussTask = ({ card }: { card: Card }) => {
@@ -616,41 +539,48 @@ export function TitanView({
         id,
         pointer,
         focusPanel,
-        modal,
       }: {
         id: string
         pointer?: boolean
         focusPanel?: boolean
-        modal?: boolean
       }) => {
-        if (!modal && expandedIds.includes(id)) {
-          close({ id })
+        if (expandedIds.includes(id)) {
+          closeCard({ id })
 
           return Promise.resolve(false)
         }
 
-        if (phone && !modal) {
-          return open({
-            id,
-            pointer,
-            focusPanel,
-            modal: true,
-          }).then(opened => {
-            if (opened && modalTask !== id) {
-              showTaskModal({ id })
-            }
-
-            return opened
-          })
-        }
-
-        return open({
+        const finish = timeUIFlow({
+          surface: 'workspace',
+          titanId: navigation.titanId,
+          action: 'card.open',
+        })
+        const opened = open({
           id,
           pointer,
           focusPanel,
-          modal,
         })
+        finishAfterPaint({ finish })
+
+        return opened
       },
+    },
+  })
+  useBackClosesCard({
+    id: phone && active ? expandedIds.at(-1) ?? null : null,
+    close: closeCard,
+  })
+  const floatActions = useStableActions({
+    actions: {
+      closeLast: () => {
+        const last = selected && expandedIds.includes(selected) ? selected : expandedIds.at(-1)
+
+        if (last) {
+          closeCard({ id: last })
+        }
+      },
+      used,
+      typed,
     },
   })
   const cardView = useKept({ value: view })
@@ -667,11 +597,6 @@ export function TitanView({
       focusPanel: false,
     })
     discussTask({ card })
-  }
-
-  const openSettings = ({ query }: { query: string }) => {
-    setAccountSetup(undefined); setSettingsQuery(query); setPage({ page: 'settings' })
-    requestAnimationFrame(() => focusElement({ selector: `[data-settings-titan="${CSS.escape(navigation.titanId)}"] .search-bar-input` }))
   }
 
   const revealProject = ({ id }: { id: string }) => {
@@ -698,76 +623,40 @@ export function TitanView({
     revealProject({ id })
   }
 
-  useEffect(() => {
-    const receive = (event: Event) => {
-      const detail = (event as CustomEvent<{
-        titan: string
-        id?: string
-        path?: string
-        discuss?: boolean
-        addProject?: boolean
-      }>).detail
-
-      if (detail.titan !== navigation.titanId) {
+  useEffect(() => onWorkspaceTarget({
+    receive: ({ target }) => {
+      if (target.titan !== navigation.titanId) {
         return
       }
 
-      if (detail.addProject) {
+      if (target.addProject) {
         requestProject()
       }
 
-      if (detail.path) {
-        selectProject({ path: detail.path })
+      if (target.path) {
+        selectProject({ path: target.path })
       }
 
-      if (detail.id) {
-        if (detail.discuss) {
-          discussTaskById({ id: detail.id })
+      if (target.id) {
+        if (target.discuss) {
+          discussTaskById({ id: target.id })
         } else {
-          revealTask({ id: detail.id })
+          revealTask({ id: target.id })
         }
       }
-    }
+    },
+  }))
 
-    window.addEventListener(
-      'othrys:workspace-target',
-      receive,
-    )
-
-    return () => window.removeEventListener(
-      'othrys:workspace-target',
-      receive,
-    )
-  })
-
-  const oracleTarget = async ({
-    id,
-    path,
+  const oracleTarget = ({
     titan: destination = navigation.titanId,
-    discuss,
-    addProject,
-  }: {
-    id?: string
-    path?: string
-    titan?: string
-    discuss?: boolean
-    addProject?: boolean
-  }) => {
-    await navigate({ url: `/titan/${encodeURIComponent(destination)}/` })
-
-    window.dispatchEvent(new CustomEvent(
-      'othrys:workspace-target',
-      {
-        detail: {
-          titan: destination,
-          id,
-          path,
-          discuss,
-          addProject,
-        },
-      },
-    ))
-  }
+    ...target
+  }: Partial<WorkspaceTarget>) => openWorkspaceTarget({
+    navigate,
+    target: {
+      ...target,
+      titan: destination,
+    },
+  })
 
   const oracleIds = titan.workspaces.filter(workspace => workspace.connected)
     .map(workspace => workspace.navigation.titanId)
@@ -861,24 +750,9 @@ export function TitanView({
       label: project.name,
     }))
 
-  const allProjectsFolded = columns.every(column =>
-    view.workspace.foldedProjects.includes(column.id))
-
-  const toggleAllProjects = () => {
-    const allProjectIds = columns.map(column => column.id)
-    const foldedProjects = Object.fromEntries(allProjectIds.map(id => [
-      id,
-      !allProjectsFolded,
-    ]))
-    save({ patch: { workspace: { foldedProjects } } })
-  }
-
   const toggleTitan = () => {
     save({ patch: { workspace: { collapsed: !view.workspace.collapsed } } })
-    requestAnimationFrame(() => layer?.scrollIntoView({
-      inline: 'start',
-      block: 'nearest',
-    }))
+    requestAnimationFrame(() => layer && showTitan({ titan: layer }))
   }
 
   const nav = useNavHidden({
@@ -934,7 +808,6 @@ export function TitanView({
         className="w-full flex-none"
         onClick={() => revealProject({ id: column.id })}
       >
-        <span aria-hidden className="inline-flex w-3.5 flex-none! text-muted">{!pinned && <Icon name="grip" size={ICON_SIZE.inline} />}</span>
         <ProjectRowLabel
           title={column.title}
           needsYou={column.needsYou}
@@ -945,11 +818,23 @@ export function TitanView({
     )
   }
 
+  const openCardRows = new Set(expandedIds.flatMap(id => {
+    const card = state.cards[id]
+
+    return card ? [
+      taskProjectGroup({
+        state,
+        card,
+      }),
+    ] : []
+  }))
+
+  const hideLabel = touch ? 'Hide the nav' : `Hide the nav (${NAV_SHORTCUT_LABEL})`
+  const hideText = touch ? 'Hide' : `Hide ${NAV_SHORTCUT_LABEL}`
   const pinnedColumns = columns.filter(column => column.id === IDEAS_COLUMN)
   const sortableColumns = columns.filter(column => column.id !== IDEAS_COLUMN)
   const titanMenu = (
     <>
-      {shownTitan && <MenuTitle titan={shownTitan} />}
       <SortGroup id={`project-menu:${navigation.titanId}`} items={columns.map(column => column.id)}>
         {pinnedColumns.map(column => projectItem({ column }))}
         <div
@@ -980,24 +865,43 @@ export function TitanView({
         <Button
           role="menuitem"
           tabIndex={-1}
-          aria-label={allProjectsFolded ? 'Unfold all projects' : 'Fold all projects'}
-          onClick={toggleAllProjects}
-        >
-          <Icon name={allProjectsFolded ? 'unfold_columns' : 'fold_columns'} />
-          {allProjectsFolded ? 'Unfold all' : 'Fold all'}
-        </Button>
-        <Button
-          role="menuitem"
-          tabIndex={-1}
-          aria-label={`Hide the nav (${NAV_SHORTCUT_LABEL})`}
+          aria-label={hideLabel}
           onClick={nav.toggle}
         >
           <Icon name="chevron_up" />
-          Hide {NAV_SHORTCUT_LABEL}
+          {hideText}
         </Button>
       </div>
     </>
   )
+
+  const openProject = async ({
+    titan: id,
+    path,
+  }: {
+    titan: string
+    path: string
+  }) => {
+    try {
+      await oracleTarget({
+        titan: id,
+        path,
+      })
+    } catch (error) {
+      notify({ text: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  const addProjectTo = async ({ titan: id }: { titan: string }) => {
+    try {
+      await oracleTarget({
+        titan: id,
+        addProject: true,
+      })
+    } catch (error) {
+      notify({ text: error instanceof Error ? error.message : String(error) })
+    }
+  }
 
   const navSheet = ({ close }: { close(): void }) => {
     const choose = ({ action }: { action(): void }) => {
@@ -1013,7 +917,7 @@ export function TitanView({
               key={item.id}
               variant="titan"
               className="min-h-11 min-w-11"
-              aria-current={item.id === navigation.titanId ? 'page' : undefined}
+              aria-current={page !== 'settings' && item.id === navigation.titanId ? 'page' : undefined}
               onClick={() => choose({
                 action: () => navigate({ url: `/titan/${encodeURIComponent(item.id)}/` })
                   .catch((error: Error) => notify({ text: error.message })),
@@ -1056,6 +960,15 @@ export function TitanView({
             Memory
           </Button>
         </div>
+        {phone && canStop && (
+          <div className="flex flex-none border-t border-line pt-2">
+            <StopEverythingRow
+              {...stopEverything}
+              ask={() => choose({ action: stopEverything.ask })}
+              connected={connected}
+            />
+          </div>
+        )}
       </div>
     )
   }
@@ -1069,8 +982,7 @@ export function TitanView({
     card: item,
     ...family
   }: FamilyCard & { column: ProjectColumnData }) => {
-    const openInline = expandedIds.includes(item.id)
-    const opened = openInline || modalTask === item.id
+    const opened = expandedIds.includes(item.id)
     const rootColumn = item.parentId ? taskProjectGroup({
       state,
       card: {
@@ -1091,9 +1003,16 @@ export function TitanView({
         key={item.key}
         card={item}
         titanId={navigation.titanId}
-        sortScope={`${navigation.titanId}:${column.id}:${item.parentId ?? 'root'}`}
+        sortScope={taskSortScope({
+          titanId: navigation.titanId,
+          column: column.id,
+          parent: item.parentId,
+        })}
         rootColumn={rootColumn}
-        rootScope={rootColumn && `${navigation.titanId}:${rootColumn}:root`}
+        rootScope={rootColumn && taskSortScope({
+          titanId: navigation.titanId,
+          column: rootColumn,
+        })}
         statusOverride={statusOverride}
         progress={family.progress}
         hasChildren={family.hasChildren}
@@ -1104,7 +1023,6 @@ export function TitanView({
         notify={cardActions.notify}
         action={actions[item.id]}
         selected={opened}
-        openInline={openInline}
         onEdit={cardActions.onEdit}
         recoverSelection={cardActions.recoverSelection}
         open={cardActions.open}
@@ -1145,6 +1063,18 @@ export function TitanView({
     false,
   )
   const workspaceReady = ready && (!covered || preparedBehindPage)
+  const paused = Boolean(state.pause)
+  const canStop = active && ready && !covered
+  const {
+    question: stopQuestion,
+    ...stopEverything
+  } = useStopEverything({
+    paused,
+    cards: state.cards,
+    command,
+    available: canStop && connected,
+    notify,
+  })
   const fontSizes = {
     uiFont: `${view.fontSize}px`,
     chatFont: `${view.chatFontSize}px`,
@@ -1187,7 +1117,7 @@ export function TitanView({
     >
       <div
         ref={setLayer}
-        className="app titan-workspace group/workspace flex h-full w-max min-w-workspace-frame flex-none snap-start flex-col overflow-clip rounded-workspace border border-line p-2 text-ui leading-normal data-[collapsed=true]:w-14.5 data-[collapsed=true]:min-w-0 max-phone:min-w-screen max-phone:rounded-none max-phone:border-0 max-phone:p-0"
+        className={`app titan-workspace group/workspace flex h-full flex-none snap-start flex-col overflow-clip border-line text-ui leading-normal data-[collapsed=true]:w-10 data-[collapsed=true]:min-w-0 data-[collapsed=true]:border-r max-phone:w-max max-phone:max-w-none max-phone:min-w-screen max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0 ${workspaceReady ? 'w-max max-w-screen' : 'w-screen'}`}
         data-ui-surface="workspace"
         data-titan-workspace={navigation.titanId}
         data-active={active}
@@ -1219,17 +1149,6 @@ export function TitanView({
           )}
           page={page}
           navigate={openPage}
-          stop={workspaceReady && !covered && (
-            <PauseControl
-              scope={{ titan: true }}
-              paused={Boolean(state.pause)}
-              command={command}
-              connected={connected}
-              notify={notify}
-              compact
-              cards={state.cards}
-            />
-          )}
           oracle={(
             <ProfileSurface name="oracle" titanId={navigation.titanId}>
               <Oracle
@@ -1247,6 +1166,11 @@ export function TitanView({
                 notify={notify}
                 upgrade={upgrade}
                 startUpgrade={startUpgrade}
+                saveHelper={helperForEveryTitan({
+                  titanIds: navigation.titans.map(item => item.id),
+                  commandFor: titan.commandFor,
+                  notify,
+                })}
                 openTask={oracleTarget}
                 discussTask={({
                   id,
@@ -1257,7 +1181,7 @@ export function TitanView({
                   discuss: true,
                 })}
                 selectProject={oracleTarget}
-                openSettings={openSettings}
+                openSettings={settings.search}
                 createTask={({ column: group }) => {
                   const projectColumn = columns.find(column => column.id === group)
                   const singleRepository = projectColumn?.repositories.length === 1
@@ -1273,47 +1197,82 @@ export function TitanView({
               />
             </ProfileSurface>
           )}
-        >
-          <TitanChips
-            titans={edits.titans}
-            current={navigation.titanId}
-            connected={connected}
-            navigate={navigate}
-            menu={titanMenu}
-            openProject={async ({
-              titan,
-              path,
-            }) => {
-              try {
-                await oracleTarget({
-                  titan,
-                  path,
-                })
-              } catch (error) {
-                notify({ text: error instanceof Error ? error.message : String(error) })
-              }
-            }}
-            addProject={async ({ titan }) => {
-              try {
-                await oracleTarget({
-                  titan,
-                  addProject: true,
-                })
-              } catch (error) {
-                notify({ text: error instanceof Error ? error.message : String(error) })
-              }
-            }}
-            createTitan={async () => {
-              try {
-                await titan.createTitan(pickName({
-                  taken: edits.titans.map(item => item.name),
-                }))
-              } catch (error) {
-                notify({ text: error instanceof Error ? error.message : String(error) })
-              }
-            }}
-          />
-        </Panel>
+          bar={({ navigation: navigationSheet }) => (
+            <PolisBar
+              surface={navigation.titanId}
+              menu={({ titan: item }) => item.id === navigation.titanId ? titanMenu : (
+                <OtherTitanMenu
+                  titan={item}
+                  connected={connected}
+                  openProject={openProject}
+                  addProject={addProjectTo}
+                />
+              )}
+              rename={({
+                titan: id,
+                name,
+                icon,
+              }) => edits.edit({
+                id,
+                name,
+                icon,
+              })}
+              titans={edits.titans}
+              poleis={poleis}
+              selected={page === 'settings' ? undefined : navigation.titanId}
+              navigation={navigationSheet}
+              open={({ titan: id }) => {
+                navigate({ url: `/titan/${encodeURIComponent(id)}/` })
+                  .catch((error: Error) => notify({ text: error.message }))
+              }}
+              stop={!phone && canStop && (
+                <StopEverythingButton {...stopEverything} paused={paused} connected={connected} />
+              )}
+              stopped={phone && paused}
+              changeLooks={({
+                polis,
+                icon,
+                color,
+              }) => {
+                const looks = icon ? [
+                  '--icon',
+                  icon,
+                ] : [
+                  '--color',
+                  color ?? '',
+                ]
+
+                command({
+                  name: 'polis',
+                  args: [
+                    '--name',
+                    polis,
+                    ...looks,
+                    '--event-id',
+                    crypto.randomUUID(),
+                  ],
+                }).catch((error: Error) => notify({ text: error.message }))
+              }}
+              create={(
+                <NewMenu
+                  titans={edits.titans}
+                  poleis={poleis}
+                  polis={shownTitan?.polis ?? DEFAULT_POLIS}
+                  connected={connected}
+                  command={command}
+                  create={async ({ titan: created }) => {
+                    try {
+                      await titan.createTitan(created)
+                    } catch (error) {
+                      notify({ text: error instanceof Error ? error.message : String(error) })
+                    }
+                  }}
+                />
+              )}
+            />
+          )}
+        />
+        {stopQuestion}
         {titanFolded && (
           <Button
             className="titan-fold-strip flex h-full w-full items-center justify-start gap-1.5 px-0 py-2 font-brand text-workspace font-bold writing-vertical [&_.titan-label]:max-w-workspace-label"
@@ -1327,7 +1286,7 @@ export function TitanView({
         <FoldContent
           as="main"
           open={!titanFolded}
-          className="shell flex min-h-0 flex-1 flex-col gap-2 overflow-visible p-0"
+          className="shell flex min-h-0 flex-1 flex-col gap-2 overflow-visible p-0 [&>.error-banner]:mx-2 [&>.error-banner]:mt-2 max-phone:[&>.error-banner]:m-0"
           aria-busy={!!loading || !loaded}
           data-titan={navigation.titanId}
           data-provisional={titan.creating || undefined}
@@ -1338,21 +1297,23 @@ export function TitanView({
             </StatusMessage>,
             document.body,
           )}
-          {!starting && (loading || !loaded || titan.offline) && (
-            <StatusMessage role="status">
-              {titan.offline && 'Connection lost. Reconnecting automatically.'}
-              {!titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
-            </StatusMessage>
-          )}
-          {error && <ErrorBanner role="alert">{error} <Button onClick={titan.dismissError}>Dismiss</Button></ErrorBanner>}
-          {titan.recovery && (
-            <ErrorBanner role="alert">
-              {titan.recovery.message}
-              {titan.recovery.action === 'retry' && <Button onClick={titan.retryTitan}>{retryLabel}</Button>}
-              {titan.recovery.action === 'reload' && <Button onClick={() => location.reload()}>Reload page</Button>}
-            </ErrorBanner>
-          )}
-          {checking && <StatusMessage className="save-checking" role="status">Checking whether your changes were saved. Retrying automatically.</StatusMessage>}
+          <div className="contents max-phone:sticky max-phone:left-0 max-phone:flex max-phone:w-screen max-phone:flex-col max-phone:gap-2 max-phone:empty:hidden">
+            {!starting && (loading || !loaded || titan.offline) && (
+              <StatusMessage role="status">
+                {titan.offline && 'Connection lost. Reconnecting automatically.'}
+                {!titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
+              </StatusMessage>
+            )}
+            {error && <ErrorBanner role="alert">{error}<Button onClick={titan.dismissError}>Dismiss</Button></ErrorBanner>}
+            {titan.recovery && (
+              <ErrorBanner role="alert">
+                {titan.recovery.message}
+                {titan.recovery.action === 'retry' && <Button onClick={titan.retryTitan}>{retryLabel}</Button>}
+                {titan.recovery.action === 'reload' && <Button onClick={() => location.reload()}>Reload page</Button>}
+              </ErrorBanner>
+            )}
+            {checking && <StatusMessage className="save-checking" role="status">Checking whether your changes were saved. Retrying automatically.</StatusMessage>}
+          </div>
           <PendingStatus
             intents={[
               ...titan.intents,
@@ -1362,15 +1323,15 @@ export function TitanView({
           />
           {workspaceReady && (
             <KeepWhileCovered covered={covered}>
-              <div className="titan-page flex h-full min-h-0 flex-row gap-2.5 overflow-visible">
-                <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full ${chatFolded ? 'collapsed w-10 flex-none rounded-card border border-line [&>.chat-fold]:inset-x-1.25' : 'flex grow'}`}>
+              <div className="titan-page flex h-full min-h-0 flex-row overflow-visible">
+                <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full border-r border-line max-phone:border-r-0 ${chatFolded ? 'collapsed w-10 flex-none [&>.chat-fold]:inset-x-1.25' : 'flex min-w-0 max-phone:flex-none'}`}>
                   <IconButton
                     className="chat-fold absolute top-3 right-1.75 z-4 p-1 max-phone:hidden"
                     label={chatFolded ? 'Unfold chat' : 'Fold chat'}
                     onClick={toggleChat}
                     icon={chatFolded ? 'chevron_right' : 'chevron_left'}
                   />
-                  <FoldContent open={!chatFolded} className="chat-content flex h-full grow [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 [&>.titan-chat]:shrink-0 [&>.titan-chat]:rounded-xl [&>.titan-chat]:border [&>.titan-chat]:border-line max-phone:[&>.titan-chat]:min-w-0 max-phone:[&>.titan-chat]:rounded-none max-phone:[&>.titan-chat]:border-0">
+                  <FoldContent open={!chatFolded} className="chat-content flex h-full min-w-0 grow [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 max-phone:[&>.titan-chat]:min-w-0">
                     <ProfileSurface name="chat" titanId={navigation.titanId}>
                       <TitanChat
                         titanId={navigation.titanId}
@@ -1398,166 +1359,125 @@ export function TitanView({
                 </div>
 
                 <TaskReferencesProvider references={references} openTask={revealTask}>
-                  <div className={`titan-main flex min-h-0 flex-col ${allProjectsFolded && !phone ? 'flex-none' : 'grow'}`}>
-                    <div className="work-area relative inline h-full min-h-0 min-w-0 flex-1 overflow-visible">
-                      <div className="titan-space flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-visible">
-                        <div
-                          ref={setKanban}
-                          data-sort-surface={`project-columns:${navigation.titanId}`}
-                          className="kanban flex h-full min-h-0 flex-1 gap-2.5 overflow-visible p-0"
-                          aria-label="Work columns"
-                        >
-                          <SortGroup id={`project-columns:${navigation.titanId}`} items={columns.map(column => column.id)}>
-                            {columns.map(c => {
-                              const items = c.cards
-                              const expandedWidth = expandedProjectWidths.get(c.id) ?? 0
+                  <RowsPanel view={view} save={save}>
+                    <FloatingCards
+                      shown={active || !phone}
+                      active={active}
+                      closeLast={floatActions.closeLast}
+                      used={floatActions.used}
+                      typed={floatActions.typed}
+                    >
+                      <ProjectRows titanId={navigation.titanId} listRef={setRowList}>
+                        <SortGroup id={`project-rows:${navigation.titanId}`} items={columns.map(column => column.id)}>
+                          {columns.map(c => {
+                            const items = c.cards
 
-                              return (
-                                <ProjectColumn
-                                  key={c.id}
-                                  column={c}
-                                  pause={(
-                                    <ProjectPauseControl
-                                      projects={c.repositories}
-                                      pauses={state.projectPauses}
-                                      command={command}
-                                      connected={connected}
-                                      notify={notify}
-                                    />
-                                  )}
-                                  titanId={navigation.titanId}
-                                  view={view}
-                                  save={save}
-                                  expandedWidth={expandedWidth}
-                                  create={() => createTask({
-                                    project: c.repositories.length === 1
-                                      ? c.repositories[0] : undefined,
-                                    group: c.id,
-                                  })}
-                                >{() => (
-                                    <>
-                                      {creatingTask?.group === c.id && (
-                                        <TaskCreate
-                                          titanId={navigation.titanId}
-                                          storageIdentity={titan.storageTitan}
-                                          key={`${c.id}:${creatingTask.parent ?? ''}`}
-                                          {...creatingTask}
-                                          group={c.id}
-                                          repositories={repositoryOptions.filter(option =>
-                                            c.repositories.includes(option.value))}
-                                          before={items[0] && {
-                                            task: items[0].id,
-                                            repositories: c.repositories,
-                                          }}
-                                          command={command}
-                                          connected={connected}
-                                          notify={notify}
-                                          close={() => setCreatingTask(null)}
-                                          savedCard={({ attempt }) => {
-                                            const card = state.cards[state.keys[`task:${attempt}`] ?? '']
+                            return (
+                              <ProjectRow
+                                key={c.id}
+                                column={c}
+                                pause={(
+                                  <ProjectPauseControl
+                                    projects={c.repositories}
+                                    pauses={state.projectPauses}
+                                    command={command}
+                                    connected={connected}
+                                    notify={notify}
+                                  />
+                                )}
+                                titanId={navigation.titanId}
+                                view={view}
+                                save={save}
+                                holdsOpenCard={openCardRows.has(c.id)}
+                                dropProject={ideasDestination({
+                                  state,
+                                  column: c.id,
+                                })}
+                                create={() => createTask({
+                                  project: c.repositories.length === 1
+                                    ? c.repositories[0] : undefined,
+                                  group: c.id,
+                                })}
+                              >{() => (
+                                  <>
+                                    {creatingTask?.group === c.id && (
+                                      <TaskCreate
+                                        titanId={navigation.titanId}
+                                        storageIdentity={titan.storageTitan}
+                                        key={`${c.id}:${creatingTask.parent ?? ''}`}
+                                        {...creatingTask}
+                                        group={c.id}
+                                        repositories={repositoryOptions.filter(option =>
+                                          c.repositories.includes(option.value))}
+                                        before={items[0] && {
+                                          task: items[0].id,
+                                          repositories: c.repositories,
+                                        }}
+                                        command={command}
+                                        connected={connected}
+                                        notify={notify}
+                                        close={() => setCreatingTask(null)}
+                                        savedCard={({ attempt }) => {
+                                          const card = state.cards[state.keys[`task:${attempt}`] ?? '']
 
-                                            return card?.updatedAt ? card : undefined
-                                          }}
-                                          reopen={({ attempt }) => {
-                                            const current = taskFormVersion.current
+                                          return card?.updatedAt ? card : undefined
+                                        }}
+                                        reopen={({ attempt }) => {
+                                          const current = taskFormVersion.current
                                                   === creatingTask.version
 
-                                            if (current) {
-                                              setCreatingTask(creatingTask)
-                                            }
+                                          if (current) {
+                                            setCreatingTask(creatingTask)
+                                          }
 
-                                            const key = `task:${attempt}`
-                                            setPageView(view => ({
-                                              ...view,
-                                              selected: view.selected === key
-                                                ? null : view.selected,
-                                              expanded: view.expanded.filter(id => id !== key),
-                                            }))
-                                          }}
-                                          submitted={({ away }) => {
-                                            if (!away) {
-                                              focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
-                                            }
+                                          const key = `task:${attempt}`
+                                          setPageView(view => ({
+                                            ...view,
+                                            selected: view.selected === key
+                                              ? null : view.selected,
+                                            expanded: view.expanded.filter(id => id !== key),
+                                          }))
+                                        }}
+                                        submitted={({ away }) => {
+                                          if (!away) {
+                                            focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
+                                          }
 
-                                            setCreatingTask(null)
-                                          }}
-                                        />
-                                      )}
-                                      <SortGroup namespace={`tasks:${navigation.titanId}`} id={`tasks:${navigation.titanId}:${c.id}`} items={items.map(item => item.id)}>
-                                        <ProjectTasks
-                                          items={items}
-                                          render={({ card: item }) => (
-                                            <TaskFamily
-                                              card={item}
-                                              titanId={navigation.titanId}
-                                              state={state}
-                                              actions={actions}
-                                              selected={expandedIds}
-                                              preview={preview}
-                                              renderCard={({ ...family }) => renderCard({
-                                                ...family,
-                                                column: c,
-                                              })}
-                                            />
-                                          )}
-                                        />
-                                      </SortGroup>
-                                    </>
-                                  )}
-                                </ProjectColumn>
-                              )
-                            })}
-                          </SortGroup>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                                          setCreatingTask(null)
+                                        }}
+                                      />
+                                    )}
+                                    <SortGroup namespace={`tasks:${navigation.titanId}`} id={`tasks:${navigation.titanId}:${c.id}`} items={items.map(item => item.id)}>
+                                      <ProjectTasks
+                                        items={items}
+                                        render={({ card: item }) => (
+                                          <TaskFamily
+                                            card={item}
+                                            titanId={navigation.titanId}
+                                            state={state}
+                                            actions={actions}
+                                            selected={expandedIds}
+                                            preview={preview}
+                                            renderCard={({ ...family }) => renderCard({
+                                              ...family,
+                                              column: c,
+                                            })}
+                                          />
+                                        )}
+                                      />
+                                    </SortGroup>
+                                  </>
+                                )}
+                              </ProjectRow>
+                            )
+                          })}
+                        </SortGroup>
+                      </ProjectRows>
+                    </FloatingCards>
+                  </RowsPanel>
                 </TaskReferencesProvider>
               </div>
             </KeepWhileCovered>
-          )}
-          {active && page === 'settings' && createPortal(
-            <div
-              className="settings-route fixed inset-x-0 top-topbar-height bottom-0 z-65 flex bg-background [&>.settings-page]:w-full [&>.settings-page]:min-w-0 [&[hidden]]:hidden"
-              data-ui-surface="settings"
-              data-settings-titan={navigation.titanId}
-              hidden={!active || page !== 'settings'}
-              style={runtimeStyle(fontSizes)}
-            >
-              <ProfileSurface name="settings" titanId={navigation.titanId}>
-                <SettingsPage
-                  titans={navigation.titans}
-                  commandFor={titan.commandFor}
-                  key={`${navigation.section}:${settingsQuery}`}
-                  initialQuery={settingsQuery}
-                  accountSetup={accountSetup}
-                  hidden={page !== 'settings'}
-                  section={navigation.section}
-                  openSection={async ({ id }) => {
-                    try {
-                      await navigatePage({
-                        url: sectionUrl({
-                          titanId: navigation.titanId,
-                          section: id,
-                        }),
-                      })
-                      setSettingsQuery('')
-                    } catch (error) {
-                      notify({ text: error instanceof Error ? error.message : String(error) })
-                    }
-                  }}
-                  state={state}
-                  connected={connected}
-                  view={view}
-                  save={save}
-                  command={command}
-                  notify={notify}
-                  upgrade={upgrade}
-                  startUpgrade={startUpgrade}
-                />
-              </ProfileSurface>
-            </div>,
-            document.body,
           )}
           {active && page === 'memory' && createPortal(
             <div

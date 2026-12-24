@@ -427,7 +427,6 @@ describe(
         editSettings({
           change: ({ document }) => {
             delete document.dispatch.levels!.simple
-            delete document.dispatch.workers.codex
             delete document.accounts['codex:test']
           },
         })
@@ -454,7 +453,7 @@ describe(
         onTestFinished(() => editSettings({
           change: ({ document }) => {
             document.dispatch.levels = original.dispatch.levels
-            delete document.titans[titan.id]!.dispatch
+            delete document.poleis
           },
         }))
         editSettings({
@@ -471,7 +470,12 @@ describe(
               ],
             }
             delete document.dispatch.levels!.premium
-            document.titans[titan.id]!.dispatch = { use: ['claude'] }
+            document.poleis = {
+              shared: {
+                folders: [],
+                accounts: ['claude:test'],
+              },
+            }
           },
         })
 
@@ -540,7 +544,7 @@ describe(
 
         editSettings({
           change: ({ document }) => {
-            document.titans[titan.id]!.dispatch = { use: ['codex'] }
+            document.poleis!.shared!.accounts = ['codex:test']
           },
         })
         const lower = parsed(await run({

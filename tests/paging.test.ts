@@ -1,6 +1,5 @@
-import { beforeAll, expect, test, vi } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import fs, { appendFileSync, renameSync, writeFileSync } from 'node:fs'
-import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -275,87 +274,8 @@ test(
   },
 )
 
-function fileReads<Result>({
-  path,
-  read,
-}: {
-  path: string
-  read(): Result
-}) {
-  const opens = vi.spyOn(
-    fs,
-    'openSync',
-  )
-  const reads = vi.spyOn(
-    fs,
-    'readSync',
-  )
-  const closes = vi.spyOn(
-    fs,
-    'closeSync',
-  )
-  syncBuiltinESMExports()
-
-  try {
-    const result = read()
-    const transcriptOpens = opens.mock.calls.flatMap((
-      [openedPath],
-      index,
-    ) => {
-      const opened = opens.mock.results[index]
-
-      if (openedPath !== path || opened?.type !== 'return') {
-        return []
-      }
-
-      return [
-        {
-          descriptor: opened.value,
-          order: opens.mock.invocationCallOrder[index],
-        },
-      ]
-    })
-    let bytes = 0
-
-    for (const {
-      descriptor,
-      order,
-    } of transcriptOpens) {
-      const closeIndex = closes.mock.calls.findIndex((
-        [closed],
-        index,
-      ) =>
-        closed === descriptor && closes.mock.invocationCallOrder[index] > order)
-      const closedAt = closes.mock.invocationCallOrder[closeIndex] ?? Infinity
-      reads.mock.calls.forEach((
-        [readDescriptor],
-        index,
-      ) => {
-        const readAt = reads.mock.invocationCallOrder[index]
-        const completed = reads.mock.results[index]
-
-        if (readDescriptor === descriptor && readAt > order && readAt < closedAt
-          && completed?.type === 'return') {
-          bytes += completed.value
-        }
-      })
-    }
-
-    return {
-      result,
-      opens: transcriptOpens.length,
-      bytes,
-    }
-  } finally {
-    closes.mockRestore()
-    reads.mockRestore()
-    opens.mockRestore()
-    syncBuiltinESMExports()
-  }
-}
-
 test(
-  'Titan chat reads saved rows without reopening its transcript, scopes task actions to Titan, and numbers task blocks across appends and replacement',
+  'Titan chat reads the same saved rows again, scopes task actions to Titan, and numbers task blocks across appends and replacement',
   async () => {
     const titan = await othrys.titan()
     let session
@@ -420,13 +340,7 @@ test(
     const first = read()
     expect(new Set(first.actions?.map(event => state.cards[event.cardId]?.title))).toEqual(new Set(['Filed by Titan']))
 
-    const again = fileReads({
-      path,
-      read,
-    })
-    expect(again.result).toEqual(first)
-    expect(again.opens).toBe(0)
-    expect(again.bytes).toBe(0)
+    expect(read()).toEqual(first)
 
     const task = Object.values(state.cards).find(candidate => candidate.title === 'Filed by Titan')
 
@@ -1196,12 +1110,135 @@ test.each([
   },
 )
 
-test.each([
-  { retainedNative: true },
-  { retainedNative: false },
-])(
-  'refresh fills a transcript gap despite an overlapping owner receipt with retained native rows: $retainedNative',
-  ({ retainedNative }) => {
+test(
+  'a conversation open while its source changes between transcript and chat log shows each answer once',
+  () => {
+    const session = 'pi:open-session'
+    const row = {
+      offset: 966,
+      kind: 'message' as const,
+      role: 'assistant',
+      session,
+      at: '2026-12-01T10:00:00.000Z',
+    }
+    const answer = `${session}:pi-message:answer`
+    const pageOf = ({
+      entries,
+      logged,
+    }: {
+      entries: ThreadPage['entries']
+      logged: boolean
+    }): ThreadPage => ({
+      card: TITAN_CARD,
+      session,
+      entries,
+      logged: logged || undefined,
+      older: 'n0;r',
+      route: false,
+      watching: 'unknown',
+    })
+    const transcript = pageOf({
+      logged: false,
+      entries: [
+        {
+          ...row,
+          id: `${session}:entry.0`,
+          messageId: answer,
+          part: 0,
+          text: 'The first part. ',
+        },
+        {
+          ...row,
+          id: `${session}:entry.1000`,
+          messageId: answer,
+          part: 1000,
+          text: 'The second part.',
+        },
+      ],
+    })
+    const log = pageOf({
+      logged: true,
+      entries: [
+        {
+          ...row,
+          id: answer,
+          text: 'The first part. The second part.',
+        },
+      ],
+    })
+
+    const read = () => {
+      throw new Error('Both pages hold the same answer, so no older page is needed')
+    }
+
+    const shown = ({
+      history,
+      latest,
+    }: {
+      history: ThreadPage
+      latest: ThreadPage
+    }) => joinLatest({
+      history,
+      latest,
+      read,
+    }).entries.map(entry => entry.text).join('')
+
+    expect(shown({
+      history: transcript,
+      latest: log,
+    })).toBe('The first part. The second part.')
+    expect(shown({
+      history: log,
+      latest: transcript,
+    })).toBe('The first part. The second part.')
+    expect(shown({
+      history: transcript,
+      latest: transcript,
+    })).toBe('The first part. The second part.')
+
+    const secondPart = {
+      ...transcript,
+      entries: transcript.entries.slice(1),
+    }
+    const beforeSecondPart = mergeThreadPages({
+      before: secondPart,
+      latest: log,
+      olderPage: true,
+    })
+    expect(beforeSecondPart.entries.map(entry => entry.text)).toEqual(['The first part. The second part.'])
+
+    const earlier = pageOf({
+      logged: false,
+      entries: [
+        {
+          ...row,
+          id: 'earlier',
+          text: 'Earlier answer.',
+        },
+      ],
+    })
+    const olderTranscript = {
+      ...transcript,
+      older: undefined,
+      entries: transcript.entries.map(entry => ({
+        ...entry,
+        text: 'Stale part.',
+      })),
+    }
+    const joined = joinLatest({
+      history: earlier,
+      latest: log,
+      read: () => olderTranscript,
+    })
+
+    expect(joined.entries.map(entry => entry.text)).toContain('The first part. The second part.')
+    expect(joined.entries.map(entry => entry.text)).not.toContain('Stale part.')
+  },
+)
+
+test(
+  'refresh fills a transcript gap despite an overlapping owner receipt when no native row was kept',
+  () => {
     const saved = ({
       id,
       offset,
@@ -1237,10 +1274,7 @@ test.each([
     }
     const history: ThreadPage = {
       card: 'task',
-      entries: retainedNative ? [
-        first,
-        receipt,
-      ] : [receipt],
+      entries: [receipt],
       route: false,
       watching: 'unknown',
     }

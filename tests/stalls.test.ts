@@ -1,8 +1,10 @@
+import { fakeGithubTools } from './setup/github.ts'
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { stallClock } from './setup/stall-clock.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { readEvents } from '#core/event-log.ts'
@@ -19,7 +21,13 @@ const STALL_MS = 1000
 
 let othrys: Othrys
 let stallClockOffsetMs = 0
-let stallPolls = 0
+const {
+  stallNow,
+  observeStallChecks,
+} = stallClock({
+  // eslint-disable-next-line othrys/test-determinism -- the server stamps work with the real time, so its stall clock is that time plus an offset.
+  now: () => Date.now() + stallClockOffsetMs,
+})
 let github: string
 
 beforeAll(async () => {
@@ -36,29 +44,15 @@ beforeAll(async () => {
     { recursive: true },
   )
   process.env.OTHRYS_FAKE_GITHUB = github
-  process.env.OTHRYS_GH_AXI = join(
-    import.meta.dirname,
-    'setup',
-    'fixtures',
-    'gh-axi.mjs',
+  Object.assign(
+    process.env,
+    fakeGithubTools({ ghAxi: 'gh-axi.mjs' }),
   )
   othrys = await startOthrys({
     stallDelay: STALL_MS,
-    stallNow: () => {
-      stallPolls++
-
-      return Date.now() + stallClockOffsetMs
-    },
+    stallNow,
   })
 })
-
-const observeStallPolls = async () => {
-  const started = stallPolls
-  await until({
-    what: 'the stall clock to advance through two polls',
-    check: () => stallPolls >= started + 2,
-  })
-}
 
 const mentions = ({
   received,
@@ -146,7 +140,7 @@ test(
     })
     await othrys.restart({restored:titan})
     stallClockOffsetMs += FOUR_HOURS
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(mentions({
       received:main.received,
       text:stopped,
@@ -198,12 +192,12 @@ test(
       ],
     })
     stallClockOffsetMs += 20 * MINUTE
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     await titan.chat({ text: 'Read the parked work status.' })
     expect(main.received.some(text => text.includes('stopped:') && text.includes('parked-wait'))).toBe(false)
     stallClockOffsetMs += FOUR_HOURS
-    await observeStallPolls()
-    await observeStallPolls()
+    await observeStallChecks({ titan })
+    await observeStallChecks({ titan })
     held.release()
     await until({
       what: 'the untimed wait four-hour recheck',
@@ -212,55 +206,73 @@ test(
   },
 )
 
-test.each([
-  { outcome: 'done' },
-  { outcome: 'cancelled' },
-])(
-  '$outcome cards leave the owner waiting list and do not produce stopped alarms',
-  async ({ outcome }) => {
+test(
+  'done and cancelled cards leave the owner waiting list and do not produce stopped alarms',
+  async () => {
     const {
       titan,
       main,
     } = await watchedTitan()
     stallClockOffsetMs = -10 * MINUTE
-    const { worker } = await titan.startTask({ key: 'owner-pause' })
-    const task = await titan.task({ key: 'owner-pause' })
-    await until({
-      what: 'the worker to stop',
-      check: () => worker.answered === 1,
-    })
-    await titan.owner({
-      args: [
-        'send',
-        '--task',
-        task.id,
-        '--to-owner',
-        '--actor',
-        'titan',
-        '--text',
-        'Approve this result',
-      ],
-    })
-    stallClockOffsetMs = 20 * MINUTE
-    await observeStallPolls()
-    await titan.chat({ text: 'Read the owner decision before ending the task.' })
-    expect(main.received.some(text => text.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
-    await titan.owner({
-      args: [
-        'outcome',
-        task.id,
+    const outcomes = [
+      'done',
+      'cancelled',
+    ]
+    const tasks = new Map<string, string>()
+
+    for (const outcome of outcomes) {
+      const { worker } = await titan.startTask({ key: outcome })
+      const { id } = await titan.task({ key: outcome })
+      tasks.set(
         outcome,
-      ],
-    })
-    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
-    await othrys.restart({})
-    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
-    const before = main.received.length
-    await titan.chat({ text: 'Read the remaining owner decisions.' })
+        id,
+      )
+      await until({
+        what: 'the worker to stop',
+        check: () => worker.answered === 1,
+      })
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          id,
+          '--to-owner',
+          '--actor',
+          'titan',
+          '--text',
+          'Approve this result',
+        ],
+      })
+    }
+
+    const stopped = ({ received }: { received: string[] }) => outcomes.filter(outcome =>
+      received.some(text => text.includes(`(othrys-task:${tasks.get(outcome)}) stopped:`)))
+    const waiting = () => outcomes.filter(outcome =>
+      loadTitan({ titanId: titan.id }).state.cards[tasks.get(outcome)!]?.needsYou)
+    stallClockOffsetMs = 20 * MINUTE
+    await observeStallChecks({ titan })
+    await titan.chat({ text: 'Read the owner decisions before ending the tasks.' })
+    expect(stopped({ received: main.received })).toEqual([])
+    expect(waiting()).toEqual(outcomes)
+
+    for (const outcome of outcomes) {
+      await titan.owner({
+        args: [
+          'outcome',
+          tasks.get(outcome)!,
+          outcome,
+        ],
+      })
+    }
+
+    expect(waiting()).toEqual([])
+    await othrys.restart({ restored: titan })
+    expect(waiting()).toEqual([])
     stallClockOffsetMs += FOUR_HOURS
-    await observeStallPolls()
-    await titan.chat({ text: 'Read the remaining owner decisions again.' })
-    expect(main.received.slice(before).some(text => text.includes('Waiting on the owner') || text.includes('owner wait:'))).toBe(false)
+    await observeStallChecks({ titan })
+    const resumed = await titan.chat({ text: 'Read the remaining owner decisions.' })
+    expect(stopped({ received: resumed.received })).toEqual([])
+    expect(resumed.received.some(text => text.includes('Waiting on the owner') || text.includes('owner wait:'))).toBe(false)
   },
 )
 
@@ -313,7 +325,7 @@ test(
       ],
     })
     stallClockOffsetMs+=30*MINUTE
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     const retained=(loadTitan({titanId:titan.id}).state.contextNotes??[])
       .filter(note=>note.task===task.id && note.text.includes('Synthetic harness refusal'))
     expect(retained).toHaveLength(1)
@@ -385,53 +397,57 @@ test(
   },
 )
 
-test.each([
-  { line: 'note: Background progress' },
-  { line: 'link: https://example.com result\nreply: Published' },
-])(
-  'a later $line ends an idle worker wait and exposes its unexplained stop',
-  async ({ line }) => {
+test(
+  'a later note or reply line ends an idle worker\'s wait and exposes its unexplained stop once',
+  async () => {
     const {
       titan,
       main,
     } = await watchedTitan()
-    const { worker } = await titan.startTask({ key: 'watcher-ended-wait' })
-    const task = await titan.task({ key: 'watcher-ended-wait' })
+    const lines = {
+      note: 'note: Background progress',
+      reply: 'link: https://example.com result\nreply: Published',
+    }
 
-    const settleAlarm = async () => {
+    for (const [
+      key,
+      line,
+    ] of Object.entries(lines)) {
+      stallClockOffsetMs = 0
+      const { worker } = await titan.startTask({ key })
+      const { id } = await titan.task({ key })
+      const stopped = () => main.received.filter(text => text.includes(`(othrys-task:${id}) stopped:`)).length
+      await until({
+        what: 'the worker to stop',
+        check: () => worker.answered === 1,
+      })
+      await workerLine({
+        titan,
+        key,
+        line: 'waiting: Background job until 180',
+      })
+      const before = stopped()
+      stallClockOffsetMs = 2 * STALL_MS
+      await observeStallChecks({ titan })
+      expect(stopped()).toBe(before)
+      await workerLine({
+        titan,
+        key,
+        line,
+      })
+      await until({
+        what: `the ${key} line to expose the unexplained stop`,
+        check: () => stopped() > before,
+      })
       await until({
         what: 'Titan to finish handling the alarm',
         check: () => main.answered >= main.received.length
           && loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.sessionActivity === 'finished',
       })
-      await observeStallPolls()
+      await observeStallChecks({ titan })
+      expect((loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+        .filter(note => note.task === id && note.wake?.kind === 'stopped')).toHaveLength(1)
     }
-
-    await until({
-      what: 'the worker to stop',
-      check: () => worker.answered === 1,
-    })
-    await workerLine({
-      titan,
-      key: task.id,
-      line: 'waiting: Background job until 180',
-    })
-    stallClockOffsetMs += 2 * STALL_MS
-    await observeStallPolls()
-    const before = main.received.length
-    await workerLine({
-      titan,
-      key: task.id,
-      line,
-    })
-    await until({
-      what: 'the watcher line to expose the unexplained stop',
-      check: () => main.received.slice(before).some(text => text.includes(`(othrys-task:${task.id}) stopped:`)),
-    })
-    await settleAlarm()
-    const stoppedItems = (loadTitan({titanId:titan.id}).state.contextNotes??[])
-      .filter(note=>note.task===task.id && note.wake?.kind==='stopped')
-    expect(stoppedItems).toHaveLength(1)
   },
 )
 
@@ -491,7 +507,7 @@ test(
     })
     const before = main.received.length
     stallClockOffsetMs = 2 * STALL_MS
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(main.received.slice(before).some(text => text.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
     await titan.owner({
       args: [
@@ -703,6 +719,25 @@ test(
   },
 )
 
+test(
+  'a waiting line whose words after until only look like a date has no deadline of its own',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'wait-words' })
+    const task = await titan.task({ key: 'wait-words' })
+    await workerLine({
+      titan,
+      key: 'wait-words',
+      line: 'waiting: CI on #939 (d2fb1e6, just pushed; its checks show 0/0 until the run starts) and deslop; CI then deslop on #959',
+    })
+    await until({
+      what: 'state.md to show the waiting line',
+      check: () => stateText({ task: task.id }).includes('latest: CI on #939'),
+    })
+    expect(stateText({ task: task.id })).not.toContain('overdue')
+  },
+)
+
 test.each([
   {
     until: '2020-01-01T00:00:00.000Z',
@@ -725,7 +760,7 @@ test.each([
     await workerLine({
       titan,
       key,
-      line: `waiting: CI is running until ${waitUntil}`,
+      line: `waiting: CI is running until it passes until ${waitUntil}`,
     })
     await until({
       what: 'state.md to show the waiting line',
@@ -821,7 +856,7 @@ test(
       check: () => heard().some(line => line.includes(`(othrys-task:${tasks.get('expired')})`)),
     })
     expect(heard().find(line => line.includes(`(othrys-task:${tasks.get('expired')})`))).toContain('(passed)')
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(heard().filter(line => line.includes(`(othrys-task:${tasks.get('expired')})`))).toHaveLength(1)
     expect(heard().some(line => line.includes(`(othrys-task:${tasks.get('future')})`))).toBe(false)
     expect(heard().some(line => line.includes(`(othrys-task:${tasks.get('open-ended')})`))).toBe(false)
@@ -883,7 +918,7 @@ test.each([
     })
     await othrys.restart({restored:titan})
     stallClockOffsetMs+=FOUR_HOURS
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(heard()).toHaveLength(1)
     othrys.claude.plan({
       titan:titan.id,
@@ -973,7 +1008,7 @@ test(
       check:()=>(loadTitan({titanId:titan.id}).state.contextNotes??[])
         .some(note=>note.task===task.id && note.wake?.kind==='stopped' && note.helperAttempted),
     })
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(main.received.some(message => message.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
     othrys.claude.plan({
       titan:titan.id,
@@ -997,7 +1032,7 @@ test(
     const delivered=main.received.length
     await othrys.restart({restored:titan})
     stallClockOffsetMs+=FOUR_HOURS
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(main.received).toHaveLength(delivered)
   },
 )
@@ -1070,46 +1105,56 @@ test(
       check: () => main.received.some(message => message.includes('done: Export written')),
     })
     stallClockOffsetMs += 2 * STALL_MS
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(main.received.some(message => message.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
   },
 )
 
-test.each([
-  { line: 'done: Export written' },
-  { line: 'waiting: CI' },
-  { line: 'needs-you: Choose a format' },
-  { line: 'blocked: Missing input' },
-])(
-  'a worker that writes "$line" just before it stops is not sent back',
-  async ({ line }) => {
+test(
+  'a worker that writes a done, waiting, needs-you or blocked line just before it stops is not sent back',
+  async () => {
     const { titan } = await watchedTitan()
-    const folder = await createTask({
-      titan,
-      key: 'reported',
-    })
-    const task = await titan.task({ key: 'reported' })
-    const log = prepareWorkerLogFile({ taskId: task.id })
-    othrys.claude.plan({
-      match: ({ text }) => text.includes('Brief for reported'),
-      beforeStop: () => appendFileSync(
-        log,
-        `${line}\n`,
-      ),
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'start',
-        'reported',
-      ],
-    })
-    const worker = await titan.agent({ cwd: folder })
-    await until({
-      what: 'the worker to end its turn',
-      check: () => worker.answered === 1,
-    })
-    expect(worker.stopReminders).toEqual([])
+
+    for (const line of [
+      'done: Export written',
+      'waiting: CI',
+      'needs-you: Choose a format',
+      'blocked: Missing input',
+    ]) {
+      const key = `reported-${line.split(':')[0]}`
+      const folder = await createTask({
+        titan,
+        key,
+      })
+      const task = await titan.task({ key })
+      const log = prepareWorkerLogFile({ taskId: task.id })
+      othrys.claude.plan({
+        match: ({ text }) => text.includes(`Brief for ${key}`),
+        beforeStop: () => appendFileSync(
+          log,
+          `${line}\n`,
+        ),
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'start',
+          key,
+        ],
+      })
+      const worker = await titan.agent({ cwd: folder })
+      await until({
+        what: 'the worker to end its turn',
+        check: () => worker.answered === 1,
+      })
+      expect({
+        line,
+        reminders: worker.stopReminders,
+      }).toEqual({
+        line,
+        reminders: [],
+      })
+    }
   },
 )
 
@@ -1366,7 +1411,7 @@ test(
       check: () => main.received.some(message => message.includes('done: Export written')),
     })
     const noOutcome = `(othrys-task:${task.id}) no outcome: the worker said "done: Export written" and the task has no outcome yet`
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(mentions({
       received: main.received,
       text: noOutcome,
@@ -1381,7 +1426,7 @@ test(
       ],
     })
     stallClockOffsetMs += MINUTE
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(mentions({
       received: main.received,
       text: noOutcome,
@@ -1402,7 +1447,7 @@ test(
       }) === 1,
     })
 
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     stallClockOffsetMs += MINUTE
     await until({
       what: 'the one reminder for the unfinished outcome',
@@ -1413,7 +1458,7 @@ test(
     })
 
     stallClockOffsetMs += FOUR_HOURS
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(mentions({
       received:main.received,
       text:noOutcome,
@@ -1431,7 +1476,7 @@ test(
       ],
     })
     stallClockOffsetMs += 2 * MINUTE
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(mentions({
       received: main.received,
       text: noOutcome,
@@ -1442,9 +1487,15 @@ test(
 const startHeld = async ({
   titan,
   key,
+  tool,
 }: {
   titan: Titan
   key: string
+  tool?: {
+    id: string
+    name: string
+    input: Record<string, unknown>
+  }
 }) => {
   const folder = await createTask({
     titan,
@@ -1453,6 +1504,7 @@ const startHeld = async ({
   othrys.claude.plan({
     match: ({ text }) => text.includes(`Brief for ${key}`),
     hold: true,
+    tool,
   })
   await titan.owner({
     args: [
@@ -1470,6 +1522,7 @@ const startHeld = async ({
 
   return {
     folder,
+    task: task.id,
     quiet: `(othrys-task:${task.id}) quiet: the worker has been working with no sign of life`,
   }
 }
@@ -1534,6 +1587,62 @@ test(
     expect(testingAlarm).toContain('its folder was last written')
   },
 )
+
+test(
+  'a worker inside one tool call wakes Titan only after an hour',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const { task } = await startHeld({
+      titan,
+      key: 'stuck-tool',
+      tool: {
+        id: 'stuck-command',
+        name: 'Bash',
+        input: { command: 'synthetic endless command' },
+      },
+    })
+    const alarm = `(othrys-task:${task}) quiet: the worker has been inside one tool call`
+    stallClockOffsetMs = 59 * MINUTE
+    await observeStallChecks({ titan })
+    expect(mentions({
+      received: main.received,
+      text: alarm,
+    })).toBe(0)
+    stallClockOffsetMs = 61 * MINUTE
+    await until({
+      what: 'the alarm for the endless tool call',
+      check: () => mentions({
+        received: main.received,
+        text: alarm,
+      }) > 0,
+    })
+  },
+)
+
+const processAlarms = async ({
+  titan,
+  task,
+}: {
+  titan: Titan
+  task: string
+}) => {
+  const ids = (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+    .filter(note => note.task === task && note.wake?.kind === 'checks' && note.presented)
+    .map(note => note.id)
+
+  if (ids.length) {
+    await titan.owner({
+      args: [
+        'titan',
+        'processed',
+        ...ids,
+      ],
+    })
+  }
+}
 
 const refreshPullRequest = async ({
   titan,
@@ -1638,7 +1747,7 @@ test.each([
   {
     number: 102,
     draft: false,
-    checks: '0 passed, 0 failed, 1 total',
+    checks: '1 passed, 0 failed, 2 total',
     recheck: true,
     checksPending: true,
   },
@@ -1647,12 +1756,6 @@ test.each([
     draft: false,
     checks: '1 passed, 0 failed, 1 total',
     recheck: false,
-  },
-  {
-    number: 105,
-    draft: false,
-    checks: '0 passed, 1 failed, 1 total',
-    recheck: true,
   },
   {
     number: 106,
@@ -1729,14 +1832,14 @@ test.each([
         check: () => main.received.some(text => text.includes(alarm)),
       })
     } else {
-      await observeStallPolls()
+      await observeStallChecks({ titan })
       expect(main.received.some(text => text.includes(alarm))).toBe(false)
     }
   },
 )
 
 test(
-  'pending checks and expired waits stay visible with an unrelated unanswered owner message',
+  'pending checks and an expired wait do not wake Titan while the task waits for the owner, whose next message lists them',
   async () => {
     const {
       titan,
@@ -1770,7 +1873,7 @@ test(
     expect(pending()?.text).toBe('Which example should the worker use?')
 
     stallClockOffsetMs += 21 * MINUTE
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(main.received.some(text=>text.includes(`(othrys-task:${id}) checks:`))).toBe(false)
     expect(pending()?.text).toBe('Which example should the worker use?')
     await titan.chat({text:'Show my pending investigation.'})
@@ -1808,7 +1911,7 @@ test(
     const task = await titan.task({ key })
     const alarm = `(othrys-task:${task.id}) checks:`
     vi.setSystemTime(Date.now() + 19 * MINUTE)
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(main.received.some(text => text.includes(alarm))).toBe(false)
     writeFileSync(
       file,
@@ -1849,12 +1952,17 @@ test(
     })
     await finishAlert()
     const count = alarms()
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(alarms()).toBe(count)
     vi.setSystemTime(Date.now() + 20 * MINUTE)
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(alarms()).toBe(count)
     const repeated = alarms()
+    // An unprocessed alarm is listed again in every later message to Titan, whatever that one is about.
+    await processAlarms({
+      titan,
+      task: task.id,
+    })
     writeFileSync(
       file,
       JSON.stringify({
@@ -1870,7 +1978,7 @@ test(
     })
     expect(settled.pendingChecksSince).toBeUndefined()
     vi.setSystemTime(Date.now() + 21 * MINUTE)
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(alarms()).toBe(repeated)
 
     writeFileSync(
@@ -1887,7 +1995,7 @@ test(
       checks: '0 passed, 0 failed, 1 total',
     })
     expect(pending.pendingChecksSince).toBe(new Date().toISOString())
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(alarms()).toBe(repeated)
 
     vi.setSystemTime(Date.now() + 21 * MINUTE)
@@ -1994,7 +2102,7 @@ test(
     })
 
     stallClockOffsetMs = deadline - MINUTE - Date.now()
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(main.received.some(text => text.includes(alarm))).toBe(false)
 
     stallClockOffsetMs = deadline + MINUTE - Date.now()
@@ -2006,363 +2114,338 @@ test(
   },
 )
 
-test.each([
-  {
-    status: 'queued',
-    number: 202,
-  },
-  {
-    status: 'waiting',
-    number: 203,
-  },
-])(
-  'current-head $status workflows use their own start clock, reset on a push or rerun, and stop when settled',
-  async ({
-    status,
-    number,
-  }) => {
+const pendingRun = async ({
+  titan,
+  main,
+  number,
+  status,
+}: {
+  titan: Titan
+  main: Awaited<ReturnType<typeof watchedTitan>>['main']
+  number: number
+  status: string
+}) => {
+  const key = `run-${number}`
+  const prUrl = `https://github.com/o/shop/pull/${number}`
+  const file = join(
+    github,
+    'o',
+    'shop',
+    `${number}.json`,
+  )
+  const head = String(number).padEnd(
+    40,
+    'a',
+  )
+
+  const writeRun = ({
+    sha = head,
+    since,
+    state = status,
+    attempt = 1,
+  }: {
+    sha?: string
+    since?: number
+    state?: string
+    attempt?: number
+  } = {}) => writeFileSync(
+    file,
+    JSON.stringify({
+      state: 'open',
+      draft: true,
+      checks: state === 'completed' ? '1 passed, 0 failed, 1 total' : '0 passed, 0 failed, 1 total',
+      head: sha,
+      runs: [
+        {
+          id: number,
+          check_suite_id: number,
+          head_branch: 'feature',
+          head_repository: { full_name: 'o/shop' },
+          pull_requests: [{ number }],
+          run_attempt: attempt,
+          head_sha: sha,
+          status: state,
+          created_at: '',
+          run_started_at: since === undefined ? null : new Date(since).toISOString(),
+        },
+        {
+          id: number + 1000,
+          check_suite_id: number + 1000,
+          head_branch: 'other',
+          head_repository: { full_name: 'o/shop' },
+          pull_requests: [{ number: number + 1000 }],
+          run_attempt: 1,
+          head_sha: sha,
+          status: 'queued',
+          created_at: new Date(0).toISOString(),
+          run_started_at: null,
+        },
+      ],
+    }),
+  )
+
+  writeRun()
+  const { worker } = await titan.startTask({ key })
+  await titan.owner({
+    args: [
+      'link',
+      key,
+      '--url',
+      prUrl,
+    ],
+  })
+
+  const refresh = ({
+    checks = '0 passed, 0 failed, 1 total',
+    ...observed
+  }: {
+    checks?: string
+    comments?: number
+    head?: string
+  } = {}) => refreshPullRequest({
+    titan,
+    key,
+    checks,
+    ...observed,
+  })
+  const link: Link = await refresh()
+  expect(link.pendingWorkflows?.map(run => run.id)).toEqual([`${number}:1`])
+  await workerLine({
+    titan,
+    key,
+    line: 'waiting: CI until 180',
+  })
+  const task = await titan.task({ key })
+
+  const finishTurn = async () => {
+    await until({
+      what: 'Titan to finish its pending-check turn',
+      check: () => main.answered === main.received.length,
+    })
+    await processAlarms({
+      titan,
+      task: task.id,
+    })
+  }
+
+  await titan.chat({ text: 'Continue watching CI.' })
+  await finishTurn()
+
+  return {
+    key,
+    prUrl,
+    file,
+    worker,
+    writeRun,
+    refresh,
+    finishTurn,
+    nextHead: String(number).padEnd(
+      40,
+      'b',
+    ),
+    alarms: () => mentions({
+      received: main.received,
+      text: `(othrys-task:${task.id}) checks:`,
+    }),
+    startOf: async ({
+      attempt,
+      status,
+    }: {
+      attempt: number
+      status?: string
+    }) => {
+      const { task } = await titan.owner({
+        args: [
+          'task',
+          'show',
+          key,
+          '--full',
+        ],
+      })
+
+      return (task.links[0] as Link).pendingWorkflows
+        ?.find(run => run.id === `${number}:${attempt}` && (!status || run.status === status))?.since
+    },
+  }
+}
+
+test(
+  'a queued run without a time counts from when it was first seen, starts over on a push or rerun, and stops when settled',
+  async () => {
     const {
       titan,
       main,
     } = await watchedTitan()
-    const key = `run-${number}`
-    const prUrl = `https://github.com/o/shop/pull/${number}`
-    const file = join(
-      github,
-      'o',
-      'shop',
-      `${number}.json`,
-    )
-    const head = String(number).padEnd(
-      40,
-      'a',
-    )
-    const nextHead = String(number).padEnd(
-      40,
-      'b',
-    )
-    const started = Date.now() - 10 * MINUTE
-
-    const writeRun = ({
-      sha,
-      since,
-      state = status,
-      attempt = 1,
-      pushAfterView,
-      actionsError = false,
-      createdAt = new Date(started).toISOString(),
-    }: {
-      sha: string
-      since: number | null
-      state?: string
-      attempt?: number
-      pushAfterView?: {
-        head: string
-        checks: string
-      }
-      actionsError?: boolean
-      createdAt?: string
-    }) => {
-      writeFileSync(
-        file,
-        JSON.stringify({
-          state: 'open',
-          draft: true,
-          checks: state === 'completed' ? '1 passed, 0 failed, 1 total' : '0 passed, 0 failed, 1 total',
-          head: sha,
-          pushAfterView,
-          actionsError,
-          runs: [
-            {
-              id: number,
-              check_suite_id: number,
-              head_branch: 'feature',
-              head_repository: { full_name: 'o/shop' },
-              pull_requests: [{ number }],
-              run_attempt: attempt,
-              head_sha: sha,
-              status: state,
-              created_at: createdAt,
-              run_started_at: since === null ? null : new Date(since).toISOString(),
-            },
-            {
-              id: number + 1000,
-              check_suite_id: number + 1000,
-              head_branch: 'other',
-              head_repository: { full_name: 'o/shop' },
-              pull_requests: [{ number: number + 1000 }],
-              run_attempt: 1,
-              head_sha: sha,
-              status: 'queued',
-              created_at: new Date(0).toISOString(),
-              run_started_at: null,
-            },
-          ],
-        }),
-      )
-    }
-
-    if (status === 'waiting') {
-      writeRun({
-        sha: head,
-        since: started,
-        pushAfterView: {
-          head: nextHead,
-          checks: '2 passed, 0 failed, 2 total',
-        },
-      })
-      const pushed = await pullRequestStatus({ url: prUrl })
-      expect(pushed?.head).toBe(nextHead)
-      expect(pushed?.checks.summary).toBe('2 passed, 0 failed, 2 total')
-    }
-
-    writeRun({
-      sha: head,
-      since: status === 'queued' ? null : started,
-      createdAt: status === 'queued' ? '' : undefined,
-    })
-    const { worker } = await titan.startTask({ key })
-    await titan.owner({
-      args: [
-        'link',
-        key,
-        '--url',
-        prUrl,
-      ],
-    })
-    const initial = await refreshPullRequest({
+    const {
+      writeRun,
+      refresh,
+      finishTurn,
+      nextHead,
+      alarms,
+      startOf,
+    } = await pendingRun({
       titan,
-      key,
-      checks: '0 passed, 0 failed, 1 total',
+      main,
+      number: 202,
+      status: 'queued',
     })
-    const initialLink: Link = initial
-    expect(initialLink.pendingWorkflows?.map(run => run.id)).toEqual([`${number}:1`])
-    await workerLine({
-      titan,
-      key,
-      line: 'waiting: CI until 180',
-    })
-    const task = await titan.task({ key })
-    const alarm = `(othrys-task:${task.id}) checks:`
-    const alarms = () => main.received.filter(text => text.includes(alarm)).length
-
-    const finishTurn = async () => {
-      await until({
-        what:'Titan to finish its pending-check turn',
-        check:()=>main.answered===main.received.length,
-      })
-      const ids=(loadTitan({titanId:titan.id}).state.contextNotes??[])
-        .filter(note=>note.task===task.id && note.wake?.kind==='checks' && note.presented).map(note=>note.id)
-
-      if(ids.length) {
-        await titan.owner({
-          args:[
-            'titan',
-            'processed',
-            ...ids,
-          ],
-        })
-      }
-    }
-
-    await titan.chat({ text: 'Continue watching CI.' })
-    await finishTurn()
-
-    stallClockOffsetMs = (status === 'waiting' ? 11 : 21) * MINUTE
-
+    stallClockOffsetMs = 21 * MINUTE
     await until({
       what: 'an overdue current-head run to wake Titan',
       check: () => alarms() === 1,
     })
     await finishTurn()
 
-    if (status === 'waiting') {
-      const correctedStart = started + MINUTE / 2
-      writeRun({
-        sha: head,
-        since: correctedStart,
-        state: 'queued',
-      })
-      await refreshPullRequest({
-        titan,
-        key,
-        checks: '0 passed, 0 failed, 1 total',
-      })
-      await until({
-        what: 'the overdue workflow to move from approval to the queue',
-        check: async () => {
-          const { task } = await titan.owner({
-            args: [
-              'task',
-              'show',
-              key,
-              '--full',
-            ],
-          })
-
-          return task.links[0]?.pendingWorkflows?.some((run: { status: string }) => run.status === 'queued')
-        },
-      })
-      await finishTurn()
-      await observeStallPolls()
-      expect(alarms()).toBe(1)
-    }
-
     stallClockOffsetMs = 0
-    writeRun({
-      sha: nextHead,
-      since: Date.now(),
+    writeRun({ sha: nextHead })
+    await refresh({ head: nextHead })
+    const pushed = await until({
+      what: 'the pushed run to be seen',
+      check: () => startOf({ attempt: 1 }),
     })
-    await refreshPullRequest({
-      titan,
-      key,
-      checks: '0 passed, 0 failed, 1 total',
-      head: nextHead,
-    })
-
     stallClockOffsetMs = 19 * MINUTE
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(alarms()).toBe(1)
     stallClockOffsetMs = 21 * MINUTE
     await until({
-      what: 'the new run to reach its own deadline',
+      what: 'the pushed run to reach its own deadline',
       check: () => alarms() === 2,
     })
     await finishTurn()
+
     stallClockOffsetMs = 0
-    const rerunSince = new Date().toISOString()
-
-    if (status === 'queued') {
-      writeRun({
-        sha: nextHead,
-        since: null,
-        attempt: 2,
-      })
-
-      const readAttempt = async () => {
-        const { task } = await titan.owner({
-          args: [
-            'task',
-            'show',
-            key,
-            '--full',
-          ],
-        })
-
-        return task.links[0]?.pendingWorkflows?.find((run: NonNullable<Link['pendingWorkflows']>[number]) =>
-          run.id === `${number}:2`)?.since
-      }
-
-      await refreshPullRequest({
-        titan,
-        key,
-        checks: '0 passed, 0 failed, 1 total',
-      })
-      const observed = await until({
-        what: 'the queued rerun to receive a first-observed clock',
-        check: readAttempt,
-      })
-      expect(Date.parse(observed)).toBeGreaterThanOrEqual(Date.parse(rerunSince))
-      await refreshPullRequest({
-        titan,
-        key,
-        checks: '0 passed, 0 failed, 1 total',
-      })
-      stallClockOffsetMs = 19 * MINUTE
-      await observeStallPolls()
-      expect(await readAttempt()).toBe(observed)
-      expect(alarms()).toBe(2)
-      stallClockOffsetMs = 0
-    }
-
     writeRun({
       sha: nextHead,
-      since: Date.parse(rerunSince),
       attempt: 2,
     })
-    await titan.owner({
-      args: [
-        'task',
-        'refresh-links',
-        key,
-      ],
+    await refresh()
+    const rerun = await until({
+      what: 'the rerun to be seen',
+      check: () => startOf({ attempt: 2 }),
     })
-    await until({
-      what: 'the same-head rerun to be observed',
-      check: async () => {
-        const { task } = await titan.owner({
-          args: [
-            'task',
-            'show',
-            key,
-            '--full',
-          ],
-        })
+    expect(Date.parse(rerun)).toBeGreaterThan(Date.parse(pushed))
+    await refresh()
+    expect(await startOf({ attempt: 2 })).toBe(rerun)
 
-        return task.links[0]?.pendingWorkflows?.some((run: {
-          id: string
-          since: string
-        }) => run.id === `${number}:2` && run.since === rerunSince)
-      },
+    const started = new Date(Date.parse(rerun) + 5 * MINUTE).toISOString()
+    writeRun({
+      sha: nextHead,
+      since: Date.parse(started),
+      attempt: 2,
     })
-    stallClockOffsetMs = 19 * MINUTE
-    await observeStallPolls()
+    await refresh()
+    await until({
+      what: 'the start time GitHub now gives the rerun',
+      check: async () => await startOf({ attempt: 2 }) === started,
+    })
+    stallClockOffsetMs = 24 * MINUTE
+    await observeStallChecks({ titan })
     expect(alarms()).toBe(2)
-    stallClockOffsetMs = 21 * MINUTE
+    stallClockOffsetMs = 26 * MINUTE
     await until({
       what: 'the rerun to reach its own deadline',
       check: () => alarms() === 3,
     })
     await finishTurn()
+
     writeRun({
       sha: nextHead,
-      since: Date.now(),
+      since: Date.parse(started),
       state: 'completed',
       attempt: 2,
     })
-    await refreshPullRequest({
-      titan,
-      key,
-      checks: '1 passed, 0 failed, 1 total',
-    })
+    await refresh({ checks: '1 passed, 0 failed, 1 total' })
     stallClockOffsetMs += 60 * MINUTE
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(alarms()).toBe(3)
+  },
+)
 
-    if (status === 'waiting') {
-      stallClockOffsetMs = 0
-      writeFileSync(
-        file,
-        JSON.stringify({
-          state: 'open',
-          draft: true,
-          head: nextHead,
-          checks: '0 passed, 1 failed, 2 total',
-          comments: 1,
-          actionsError: true,
-        }),
-      )
-      const updated = await refreshPullRequest({
-        titan,
-        key,
+test(
+  'an approved run that moves to the queue raises no second alarm, and unreadable run times raise none while failed checks still reach the worker',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const {
+      prUrl,
+      file,
+      worker,
+      writeRun,
+      refresh,
+      finishTurn,
+      nextHead,
+      alarms,
+      startOf,
+    } = await pendingRun({
+      titan,
+      main,
+      number: 203,
+      status: 'waiting',
+    })
+    const seen = await until({
+      what: 'the run that waits for approval to be seen',
+      check: () => startOf({ attempt: 1 }),
+    })
+    const started = Date.parse(seen) - 10 * MINUTE
+    writeRun({ since: started })
+    await refresh()
+    await until({
+      what: 'the start time GitHub now gives the run',
+      check: async () => await startOf({ attempt: 1 }) === new Date(started).toISOString(),
+    })
+    stallClockOffsetMs = 11 * MINUTE
+    await until({
+      what: 'the overdue run that waits for approval to wake Titan',
+      check: () => alarms() === 1,
+    })
+    await finishTurn()
+    writeRun({
+      since: started + MINUTE / 2,
+      state: 'queued',
+    })
+    await refresh()
+    await until({
+      what: 'the overdue run to move from approval to the queue',
+      check: () => startOf({
+        attempt: 1,
+        status: 'queued',
+      }),
+    })
+    await observeStallChecks({ titan })
+    expect(alarms()).toBe(1)
+
+    stallClockOffsetMs = 0
+    writeFileSync(
+      file,
+      JSON.stringify({
+        state: 'open',
+        draft: true,
+        head: nextHead,
         checks: '0 passed, 1 failed, 2 total',
         comments: 1,
-        head: nextHead,
-      })
-      expect(updated.workflowTimingUnavailable).toBe(true)
-      await until({
-        what: 'failed checks and new comments to reach the worker despite the Actions API failure',
-        check: () => {
-          const failed = worker.received.some(text => text.includes(`Checks failed on ${prUrl}`))
-          const commented = worker.received.some(text => text.includes('1 new review comment'))
+        actionsError: true,
+      }),
+    )
+    const updated = await refresh({
+      checks: '0 passed, 1 failed, 2 total',
+      comments: 1,
+      head: nextHead,
+    })
+    expect(updated.workflowTimingUnavailable).toBe(true)
+    await until({
+      what: 'failed checks and new comments to reach the worker despite the Actions API failure',
+      check: () => {
+        const failed = worker.received.some(text => text.includes(`Checks failed on ${prUrl}`))
+        const commented = worker.received.some(text => text.includes('1 new review comment'))
 
-          return failed && commented
-        },
-      })
-      stallClockOffsetMs = 21 * MINUTE
-      await observeStallPolls()
-      expect(alarms()).toBe(3)
-    }
+        return failed && commented
+      },
+    })
+    stallClockOffsetMs = 21 * MINUTE
+    await observeStallChecks({ titan })
+    expect(alarms()).toBe(1)
   },
 )
 
@@ -2452,7 +2535,7 @@ test(
     })
 
     stallClockOffsetMs = 25 * MINUTE
-    await observeStallPolls()
+    await observeStallChecks({ titan })
     expect(main.received.some(text => text.includes(alarm))).toBe(false)
 
     stallClockOffsetMs = 36 * MINUTE

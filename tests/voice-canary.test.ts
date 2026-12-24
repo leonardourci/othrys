@@ -1,3 +1,4 @@
+import { fakeGithubTools } from './setup/github.ts'
 import { VOICE_API_VERSION } from '#voice/protocol.ts'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -9,6 +10,7 @@ import { createVoiceService } from '#voice/service.ts'
 import { VOICE_CANARY_MANIFEST, voiceAssetFilename, voiceCanaryArtifactName } from '#voice/asset-source.ts'
 import { processStart } from '#store/process-identity.ts'
 import { until } from './setup/othrys.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 const commit = 'a'.repeat(40)
 const fingerprint = 'f'.repeat(64)
@@ -153,16 +155,12 @@ beforeEach(() => {
       force: true,
     },
   )
-  rmSync(
-    join(
+  removeScratch({
+    path: join(
       process.env.OTHRYS_HOME!,
       'voice',
     ),
-    {
-      recursive: true,
-      force: true,
-    },
-  )
+  })
   rmSync(
     modelFile,
     { force: true },
@@ -199,9 +197,9 @@ beforeEach(() => {
     callsFile,
     '',
   )
-  process.env.OTHRYS_GH_AXI = join(
-    import.meta.dirname,
-    'setup/fixtures/upgrade-gh-axi.mjs',
+  Object.assign(
+    process.env,
+    fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
   )
   process.env.OTHRYS_FAKE_UPGRADE_ARTIFACT = configFile
   delete process.env.OTHRYS_VOICE_SERVER
@@ -568,7 +566,7 @@ test(
       start,
       home: realpathSync(process.env.OTHRYS_HOME!),
       url: 'http://127.0.0.1:9',
-      program: asset.sha256,
+      checksum: asset.sha256,
       apiVersion: VOICE_API_VERSION,
     }
 

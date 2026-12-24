@@ -1,4 +1,4 @@
-import { mayRun } from '#pauses/gate.ts'
+import { mayRun, runBlocker } from '#pauses/gate.ts'
 import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
@@ -47,16 +47,18 @@ import type { Card } from '#tasks/model.ts'
 import { decidePush } from '#tasks/push.ts'
 import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
-import { accountFor, harnessAccount } from '#workers/account-choice.ts'
+import { harnessAccount } from '#workers/account-choice.ts'
 import { moveNativeSession } from '#workers/session-move.ts'
 import type { trackChildren } from '#workers/children.ts'
 import { COMPACT_COMMAND, compactCommand } from '#workers/compaction/state.ts'
 import type { CompactInput } from '#workers/compaction/model.ts'
-import { accountEnvironment, titanUse } from '#workers/dispatch.ts'
+import { requireAccount, titanDispatch } from '#workers/titan-dispatch.ts'
+import { markQuotaWaiting } from '#workers/quota-observation.ts'
+import { accountEnvironment } from '#workers/dispatch.ts'
 import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
-import { decideUseWarning } from './use-warning.ts'
+import { decidePolisWarning } from './polis-warning.ts'
 import type { AgentRef, SessionObservation } from '#workers/model.ts'
 import type { HostedSession, Provider } from '#workers/provider.ts'
 import { harnessOf, providerIdOf } from '#workers/providers.ts'
@@ -131,11 +133,13 @@ export function createTitanTurns({
     agent,
     input,
     actor,
+    eventId,
   }: {
     writer: Writer
     agent: AgentRef
     input: SessionObservation
     actor: string
+    eventId?: string
   }): void
   stoppedFor: ReturnType<typeof createTitanOperations>['stoppedFor']
   helperPending(): boolean
@@ -481,6 +485,7 @@ export function createTitanTurns({
             original,
             actor,
             route: 'titan',
+            carried,
             agent: selected,
           },
         })
@@ -545,6 +550,7 @@ export function createTitanTurns({
 
     const keepsLastAgent = !ownerActor({ actor }) && !startsFromSummary({ state: queuedState })
     const chosenAgent = withAccount({
+      state: queuedState,
       agent: selected ?? (keepsLastAgent ? queuedState.titanAgent : undefined) ?? titanCandidate({
         state: queuedState,
         dispatch: effectiveDispatch().dispatch,
@@ -576,15 +582,27 @@ export function createTitanTurns({
         return {state:'cancelled'}
       }
 
-      if (!mayRun({
+      const inputs = [
+        id,
+        ...carried,
+      ]
+      const blocked = runBlocker({
         state,
         account: chosenAgent.account,
         model: chosenAgent.model,
-        inputs: [
-          id,
-          ...carried,
-        ],
-      })) {
+        inputs,
+      })
+
+      if (blocked) {
+        if (blocked.account) {
+          await write({
+            fn: ({ writer }) => markQuotaWaiting({
+              writer,
+              inputs,
+            }),
+          })
+        }
+
         return { state: 'paused' }
       }
 
@@ -631,6 +649,10 @@ export function createTitanTurns({
       }
 
       const ownerBatch = typeof ownerFirst === 'object' ? ownerFirst : undefined
+      const handed = [
+        ...inputs,
+        ...ownerBatch?.carried ?? [],
+      ]
 
       const previous = state.cards[TITAN_CARD]
       const ranWith = state.titanAgent ?? (previous?.agent ? {
@@ -679,6 +701,7 @@ export function createTitanTurns({
               agent: previous.agent,
               input: { activity: 'working' },
               actor,
+              eventId: resumedTurn ? `${id}:turn` : undefined,
             })
           } else {
             applyDecision({
@@ -696,11 +719,7 @@ export function createTitanTurns({
           }
 
           for (const message of writer.state.titanMessages ?? []) {
-            if (message.quotaWaiting && [
-              id,
-              ...carried,
-              ...ownerBatch?.carried ?? [],
-            ].includes(message.id)) {
+            if (message.quotaWaiting && handed.includes(message.id)) {
               applyDecision({
                 writer,
                 decision: titanEvent({
@@ -737,8 +756,8 @@ export function createTitanTurns({
         const {
           name: main,
           account,
-        } = accountFor({
-          effective: effectiveDispatch(),
+        } = requireAccount({
+          effective: titanDispatch({ state }),
           harness: candidate.harness,
           prefer: candidate.account,
         })
@@ -890,7 +909,6 @@ export function createTitanTurns({
             loginFolder: dispatch.folder,
           } : {}),
         }
-        const use = titanUse({ titanId })
         const claimed = await write({
           fn: ({ writer }) => {
             const meta = {
@@ -920,11 +938,7 @@ export function createTitanTurns({
               }),
             })
             const titanCard = writer.state.cards[TITAN_CARD]
-            const ranBefore = titanCard?.agent ? {
-              provider: titanCard.agent.provider,
-              account: titanCard.agent.account,
-              model: titanCard.settings?.model,
-            } : undefined
+            const ranBefore = titanCard?.agent?.account
             applyDecision({
               writer,
               decision: decideSessionFacts({
@@ -945,12 +959,10 @@ export function createTitanTurns({
                 meta,
               }),
             })
-            const warning = decideUseWarning({
+            const warning = decidePolisWarning({
               state: writer.state,
               titanId,
-              use,
-              agent: ref,
-              model: settings?.model,
+              running: ref.account,
               ranBefore,
               deliveryId,
               at: meta.at,
@@ -1165,6 +1177,15 @@ export function createTitanTurns({
           })
         }
 
+        const listed = [
+          ...recap?.carried ?? carried,
+          ...ownerBatch?.carried ?? [],
+        ]
+        entry.carried.set(
+          id,
+          listed,
+        )
+        entry.untaken.add(id)
         sessionCommand({
           entry,
           command: {
@@ -1180,10 +1201,7 @@ export function createTitanTurns({
               original: original ?? text,
               id,
               agent: requestedAgent,
-              carried: [
-                ...recap?.carried ?? carried,
-                ...ownerBatch?.carried ?? [],
-              ],
+              carried: listed,
             },
           },
         })
@@ -1194,6 +1212,15 @@ export function createTitanTurns({
 
         if (closing()) {
           return { state: 'failed' }
+        }
+
+        if (error instanceof TitanError && error.code === 'OUT_OF_QUOTA') {
+          await write({
+            fn: ({ writer }) => markQuotaWaiting({
+              writer,
+              inputs: handed,
+            }),
+          })
         }
 
         return await startFailed({

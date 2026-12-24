@@ -1,9 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { log } from '#core/diagnostics.ts'
+import { connectProgram } from '#programs/programs.service.ts'
 import { TitanError } from '#store/errors.ts'
 import { trackDictations } from './dictations.ts'
 import { isVoiceStatus, VOICE_MODEL, type VoiceStatus } from './model.ts'
-import { findVoiceProcess, followVoiceProcess, programChecksum, startVoiceProcess, stopVoiceProcess } from './process.ts'
+import { observeVoiceLine } from './observability.ts'
 import { voiceProgram, type VoiceProgramOptions } from './program.ts'
 import { VOICE_API_VERSION } from './protocol.ts'
 
@@ -54,150 +54,23 @@ async function isDownloadingModel({ url }: { url: string }): Promise<boolean> {
 export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
   const program = voiceProgram(options)
   const dictations = trackDictations()
-  const closing = new AbortController()
-  let connection: Promise<string> | undefined
-  // The connection's address once the voice server answered it.
-  let serving: string | undefined
-  let reconnection: Promise<void> | undefined
-
-  const connect = async () => {
-    const binary = await program.path()
-    const wanted = binary ? await programChecksum({ path: binary }) : undefined
-    const running = await findVoiceProcess()
-    const fits = wanted === undefined
-      ? running?.apiVersion === VOICE_API_VERSION
-      : running?.program === wanted
-
-    if (running && fits) {
-      try {
-        return {
-          url: running.url,
-          ...await followVoiceProcess({
-            url: running.url,
-            signal: closing.signal,
-          }),
-        }
-      } catch (error) {
-        log({
-          operation: 'voice.process.reconnect',
-          level: 'warn',
-          error,
-        })
-      }
-    }
-
-    if (!binary || !wanted) {
-      throw new Error('Voice server is not installed')
-    }
-
-    const downloading = running !== undefined && await isDownloadingModel(running)
-    await stopVoiceProcess()
-    const { url } = await startVoiceProcess({
-      binary,
-      program: wanted,
-      signal: closing.signal,
-    })
-    const followed = await followVoiceProcess({
-      url,
-      signal: closing.signal,
-    })
-
-    if (downloading) {
-      await fetch(
+  const server = connectProgram({
+    name: 'voice',
+    apiVersion: VOICE_API_VERSION,
+    eventsPath: '/voice/events',
+    observe: observeVoiceLine,
+    installed: program.path,
+    handOver: async running => await isDownloadingModel(running)
+      ? ({ url }) => fetch(
         `${url}/voice/download`,
-        {
-          method: 'POST',
-          signal: closing.signal,
-        },
+        { method: 'POST' },
       )
-    }
+      : undefined,
+  })
+  let closed = false
 
-    return {
-      url,
-      ...followed,
-    }
-  }
-
-  const managedUrl = (): Promise<string> => {
-    if (closing.signal.aborted) {
-      throw new Error('Voice server is stopped')
-    }
-
-    if (connection) {
-      return connection
-    }
-
-    const connecting = connect()
-    const current = connecting.then(({ url }) => url)
-    connection = current
-
-    const keep = async () => {
-      try {
-        const {
-          url,
-          ended,
-        } = await connecting
-
-        if (connection === current) {
-          serving = url
-        }
-
-        await ended
-
-        if (connection === current && !closing.signal.aborted) {
-          log({
-            operation: 'voice.process.end',
-            level: 'warn',
-          })
-        }
-      } catch {
-        // The request that asked for this connection reports why it failed.
-      }
-
-      if (connection === current) {
-        connection = undefined
-        serving = undefined
-      }
-    }
-
-    void keep()
-
-    return current
-  }
-
-  // Connects to the voice server an earlier run of Othrys left running. Starts none when there is none.
-  const reconnect = () => {
-    reconnection ??= (async () => {
-      try {
-        if (await findVoiceProcess()) {
-          await managedUrl()
-        }
-      } catch (error) {
-        log({
-          operation: 'voice.process.reconnect',
-          level: 'warn',
-          error,
-        })
-      }
-    })()
-
-    return reconnection
-  }
-
-  // The running program serves the dictations under way before the installed one replaces it.
-  const switchProgram = async ({
-    path,
-    signal,
-  }: {
-    path: string
-    signal: AbortSignal
-  }) => {
-    const running = await findVoiceProcess()
-
-    if (!running || running.program === await programChecksum({ path })) {
-      return
-    }
-
+  // Dictations under way end on the running program, for as long as SWITCH_WAIT_MS allows.
+  const dictationsEnd = async ({ signal }: { signal: AbortSignal }) => {
     const deadline = Date.now() + SWITCH_WAIT_MS
 
     while (dictations.active() && Date.now() < deadline) {
@@ -207,9 +80,6 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
         { signal },
       )
     }
-
-    connection = undefined
-    serving = undefined
   }
 
   const upstream = async ({
@@ -227,7 +97,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
     signal: AbortSignal
     idleUnload?: string
   }) => {
-    if (closing.signal.aborted) {
+    if (closed) {
       throw new Error('voice server is stopped')
     }
 
@@ -241,7 +111,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
       headers['x-othrys-idle-unload'] = idleUnload
     }
 
-    const base = serverUrl || await managedUrl()
+    const base = serverUrl || await server.url()
     const response = await fetch(
       `${base.replace(
         /\/$/,
@@ -297,9 +167,9 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
       path,
       signal,
     }) => {
-      await switchProgram({
+      await server.replace({
         path,
-        signal,
+        idle: () => dictationsEnd({ signal }),
       })
       const answer = await upstream({
         serverUrl: '',
@@ -320,11 +190,11 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
     dictations,
     updateProgram,
     async resume() {
-      await reconnect()
+      await server.reconnect()
       await updateProgram()
     },
     async request({ ...input }: Parameters<typeof upstream>[0]) {
-      if (closing.signal.aborted) {
+      if (closed) {
         throw new Error('Voice server is stopped')
       }
 
@@ -332,17 +202,17 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
         return upstream(input)
       }
 
-      await reconnect()
+      await server.reconnect()
       await updateProgram()
       const dictating = input.path === '/voice/warm' || input.path === '/v1/audio/transcriptions'
 
-      if (dictating && !serving) {
+      if (dictating && !server.isServing()) {
         await program.updated()
       }
 
       const found = await program.status()
-      const earlierServes = serving !== undefined && (found.updating || await program.outdated())
-      const server = earlierServes ? {
+      const earlierServes = server.isServing() && (found.updating || await program.outdated())
+      const installation = earlierServes ? {
         ...found,
         installed: true,
       } : found
@@ -353,9 +223,9 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
             path,
             signal,
           }) => {
-            await switchProgram({
+            await server.replace({
               path,
-              signal,
+              idle: () => dictationsEnd({ signal }),
             })
             const downloading = await upstream({
               ...input,
@@ -371,27 +241,27 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
         })
       }
 
-      if (!server.installed) {
-        const phase = server.phase === 'downloading' || server.phase === 'verifying' || server.phase === 'error' ? server.phase : 'missing'
+      if (!installation.installed) {
+        const phase = installation.phase === 'downloading' || installation.phase === 'verifying' || installation.phase === 'error' ? installation.phase : 'missing'
         const status = {
           ...missingStatus(),
           phase,
-          server,
-          error: server.error,
+          server: installation,
+          error: installation.error,
           capabilities: {
             warm: false,
-            download: server.available,
+            download: installation.available,
             delete: false,
           },
         }
 
         if (input.path === '/v1/audio/transcriptions') {
           return {
-            status: server.available ? 409 : 503,
+            status: installation.available ? 409 : 503,
             body: {
               ...status,
-              error: server.error ?? 'Download the voice model first.',
-              code: server.available ? 'MODEL_MISSING' : 'VOICE_UNAVAILABLE',
+              error: installation.error ?? 'Download the voice model first.',
+              code: installation.available ? 'MODEL_MISSING' : 'VOICE_UNAVAILABLE',
             },
           }
         }
@@ -424,7 +294,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
         const status = result.body as VoiceStatus
         const decorated = {
           ...status,
-          server,
+          server: installation,
           model: {
             ...status.model,
             checked: true,
@@ -438,7 +308,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
               ...decorated,
               status: {
                 ...(status as VoiceStatus & { status: VoiceStatus }).status,
-                server,
+                server: installation,
               },
             },
           }
@@ -452,15 +322,12 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
 
       return result
     },
-    // A restart keeps the voice server running with its model, for the next run of Othrys to find.
-    async close({ restarting = false }: { restarting?: boolean } = {}) {
-      closing.abort()
-      await program.close()
-      await connection?.catch(() => undefined)
-
-      if (!restarting) {
-        await stopVoiceProcess()
-      }
+    async close({ restarting }: { restarting?: boolean } = {}) {
+      closed = true
+      await Promise.all([
+        program.close(),
+        server.close({ restarting }),
+      ])
     },
   }
 }

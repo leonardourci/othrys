@@ -11,7 +11,7 @@ import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Card } from '#tasks/model.ts'
-import { mayRun, projectPause, runBlocker, scopeIncludes } from './gate.ts'
+import { mayRun, projectPause, runBlocker, scopeIncludes, workToResume } from './gate.ts'
 import { changePause } from './change.ts'
 import { pendingSteering } from '#workers/steering.ts'
 import { probeAccountQuota } from '#workers/account-waits.ts'
@@ -19,9 +19,9 @@ import { ownerActor } from '#core/actors.ts'
 import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import { titanDelivery } from '#titan/titan.ts'
-import { titanInputDispatched } from '#titan/received.ts'
+import { heldByCompaction, titanInputDispatched, untakenInputs, waitsForQuota } from '#titan/received.ts'
+import { markQuotaWaiting } from '#workers/quota-observation.ts'
 import { accountWait } from '#workers/quota-state.ts'
-import { serverCommandText } from '#upgrade/model.ts'
 
 const RESUME_DETAIL_CHARS = 160
 const commandInput = ({ text }: { text: string }) => text.trimStart().startsWith('/')
@@ -129,6 +129,16 @@ export function createPauseControl({
           continue
         }
 
+        if (card.id === TITAN_CARD && pause.account) {
+          await write({
+            fn: ({ writer }) => markQuotaWaiting({
+              writer,
+              inputs: [...live.values()].filter(entry => entry.task === TITAN_CARD)
+                .flatMap(entry => untakenInputs({ entry })),
+            }),
+          })
+        }
+
         abortTask({ task: card.id })
         await host().release({
           task: card.id,
@@ -171,6 +181,31 @@ export function createPauseControl({
 
       const queued = card.replies?.some(reply => reply.worker && reply.state === 'queued')
       const steering = pendingSteering({ card })[0]
+
+      if (!workToResume({ card })) {
+        await write({
+          fn: ({ writer }) => applyDecision({
+            writer,
+            decision: titanEvent({
+              state: writer.state,
+              cardId: card.id,
+              meta: {
+                actor: 'othrys',
+                at: new Date().toISOString(),
+                id: `${work.id}:resumed:${card.id}`,
+              },
+              change: {
+                type: 'task.pause-resumed',
+                data: { pause: work.id },
+              },
+            }),
+          }),
+        })
+
+        if (!queued && !steering) {
+          continue
+        }
+      }
 
       if (card.id !== input && !queued) {
         if (quotaOnly) {
@@ -302,13 +337,15 @@ export function createPauseControl({
 
         const queued = card.replies?.find(reply => reply.worker && reply.state === 'queued')
         const steering = pendingSteering({ card })[0]
+        const work = workToResume({ card })
 
-        if (card.id !== TITAN_CARD && !card.interruptedWork && !queued && !steering) {
+        if (card.id !== TITAN_CARD && !work && !queued && !steering) {
           continue
         }
 
-        const retry = queued?.id ?? steering?.id ?? `${card.interruptedWork?.id}:pause-resume:${card.id}`
+        const retry = queued?.id ?? steering?.id ?? `${work?.id}:pause-resume:${card.id}`
         const candidate = card.id === TITAN_CARD ? withAccount({
+          state,
           agent: titanCandidate({
             state,
             dispatch: effectiveDispatch().dispatch,
@@ -398,6 +435,7 @@ export function createPauseControl({
       const state = loadTitan({ titanId }).state
       const titan = state.cards[TITAN_CARD]
       const candidate = withAccount({
+        state,
         agent: titanCandidate({
           state,
           dispatch: effectiveDispatch().dispatch,
@@ -410,10 +448,9 @@ export function createPauseControl({
       })
       const work = titan?.interruptedWork
       const interrupted = work?.id.startsWith('quota:')
-      const pending = (state.titanMessages ?? []).filter(message => message.action === 'send'
-        && !message.received && !message.stopped && !message.toOwner && !message.failure
-        && ownerActor({ actor: message.actor }) && !quotaInputs.has(message.id)
-        && !serverCommandText({ text: message.text }) && message.quotaWaiting)
+      const held = heldByCompaction({ state })
+      const pending = (state.titanMessages ?? []).filter(message => waitsForQuota({ message })
+        && !held.has(message.id) && !quotaInputs.has(message.id))
 
       if (quotaWaiting || !mayRun({
         state,
@@ -441,7 +478,7 @@ export function createPauseControl({
             return pending.flatMap(message => {
               const current = writer.state.titanMessages?.find(saved => saved.id === message.id)
 
-              if (!current?.quotaWaiting || current.received || current.stopped || current.failure
+              if (!current || !waitsForQuota({ message: current })
                 || quotaInputs.has(current.id) || current.attempt !== message.attempt) {
                 return []
               }

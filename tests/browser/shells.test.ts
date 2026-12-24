@@ -1,12 +1,14 @@
 import type {} from '#web-shell/native-surface-state.ts'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
+import { relative, sep } from 'node:path'
 import { preview, type PreviewServer } from 'vite'
 import { buildShellUi } from '../../scripts/shells/build-ui.ts'
 import { openTitan } from './page.ts'
 
 let server: PreviewServer
 let port: number
+let shellModules: string[]
 
 async function hostRequest({
   page,
@@ -27,7 +29,10 @@ async function hostRequest({
 }
 
 beforeAll(async () => {
-  await buildShellUi()
+  const built = await buildShellUi()
+  shellModules = [built].flat()
+    .flatMap(result => 'output' in result ? result.output : [])
+    .flatMap(file => file.type === 'chunk' ? file.moduleIds : [])
   server = await preview({
     configFile: 'ui/shell.vite.config.ts',
     configLoader: 'native',
@@ -42,6 +47,17 @@ beforeAll(async () => {
 afterAll(async () => {
   await server?.close()
 })
+
+test(
+  'the shell page builds from source files and never from dist, which an upgrade has not built yet',
+  () => {
+    expect(shellModules.length).toBeGreaterThan(0)
+    expect(shellModules.filter(id => relative(
+      process.cwd(),
+      id,
+    ).startsWith(`dist${sep}`))).toEqual([])
+  },
+)
 
 test(
   'first launch asks for an empty server address, explains invalid ones inline and submits the selected address to the host',

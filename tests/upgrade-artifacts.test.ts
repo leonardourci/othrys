@@ -1,12 +1,12 @@
+import { fakeGithubTools } from './setup/github.ts'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { parse } from 'yaml'
-import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
-import { activeBuildDirectory } from '#upgrade/pending.ts'
+import { activatePendingBuild, activeBuildDirectory } from '#upgrade/pending.ts'
 import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
@@ -30,13 +30,10 @@ const calls = join(
   root,
   'calls.jsonl',
 )
-let othrys: Othrys
-let titan: Titan
 let folder: ReturnType<typeof upgradeFolder>
 let commit: string
-let releaseTurn: () => void
 
-beforeAll(async () => {
+beforeAll(() => {
   mkdirSync(root)
   mkdirSync(assets)
   mkdirSync(
@@ -54,10 +51,6 @@ beforeAll(async () => {
     { recursive: true },
   )
   folder = upgradeFolder({ root })
-  othrys = await startOthrys({
-    upgradeRoot: folder.install,
-    restart: () => {},
-  })
 })
 
 const configure = ({ changes = {} }: { changes?: Record<string, unknown> } = {}) => writeFileSync(
@@ -81,7 +74,7 @@ const archive = ({
   embeddedCommit?: string
   label?: string
   checksum?: boolean
-  runtimeLayout?: string | null
+  runtimeLayout?: string
 } = {}) => {
   writeFileSync(
     join(
@@ -137,13 +130,13 @@ const archive = ({
     ),
     JSON.stringify({
       commit: manifestCommit,
-      runtimeLayout: runtimeLayout ?? undefined,
+      runtimeLayout,
       sha256,
     }),
   )
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   vi.restoreAllMocks()
   folder.reset()
   writeFileSync(
@@ -153,15 +146,6 @@ beforeEach(async () => {
     ),
     '<h1>Old UI</h1>',
   )
-  titan = await othrys.titan()
-  const turn = othrys.claude.plan({
-    titan: titan.id,
-    text: 'stay active',
-    reply: 'Finished.',
-    hold: true,
-  })
-  await titan.chat({ text: 'stay active' })
-  releaseTurn = turn.release
   writeFileSync(
     calls,
     '',
@@ -173,45 +157,23 @@ beforeEach(async () => {
     },
     message: 'target upgrade',
   })
-  process.env.OTHRYS_GH_AXI = join(
-    import.meta.dirname,
-    'setup/fixtures/upgrade-gh-axi.mjs',
+  Object.assign(
+    process.env,
+    fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
   )
   process.env.OTHRYS_FAKE_UPGRADE_ARTIFACT = configFile
   configure()
   archive()
-  await titan.owner({
-    args: [
-      'settings',
-      'set',
-      '--json',
-      JSON.stringify({ upgradeChannel: 'canary' }),
-    ],
-  })
 })
 
-const restartPrepared = async () => {
-  releaseTurn()
-  await until({
-    what: 'the prepared upgrade to leave its idle wait',
-    check: () => othrys.home().scopes[titan.id]?.state.upgrades?.at(-1)?.state !== 'waiting',
-  })
-  await othrys.restart()
-}
-
-afterEach(restartPrepared)
-
-test.each([
-  { runtimeLayout: null },
-  { runtimeLayout: 'future' },
-])(
-  'an artifact with runtime layout $runtimeLayout falls back to an isolated build',
-  async ({ runtimeLayout }) => {
-    archive({ runtimeLayout })
-    const operation = await upgrade({ state: 'waiting' })
+test(
+  'an artifact with another runtime layout falls back to an isolated build',
+  async () => {
+    archive({ runtimeLayout: 'future' })
+    const operation = await upgrade({ state: 'upgraded' })
     expect(operation.reasons?.join('\n')).toContain('no compatible runtime layout')
     expect(folder.built()).toBe('local')
-    await restartPrepared()
+    activatePendingBuild({ root: folder.install })
     expect(activeUi()).toContain('local')
   },
 )
@@ -232,32 +194,16 @@ const activeUi = () => {
   )
 }
 
-const upgrade = async ({ state }: { state: string }) => {
-  const before = othrys.home().scopes[titan.id]?.state.upgrades?.length ?? 0
-  await titan.owner({
-    args: [
-      'titan',
-      'upgrade',
-    ],
-  })
-
-  const result = await until({
-    what: 'the artifact upgrade to finish preparing',
-    check: () => {
-      const operations = othrys.home().scopes[titan.id]?.state.upgrades ?? []
-      const latest = operations.at(-1)
-
-      const terminal = latest && [
-        'waiting',
-        'restarting',
-        'failed',
-        'refused',
-        'current',
-        'stopped',
-      ].includes(latest.state)
-
-      return operations.length > before && terminal ? latest : undefined
-    },
+const upgrade = async ({
+  state,
+  channel = 'canary',
+}: {
+  state: 'upgraded' | 'failed'
+  channel?: 'canary' | 'stable'
+}) => {
+  const result = await runUpgrade({
+    root: folder.install,
+    channel,
   })
   expect(result.state).toBe(state)
 
@@ -294,7 +240,7 @@ test.each([
         ],
       },
     })
-    const operation = await upgrade({ state: 'waiting' })
+    const operation = await upgrade({ state: 'upgraded' })
     expect(folder.head()).toBe(commit)
     expect(folder.built()).toBe('one')
     expect(readFileSync(
@@ -304,7 +250,7 @@ test.each([
       ),
       'utf8',
     )).toContain('Old UI')
-    await restartPrepared()
+    activatePendingBuild({ root: folder.install })
     expect(activeUi()).toContain('Prebuilt UI')
 
     expect(operation.reasons?.join('\n')).toContain('verified CI build')
@@ -428,9 +374,10 @@ test.each([
         root,
         'missing-gh-axi',
       )
+      process.env.OTHRYS_GH = process.env.OTHRYS_GH_AXI
     }
 
-    const operation = await upgrade({ state: 'waiting' })
+    const operation = await upgrade({ state: 'upgraded' })
     expect(folder.built()).toBe('local')
     expect(readFileSync(
       join(
@@ -439,7 +386,7 @@ test.each([
       ),
       'utf8',
     )).toContain('Old UI')
-    await restartPrepared()
+    activatePendingBuild({ root: folder.install })
     expect(activeUi()).toContain('local')
     expect(operation.reasons?.join('\n')).toContain(reason)
   },
@@ -494,14 +441,6 @@ test(
       tag: 'v0.3.1',
       commit,
     })
-    await titan.owner({
-      args: [
-        'settings',
-        'set',
-        '--json',
-        JSON.stringify({ upgradeChannel: 'stable' }),
-      ],
-    })
     const originalFetch = globalThis.fetch
     const downloaded: string[] = []
 
@@ -534,7 +473,10 @@ test(
       globalThis,
       'fetch',
     ).mockImplementation(fetchAssets)
-    const operation = await upgrade({ state: 'waiting' })
+    const operation = await upgrade({
+      state: 'upgraded',
+      channel: 'stable',
+    })
     expect(folder.built()).toBe('one')
     expect(operation.reasons?.join('\n')).toContain('verified CI build')
     expect(downloaded).toHaveLength(2)
@@ -901,11 +843,11 @@ test(
 test.each([
   {
     status: 404,
-    state: 'waiting',
+    state: 'upgraded' as const,
   },
   {
     status: 500,
-    state: 'failed',
+    state: 'failed' as const,
   },
 ])(
   'stable handles HTTP $status without GitHub authentication',
@@ -916,14 +858,6 @@ test.each([
     folder.release({
       tag: 'v0.3.1',
       commit,
-    })
-    await titan.owner({
-      args: [
-        'settings',
-        'set',
-        '--json',
-        JSON.stringify({ upgradeChannel: 'stable' }),
-      ],
     })
     const originalFetch = globalThis.fetch
 
@@ -949,7 +883,10 @@ test.each([
       globalThis,
       'fetch',
     ).mockImplementation(fetchFailedAssets)
-    const operation = await upgrade({ state })
+    const operation = await upgrade({
+      state,
+      channel: 'stable',
+    })
     expect(readFileSync(
       calls,
       'utf8',

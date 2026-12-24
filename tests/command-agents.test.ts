@@ -9,7 +9,7 @@ import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
-  othrys = await startOthrys()
+  othrys = await startOthrys({ stopGrace: 200 })
 })
 
 test(
@@ -321,7 +321,6 @@ test(
         change: ({ document }) => {
           document.accounts = {}
           delete document.dispatch.main
-          document.dispatch.workers = {}
           document.dispatch.rules = {}
           document.dispatch.default = [
             {
@@ -515,8 +514,15 @@ test(
       ],
     })
     await until({
-      what: 'the command agent to start in its new folder',
-      check: () => existsSync(folder),
+      what: 'the command agent to answer from its new folder',
+      check: async () => (await titan.owner({
+        args: [
+          'task',
+          'chat',
+          'fresh-agent',
+        ],
+      })).thread.entries.some((entry: { text: string }) => entry.text.trim() === 'ready'),
     })
+    expect(existsSync(folder)).toBe(true)
   },
 )

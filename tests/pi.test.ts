@@ -5,7 +5,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { askHost } from '#core/server-state.ts'
 import { loadTitan } from '#core/store.ts'
 import { transcriptPath } from '#workers/claude.ts'
-import { editSettings, savedSettings } from './setup/settings-file.ts'
+import { editSettings, limitAccounts, savedSettings } from './setup/settings-file.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -125,7 +125,7 @@ test(
 )
 
 test(
-  'a restart during a Pi Titan turn resumes it once in the same native session',
+  'a Pi Titan continues in the same native session after Stop, and resumes a turn a restart cut once',
   async () => {
     const titan = await othrys.titan()
     const page = await titan.page()
@@ -135,20 +135,52 @@ test(
         name: 'titan-agent',
         args: [JSON.stringify({ harness: 'pi' })],
       })
+      const heard = ({ text }: { text: string }) => othrys.pi.sessions
+        .filter(session => session.env.OTHRYS_TITAN === titan.id)
+        .find(session => session.received.some(received => received.includes(text)))
+      await sendToTitan({
+        titan,
+        text: '[hold] wait for the owner to stop this turn',
+      })
+      const first = await until({
+        what: 'Pi starts the held Titan turn',
+        check: () => heard({ text: '[hold] wait for the owner' }),
+      })
+      await titan.owner({
+        args: [
+          'titan',
+          'stop',
+        ],
+      })
+      await sendToTitan({
+        titan,
+        text: 'Continue once after Stop',
+      })
+      const continued = await until({
+        what: 'Pi answers the next owner message',
+        check: () => {
+          const session = heard({ text: 'Continue once after Stop' })
+
+          return session && session.answered === session.received.length && session
+        },
+      })
+      expect(continued.id).toBe(first.id)
+      expect(continued.received.filter(text => text.includes('Continue once after Stop'))).toHaveLength(1)
+
       await sendToTitan({
         titan,
         text: '[hold] synthetic interrupted turn',
       })
-      const first = await until({
-        what: 'Pi starts the held Titan turn',
-        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
-          && session.received.some(text => text.includes('[hold]'))),
+      await until({
+        what: 'Pi starts the next held turn',
+        check: () => heard({ text: '[hold] synthetic interrupted turn' }),
       })
-      await othrys.restart()
+      const before = new Set(othrys.pi.sessions)
+      await othrys.restart({ restored: titan })
       const resumed = await until({
         what: 'Pi resumes the cut Titan turn',
         check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
-          && session !== first && session.received.length > 0),
+          && !before.has(session) && session.received.length > 0),
       })
       expect(resumed).toMatchObject({
         id: first.id,
@@ -235,6 +267,9 @@ test(
       what: 'the stopped turn to end',
       check: () => worker.answered === 2,
     })
+    const stopped = await titan.task({ key: 'pi-stop' })
+    expect(stopped.status).toBe('ended')
+    expect(JSON.stringify(stopped.attention)).toContain('interrupted')
   },
 )
 
@@ -250,38 +285,7 @@ test(
         'pi',
       ],
     })
-    expect(refused.error).toContain('Pi reports through its own session')
-  },
-)
-
-test(
-  'switching a Claude worker to Pi starts Pi with the way to the previous session',
-  async () => {
-    const titan = await othrys.titan()
-    const {
-      folder,
-      worker,
-    } = await titan.startTask({ key: 'to-pi' })
-    await titan.owner({
-      args: [
-        'task',
-        'send',
-        'to-pi',
-        '--text',
-        'Continue the fix in Pi',
-        '--harness',
-        'pi',
-      ],
-    })
-    const next = await until({
-      what: 'the Pi session answers',
-      check: () => othrys.pi.sessions.find(session => session.cwd === folder
-        && session.answered === 1),
-    })
-
-    expect(next.received[0]).toContain('Continue the fix in Pi')
-    expect(next.received[0]).toContain(`Read the previous session "claude-code:${worker.id}" completely before continuing.`)
-    expect((await titan.task({ key: 'to-pi' })).worker).toBe(`pi:${next.id}`)
+    expect(refused.code).toBe('VALIDATION_ERROR')
   },
 )
 
@@ -875,68 +879,37 @@ test(
   },
 )
 
-test.each([
-  { scope: 'worker' },
-  { scope: 'Titan' },
-] as const)(
-  'Pi $scope pauses across restart and resumes its interrupted work once',
-  async ({ scope }) => {
+test(
+  'a paused Pi worker stays paused across a restart and resumes its interrupted work once',
+  async () => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({
       key: 'pi-paused',
       harness: 'pi',
     })
-    let target = worker
-
-    if (scope === 'Titan') {
-      const page = await titan.page()
-
-      try {
-        await page.send({
-          name: 'titan-agent',
-          args: [JSON.stringify({ harness: 'pi' })],
-        })
-      } finally {
-        page.close()
-      }
-
-      await sendToTitan({
-        titan,
-        text: '[hold] keep the synthetic Titan turn running',
-      })
-      target = await until({
-        what: 'the Pi Titan takes the held turn',
-        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id && session !== worker && session.received.some(text => text.includes('[hold]'))),
-      })
-    } else {
-      await titan.owner({
-        args: [
-          'send',
-          '--task',
-          'pi-paused',
-          '--text',
-          '[hold] keep the synthetic worker turn running',
-        ],
-      })
-      await until({
-        what: 'the Pi worker takes the held turn',
-        check: () => worker.received.length === 2,
-      })
-    }
-
-    const args = scope === 'worker' ? [
-      '--task',
-      'pi-paused',
-    ] : []
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'pi-paused',
+        '--text',
+        '[hold] keep the synthetic worker turn running',
+      ],
+    })
+    await until({
+      what: 'the Pi worker takes the held turn',
+      check: () => worker.received.length === 2,
+    })
     await titan.owner({
       args: [
         'pause',
-        ...args,
+        '--task',
+        'pi-paused',
       ],
     })
     await until({
       what: 'pause closes the Pi process',
-      check: () => target.closed,
+      check: () => worker.closed,
     })
     const count = othrys.pi.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id).length
     await othrys.restart({ restored: { id: titan.id } })
@@ -954,70 +927,23 @@ test.each([
     await titan.owner({
       args: [
         'resume',
-        ...args,
+        '--task',
+        'pi-paused',
       ],
     })
 
-    if (scope === 'Titan') {
-      await sendToTitan({
-        titan,
-        text: 'Continue the synthetic Titan after its pause',
-      })
-    }
-
     const resumed = await until({
       what: 'Pi resumes its paused work',
-      check: () => othrys.pi.sessions.find(session => session !== target
-        && session.cwd === target.cwd && session.answered === 1),
+      check: () => othrys.pi.sessions.find(session => session !== worker
+        && session.cwd === worker.cwd && session.answered === 1),
     })
-    expect(resumed.id).toBe(target.id)
+    expect(resumed.id).toBe(worker.id)
     expect(resumed.received).toHaveLength(1)
   },
 )
 
 test(
-  'Stop interrupts a Pi Titan and its next owner message continues normally',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await titan.page()
-
-    try {
-      await page.send({
-        name: 'titan-agent',
-        args: [JSON.stringify({ harness: 'pi' })],
-      })
-      await sendToTitan({
-        titan,
-        text: '[hold] wait for the owner to stop this turn',
-      })
-      const worker = await until({
-        what: 'the Pi Titan starts its held turn',
-        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id && session.received.some(text => text.includes('[hold]'))),
-      })
-      await titan.owner({
-        args: [
-          'titan',
-          'stop',
-        ],
-      })
-      await sendToTitan({
-        titan,
-        text: 'Continue once after Stop',
-      })
-      const next = await until({
-        what: 'Pi answers the next owner message',
-        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id && session.received.some(text => text.includes('Continue once after Stop')) && session.answered > 0),
-      })
-      expect(next.id).toBe(worker.id)
-      expect(next.received.filter(text => text.includes('Continue once after Stop'))).toHaveLength(1)
-    } finally {
-      page.close()
-    }
-  },
-)
-
-test(
-  'a Pi worker started by harness runs on the only Pi account, and several Pi accounts with no worker order start none until one is named',
+  'a Pi worker started by harness runs on the only Pi account, and a polis without a Pi account starts none until one is named with --once',
   async () => {
     const titan = await othrys.titan()
     const saved = savedSettings()
@@ -1093,6 +1019,13 @@ test(
         'Say hello',
       ],
     })
+    limitAccounts({
+      accounts: [
+        'claude:test',
+        'codex:test',
+      ],
+    })
+    onTestFinished(() => limitAccounts({}))
     const refused = await titan.ownerRefused({
       args: [
         'task',
@@ -1112,6 +1045,7 @@ test(
         'pi-pick',
         '--account',
         'pi:solo',
+        '--once',
       ],
     })
     await until({

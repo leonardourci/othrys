@@ -82,10 +82,12 @@ export async function createTitan({
   name,
   icon,
   attempt,
+  polis,
 }: {
   name: string
   icon?: string
   attempt?: string
+  polis?: string
 }): Promise<string> {
   return withAsyncRegistryLock({
     fn: async () => {
@@ -136,6 +138,13 @@ export async function createTitan({
         args.push(
           '--icon',
           icon,
+        )
+      }
+
+      if (polis) {
+        args.push(
+          '--polis',
+          polis,
         )
       }
 

@@ -213,7 +213,7 @@ const RAW_GLOBAL_SCHEMA = {
     default: DEFAULT_SETTINGS.theme,
   }),
   fontSize: fontSize({
-    description: 'Cards and their tags, columns, menus and labels.',
+    description: 'Project rows, cards and their tags, menus and labels.',
     key: 'fontSize',
   }),
   chatFontSize: fontSize({
@@ -251,7 +251,7 @@ const RAW_GLOBAL_SCHEMA = {
     requires: ['global.focusMode false'],
   },
   defaultTitanWidth: whole({
-    description: 'Resize this Titan’s chat and save the width for new Titans.',
+    description: 'How wide a Titan’s chat is until you set that Titan’s own width.',
     minimum: VIEW_SIZE_LIMITS.titanWidth.min,
     default: DEFAULT_SETTINGS.defaultTitanWidth,
   }),
@@ -315,7 +315,7 @@ const RAW_GLOBAL_SCHEMA = {
     affects: ['the model and effort of Titans created from now on'],
   },
   doneAfterHours: {
-    description: 'Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle.',
+    description: 'Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle. The packages and builds they left behind are removed at the same time.',
     default: DEFAULT_SETTINGS.doneAfterHours,
     oneOf: [
       {
@@ -545,25 +545,6 @@ const RAW_TITAN_SCHEMA = {
     }),
     requires: ['command'],
   },
-  dispatch: {
-    type: 'object',
-    description: 'Account preferences for this Titan’s workers.',
-    additionalProperties: false,
-    properties: {
-      use: {
-        type: 'array',
-        description: 'List one or more registered accounts or providers (claude, codex) once each. Omit the list for no limit. Othrys validates the list but does not enforce it when starting workers.',
-        minItems: 1,
-        items: text({
-          description: 'An account name or a provider',
-          pattern: NAME,
-        }),
-        uniqueItems: true,
-      },
-    },
-    affects: ['validation of this Titan’s account and provider list'],
-    requires: ['accounts.<account> registered, for an entry that names an account'],
-  },
   helper: {
     description: 'A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness; one agent runs that agent; an effort with models in order runs the first model that can start. It cannot be turned off: off, kept from older files, reads as auto.',
     default: DEFAULT_SETTINGS.helper,
@@ -596,22 +577,19 @@ const RAW_TITAN_SCHEMA = {
   },
 } satisfies Record<string, DescribedSetting>
 
-export const TITAN_SCHEMA = {
-  ...noted({ schema: RAW_TITAN_SCHEMA }),
-  dispatch: RAW_TITAN_SCHEMA.dispatch,
-}
+export const TITAN_SCHEMA = noted({ schema: RAW_TITAN_SCHEMA })
 
 const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   repo: {
     ...text({
-      description: 'The column’s repository folder, an absolute path. A column without one only tracks, asks about and closes its tasks.',
+      description: 'The project’s repository folder, an absolute path. A project without one only tracks, asks about and closes its tasks.',
       pattern: /^\//,
     }),
-    affects: ['task copies, pull request follow-up, landing and merging for the column'],
+    affects: ['task copies, pull request follow-up, landing and merging for the project'],
   },
   github: {
     type: 'array',
-    description: 'The GitHub repositories, as owner/repo, whose pull requests belong to this column. List each repository once, regardless of case. If multiple columns claim a repository, its pull requests are not assigned automatically.',
+    description: 'The GitHub repositories, as owner/repo, whose pull requests belong to this project. List each repository once, regardless of case. If multiple projects claim a repository, its pull requests are not assigned automatically.',
     items: text({
       description: 'A GitHub repository as owner/repo',
       pattern: /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/,
@@ -619,8 +597,8 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
     uniqueItems: true,
   },
   titans: {
-    ...titanIds({ description: 'The Titans whose boards show the column; an empty list detaches it everywhere and keeps its settings.' }),
-    affects: ['which Titans’ boards, memory lists and task pickers show the column'],
+    ...titanIds({ description: 'The Titans that show the project’s row; an empty list detaches it everywhere and keeps its settings.' }),
+    affects: ['which Titans’ rows, memory lists and task pickers show the project'],
   },
   landing: {
     ...choice({
@@ -651,7 +629,7 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   },
   startCommand: {
     type: 'object',
-    description: 'A named command that starts this column’s workers.',
+    description: 'A named command that starts this project’s workers.',
     additionalProperties: true,
     required: [
       'name',
@@ -723,6 +701,16 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
           type: 'object',
           description: 'Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Workers start by level; run `othrys dispatch` to list each level and which agent it starts now. rules and default are optional.',
           properties: {
+            helper: {
+              description: 'The routine helper of every Titan: auto, or an effort with models in order like a level, the first that can start running. While unset, each Titan’s own helper setting applies.',
+              oneOf: [
+                {
+                  type: 'string',
+                  enum: ['auto'],
+                },
+                HELPER_MODELS_LIST,
+              ],
+            },
             levels: {
               type: 'object',
               description: 'What each level runs. Names and descriptions are fixed in Othrys; there is no default level.',
@@ -800,14 +788,14 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
     poleis: POLEIS_SCHEMA,
     projects: {
       type: 'object',
-      description: 'The board columns by name, the same name as each one’s memory file, projects/<name>/memory.md.',
+      description: 'The projects by name, the same name as each one’s memory file, projects/<name>/memory.md.',
       propertyNames: {
         type: 'string',
         pattern: NON_BLANK.source,
       },
       additionalProperties: {
         ...object({
-          description: 'One column',
+          description: 'One project',
           properties: PROJECT_SCHEMA,
         }),
         dependentRequired: Object.fromEntries([

@@ -10,7 +10,8 @@ import type { Host } from '#core/host-types.ts'
 import { loadTitan } from '#core/store.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { accountEnv } from './dispatch.ts'
-import { accountFor } from './account-choice.ts'
+import { harnessAccount } from './account-choice.ts'
+import { titanDispatch } from './titan-dispatch.ts'
 import { sessionId } from './session-attachments.ts'
 
 const modelsPath = () => join(
@@ -248,11 +249,14 @@ export function createCatalogs({
     account: selectedAccount,
     refresh,
   }) => {
-    const { account } = accountFor({
-      effective: effectiveDispatch(),
+    const { state } = loadTitan({ titanId })
+    const effective = selectedAccount ? effectiveDispatch() : titanDispatch({ state })
+    const name = harnessAccount({
+      effective,
       harness,
       prefer: selectedAccount,
     })
+    const account = name ? effective.accounts[name] : undefined
     const env = accountEnv({
       account,
       env: environment(),

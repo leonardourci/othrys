@@ -46,6 +46,7 @@ import { waitingCardInput, type AgentRef, type AgentSession, type Attention, typ
 import { decideSessionFacts } from '#workers/session-facts.ts'
 import { liveTask } from '#tasks/select.ts'
 import { INTERRUPTED, sessionId, sessionTask } from '#workers/session-attachments.ts'
+import { polisFor, taskPolis } from '#poleis/poleis.service.ts'
 import { loadTitan } from './store.ts'
 import { withWriter, type Writer } from './writer.ts'
 import { othrysHome } from '#store/storage.ts'
@@ -140,6 +141,7 @@ export function createHost({
   stallDelay = STALL_MS,
   busyDelay = BUSY_MS,
   idleDelay = IDLE_MS,
+  stopGrace,
   stallNow,
   compactionDelay = COMPACTION_DEADLINE_MS,
   retryDelays = RETRY_MS,
@@ -173,7 +175,8 @@ export function createHost({
   stallDelay?: number
   busyDelay?: number
   idleDelay?: number
-  stallNow?(): number
+  stopGrace?: number
+  stallNow?({ titanId }: { titanId: string }): number
   compactionDelay?: number
   retryDelays?: number[]
   helperBound?: number
@@ -182,10 +185,11 @@ export function createHost({
   upgradeRoot?: string
   restart?(): void | Promise<void>
 }): Host {
+  const commandAgents = commandProvider({ stopGrace })
   const providers = {
     [PROVIDERS.claude.provider]: claudeProvider({ query }),
     [PROVIDERS.codex.provider]: codexProvider({ spawnCodex }),
-    [PROVIDERS.agent.provider]: commandProvider(),
+    [PROVIDERS.agent.provider]: commandAgents,
     [PROVIDERS.pi.provider]: piProvider({ spawnPi }),
   }
   const children = trackChildren({ titanId })
@@ -606,6 +610,19 @@ export function createHost({
     }
   }
 
+  const agentPolis = ({ task }: { task?: string }): string => {
+    const state = loadTitan({ titanId }).state
+    const card = task ? state.cards[task] : undefined
+    const limit = card ? taskPolis({
+      titanId,
+      state,
+      card,
+      folder: card.agent?.cwd,
+    }) : polisFor({ titanId })
+
+    return limit.polis
+  }
+
   // Titan's own commands are recorded as its writes, so they never wake it; a worker's carry its task.
   const environment = ({
     titan = false,
@@ -620,6 +637,7 @@ export function createHost({
     OTHRYS_HOME: othrysHome(),
     OTHRYS_TITAN: titanId,
     OTHRYS_HOSTED: titan ? 'titan' : 'worker',
+    OTHRYS_POLIS: agentPolis({ task }),
     ...(titan ? {
       OTHRYS_ACTOR: TITAN_ACTOR,
     } : task ? {
@@ -765,7 +783,7 @@ export function createHost({
   const helperProviders = {
     [PROVIDERS.claude.provider]: providerOf({ provider: PROVIDERS.claude.provider }),
     [PROVIDERS.codex.provider]: providerOf({ provider: PROVIDERS.codex.provider }),
-    [PROVIDERS.agent.provider]: commandProvider(),
+    [PROVIDERS.agent.provider]: commandAgents,
     [PROVIDERS.pi.provider]: providerOf({ provider: PROVIDERS.pi.provider }),
   }
 
@@ -1017,7 +1035,7 @@ export function createHost({
     titanId,
     stallDelay,
     busyDelay,
-    now: stallNow,
+    now: stallNow && (() => stallNow({ titanId })),
     live,
     closing,
     armWake,

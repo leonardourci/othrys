@@ -1,4 +1,5 @@
-import { githubApi, githubApiPages, pullRequestDetails, pullRequestRef } from './pull-request.ts'
+import { githubErrorCode, githubRefused, githubApi, githubApiPages } from './api.ts'
+import { pullRequestDetails, pullRequestRef } from './pull-request.ts'
 
 interface RequiredCheck {
   context: string
@@ -8,6 +9,7 @@ interface RequiredCheck {
 export interface MergeEvidence {
   head: string
   problems: string[]
+  reportedChecks: number
 }
 
 export type MergeOutcome = {
@@ -17,6 +19,7 @@ export type MergeOutcome = {
   commit: string
 } | {
   outcome: 'queued' | 'unknown'
+  confirmedNotMergedOrQueued?: boolean
   detail: string
 }
 
@@ -74,17 +77,9 @@ async function readBranchRequirements({
   try {
     rules = await githubApiPages({ path: `/repos/${repo}/rules/branches/${encodeURIComponent(base)}` })
   } catch (error) {
-    if (!(error instanceof Error)) {
-      throw error
-    }
+    const code = githubErrorCode({ error })
 
-    const stdout = 'stdout' in error && typeof error.stdout === 'string' ? error.stdout : ''
-    const stderr = 'stderr' in error && typeof error.stderr === 'string' ? error.stderr : ''
-    const output = `${stdout}\n${stderr}`
-    const unavailable = /HTTP (?:403|404)\b/.test(output)
-      || /^code: (?:FORBIDDEN|NOT_FOUND)$/m.test(output)
-
-    if (!unavailable) {
+    if (code !== 'FORBIDDEN' && code !== 'NOT_FOUND') {
       throw error
     }
 
@@ -245,7 +240,9 @@ async function readCommitStatuses({
 
     seen.add(status.context)
 
-    if (status.state !== 'success') {
+    if (status.state === 'pending') {
+      problems.push(`commit status still pending: ${status.context}`)
+    } else if (status.state !== 'success') {
       problems.push(`commit status is not green: ${status.context}`)
     }
 
@@ -271,6 +268,20 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
     problems.push('the pull request is still a draft')
   }
 
+  const unreadable = ({
+    what,
+    error,
+  }: {
+    what: string
+    error: unknown
+  }) => {
+    if (githubRefused({ error })) {
+      throw error
+    }
+
+    problems.push(`${what} unreadable: ${(error as Error).message}`)
+  }
+
   const required: RequiredCheck[] = []
 
   try {
@@ -280,7 +291,10 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
       required,
     })
   } catch (error) {
-    problems.push(`branch rules unreadable: ${(error as Error).message}`)
+    unreadable({
+      what: 'branch rules',
+      error,
+    })
   }
 
   try {
@@ -290,7 +304,10 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
       required,
     })
   } catch (error) {
-    problems.push(`classic protection unreadable: ${(error as Error).message}`)
+    unreadable({
+      what: 'classic protection',
+      error,
+    })
   }
 
   const reported: {
@@ -306,7 +323,10 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
       problems,
     })
   } catch (error) {
-    problems.push(`check producers unreadable: ${(error as Error).message}`)
+    unreadable({
+      what: 'check producers',
+      error,
+    })
   }
 
   try {
@@ -317,7 +337,10 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
       problems,
     })
   } catch (error) {
-    problems.push(`commit statuses unreadable: ${(error as Error).message}`)
+    unreadable({
+      what: 'commit statuses',
+      error,
+    })
   }
 
   for (const check of required) {
@@ -332,6 +355,7 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
   return {
     head: details.head,
     problems,
+    reportedChecks: reported.length,
   }
 }
 
@@ -382,6 +406,7 @@ export async function pullRequestMergeOutcome({ url }: { url: string }): Promise
     }
       : {
         outcome: 'unknown',
+        confirmedNotMergedOrQueued: !details.merged,
         detail: 'GitHub has not confirmed a merge or a queue entry',
       }
   } catch (error) {

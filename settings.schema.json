@@ -9,7 +9,12 @@
       "id": "titans",
       "label": "Titans",
       "icon": "titan",
-      "note": "Which Titans show, what a new Titan starts with and which agent and login each worker gets. Titan can update the dispatch rules and records each change in chat."
+      "note": "Each Titan’s own settings, and when finished cards hide."
+    },
+    {
+      "id": "models",
+      "label": "Models",
+      "icon": "model"
     },
     {
       "id": "voice",
@@ -26,28 +31,12 @@
       "id": "layout",
       "label": "Layout",
       "icon": "columns",
-      "note": "Save widths and resize this Titan."
+      "note": "Set the default chat width beside the project rows."
     },
     {
       "id": "cards",
       "label": "Cards and chat",
       "icon": "cards"
-    },
-    {
-      "id": "accounts",
-      "label": "Accounts",
-      "icon": "you",
-      "note": "Agent logins from homes you already use. Titan can also add one for you."
-    },
-    {
-      "id": "routine",
-      "label": "Routine helper",
-      "icon": "helper"
-    },
-    {
-      "id": "rechecks",
-      "label": "Rechecks",
-      "icon": "reminder"
     },
     {
       "id": "access",
@@ -70,7 +59,7 @@
   "x-widgets": {
     "titanList": {
       "type": "object",
-      "description": "Hide, show and remove the Titans on this install, and see which repositories more than one Titan claims.",
+      "description": "Open a Titan for its recheck interval and chat width, hide or remove it, and see which repositories more than one Titan claims.",
       "title": "Titans",
       "x-page": {
         "section": "titans",
@@ -86,13 +75,14 @@
           "repositories",
           "ownership",
           "list",
-          "switcher"
+          "switcher",
+          "width"
         ]
       }
     },
     "resetWidths": {
       "type": "object",
-      "description": "Restore saved widths in every Titan.",
+      "description": "Restore the default widths of the chat and the project rows in every Titan.",
       "title": "Reset widths",
       "x-page": {
         "section": "layout",
@@ -106,25 +96,55 @@
         ]
       }
     },
-    "titanAgent": {
+    "models": {
       "type": "object",
-      "description": "The provider and named account a new Titan starts on.",
-      "title": "Starting account",
+      "description": "Your accounts, the four dispatch levels and the routine helper.",
+      "title": "Models",
       "x-page": {
-        "section": "titans",
-        "order": 15,
-        "icon": "agent",
-        "widget": "starting-account",
+        "section": "models",
+        "order": 14,
+        "icon": "model",
+        "widget": "models",
         "keywords": [
-          "defaults",
+          "accounts",
           "login",
+          "logins",
           "provider",
+          "home",
+          "homes",
+          "folder",
+          "register",
+          "claude",
+          "codex",
+          "pi",
+          "dispatch",
+          "rules",
+          "candidates",
+          "levels",
+          "simple",
+          "medium",
+          "hard",
+          "premium",
+          "models",
+          "effort",
+          "workers",
+          "agents",
+          "routing",
+          "routine",
+          "helper",
+          "cheaper",
+          "quota",
+          "luna",
+          "choose",
+          "settings",
+          "wakes",
+          "defaults",
           "orchestrator",
           "opus",
           "sonnet",
-          "codex",
-          "claude",
-          "fast"
+          "fast",
+          "starting",
+          "account"
         ]
       }
     },
@@ -134,7 +154,7 @@
       "title": "Version and upgrade",
       "x-page": {
         "section": "about",
-        "order": 24,
+        "order": 20,
         "icon": "about",
         "widget": "about",
         "keywords": [
@@ -245,7 +265,7 @@
         },
         "fontSize": {
           "type": "integer",
-          "description": "Cards and their tags, columns, menus and labels.",
+          "description": "Project rows, cards and their tags, menus and labels.",
           "minimum": 12,
           "maximum": 20,
           "default": 14,
@@ -389,10 +409,10 @@
         },
         "defaultTitanWidth": {
           "type": "integer",
-          "description": "Resize this Titan’s chat and save the width for new Titans.",
+          "description": "How wide a Titan’s chat is until you set that Titan’s own width.",
           "minimum": 240,
           "default": 520,
-          "title": "Titan chat width",
+          "title": "Default chat width",
           "x-page": {
             "section": "layout",
             "order": 6,
@@ -402,7 +422,9 @@
               "wide",
               "narrow",
               "size",
-              "panel"
+              "panel",
+              "resize",
+              "titan"
             ]
           }
         },
@@ -519,25 +541,10 @@
           },
           "affects": [
             "the model and effort of Titans created from now on"
-          ],
-          "title": "Model and effort",
-          "x-page": {
-            "section": "titans",
-            "order": 16,
-            "icon": "model",
-            "widget": "titan-defaults",
-            "keywords": [
-              "defaults",
-              "orchestrator",
-              "opus",
-              "sonnet",
-              "codex",
-              "claude"
-            ]
-          }
+          ]
         },
         "doneAfterHours": {
-          "description": "Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle.",
+          "description": "Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle. The packages and builds they left behind are removed at the same time.",
           "default": 1,
           "oneOf": [
             {
@@ -586,7 +593,7 @@
           "title": "Enter while an agent works",
           "x-page": {
             "section": "cards",
-            "order": 30,
+            "order": 26,
             "icon": "send",
             "keywords": [
               "keyboard",
@@ -607,8 +614,8 @@
           "default": 10,
           "title": "Quota warning",
           "x-page": {
-            "section": "accounts",
-            "order": 18,
+            "section": "models",
+            "order": 15,
             "icon": "warning",
             "keywords": [
               "account",
@@ -657,7 +664,7 @@
           "title": "Logging",
           "x-page": {
             "section": "debugging",
-            "order": 20,
+            "order": 16,
             "icon": "logs",
             "widget": "log-level",
             "keywords": [
@@ -680,7 +687,7 @@
           "title": "Keep logs for",
           "x-page": {
             "section": "debugging",
-            "order": 21,
+            "order": 17,
             "icon": "log-days",
             "widget": "log-days",
             "keywords": [
@@ -701,7 +708,7 @@
           "title": "Log size limit",
           "x-page": {
             "section": "debugging",
-            "order": 22,
+            "order": 18,
             "icon": "log-size",
             "widget": "log-size",
             "keywords": [
@@ -727,7 +734,7 @@
           "title": "Allowed host names",
           "x-page": {
             "section": "access",
-            "order": 23,
+            "order": 19,
             "icon": "world",
             "widget": "allowed-hosts",
             "keywords": [
@@ -760,7 +767,7 @@
           "title": "Refresh Mac app after source upgrades",
           "x-page": {
             "section": "about",
-            "order": 25,
+            "order": 21,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -776,7 +783,7 @@
           "title": "Automatic Mac app updates",
           "x-page": {
             "section": "about",
-            "order": 26,
+            "order": 22,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -796,7 +803,7 @@
           "title": "Mac app update channel",
           "x-page": {
             "section": "about",
-            "order": 27,
+            "order": 23,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -812,7 +819,7 @@
           "title": "Stop Othrys when quitting the app",
           "x-page": {
             "section": "about",
-            "order": 28,
+            "order": 24,
             "icon": "about",
             "keywords": [
               "mac",
@@ -833,7 +840,7 @@
           "title": "Upgrade channel",
           "x-page": {
             "section": "about",
-            "order": 29,
+            "order": 25,
             "icon": "upgrade",
             "keywords": [
               "update"
@@ -950,31 +957,6 @@
               "command"
             ]
           },
-          "dispatch": {
-            "type": "object",
-            "description": "Account preferences for this Titan’s workers.",
-            "additionalProperties": false,
-            "properties": {
-              "use": {
-                "type": "array",
-                "description": "List one or more registered accounts or providers (claude, codex) once each. Omit the list for no limit. Othrys validates the list but does not enforce it when starting workers.",
-                "minItems": 1,
-                "items": {
-                  "type": "string",
-                  "description": "An account name or a provider",
-                  "minLength": 1,
-                  "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
-                },
-                "uniqueItems": true
-              }
-            },
-            "affects": [
-              "validation of this Titan’s account and provider list"
-            ],
-            "requires": [
-              "accounts.<account> registered, for an entry that names an account"
-            ]
-          },
           "helper": {
             "description": "A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness; one agent runs that agent; an effort with models in order runs the first model that can start. It cannot be turned off: off, kept from older files, reads as auto.",
             "default": "auto",
@@ -1085,25 +1067,7 @@
             ],
             "requires": [
               "accounts.<account> registered for its harness, when a model names one"
-            ],
-            "title": "Routine helper",
-            "examples": [
-              "Automatic",
-              "Choose"
-            ],
-            "x-page": {
-              "section": "routine",
-              "order": 14,
-              "icon": "helper",
-              "widget": "helper",
-              "keywords": [
-                "cheaper",
-                "quota",
-                "sonnet",
-                "luna",
-                "wakes"
-              ]
-            }
+            ]
           },
           "helperTurnMinutes": {
             "type": "integer",
@@ -1123,7 +1087,7 @@
             ],
             "title": "Recheck interval",
             "x-page": {
-              "section": "rechecks",
+              "section": "titans",
               "order": 13,
               "icon": "reminder",
               "widget": "review-minutes",
@@ -1132,7 +1096,8 @@
                 "interval",
                 "minutes",
                 "often",
-                "check"
+                "check",
+                "rechecks"
               ]
             }
           }
@@ -1143,6 +1108,70 @@
       "type": "object",
       "description": "Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Workers start by level; run `othrys dispatch` to list each level and which agent it starts now. rules and default are optional.",
       "properties": {
+        "helper": {
+          "description": "The routine helper of every Titan: auto, or an effort with models in order like a level, the first that can start running. While unset, each Titan’s own helper setting applies.",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "auto"
+              ]
+            },
+            {
+              "type": "object",
+              "description": "Helper models in order, shaped as a level: the first that can start runs",
+              "additionalProperties": false,
+              "required": [
+                "effort",
+                "models"
+              ],
+              "properties": {
+                "effort": {
+                  "type": "string",
+                  "description": "The effort every helper model runs with",
+                  "minLength": 1,
+                  "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                },
+                "models": {
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "Models in order, each with its harness, model and an optional account",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "harness"
+                    ],
+                    "properties": {
+                      "harness": {
+                        "type": "string",
+                        "description": "The harness the model runs on",
+                        "enum": [
+                          "agent",
+                          "claude",
+                          "codex",
+                          "pi"
+                        ]
+                      },
+                      "account": {
+                        "type": "string",
+                        "description": "A registered account of that harness, under accounts",
+                        "minLength": 1,
+                        "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
+                      },
+                      "model": {
+                        "type": "string",
+                        "description": "The model the harness runs; leave it out for the harness default",
+                        "minLength": 1,
+                        "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
         "levels": {
           "type": "object",
           "description": "What each level runs. Names and descriptions are fixed in Othrys; there is no default level.",
@@ -1199,26 +1228,7 @@
       },
       "affects": [
         "which harness, model and account new workers start on, and which harness and account new Titans start on"
-      ],
-      "title": "Titan dispatch",
-      "x-page": {
-        "section": "titans",
-        "order": 19,
-        "icon": "dispatch",
-        "widget": "dispatch",
-        "keywords": [
-          "rules",
-          "workers",
-          "agents",
-          "models",
-          "effort",
-          "candidates",
-          "accounts",
-          "logins",
-          "quota",
-          "routing"
-        ]
-      }
+      ]
     },
     "accounts": {
       "type": "object",
@@ -1260,27 +1270,11 @@
             "maxLength": 80
           }
         }
-      },
-      "title": "Accounts",
-      "x-page": {
-        "section": "accounts",
-        "order": 17,
-        "icon": "you",
-        "widget": "accounts",
-        "keywords": [
-          "login",
-          "provider",
-          "home",
-          "folder",
-          "register",
-          "claude",
-          "codex"
-        ]
       }
     },
     "poleis": {
       "type": "object",
-      "description": "Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. A task’s folder decides its polis, and a folder no polis lists uses the polis of its Titan. With no poleis at all, Othrys works them out from dispatch.workers, dispatch.projects and titans.<id>.dispatch.use.",
+      "description": "Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. A task’s folder decides its polis, and a folder no polis lists uses the polis of its Titan. With no poleis at all, every registered account may be used anywhere.",
       "propertyNames": {
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
@@ -1315,12 +1309,12 @@
           },
           "icon": {
             "type": "string",
-            "description": "The icon the page shows for the polis; leave it out for none.",
+            "description": "The icon the page shows for the polis: temple, walls, harbour, column, theatre, amphora, trireme, lighthouse, acropolis, stoa, lyre, owl. Leave it out for none.",
             "minLength": 1
           },
           "color": {
             "type": "string",
-            "description": "The color the page shows for the polis: slate, blue, gold, violet, green, rose, teal, coral.",
+            "description": "The color the page shows for the polis: teal, violet, rose, slate.",
             "minLength": 1
           }
         }
@@ -1334,28 +1328,28 @@
     },
     "projects": {
       "type": "object",
-      "description": "The board columns by name, the same name as each one’s memory file, projects/<name>/memory.md.",
+      "description": "The projects by name, the same name as each one’s memory file, projects/<name>/memory.md.",
       "propertyNames": {
         "type": "string",
         "pattern": "\\S"
       },
       "additionalProperties": {
         "type": "object",
-        "description": "One column",
+        "description": "One project",
         "additionalProperties": true,
         "properties": {
           "repo": {
             "type": "string",
-            "description": "The column’s repository folder, an absolute path. A column without one only tracks, asks about and closes its tasks.",
+            "description": "The project’s repository folder, an absolute path. A project without one only tracks, asks about and closes its tasks.",
             "minLength": 1,
             "pattern": "^\\/",
             "affects": [
-              "task copies, pull request follow-up, landing and merging for the column"
+              "task copies, pull request follow-up, landing and merging for the project"
             ]
           },
           "github": {
             "type": "array",
-            "description": "The GitHub repositories, as owner/repo, whose pull requests belong to this column. List each repository once, regardless of case. If multiple columns claim a repository, its pull requests are not assigned automatically.",
+            "description": "The GitHub repositories, as owner/repo, whose pull requests belong to this project. List each repository once, regardless of case. If multiple projects claim a repository, its pull requests are not assigned automatically.",
             "items": {
               "type": "string",
               "description": "A GitHub repository as owner/repo",
@@ -1366,7 +1360,7 @@
           },
           "titans": {
             "type": "array",
-            "description": "The Titans whose boards show the column; an empty list detaches it everywhere and keeps its settings.",
+            "description": "The Titans that show the project’s row; an empty list detaches it everywhere and keeps its settings.",
             "items": {
               "type": "string",
               "description": "A Titan id",
@@ -1376,7 +1370,7 @@
             "uniqueItems": true,
             "default": [],
             "affects": [
-              "which Titans’ boards, memory lists and task pickers show the column"
+              "which Titans’ rows, memory lists and task pickers show the project"
             ]
           },
           "landing": {
@@ -1419,7 +1413,7 @@
           },
           "startCommand": {
             "type": "object",
-            "description": "A named command that starts this column’s workers.",
+            "description": "A named command that starts this project’s workers.",
             "additionalProperties": true,
             "required": [
               "name",

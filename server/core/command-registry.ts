@@ -45,6 +45,7 @@ const COMMAND_REGISTRY = {
     page: true,
     repeatable: true,
   },
+  polis: { page: true },
   page: {
     page: true,
     repeatable: true,
@@ -166,7 +167,12 @@ const COMMAND_REGISTRY = {
   },
   account: {
     page: true,
-    scope: { reads: ['list'] },
+    scope: {
+      reads: [
+        'list',
+        'sign-in',
+      ],
+    },
   },
   link: {
     page: true,

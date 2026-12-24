@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { TitanState, Decision } from '#core/model.ts'
 import { base, type Meta } from '#core/command-meta.ts'
 import { TitanError } from '#store/errors.ts'
-import { viewFor, patchView } from './view.ts'
+import { savedView } from './view.ts'
 
 export function decideView({
   state,
@@ -27,7 +27,11 @@ export function decideView({
     })
   }
 
-  const before = viewFor({ state }), after = patchView({
+  const before = savedView({
+    state,
+    input: {},
+  })
+  const after = savedView({
     state,
     input: patch,
   })

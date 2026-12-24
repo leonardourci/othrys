@@ -3,7 +3,9 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { expandHome } from '#store/paths.ts'
+import type { PolisLimit } from '#poleis/poleis.service.ts'
 import type { AgentConfig } from './model.ts'
+import type { HelperModels } from '#settings/model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
@@ -23,14 +25,12 @@ export interface Level {
   effort: string
   models: Candidate[]
 }
-export type AccountOrder = Partial<Record<Harness, string[]>>
 export interface TitanDispatch {
   rules?: Record<string, Rule>
   levels?: Partial<Record<LevelName, Level>>
+  helper?: 'auto' | HelperModels
   default?: Candidate[]
   main?: string
-  workers: AccountOrder
-  projects: Record<string, AccountOrder>
 }
 export const namedCandidates = ({ dispatch }: { dispatch: TitanDispatch }): Candidate[] => [
   ...Object.values(dispatch.levels ?? {}).flatMap(level => level?.models ?? []),
@@ -46,6 +46,7 @@ export interface Account {
 export interface EffectiveDispatch {
   dispatch: TitanDispatch
   accounts: Record<string, Account>
+  polis?: PolisLimit
   // Set when the accounts are the harnesses' default logins, whose folders follow each process's environment.
   fallback?: true
 }
@@ -102,8 +103,6 @@ function templateAccounts(): { accounts: Record<string, Account> } {
 
 export const templateDocument = (): DispatchDocument => ({
   ...templateRules(),
-  workers: {},
-  projects: {},
   ...templateAccounts(),
 })
 
@@ -154,6 +153,10 @@ export function saveDispatch({
         accounts,
         ...dispatch
       } = structuredClone(document)
+
+      for (const polis of Object.values(settings.poleis ?? {})) {
+        polis.accounts = polis.accounts.filter(name => !settings.accounts?.[name] || accounts[name])
+      }
 
       return {
         ...settings,
@@ -237,17 +240,7 @@ export function effectiveDispatch({
   }
   const names = Object.keys(accounts)
   const main = dispatch.main ?? names[0]
-  const workers = Object.fromEntries(names.map(key => [
-    accounts[key]!.provider,
-    [key],
-  ]))
-  const fallback: TitanDispatch = {
-    ...dispatch,
-    workers: {
-      ...workers,
-      ...dispatch.workers,
-    },
-  }
+  const fallback: TitanDispatch = { ...dispatch }
 
   if (main) {
     fallback.main = main
@@ -260,30 +253,22 @@ export function effectiveDispatch({
   }
 }
 
-const DEFAULT_LOGINS: Record<Harness, {
-  variable: string
-  folder: string
-}> = {
-  claude: {
-    variable: 'CLAUDE_CONFIG_DIR',
-    folder: '.claude',
-  },
-  codex: {
-    variable: 'CODEX_HOME',
-    folder: '.codex',
-  },
-  agent: {
-    variable: 'OTHRYS_AGENT_HOME',
-    folder: '.othrys/agents',
-  },
-  pi: {
-    variable: 'PI_CODING_AGENT_DIR',
-    folder: '.pi/agent',
-  },
+const LOGIN_VARIABLES: Record<Harness, string> = {
+  claude: 'CLAUDE_CONFIG_DIR',
+  codex: 'CODEX_HOME',
+  agent: 'OTHRYS_AGENT_HOME',
+  pi: 'PI_CODING_AGENT_DIR',
+}
+
+const DEFAULT_FOLDERS: Record<Harness, string> = {
+  claude: '.claude',
+  codex: '.codex',
+  agent: '.othrys/agents',
+  pi: '.pi/agent',
 }
 
 export function loginVariable({ provider }: { provider: Harness }): string {
-  return DEFAULT_LOGINS[provider].variable
+  return LOGIN_VARIABLES[provider]
 }
 
 export function defaultLogin({
@@ -295,10 +280,24 @@ export function defaultLogin({
 }): string {
   return env[loginVariable({ provider })] || join(
     homedir(),
-    DEFAULT_LOGINS[provider].folder,
+    DEFAULT_FOLDERS[provider],
   )
 }
 
 export function loginFolder({ account }: { account: Account }): string {
   return resolve(expandHome({ path: account.folder }))
+}
+
+export function isDefaultLogin({
+  account,
+  env = process.env,
+}: {
+  account: Account
+  env?: NodeJS.ProcessEnv
+}): boolean {
+  return account.provider !== 'agent' && !env[loginVariable({ provider: account.provider })]
+    && loginFolder({ account }) === defaultLogin({
+      provider: account.provider,
+      env,
+    })
 }

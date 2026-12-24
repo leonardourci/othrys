@@ -1,14 +1,5 @@
 {
   "main": "claude:personal",
-  "workers": {
-    "claude": [
-      "claude:personal"
-    ],
-    "codex": [
-      "codex:personal"
-    ]
-  },
-  "projects": {},
   "rules": {
     "mechanical": {
       "when": "Trivial mechanical edit with an obvious path: rename, typo, formatting sweep, version bump, file gathering.",

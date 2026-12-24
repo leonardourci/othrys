@@ -1,5 +1,6 @@
-import { requireMayRun, runBlocker } from '#pauses/gate.ts'
-import { recordQuotaObservation } from './quota-observation.ts'
+import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
+import { requireMayRun, runBlocker, workToResume } from '#pauses/gate.ts'
+import { markQuotaWaiting, recordQuotaObservation } from './quota-observation.ts'
 import { finishQuotaProbe } from './account-waits.ts'
 import { recordQuotaWarnings } from './quota-warning.ts'
 import { REFUSED_TURN } from './activity.ts'
@@ -21,7 +22,7 @@ import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { ownerActor } from '#core/actors.ts'
 import type { TitanState } from '#core/model.ts'
-import { failTitanInput, receivedWith } from '#titan/received.ts'
+import { failTitanInput, receivedWith, untakenInputs } from '#titan/received.ts'
 import { inscribeAskInput } from '#titan/inscribe-compact.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { accountWait } from './quota-state.ts'
@@ -40,7 +41,7 @@ import { steeringMessages } from './inbox-notice.ts'
 import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from './native-session.ts'
 import type { HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
-import { mainAnswers, sessionCommand, withCursors } from './session-seam.ts'
+import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { logMessageHops, ownerMessageHops, type MessageHop } from './message-hops.ts'
 import { harnessOf, providerLabel } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
@@ -270,6 +271,7 @@ export function createLiveSessions({
   }) => {
     const carried = entry.carried.get(input) ?? []
     entry.carried.delete(input)
+    entry.untaken.delete(input)
     note({
       fn: ({ writer }) => {
         for (const message of [
@@ -451,6 +453,12 @@ export function createLiveSessions({
           })
 
           if (blocked?.account) {
+            await note({
+              fn: ({ writer }) => markQuotaWaiting({
+                writer,
+                inputs: untakenInputs({ entry }),
+              }),
+            })
             continue
           }
 
@@ -491,9 +499,12 @@ export function createLiveSessions({
                   actor: item.id ? loadTitan({ titanId: currentOwner().titanId }).state.titanMessages?.find(message => message.id === item.id)?.actor ?? 'othrys' : 'othrys',
                   route: card.id === TITAN_CARD ? 'titan' : 'direct',
                   accepted: card.id === TITAN_CARD,
+                  carried: item.carried,
                   agent: item.agent,
                 },
               })
+              entry.carried.delete(inputId)
+              entry.untaken.delete(inputId)
             }
 
             continue
@@ -610,7 +621,7 @@ export function createLiveSessions({
 
           const original = item.original ?? item.text
           const latest = loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]
-          const interrupted = latest?.interruptedWork
+          const interrupted = latest && workToResume({ card: latest })
 
           if (interrupted && ![...resumedInputs.values()].includes(interrupted.id)) {
             const jobs = interrupted.jobs.length ? ` Jobs stopped with you: ${interrupted.jobs.join(', ')}.` : ''
@@ -618,13 +629,6 @@ export function createLiveSessions({
             resumedInputs.set(
               inputId,
               interrupted.id,
-            )
-          }
-
-          if (item.id && item.carried?.length) {
-            entry.carried.set(
-              item.id,
-              item.carried,
             )
           }
 
@@ -722,11 +726,10 @@ export function createLiveSessions({
       const compactionIds = new Map<string, string>()
       // When the running turn began, from the first sign of work after the last turn ended.
       let turnStarted: number | undefined
+      let givenBeforeTurn: string[] = []
       const pendingHops = new Map<string, MessageHop>()
 
-      for await (const { event: received } of withCursors({
-        events: entry.session.run({ input: input() }),
-      })) {
+      for await (const received of entry.session.run({ input: input() })) {
         const activity = typeof received === 'object' && received.type === 'turn-ended' ? 'finished' : received
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
@@ -740,6 +743,19 @@ export function createLiveSessions({
             })
             quotaInputs.delete(input)
           }
+
+          const { queue } = entry.session.snapshot().work
+          const moreTurnsWait = queue.knowledge === 'known' && queue.count > 0
+
+          // An agent can end a turn without a receipt for its input, and a later limit must not send that input again.
+          for (const input of [
+            ...received.outcome.inputIds,
+            ...moreTurnsWait ? [] : givenBeforeTurn,
+          ]) {
+            entry.untaken.delete(input)
+          }
+
+          givenBeforeTurn = []
         }
 
         if (typeof received === 'object' && received.type === 'quota') {
@@ -748,6 +764,7 @@ export function createLiveSessions({
             task: card.id,
             account: card.agent.account,
             quota: received,
+            inputs: untakenInputs({ entry }),
             jobs: [...entry.toolNames.values()],
           })
           continue
@@ -755,6 +772,7 @@ export function createLiveSessions({
 
         if (received === 'working' && turnStarted === undefined) {
           turnStarted = performance.now()
+          givenBeforeTurn = entry.session.snapshot().work.unsettledInputs
 
           const turnStartedAt = Date.now()
 
@@ -948,6 +966,7 @@ export function createLiveSessions({
 
           const steering = entry.delivered.get(receipt.inputId) ?? []
           entry.carried.delete(receipt.inputId)
+          entry.untaken.delete(receipt.inputId)
           entry.delivered.delete(receipt.inputId)
 
           for (const id of steering) {
@@ -1491,6 +1510,14 @@ export function createLiveSessions({
 
     const key = sessionId({ agent: card.agent })
 
+    if (!live.has(key)) {
+      requireWorkerInPolis({
+        titanId,
+        state: loadTitan({ titanId }).state,
+        card,
+      })
+    }
+
     for (const [
       previousKey,
       previous,
@@ -1540,6 +1567,7 @@ export function createLiveSessions({
       steering: new Set(),
       delivered: new Map(),
       carried: new Map(),
+      untaken: new Set(),
       pendingDirect: new Map(),
       task: card.id,
       generation: card.steeringGeneration,

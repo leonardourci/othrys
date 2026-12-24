@@ -1,51 +1,19 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { RichText } from './rich-text.tsx'
 import { Button } from './controls.tsx'
 
 export { Disclosure } from './disclosure-control.tsx'
 
-type Control = {
-  open?: undefined
-  toggle?: undefined
-} | {
-  open: boolean
-  toggle(): void
-}
-
-// preview: shown while folded, so the rest of text renders only once opened. open and toggle let a caller own the state.
-export function CollapsibleText({
-  text,
-  preview: folded,
-  open,
-  toggle,
-  measured,
-  className = '',
-}: {
-  text: string
-  preview?: string
-  // Tells the caller whether the text folds away anything.
-  measured?({ long }: { long: boolean }): void
-  className?: string
-} & Control) {
+export function CollapsibleText({ text }: { text: string }) {
   const [
-      own,
-      setOwn,
-    ] = useState(false), [
-      overflowing,
-      setOverflowing,
-    ] = useState(false), id = useId()
-  const expanded = open ?? own
-  const flip = toggle ?? (() => setOwn(!own))
-  const shown = expanded || folded === undefined ? text : folded
-  const long = overflowing || shown !== text
-
-  useEffect(
-    () => measured?.({ long }),
-    [
-      measured,
-      long,
-    ],
-  )
+    expanded,
+    setExpanded,
+  ] = useState(false)
+  const [
+    overflowing,
+    setOverflowing,
+  ] = useState(false)
+  const id = useId()
   const preview = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(
@@ -70,14 +38,14 @@ export function CollapsibleText({
   )
 
   return (
-    <div className={`collapsible-text in-[.card]:max-w-full in-[.card]:min-w-0 ${className}`}>
-      <div id={id} ref={preview} className={expanded ? undefined : 'text-preview line-clamp-3 max-h-disclosure text-chat leading-(--chat-line)'}><RichText text={shown} /></div>
-      {(long || expanded) && (
+    <div className="collapsible-text in-[.card]:max-w-full in-[.card]:min-w-0">
+      <div id={id} ref={preview} className={expanded ? undefined : 'text-preview line-clamp-3 max-h-disclosure text-chat leading-(--chat-line)'}><RichText text={text} /></div>
+      {(overflowing || expanded) && (
         <Button
           className="show-more min-h-0 justify-self-start p-0 text-meta font-bold text-gold"
           aria-expanded={expanded}
           aria-controls={id}
-          onClick={flip}
+          onClick={() => setExpanded(!expanded)}
         >
           {expanded ? 'Show less' : 'Show more'}
         </Button>

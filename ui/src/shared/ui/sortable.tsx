@@ -12,6 +12,7 @@ import {
   KeyboardSensor,
   MeasuringStrategy,
   PointerSensor,
+  TouchSensor,
   closestCenter,
   pointerWithin,
   defaultDropAnimationSideEffects,
@@ -32,8 +33,11 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable } 
 import { motion, useAnimationControls, useReducedMotion } from 'motion/react'
 import { DragPreview, dragSnapshot } from './drag-preview.tsx'
 import { HOVER_CLAIM } from './tooltip.tsx'
+import { HOLD_MS } from './controls.tsx'
 
 const ACTIVATION_DISTANCE = 6
+const TOUCH_TOLERANCE = 8
+const CONTROLS = 'button,input,textarea,[contenteditable],select,a,[popover]'
 const DRAG_EDGE_THRESHOLD = {
   x: 0.02,
   y: 0.08,
@@ -54,6 +58,7 @@ export interface SortMove {
   before: boolean
   nest: boolean
   outdent?: boolean
+  project?: boolean
 }
 
 export interface SortItem {
@@ -64,7 +69,7 @@ export interface SortItem {
   parent?: string
   hasChildren?: boolean
   column?: string
-  zone?: 'nest' | 'outdent'
+  zone?: 'nest' | 'outdent' | 'project'
   root?: {
     column: string
     scope: string
@@ -312,6 +317,10 @@ function dropTargets({
       return lifting || target.zone === 'nest' && source.id !== target.id
     }
 
+    if (target.zone === 'project') {
+      return source.scope === target.scope
+    }
+
     const group = active.data.current?.sortable?.containerId
 
     return !target.zone && container.data.current?.sortable?.containerId === group
@@ -389,7 +398,10 @@ function collisions({
     const surface = node?.closest('[data-sort-surface]')
 
     if (!surface?.contains(pointed)) {
-      return []
+      const row = containers.find(container => container.data.current?.item?.zone === 'project'
+        && !!container.node.current?.contains(pointed))
+
+      return row ? [{ id: row.id }] : []
     }
 
     const targets = pointerWithin({
@@ -420,7 +432,7 @@ class WorkspacePointerSensor extends PointerSensor {
         }
 
         const target = event.target
-        const control = target instanceof Element ? target.closest('button,input,textarea,[contenteditable],select,a,.resize,[popover]') : null
+        const control = target instanceof Element ? target.closest(CONTROLS) : null
 
         if (control && !control.matches('[data-drag-handle],[data-column-heading],[data-sort-id]')) {
           return false
@@ -430,6 +442,25 @@ class WorkspacePointerSensor extends PointerSensor {
           event,
           options,
         )
+      },
+    },
+  ]
+}
+
+class LongPressTouchSensor extends TouchSensor {
+  static activators: typeof TouchSensor.activators = [
+    {
+      eventName: 'onTouchStart',
+      handler: ({ nativeEvent }) => {
+        const target = nativeEvent.target
+        const opted = target instanceof Element && target.closest('[data-touch-drag]')
+        const control = target instanceof Element ? target.closest(CONTROLS) : null
+
+        if (!opted || (control && !control.matches('[data-column-heading]'))) {
+          return false
+        }
+
+        return nativeEvent.touches.length === 1
       },
     },
   ]
@@ -616,6 +647,12 @@ function landingAnchor({
 }
 
 const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: ACTIVATION_DISTANCE } }
+const TOUCH_SENSOR_OPTIONS = {
+  activationConstraint: {
+    delay: HOLD_MS,
+    tolerance: TOUCH_TOLERANCE,
+  },
+}
 const KEYBOARD_SENSOR_OPTIONS = {
   coordinateGetter: keyboardCoordinates,
   keyboardCodes: {
@@ -733,6 +770,10 @@ export function SortableWorkspace({
     useSensor(
       WorkspacePointerSensor,
       POINTER_SENSOR_OPTIONS,
+    ),
+    useSensor(
+      LongPressTouchSensor,
+      TOUCH_SENSOR_OPTIONS,
     ),
     useSensor(
       KeyboardSensor,
@@ -917,7 +958,8 @@ export function SortableWorkspace({
       return
     }
 
-    const node = document.querySelector<HTMLElement>(`[data-sort-key="${CSS.escape(String(active.id))}"]`)
+    const sorted = document.querySelector<HTMLElement>(`[data-sort-key="${CSS.escape(String(active.id))}"]`)
+    const node = item.kind === 'project' ? sorted?.querySelector<HTMLElement>('[data-row-header]') ?? sorted : sorted
 
     if (node && (item.kind !== 'task' || item.open)) {
       setSnapshot(dragSnapshot({ element: node }))
@@ -989,7 +1031,7 @@ export function SortableWorkspace({
         top: box.top,
       } : undefined,
       compactSize,
-      column: node?.closest<HTMLElement>('.project-column')?.dataset.column,
+      column: node?.closest<HTMLElement>('.project-row')?.dataset.column,
     })
   }
 
@@ -1064,6 +1106,20 @@ export function SortableWorkspace({
       return null
     }
 
+    if (!nesting && target.zone === 'project') {
+      return {
+        id: source.id,
+        over: target.id,
+        kind: source.kind,
+        scope: source.scope,
+        targetScope: target.id,
+        titan: source.titan,
+        before: false,
+        nest: false,
+        project: true,
+      }
+    }
+
     if (!nesting && (target.zone || active.id === targetKey)) {
       return plain.current
     }
@@ -1132,7 +1188,7 @@ export function SortableWorkspace({
     }
 
     if (next) {
-      const lands = next.nest || next.outdent
+      const lands = next.nest || next.outdent || next.project
 
       if (lands && !reducedMotion) {
         landingDrop.current = {
@@ -1326,8 +1382,8 @@ export function SortableWorkspace({
             style={runtimeStyle({
               left: active?.origin?.left,
               top: active?.origin?.top,
-              width: active?.kind === 'task' ? active.size?.width : undefined,
-              height: active?.kind === 'task' ? active.size?.height : undefined,
+              width: active?.kind === 'titan' ? undefined : active?.size?.width,
+              height: active?.kind === 'titan' ? undefined : active?.size?.height,
             })}
             zIndex={1000}
             dropAnimation={reducedMotion ? null : animateDrop}

@@ -17,17 +17,15 @@
   --spacing-option-meta: 45%;
   --spacing-control-menu: calc(100% + --spacing(1.25));
   --spacing-field-menu: calc(100% + --spacing(1));
-  --spacing-resize-handle: calc(50% - --spacing(8));
-  --spacing-resize-grip: calc(50% - --spacing(5.5));
   --spacing-settings: max(--spacing(5), calc((100% - var(--spacing-settings-content)) / 2));
   --spacing-settings-wide: max(--spacing(5), calc((100% - 1040px) / 2));
   --background-image-preview-image: linear-gradient(135deg, var(--color-gold-wash), var(--color-blue));
   --background-image-preview-theme: linear-gradient(135deg, var(--color-tile-light) 50%, var(--color-tile-dark) 50%);
-  --background-image-settings-fade: linear-gradient(var(--color-background) 82%, transparent);
   --background-image-slider-fill: linear-gradient(var(--color-gold-fill), var(--color-gold-fill));
-  --grid-template-columns-icon-content: auto minmax(0, 1fr);
+  --grid-template-columns-cards: repeat(auto-fill, minmax(min(100%, var(--spacing-card-min)), 1fr));
   --grid-template-columns-label-content: max-content minmax(0, 1fr);
   --grid-template-columns-content-action: minmax(0, 1fr) auto;
+  --grid-template-columns-level: --spacing(36) minmax(0, 1fr);
   --grid-template-columns-oracle: minmax(0, 2fr) minmax(0, 3fr);
   --grid-template-rows-oracle: minmax(0, 3fr) minmax(0, 2fr);
   --grid-template-columns-update: --spacing(5.5) minmax(0, 1fr);
@@ -35,8 +33,6 @@
   --grid-template-columns-setting: var(--spacing-setting-icon) minmax(0, 1fr);
   --grid-template-columns-setting-preview: var(--spacing-setting-icon) minmax(0, 1fr) var(--spacing-setting-preview);
   --grid-template-columns-dispatch-issue: var(--spacing-dispatch-issue) minmax(0, 1fr);
-  --spacing-workspace-frame: calc(100vw - --spacing(6));
-  --spacing-workspace-axis-top: calc(var(--spacing-topbar-height) + --spacing(2.5));
   --spacing-oracle-excerpt: 9em;
   --spacing-search-basis: 100px;
   --color-background: #ffffff;
@@ -63,9 +59,6 @@
   --color-shadow: #00000018;
   --color-control: #808080;
   --color-composer: #ffffff;
-  /* Keep column colors stable when the page and app accent change. */
-  --color-column-background: #f5f4f0;
-  --color-column-line: #d5d2ca;
   --color-column-needs-you: #72500e;
   --color-card-label-base: #ffffff;
   --card-surface-opacity: 100%;
@@ -113,18 +106,15 @@
   --shadow-notice: 0 2px 12px var(--color-shadow);
   --radius-message: 16px 2px 16px 16px;
   --radius-card: 10px;
-  --radius-workspace: var(--radius-2xl);
   --text-settings-section: calc(var(--text-ui) * 21 / 14);
   --text-workspace: 21px;
   --text-count: 11px;
   --spacing-usage-content: calc(100vw - 50px);
   --spacing-usage-tooltip: min(360px, calc(100vw - 16px));
-  --spacing-column: 100cqh;
-  --spacing-card-details: 220px;
-  --spacing-card-chat: var(--spacing-card-min);
+  --spacing-floating-card: 380px;
+  --spacing-rows-min: calc(var(--spacing-floating-card) + --spacing(4) + 1px);
   --spacing-settings-content: 880px;
   --spacing-picker-label: 54px;
-  --spacing-dispatch-name: 8ch;
   --spacing-upgrade-error: calc(10lh + 14px);
   --transition-comment-card: background-color var(--comment-fade-duration) var(--ease-ui), border-color var(--comment-fade-duration) var(--ease-ui), box-shadow var(--comment-fade-duration) var(--ease-ui);
   --shadow-outline: 0 0 0 1px var(--color-gold-line);
@@ -142,13 +132,10 @@
   --duration-dispatch: var(--transition-duration-base);
   --transition-dispatch-closed: clip-path var(--duration-dispatch) var(--ease-ui), visibility var(--transition-duration-instant) var(--duration-dispatch);
   --transition-dispatch-open: clip-path var(--duration-dispatch) var(--ease-ui);
-  --spacing-settings-field: min(100%, 440px);
   --spacing-setting-icon: var(--control-h);
   --spacing-setting-preview: 280px;
   --spacing-settings-search: 560px;
   --shadow-settings-search: 0 2px 10px var(--color-shadow);
-  --shadow-settings-focus: 0 0 0 3px color-mix(in srgb, var(--color-gold) 18%, transparent);
-  --spacing-textarea: min(50vh, 480px);
   --spacing-select: min(320px, 85vw);
   --shadow-segment: inset 0 -2px 0 var(--color-gold);
   --spacing-floating-panel: min(320px, calc(100vw - 16px));
@@ -192,6 +179,9 @@
   --spacing-safe-top: env(safe-area-inset-top);
   --spacing-window-top: max(env(safe-area-inset-top), env(titlebar-area-height, 0px));
   --spacing-safe-bottom: env(safe-area-inset-bottom);
+  --spacing-screen-card-top: calc(var(--spacing-window-top) + --spacing(2.25));
+  --spacing-screen-card-actions: calc(var(--spacing-window-top) + --spacing(1.5));
+  --spacing-screen-card-bottom: calc(var(--spacing-safe-bottom) + --spacing(2.5));
   --spacing-oracle-height: min(660px, calc(100dvh - var(--spacing-oracle-top) - var(--spacing-oracle-bottom)));
   --spacing-menu: 180px;
   --spacing-model-menu: min(330px, calc(100vw - 64px));
@@ -256,7 +246,6 @@
   --leading-detail: 1.45;
   --spacing-message-reference: .5em;
   --leading-compact: 1.4;
-  --text-recommended: .85em;
   --color-dark-background: #0e0f11;
   --color-dark-surface: #151619;
   --color-dark-raised: #1d1e22;
@@ -300,13 +289,10 @@
 }
 
 :root[data-nav-hidden] { --spacing-bar-height: max(calc(var(--spacing) * 11 + var(--spacing-safe-top)), env(titlebar-area-height, 0px)); }
-:root[data-nav-overlay] {
-  --spacing-topbar-height: var(--spacing-safe-top);
-  --spacing-workspace-axis-top: calc(var(--spacing-safe-top) + max(0px, --spacing(2.5) - env(titlebar-area-height, 0px)));
-}
+:root[data-nav-overlay] { --spacing-topbar-height: var(--spacing-safe-top); }
 :root[data-nav-overlay] .titan-head {
-  --titan-header-inset: --spacing(5.5);
-  padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px) - var(--titan-header-inset));
+  padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px));
+  @variant max-phone { padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px) - --spacing(5.5)); }
 }
 /* The global switch and OS preference also cover third-party and inline animations. */
 :root[data-motion="off"] { --transition-duration-fast: var(--transition-duration-instant); --transition-duration-base: var(--transition-duration-instant); --transition-duration-slow: var(--transition-duration-instant); --transition-duration-ambient: var(--transition-duration-instant); --transition-duration-highlight: var(--transition-duration-instant); }
@@ -373,6 +359,7 @@ kbd {
 @theme inline {
   --color-usage-tone: var(--usage-tone, var(--color-muted));
   --color-chip-column: var(--column-color, var(--color-slate));
+  --color-polis: var(--polis-color, var(--color-slate));
   --color-chip-column-fill: color-mix(in srgb, var(--column-color, var(--color-slate)) 12%, transparent);
   --color-comment-emphasis: var(--comment-emphasis);
   --shadow-chip-column: inset 0 0 0 1px color-mix(in srgb, var(--column-color, var(--color-slate)) 45%, transparent);
@@ -381,17 +368,22 @@ kbd {
 
 :root { color-scheme: light; font-family: var(--font-sans); font-synthesis: none; letter-spacing: normal; background: var(--color-background); color: var(--color-ink); }
 
-:root[data-theme="dark"] { color-scheme: dark; --color-background: var(--color-dark-background); --color-surface: var(--color-dark-surface); --color-raised: var(--color-dark-raised); --color-hover: var(--color-dark-hover); --color-line: var(--color-dark-line); --color-subtle: var(--color-dark-subtle); --color-ink: var(--color-dark-ink); --color-muted: var(--color-dark-muted); --color-gold: var(--color-dark-gold); --color-gold-line: var(--color-dark-gold); --color-gold-wash: var(--color-dark-gold-wash); --color-slate: var(--color-dark-slate); --color-rose: var(--color-dark-rose); --color-teal: var(--color-dark-teal); --color-coral: var(--color-dark-coral); --color-blue: var(--color-dark-blue); --color-green: var(--color-dark-green); --color-purple: var(--color-dark-purple); --color-red: var(--color-dark-red); --color-shadow: var(--color-dark-shadow); --color-control: var(--color-dark-control); --color-composer: var(--color-dark-raised); --color-column-background: var(--color-dark-background); --color-column-line: var(--color-dark-line); --color-column-needs-you: var(--color-dark-column-needs-you); --color-card-label-base: transparent; --card-surface-opacity: 75%; }
+:root[data-theme="dark"] { color-scheme: dark; --color-background: var(--color-dark-background); --color-surface: var(--color-dark-surface); --color-raised: var(--color-dark-raised); --color-hover: var(--color-dark-hover); --color-line: var(--color-dark-line); --color-subtle: var(--color-dark-subtle); --color-ink: var(--color-dark-ink); --color-muted: var(--color-dark-muted); --color-gold: var(--color-dark-gold); --color-gold-line: var(--color-dark-gold); --color-gold-wash: var(--color-dark-gold-wash); --color-slate: var(--color-dark-slate); --color-rose: var(--color-dark-rose); --color-teal: var(--color-dark-teal); --color-coral: var(--color-dark-coral); --color-blue: var(--color-dark-blue); --color-green: var(--color-dark-green); --color-purple: var(--color-dark-purple); --color-red: var(--color-dark-red); --color-shadow: var(--color-dark-shadow); --color-control: var(--color-dark-control); --color-composer: var(--color-dark-raised); --color-column-needs-you: var(--color-dark-column-needs-you); --color-card-label-base: transparent; --card-surface-opacity: 75%; }
 
 @media (prefers-color-scheme: dark) {
 
-:root:not([data-theme="light"]) { color-scheme: dark; --color-background: var(--color-dark-background); --color-surface: var(--color-dark-surface); --color-raised: var(--color-dark-raised); --color-hover: var(--color-dark-hover); --color-line: var(--color-dark-line); --color-subtle: var(--color-dark-subtle); --color-ink: var(--color-dark-ink); --color-muted: var(--color-dark-muted); --color-gold: var(--color-dark-gold); --color-gold-line: var(--color-dark-gold); --color-gold-wash: var(--color-dark-gold-wash); --color-slate: var(--color-dark-slate); --color-rose: var(--color-dark-rose); --color-teal: var(--color-dark-teal); --color-coral: var(--color-dark-coral); --color-blue: var(--color-dark-blue); --color-green: var(--color-dark-green); --color-purple: var(--color-dark-purple); --color-red: var(--color-dark-red); --color-shadow: var(--color-dark-shadow); --color-control: var(--color-dark-control); --color-composer: var(--color-dark-raised); --color-column-background: var(--color-dark-background); --color-column-line: var(--color-dark-line); --color-column-needs-you: var(--color-dark-column-needs-you); --color-card-label-base: transparent; --card-surface-opacity: 75%; } }
+:root:not([data-theme="light"]) { color-scheme: dark; --color-background: var(--color-dark-background); --color-surface: var(--color-dark-surface); --color-raised: var(--color-dark-raised); --color-hover: var(--color-dark-hover); --color-line: var(--color-dark-line); --color-subtle: var(--color-dark-subtle); --color-ink: var(--color-dark-ink); --color-muted: var(--color-dark-muted); --color-gold: var(--color-dark-gold); --color-gold-line: var(--color-dark-gold); --color-gold-wash: var(--color-dark-gold-wash); --color-slate: var(--color-dark-slate); --color-rose: var(--color-dark-rose); --color-teal: var(--color-dark-teal); --color-coral: var(--color-dark-coral); --color-blue: var(--color-dark-blue); --color-green: var(--color-dark-green); --color-purple: var(--color-dark-purple); --color-red: var(--color-dark-red); --color-shadow: var(--color-dark-shadow); --color-control: var(--color-dark-control); --color-composer: var(--color-dark-raised); --color-column-needs-you: var(--color-dark-column-needs-you); --color-card-label-base: transparent; --card-surface-opacity: 75%; } }
 
 .column-queued { --column-color: var(--color-slate); }
-.column-in_progress, .column-workers_on_it { --column-color: var(--color-blue); }
+.column-in_progress { --column-color: var(--color-blue); }
 .column-needs_you { --column-color: var(--color-column-needs-you); }
-.column-parked, .column-review { --column-color: var(--color-purple); }
+.column-parked { --column-color: var(--color-purple); }
 .column-done { --column-color: var(--color-green); }
+
+.polis-teal { --polis-color: var(--color-teal); }
+.polis-violet { --polis-color: var(--color-purple); }
+.polis-rose { --polis-color: var(--color-rose); }
+.polis-slate { --polis-color: var(--color-slate); }
 
 /* A streamed reply types in: untyped letters are laid out but transparent, the last few typed ramp up. */
 ::highlight(reveal-0) { color: color-mix(in srgb, var(--color-ink) 25%, transparent); }
@@ -495,16 +487,13 @@ kbd {
 @utility font-inherit { font-family: inherit; }
 @utility text-inherit-size { font-size: inherit; }
 @utility gap-inherit { gap: inherit; }
-@utility gap-x-normal { column-gap: normal; }
-@utility tab-code { tab-size: 2; }
 @utility grid-area-stack { grid-area: 1 / 1; }
 @utility stroke-dashed { stroke-dasharray: 4 4; }
 @utility stroke-round { stroke-linecap: round; }
 @utility transition-width { transition-property: width; }
 @utility content-label { --tw-content: attr(data-l); content: var(--tw-content); }
 @utility flex-chip { flex: 0 1 auto; }
-@utility flex-task { flex: 1 1 var(--closed-card-min); }
-@utility task-family-sizing { --closed-card-min: var(--spacing-card-min); --subtask-indent: var(--spacing-subtask-indent); }
+@utility task-family-sizing { --subtask-indent: var(--spacing-subtask-indent); }
 @utility flex-search { flex: 1 1 var(--spacing-search-basis); }
 @utility align-update-icon { vertical-align: --spacing(.25); }
 @utility align-update-chevron { vertical-align: calc(--spacing(.5) * -1); }
@@ -531,11 +520,11 @@ kbd {
 @utility leading-browser { --tw-leading: normal; line-height: normal; }
 
 @utility skip-offscreen-row { content-visibility: auto; contain-intrinsic-size: auto var(--spacing-chat-row); }
-.column-cards { container-type: size; }
+.project-rows { container-type: size; }
 
 .messages :is(.comment-card, .comment-pill, .comment-annotations, .code-language, .trace summary) { user-select: none; }
 ::highlight(othrys-comments) { background-color: var(--comment-highlight); }
-[data-own-selection], .comment-dock, .touch-copy-bar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+[data-own-selection], .comment-dock, .touch-copy-bar, [data-touch-drag] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 [data-own-selection] { touch-action: manipulation; }
 [data-own-selection] :is(input, textarea, [contenteditable=true], .composer-field) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 ::highlight(othrys-comment-emphasis) { background-color: var(--comment-emphasis); text-decoration: underline; text-decoration-color: var(--color-gold); }
@@ -562,10 +551,15 @@ kbd {
 
 .chat-frame {
   --chat-max: var(--spacing-chat-max);
+  --chat-ground: var(--color-surface);
   --chat-pad: var(--spacing-chat-pad);
   --chat-gap: var(--spacing-chat-gap);
   --chat-inset: max(calc(var(--chat-pad) + var(--chat-scrollbar, 0px)), calc((100% - var(--chat-max)) / 2));
   @variant max-phone { --chat-pad: var(--spacing-chat-pad-phone); }
+}
+.titan-chat {
+  --chat-ground: var(--color-background);
+  @variant max-phone { --chat-ground: var(--color-surface); }
 }
 .composer-bar { --composer-control-h: var(--spacing-composer-control); }
 .messages { --message-gap: var(--chat-gap, var(--spacing-message-gap)); }

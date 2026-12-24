@@ -1,7 +1,7 @@
 import { POLIS_NAME } from '#memory/owner-polis.ts'
 import type { SettingSchema } from '#settings/schema.ts'
 import { NAME } from '#workers/dispatch-check.ts'
-import { POLIS_COLORS } from './looks.ts'
+import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
 
 type FromSchema<S> = S extends {
   type: 'object'
@@ -48,7 +48,7 @@ const POLIS_SCHEMA = {
     },
     icon: {
       type: 'string',
-      description: 'The icon the page shows for the polis; leave it out for none.',
+      description: `The icon the page shows for the polis: ${POLIS_ICONS.join(', ')}. Leave it out for none.`,
       minLength: 1,
     },
     color: {
@@ -63,7 +63,7 @@ export type Polis = FromSchema<typeof POLIS_SCHEMA>
 
 export const POLEIS_SCHEMA: SettingSchema = {
   type: 'object',
-  description: 'Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. A task’s folder decides its polis, and a folder no polis lists uses the polis of its Titan. With no poleis at all, Othrys works them out from dispatch.workers, dispatch.projects and titans.<id>.dispatch.use.',
+  description: 'Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. A task’s folder decides its polis, and a folder no polis lists uses the polis of its Titan. With no poleis at all, every registered account may be used anywhere.',
   propertyNames: {
     type: 'string',
     pattern: POLIS_NAME.source,

@@ -1,16 +1,31 @@
 const LAST_SECTION = 'othrys:settings-section'
 
-export const SETTINGS_PATH = /^\/titan\/[a-z0-9._-]+\/settings\/(?:([a-z-]+)\/)?$/
+export const SETTINGS_PATH = /^\/settings\/(?:([a-z-]+)\/)?$/
+const TITAN_SETTINGS_PATH = /^(\/titan\/[a-z0-9._-]+\/)settings\/(?:([a-z-]+)\/)?$/
 
 export const sectionOf = ({ pathname }: { pathname: string }) => SETTINGS_PATH.exec(pathname)?.[1] ?? ''
 
-export const sectionUrl = ({
-  titanId,
-  section,
-}: {
-  titanId: string
-  section: string
-}) => `/titan/${encodeURIComponent(titanId)}/settings/${section && `${section}/`}`
+export const sectionUrl = ({ section }: { section: string }) => `/settings/${section && `${section}/`}`
+
+export const titanInPath = ({ pathname }: { pathname: string }) =>
+  /^\/titan\/([^/]+)\//.exec(pathname)?.[1]
+
+export const settingsOrigin = (): string | undefined => history.state?.settingsOrigin
+
+export function moveOldSettingsAddress() {
+  const [
+    , origin,
+    section = '',
+  ] = TITAN_SETTINGS_PATH.exec(location.pathname) ?? []
+
+  if (origin) {
+    history.replaceState(
+      { settingsOrigin: origin },
+      '',
+      sectionUrl({ section }),
+    )
+  }
+}
 
 function reportStorageError({ error }: { error: unknown }) {
   if (!(error instanceof DOMException) || ![

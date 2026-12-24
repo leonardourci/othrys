@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { basename, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { TITAN_ID } from '#titan/identity.ts'
+import { HARNESSES } from '#workers/providers.ts'
 
 const NEVER_COPIED_NAMES = new Set([
   'copies',
@@ -27,9 +28,9 @@ const NEVER_COPIED_PREFIXES = [
   'server.sock',
   'sandbox-',
 ]
+const GUARD_FOLDER = 'guard-bin'
 const BLOCKED_COMMANDS = [
-  'claude',
-  'codex',
+  ...HARNESSES,
   'gh',
   'gh-axi',
   'tmux',
@@ -171,6 +172,14 @@ export function guardedCopy({
       project.merge = 'owner'
     }
 
+    for (const agent of Object.values<{ command: string[] }>(document.global.agents ?? {})) {
+      agent.command[0] = join(
+        target,
+        GUARD_FOLDER,
+        'agent',
+      )
+    }
+
     writeFileSync(
       settings,
       `${JSON.stringify(
@@ -183,7 +192,7 @@ export function guardedCopy({
 
   const bin = join(
     target,
-    'guard-bin',
+    GUARD_FOLDER,
   )
   const blocked = join(
     target,

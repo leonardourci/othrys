@@ -5,7 +5,6 @@ export interface WorkspaceLayout {
   chatCollapsed: boolean
   foldedProjects: string[]
   projectOrder: string[]
-  projectWidths: Record<string, number>
 }
 
 export const DEFAULT_WORKSPACE: WorkspaceLayout = {
@@ -13,13 +12,7 @@ export const DEFAULT_WORKSPACE: WorkspaceLayout = {
   chatCollapsed: false,
   foldedProjects: [],
   projectOrder: [],
-  projectWidths: {},
 }
-export const DEFAULT_PROJECT_WIDTH = 560
-export const DEFAULT_OPEN_CARD_HEIGHT = 520
-export const PROJECT_MIN_WIDTH = 280
-export const OPEN_CARD_MIN_WIDTH = 560
-export const OPEN_CARD_MIN_HEIGHT = 440
 
 export function workspaceLayout({ input }: { input?: Partial<WorkspaceLayout> }): WorkspaceLayout {
   return {
@@ -27,7 +20,6 @@ export function workspaceLayout({ input }: { input?: Partial<WorkspaceLayout> })
     chatCollapsed: input?.chatCollapsed ?? false,
     foldedProjects: [...(input?.foldedProjects ?? [])],
     projectOrder: [...(input?.projectOrder ?? [])],
-    projectWidths: { ...input?.projectWidths },
   }
 }
 
@@ -95,44 +87,6 @@ export function patchWorkspace({
       }
 
       next[key] = [...new Set(value as string[])]
-    } else if (key === 'projectWidths') {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) {
-        throw new TitanError({
-          message: `${key} must be widths by id`,
-          code: 'VALIDATION_ERROR',
-        })
-      }
-
-      for (const [
-        id,
-        width,
-      ] of Object.entries(value)) {
-        if ([
-          '__proto__',
-          'prototype',
-          'constructor',
-        ].includes(id)) {
-          throw new TitanError({
-            message: 'Invalid layout id',
-            code: 'VALIDATION_ERROR',
-          })
-        }
-
-        if (width === null) {
-          delete next[key][id]
-
-          continue
-        }
-
-        if (typeof width !== 'number' || !Number.isSafeInteger(width) || width < PROJECT_MIN_WIDTH) {
-          throw new TitanError({
-            message: `${key} widths must be integers of at least ${PROJECT_MIN_WIDTH}`,
-            code: 'VALIDATION_ERROR',
-          })
-        }
-
-        next[key][id] = width
-      }
     } else {
       throw new TitanError({
         message: `Unknown workspace setting: ${key}`,

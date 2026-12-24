@@ -1,11 +1,11 @@
 import { VoiceSettingsEditor } from './voice.tsx'
-import { TitanRemoval } from './titan-removal.tsx'
+import { TitanRows, type TitanWorkspace } from './titan-rows.tsx'
 import { Chip } from '#web-shared/ui/chip.tsx'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanState } from '#core/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
-import { DEFAULT_VIEW, VIEW_SIZE_LIMITS, patchView, resizeViewPatch } from '#preferences/view.ts'
-import { SEND_WAYS, type Settings } from '#settings/model.ts'
+import { DEFAULT_VIEW, VIEW_SIZE_LIMITS, patchView } from '#preferences/view.ts'
+import { SEND_WAYS, type HelperSetting, type Settings } from '#settings/model.ts'
 import { DEFAULT_LOG_DAYS, DEFAULT_LOG_MAX_MB, DEFAULT_SETTINGS, MAX_LOG_DAYS, MAX_LOG_MB, MAX_QUOTA_WARNING_PERCENT } from '#settings/settings.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
@@ -23,15 +23,11 @@ import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SettingRow, SettingStack, SettingsRows } from '#web-shared/ui/setting-row.tsx'
 import { useSharedSettings } from './shared-settings.ts'
-import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
-import { AccountSettings } from '#web-workers/account-settings.tsx'
-import { DispatchSettings } from '#web-workers/dispatch-settings.tsx'
-import { UsageLink } from '#web-usage/usage-link.tsx'
-import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, HelperPreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, ReviewPreview, SendMenuPreview, ThemePreview } from './previews.tsx'
-import { StartingAccount, DispatchStatus, Help, HideDone, ReviewCadence, RoutineHelper } from './titan-settings.tsx'
+import { helperForEveryTitan } from '#web-models/save-helper.ts'
+import { ModelsSettings } from '#web-models/models-settings.tsx'
+import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, SendMenuPreview, ThemePreview } from './previews.tsx'
+import { Help, HideDone } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
-import { TitanDefaultsFields } from './titan-defaults.tsx'
-import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
 import { SEND_WAY } from '#web-titan/composer-queue.tsx'
 import { SETTINGS_SECTIONS, searchSettings, type SettingEntry } from './entries.ts'
@@ -43,7 +39,6 @@ const UNITS: Record<string, string> = {
   codeFontSize: 'px',
   defaultTitanWidth: 'px',
   doneAfterHours: 'h',
-  reviewMinutes: 'min',
   logDays: 'd',
   logMaxMB: 'MB',
 }
@@ -108,6 +103,12 @@ const CAPTIONS: Record<Toggle, string> = {
   thinkingDetails: 'Expanded',
 }
 
+const MOVED_SECTIONS: Record<string, string> = {
+  accounts: 'models',
+  routine: 'models',
+  rechecks: 'titans',
+}
+
 interface Saving {
   view: ViewPreferences
   save({ patch }: { patch: Record<string, unknown> }): Promise<boolean>
@@ -115,9 +116,6 @@ interface Saving {
 
 interface Titan {
   settings: Settings
-  rule?: AgentConfig
-  effective?: EffectiveDispatch
-  dispatchError?: string
   accountSetup?: AgentConfig['harness']
 }
 
@@ -150,7 +148,6 @@ export function SettingPreview({
   view,
   save,
   settings,
-  rule,
 }: Saving & Titan & {
   entry: SettingEntry
   state: TitanState
@@ -165,7 +162,7 @@ export function SettingPreview({
     case 'codeFontSize':
       return <CodeTextPreview view={view} />
     case 'defaultTitanWidth':
-      return <TitanPreview state={state} view={view} mark="chat" />
+      return <TitanPreview state={state} view={view} />
     case 'resetWidths':
       return <ResetPreview state={state} view={view} />
     case 'lastMessageOnCards':
@@ -177,16 +174,12 @@ export function SettingPreview({
       return <ConversationPreview view={view} open />
     case 'doneAfterHours':
       return <DonePreview hours={settings.doneAfterHours} />
-    case 'reviewMinutes':
-      return <ReviewPreview minutes={settings.reviewMinutes} />
     case 'logs':
       return <LogLinesPreview mode={settings.logs} />
     case 'logDays':
       return <LogDaysPreview days={settings.logDays} maxMB={settings.logMaxMB} />
     case 'logMaxMB':
       return <LogSizePreview days={settings.logDays} maxMB={settings.logMaxMB} />
-    case 'helper':
-      return rule && <HelperPreview helper={settings.helper} titan={rule} />
     case 'enterWhileWorking':
       return <SendMenuPreview enter={settings.enterWhileWorking} />
     default:
@@ -268,7 +261,7 @@ function ResetWidths({
           onConfirm={reset}
           close={() => setConfirming(false)}
         >
-          Every Titan goes back to its default widths.
+          The chat and the project rows of every Titan go back to their default widths.
         </ConfirmDialog>
       )}
     </>
@@ -285,13 +278,11 @@ export function SettingControl({
   upgrade,
   startUpgrade,
   settings,
-  rule,
   connected,
-  saveTitan,
-  effective,
-  dispatchError,
   accountSetup,
+  saveHelper,
 }: Saving & Titan & {
+  saveHelper({ helper }: { helper: HelperSetting }): void
   entry: SettingEntry
   state: TitanState
   slide: Slide
@@ -300,14 +291,7 @@ export function SettingControl({
   upgrade?: UpgradeStatus
   startUpgrade(): void
   connected: boolean
-  saveTitan({ patch }: { patch: Partial<AgentConfig> }): Promise<unknown>
 }): ReactNode {
-  const needsDispatch = entry.id === 'helper' || entry.id === 'titanAgent' || entry.id === 'titanDefaults'
-
-  if (needsDispatch && (!rule || !effective)) {
-    return <DispatchStatus error={dispatchError} />
-  }
-
   // Focus mode hides tool calls and thinking, so their own switches wait for it to turn off.
   const hidden = view.focusMode && (entry.id === 'toolDetails' || entry.id === 'thinkingDetails')
   const toggle = ({ key }: { key: Toggle }) => (
@@ -356,7 +340,7 @@ export function SettingControl({
       return (
         <NumberField
           label={entry.label}
-          value={view.titanWidth}
+          value={view.defaultTitanWidth}
           min={VIEW_SIZE_LIMITS.titanWidth.min}
           max={WIDTH_MAX}
           step={1}
@@ -378,8 +362,6 @@ export function SettingControl({
       return toggle({ key: entry.id })
     case 'doneAfterHours':
       return <HideDone hours={settings.doneAfterHours} save={save} slide={slideTo({ key: 'doneAfterHours' })} />
-    case 'reviewMinutes':
-      return <ReviewCadence minutes={settings.reviewMinutes} save={save} slide={slideTo({ key: 'reviewMinutes' })} />
     case 'logDays':
       return (
         <NumberField
@@ -464,50 +446,16 @@ export function SettingControl({
       )
     case 'allowedHosts':
       return <AllowedHosts settings={settings} save={save} />
-    case 'helper':
+    case 'models':
       return (
-        rule && (
-          <RoutineHelper
-            helper={settings.helper}
-            titan={rule}
-            command={command}
-            connected={connected}
-            save={save}
-          />
-        )
-      )
-    case 'titanAgent':
-      return (
-        rule && effective && (
-          <StartingAccount
-            rule={rule}
-            effective={effective}
-            connected={connected}
-            saveTitan={({ patch }) => saveTitan({ patch })
-              .catch((error: Error) => notify({ text: error.message }))}
-          />
-        )
-      )
-    case 'titanDefaults':
-      return (
-        effective && (
-          <TitanDefaultsFields
-            defaults={settings.titanDefaults}
-            effective={effective}
-            command={command}
-            connected={connected}
-            save={save}
-          />
-        )
-      )
-    case 'accounts':
-      return <AccountSettings command={command} initialProvider={accountSetup} notify={notify} />
-    case 'dispatch':
-      return (
-        <>
-          <UsageLink />
-          <DispatchSettings command={command} notify={notify} />
-        </>
+        <ModelsSettings
+          command={command}
+          connected={connected}
+          settings={settings}
+          saveHelper={saveHelper}
+          notify={notify}
+          addProvider={accountSetup}
+        />
       )
     case 'version':
       return <About upgrade={upgrade} startUpgrade={startUpgrade} />
@@ -541,7 +489,10 @@ function Empty({
 
 export function SettingsPage({
   titans,
+  workspaces,
   commandFor,
+  leaveTitan,
+  openCard,
   state,
   connected,
   view,
@@ -552,12 +503,26 @@ export function SettingsPage({
   startUpgrade,
   initialQuery = '',
   accountSetup,
-  hidden = false,
   section,
   openSection,
 }: Saving & {
   titans: TitanSummary[]
+  workspaces: TitanWorkspace[]
   commandFor({ id }: { id: string }): Command
+  leaveTitan({
+    id,
+    next,
+  }: {
+    id: string
+    next: string
+  }): void
+  openCard({
+    titanId,
+    id,
+  }: {
+    titanId: string
+    id: string
+  }): void
   state: TitanState
   connected: boolean
   command: Command
@@ -567,7 +532,6 @@ export function SettingsPage({
   // The search the page opens with, such as a setting the Oracle sent here.
   initialQuery?: string
   accountSetup?: AgentConfig['harness']
-  hidden?: boolean
   section: string
   openSection({ id }: { id: string }): void
 }) {
@@ -585,12 +549,13 @@ export function SettingsPage({
     setLive,
   ] = useState<Record<string, unknown>>({})
   const settings = useSharedSettings({ titanId: state.config?.id }) ?? DEFAULT_SETTINGS
-  const {
-    effective,
-    saveTitan,
-    error: dispatchError,
-  } = useTitanDispatch({ command })
-  const rule = effective?.dispatch.rules?.titan?.candidates[0] ?? effective?.dispatch.default?.[0]
+
+  const saveHelper = helperForEveryTitan({
+    titanIds: titans.map(titan => titan.id),
+    commandFor,
+    notify,
+  })
+
   // Previews draw what a slider shows while it moves, before the value saves.
   const shownView = patchView({
     state,
@@ -598,9 +563,7 @@ export function SettingsPage({
       ...view,
       ...settings,
     },
-    input: resizeViewPatch({
-      patch: Object.fromEntries(Object.entries(live).filter(([key]) => key in DEFAULT_VIEW)),
-    }),
+    input: Object.fromEntries(Object.entries(live).filter(([key]) => key in DEFAULT_VIEW)),
   })
   const shownSettings = {
     ...settings,
@@ -625,23 +588,21 @@ export function SettingsPage({
     }
   })
 
-  const linkedSection = SETTINGS_SECTIONS.find(item => item.id === section)
+  const sectionId = MOVED_SECTIONS[section] ?? section
+  const linkedSection = SETTINGS_SECTIONS.find(item => item.id === sectionId)
   const [current] = useState(() => linkedSection?.id ?? rememberedSection())
   useLayoutEffect(
     () => {
-      if (linkedSection && !hidden) {
+      if (linkedSection) {
         rememberSection({ section: linkedSection.id })
       }
     },
-    [
-      linkedSection,
-      hidden,
-    ],
+    [linkedSection],
   )
 
   if (!connected) {
     return (
-      <SettingsFrame hidden={hidden}>
+      <SettingsFrame>
         <p role="status" className="muted">Waiting for connection…</p>
       </SettingsFrame>
     )
@@ -652,6 +613,7 @@ export function SettingsPage({
     matches,
     ({ entry }) => entry.section,
   )
+  const listsTitans = matches.some(({ entry }) => entry.id === 'titanList')
   const sections = SETTINGS_SECTIONS
     .filter(item => (searching || item.id === current) && bySection.has(item.id))
 
@@ -670,7 +632,6 @@ export function SettingsPage({
 
   return (
     <SettingsLayout
-      hidden={hidden}
       section={section}
       searching={searching}
       back={back}
@@ -726,15 +687,24 @@ export function SettingsPage({
         >
           <SettingsRows>
             {bySection.get(item.id)?.map(match => {
-              if (match.entry.id === 'titanList') {
+              if (match.entry.id === 'reviewMinutes' && listsTitans) {
+                return null
+              }
+
+              if (match.entry.id === 'titanList' || match.entry.id === 'reviewMinutes') {
                 return (
                   <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4">
-                    <TitanRemoval
+                    <TitanRows
                       titans={titans}
+                      workspaces={workspaces}
                       hidden={settings.hiddenTitans}
-                      command={command}
+                      commandFor={commandFor}
+                      leaveTitan={leaveTitan}
+                      openCard={openCard}
                       save={save}
+                      notify={notify}
                       connected={connected}
+                      expanded={searching}
                     />
                     <RepositoryOwnership
                       titans={titans}
@@ -747,6 +717,7 @@ export function SettingsPage({
 
               const control = (
                 <SettingControl
+                  saveHelper={saveHelper}
                   entry={match.entry}
                   state={state}
                   view={view}
@@ -757,21 +728,16 @@ export function SettingsPage({
                   upgrade={upgrade}
                   startUpgrade={startUpgrade}
                   settings={settings}
-                  rule={rule}
                   connected={connected}
-                  saveTitan={saveTitan}
-                  effective={effective}
-                  dispatchError={dispatchError}
                   accountSetup={accountSetup}
                 />
               )
 
               if ([
-                'dispatch',
-                'accounts',
+                'models',
                 'voice',
               ].includes(match.entry.id)) {
-                return <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4 has-[>.account-settings]:p-0 has-[>.voice-settings]:p-0">{control}</div>
+                return <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4 has-[>.models-settings]:p-0 has-[>.voice-settings]:p-0">{control}</div>
               }
 
               return (
@@ -797,7 +763,6 @@ export function SettingsPage({
                       view={shownView}
                       save={save}
                       settings={shownSettings}
-                      rule={rule}
                     />
                   )}
                 >
@@ -842,9 +807,9 @@ export function SettingsPage({
 }
 
 function rememberedSection() {
-  const saved = lastSection()
+  const saved = lastSection() ?? ''
 
-  return SETTINGS_SECTIONS.find(item => item.id === saved)?.id ?? 'titans'
+  return SETTINGS_SECTIONS.find(item => item.id === (MOVED_SECTIONS[saved] ?? saved))?.id ?? 'titans'
 }
 
 function SidebarItem({

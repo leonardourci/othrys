@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
+import { HARNESSES } from '#workers/providers.ts'
 import { guardedCopy } from '../scripts/trial/guarded-copy.ts'
 
 const SCRIPT = join(
@@ -261,5 +262,125 @@ test(
 
     expect(run.status).toBe(2)
     expect(readdirSync(cwd)).toEqual([])
+  },
+)
+
+test(
+  'no agent Othrys can start runs from a guarded copy, wherever its command is',
+  () => {
+    const source = folder()
+    mkdirSync(join(
+      source,
+      'titans',
+    ))
+    const ran = join(
+      source,
+      'agent-ran',
+    )
+    const local = join(
+      source,
+      'local-agent',
+    )
+    writeFileSync(
+      local,
+      `#!/bin/sh\ntouch '${ran}'\n`,
+      { mode: 0o755 },
+    )
+
+    for (const harness of HARNESSES.filter(harness => harness !== 'agent')) {
+      writeFileSync(
+        join(
+          source,
+          harness,
+        ),
+        '#!/bin/sh\nexit 0\n',
+        { mode: 0o755 },
+      )
+    }
+
+    writeFileSync(
+      join(
+        source,
+        'home-format.json',
+      ),
+      '{"version":2}',
+    )
+    writeFileSync(
+      join(
+        source,
+        'settings.json',
+      ),
+      JSON.stringify({
+        global: {
+          agents: {
+            local: {
+              label: 'Local agent',
+              command: [
+                local,
+                '--print',
+              ],
+              models: ['default'],
+            },
+          },
+        },
+      }),
+    )
+    const out = join(
+      folder(),
+      'copy',
+    )
+    const {
+      bin,
+      blocked,
+    } = guardedCopy({
+      home: source,
+      out,
+    })
+    const { agents } = JSON.parse(readFileSync(
+      join(
+        out,
+        'settings.json',
+      ),
+      'utf8',
+    )).global as { agents: { local: { command: string[] } } }
+    expect(agents.local.command).toEqual([
+      join(
+        bin,
+        'agent',
+      ),
+      '--print',
+    ])
+    const commands = [
+      ...HARNESSES.filter(harness => harness !== 'agent').map(harness => [harness]),
+      agents.local.command,
+    ]
+
+    for (const [
+      command = '',
+      ...args
+    ] of commands) {
+      expect(
+        spawnSync(
+          command,
+          args,
+          {
+            env: {
+              ...process.env,
+              PATH: `${bin}:${source}`,
+            },
+          },
+        ).status,
+        command,
+      ).toBe(1)
+    }
+
+    expect(readFileSync(
+      blocked,
+      'utf8',
+    )).toBe(`${commands.map(([
+      command,
+      ...args
+    ]) => `${command === agents.local.command[0] ? 'agent' : command} ${args.join(' ')}`).join('\n')}\n`)
+    expect(existsSync(ran)).toBe(false)
   },
 )

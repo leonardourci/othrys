@@ -1,7 +1,9 @@
 // Identity icons: game-icons.net silhouettes (CC BY 3.0), plus a few drawn for Othrys, for Titans, the default columns
 // and some composer controls.
 // Plain data, so Node tests can read it; icon.tsx loads the files. Settings › About credits every author listed here.
-type IdentityKind = 'titan' | 'column' | 'control'
+import { POLIS_ICONS } from '#poleis/looks.ts'
+
+type IdentityKind = 'titan' | 'column' | 'control' | 'polis'
 
 export interface IdentityIcon {
   id: string
@@ -15,13 +17,19 @@ export interface IdentityIcon {
   bold?: true
   // Drawn this much larger than its box, so a row of levels reads as rising.
   scale?: number
+  box?: number
 }
 
 const GAME_ICONS_LICENSE = 'CC BY 3.0'
 // Icons drawn for Othrys are under the repository's own license and need no credit line.
 export const OTHRYS_AUTHOR = 'Othrys'
+const OTHRYS_LICENSE = 'Apache-2.0'
+const OTHRYS_SOURCE = 'https://github.com/leonardourci/othrys/blob/main/ui/src/shared/ui/icons/identity'
+const POLIS_BOX = 24
 
-export const IDENTITY_ICONS: IdentityIcon[] = [
+export const polisIconId = ({ icon }: { icon: string }) => `polis-${icon}`
+
+const NAMED_ICONS: IdentityIcon[] = [
   {
     id: 'cronus',
     label: 'Cronus',
@@ -437,6 +445,39 @@ export const IDENTITY_ICONS: IdentityIcon[] = [
     kind: 'control',
     bold: true,
   },
+]
+
+const POLIS_BORROWED: Record<string, string> = { owl: 'athena' }
+
+const polisIcon = ({ icon }: { icon: string }): IdentityIcon => {
+  const id = polisIconId({ icon })
+  const label = icon[0]!.toUpperCase() + icon.slice(1)
+  const borrowed = NAMED_ICONS.find(named => named.id === POLIS_BORROWED[icon])
+
+  if (borrowed) {
+    return {
+      ...borrowed,
+      id,
+      label,
+      kind: 'polis',
+    }
+  }
+
+  return {
+    id,
+    label,
+    file: `${id}.svg`,
+    author: OTHRYS_AUTHOR,
+    license: OTHRYS_LICENSE,
+    source: `${OTHRYS_SOURCE}/${id}.svg`,
+    kind: 'polis',
+    box: POLIS_BOX,
+  }
+}
+
+export const IDENTITY_ICONS: IdentityIcon[] = [
+  ...NAMED_ICONS,
+  ...POLIS_ICONS.map(icon => polisIcon({ icon })),
 ]
 
 export const identityIcon = ({ id }: { id: string }) => IDENTITY_ICONS.find(icon => icon.id === id)

@@ -115,6 +115,43 @@ test(
 )
 
 test(
+  'the server calls GitHub only through its one entry point',
+  async () => {
+    const eslint = new ESLint()
+    const cases = [
+      {
+        source: "runFile({ command: 'gh', args: [], options: {} })",
+        errors: 1,
+      },
+      {
+        source: "execFileSync('gh-axi', ['pr', 'view'])",
+        errors: 1,
+      },
+      {
+        source: "githubApi({ args: ['/repos/o/shop'] })",
+        errors: 0,
+      },
+    ]
+
+    for (const {
+      source,
+      errors,
+    } of cases) {
+      const results = await eslint.lintText(
+        source,
+        { filePath: 'server/tasks/delivery/policy.ts' },
+      )
+      const rejected = results.flatMap(result => result.messages)
+        .filter(message => message.ruleId === 'no-restricted-syntax')
+      expect(
+        rejected,
+        source,
+      ).toHaveLength(errors)
+    }
+  },
+)
+
+test(
   'UI matches a modifier with a shortcut key only in the shortcut list, and leaves field keys such as Mod+Enter alone',
   async () => {
     const eslint = new ESLint()
@@ -245,6 +282,8 @@ test(
 )
 
 const REJECTED_IN_TESTS = [
+  "rmSync(join(process.env.OTHRYS_HOME!, 'titans'), { recursive: true })",
+  "rmSync(join(othrysHome(), 'usage'), { recursive: true, force: true })",
   'const started = Date.now()',
   'const today = new Date()',
   'const startedAt = performance.now()',
@@ -264,6 +303,8 @@ const REJECTED_IN_TESTS = [
   "await expect(page.getByText('Saved')).toBeVisible({ timeout: 30_000 })",
 ]
 const ACCEPTED_IN_TESTS = [
+  "removeScratch({ path: join(process.env.OTHRYS_HOME!, 'titans') })",
+  'rmSync(folderOfThisTest, { recursive: true })',
   "const due = new Date('2026-01-05T10:00:00Z')",
   "await until({ what: 'the card', check: () => card })",
   "vi.mock('node:fs')",
