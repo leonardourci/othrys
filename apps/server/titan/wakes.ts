@@ -11,7 +11,7 @@ import { taskMention } from './mentions.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { readChanges, scanChanges } from '#core/event-log.ts'
 import { TITAN_CARD } from './identity.ts'
-import { MAX_RESUMES, resumesInARow } from '#workers/host.ts'
+import { MAX_RESUMES, resumesInARow, type CutCause } from '#workers/host.ts'
 import { missingFromTitan } from './received.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import type { TitanChatQueue } from './chat-queue.ts'
@@ -143,10 +143,12 @@ export function findTitanTurnToResume({
   titanId,
   state,
   agent,
+  cause,
 }: {
   titanId: string
   state: TitanState
   agent: AgentRef
+  cause: CutCause
 }): {
   resumeAttemptId: string
   resumeMessage: string
@@ -264,9 +266,20 @@ export function findTitanTurnToResume({
   const ownerReads = unansweredMessages.map(id =>
     `Read owner message ${JSON.stringify(id)} in titan.log in full.`)
 
+  const {
+    cut,
+    tell,
+  } = cause === 'restart' ? {
+    cut: 'An Othrys server restart',
+    tell: 'tell the owner in one line that the restart cut your reply',
+  } : {
+    cut: 'Something outside Othrys',
+    tell: 'do not repeat the notice the owner already has about it',
+  }
+
   return {
     resumeAttemptId,
-    resumeMessage: `<othrys-wake>An Othrys server restart cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and tell the owner in one line that the restart cut your reply.\n${[...ownerReads].join('\n')}\n${ownerWaitingText({ state })}\n${REPLY_RULES}</othrys-wake>`,
+    resumeMessage: `<othrys-wake>${cut} cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and ${tell}.\n${[...ownerReads].join('\n')}\n${ownerWaitingText({ state })}\n${REPLY_RULES}</othrys-wake>`,
   }
 }
 

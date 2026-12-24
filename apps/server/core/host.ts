@@ -27,7 +27,7 @@ import { claudeProvider, type QueryFn } from '#workers/claude.ts'
 import { codexProvider, type SpawnCodex } from '#workers/codex.ts'
 import { commandProvider } from '#workers/agent/command.ts'
 import { piProvider, type SpawnPi } from '#workers/pi.ts'
-import type { Provider } from '#workers/provider.ts'
+import type { ProcessEnd, Provider } from '#workers/provider.ts'
 import { createUsageTracker } from '#workers/usage-tracker.ts'
 import { terminalPresence, type Presence } from '#workers/presence.ts'
 import { MAX_RESENDS } from '#workers/reply-retry.ts'
@@ -56,6 +56,7 @@ import { isFolder } from '#workers/folders.ts'
 import { createCatalogs } from '#workers/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
 import { createWakeQueue } from '#titan/wake-queue.ts'
+import { createCutTurns } from './cut-turns.ts'
 import { createHostRecovery } from './host-recovery.ts'
 import { createLiveSessions, type LiveSessionScope } from '#workers/live-sessions.ts'
 import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskUsages, trackedTaskTools, type TaskSessionOwner, type ToolApplication } from './task-runtime.ts'
@@ -690,9 +691,22 @@ export function createHost({
           taskId,
         }
         const spawned = options.spawned
+        let processEnd: Promise<ProcessEnd> | undefined
 
         // Without the caller's hook a provider starts its process itself, and nothing is tracked.
         const tracked: typeof spawned = spawned === undefined ? undefined : ({ child }) => {
+          processEnd = new Promise(resolve => {
+            child.once(
+              'exit',
+              (
+                code,
+                signal,
+              ) => resolve({
+                code,
+                signal,
+              }),
+            )
+          })
           watchAgent({
             child,
             ids,
@@ -766,6 +780,7 @@ export function createHost({
         }
 
         session.toolsRevision = toolsRevision
+        session.processEnd = () => processEnd
         ids.sessionId = `${known}:${session.id}`
         log({
           operation: 'session.open',
@@ -868,6 +883,7 @@ export function createHost({
     // Defined below, once the delivery that opens sessions exists; each is read when a receipt arrives or a session ends.
     settleDirect: ({ ...input }) => settleDirect(input),
     directReply: ({ ...input }) => directReply(input),
+    resumeStopped: ({ ...input }) => cutTurns.resumeStopped(input),
     turns: () => turns,
   }
   const {
@@ -1079,10 +1095,21 @@ export function createHost({
     folderOf,
   })
 
+  const cutTurns = createCutTurns({
+    titanId,
+    live,
+    write,
+    note,
+    interrupt,
+    send,
+    host: () => host,
+  })
+
   const {
     recover,
     fenced,
   } = createHostRecovery({
+    ...cutTurns,
     titanId,
     live,
     children,
@@ -1090,7 +1117,6 @@ export function createHost({
     at,
     write,
     note,
-    interrupt,
     endOperation,
     send,
     helper,

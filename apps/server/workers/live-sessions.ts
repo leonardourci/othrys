@@ -27,6 +27,8 @@ import { inscribeAskInput } from '#titan/inscribe-compact.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { accountWait } from './quota-state.ts'
 import type { createTitanTurns } from '#titan/turns.ts'
+import type { createCutTurns } from '#core/cut-turns.ts'
+import { agentEnded } from './outside-stops.ts'
 import { loadTitan } from '#core/store.ts'
 import type { Writer } from '#core/writer.ts'
 import type { Card } from '#tasks/model.ts'
@@ -40,7 +42,7 @@ import type { createHostedDelivery } from './hosted-delivery.ts'
 import { steeringMessages } from './inbox-notice.ts'
 import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from './native-session.ts'
-import type { HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
+import type { TurnOutcome, HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
 import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { logMessageHops, ownerMessageHops, type MessageHop } from './message-hops.ts'
 import { harnessOf, providerLabel } from './providers.ts'
@@ -165,6 +167,7 @@ export interface LiveSessionScope {
   ringSteering: ReturnType<typeof createSteeringDelivery>['ringSteering']
   settleDirect: ReturnType<typeof createHostedDelivery>['settleDirect']
   directReply: ReturnType<typeof createHostedDelivery>['directReply']
+  resumeStopped: ReturnType<typeof createCutTurns>['resumeStopped']
   turns(): ReturnType<typeof createTitanTurns>
 }
 
@@ -330,6 +333,7 @@ export function createLiveSessions({
     const ringSteering: LiveSessionScope['ringSteering'] = ({ ...input }) => currentOwner().ringSteering(input)
     const settleDirect: LiveSessionScope['settleDirect'] = ({ ...input }) => currentOwner().settleDirect(input)
     const directReply: LiveSessionScope['directReply'] = ({ ...input }) => currentOwner().directReply(input)
+    const resumeStopped: LiveSessionScope['resumeStopped'] = ({ ...input }) => currentOwner().resumeStopped(input)
     const turns: LiveSessionScope['turns'] = () => currentOwner().turns()
     const compactChange: LiveSessionScope['compaction']['compactChange'] = ({ ...input }) => currentOwner().compaction.compactChange(input)
     const holdCompact: LiveSessionScope['compaction']['holdCompact'] = ({ ...input }) => currentOwner().compaction.holdCompact(input)
@@ -341,6 +345,7 @@ export function createLiveSessions({
     const resumeTools: TaskSessionOwner['resumeTools'] = ({ ...input }) => currentOwner().resumeTools(input)
 
     let failure: string | undefined
+    let cutTurn: TurnOutcome | undefined
     const quotaInputs = new Map<string, string>()
     const initialState = loadTitan({ titanId: currentOwner().titanId }).state
     const openingProbe = card.agent.account && initialState.accountProbes?.[card.agent.account]
@@ -361,6 +366,62 @@ export function createLiveSessions({
         session: key,
         fallback: card.id,
       })
+    }
+
+    const recordTurnOutcome = async ({ outcome }: { outcome: TurnOutcome }) => {
+      const cost = outcome.usage?.cost
+      note({
+        fn: ({ writer }) => {
+          if (card.id === TITAN_CARD && outcome.status === 'failed') {
+            holdMessageQueue({
+              writer,
+              reason: 'failed',
+              at: at(),
+            })
+          } else if (outcome.status === 'failed') {
+            holdCardQueue({
+              writer,
+              card: card.id,
+              reason: 'failed',
+              at: at(),
+            })
+          }
+
+          record({
+            writer,
+            agent: card.agent,
+            input: { activity: outcome.status === 'interrupted' ? 'interrupted' : 'finished' },
+            actor: 'othrys',
+            eventId: `native:${outcome.turn}:${outcome.status}`,
+            details: outcome.stoppedProcesses?.length
+              ? `Stopped foreground command processes: ${outcome.stoppedProcesses.join(', ')}` : undefined,
+            cost,
+          })
+        },
+      })
+
+      if (card.id === TITAN_CARD && outcome.status === 'failed' && outcome.error
+        && !outcome.errorShown && !entry.replaced && !entry.stopping) {
+        const owner = currentOwner()
+        const state = loadTitan({ titanId: owner.titanId }).state
+
+        if (!accountWait({
+          waits: state.accountWaits,
+          account: card.agent.account,
+        })) {
+          await titanNotice({
+            titanId: owner.titanId,
+            id: `turn-error:${key}:${outcome.turn}`,
+            at: outcome.at,
+            text: `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`,
+            multiline: true,
+          })
+        }
+      }
+
+      for (const text of outcome.assistant) {
+        entry.replies.update(text)
+      }
     }
 
     try {
@@ -1096,60 +1157,17 @@ export function createLiveSessions({
         }
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
-          const outcome = received.outcome
-          const cost = outcome.usage?.cost
-          note({
-            fn: ({ writer }) => {
-              if (card.id === TITAN_CARD && outcome.status === 'failed') {
-                holdMessageQueue({
-                  writer,
-                  reason: 'failed',
-                  at: at(),
-                })
-              } else if (outcome.status === 'failed') {
-                holdCardQueue({
-                  writer,
-                  card: card.id,
-                  reason: 'failed',
-                  at: at(),
-                })
-              }
+          // The process ended by itself, so the turn stays open until Othrys knows whether others were stopped with it.
+          const wanted = !entry.stopping && !entry.replaced
+            && currentOwner().live.get(key) === entry
+          const endedByItself = received.outcome.cut && wanted && entry.session.processEnd?.()
 
-              record({
-                writer,
-                agent: card.agent,
-                input: { activity: outcome.status === 'interrupted' ? 'interrupted' : 'finished' },
-                actor: 'othrys',
-                eventId: `native:${outcome.turn}:${outcome.status}`,
-                details: outcome.stoppedProcesses?.length
-                  ? `Stopped foreground command processes: ${outcome.stoppedProcesses.join(', ')}` : undefined,
-                cost,
-              })
-            },
-          })
-
-          if (card.id === TITAN_CARD && outcome.status === 'failed' && outcome.error
-            && !outcome.errorShown && !entry.replaced && !entry.stopping) {
-            const owner = currentOwner()
-            const state = loadTitan({ titanId: owner.titanId }).state
-
-            if (!accountWait({
-              waits: state.accountWaits,
-              account: card.agent.account,
-            })) {
-              await titanNotice({
-                titanId: owner.titanId,
-                id: `turn-error:${key}:${outcome.turn}`,
-                at: outcome.at,
-                text: `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`,
-                multiline: true,
-              })
-            }
+          if (endedByItself) {
+            cutTurn = received.outcome
+            continue
           }
 
-          for (const text of outcome.assistant) {
-            entry.replies.update(text)
-          }
+          await recordTurnOutcome({ outcome: received.outcome })
         }
 
         if (entry.replaced || !closing() && currentOwner().live.get(key) !== entry) {
@@ -1509,24 +1527,65 @@ export function createLiveSessions({
       failed: Boolean(entry.toolResume) && unapplied,
     })
 
-    if (card.id === TITAN_CARD) {
-      turns().sessionEnded()
+    const sessionEnded = () => {
+      if (card.id === TITAN_CARD) {
+        turns().sessionEnded()
+      }
     }
 
-    if (!closing() && entry.activity === 'working') {
-      const name = providerLabel({ provider: card.agent.provider })
-      const text = `${name} stopped during this turn${failure ? `: ${failure.slice(
-        0,
-        300,
-      )}` : ''}. Send a message to continue it.`
-      note({
-        fn: ({ writer }) => {
-          interrupt({
-            writer,
-            agent: card.agent,
-            note: text,
-          })
-        },
+    const fail = async () => {
+      if (cutTurn) {
+        await recordTurnOutcome({ outcome: cutTurn })
+
+        if (card.id === TITAN_CARD) {
+          turns().activityChanged()
+        }
+      } else {
+        const name = providerLabel({ provider: card.agent.provider })
+        const text = `${name} stopped during this turn${failure ? `: ${failure.slice(
+          0,
+          300,
+        )}` : ''}. Send a message to continue it.`
+        await note({
+          fn: ({ writer }) => {
+            interrupt({
+              writer,
+              agent: card.agent,
+              note: text,
+            })
+          },
+        })
+      }
+
+      sessionEnded()
+    }
+
+    const working = !closing() && entry.activity === 'working'
+    const processEnd = closing() ? undefined : entry.session?.processEnd?.()
+
+    if (!working) {
+      sessionEnded()
+    } else if (!processEnd) {
+      await fail()
+    }
+
+    if (processEnd) {
+      const { titanId } = currentOwner()
+      background({
+        name: 'agent end',
+        run: () => agentEnded({
+          titanId,
+          task: card.id,
+          closing,
+          processEnd,
+          cutTurn: working ? {
+            resume: async () => {
+              await resumeStopped({ session: key })
+              sessionEnded()
+            },
+            fail,
+          } : undefined,
+        }),
       })
     }
   }

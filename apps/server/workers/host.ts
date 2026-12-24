@@ -32,10 +32,18 @@ export const TITAN_TURN_POLL_MS = 20
 
 const LEGACY_WORKER_RESUME = 'Othrys restarted during your turn; continue from where you stopped.'
 export const WORKER_RESUME = `${LEGACY_WORKER_RESUME} Restart foreground listeners that should still run and re-check any tmux jobs before continuing.`
-const TITAN_RESUME = /^<othrys-wake>An? Othrys server restart cut your last turn/
+// What ended the agent's process during its turn.
+export type CutCause = 'restart' | 'outside'
+
+export const STOPPED_RESUME = 'Something outside Othrys stopped you during your turn, together with other agents; continue from where you stopped. Restart foreground listeners that should still run and re-check any tmux jobs before continuing. If a command of yours did it, do not run it again.'
+const TITAN_RESUME = /^<othrys-wake>(?:An? Othrys server restart|Something outside Othrys) cut your last turn/
 
 export const resumeMessage = ({ text }: { text: string }) =>
-  text.trim() === WORKER_RESUME || text.trim() === LEGACY_WORKER_RESUME || TITAN_RESUME.test(text)
+  [
+    WORKER_RESUME,
+    LEGACY_WORKER_RESUME,
+    STOPPED_RESUME,
+  ].includes(text.trim()) || TITAN_RESUME.test(text)
 
 export { WORKER_COMMANDS } from '#core/command-registry.ts'
 

@@ -2,6 +2,7 @@ import { mayRun } from '#pauses/gate.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { restoreSessionActivity } from '#workers/session-recovery.ts'
 import { handoffPending, recoverHandoffs } from '#workers/handoff-checkout.ts'
+import type { createCutTurns, CutTurn } from './cut-turns.ts'
 import { applyDecision } from './decision.ts'
 import { background } from './background.ts'
 import { log } from './diagnostics.ts'
@@ -9,14 +10,13 @@ import type { Host, Live } from './host-types.ts'
 import { loadTitan } from './store.ts'
 import type { Writer } from './writer.ts'
 import { decideSessionFacts, staleChildSessions } from '#workers/session-facts.ts'
-import { hostedTitan, titanDelivery, titanEvent, othrysRunsTitan } from '#titan/titan.ts'
+import { titanDelivery, titanEvent, othrysRunsTitan } from '#titan/titan.ts'
 import { undeliveredMessagesSince } from '#titan/chat-queue.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import { ownerActor } from './actors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { operationEvent, type createTitanOperations, type createTitanOutage } from '#titan/operations.ts'
 import type { createWakeQueue } from '#titan/wake-queue.ts'
-import { findTitanTurnToResume } from '#titan/wakes.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import { liveTask, taskDone } from '#tasks/select.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
@@ -27,9 +27,9 @@ import type { trackChildren } from '#workers/children.ts'
 import type { createCompactionControl } from '#workers/compaction/control.ts'
 import { recordCompaction } from '#workers/compaction/record.ts'
 import { keepProvenQuotaWaits } from '#workers/quota-observation.ts'
-import { WORKER_RESUME, findWorkerTurnToResume, closedTask, toolApplicationReady } from '#workers/host.ts'
+import { closedTask, toolApplicationReady } from '#workers/host.ts'
 import type { createHostedDelivery } from '#workers/hosted-delivery.ts'
-import { waitingCardInput, type AgentRef } from '#workers/model.ts'
+import { waitingCardInput } from '#workers/model.ts'
 import { decideReply } from '#workers/reply-rules.ts'
 import { pendingSteering, steeringHeld } from '#workers/steering.ts'
 import { closeSteering } from '#workers/stop-inputs.ts'
@@ -44,7 +44,8 @@ export function createHostRecovery({
   at,
   write,
   note,
-  interrupt,
+  closeCutTurn,
+  resumeCutTurn,
   endOperation,
   send,
   helper,
@@ -60,17 +61,6 @@ export function createHostRecovery({
   at(): string
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
   note({ fn }: { fn: ({ writer }: { writer: Writer }) => void }): Promise<void>
-  interrupt({
-    writer,
-    agent,
-    note,
-    resumeAttemptId,
-  }: {
-    writer: Writer
-    agent: AgentRef
-    note: string
-    resumeAttemptId?: string
-  }): void
   endOperation: ReturnType<typeof createTitanOperations>['endOperation']
   send: ReturnType<typeof createHostedDelivery>['send']
   helper: ReturnType<typeof createRoutineHelper>
@@ -78,7 +68,7 @@ export function createHostRecovery({
   planRetry: ReturnType<typeof createTitanOutage>['planRetry']
   startWakes: ReturnType<typeof createWakeQueue>['startWakes']
   host(): Host
-}) {
+} & Pick<ReturnType<typeof createCutTurns>, 'closeCutTurn' | 'resumeCutTurn'>) {
   let fenced = true
 
   const withdrawLegacyAgentChange = async ({ recapAfter }: { recapAfter?: number }) => {
@@ -281,15 +271,7 @@ export function createHostRecovery({
 
     await withdrawLegacyAgentChange({ recapAfter: cut?.seq })
 
-    let cutTitanTurn: {
-      resumeAttemptId: string
-      resumeMessage: string
-    } | undefined
-    const cutWorkerTurns: {
-      task: string
-      resumeAttemptId: string
-    }[] = []
-
+    const cutTurns: CutTurn[] = []
     const cutCompactions = new Set<string>()
     await write({
       fn: ({ writer }) => {
@@ -325,54 +307,16 @@ export function createHostRecovery({
             continue
           }
 
-          let resumeAttemptId: string | undefined
-          const task = session.taskId ? writer.state.cards[session.taskId] : undefined
-
-          const isTitan = session.id === writer.state.config?.titan.session
-
-          const resumable = mayRun({
-            state: writer.state,
-            card: task,
-          }) && fenced && !cutCompactions.has(session.id)
-
-          if (resumable && isTitan && hostedTitan({ state: writer.state })) {
-            cutTitanTurn = findTitanTurnToResume({
-              titanId,
-              state: writer.state,
-              agent: session.agent,
-            })
-
-            if (cutTitanTurn) {
-              resumeAttemptId = cutTitanTurn.resumeAttemptId
-            }
-          } else if (resumable && task && liveTask({ card: task })
-            && !handoffPending({
-              titanId,
-              task: task.id,
-            })
-            && !closedTask({ card: task })
-            && !steeringHeld({ card: task })
-            && session.id !== writer.state.config?.titan.session) {
-            resumeAttemptId = findWorkerTurnToResume({
-              titanId,
-              state: writer.state,
-              agent: session.agent,
-            })
-
-            if (resumeAttemptId) {
-              cutWorkerTurns.push({
-                task: task.id,
-                resumeAttemptId,
-              })
-            }
-          }
-
-          interrupt({
+          const cut = closeCutTurn({
             writer,
-            agent: session.agent,
-            note: 'Othrys stopped during this turn. Send a message to continue it.',
-            resumeAttemptId,
+            session,
+            cause: 'restart',
+            resumable: fenced && !cutCompactions.has(session.id),
           })
+
+          if (cut) {
+            cutTurns.push(cut)
+          }
         }
 
         for (const child of staleChildSessions({ state: writer.state })) {
@@ -395,72 +339,33 @@ export function createHostRecovery({
       },
     })
 
-    // Startup never waits on an agent reopening; each resumes on its own and a failure stays on its card.
-    if (cutTitanTurn) {
-      const resume = cutTitanTurn
-      const resumed = startupPhase({
-        name: 'session.resume',
-        titanId,
-        taskId: TITAN_CARD,
-      })
-      background({
-        name: 'Titan resume',
-        context: {
-          titanId,
-          taskId: TITAN_CARD,
-          correlationId: resume.resumeAttemptId,
-        },
-        run: () => host().titan({
-          id: resume.resumeAttemptId,
-          text: resume.resumeMessage,
-          actor: 'othrys',
-        })
-          .finally(() => resumed()),
-      })
-    }
-
-    // A worker the restart cut continues once; one that cannot stays interrupted for Titan or the owner.
-    for (const cut of cutWorkerTurns) {
+    const resume = ({ cut }: { cut: CutTurn }) => {
       const resumed = startupPhase({
         name: 'session.resume',
         titanId,
         taskId: cut.task,
       })
 
-      try {
-        await send({
-          card: cut.task,
-          text: WORKER_RESUME,
-          actor: 'othrys',
-          eventId: `${cut.resumeAttemptId}:turn`,
-          direct: true,
-        })
-      } catch (error) {
-        const message = (error as Error).message
-        log({
-          level: 'error',
-          operation: 'worker resume',
-          error,
-          titanId,
-          taskId: cut.task,
-          correlationId: cut.resumeAttemptId,
-        })
-        await note({
-          fn: ({ writer }) => {
-            const agent = writer.state.cards[cut.task]?.agent
+      return resumeCutTurn({ cut }).finally(() => resumed())
+    }
 
-            if (agent) {
-              interrupt({
-                writer,
-                agent,
-                note: `Othrys stopped during this turn and could not resume it: ${message}. Send a message to continue it.`,
-              })
-            }
-          },
-        })
-      } finally {
-        resumed()
-      }
+    const titanTurn = cutTurns.find(cut => cut.task === TITAN_CARD)
+
+    // Startup never waits on Titan reopening; it resumes on its own and a failure stays on its card.
+    if (titanTurn) {
+      background({
+        name: 'Titan resume',
+        context: {
+          titanId,
+          taskId: TITAN_CARD,
+          correlationId: titanTurn.resumeAttemptId,
+        },
+        run: () => resume({ cut: titanTurn }),
+      })
+    }
+
+    for (const cut of cutTurns.filter(cut => cut !== titanTurn)) {
+      await resume({ cut })
     }
 
     try {
