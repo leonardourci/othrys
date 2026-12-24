@@ -1,6 +1,7 @@
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { integer, meta } from '#core/cli-support.ts'
 import { requestEnv } from '#core/request-context.ts'
+import { titanExists } from '#core/store.ts'
 import { polisFile } from '#memory/files.ts'
 import { POLIS_COLORS, POLIS_ICONS } from '#poleis/looks.ts'
 import { removePolis, renamePolis, savePolis, type PolisChange } from '#poleis/poleis.service.ts'
@@ -139,7 +140,7 @@ export const polisCommand = defineCommand({
         to: input.rename,
       })
 
-      for (const titanId of titans) {
+      for (const titanId of titans.filter(id => titanExists({ titanId: id }))) {
         await titanNotice({
           titanId,
           id: `polis:${input.name}:${revision}`,
