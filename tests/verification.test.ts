@@ -326,7 +326,7 @@ test(
       reviewed,
     } of [
         {
-          path: 'server/core/server.ts',
+          path: 'apps/server/core/server.ts',
           reviewed: [
             'review-code',
             'audit-tests',
@@ -335,6 +335,10 @@ test(
         {
           path: 'docs/testing.md',
           reviewed: [],
+        },
+        {
+          path: 'tests/access.test.ts',
+          reviewed: ['audit-tests'],
         },
         {
           path: 'ui/src/titan/titan-chat.tsx',
