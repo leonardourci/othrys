@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { stallClock } from './setup/stall-clock.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { readEvents } from '#core/event-log.ts'
@@ -20,7 +21,13 @@ const STALL_MS = 1000
 
 let othrys: Othrys
 let stallClockOffsetMs = 0
-const stallChecks = new Map<string, number>()
+const {
+  stallNow,
+  observeStallChecks,
+} = stallClock({
+  // eslint-disable-next-line othrys/test-determinism -- the server stamps work with the real time, so its stall clock is that time plus an offset.
+  now: () => Date.now() + stallClockOffsetMs,
+})
 let github: string
 
 beforeAll(async () => {
@@ -43,38 +50,9 @@ beforeAll(async () => {
   )
   othrys = await startOthrys({
     stallDelay: STALL_MS,
-    stallNow: ({ titanId }) => {
-      stallChecks.set(
-        titanId,
-        (stallChecks.get(titanId) ?? 0) + 1,
-      )
-
-      return Date.now() + stallClockOffsetMs
-    },
+    stallNow,
   })
 })
-
-// After this, an alarm the clock calls for is in Titan's session: a check starts only once the one before it
-// saved what it found, and a saved alarm is waited for unless the helper or the owner has it.
-const observeStallChecks = async ({ titan }: { titan: Titan }) => {
-  const checks = () => stallChecks.get(titan.id) ?? 0
-  const started = checks()
-  await until({
-    what: 'two stall checks of this Titan',
-    check: () => checks() >= started + 2,
-  })
-  await until({
-    what: 'Titan to hear every alarm the checks saved',
-    check: () => {
-      const {
-        contextNotes = [],
-        cards,
-      } = loadTitan({ titanId: titan.id }).state
-
-      return contextNotes.every(note => !note.wake || note.deliveries || note.helperAttempted || cards[note.task ?? '']?.needsYou)
-    },
-  })
-}
 
 const mentions = ({
   received,
