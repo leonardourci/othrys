@@ -161,7 +161,6 @@ export function useSharedSettings({ titanId }: { titanId?: string } = {}): Setti
   })
 }
 
-// A page that kept settings from before the server sent poleis reads none until the next push.
 export function usePoleis(): PageSettings['poleis'] {
   return useSharedSettingsState()?.settings.poleis ?? NO_POLEIS
 }

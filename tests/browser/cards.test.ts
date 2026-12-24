@@ -559,7 +559,6 @@ test(
       return across && box.top >= list.top - 1 && box.top < list.bottom
     })
 
-    // The Oracle's project result reveals the row, opening it and unfolding the Titan when needed.
     const revealFinalProject = async () => {
       await page.locator('.oracle-trigger').click()
       await page.getByRole(

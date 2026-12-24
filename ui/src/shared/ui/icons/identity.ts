@@ -17,7 +17,6 @@ export interface IdentityIcon {
   bold?: true
   // Drawn this much larger than its box, so a row of levels reads as rising.
   scale?: number
-  // The units of the file's drawing box; 512 when absent.
   box?: number
 }
 
@@ -26,7 +25,6 @@ const GAME_ICONS_LICENSE = 'CC BY 3.0'
 export const OTHRYS_AUTHOR = 'Othrys'
 const OTHRYS_LICENSE = 'Apache-2.0'
 const OTHRYS_SOURCE = 'https://github.com/leonardourci/othrys/blob/main/ui/src/shared/ui/icons/identity'
-// The city icons are drawn on a 24-unit grid.
 const POLIS_BOX = 24
 
 export const polisIconId = ({ icon }: { icon: string }) => `polis-${icon}`

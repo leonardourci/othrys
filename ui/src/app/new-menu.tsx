@@ -78,7 +78,6 @@ function NewTitanForm({
     query,
   })
 
-  // The chosen polis stays marked; while a search hides it, the first match is the one Enter picks.
   const active = Math.max(
     matches.findIndex(match => match.row.item.key === polis),
     0,
@@ -439,7 +438,6 @@ function NewPolisForm({
   )
 }
 
-// The one + at the end of the bar: a new Titan in a polis you pick, or a new polis.
 export function NewMenu({
   titans,
   poleis,

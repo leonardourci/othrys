@@ -16,7 +16,6 @@ export function IconPicker({
   label: string
   size?: number
   pick({ icon }: { icon: string }): void
-  // More choices under the grid, such as a color.
   footer?: ReactNode
 }) {
   return (

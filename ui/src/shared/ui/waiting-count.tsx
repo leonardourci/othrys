@@ -1,4 +1,3 @@
-// Gold marks work that needs the owner; a polis badge counts it in the polis's own color.
 const TONES = {
   gold: 'bg-gold-fill text-gold-ink',
   polis: 'bg-polis font-bold text-surface',

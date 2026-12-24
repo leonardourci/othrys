@@ -45,7 +45,6 @@ const COMMAND_REGISTRY = {
     page: true,
     repeatable: true,
   },
-  // A create sent again finds its own polis, and a change sets the same fields again.
   polis: {
     page: true,
     repeatable: true,

@@ -86,7 +86,6 @@ export interface Settings extends SharedView {
 
 export type PageSettings = Settings & {
   titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>>
-  // Read only: poleis change in settings.json, not through settings set.
   poleis: Record<string, Polis>
 }
 

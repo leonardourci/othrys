@@ -88,7 +88,6 @@ export function Panel({
   titan?: TitanSummary
   waiting: number
   sheet({ close }: { close(): void }): ReactNode
-  // A phone has no room for a separate navigation button, so its bar opens the sheet itself.
   bar({ navigation }: { navigation?: PhoneNavigation }): ReactNode
 }) {
   const peeking = useTopEdgePeek({ enabled: shown && hidden && !phone })

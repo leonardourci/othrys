@@ -56,7 +56,6 @@ export function ColorChoices({
   )
 }
 
-// The polis icon in the bar opens its icon grid with the four colors under it.
 export function PolisLooks({
   name,
   icon,

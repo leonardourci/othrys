@@ -199,7 +199,6 @@ export function SuggestionPicker<T extends PickerItem>({
   empty?: string
   footer?: ReactNode
   className?: string
-  // Sits in the page's flow under its field, as a list that stays open; otherwise it floats above the composer.
   inline?: boolean
 }) {
   const [

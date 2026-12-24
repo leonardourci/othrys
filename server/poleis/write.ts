@@ -39,7 +39,6 @@ function checkLooks({ change }: { change: PolisChange }): void {
   }
 }
 
-// Creates a polis or changes one, through the same checked and journaled save as every settings.json write.
 export function savePolis({
   name,
   create,
@@ -78,7 +77,6 @@ export function savePolis({
           ...change,
         }
 
-        // A create sent again after a lost answer finds its own polis and changes nothing.
         if (isDeepStrictEqual(
           asked,
           known,
@@ -108,7 +106,6 @@ export function savePolis({
           ...change,
         },
       }
-      // The same check the settings file gets, answered with how to fix the command instead of the file.
       const issue = poleisIssue({
         poleis,
         accounts: {

@@ -10,7 +10,6 @@ import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { PolisLooks, polisTone } from './polis-looks.tsx'
 import { titanTitle } from './view.ts'
 
-// The steps a crowded bar shrinks through, so it never scrolls and every polis keeps its badge.
 const FIT = {
   othersFolded: 1,
   othersNameless: 2,
@@ -24,12 +23,10 @@ export interface PolisGroup {
   name: string
   icon?: string
   color?: string
-  // In settings.json, so its icon and color can change; the default polis may be in none.
   saved: boolean
   titans: TitanSummary[]
 }
 
-// On a phone the bar has no room for a separate navigation button, so the Titan you are in opens the sheet.
 export interface PhoneNavigation {
   open(): void
   expanded: boolean
@@ -54,7 +51,6 @@ export const titanWaiting = ({ titan }: { titan: TitanSummary }) =>
     0,
   )
 
-// Poleis in the order of their first Titan in the Titan list, then the poleis no Titan is in yet.
 export function polisGroups({
   titans,
   poleis,
@@ -110,7 +106,6 @@ export function PolisIcon({
   return icon ? <span className="inline-flex text-muted group-data-current/polis:text-polis"><Icon name={polisIconId({ icon })} size={size} /></span> : null
 }
 
-// Shrinks the bar one step at a time until nothing overflows; a new width or new content starts again unfolded.
 function useFitLevel({ content }: { content: string }) {
   const ref = useRef<HTMLElement>(null)
   const [
@@ -201,7 +196,6 @@ function TitanSegment({
             return
           }
 
-          // WebKit does not focus a tapped button, and the sheet gives focus back to what had it.
           currentTarget.focus({ preventScroll: true })
           navigation.open()
         }}
@@ -300,7 +294,6 @@ function PolisBadge({
   const current = group.titans.some(titan => titan.id === selected)
   const folded = !current && level >= FIT.othersFolded
   const nameless = current ? level >= FIT.hereNameless : level >= FIT.othersNameless
-  // A polis with no icon keeps its name, the only thing that tells it apart.
   const named = !group.icon || !nameless
   const look = current ? 'border-polis bg-polis/7' : 'border-polis/30 bg-surface'
   const clip = folded ? '' : 'overflow-hidden'
@@ -338,7 +331,6 @@ function PolisBadge({
   )
 }
 
-// One badge per polis: its icon and name, then each of its Titans, with the stop of the Titan you are in.
 export function PolisBar({
   titans,
   poleis,

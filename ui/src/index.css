@@ -392,7 +392,6 @@ kbd {
 .column-parked, .column-review { --column-color: var(--color-purple); }
 .column-done { --column-color: var(--color-green); }
 
-/* One color per polis, from the four tokens no level or needs-you uses. */
 .polis-teal { --polis-color: var(--color-teal); }
 .polis-violet { --polis-color: var(--color-purple); }
 .polis-rose { --polis-color: var(--color-rose); }

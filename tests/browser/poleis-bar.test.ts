@@ -121,7 +121,6 @@ beforeEach(() => {
         artemis,
       ].map(titan => titan.id)
 
-      // The home's first Titan and the ones a test made join work, so each width shows the same two badges.
       for (const [
         id,
         titan,
@@ -167,7 +166,6 @@ const button = ({
   },
 )
 
-// Every badge and the + sit inside the bar, which shrinks instead of scrolling.
 async function fitsWithoutScrolling({ page }: { page: Page }) {
   const bar = titanBar({ page })
   await until({

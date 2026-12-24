@@ -5,7 +5,6 @@ export const POLIS_COLORS: readonly string[] = [
   'slate',
 ]
 
-// The city icons drawn for Othrys; the page shows each as the identity icon polis-<name>.
 export const POLIS_ICONS: readonly string[] = [
   'temple',
   'walls',
@@ -21,7 +20,6 @@ export const POLIS_ICONS: readonly string[] = [
   'owl',
 ]
 
-// Real Greek cities, each with the icon that fits it; a new polis takes one whose name is not used yet.
 const POLIS_CITIES = [
   [
     'athens',
@@ -90,8 +88,6 @@ type Looks = Record<string, {
   color?: string
 }>
 
-// A new polis takes a Greek city no polis is named after, the city's icon when no polis has it, else the first free
-// icon, and the color fewest poleis use, so nothing it suggests is taken while something is free.
 export function pickPolis({ poleis }: { poleis: Looks }): {
   name: string
   icon: string
@@ -111,9 +107,14 @@ export function pickPolis({ poleis }: { poleis: Looks }): {
     least,
     next,
   ) => uses({ color: next }) < uses({ color: least }) ? next : least)
+  let fallbackNumber = names.length + 1
+
+  while (names.includes(`polis-${fallbackNumber}`)) {
+    fallbackNumber++
+  }
 
   return {
-    name: city?.[0] ?? `polis-${names.length + 1}`,
+    name: city?.[0] ?? `polis-${fallbackNumber}`,
     icon,
     color,
   }
