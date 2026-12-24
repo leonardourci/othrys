@@ -148,10 +148,38 @@ test(
 )
 
 test(
-  'Stop holds the queue until the owner writes again, and a failed turn holds it until the owner sends a queued message now',
+  'Stop holds what is queued until the owner writes again and nothing queued later, and a failed turn holds the queue until the owner sends a message now',
   async () => {
     const titan = await othrys.titan()
     await titan.chat({ text: 'Begin' })
+    await idle({ titan })
+
+    busyTurn({
+      titan,
+      text: 'Count the shelves',
+    })
+    await titan.chat({ text: 'Count the shelves' })
+    await titan.owner({
+      args: [
+        'titan',
+        'stop',
+      ],
+    })
+    await until({
+      what: 'Titan to stop with nothing queued',
+      check: () => chatQueue({ titan })?.working === false,
+    })
+    await queueMessage({
+      titan,
+      text: 'Then label the boxes',
+    })
+    await until({
+      what: 'a message queued after Stop to go at once',
+      check: () => inputsWith({
+        titan,
+        text: 'Then label the boxes',
+      }).length === 1,
+    })
     await idle({ titan })
 
     busyTurn({
@@ -443,43 +471,6 @@ test(
     expect(ask).toBeLessThan(compact)
     expect(compact).toBeLessThan(after)
     expect(inputs[after]).toContain('And post the notes')
-  },
-)
-
-test(
-  'Stop with nothing queued holds nothing: a message queued while Titan is idle goes at once',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.chat({ text: 'Begin the inventory' })
-    await idle({ titan })
-
-    busyTurn({
-      titan,
-      text: 'Count the shelves',
-    })
-    await titan.chat({ text: 'Count the shelves' })
-    await titan.owner({
-      args: [
-        'titan',
-        'stop',
-      ],
-    })
-    await until({
-      what: 'Titan to stop',
-      check: () => chatQueue({ titan })?.working === false,
-    })
-
-    await queueMessage({
-      titan,
-      text: 'Then label the boxes',
-    })
-    await until({
-      what: 'the queued message to go at once',
-      check: () => inputsWith({
-        titan,
-        text: 'Then label the boxes',
-      }).length === 1,
-    })
   },
 )
 
