@@ -2,12 +2,12 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
-import { POLIS_COLORS } from '#poleis/looks.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
+import { PolisLooks, polisTone } from './polis-looks.tsx'
 import { titanTitle } from './view.ts'
 
 // The steps a crowded bar shrinks through, so it never scrolls and every polis keeps its badge.
@@ -24,8 +24,20 @@ export interface PolisGroup {
   name: string
   icon?: string
   color?: string
+  // In settings.json, so its icon and color can change; the default polis may be in none.
+  saved: boolean
   titans: TitanSummary[]
 }
+
+export type ChangeLooks = ({
+  polis,
+  icon,
+  color,
+}: {
+  polis: string
+  icon?: string
+  color?: string
+}) => void
 
 export const titanWaiting = ({ titan }: { titan: TitanSummary }) =>
   titan.needsYou ?? titan.projects.reduce(
@@ -57,6 +69,10 @@ export function polisGroups({
       name,
       icon: poleis[name]?.icon,
       color: poleis[name]?.color,
+      saved: Object.hasOwn(
+        poleis,
+        name,
+      ),
       titans: [],
     }
     groups.set(
@@ -77,9 +93,6 @@ export function polisGroups({
 
   return [...groups.values()]
 }
-
-export const polisTone = ({ color }: { color?: string }) =>
-  color && POLIS_COLORS.includes(color) ? `polis-${color}` : 'polis-slate'
 
 export function PolisIcon({
   icon,
@@ -187,6 +200,7 @@ function PolisHead({
   folded,
   corner,
   open,
+  changeLooks,
 }: {
   group: PolisGroup
   current: boolean
@@ -194,6 +208,7 @@ function PolisHead({
   folded: boolean
   corner: boolean
   open({ titan }: { titan: string }): void
+  changeLooks: ChangeLooks
 }) {
   const waiting = group.titans.reduce(
     (
@@ -203,9 +218,25 @@ function PolisHead({
     0,
   )
   const countPlace = corner ? 'absolute -top-1.5 -right-1.5' : 'inline-flex'
+  const changeable = current && group.saved
+  const icon = changeable ? (
+    <PolisLooks
+      name={group.name}
+      icon={group.icon}
+      color={group.color}
+      change={({
+        icon: picked,
+        color,
+      }) => changeLooks({
+        polis: group.name,
+        icon: picked,
+        color,
+      })}
+    />
+  ) : <PolisIcon icon={group.icon} />
   const content = (
     <>
-      <PolisIcon icon={group.icon} />
+      {icon}
       {named && <span className="text-meta font-bold whitespace-nowrap text-muted group-data-current/polis:text-ink">{group.name}</span>}
       {folded && <span className={countPlace}><WaitingCount count={waiting} tone="polis" /></span>}
     </>
@@ -233,12 +264,14 @@ function PolisBadge({
   level,
   open,
   stop,
+  changeLooks,
 }: {
   group: PolisGroup
   selected?: string
   level: number
   open({ titan }: { titan: string }): void
   stop: ReactNode
+  changeLooks: ChangeLooks
 }) {
   const current = group.titans.some(titan => titan.id === selected)
   const folded = !current && level >= FIT.othersFolded
@@ -262,6 +295,7 @@ function PolisBadge({
         folded={folded}
         corner={folded && level >= FIT.hereAlone}
         open={open}
+        changeLooks={changeLooks}
       />
       {!folded && shown.map(titan => (
         <TitanSegment
@@ -285,6 +319,7 @@ export function PolisBar({
   open,
   stop,
   create,
+  changeLooks,
 }: {
   titans: TitanSummary[]
   poleis: Record<string, Polis>
@@ -292,6 +327,7 @@ export function PolisBar({
   open({ titan }: { titan: string }): void
   stop: ReactNode
   create: ReactNode
+  changeLooks: ChangeLooks
 }) {
   const groups = polisGroups({
     titans,
@@ -330,6 +366,7 @@ export function PolisBar({
           level={level}
           open={open}
           stop={stop}
+          changeLooks={changeLooks}
         />
       ))}
       {create}

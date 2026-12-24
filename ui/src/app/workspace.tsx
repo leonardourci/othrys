@@ -1093,6 +1093,30 @@ export function TitanView({
                   cards={state.cards}
                 />
               )}
+              changeLooks={({
+                polis,
+                icon,
+                color,
+              }) => {
+                const looks = icon ? [
+                  '--icon',
+                  icon,
+                ] : [
+                  '--color',
+                  color ?? '',
+                ]
+
+                command({
+                  name: 'polis',
+                  args: [
+                    '--name',
+                    polis,
+                    ...looks,
+                    '--event-id',
+                    crypto.randomUUID(),
+                  ],
+                }).catch((error: Error) => notify({ text: error.message }))
+              }}
               create={(
                 <NewMenu
                   titans={edits.titans}
