@@ -1,13 +1,27 @@
+import { rmSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#core/command-meta.ts'
-import { POLIS_NAME } from '#memory/owner-polis.ts'
-import { agentAccounts, readSettingsFile, updateSettingsFile } from '#settings/file.ts'
+import { memoryPath, polisFile, readMemory, saveMemory } from '#memory/files.ts'
+import { DEFAULT_POLIS, POLIS_NAME } from '#memory/owner-polis.ts'
+import { agentAccounts, readSettingsFile, updateSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { poleisIssue } from './check.ts'
 import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
 import type { Polis } from './schema.ts'
 
 export type PolisChange = Partial<Pick<Polis, 'folders' | 'accounts' | 'icon' | 'color'>>
+
+interface PolisWrite {
+  name: string
+  meta: Pick<Meta, 'actor' | 'at' | 'id'>
+  ifRevision?: number
+}
+
+interface SavedPolis {
+  polis?: Polis
+  changed: string[]
+  revision: number
+}
 
 const appliedPolisEventIds = new Set<string>()
 
@@ -41,43 +55,86 @@ function checkLooks({ change }: { change: PolisChange }): void {
   }
 }
 
-export function savePolis({
-  name,
-  create,
-  change,
-  meta,
-  ifRevision,
-}: {
-  name: string
-  create: boolean
-  change: PolisChange
-  meta: Pick<Meta, 'actor' | 'at' | 'id'>
-  ifRevision?: number
-}): {
-  polis?: Polis
-  changed: string[]
-  revision: number
-} {
+function checkName({ name }: { name: string }): void {
   if (!POLIS_NAME.test(name)) {
     refuse({
       message: `polis name ${name} is not valid`,
       help: 'Use lowercase letters, digits and hyphens, starting with a letter or digit, such as athens',
     })
   }
+}
 
-  checkLooks({ change })
+function writePoleisOncePerEventId({
+  name,
+  meta,
+  ifRevision,
+  update,
+}: PolisWrite & {
+  update({ document }: { document: SettingsDocument }): SettingsDocument
+}): SavedPolis {
+  const isRepeat = meta.id !== undefined && appliedPolisEventIds.has(meta.id)
+  const changed = isRepeat ? [] : updateSettingsFile({
+    meta,
+    ifRevision,
+    update,
+  }).changed
 
-  if (meta.id !== undefined && appliedPolisEventIds.has(meta.id)) {
-    const current = readSettingsFile()
-
-    return {
-      polis: current.document.poleis?.[name],
-      changed: [],
-      revision: current.revision,
-    }
+  if (meta.id !== undefined) {
+    appliedPolisEventIds.add(meta.id)
   }
 
-  const saved = updateSettingsFile({
+  const {
+    document,
+    revision,
+  } = readSettingsFile()
+
+  return {
+    polis: document.poleis?.[name],
+    changed,
+    revision,
+  }
+}
+
+const titansIn = ({
+  document,
+  polis,
+}: {
+  document: SettingsDocument
+  polis: string
+}) => Object.entries(document.titans).filter(([
+  , titan,
+]) => (titan.polis ?? DEFAULT_POLIS) === polis)
+
+function requirePolis({
+  document,
+  name,
+}: {
+  document: SettingsDocument
+  name: string
+}): void {
+  if (!document.poleis?.[name]) {
+    refuse({
+      message: `there is no polis ${name}`,
+      help: `Make it with othrys polis --new --name ${name} --accounts <names>, or use one of ${Object.keys(document.poleis ?? {}).join(', ') || 'none yet'}`,
+    })
+  }
+}
+
+export function savePolis({
+  name,
+  create,
+  change,
+  meta,
+  ifRevision,
+}: PolisWrite & {
+  create: boolean
+  change: PolisChange
+}): SavedPolis {
+  checkName({ name })
+  checkLooks({ change })
+
+  return writePoleisOncePerEventId({
+    name,
     meta,
     ifRevision,
     update: ({ document }) => {
@@ -102,10 +159,10 @@ export function savePolis({
         })
       }
 
-      if (!create && !known) {
-        refuse({
-          message: `there is no polis ${name}`,
-          help: `Make it with othrys polis --new --name ${name} --accounts <names>, or use one of ${Object.keys(document.poleis ?? {}).join(', ') || 'none yet'}`,
+      if (!create) {
+        requirePolis({
+          document,
+          name,
         })
       }
 
@@ -139,14 +196,116 @@ export function savePolis({
       }
     },
   })
+}
 
-  if (meta.id !== undefined) {
-    appliedPolisEventIds.add(meta.id)
+export function renamePolis({
+  name,
+  to,
+  meta,
+  ifRevision,
+}: PolisWrite & { to: string }): SavedPolis & { titans: string[] } {
+  checkName({ name: to })
+  const from = polisFile({ polis: name })
+  const target = polisFile({ polis: to })
+  let titans: string[] = []
+  const saved = writePoleisOncePerEventId({
+    name: to,
+    meta,
+    ifRevision,
+    update: ({ document }) => {
+      requirePolis({
+        document,
+        name,
+      })
+      const memory = readMemory({ file: from })
+      const held = readMemory({ file: target })
+
+      if (document.poleis?.[to] || (held && held !== memory)) {
+        refuse({
+          message: document.poleis?.[to]
+            ? `polis ${to} already exists`
+            : `memory/${target} still holds the memory of an earlier polis ${to}`,
+          help: 'Choose another name',
+        })
+      }
+
+      if (memory) {
+        saveMemory({
+          file: target,
+          text: memory,
+        })
+      }
+
+      titans = titansIn({
+        document,
+        polis: name,
+      }).map(([
+        id,
+        titan,
+      ]) => {
+        titan.polis = to
+
+        return id
+      })
+
+      return {
+        ...document,
+        poleis: Object.fromEntries(Object.entries(document.poleis ?? {}).map(([
+          known,
+          polis,
+        ]) => [
+          known === name ? to : known,
+          polis,
+        ])),
+      }
+    },
+  })
+
+  if (saved.changed.length) {
+    rmSync(
+      memoryPath({ file: from }),
+      { force: true },
+    )
   }
 
   return {
-    polis: saved.after.poleis![name]!,
-    changed: saved.changed,
-    revision: readSettingsFile().revision,
+    ...saved,
+    titans,
   }
 }
+
+export const removePolis = ({
+  name,
+  meta,
+  ifRevision,
+}: PolisWrite): SavedPolis => writePoleisOncePerEventId({
+  name,
+  meta,
+  ifRevision,
+  update: ({ document }) => {
+    requirePolis({
+      document,
+      name,
+    })
+    const titans = titansIn({
+      document,
+      polis: name,
+    }).map(([
+      id,
+      titan,
+    ]) => titan.name ?? id)
+
+    if (titans.length) {
+      refuse({
+        message: `polis ${name} still has ${titans.join(', ')}, and a Titan without a polis starts no worker`,
+        help: 'Set titans.<id>.polis to another polis first',
+      })
+    }
+
+    return {
+      ...document,
+      poleis: Object.fromEntries(Object.entries(document.poleis ?? {})
+        .filter(([known]) => known !== name)),
+    }
+  },
+})

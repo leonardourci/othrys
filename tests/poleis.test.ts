@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import * as eventLog from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
-import { readMemory, saveMemory } from '#memory/files.ts'
+import { memoryPath, readMemory, saveMemory } from '#memory/files.ts'
 import { POLIS_ICONS, pickPolis } from '#poleis/looks.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { othrys as runOthrys, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -1246,6 +1247,142 @@ test(
     })
     expect(stale.code).toBe('REVISION_CONFLICT')
     expect(savedSettings().poleis).toEqual(before)
+  },
+)
+
+test(
+  'renaming a polis takes its Titans and its memory along and tells them, and a polis goes only when no Titan is in it',
+  async () => {
+    settingsKeptAfter()
+    const files = [
+      'work',
+      'guests',
+      'earlier',
+    ].map(polis => `poleis/${polis}.md`)
+    onTestFinished(() => files.forEach(file => rmSync(
+      memoryPath({ file }),
+      { force: true },
+    )))
+    const [
+      work,
+      guests,
+      earlier,
+    ] = files as [string, string, string]
+    const accounts = savedSettings().poleis!.work!.accounts
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id]!.polis = 'work'
+        document.poleis!.empty = {
+          folders: [],
+          accounts,
+        }
+      },
+    })
+    saveMemory({
+      file: work,
+      text: 'Clients come first.',
+    })
+    saveMemory({
+      file: earlier,
+      text: 'From a polis that is gone.',
+    })
+    const change = ({ args }: { args: string[] }) => [
+      'polis',
+      '--name',
+      ...args,
+    ]
+
+    for (const [
+      args,
+      error,
+    ] of [
+        [
+          [
+            'work',
+            '--rename',
+            'personal',
+          ],
+          'polis personal already exists',
+        ],
+        [
+          [
+            'work',
+            '--rename',
+            'earlier',
+          ],
+          'still holds the memory of an earlier polis',
+        ],
+        [
+          [
+            'work',
+            '--rename',
+            'Clients!',
+          ],
+          'is not valid',
+        ],
+        [
+          [
+            'work',
+            '--rename',
+            'guests',
+            '--color',
+            'teal',
+          ],
+          'each go alone',
+        ],
+        [
+          [
+            'work',
+            '--remove',
+          ],
+          'polis work still has',
+        ],
+      ] as [string[], string][]) {
+      expect((await titan.ownerRefused({ args: change({ args }) })).error).toContain(error)
+    }
+
+    expect(readMemory({ file: work })).toBe('Clients come first.')
+    expect(readMemory({ file: earlier })).toBe('From a polis that is gone.')
+
+    const rename = [
+      ...change({ args: ['work'] }),
+      '--rename',
+      'guests',
+      '--event-id',
+      'rename-work',
+    ]
+    expect(await titan.owner({ args: rename })).toMatchObject({
+      polis: 'guests',
+      accounts,
+    })
+    expect((await titan.owner({ args: rename })).changed).toEqual([])
+    const renamed = savedSettings()
+    expect(Object.keys(renamed.poleis!)).toEqual([
+      'personal',
+      'guests',
+      'empty',
+    ])
+    expect(renamed.titans[titan.id]!.polis).toBe('guests')
+    expect(readMemory({ file: guests })).toBe('Clients come first.')
+    expect(readMemory({ file: work })).toBe('')
+    expect(eventLog.readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    }).filter(event => JSON.stringify(event.data).includes('The polis work is now called guests. Its memory is memory/poleis/guests.md.')))
+      .toHaveLength(1)
+
+    await titan.owner({
+      args: change({
+        args: [
+          'empty',
+          '--remove',
+        ],
+      }),
+    })
+    expect(Object.keys(savedSettings().poleis!)).toEqual([
+      'personal',
+      'guests',
+    ])
   },
 )
 
