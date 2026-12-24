@@ -17,6 +17,8 @@ const SURFACES = [
   'oracle',
   'sortable',
   'task',
+  'usage',
+  'machines',
 ] as const
 export type UISurface = (typeof SURFACES)[number]
 type Sample = PageLine & {
@@ -58,6 +60,10 @@ const interactions = new Map<number, Sample>()
 let endDrag: (() => void) | undefined
 
 const measuring = () => enabled && write !== undefined
+
+// A slow frame names no element; the open usage window is the likeliest cause.
+const openSurface = (): UISurface =>
+  (document.querySelector('dialog [data-ui-surface]')?.getAttribute('data-ui-surface') as UISurface | undefined) ?? 'workspace'
 
 export function noteUIMetricsWork({ since }: { since: number }) {
   if (!measuring()) {
@@ -501,7 +507,7 @@ export function startUIMetrics({ log }: { log: typeof pageLog }): () => void {
             record({
               sample: {
                 operation: 'page.slow-frame',
-                surface: 'workspace',
+                surface: openSurface(),
                 ms: frame.duration,
                 blockingMs: frame.blockingDuration,
                 script: longest?.invoker?.slice(
@@ -514,7 +520,7 @@ export function startUIMetrics({ log }: { log: typeof pageLog }): () => void {
             record({
               sample: {
                 operation: 'page.long-task',
-                surface: 'workspace',
+                surface: openSurface(),
                 ms: entry.duration,
               },
             })
