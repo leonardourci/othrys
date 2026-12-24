@@ -98,7 +98,7 @@ Account quota waits are independent of owner pauses. Account, session and ordina
 
 When the provider supplies no reset time, Othrys keeps the work queued without guessing a deadline. A new owner message or Resume permits one attempt. Another structured refusal returns that account to waiting rather than retrying it. Other accounts remain available.
 
-Titan’s chat shows one account-quota notice and directs you to its composer’s agent picker. Switching that picker starts its waiting work on an available account or model immediately. Messages sent while waiting stay in chat without a quota reply or queued mark. Worker cards show the account’s wait, and Titan receives one item per account listing the waiting cards. The account’s reset clears that item when it is no longer needed.
+Titan’s chat shows one account-quota notice and directs you to its composer’s agent picker. Switching that picker starts its waiting work on an available account or model immediately. Messages sent while waiting stay in chat without a quota reply or queued mark. After the reset Titan gets only what was refused, once and in order: messages sent while its account was out, messages its agent had not taken when the account ran out, and messages still in the queue. An older message with no saved receipt is never sent again. Worker cards show the account’s wait, and Titan receives one item per account listing the waiting cards. The account’s reset clears that item when it is no longer needed.
 
 The Quota warning setting warns once per account and limit window when the remaining share reaches its threshold. The shared slider runs from 0 to 30 percent, defaults to 10 percent, and 0 turns warnings off. Warnings survive restarts and change no worker-start or dispatch choice.
 
