@@ -809,7 +809,6 @@ export function TitanView({
         className="w-full flex-none"
         onClick={() => revealProject({ id: column.id })}
       >
-        <span aria-hidden className="inline-flex w-3.5 flex-none! text-muted">{!pinned && <Icon name="grip" size={ICON_SIZE.inline} />}</span>
         <ProjectRowLabel
           title={column.title}
           needsYou={column.needsYou}
