@@ -461,6 +461,23 @@ test(
 )
 
 test(
+  'installs asked for at the same time run one after the other',
+  async () => {
+    const program = fakeVitalsProgram()
+    const titan = await useMachines({ here: '' })
+    const install = () => titan.owner(machine({ step: 'install' }))
+    await Promise.all([
+      install(),
+      install(),
+      install(),
+    ])
+
+    expect(program.calls()).toHaveLength(3)
+    expect(program.overlaps()).toBeUndefined()
+  },
+)
+
+test(
   'a failed install keeps the program’s own words, and a build without one for this computer says so',
   async () => {
     const program = fakeVitalsProgram()
