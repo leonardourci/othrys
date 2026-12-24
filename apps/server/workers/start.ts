@@ -592,13 +592,23 @@ export async function startTask({
         harnesses: named.map(c => c.harness),
       })
 
+      const limit = taskPolis({
+        titanId,
+        state: loadTitan({ titanId }).state,
+        card,
+        folder: canonical({ path: given }),
+      })
+
+      if (limit.warning && !once) {
+        inform({
+          task: card.id,
+          reason: limit.warning,
+          clear: `Add ${limit.polis} to the project's poleis in settings.json if it belongs there too.`,
+        })
+      }
+
       dispatch = await dispatchTask({
-        limit: taskPolis({
-          titanId,
-          state: loadTitan({ titanId }).state,
-          card,
-          folder: canonical({ path: given }),
-        }),
+        limit,
         once,
         level,
         ask,

@@ -1,5 +1,7 @@
 import { join, resolve } from 'node:path'
 
+export const START_PAGE = 'ui/index.html'
+
 export function desktopProfile({
   home,
   userHome,

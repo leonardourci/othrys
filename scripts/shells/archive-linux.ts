@@ -33,7 +33,7 @@ Terminal=false
 `,
   )
   await copyFile(
-    'ui/public/favicon.svg',
+    'apps/web/public/favicon.svg',
     join(
       appDir,
       'othrys.svg',

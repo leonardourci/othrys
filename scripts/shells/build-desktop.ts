@@ -1,4 +1,6 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { START_PAGE } from '#desktop/profile.ts'
 import { buildShellUi } from './build-ui.ts'
 import { packager } from '@electron/packager'
 import ts from 'typescript'
@@ -37,7 +39,10 @@ await mkdir(
 )
 await cp(
   'shells/.build/ui',
-  `${output}/ui`,
+  join(
+    output,
+    dirname(START_PAGE),
+  ),
   { recursive: true },
 )
 

@@ -61,6 +61,7 @@ import { flushLogs, log } from './diagnostics.ts'
 import { titanExists, loadTitan } from './store.ts'
 import { setProbeTimeout } from '#setup/check.ts'
 import { setMergeChecksTiming } from '#tasks/delivery/merge.ts'
+import { splitArchive } from '#memory/archive.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
@@ -156,6 +157,7 @@ export async function startServer({
     const renamed = migrateDevelopmentUpgradeChannel()
     const poleisMigration = migratePoleis()
     const moved = await moveSettingsFile()
+    const archiveSplit = splitArchive()
     const focusMigration = migrateFocusModeDefault()
     const levelsMigration = migrateDispatchLevels()
     const changelog = builtChangelog({ folder: options.build ?? WEB_ROOT })
@@ -223,6 +225,7 @@ export async function startServer({
       renamed,
       poleisMigration,
       moved,
+      archiveSplit,
       focusMigration,
       levelsMigration,
       seenMigration,
