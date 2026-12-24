@@ -269,6 +269,10 @@ test(
   'no agent Othrys can start runs from a guarded copy, wherever its command is',
   () => {
     const source = folder()
+    mkdirSync(join(
+      source,
+      'titans',
+    ))
     const ran = join(
       source,
       'agent-ran',
