@@ -140,6 +140,7 @@ export function connectProgram({
           connection = undefined
           serving = undefined
         }
+
         return
       }
 
