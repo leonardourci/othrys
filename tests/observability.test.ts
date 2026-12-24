@@ -470,18 +470,21 @@ test(
         '-e',
         `
       import { readFileSync } from 'node:fs';
-      import { setTimeout } from 'node:timers/promises';
       import { openLogs, closeLogs, flushLogs } from '#core/diagnostics.ts';
       import { logFiles } from '#diagnostics/log-files.ts';
       import { startProcessLines } from '#diagnostics/process-line.ts';
+      import { until } from './tests/setup/until.ts';
 
       openLogs();
       const sampler = startProcessLines({ every: 20 });
 
-      while (!logFiles().some(file => readFileSync(file.path, 'utf8').includes('"storage"'))) {
-        await setTimeout(20);
-        await flushLogs();
-      }
+      await until({
+        what: 'a storage sample',
+        check: async () => {
+          await flushLogs();
+          return logFiles().some(file => readFileSync(file.path, 'utf8').includes('"storage"'));
+        },
+      });
 
       sampler.stop();
       closeLogs();
