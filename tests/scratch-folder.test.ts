@@ -35,6 +35,7 @@ test(
       outside,
       link,
     )
+    onTestFinished(() => rmSync(link))
     vi.stubEnv(
       'OTHRYS_HOME',
       outside,

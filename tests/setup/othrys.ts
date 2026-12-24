@@ -487,7 +487,7 @@ export async function startOthrys({
       id?: string
       create?: boolean
     } = {}) => {
-      finishedTitans.delete(id)
+      const finished = finishedTitans.delete(id)
       const titan = titanClient({
         titanId: id,
         root,
@@ -509,7 +509,7 @@ export async function startOthrys({
 
       await server!.open({ id })
 
-      if (create && expect.getState().currentTestName) {
+      if ((create || finished) && expect.getState().currentTestName) {
         onTestFinished(({ task }) => {
           if (task.result?.state === 'pass') {
             finishedTitans.add(id)
