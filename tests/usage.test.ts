@@ -10,6 +10,7 @@ import { loadTitan } from '#core/store.ts'
 import { agentCli, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { useFakeClock } from './setup/clock.ts'
 import { loginClis } from './setup/login-clis.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 let othrys: Othrys
 
@@ -357,16 +358,12 @@ test(
     })
 
     await othrys.restart({
-      whileStopped: () => rmSync(
-        join(
+      whileStopped: () => removeScratch({
+        path: join(
           process.env.OTHRYS_HOME!,
           'usage',
         ),
-        {
-          recursive: true,
-          force: true,
-        },
-      ),
+      }),
     })
     await until({
       what: 'the ledger rebuilt from the transcript',

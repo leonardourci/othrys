@@ -13,6 +13,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { legacyDuplicate } from './setup/legacy.ts'
 import { git } from './setup/upgrade.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
@@ -826,17 +827,13 @@ test(
     })
     await othrys.restart({
       whileStopped: () => {
-        rmSync(
-          join(
+        removeScratch({
+          path: join(
             process.env.OTHRYS_HOME!,
             'titans',
             legacy.id,
           ),
-          {
-            recursive: true,
-            force: true,
-          },
-        )
+        })
       },
     })
     expect(existsSync(locked)).toBe(false)

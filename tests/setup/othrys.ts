@@ -2,13 +2,16 @@ import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serverOperation } from './operations.ts'
-import { afterAll } from 'vitest'
+import { afterAll, expect, onTestFinished } from 'vitest'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { startServer } from '#core/server-daemon.ts'
+import { closeNativeHomes } from '#core/native-home.ts'
+import { othrysHome } from '#store/paths.ts'
 import type { RunningServer } from '#core/server-transport.ts'
 import { saveDispatch } from '#workers/dispatch-config.ts'
 import { fakeClaude, fakeCodex, type AgentSession } from './agents.ts'
 import { until, WAIT_MS } from './until.ts'
+import { removeScratch } from './scratch.ts'
 import { openPage } from './page-socket.ts'
 import { openHomePage } from './home-page.ts'
 import { fakePi } from './fake-pi.ts'
@@ -347,6 +350,7 @@ export async function startOthrys({
   build,
   keepHelperOff = true,
 }: OthrysOptions = {}) {
+  const home = othrysHome()
   const root = join(
     process.env.TMPDIR!,
     'othrys-run',
@@ -424,6 +428,22 @@ export async function startOthrys({
 
   testServerStops.push(stop)
 
+  const finishedTitans = new Set<string>()
+
+  const forgetFinishedTitans = () => {
+    for (const id of finishedTitans) {
+      removeScratch({
+        path: join(
+          home,
+          'titans',
+          id,
+        ),
+      })
+    }
+
+    finishedTitans.clear()
+  }
+
   const sessions = () => [
     ...claude.sessions,
     ...codex.sessions,
@@ -448,6 +468,8 @@ export async function startOthrys({
       restored?: { id: string }
     } = {}) => {
       await stop()
+      await closeNativeHomes()
+      forgetFinishedTitans()
       await whileStopped?.()
       const restarted = await start({ queueDelay })
 
@@ -465,6 +487,7 @@ export async function startOthrys({
       id?: string
       create?: boolean
     } = {}) => {
+      const finished = finishedTitans.delete(id)
       const titan = titanClient({
         titanId: id,
         root,
@@ -485,6 +508,14 @@ export async function startOthrys({
       }
 
       await server!.open({ id })
+
+      if ((create || finished) && expect.getState().currentTestName) {
+        onTestFinished(({ task }) => {
+          if (task.result?.state === 'pass') {
+            finishedTitans.add(id)
+          }
+        })
+      }
 
       return titan
     },

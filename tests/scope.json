@@ -55,7 +55,7 @@
     "skills": ["chat", "hooks", "inscribe", "workers"],
     "tests/browser": ["browser/*"],
     "tests/durations.json": [],
-    "tests/setup": ["*"],
+    "tests/setup": ["*", "scratch-folder"],
     "ui/src/app": ["browser/*", "send-timings", "socket-connection", "starting-board", "ui-metrics"],
     "ui/src/core": ["browser/*", "socket-connection"],
     "ui/src/index.css": ["browser/*", "ui-standards-lint"],
