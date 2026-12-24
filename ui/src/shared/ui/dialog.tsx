@@ -153,7 +153,7 @@ function OpenDialog({
           }
         }
 
-        if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+        if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) {
           e.preventDefault(); e.stopPropagation(); close()
         }
       }}

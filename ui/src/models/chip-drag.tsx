@@ -1,7 +1,7 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
-import { DndContext, DragOverlay, MouseSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/core'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { DndContext, DragOverlay, MouseSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/core'
 import type { LevelName } from '#workers/levels.ts'
-import { DragPreview, dragSnapshot } from '#web-shared/ui/drag-preview.tsx'
+import { DRAG_AUTO_SCROLL, DragPreview, dragSnapshot } from '#web-shared/ui/drag-preview.tsx'
 
 export type ChipSource = {
   kind: 'model'
@@ -19,8 +19,22 @@ export interface ChipTarget {
 
 const ACTIVATION_DISTANCE = 6
 
-const chipFirst: CollisionDetection = ({ ...args }) => {
-  const hits = pointerWithin(args)
+// Unlike pointerWithin, this leaves out what a scrolled window hides beyond its edge.
+const chipFirst: CollisionDetection = ({
+  droppableContainers,
+  pointerCoordinates,
+}) => {
+  if (!pointerCoordinates) {
+    return []
+  }
+
+  const underPointer = document.elementsFromPoint(
+    pointerCoordinates.x,
+    pointerCoordinates.y,
+  )
+  const hits = droppableContainers
+    .filter(({ node }) => node.current && underPointer.includes(node.current))
+    .map(({ id }) => ({ id }))
   const chip = hits.filter(hit => String(hit.id).startsWith('slot:'))
 
   return chip.length ? chip : hits
@@ -59,6 +73,35 @@ export function ChipDragArea({
     setOver,
   ] = useState<string>()
 
+  const dragging = snapshot !== undefined
+
+  useEffect(
+    () => {
+      if (!dragging) {
+        return
+      }
+
+      const keepWindowOpen = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+        }
+      }
+
+      window.addEventListener(
+        'keydown',
+        keepWindowOpen,
+        true,
+      )
+
+      return () => window.removeEventListener(
+        'keydown',
+        keepWindowOpen,
+        true,
+      )
+    },
+    [dragging],
+  )
+
   const end = () => {
     setSnapshot(undefined); setOver(undefined)
   }
@@ -66,6 +109,7 @@ export function ChipDragArea({
   return (
     <DndContext
       sensors={sensors}
+      autoScroll={DRAG_AUTO_SCROLL}
       collisionDetection={chipFirst}
       onDragStart={({ activatorEvent }: DragStartEvent) => {
         const element = (activatorEvent.target as Element | null)?.closest<HTMLElement>('[data-drag-chip]')
