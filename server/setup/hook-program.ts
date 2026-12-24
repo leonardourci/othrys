@@ -2,13 +2,13 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
-import { othrysHome } from '#store/storage.ts'
+import { configuredHome } from '#store/paths.ts'
 
 const PROGRAM = process.platform === 'win32' ? 'othrys-hook.exe' : 'othrys-hook'
 const CHECK_TIMEOUT_MS = 3000
 
 export const hookProgramPath = () => join(
-  othrysHome(),
+  configuredHome(),
   'hooks',
   PROGRAM,
 )

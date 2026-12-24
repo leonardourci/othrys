@@ -41,7 +41,7 @@
     "server/runner": ["runner-link"],
     "server/settings": ["browser/poleis-bar", "browser/voice-settings", "helper-models", "runner-link", "worker-scope"],
     "server/setup": ["desktop*", "hooks", "remote-access", "shells"],
-    "server/store": ["*", "file-home", "file-reads", "file-store", "layout-migration", "spool-chunks", "storage", "task-folders"],
+    "server/store": ["*", "file-home", "file-reads", "file-store", "home-symlink", "layout-migration", "spool-chunks", "storage", "task-folders"],
     "server/task-sources": ["chat", "chat-log", "worker-scope"],
     "server/tasks": ["browser/cards", "browser/drafts", "browser/status", "browser/task-order", "card-files", "card-input", "columns", "handoffs", "history", "needs-you", "projects", "stalls", "task-*"],
     "server/titan": ["browser/composer-queue", "browser/wake-items", "chat", "chat-index", "chat-log", "conversation", "drafts", "file-reads", "history", "memory", "message-queue", "needs-you", "paging", "pickers", "replies", "settings-file", "stalls", "task-state-outcome", "updates", "wake-items", "worker-scope"],

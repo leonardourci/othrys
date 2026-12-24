@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { DEFAULT_PORT, localToken, readHomeServer } from '#core/server-state.ts'
-import { othrysHome } from '#store/paths.ts'
+import { configuredHome, othrysHome } from '#store/paths.ts'
 import { desktopServiceMarker, launchdArguments, systemdArguments, setupService, serviceFile, startService } from './service.ts'
 
 const START_RETRY_COUNT = 240
@@ -77,7 +77,7 @@ function installShim({
     userHome,
     '.local/bin/othrys',
   )
-  const command = `#!/bin/sh\nif [ -z "$OTHRYS_HOME" ]; then\n  export OTHRYS_HOME=${quote({ text: othrysHome() })}\nfi\nELECTRON_RUN_AS_NODE=1 exec ${quote({ text: node })} ${quote({ text: cli })} "$@"\n`
+  const command = `#!/bin/sh\nif [ -z "$OTHRYS_HOME" ]; then\n  export OTHRYS_HOME=${quote({ text: configuredHome() })}\nfi\nELECTRON_RUN_AS_NODE=1 exec ${quote({ text: node })} ${quote({ text: cli })} "$@"\n`
 
   mkdirSync(
     dirname(shim),
