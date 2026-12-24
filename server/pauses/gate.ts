@@ -52,7 +52,7 @@ export function runBlocker({
   inputs,
   now = Date.now(),
 }: {
-  state: Pick<TitanState, 'pause' | 'projectPauses' | 'accountWaits' | 'accountProbes' | 'accountProviders' | 'config' | 'titanAgent'>
+  state: Pick<TitanState, 'pause' | 'projectPauses' | 'accountWaits' | 'accountProbes' | 'accountLabels' | 'config' | 'titanAgent'>
   card?: Pick<Card, 'id' | 'project' | 'pause' | 'agent' | 'settings'>
   account?: string | null
   model?: string
@@ -108,8 +108,8 @@ export function runBlocker({
     until: wait.until,
     reason: quotaReason({
       account: selected,
+      labels: state.accountLabels,
       wait,
-      provider: state.accountProviders?.[selected],
     }),
   }
 }

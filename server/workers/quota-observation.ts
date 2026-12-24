@@ -243,8 +243,8 @@ function quotaNotices({ state }: { state: TitanState }) {
   ]) => {
     const reason = quotaReason({
       account,
+      labels: state.accountLabels,
       wait,
-      provider: state.accountProviders?.[account],
     })
     const episode = quotaWaitId({
       account,
@@ -274,8 +274,8 @@ function quotaNotices({ state }: { state: TitanState }) {
         const resume = selectedWait.until ? ". I'll resume then." : '.'
         const selectedReason = quotaReason({
           account,
+          labels:state.accountLabels,
           wait:selectedWait,
-          provider:state.accountProviders?.[account],
         })
         notices.push({
           id:`${selectedEpisode}:notice`,
