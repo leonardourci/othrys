@@ -1,5 +1,4 @@
 import { loadTitan } from '#core/store.ts'
-import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
@@ -8,6 +7,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nextFrames, openTitan } from './page.ts'
 import { chrome, fillComposer } from './chrome.ts'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
+import { nameInPolis } from './titans.ts'
 import { createProject } from '../setup/projects.ts'
 import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts'
 import { git } from '../setup/upgrade.ts'
@@ -40,55 +40,6 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
-
-async function nameInPolis({
-  titan,
-  name,
-  polis,
-}: {
-  titan: Titan
-  name: string
-  polis: string
-}) {
-  editSettings({
-    change: ({ document }) => {
-      document.poleis = {
-        [DEFAULT_POLIS]: {
-          folders: [],
-          accounts: Object.keys(document.accounts),
-        },
-        ...document.poleis,
-        [polis]: {
-          folders: [],
-          accounts: ['claude:test'],
-        },
-      }
-    },
-  })
-
-  for (const [
-    flag,
-    value,
-  ] of [
-      [
-        '--name',
-        name,
-      ],
-      [
-        '--polis',
-        polis,
-      ],
-    ]) {
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        flag!,
-        value!,
-      ],
-    })
-  }
-}
 
 async function addRevealProjects({ titan }: { titan: Titan }) {
   const projects: string[] = []

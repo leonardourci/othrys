@@ -3,6 +3,7 @@ import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
+import { nameInPolis } from './titans.ts'
 
 type MicrophoneTestWindow = Window & {
   voiceGain?: GainNode
@@ -314,6 +315,11 @@ test(
       composer,
       stop,
     } = await openChat({ draft: 'hello world' })
+    await nameInPolis({
+      titan,
+      name: 'Dictation start',
+      polis: 'dictation',
+    })
     await composer.waitFor()
     await composer.evaluate(field => field.blur())
     await page.keyboard.press('Alt+KeyT')
@@ -342,13 +348,10 @@ test(
       },
     )
     const other = await othrys.titan()
-    await other.owner({
-      args: [
-        'titan',
-        'set',
-        '--name',
-        'Dictation destination',
-      ],
+    await nameInPolis({
+      titan: other,
+      name: 'Dictation destination',
+      polis: 'dictation',
     })
     await page.getByRole(
       'navigation',
