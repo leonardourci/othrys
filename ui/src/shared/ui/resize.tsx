@@ -45,6 +45,10 @@ export function Resize({
     pointerFocused,
     setPointerFocused,
   ] = useState(false)
+  const [
+    dragging,
+    setDragging,
+  ] = useState(false)
   const current = useRef<number | null>(null)
   const widths = useRef<PanelWidths | null>(null)
   const drag = useRef<{
@@ -83,6 +87,7 @@ export function Resize({
     const width = current.current
     widths.current = null
     drag.current = null
+    setDragging(false)
     show({ width: null })
 
     if (!cancel && width !== null && width !== value) {
@@ -103,7 +108,7 @@ export function Resize({
       aria-valuemax={Number.MAX_SAFE_INTEGER}
       aria-valuetext={`${preview ?? value} pixels`}
       aria-valuenow={preview ?? value}
-      data-resizing={preview !== null}
+      data-resizing={dragging || preview !== null}
       className={`absolute inset-y-0 z-6 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:w-px data-[resizing=true]:after:bg-gold max-phone:hidden ${place} ${keyboardFocus}`}
       onPointerDown={e => {
         if (e.button !== 0 || !e.isPrimary) {
@@ -112,6 +117,7 @@ export function Resize({
 
         e.preventDefault()
         setPointerFocused(true)
+        setDragging(true)
         e.currentTarget.focus()
         e.currentTarget.setPointerCapture(e.pointerId)
         begin({ handle: e.currentTarget })

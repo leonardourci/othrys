@@ -1736,6 +1736,7 @@ test(
       )
       expect(await color()).toBe(NOT_DRAWN)
       await page.mouse.down()
+      expect(await color()).not.toBe(NOT_DRAWN)
       await page.mouse.move(
         x + by,
         y,
