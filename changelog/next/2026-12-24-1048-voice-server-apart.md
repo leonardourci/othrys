@@ -21,4 +21,4 @@ Nothing.
 
 ## Internal
 
-- **A home for programs of their own.** `server/programs` starts, finds, follows, replaces and stops a program, ready for the next one.
+- **A home for programs of their own.** `apps/server/programs` starts, finds, follows, replaces and stops a program, ready for the next one.
