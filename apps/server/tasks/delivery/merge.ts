@@ -199,11 +199,14 @@ async function evidenceOnceChecksEnd({
 }
 
 async function readyDraft({ status }: { status: PullRequestStatus }): Promise<void> {
-  try {
-    if (!status.id) {
-      throw new Error('GitHub gave no ID for it')
-    }
+  if (!status.id) {
+    refuse({
+      message: 'could not mark the draft ready for review: GitHub gave no ID for it; the pull request is still open',
+      code: 'MERGE_FAILED',
+    })
+  }
 
+  try {
     await markPullRequestReady({ id: status.id })
   } catch (error) {
     refuse({
