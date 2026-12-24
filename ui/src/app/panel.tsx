@@ -54,16 +54,8 @@ function useTopEdgePeek({ enabled }: { enabled: boolean }) {
   return peeking
 }
 
-function Brand({
-  connected,
-  offline,
-  news,
-}: {
-  connected: boolean
-  offline: boolean
-  news: ReactNode
-}) {
-  return <div className="brand flex shrink-0 items-center gap-2 text-pane font-bold text-gold max-phone:[&>span]:hidden"><Icon name="othrys" size={ICON_SIZE.brand} /><span>othrys</span>{offline && <span className="offline font-sans text-meta font-normal tracking-normal text-red" role="status">offline</span>}{connected && news}</div>
+function Brand({ offline }: { offline: boolean }) {
+  return <div className="brand flex shrink-0 items-center gap-2 text-pane font-bold text-gold max-phone:[&>span]:hidden"><Icon name="othrys" size={ICON_SIZE.brand} /><span>othrys</span>{offline && <span className="offline font-sans text-meta font-normal tracking-normal text-red" role="status">offline</span>}</div>
 }
 
 export function Panel({
@@ -149,6 +141,7 @@ export function Panel({
   )
   const mainPages = (
     <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
+      {connected && news}
       <IconButton label="Usage" icon="quota" onClick={openUsage} />
       {oracle}
       {!(compact && phone) && (
@@ -197,7 +190,6 @@ export function Panel({
             />
           ) : bar({ openSheet: () => setSheetOpen(true) })}
           {offline && <span className="offline text-meta text-red" role="status">offline</span>}
-          {connected && news}
           {mainPages}
         </header>
         {sheetOpen && (
@@ -216,11 +208,7 @@ export function Panel({
       className={BAR}
       aria-label="Othrys navigation"
     >
-      <Brand
-        connected={connected}
-        offline={offline}
-        news={news}
-      />
+      <Brand offline={offline} />
       {bar({})}
       {mainPages}
     </motion.header>,
