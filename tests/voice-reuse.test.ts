@@ -179,7 +179,8 @@ test.each([
       runs: [run],
       artifacts,
     })
-    expect(output.includes('"ubuntu-24.04"')).toBe(!available)
+    const runners = JSON.parse(output.match(/^runners=(.*)$/m)![1]) as string[]
+    expect(runners.includes('ubuntu-24.04')).toBe(!available)
     const commands = readFileSync(
       calls,
       'utf8',
