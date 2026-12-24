@@ -400,7 +400,8 @@ test(
 
     for (const path of [
       'package.json',
-      'apps',
+      'apps/desktop/profile.ts',
+      'apps/server',
       'scripts',
     ]) {
       cpSync(
@@ -412,13 +413,7 @@ test(
           checkout,
           path,
         ),
-        {
-          recursive: true,
-          filter: source => source !== join(
-            root,
-            'apps/desktop/build',
-          ),
-        },
+        { recursive: true },
       )
     }
 
