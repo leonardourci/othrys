@@ -166,7 +166,12 @@ const FAKE_TIMERS_MESSAGE = 'Fake time only through useFakeClock from tests/setu
 const OWN_MOCK_MESSAGE = 'Run Othrys modules for real and fake only what Othrys does not own (agent CLIs, the network, the platform) at its boundary, so the test checks the app instead of the mock.'
 const TIMEOUT_MESSAGE = 'Keep the default time limit: a longer one hides a slow or missed condition. Wait on what the test needs, or make the code faster.'
 
+const HOME_DELETE_RESTRICTION = {
+  selector: 'CallExpression[callee.name=/^(?:rm|rmSync)$/]:has(Property[key.name="recursive"]):has(CallExpression[callee.name=/^(?:othrysHome|scratchHome)$/], MemberExpression[property.name="OTHRYS_HOME"])',
+  message: 'Delete a folder under the home with removeScratch from tests/setup/scratch.ts. It refuses a path outside the scratch folder, such as the home of whoever runs the tests.',
+}
 const TEST_RESTRICTIONS = [
+  HOME_DELETE_RESTRICTION,
   {
     selector: 'CallExpression[callee.object.name=/^(?:Date|performance)$/][callee.property.name="now"], NewExpression[callee.name="Date"][arguments.length=0]',
     message: CLOCK_MESSAGE,
@@ -615,6 +620,15 @@ export default tseslint.config(
       'othrys/test-determinism': [
         'error',
         TEST_RESTRICTIONS,
+      ],
+    },
+  },
+  {
+    files: ['tests/setup/**/*.ts'],
+    rules: {
+      'othrys/test-determinism': [
+        'error',
+        [HOME_DELETE_RESTRICTION],
       ],
     },
   },

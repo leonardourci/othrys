@@ -282,6 +282,8 @@ test(
 )
 
 const REJECTED_IN_TESTS = [
+  "rmSync(join(process.env.OTHRYS_HOME!, 'titans'), { recursive: true })",
+  "rmSync(join(othrysHome(), 'usage'), { recursive: true, force: true })",
   'const started = Date.now()',
   'const today = new Date()',
   'const startedAt = performance.now()',
@@ -301,6 +303,8 @@ const REJECTED_IN_TESTS = [
   "await expect(page.getByText('Saved')).toBeVisible({ timeout: 30_000 })",
 ]
 const ACCEPTED_IN_TESTS = [
+  "removeScratch({ path: join(process.env.OTHRYS_HOME!, 'titans') })",
+  'rmSync(folderOfThisTest, { recursive: true })',
   "const due = new Date('2026-01-05T10:00:00Z')",
   "await until({ what: 'the card', check: () => card })",
   "vi.mock('node:fs')",
