@@ -577,7 +577,8 @@ const orderIn = async ({
   const buttons = await polis({
     page,
     name,
-  }).getByRole('button').all()
+  }).getByRole('button')
+    .all()
   const labels: string[] = []
 
   for (const button of buttons) {
