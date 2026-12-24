@@ -8,6 +8,7 @@ import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { fakeTailscale } from './setup/tailscale.ts'
 import { fakeVitals, fakeVitalsProgram } from './setup/vitals.ts'
+import { MINUTE_MS, minutesFrom, workedTask } from './setup/worked-task.ts'
 
 const NOBODY = 'http://127.0.0.1:9'
 
@@ -132,6 +133,257 @@ test(
     expect((await machineLines()).slice(before).map(line => `${line.name} ${line.status}`)).toEqual([
       'here away',
       'here back',
+    ])
+  },
+)
+
+interface RanRow {
+  title: string
+  opens?: object
+  ms: number
+  spans: object[]
+}
+
+const ranInTheHourBefore = ({
+  address,
+  time,
+  points,
+}: {
+  address: string
+  time: string
+  points?: number
+}) => ({
+  args: [
+    'machines',
+    '--address',
+    address,
+    '--from',
+    minutesFrom({
+      time,
+      minutes: -60,
+    }),
+    '--to',
+    minutesFrom({
+      time,
+      minutes: 1,
+    }),
+    '--ran',
+    ...(points === undefined ? [] : [
+      '--points',
+      String(points),
+    ]),
+  ],
+})
+
+const inMinutes = ({ ran }: { ran: RanRow[] }) => ran.map(({
+  title,
+  opens,
+  ms,
+  spans,
+}) => ({
+  title,
+  opens,
+  minutes: Math.round(ms / MINUTE_MS),
+  bars: spans.length,
+}))
+
+test(
+  'what ran here lists each thing once: tasks and Titans under today\'s name, anything else under its own',
+  async () => {
+    const vitals = await fakeVitals()
+    const titan = await useMachines({ here: vitals.address })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--name',
+        'Hera',
+      ],
+    })
+    const {
+      id: task,
+      worked,
+    } = await workedTask({
+      titan,
+      key: 'seen',
+    })
+    const run = ({
+      name = 'Othrys task',
+      ref,
+      from,
+      to,
+    }: {
+      name?: string
+      ref?: string
+      from: number
+      to: number
+    }) => ({
+      name,
+      ref,
+      start: minutesFrom({
+        time: worked,
+        minutes: -from,
+      }),
+      end: minutesFrom({
+        time: worked,
+        minutes: -to,
+      }),
+    })
+    vitals.keepRuns({
+      runs: [
+        run({
+          ref: task,
+          from: 40,
+          to: 10,
+        }),
+        run({
+          ref: task,
+          from: 30,
+          to: 20,
+        }),
+        run({
+          name: 'Android build',
+          from: 35,
+          to: 25,
+        }),
+        run({
+          name: 'Android build',
+          from: 22,
+          to: 12,
+        }),
+        run({
+          ref: 'task-of-another-home',
+          from: 75,
+          to: 50,
+        }),
+        run({
+          ref: `$titan/${titan.id}`,
+          from: 9,
+          to: 4,
+        }),
+      ],
+    })
+
+    const read = async ({ points }: { points?: number } = {}) => {
+      const { ran } = await titan.owner(ranInTheHourBefore({
+        address: vitals.address,
+        time: worked,
+        points,
+      }))
+
+      return inMinutes({ ran: ran as RanRow[] })
+    }
+
+    expect(await read()).toEqual([
+      {
+        title: 'Task seen',
+        opens: {
+          titan: titan.id,
+          task,
+        },
+        minutes: 30,
+        bars: 2,
+      },
+      {
+        title: 'Android build',
+        minutes: 20,
+        bars: 2,
+      },
+      {
+        title: 'Othrys task',
+        minutes: 10,
+        bars: 1,
+      },
+      {
+        title: 'Hera',
+        opens: { titan: titan.id },
+        minutes: 5,
+        bars: 1,
+      },
+    ])
+
+    await titan.owner({
+      args: [
+        'task',
+        'rename',
+        'seen',
+        '--title',
+        'Seen again',
+      ],
+    })
+    const wide = await read({ points: 10 })
+    expect(wide.slice(
+      0,
+      2,
+    )).toMatchObject([
+      { title: 'Seen again' },
+      {
+        title: 'Android build',
+        minutes: 20,
+        bars: 1,
+      },
+    ])
+  },
+)
+
+test(
+  'without othrys-vitals this machine still shows its own tasks, and another machine only what it kept itself',
+  async () => {
+    const laptop = await fakeVitals()
+    const titan = await useMachines({
+      here: NOBODY,
+      others: [laptop.address],
+    })
+    const {
+      id: task,
+      worked,
+    } = await workedTask({
+      titan,
+      key: 'alone',
+    })
+    const here = await titan.owner(ranInTheHourBefore({
+      address: NOBODY,
+      time: worked,
+    }))
+    expect(inMinutes({ ran: here.ran as RanRow[] })).toContainEqual({
+      title: 'Task alone',
+      opens: {
+        titan: titan.id,
+        task,
+      },
+      minutes: 0,
+      bars: 1,
+    })
+
+    const onLaptop = ranInTheHourBefore({
+      address: laptop.address,
+      time: worked,
+    })
+    expect(await titan.ownerRefused(onLaptop)).toMatchObject({ code: 'VITALS_TOO_OLD' })
+
+    laptop.keepRuns({
+      runs: [
+        {
+          name: 'Othrys task',
+          ref: task,
+          start: minutesFrom({
+            time: worked,
+            minutes: -5,
+          }),
+        },
+      ],
+    })
+    const there = await titan.owner(onLaptop)
+    expect(inMinutes({ ran: there.ran as RanRow[] })).toEqual([
+      {
+        title: 'Task alone',
+        opens: {
+          titan: titan.id,
+          task,
+        },
+        minutes: 6,
+        bars: 1,
+      },
     ])
   },
 )

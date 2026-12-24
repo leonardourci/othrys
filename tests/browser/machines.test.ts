@@ -3,6 +3,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
+import { minutesFrom, workedTask } from '../setup/worked-task.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
@@ -156,9 +157,17 @@ for (const phone of [
 }
 
 test(
-  'moving over 30 days updates once a frame, without measuring the page or drawing the charts again',
+  'moving over 30 days updates once a frame, without measuring the page or drawing the charts and rows again',
   async () => {
     const here = await fakeVitals({ history: 'filled' })
+    here.keepRuns({
+      runs: [
+        {
+          name: 'Android build',
+          start: '2020-01-01T00:00:00Z',
+        },
+      ],
+    })
     const {
       page,
       usage,
@@ -176,7 +185,7 @@ test(
     const plot = await plotOf({ usage })
     const moment = usage.locator('.machine-moment-time')
     const now = await moment.boundingBox()
-    expect(await moment.innerText()).toBe('Now')
+    expect(await moment.innerText()).toBe('Now · 1 running')
     await page.mouse.move(
       plot.x + 4,
       plot.y + 20,
@@ -218,14 +227,21 @@ test(
         const drawing = new MutationObserver(changes => {
           count.redrawn += changes.length
         })
-        drawing.observe(
+
+        for (const drawn of [
           target,
-          {
-            subtree: true,
-            childList: true,
-            attributes: true,
-          },
-        )
+          charts.querySelector('.ran-bars path')!,
+        ]) {
+          drawing.observe(
+            drawn,
+            {
+              subtree: true,
+              childList: true,
+              attributes: true,
+            },
+          )
+        }
+
         const moving = new MutationObserver(changes => {
           count.moved += changes.length
         })
@@ -275,6 +291,121 @@ test(
     expect(counted.moved).toBeLessThanOrEqual(counted.frames + 1)
     expect(await usage.locator('.machine-value').first()
       .innerText()).not.toBe(before)
+  },
+)
+
+const rowOf = ({
+  usage,
+  title,
+}: {
+  usage: Locator
+  title: string
+}) => usage.locator('.ran-row').filter({ hasText: title })
+
+test(
+  'what ran stands below the charts with the count at the line, and a click opens the task in its Titan',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const other = await app.titan()
+    await other.startTask({ key: 'elsewhere' })
+    const { id } = await other.task({ key: 'elsewhere' })
+    here.keepRuns({
+      runs: [
+        {
+          name: 'Othrys task',
+          ref: id as string,
+          start: '2026-01-05T10:20:00Z',
+          end: '2026-01-05T10:40:00Z',
+        },
+        {
+          name: 'Android build',
+          start: '2026-01-05T10:48:00Z',
+        },
+      ],
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await page.clock.setSystemTime('2026-01-05T11:00:00Z')
+    await openMachine({ usage })
+    const task = rowOf({
+      usage,
+      title: 'Task elsewhere',
+    })
+    const build = rowOf({
+      usage,
+      title: 'Android build',
+    })
+    await task.waitFor()
+    const moment = usage.locator('.machine-moment-time')
+    const weightOf = ({ row }: { row: Locator }) => row.getByText(/Task|Android/)
+      .evaluate(element => Number(getComputedStyle(element).fontWeight))
+    expect(await moment.innerText()).toBe('Now · 1 running')
+    expect(await weightOf({ row: build })).toBeGreaterThan(await weightOf({ row: task }))
+
+    const strip = await plotOf({ usage })
+    await build.scrollIntoViewIfNeeded()
+    const buildBars = await build.locator('[data-plot]').boundingBox()
+    await page.mouse.move(
+      strip.x + strip.width / 2,
+      buildBars!.y + 5,
+    )
+    await until({
+      what: 'the count half an hour ago',
+      check: async () => /^\d.* · 1 task running$/.test(await moment.innerText()),
+    })
+    expect(await weightOf({ row: task })).toBeGreaterThan(await weightOf({ row: build }))
+    expect(await build.getByRole('button').count()).toBe(0)
+
+    await chooseTime({
+      usage,
+      name: 'All time',
+    })
+    await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
+    await task.locator('[data-plot]').click()
+    await page.locator(`[data-titan-workspace="${other.id}"] .card.selected`).getByText('Task elsewhere')
+      .first()
+      .waitFor()
+    expect(await usage.count()).toBe(0)
+  },
+)
+
+test(
+  'without othrys-vitals the tab still shows what ran on this machine',
+  async () => {
+    const here = await fakeVitals()
+    here.sleep()
+    const { worked } = await workedTask({
+      titan: await app.titan(),
+      key: 'unwatched',
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    // The rows end at the last full minute, and this task only just worked.
+    await page.clock.setSystemTime(minutesFrom({
+      time: worked,
+      minutes: 2,
+    }))
+    await usage.getByRole(
+      'tab',
+      { name: 'Accounts' },
+    ).click()
+    await usage.getByRole(
+      'tab',
+      { name: 'Machines' },
+    ).click()
+
+    await usage.getByRole(
+      'list',
+      { name: 'What ran on this machine' },
+    ).getByRole(
+      'button',
+      { name: 'Open Task unwatched' },
+    )
+      .waitFor()
   },
 )
 
