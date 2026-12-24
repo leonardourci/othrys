@@ -161,7 +161,6 @@ export function useSharedSettings({ titanId }: { titanId?: string } = {}): Setti
 export function saveSharedSettings({
   command,
   patch,
-  view,
   revision: settingsRevision,
   titanId,
 }: {
@@ -169,31 +168,26 @@ export function saveSharedSettings({
   patch: Partial<Settings>
   titanId?: string
   revision?: number
-  view?: {
-    patch: Record<string, unknown>
-    revision: number
-  }
 }) {
-  const expectedRevision = view ? view.revision : settingsRevision
-  const revisionGuard = expectedRevision !== undefined ? [
+  const revisionGuard = settingsRevision !== undefined ? [
     '--if-revision',
-    String(expectedRevision),
+    String(settingsRevision),
   ] : []
 
   return sharedSettings().write({
     command,
-    name: view ? 'view' : 'settings',
+    name: 'settings',
     args: [
       'set',
       '--json',
-      JSON.stringify(view?.patch ?? patch),
+      JSON.stringify(patch),
       ...revisionGuard,
       '--event-id',
       crypto.randomUUID(),
     ],
     patch: {
       settings: patch,
-      settingsRevision: view ? undefined : settingsRevision,
+      settingsRevision,
       titanId,
     },
     targets: Object.keys(patch),

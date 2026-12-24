@@ -211,14 +211,6 @@ export function CodeTextPreview({ view }: { view: ViewPreferences }) {
   )
 }
 
-const chatWidth = ({
-  view,
-  dragged,
-}: {
-  view: ViewPreferences
-  dragged: boolean
-}) => dragged ? view.titanWidth : view.defaultTitanWidth
-
 function MiniTitan({
   state,
   chat,
@@ -250,10 +242,7 @@ export function TitanPreview({
   state: TitanState
   view: ViewPreferences
 }) {
-  const chat = chatWidth({
-    view,
-    dragged: true,
-  })
+  const chat = view.defaultTitanWidth
   const rows = Math.max(
     0,
     SCREEN - chat - CHAT_GAP,
@@ -587,14 +576,8 @@ export function ResetPreview({
   state: TitanState
   view: ViewPreferences
 }) {
-  const now = chatWidth({
-    view,
-    dragged: true,
-  })
-  const after = chatWidth({
-    view,
-    dragged: false,
-  })
+  const now = view.titanWidth
+  const after = view.defaultTitanWidth
   const outline = {
     left: 3,
     width: after * TITAN_SCALE,

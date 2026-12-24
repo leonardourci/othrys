@@ -16,7 +16,6 @@ const differs = ({
 const NON_VIEW_KEYS = [
   'voice',
   'doneAfterHours',
-  'reviewMinutes',
   'helper',
   'titanDefaults',
   'logs',

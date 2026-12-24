@@ -3,7 +3,7 @@ import { loadTitan } from '#core/store.ts'
 import { titanIds } from '#core/home-migration.ts'
 import { effectiveView, readSettings, saveSettings, settingsReceipt } from '#settings/store.ts'
 import { isSharedViewKey } from '#settings/model.ts'
-import { DEFAULT_VIEW, resetLayoutWidths, resizeViewPatch } from './view.ts'
+import { DEFAULT_VIEW } from './view.ts'
 import { decideView } from './decisions.ts'
 import { TitanError } from '#store/errors.ts'
 
@@ -71,9 +71,7 @@ export const view = guard({
     }
 
     const m = meta({ values })
-    const entries = Object.entries(resizeViewPatch({
-      patch: patch as Record<string, unknown>,
-    }))
+    const entries = Object.entries(patch as Record<string, unknown>)
     const shared = Object.fromEntries(entries.filter(([key]) => isSharedViewKey({ key })))
     const own = Object.fromEntries(entries.filter(([key]) => !isSharedViewKey({ key })))
     const viewCommit = () => commit({
@@ -157,7 +155,6 @@ export const layout = guard({
     }
 
     const m = meta({ values })
-    const { settings } = readSettings()
 
     const reset = ({ id }: { id: string }) => commit({
       titanId: id,
@@ -168,12 +165,7 @@ export const layout = guard({
       },
       decide: ({ state }) => decideView({
         state,
-        patch: resetLayoutWidths({
-          view: effectiveView({
-            state,
-            settings,
-          }),
-        }),
+        patch: { titanWidth: null },
         meta: m,
       }),
     })

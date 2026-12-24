@@ -1,0 +1,48 @@
+import { beforeAll, expect, test } from 'vitest'
+import { titanIds } from '#core/home-migration.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { openTitan } from './page.ts'
+
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+test(
+  'removing the last Titan from Settings says a fresh one takes its place, and closing opens that one',
+  async () => {
+    const [last] = othrys.home().titans
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: last!.id,
+    })
+    await page.locator('[data-titan-workspace][data-connected=true]').waitFor()
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
+    await page.getByRole(
+      'button',
+      { name: /^Remove / },
+    ).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByText('a fresh, empty one takes its place').waitFor()
+    await dialog.getByRole(
+      'button',
+      { name: /^Remove / },
+    ).click()
+    await dialog.waitFor({ state: 'detached' })
+    await until({
+      what: 'the removed Titan to be gone',
+      check: () => !titanIds().includes(last!.id),
+    })
+    const [freshId] = titanIds()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Close Settings',
+        exact: true,
+      },
+    ).click()
+    await page.locator(`[data-titan-workspace="${freshId}"][data-active=true][data-connected=true]`).waitFor()
+    expect(new URL(page.url()).pathname).toBe(`/titan/${freshId}/`)
+  },
+)

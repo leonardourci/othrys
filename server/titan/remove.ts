@@ -5,6 +5,7 @@ import { titanPool, protectedCopiesFolder, removeTitanPool } from '#projects/rem
 import { requestEnv } from '#core/request-context.ts'
 import { existsSync, rmSync } from 'node:fs'
 import { parse, WRITE, required, meta, type Output } from '#core/cli-support.ts'
+import type { Meta } from '#core/command-meta.ts'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
@@ -12,8 +13,10 @@ import { titanRemoval } from '#core/server-state.ts'
 import { TitanError } from '#store/errors.ts'
 import { checkCopy, removeCopy } from '#projects/copy-check.ts'
 import { titanConfig } from './config.ts'
-import { updateSettingsFile } from '#settings/file.ts'
+import { readSettingsFile, updateSettingsFile } from '#settings/file.ts'
 import { titanEvent } from './titan.ts'
+import type { TitanState } from '#core/model.ts'
+import type { Card } from '#tasks/model.ts'
 
 const removing = new Set<string>()
 
@@ -43,24 +46,22 @@ function removalTarget({
   }
 
   const state = loadTitan({ titanId: id }).state
-  const hasSurvivor = ids.some(otherId => otherId !== id
-    && !loadTitan({ titanId: otherId }).state.config?.removing)
-
-  if (!state.config?.removing && !hasSurvivor) {
-    inform({
-      reason: 'Removing the last Titan; create a Titan to resume work',
-      clear: 'Create a Titan from the header in the UI',
-    })
-  }
 
   if (id === caller) {
     inform({
       reason: 'Removing the caller’s Titan; its agent will stop',
-      clear: 'Create another Titan from the header in the UI',
+      clear: 'Open another Titan in the UI',
     })
   }
 
   return state
+}
+
+function isLast({ id }: { id: string }) {
+  const staying = titanIds().filter(titanId =>
+    !loadTitan({ titanId }).state.config?.removing)
+
+  return staying.length === 1 && staying[0] === id
 }
 
 async function prepareRemoval({
@@ -68,7 +69,7 @@ async function prepareRemoval({
   state,
 }: {
   id: string
-  state: ReturnType<typeof removalTarget>
+  state: TitanState
 }) {
   const copies = removalCopies({
     id,
@@ -129,7 +130,7 @@ function removalCopies({
   state,
 }: {
   id: string
-  state: ReturnType<typeof removalTarget>
+  state: TitanState
 }) {
   const cards = Object.values(state.cards)
   const copies = cards.flatMap(card => card.copy && card.copy.state !== 'removed'
@@ -149,6 +150,70 @@ function removalCopies({
 
   return copies
 }
+
+async function replaceLastTitan({
+  id,
+  state,
+  actor,
+}: {
+  id: string
+  state: TitanState
+  actor: Meta
+}) {
+  const replace = titanRemoval.replace
+
+  if (!replace) {
+    throw new TitanError({
+      message: 'Titan removal requires the running server',
+      code: 'NOT_RUNNING',
+    })
+  }
+
+  const freshId = await replace({
+    titanId: id,
+    polis: readSettingsFile().document.titans[id]?.polis,
+  })
+  const agent = state.config?.titan.agent
+
+  if (agent) {
+    await withWriter({
+      titanId: freshId,
+      fn: ({ writer }) => {
+        const config = titanConfig({
+          state: writer.state,
+          id: freshId,
+        })
+        const chosen = titanEvent({
+          state: writer.state,
+          meta: actor,
+          cardId: '$all',
+          change: {
+            type: 'titan.configured',
+            data: {
+              ...config,
+              titan: {
+                ...config.titan,
+                agent,
+              },
+            },
+          },
+        })
+
+        if ('event' in chosen) {
+          writer.append({ event: chosen.event })
+        }
+      },
+    })
+  }
+
+  inform({
+    reason: 'Removing the last Titan; a fresh, empty one takes its place',
+    clear: `Open Titan ${freshId} in the UI`,
+  })
+}
+
+const holdsWork = ({ card }: { card: Card }) =>
+  `${card.id} “${card.title}” in ${card.copy?.path}`
 
 export async function removeTitanCommand({ args }: { args: string[] }): Promise<Output> {
   const {
@@ -176,6 +241,8 @@ export async function removeTitanCommand({ args }: { args: string[] }): Promise<
   })
   const recordedWork = await removalWork({ paths: plan.paths })
 
+  const unlanded: Card[] = []
+
   for (const card of plan.records.values()) {
     const copy = card.copy
 
@@ -186,13 +253,17 @@ export async function removeTitanCommand({ args }: { args: string[] }): Promise<
       })
 
       if (!check.gone && (!check.clean || !check.landed)) {
-        throw new TitanError({
-          message: `Copy ${copy.path} contains unlanded work`,
-          code: 'CONFLICT',
-          help: ['Land its work before removing this Titan'],
-        })
+        unlanded.push(card)
       }
     }
+  }
+
+  if (unlanded.length) {
+    throw new TitanError({
+      message: `Cards with unlanded work: ${unlanded.map(card => holdsWork({ card })).join('; ')}`,
+      code: 'CONFLICT',
+      help: ['Land or discard the work of each card before removing this Titan'],
+    })
   }
 
   const unknown = plan.pool.slots.find(slot => !plan.recorded.has(slot.path))
@@ -220,33 +291,46 @@ export async function removeTitanCommand({ args }: { args: string[] }): Promise<
     state,
   })
   requireRemovalIdle()
+  removing.add(id)
 
-  await withWriter({
-    titanId: id,
-    removal: true,
-    fn: ({ writer }) => {
-      const pending = titanEvent({
-        state: writer.state,
-        meta: actor,
-        cardId: '$all',
-        change: {
-          type: 'titan.configured',
-          data: {
-            ...titanConfig({
-              state: writer.state,
-              id,
-            }),
-            removing: true,
-            removalWork: recordedWork,
-          },
-        },
+  try {
+    if (isLast({ id })) {
+      await replaceLastTitan({
+        id,
+        state,
+        actor,
       })
+    }
 
-      if ('event' in pending) {
-        writer.append({ event: pending.event })
-      }
-    },
-  })
+    await withWriter({
+      titanId: id,
+      removal: true,
+      fn: ({ writer }) => {
+        const pending = titanEvent({
+          state: writer.state,
+          meta: actor,
+          cardId: '$all',
+          change: {
+            type: 'titan.configured',
+            data: {
+              ...titanConfig({
+                state: writer.state,
+                id,
+              }),
+              removing: true,
+              removalWork: recordedWork,
+            },
+          },
+        })
+
+        if ('event' in pending) {
+          writer.append({ event: pending.event })
+        }
+      },
+    })
+  } finally {
+    removing.delete(id)
+  }
 
   return finishTitanRemoval({ id })
 }

@@ -16,7 +16,7 @@ import { taskMention } from '#titan/mentions.ts'
 import { patchView, viewFor } from '#preferences/view.ts'
 import { pickView } from '#settings/settings.ts'
 import type { Card } from '#tasks/model.ts'
-import { UPGRADE_COMMAND } from '#upgrade/model.ts'
+import { useStartUpgrade } from '#web-upgrade/start-upgrade.ts'
 import { useChatDrafts } from '#web-titan/chat-drafts.ts'
 import { TitanComposerSources } from '#web-titan/composer-sources.tsx'
 import { TitanChat } from '#web-titan/titan-chat.tsx'
@@ -30,8 +30,7 @@ import { focusElement } from '#web-shared/ui/focus.ts'
 import { useSaveView } from '#web-preferences/save-view.ts'
 import { useViewTheme } from '#web-preferences/view-theme.ts'
 import { useProjectIntents } from '#web-projects/project-resource.ts'
-import { SettingsPage } from '#web-settings/settings-page.tsx'
-import { sectionUrl } from '#web-settings/section-route.ts'
+import type { useSettingsPage } from '#web-settings/app-settings.tsx'
 import { MemoryPage } from '#web-memory/memory-page.tsx'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
@@ -56,7 +55,6 @@ import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
 import { FloatingCards, floatingPlaces } from '#web-tasks/floating-cards.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
-import { ACCOUNT_SETTINGS } from '#web-workers/account-model-picker.tsx'
 import { useInstallationPending } from '#web-workers/dispatch-resource.ts'
 import { useCallback,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
 import { useTitan } from './connection.ts'
@@ -64,7 +62,8 @@ import { useTitanEdits } from './titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
 import { TitanChips, MenuTitle, titanWaiting } from './titan-chips.tsx'
 import { useNavHidden } from './nav-visibility.ts'
-import { shortcutLabel, useShortcut } from '#web-shared/shortcuts.ts'
+import { onWorkspaceTarget, openWorkspaceTarget, type WorkspaceTarget } from './workspace-target.ts'
+import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { Chip } from '#web-shared/ui/chip.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
@@ -72,7 +71,6 @@ import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
 import { WhatsNew } from '#web-whats-new/whats-new.tsx'
 import { askForUpgradeCheck } from '#web-upgrade/check-upgrade.ts'
-import type { Harness } from '#workers/providers.ts'
 
 const NAV_SHORTCUT_LABEL = shortcutLabel({ id: 'hide-nav' })
 
@@ -83,13 +81,15 @@ export function TitanView({
   edits,
   preview,
   navigatePage,
+  settings,
 }: {
-  titan: ReturnType<typeof useTitan>
+  titan: Omit<ReturnType<typeof useTitan>, 'select'>
   navigatePage: ReturnType<typeof useTitan>['navigate']
   active: boolean
   covered: boolean
   edits: ReturnType<typeof useTitanEdits>
   preview: SortMove | null
+  settings: Pick<ReturnType<typeof useSettingsPage>, 'open' | 'close' | 'search'>
 }) {
   const {
     state,
@@ -186,70 +186,17 @@ export function TitanView({
     projectRequest,
     setProjectRequest,
   ] = useState(active && new URLSearchParams(location.search).has('add-project'))
-  const [
-    settingsQuery,
-    setSettingsQuery,
-  ] = useState('')
-
-  const beforeSettings = useRef('titan')
 
   const openPage = ({ page: nextPage }: { page: string }) => {
-    if (nextPage === 'settings' && page !== 'settings') {
-      beforeSettings.current = page
+    if (nextPage === 'settings') {
+      settings.open()
+    } else if (page === 'settings' && nextPage === 'titan') {
+      settings.close()
+    } else {
+      setPage({ page: nextPage })
     }
-
-    setSettingsQuery(''); setPage({ page: nextPage })
   }
 
-  useShortcut({
-    id: 'settings',
-    enabled: active,
-    run: () => {
-      openPage({ page: page === 'settings' ? beforeSettings.current : 'settings' })
-    },
-  })
-  const [
-    accountSetup,
-    setAccountSetup,
-  ] = useState<Harness>()
-  useEffect(
-    () => {
-      const open = (event: Event) => {
-        if (!active) {
-          return
-        }
-
-        const requested = (event as CustomEvent<{ harness?: Harness }>).detail.harness
-        setAccountSetup(requested ?? 'claude')
-        setSettingsQuery('Accounts')
-        setPage({ page: 'settings' })
-      }
-
-      window.addEventListener(
-        ACCOUNT_SETTINGS,
-        open,
-      )
-
-      return () => window.removeEventListener(
-        ACCOUNT_SETTINGS,
-        open,
-      )
-    },
-    [
-      active,
-      navigation.titanId,
-      navigation.page,
-      navigatePage,
-    ],
-  )
-  useEffect(
-    () => {
-      if (page !== 'settings') {
-        setAccountSetup(undefined)
-      }
-    },
-    [page],
-  )
   const [
     layer,
     setLayer,
@@ -365,21 +312,10 @@ export function TitanView({
     active,
   })
 
-  const startUpgrade = async () => {
-    try {
-      await command({
-        name: 'titan',
-        args: [
-          'send',
-          `--text=${UPGRADE_COMMAND}`,
-          '--event-id',
-          crypto.randomUUID(),
-        ],
-      })
-    } catch (error) {
-      notify({ text: (error as Error).message })
-    }
-  }
+  const startUpgrade = useStartUpgrade({
+    command,
+    notify,
+  })
 
   const shownTitan = edits.titans.find(h => h.id === navigation.titanId)
   const persistView = useSaveView({
@@ -651,11 +587,6 @@ export function TitanView({
     discussTask({ card })
   }
 
-  const openSettings = ({ query }: { query: string }) => {
-    setAccountSetup(undefined); setSettingsQuery(query); setPage({ page: 'settings' })
-    requestAnimationFrame(() => focusElement({ selector: `[data-settings-titan="${CSS.escape(navigation.titanId)}"] .search-bar-input` }))
-  }
-
   const revealProject = ({ id }: { id: string }) => {
     cancelOpen()
     projectReveal.current?.abort()
@@ -680,76 +611,40 @@ export function TitanView({
     revealProject({ id })
   }
 
-  useEffect(() => {
-    const receive = (event: Event) => {
-      const detail = (event as CustomEvent<{
-        titan: string
-        id?: string
-        path?: string
-        discuss?: boolean
-        addProject?: boolean
-      }>).detail
-
-      if (detail.titan !== navigation.titanId) {
+  useEffect(() => onWorkspaceTarget({
+    receive: ({ target }) => {
+      if (target.titan !== navigation.titanId) {
         return
       }
 
-      if (detail.addProject) {
+      if (target.addProject) {
         requestProject()
       }
 
-      if (detail.path) {
-        selectProject({ path: detail.path })
+      if (target.path) {
+        selectProject({ path: target.path })
       }
 
-      if (detail.id) {
-        if (detail.discuss) {
-          discussTaskById({ id: detail.id })
+      if (target.id) {
+        if (target.discuss) {
+          discussTaskById({ id: target.id })
         } else {
-          revealTask({ id: detail.id })
+          revealTask({ id: target.id })
         }
       }
-    }
+    },
+  }))
 
-    window.addEventListener(
-      'othrys:workspace-target',
-      receive,
-    )
-
-    return () => window.removeEventListener(
-      'othrys:workspace-target',
-      receive,
-    )
-  })
-
-  const oracleTarget = async ({
-    id,
-    path,
+  const oracleTarget = ({
     titan: destination = navigation.titanId,
-    discuss,
-    addProject,
-  }: {
-    id?: string
-    path?: string
-    titan?: string
-    discuss?: boolean
-    addProject?: boolean
-  }) => {
-    await navigate({ url: `/titan/${encodeURIComponent(destination)}/` })
-
-    window.dispatchEvent(new CustomEvent(
-      'othrys:workspace-target',
-      {
-        detail: {
-          titan: destination,
-          id,
-          path,
-          discuss,
-          addProject,
-        },
-      },
-    ))
-  }
+    ...target
+  }: Partial<WorkspaceTarget>) => openWorkspaceTarget({
+    navigate,
+    target: {
+      ...target,
+      titan: destination,
+    },
+  })
 
   const oracleIds = titan.workspaces.filter(workspace => workspace.connected)
     .map(workspace => workspace.navigation.titanId)
@@ -974,7 +869,7 @@ export function TitanView({
               key={item.id}
               variant="titan"
               className="min-h-11 min-w-11"
-              aria-current={item.id === navigation.titanId ? 'page' : undefined}
+              aria-current={page !== 'settings' && item.id === navigation.titanId ? 'page' : undefined}
               onClick={() => choose({
                 action: () => navigate({ url: `/titan/${encodeURIComponent(item.id)}/` })
                   .catch((error: Error) => notify({ text: error.message })),
@@ -1228,7 +1123,7 @@ export function TitanView({
                   discuss: true,
                 })}
                 selectProject={oracleTarget}
-                openSettings={openSettings}
+                openSettings={settings.search}
                 createTask={({ column: group }) => {
                   const projectColumn = columns.find(column => column.id === group)
                   const singleRepository = projectColumn?.repositories.length === 1
@@ -1247,7 +1142,8 @@ export function TitanView({
         >
           <TitanChips
             titans={edits.titans}
-            current={navigation.titanId}
+            surface={navigation.titanId}
+            selected={page === 'settings' ? undefined : navigation.titanId}
             connected={connected}
             navigate={navigate}
             menu={titanMenu}
@@ -1487,49 +1383,6 @@ export function TitanView({
                 </TaskReferencesProvider>
               </div>
             </KeepWhileCovered>
-          )}
-          {active && page === 'settings' && createPortal(
-            <div
-              className="settings-route fixed inset-x-0 top-topbar-height bottom-0 z-65 flex bg-background [&>.settings-page]:w-full [&>.settings-page]:min-w-0 [&[hidden]]:hidden"
-              data-ui-surface="settings"
-              data-settings-titan={navigation.titanId}
-              hidden={!active || page !== 'settings'}
-              style={runtimeStyle(fontSizes)}
-            >
-              <ProfileSurface name="settings" titanId={navigation.titanId}>
-                <SettingsPage
-                  titans={navigation.titans}
-                  commandFor={titan.commandFor}
-                  key={`${navigation.section}:${settingsQuery}`}
-                  initialQuery={settingsQuery}
-                  accountSetup={accountSetup}
-                  hidden={page !== 'settings'}
-                  section={navigation.section}
-                  openSection={async ({ id }) => {
-                    try {
-                      await navigatePage({
-                        url: sectionUrl({
-                          titanId: navigation.titanId,
-                          section: id,
-                        }),
-                      })
-                      setSettingsQuery('')
-                    } catch (error) {
-                      notify({ text: error instanceof Error ? error.message : String(error) })
-                    }
-                  }}
-                  state={state}
-                  connected={connected}
-                  view={view}
-                  save={save}
-                  command={command}
-                  notify={notify}
-                  upgrade={upgrade}
-                  startUpgrade={startUpgrade}
-                />
-              </ProfileSurface>
-            </div>,
-            document.body,
           )}
           {active && page === 'memory' && createPortal(
             <div
