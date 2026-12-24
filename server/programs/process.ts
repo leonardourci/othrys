@@ -22,7 +22,6 @@ export interface ProgramProcess {
   home: string
   url: string
   checksum: string
-  apiVersion: number
 }
 
 const home = () => canonical({ path: othrysHome() }) ?? othrysHome()
@@ -57,7 +56,7 @@ function readRecord({ name }: { name: string }): ProgramProcess | undefined {
     const validPid = typeof saved?.pid === 'number' && Number.isSafeInteger(saved.pid) && saved.pid > 0
     const validStart = typeof saved?.start === 'string' && saved.start.length > 0
 
-    if (!validPid || !validStart || typeof saved?.checksum !== 'string' || typeof saved.apiVersion !== 'number') {
+    if (!validPid || !validStart || typeof saved?.checksum !== 'string') {
       return undefined
     }
 
@@ -67,7 +66,6 @@ function readRecord({ name }: { name: string }): ProgramProcess | undefined {
       home: String(saved.home),
       url: listenerUrl({ value: saved.url }),
       checksum: saved.checksum,
-      apiVersion: saved.apiVersion,
     }
   } catch {
     return undefined
@@ -223,13 +221,11 @@ function launch({
 
 export async function startProcess({
   name,
-  apiVersion,
   binary,
   checksum,
   signal,
 }: {
   name: string
-  apiVersion: number
   binary: string
   checksum: string
   signal: AbortSignal
@@ -272,7 +268,6 @@ export async function startProcess({
     start,
     home: home(),
     checksum,
-    apiVersion,
   }
   privateDir({ dir: programFolder({ name }) })
   replaceFile({

@@ -45,6 +45,17 @@ const server = createServer((
   req,
   res,
 ) => {
+  const silent = existsSync(join(
+    process.env.OTHRYS_HOME,
+    'fixture-voice-silent',
+  ))
+
+  if (req.url === '/voice/events' && silent) {
+    res.writeHead(404).end()
+
+    return
+  }
+
   if (req.url === '/voice/events') {
     follow({ res })
 

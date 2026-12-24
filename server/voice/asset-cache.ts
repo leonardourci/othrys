@@ -155,6 +155,7 @@ export function voiceAssetCache({
       return undefined
     }
 
+    const answers = format.apiVersion === VOICE_API_VERSION
     const versionMatches = version === undefined || asset.version === version
 
     const identityMatches = fingerprint === undefined
@@ -163,7 +164,41 @@ export function voiceAssetCache({
 
     return {
       asset,
-      usable: format.apiVersion === VOICE_API_VERSION && versionMatches && identityMatches,
+      answers,
+      usable: answers && versionMatches && identityMatches,
+    }
+  }
+
+  const checkedProgram = async ({ asset }: { asset: VoiceAsset }) => {
+    const path = paths({ asset }).binary
+
+    try {
+      const size = await lstat(path)
+
+      const previous = verified
+      const sameIdentity = previous?.inode === size.ino && previous.device === size.dev
+      const sameFile = previous?.path === path && sameIdentity
+      const sameSize = size.size === asset.bytes && previous?.size === size.size
+      const sameTimes = previous?.mtime === size.mtimeMs && previous.ctime === size.ctimeMs
+      const unchanged = size.isFile() && sameFile && sameSize && sameTimes
+
+      if (!unchanged) {
+        verified = await checksum({
+          path,
+          asset,
+        })
+      }
+    } catch (error) {
+      if (error instanceof VoiceProgramIntegrityError || (error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return undefined
+      }
+
+      throw error
+    }
+
+    return {
+      path,
+      asset,
     }
   }
 
@@ -175,41 +210,12 @@ export function voiceAssetCache({
     async installed() {
       const program = await recorded()
 
-      if (!program?.usable) {
-        return undefined
-      }
+      return program?.usable ? checkedProgram(program) : undefined
+    },
+    async earlier() {
+      const program = await recorded()
 
-      const { asset } = program
-      const path = paths({ asset }).binary
-
-      try {
-        const size = await lstat(path)
-
-        const previous = verified
-        const sameIdentity = previous?.inode === size.ino && previous.device === size.dev
-        const sameFile = previous?.path === path && sameIdentity
-        const sameSize = size.size === asset.bytes && previous?.size === size.size
-        const sameTimes = previous?.mtime === size.mtimeMs && previous.ctime === size.ctimeMs
-        const unchanged = size.isFile() && sameFile && sameSize && sameTimes
-
-        if (!unchanged) {
-          verified = await checksum({
-            path,
-            asset,
-          })
-        }
-      } catch (error) {
-        if (error instanceof VoiceProgramIntegrityError || (error as NodeJS.ErrnoException).code === 'ENOENT') {
-          return undefined
-        }
-
-        throw error
-      }
-
-      return {
-        path,
-        asset,
-      }
+      return program?.answers && !program.usable ? checkedProgram(program) : undefined
     },
     async download({
       asset,

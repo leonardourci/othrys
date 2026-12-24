@@ -5,7 +5,6 @@ import { trackDictations } from './dictations.ts'
 import { isVoiceStatus, VOICE_MODEL, type VoiceStatus } from './model.ts'
 import { observeVoiceLine } from './observability.ts'
 import { voiceProgram, type VoiceProgramOptions } from './program.ts'
-import { VOICE_API_VERSION } from './protocol.ts'
 
 const REQUEST_TIMEOUT_MS = 120_000
 const MAX_REPLY_BYTES = 1024 * 1024
@@ -55,7 +54,6 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
   const dictations = trackDictations()
   const server = connectProgram({
     name: 'voice',
-    apiVersion: VOICE_API_VERSION,
     eventsPath: '/voice/events',
     observe: observeVoiceLine,
     installed: program.path,
@@ -184,6 +182,26 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
     },
   })
 
+  const usesEarlierProgram = async () => {
+    if (server.isServing() && program.updating()) {
+      return true
+    }
+
+    if (!await program.earlier()) {
+      return false
+    }
+
+    try {
+      await server.url()
+
+      return true
+    } catch (error) {
+      program.earlierFailed({ error })
+
+      return false
+    }
+  }
+
   return {
     dictations,
     updateProgram,
@@ -204,18 +222,16 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
       await updateProgram()
       const dictating = input.path === '/voice/warm' || input.path === '/v1/audio/transcriptions'
 
-      if (dictating && !server.isServing()) {
+      const earlierServes = await usesEarlierProgram()
+
+      if (dictating && !earlierServes) {
         await program.updated()
       }
 
-      const found = await program.status()
-      const earlierServes = server.isServing() && (found.updating || await program.outdated())
-      const installation = earlierServes ? {
-        ...found,
-        installed: true,
-      } : found
+      const installation = await program.status({ earlierServes })
+      const installing = input.path === '/voice/download' && !earlierServes
 
-      if (input.path === '/voice/download') {
+      if (installing) {
         program.download({
           ready: async ({
             path,
@@ -281,7 +297,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
         }
       }
 
-      const result = await upstream(input.path === '/voice/download' ? {
+      const result = await upstream(installing ? {
         ...input,
         path: '/voice/status',
         method: 'GET',
