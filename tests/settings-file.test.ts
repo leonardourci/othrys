@@ -159,8 +159,12 @@ test.each([
       args: ['check'],
     })
 
-    expect(answer.type).toBe('receipt')
-    expect((answer.missing as { name: string }[]).some(item => item.name === 'auth:claude:test')).toBe(reported)
+    const signedOut = [expect.objectContaining({ name: 'auth:claude:test' })]
+
+    expect(answer).toMatchObject({
+      type: 'receipt',
+      missing: reported ? expect.arrayContaining(signedOut) : expect.not.arrayContaining(signedOut),
+    })
   },
 )
 
