@@ -133,11 +133,13 @@ export function createTitanTurns({
     agent,
     input,
     actor,
+    eventId,
   }: {
     writer: Writer
     agent: AgentRef
     input: SessionObservation
     actor: string
+    eventId?: string
   }): void
   stoppedFor: ReturnType<typeof createTitanOperations>['stoppedFor']
   helperPending(): boolean
@@ -699,6 +701,7 @@ export function createTitanTurns({
               agent: previous.agent,
               input: { activity: 'working' },
               actor,
+              eventId: resumedTurn ? `${id}:turn` : undefined,
             })
           } else {
             applyDecision({

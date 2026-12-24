@@ -144,7 +144,10 @@ export function findTitanTurnToResume({
   const session = state.sessions?.[sessionId({ agent })]
   const lastFinishedSeq = session?.turnFinishedSeq ?? 0
   const deliveryMatchesLastFinish = session?.titanTurn?.finishedThrough === lastFinishedSeq
-  const recordedTurn = deliveryMatchesLastFinish ? session?.titanTurn : session?.turn
+  const delivered = deliveryMatchesLastFinish ? session?.titanTurn : undefined
+  const turn = session?.turn
+  const cutResume = turn?.id.startsWith('resume:') && turn.seq > (delivered?.seq ?? 0)
+  const recordedTurn = cutResume ? turn : delivered ?? turn
   const legacyTurn = recordedTurn ? undefined : scanChanges({
     titanId,
     cardId: TITAN_CARD,
