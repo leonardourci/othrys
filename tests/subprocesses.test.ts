@@ -258,7 +258,6 @@ test(
     const commands = [
       'git',
       'gh',
-      'gh-axi',
       'ps',
     ].map(tool => join(
       fake.folder,
@@ -320,7 +319,7 @@ test(
       fake.calls,
       'utf8',
     ).trim()
-      .split('\n')).toHaveLength(8)
+      .split('\n')).toHaveLength(6)
   },
 )
 
@@ -453,18 +452,17 @@ test(
   async () => {
     const fake = fakeTool({
       name: 'api-requests',
-      tool: 'gh-axi',
-      output: 'payload: "{}"\n',
+      tool: 'gh',
+      output: 'HTTP/2.0 200 OK\r\n\r\n{}',
     })
-    const original = process.env.OTHRYS_GH_AXI
-    process.env.OTHRYS_GH_AXI = fake.command
+    const original = process.env.OTHRYS_GH
+    process.env.OTHRYS_GH = fake.command
     const endpoint = '/repos/coalescing-test/pulls/1'
     const read = { args: [endpoint] }
     const write = {
       args: [
-        endpoint,
-        '--method',
         'POST',
+        endpoint,
       ],
     }
     const pending = Promise.all([
@@ -494,7 +492,7 @@ test(
         'utf8',
       ).trim()
         .split('\n')
-        .filter(line => line.startsWith('api ' + endpoint + ' '))
+        .filter(line => line.includes(endpoint))
       expect(calls.filter(line => line.includes('--method POST'))).toHaveLength(2)
       expect(calls.filter(line => !line.includes('--method POST'))).toHaveLength(1)
     } finally {
@@ -504,9 +502,9 @@ test(
       )
 
       if (original === undefined) {
-        delete process.env.OTHRYS_GH_AXI
+        delete process.env.OTHRYS_GH
       } else {
-        process.env.OTHRYS_GH_AXI = original
+        process.env.OTHRYS_GH = original
       }
 
       await pending.catch(() => {})
@@ -697,10 +695,10 @@ test(
     const page = await titan.page()
     const fake = fakeTool({
       name: 'github-follow',
-      tool: 'gh-axi',
+      tool: 'gh',
     })
-    const originalTool = process.env.OTHRYS_GH_AXI
-    process.env.OTHRYS_GH_AXI = fake.command
+    const originalTool = process.env.OTHRYS_GH
+    process.env.OTHRYS_GH = fake.command
 
     try {
       await titan.owner({
@@ -730,9 +728,9 @@ test(
       )
 
       if (originalTool === undefined) {
-        delete process.env.OTHRYS_GH_AXI
+        delete process.env.OTHRYS_GH
       } else {
-        process.env.OTHRYS_GH_AXI = originalTool
+        process.env.OTHRYS_GH = originalTool
       }
 
       page.close()

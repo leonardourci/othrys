@@ -18,6 +18,7 @@ shells/desktop/build/
 
 voice-server/target/
 hook-program/target/
+apps/vitals/target/
 hook-program/built/
 .othrys-build-*/
 .othrys-download-*/

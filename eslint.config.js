@@ -11,7 +11,7 @@ import tailwind from 'eslint-plugin-better-tailwindcss'
 
 // A specifier into another folder: one that climbs with ../ or descends with ./<folder>/.
 const OTHER_FOLDER = /^(\.\.\/|\.\/.*\/)/
-const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for server/, #web-<folder>/<file> for ui/src/.'
+const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for apps/server/, #web-<folder>/<file> for apps/web/src/.'
 
 const ICON_PACKAGES = /^(?!@tabler\u002ficons-react(?:\u002f|$))(?:lucide(?:-react)?|phosphor-react|react-feather|@fortawesome|(?![.#])[^\u002f]*icon[^\u002f]*|@[^\u002f]+\u002f[^\u002f]*icon[^\u002f]*)/
 const ICON_LIBRARIES = new RegExp(`${ICON_PACKAGES.source}(?:\\u002f|$)`)
@@ -46,7 +46,7 @@ const IMPORT_RESTRICTIONS = [
   },
 ]
 
-const GITHUB_API = 'server/integrations/github/api.ts'
+const GITHUB_API = 'apps/server/integrations/github/api.ts'
 const RAW_GH_RESTRICTIONS = [
   {
     selector: ':matches(Property[key.name="command"] > Literal.value, CallExpression[callee.name=/^(?:exec|spawn)/] > Literal.arguments:first-child)[value=/^gh(?:-axi)?$/]',
@@ -67,17 +67,17 @@ const HOT_PATH_RESTRICTIONS = [
 ]
 
 const HOT_PATH = [
-  'server/titan/send-cli.ts',
-  'server/titan/chat-queue.ts',
-  'server/titan/chat-messages.ts',
-  'server/chat/capture.ts',
-  'server/chat/read.ts',
-  'server/chat/rows.ts',
-  'server/chat/cli.ts',
-  'server/core/server-state.ts',
+  'apps/server/titan/send-cli.ts',
+  'apps/server/titan/chat-queue.ts',
+  'apps/server/titan/chat-messages.ts',
+  'apps/server/chat/capture.ts',
+  'apps/server/chat/read.ts',
+  'apps/server/chat/rows.ts',
+  'apps/server/chat/cli.ts',
+  'apps/server/core/server-state.ts',
 ]
 
-const STYLED_WEB = ['ui/**/*.{ts,tsx}']
+const STYLED_WEB = ['apps/web/**/*.{ts,tsx}']
 
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose'
 const PALETTE_COLOR = `(?:(?:${PALETTE})-\\d+|white|black)`
@@ -156,9 +156,15 @@ const DOM_STYLE_RESTRICTION = {
   message: 'Use classes for fixed values and applyRuntimeStyle for computed DOM geometry.',
 }
 
-const RUNTIME_STYLE = 'ui/src/shared/ui/runtime-style.ts'
-const CLIPBOARD = 'ui/src/shared/clipboard.ts'
-const SHORTCUTS = 'ui/src/shared/shortcuts.ts'
+const CHIP_CLASSES = /^(?=(?:.*\s)?rounded-full(?:\s|$))(?=(?:.*\s)?border(?:-|\s|$))(?=(?:.*\s)?px-)/
+const CHIP_RESTRICTION = {
+  selector: `:matches(Literal[value=${CHIP_CLASSES}], TemplateElement[value.raw=${CHIP_CLASSES}])`,
+  message: 'Use Chip, ChipButton, ChipLink or AddChip from #web-shared/ui/chip.tsx instead of writing a chip by hand.',
+}
+
+const RUNTIME_STYLE = 'apps/web/src/shared/ui/runtime-style.ts'
+const CLIPBOARD = 'apps/web/src/shared/clipboard.ts'
+const SHORTCUTS = 'apps/web/src/shared/shortcuts.ts'
 
 const CLOCK_MESSAGE = "Give the code a fixed time (new Date('2026-01-05T10:00:00Z') or a now option): the real clock makes the result depend on when the test runs."
 const SLEEP_MESSAGE = 'Wait for the condition itself (until with a check, expect.poll or a promise the code settles), not for time: a fixed delay passes or fails with machine load.'
@@ -219,7 +225,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     files: [
-      'server/**',
+      'apps/server/**',
       'shells/**',
       'scripts/**',
       'eslint/**',
@@ -230,7 +236,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['ui/**'],
+    files: ['apps/web/**'],
     languageOptions: { globals: globals.browser },
   },
   {
@@ -238,7 +244,7 @@ export default tseslint.config(
     plugins: { 'better-tailwindcss': tailwind },
     settings: {
       'better-tailwindcss': {
-        entryPoint: './ui/src/index.css',
+        entryPoint: './apps/web/src/index.css',
         selectors: {
           extends: [
             {
@@ -483,7 +489,7 @@ export default tseslint.config(
   },
   {
     // The app reads best with one JSX prop per line once an element spans lines.
-    files: ['ui/**/*.tsx'],
+    files: ['apps/web/**/*.tsx'],
     rules: {
       '@stylistic/jsx-max-props-per-line': [
         'error',
@@ -519,8 +525,8 @@ export default tseslint.config(
   },
   {
     files: [
-      'server/**',
-      'ui/src/**',
+      'apps/server/**',
+      'apps/web/src/**',
       'scripts/**',
     ],
     rules: {
@@ -543,7 +549,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['server/**'],
+    files: ['apps/server/**'],
     ignores: [GITHUB_API],
     rules: {
       'no-restricted-syntax': [
@@ -572,6 +578,7 @@ export default tseslint.config(
         'error',
         ...IMPORT_RESTRICTIONS,
         ...STYLE_RESTRICTIONS,
+        CHIP_RESTRICTION,
         DOM_STYLE_RESTRICTION,
         HOVER_RESTRICTION,
       ],
@@ -589,7 +596,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['ui/**'],
+    files: ['apps/web/**'],
     ignores: [CLIPBOARD],
     rules: {
       'no-restricted-properties': [

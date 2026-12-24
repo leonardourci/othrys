@@ -1,4 +1,4 @@
-import { desktopProfile } from './profile.ts'
+import { desktopProfile, START_PAGE } from './profile.ts'
 import { limitPermissions } from './permissions.ts'
 import { desktopUpdates } from './updates.ts'
 import { autoUpdater, app, BrowserWindow, systemPreferences, dialog, Menu, nativeTheme, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
@@ -72,7 +72,7 @@ function connectLocal() {
 
 const bootstrap = pathToFileURL(join(
   import.meta.dirname,
-  'ui/index.html',
+  START_PAGE,
 )).href
 const ABORTED_NAVIGATION = -3
 const preferences = () => join(

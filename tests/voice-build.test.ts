@@ -42,19 +42,19 @@ test(
     }
 
     for (const file of [
-      'server/changelog/notes.ts',
-      'server/cli/version.ts',
-      'server/cli/version-name.ts',
-      'server/cli/voice-inputs.ts',
-      'server/core/run-process.ts',
-      'server/core/diagnostics.ts',
-      'server/core/log-line.ts',
-      'server/diagnostics/context.ts',
-      'server/diagnostics/log-failure.ts',
-      'server/diagnostics/repeated-lines.ts',
-      'server/store/installation.ts',
-      'server/store/paths.ts',
-      'server/store/storage.ts',
+      'apps/server/changelog/notes.ts',
+      'apps/server/cli/version.ts',
+      'apps/server/cli/version-name.ts',
+      'apps/server/cli/voice-inputs.ts',
+      'apps/server/core/run-process.ts',
+      'apps/server/core/diagnostics.ts',
+      'apps/server/core/log-line.ts',
+      'apps/server/diagnostics/context.ts',
+      'apps/server/diagnostics/log-failure.ts',
+      'apps/server/diagnostics/repeated-lines.ts',
+      'apps/server/store/installation.ts',
+      'apps/server/store/paths.ts',
+      'apps/server/store/storage.ts',
       'setup/config/titan-accounts.example.json',
       'setup/config/titan-dispatch.example.json',
     ]) {
@@ -77,7 +77,7 @@ test(
 
     const upgrade = join(
       root,
-      'server/upgrade',
+      'apps/server/upgrade',
     )
     mkdirSync(
       upgrade,
@@ -86,7 +86,7 @@ test(
     cpSync(
       join(
         repository,
-        'server/upgrade/staged-build.ts',
+        'apps/server/upgrade/staged-build.ts',
       ),
       join(
         upgrade,
@@ -128,21 +128,21 @@ test(
     writeFileSync(
       join(
         root,
-        'server/cli/othrys.ts',
+        'apps/server/cli/othrys.ts',
       ),
       '#!/usr/bin/env node\nexport const fixture = true\n',
     )
     writeFileSync(
       join(
         root,
-        'server/store/fixture.ts',
+        'apps/server/store/fixture.ts',
       ),
       'export const fixture = true\n',
     )
     writeFileSync(
       join(
         root,
-        'server/store/home-format.json',
+        'apps/server/store/home-format.json',
       ),
       '{}',
     )
@@ -158,32 +158,32 @@ test(
           moduleResolution: 'NodeNext',
           customConditions: ['source'],
           rewriteRelativeImportExtensions: true,
-          rootDir: 'server',
+          rootDir: 'apps/server',
           outDir: 'dist',
           types: ['node'],
           skipLibCheck: true,
         },
-        include: ['server'],
+        include: ['apps/server'],
       }),
     )
     mkdirSync(
       join(
         root,
-        'ui',
+        'apps/web',
       ),
       { recursive: true },
     )
     writeFileSync(
       join(
         root,
-        'ui/index.html',
+        'apps/web/index.html',
       ),
       '<html><body>Build fixture</body></html>',
     )
     writeFileSync(
       join(
         root,
-        'ui/vite.config.ts',
+        'apps/web/vite.config.ts',
       ),
       'export default { root: import.meta.dirname }\n',
     )
@@ -192,7 +192,7 @@ test(
       'voice-server/src',
       'voice-server/Cargo.toml',
       'voice-server/Cargo.lock',
-      'server/voice/protocol.ts',
+      'apps/server/voice/protocol.ts',
       '.github/workflows/voice-build.yml',
     ]) {
       const destination = join(

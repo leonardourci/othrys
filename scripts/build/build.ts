@@ -85,7 +85,7 @@ try {
       copyFileSync(
         join(
           root,
-          'server/store/home-format.json',
+          'apps/server/store/home-format.json',
         ),
         join(
           out,
@@ -168,7 +168,7 @@ try {
           '--configLoader',
           'native',
           '--config',
-          'ui/vite.config.ts',
+          'apps/web/vite.config.ts',
           '--outDir',
           web,
         ],

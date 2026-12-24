@@ -12,7 +12,7 @@ const PATTERNS_TOO_BROAD_TO_COVER_A_TEST = [
   EVERYTHING,
   'browser/*',
 ]
-const FEATURE_FOLDER = /^(?:server|ui\/src)\/([^/]+)$/
+const FEATURE_FOLDER = /^apps\/(?:server|web\/src)\/([^/]+)$/
 const TEST_FILE = /^tests\/((?:browser\/)?[^/]+)\.test\.ts$/
 const SHOWN_REASONS = 3
 
@@ -177,8 +177,8 @@ const summaryOf = ({
 const problems = () => {
   const keys = Object.keys(scope.paths)
   const features = [
-    'server',
-    'ui/src',
+    'apps/server',
+    'apps/web/src',
   ].flatMap(root => readdirSync(root)
     .map(name => `${root}/${name}`)
     .filter(path => statSync(path).isDirectory()))

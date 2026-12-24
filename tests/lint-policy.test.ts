@@ -101,7 +101,7 @@ test(
     } of cases) {
       const results = await eslint.lintText(
         source,
-        { filePath: 'ui/src/shell/policy.tsx' },
+        { filePath: 'apps/web/src/shell/policy.tsx' },
       )
       expect(results.map(result => result.fatalErrorCount)).toEqual([0])
       const rejected = results.flatMap(result => result.messages)
@@ -139,7 +139,7 @@ test(
     } of cases) {
       const results = await eslint.lintText(
         source,
-        { filePath: 'server/tasks/delivery/policy.ts' },
+        { filePath: 'apps/server/tasks/delivery/policy.ts' },
       )
       const rejected = results.flatMap(result => result.messages)
         .filter(message => message.ruleId === 'no-restricted-syntax')
@@ -159,42 +159,42 @@ test(
     const cases = [
       {
         source: settings,
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 1,
       },
       {
         source: "const dictate = (event: KeyboardEvent) => event.code === 'KeyT' && (event.altKey || event.ctrlKey)",
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 1,
       },
       {
         source: "const open = (event: KeyboardEvent) => event.ctrlKey && event.key.toLowerCase() === 'a'",
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 1,
       },
       {
         source: "const send = (event: KeyboardEvent) => (event.metaKey || event.ctrlKey) && event.key === 'Enter'",
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 0,
       },
       {
         source: "const undo = (event: KeyboardEvent) => (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z'",
-        filePath: 'ui/src/titan/editor.ts',
+        filePath: 'apps/web/src/titan/editor.ts',
         errors: 0,
       },
       {
         source: "const typed = (event: KeyboardEvent) => !event.metaKey && !event.ctrlKey && event.key === 'a'",
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 0,
       },
       {
         source: "const selected = (event: KeyboardEvent, mode: string) => event.ctrlKey && mode === 'a'",
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 0,
       },
       {
         source: settings,
-        filePath: 'ui/src/shared/shortcuts.ts',
+        filePath: 'apps/web/src/shared/shortcuts.ts',
         errors: 0,
       },
     ]
@@ -226,37 +226,37 @@ test(
     const cases = [
       {
         source: 'const ids = Object.keys(state.cards)',
-        filePath: 'server/titan/send-cli.ts',
+        filePath: 'apps/server/titan/send-cli.ts',
         errors: 1,
       },
       {
         source: 'for (const session of Object.values(snapshot.sessions)) session.id',
-        filePath: 'server/chat/capture.ts',
+        filePath: 'apps/server/chat/capture.ts',
         errors: 1,
       },
       {
         source: 'const copy = structuredClone(state)',
-        filePath: 'server/chat/rows.ts',
+        filePath: 'apps/server/chat/rows.ts',
         errors: 1,
       },
       {
         source: "import { readdirSync } from 'node:fs'; const names = readdirSync(folder)",
-        filePath: 'server/core/server-state.ts',
+        filePath: 'apps/server/core/server-state.ts',
         errors: 1,
       },
       {
         source: "import fs from 'node:fs'; const names = fs.readdirSync(folder)",
-        filePath: 'server/chat/read.ts',
+        filePath: 'apps/server/chat/read.ts',
         errors: 1,
       },
       {
         source: 'const labels = Object.keys(message.labels)',
-        filePath: 'server/titan/send-cli.ts',
+        filePath: 'apps/server/titan/send-cli.ts',
         errors: 0,
       },
       {
         source: 'const ids = Object.keys(state.cards)',
-        filePath: 'server/tasks/cards.ts',
+        filePath: 'apps/server/tasks/cards.ts',
         errors: 0,
       },
     ]
@@ -295,7 +295,7 @@ const REJECTED_IN_TESTS = [
   'vi.runAllTicks()',
   'vi.runToLastTimerAsync()',
   "vi.mock('#core/store.ts')",
-  "vi.mock('../server/core/store.ts', () => ({}))",
+  "vi.mock('../apps/server/core/store.ts', () => ({}))",
   "test('saves', async () => {}, 60_000)",
   'beforeAll(async () => {}, 60_000)',
   "await until({ what: 'the card', check: () => card, timeoutMs: 60_000 })",

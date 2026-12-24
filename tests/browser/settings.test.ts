@@ -288,14 +288,13 @@ test(
     await page.getByRole(
       'region',
       {
-        name: 'Titans',
+        name: 'Poleis and projects',
         exact: true,
       },
     ).getByRole(
       'button',
-      { name: /^Remove / },
+      { name: /^Your preferences/ },
     )
-      .first()
       .waitFor({ state: 'visible' })
 
     await page.goto(`${base}appearance/`)
@@ -644,7 +643,7 @@ test(
     await page.getByRole(
       'region',
       {
-        name: 'Titans',
+        name: 'Cards and chat',
         exact: true,
       },
     ).getByText(
@@ -965,6 +964,75 @@ test(
 )
 
 test(
+  'on a phone a finger just above a model opens its menu, and one just above its cross removes it',
+  async () => {
+    const titan = await othrys.titan()
+    const previous = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = previous.dispatch
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels = {
+          ...document.dispatch.levels,
+          hard: {
+            effort: 'medium',
+            models: [
+              { harness: 'claude' },
+              { harness: 'codex' },
+            ],
+          },
+        }
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+      touch: true,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/accounts/`)
+    const chip = page.locator('.level-row[data-level="hard"] .model-chip').first()
+
+    const pressAbove = async ({ name }: { name: RegExp }) => {
+      const control = chip.getByRole(
+        'button',
+        { name },
+      )
+      await control.scrollIntoViewIfNeeded()
+      const controlBox = await control.boundingBox()
+      const chipBox = await chip.boundingBox()
+      // KEEP: a tap snaps to the nearest control in Chrome; a click lands on the exact point.
+      await page.mouse.click(
+        controlBox!.x + controlBox!.width / 2,
+        chipBox!.y - 2,
+      )
+    }
+
+    await pressAbove({ name: /account, levels and order/ })
+    await page.getByRole(
+      'button',
+      { name: 'Try later' },
+    ).waitFor()
+    await page.keyboard.press('Escape')
+
+    await pressAbove({ name: /^Remove default model/ })
+    await until({
+      what: 'the model removed from hard',
+      check: () => savedSettings().dispatch.levels?.hard?.models.length === 1,
+    })
+  },
+)
+
+test(
   'Settings Models lists settings-defined command agents as configured in settings.json without edits, and adding a login keeps the default logins',
   async () => {
     const titan = await othrys.titan()
@@ -1174,23 +1242,12 @@ test(
         exact: true,
       },
     ).click()
-    await page.getByRole(
-      'button',
-      {
-        name: 'Settings',
-        exact: true,
-      },
-    ).click()
     await sections.waitFor()
+    expect(new URL(page.url()).pathname).toBe('/settings/poleis/')
     await page.keyboard.press('ControlOrMeta+Comma')
     await sections.waitFor({ state: 'detached' })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Close Memory',
-        exact: true,
-      },
-    ).waitFor()
+    await page.goto(`${new URL(page.url()).href}memory/`)
+    await page.waitForURL('**/settings/poleis/')
   },
 )
 
@@ -1286,7 +1343,7 @@ const pageFlows = ({ titanId }: { titanId: string }) => readdirSync(logsDir())
   .map(line => line.action)
 
 test(
-  'the workspace is as the owner left it after Settings and Memory close, and each opening and closing is logged',
+  'the workspace is as the owner left it after Settings closes, also when Memory opened it, and each opening and closing is logged',
   async () => {
     const titan = await othrys.titan()
 
@@ -1334,7 +1391,7 @@ test(
     }
 
     await button({ name: 'Memory' }).click()
-    await button({ name: 'Close Memory' }).waitFor()
+    await button({ name: 'Close Settings' }).waitFor()
     await page.goBack()
     await expectWorkspaceKept()
 
@@ -1372,8 +1429,6 @@ test(
         return [
           'settings.open',
           'settings.close',
-          'memory.open',
-          'memory.close',
         ].every(action => flows.includes(action))
       },
     })

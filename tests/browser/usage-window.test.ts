@@ -353,6 +353,15 @@ test(
     await hard.locator('.model-chip').nth(1)
       .waitFor({ state: 'detached' })
     expect(await blocked.getAttribute('data-before-edit')).toBe('')
+    const premium = usage.locator('.level-row[data-level="premium"]')
+    await premium.getByText(
+      'Effort: high',
+      { exact: true },
+    ).waitFor()
+    expect(await premium.getByRole(
+      'button',
+      { name: /effort/i },
+    ).count()).toBe(0)
 
     await hard.getByRole(
       'button',
@@ -709,6 +718,25 @@ test(
       'group',
       { name: 'Which model on codex:test?' },
     )
+    await until({
+      what: 'the page to take clicks again after the drop',
+      check: () => choices.evaluate(menu => {
+        let arrived = false
+        menu.addEventListener(
+          'click',
+          () => {
+            arrived = true
+          },
+          { once: true },
+        )
+        menu.dispatchEvent(new MouseEvent(
+          'click',
+          { bubbles: true },
+        ))
+
+        return arrived
+      }),
+    })
     await choices.getByRole(
       'button',
       { name: /gpt/ },

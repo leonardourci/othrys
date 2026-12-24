@@ -154,7 +154,7 @@ test(
     } of cases) {
       const reports = await linter.lintText(
         source,
-        { filePath: 'ui/src/shared/ui/lint-policy.tsx' },
+        { filePath: 'apps/web/src/shared/ui/lint-policy.tsx' },
       )
       const messages = reports.flatMap(report => report.messages)
       expect(
@@ -166,7 +166,7 @@ test(
     const valid = 'const width = window.innerWidth; const element = document.createElement("div"); applyRuntimeStyle({ element, values: { width, maxHeight: width } }); element.classList.add("flex", "text-ink"); <div className="flex w-floating-card text-ink hover:text-gold [&>span]:truncate" style={runtimeStyle({ width, left: -width, top: +width, fontSize: `${width}px` })} />'
     const reports = await linter.lintText(
       valid,
-      { filePath: 'ui/src/shared/ui/lint-policy.tsx' },
+      { filePath: 'apps/web/src/shared/ui/lint-policy.tsx' },
     )
     const policyRules = new Set([
       'better-tailwindcss/no-restricted-classes',
@@ -222,7 +222,7 @@ test(
 
     const cases = [
       {
-        path: 'server/core/server.ts',
+        path: 'apps/server/core/server.ts',
         commands: ['format'],
         instructions: [
           'review-code',
@@ -260,7 +260,7 @@ test(
         ],
       },
       {
-        path: 'ui/src/titan/titan-chat.tsx',
+        path: 'apps/web/src/titan/titan-chat.tsx',
         commands: ['format'],
         instructions: [
           'review-code',
@@ -324,7 +324,7 @@ test(
       paths: [
         'docs/testing.md',
         'tests/access.test.ts',
-        'ui/src/titan/titan-chat.tsx',
+        'apps/web/src/titan/titan-chat.tsx',
         '.github/workflows/tests.yml',
       ],
     })
@@ -386,8 +386,8 @@ const writeTestMap = ({ root }: { root: string }) => {
       always: ['basics'],
       paths: {
         'docs': [],
-        'server/core': ['*'],
-        'server/tasks': ['cards'],
+        'apps/server/core': ['*'],
+        'apps/server/tasks': ['cards'],
         'skills': ['cards'],
         'tests/browser': ['browser/*'],
       },
@@ -396,8 +396,8 @@ const writeTestMap = ({ root }: { root: string }) => {
     'tests/cards.test.ts': '',
     'tests/tasks.test.ts': '',
     'tests/browser/tasks-board.test.ts': '',
-    'server/core/store.ts': '',
-    'server/tasks/model.ts': '',
+    'apps/server/core/store.ts': '',
+    'apps/server/tasks/model.ts': '',
     'skills/othrys-use-cli/SKILL.md': '',
     'docs/testing.md': '',
   }
@@ -494,27 +494,27 @@ test.each([
   {
     name: 'a feature folder with docs',
     paths: [
-      'server/tasks/model.ts',
+      'apps/server/tasks/model.ts',
       'docs/tasks.md',
       'README.md',
     ],
     output: 'tests=tests/basics.test.ts tests/browser/tasks-board.test.ts tests/cards.test.ts tests/tasks.test.ts\nvoice=false\nhooks=false\n',
     summary: [
       '| `tests/basics.test.ts` | always runs |',
-      '| `tests/cards.test.ts` | `server/tasks/model.ts` |',
-      '| `tests/browser/tasks-board.test.ts` | `server/tasks/model.ts` |',
+      '| `tests/cards.test.ts` | `apps/server/tasks/model.ts` |',
+      '| `tests/browser/tasks-board.test.ts` | `apps/server/tasks/model.ts` |',
     ],
     status: 0,
   },
   {
     name: 'shared code',
     paths: [
-      'server/tasks/model.ts',
-      'server/core/store.ts',
+      'apps/server/tasks/model.ts',
+      'apps/server/core/store.ts',
     ],
     output: 'tests=all\nvoice=false\nhooks=false\n',
     summary: [
-      '`server/core/store.ts` is shared code (`server/core`)',
+      '`apps/server/core/store.ts` is shared code (`apps/server/core`)',
       '- `tests/cards.test.ts`',
     ],
     status: 0,
@@ -522,7 +522,7 @@ test.each([
   {
     name: 'feature Markdown chooses no tests',
     paths: [
-      'server/tasks/README.md',
+      'apps/server/tasks/README.md',
       'tests/cards.test.ts',
     ],
     output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
@@ -530,7 +530,7 @@ test.each([
   },
   {
     name: 'a push to main',
-    paths: ['server/tasks/model.ts'],
+    paths: ['apps/server/tasks/model.ts'],
     push: true,
     output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
@@ -1159,7 +1159,7 @@ test(
     mkdirSync(
       join(
         root,
-        'ui/src',
+        'apps/web/src',
       ),
       { recursive: true },
     )
@@ -1182,8 +1182,8 @@ test(
     ).toBe(0)
 
     for (const folder of [
-      'server/voice',
-      'ui/src/voice',
+      'apps/server/voice',
+      'apps/web/src/voice',
     ]) {
       mkdirSync(
         join(
@@ -1211,7 +1211,7 @@ test(
     rmSync(
       join(
         root,
-        'server/core',
+        'apps/server/core',
       ),
       { recursive: true },
     )
@@ -1222,7 +1222,7 @@ test(
       ),
       'utf8',
     ))
-    map.paths['server/tasks'].push('gone')
+    map.paths['apps/server/tasks'].push('gone')
     writeFileSync(
       join(
         root,
@@ -1234,12 +1234,12 @@ test(
     expect(result.status).toBe(1)
     const problems = result.stderr.trim().split('\n')
     expect(problems.sort()).toEqual([
-      'server/voice has no entry in tests/scope.json',
+      'apps/server/voice has no entry in tests/scope.json',
+      'apps/web/src/voice has no entry in tests/scope.json',
       'tests/browser/orphan.test.ts is in no entry of tests/scope.json',
       'tests/orphan.test.ts is in no entry of tests/scope.json',
+      'tests/scope.json names apps/server/core, which does not exist',
       'tests/scope.json names gone, which matches no test file',
-      'tests/scope.json names server/core, which does not exist',
-      'ui/src/voice has no entry in tests/scope.json',
     ])
   },
 )

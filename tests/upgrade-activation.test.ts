@@ -370,7 +370,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
     )
     Object.assign(
       process.env,
-      fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
+      fakeGithubTools({ answers: 'upgrade-gh-answers.mjs' }),
     )
     process.env.OTHRYS_FAKE_UPGRADE_ARTIFACT = config
     const env = {
@@ -1143,11 +1143,10 @@ writeFileSync('dist/version.json', JSON.stringify({ label: 'v0.0.1-canary.1', co
       { mode: 0o755 },
     )
     process.env.PATH = `${bin}:${process.env.PATH}`
-    process.env.OTHRYS_GH_AXI = join(
+    process.env.OTHRYS_GH = join(
       root,
-      'unavailable-gh-axi',
+      'unavailable-gh',
     )
-    process.env.OTHRYS_GH = process.env.OTHRYS_GH_AXI
     const result = await runUpgrade({
       root: folder.install,
       channel: 'canary',
