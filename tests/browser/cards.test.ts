@@ -1675,7 +1675,7 @@ test(
 )
 
 test(
-  'the border between the chat and the rows drags by its visible grip, stops where a card still fits and keeps its width',
+  'the border between the chat and the rows drags from any height, stops where a card still fits and keeps its width, and is colored only with the keyboard focus or while dragged',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({
@@ -1704,51 +1704,63 @@ test(
       check: async () => await widthOf({ panel: chat }) === width
         && await border.getAttribute('aria-valuenow') === String(width),
     })
-    const grip = () => border.evaluate(element => {
-      const style = getComputedStyle(
-        element,
-        '::after',
-      )
-      const box = element.getBoundingClientRect()
+    const NOT_DRAWN = 'rgba(0, 0, 0, 0)'
+    const color = () => border.evaluate(element => getComputedStyle(
+      element,
+      '::after',
+    ).backgroundColor)
+
+    const lineAt = async ({ height }: { height: number }) => {
+      const box = (await chat.boundingBox())!
 
       return {
-        color: style.backgroundColor,
-        x: box.left + parseFloat(style.left) + parseFloat(style.width) / 2,
-        y: box.top + parseFloat(style.top) + parseFloat(style.height) / 2,
+        x: box.x + box.width,
+        y: box.y + box.height * height,
       }
-    })
+    }
 
-    const drag = async ({ by }: { by: number }) => {
+    const drag = async ({
+      by,
+      height,
+    }: {
+      by: number
+      height: number
+    }) => {
       const {
         x,
         y,
-      } = await grip()
+      } = await lineAt({ height })
       await page.mouse.move(
         x,
         y,
       )
+      expect(await color()).toBe(NOT_DRAWN)
       await page.mouse.down()
       await page.mouse.move(
         x + by,
         y,
       )
+      expect(await color()).not.toBe(NOT_DRAWN)
       await page.mouse.up()
     }
 
     await rows.waitFor()
-    const resting = await grip()
-    expect(resting.color).not.toBe('rgba(0, 0, 0, 0)')
-    const chatRight = (await chat.boundingBox())!.x + await widthOf({ panel: chat })
-    expect(resting.x).toBeGreaterThanOrEqual(chatRight)
-    expect(resting.x).toBeLessThanOrEqual((await rows.boundingBox())!.x)
-
     const startWidth = await widthOf({ panel: chat })
-    await drag({ by: 120 })
+    await drag({
+      by: 120,
+      height: 0.1,
+    })
     await chatIs({ width: startWidth + 120 })
-    await drag({ by: -200 })
+    await drag({
+      by: -200,
+      height: 0.95,
+    })
     await chatIs({ width: startWidth - 80 })
 
-    await drag({ by: 5000 })
+    await drag({
+      by: 5000,
+      height: 0.5,
+    })
     const narrowestRows = await widthOf({ panel: rows })
     expect(narrowestRows).toBeGreaterThan(380)
     const widestChat = await widthOf({ panel: chat })
@@ -1770,12 +1782,22 @@ test(
     const {
       x,
       y,
-    } = await grip()
+    } = await lineAt({ height: 0.3 })
     await page.mouse.dblclick(
       x,
       y,
     )
     await chatIs({ width: startWidth })
+    await page.mouse.move(
+      0,
+      0,
+    )
+    await chat.locator('.composer-text').focus()
+    expect(await color()).toBe(NOT_DRAWN)
+    await border.focus()
+    await page.keyboard.press('ArrowRight')
+    await chatIs({ width: startWidth + 8 })
+    expect(await color()).not.toBe(NOT_DRAWN)
   },
 )
 

@@ -44,7 +44,7 @@ const setView = ({
   ],
 })
 
-const rowsGrip = ({ workspace }: { workspace: Locator }) => workspace.getByRole(
+const rowsLine = ({ workspace }: { workspace: Locator }) => workspace.getByRole(
   'separator',
   { name: 'Resize project rows' },
 )
@@ -73,14 +73,14 @@ const edges = async ({ panel }: { panel: Locator }) => {
 
 const dragBy = async ({
   page,
-  grip,
+  line,
   distance,
 }: {
   page: Page
-  grip: Locator
+  line: Locator
   distance: number
 }) => {
-  const box = (await grip.boundingBox())!
+  const box = (await line.boundingBox())!
   const x = box.x + box.width / 2
   const y = box.y + box.height / 2
   await page.mouse.move(
@@ -156,9 +156,9 @@ test(
       page,
       titan: second,
     })
-    const grip = rowsGrip({ workspace })
+    const line = rowsLine({ workspace })
     await next.locator('.composer-text').waitFor()
-    await grip.waitFor()
+    await line.waitFor()
 
     const widths = async () => ({
       rows: (await edges({ panel: rows })).width,
@@ -177,7 +177,7 @@ test(
     }
     await dragBy({
       page,
-      grip,
+      line,
       distance: 100,
     })
     await until({
@@ -193,13 +193,13 @@ test(
     expect((await edges({ panel: next })).left).toBe((await edges({ panel: workspace })).right)
 
     await page.reload()
-    await grip.waitFor()
+    await line.waitFor()
     await until({
       what: 'the dragged width after a reload',
       check: async () => (await widths()).rows === wider.rows,
     })
 
-    await grip.dblclick()
+    await line.dblclick()
     await until({
       what: 'the default width after a double click',
       check: async () => (await widths()).rows === DEFAULT_VIEW.rowsWidth,
@@ -208,12 +208,21 @@ test(
 )
 
 test(
-  'rows saved wider than the window leave their grip in it, which still drags them narrower',
+  'rows saved wider than the window keep the line that ends them in it, where it drags them narrower and leaves a card clickable to its edge',
   async () => {
     const titan = await othrys.titan()
     await setView({
       titan,
       patch: { rowsWidth: WIDER_THAN_THE_WINDOW },
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'At the edge',
+      ],
     })
     const page = await openTitan({
       port: othrys.port(),
@@ -226,20 +235,29 @@ test(
       titan,
     })
     const rows = workspace.locator('.titan-main')
-    const grip = rowsGrip({ workspace })
+    const line = rowsLine({ workspace })
     await until({
-      what: 'the Titan to fill the window with its grip inside',
+      what: 'the Titan to fill the window with its line inside',
       check: async () => (await edges({ panel: workspace })).width === SMALL_WINDOW.width
-        && (await edges({ panel: grip })).right <= SMALL_WINDOW.width,
+        && (await edges({ panel: line })).right <= SMALL_WINDOW.width,
     })
+    const card = workspace.locator('[data-column] [data-card]')
+    await card.click({
+      position: {
+        x: (await edges({ panel: card })).width - 2,
+        y: 20,
+      },
+    })
+    await page.locator('[data-floating-card]').waitFor()
+    await page.keyboard.press('Escape')
     const { width } = await edges({ panel: rows })
     await dragBy({
       page,
-      grip,
+      line,
       distance: -100,
     })
     await until({
-      what: 'the rows to end where the grip was let go',
+      what: 'the rows to end where the line was let go',
       check: async () => (await edges({ panel: rows })).width === width - 100,
     })
   },
@@ -384,11 +402,11 @@ test(
       page,
       titan: second,
     })
-    const grip = rowsGrip({ workspace: next })
-    await grip.waitFor()
+    const line = rowsLine({ workspace: next })
+    await line.waitFor()
     const rows = next.locator('.titan-main')
     const startingWidth = (await edges({ panel: rows })).width
-    await grip.focus()
+    await line.focus()
     await page.keyboard.press('End')
     await until({
       what: 'the grown Titan to remain whole',
@@ -403,7 +421,7 @@ test(
 )
 
 test(
-  'a grip dragged until its Titan passes the window stays under the pointer, and letting go brings the Titan in whole',
+  'a line dragged until its Titan passes the window stays under the pointer, and letting go brings the Titan in whole',
   async () => {
     const { second } = await neighbours()
     const page = await openTitan({
@@ -472,6 +490,6 @@ test(
     await workspace.locator('.composer-text').waitFor()
     expect((await edges({ panel: workspace.locator('.workspace-chat') })).width).toBe(PHONE.width)
     expect((await edges({ panel: workspace.locator('.titan-main') })).width).toBe(PHONE.width)
-    expect(await rowsGrip({ workspace }).isVisible()).toBe(false)
+    expect(await rowsLine({ workspace }).isVisible()).toBe(false)
   },
 )
