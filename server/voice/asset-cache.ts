@@ -2,7 +2,7 @@ import { VOICE_API_VERSION } from './protocol.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { chmod, copyFile, lstat, mkdtemp, open, readdir, readFile, rename, rm, rmdir } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 import { VOICE_CANARY_WORKFLOW, VoiceAssetUnavailable, voiceCanaryArtifactName, voiceAssetRecord, type VoiceAsset } from './asset-source.ts'
 import { downloadCanaryArtifact } from '#upgrade/artifacts.ts'
@@ -419,16 +419,16 @@ export function voiceAssetCache({
       return binary
     },
     async removeOlder() {
-      if (!verified) {
+      const program = await recorded()
+
+      if (!program?.usable) {
         return
       }
-
-      const current = basename(dirname(verified.path))
 
       for (const name of await readdir(directory)) {
         const sha256 = DOWNLOADED.exec(name)?.[1]
 
-        if (!sha256 || sha256 === current) {
+        if (!sha256 || sha256 === program.asset.sha256) {
           continue
         }
 
