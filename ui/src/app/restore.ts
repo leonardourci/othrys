@@ -21,22 +21,14 @@ export type PageView = {
 }
 
 // The view a Titan opens with: the one it saved, unless its link opens a project or settings.
-export function openingView({
-  restored,
-  titanId,
-}: {
-  restored: Restore
-  titanId: string
-}): PageView {
-  const search = new URLSearchParams(location.search)
-  const task = location.pathname === `/titan/${encodeURIComponent(titanId)}/` ? search.get('task') : null
-  const openProject = search.has('open-project')
+export function openingView({ restored }: { restored: Restore }): PageView {
+  const openProject = new URLSearchParams(location.search).has('open-project')
   const opened = restored.expanded ?? (restored.selected ? [restored.selected] : [])
   const lastOpened = restored.expanded?.at(-1) ?? null
 
   return {
     page: 'titan',
-    selected: task ?? (openProject ? null : restored.selected ?? lastOpened),
+    selected: openProject ? null : restored.selected ?? lastOpened,
     expanded: openProject ? [] : opened,
     revealed: restored.revealed ?? {
       scope: '',
@@ -257,12 +249,9 @@ export function usePersistView({
         const axis = group?.closest<HTMLElement>('.workspace-axis')
         const offset = scroll.workspaceAxis
 
-        if (offset && group?.dataset.active === 'true' && axis) {
+        if (offset && offset[0] > 0 && group?.dataset.active === 'true' && axis) {
           axis.scrollTo({
-            left: Number(group.dataset.axisOffset ?? 0) + Math.max(
-              0,
-              offset[0],
-            ),
+            left: Number(group.dataset.axisOffset ?? 0) + offset[0],
             behavior: 'instant',
           })
         }

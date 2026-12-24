@@ -2,10 +2,12 @@ import { chmodSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { flushLogs, logMode } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
-import { DEFAULT_VOICE } from '#voice/model.ts'
+import { DEFAULT_VOICE, VOICE_MODEL } from '#voice/model.ts'
+import { trackDictations } from '#voice/dictations.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { createServer, request } from 'node:http'
 import { localToken } from '#core/server-state.ts'
+import { useFakeClock } from './setup/clock.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
@@ -172,6 +174,168 @@ test(
       file.path,
       'utf8',
     ).includes('PRIVATE_UPSTREAM_ERROR'))).toBe(false)
+  },
+)
+
+test(
+  'a restart waits for a recording and its transcription, and no longer than a recording can be',
+  () => {
+    const started = Date.parse('2026-01-05T10:00:00Z')
+    const clock = useFakeClock({
+      now: '2026-01-05T10:00:00Z',
+      dateOnly: true,
+    })
+    const after = ({ seconds }: { seconds: number }) => clock.set({
+      at: new Date(started + seconds * 1000).toISOString(),
+    })
+    const dictations = trackDictations()
+    expect(dictations.active()).toBe(false)
+
+    dictations.recording({ lease: 'closed page' })
+    after({ seconds: 59 })
+    expect(dictations.active()).toBe(true)
+    after({ seconds: 61 })
+    expect(dictations.active()).toBe(false)
+
+    dictations.recording({ lease: 'canceled' })
+    dictations.recorded({
+      lease: 'canceled',
+      discarded: true,
+    })
+    expect(dictations.active()).toBe(false)
+
+    dictations.recording({ lease: 'uploading' })
+    dictations.recorded({
+      lease: 'uploading',
+      discarded: false,
+    })
+    expect(dictations.active()).toBe(true)
+    const transcribed = dictations.transcribing()
+    after({ seconds: 90 })
+    expect(dictations.active()).toBe(true)
+    transcribed()
+    expect(dictations.active()).toBe(false)
+
+    for (let seconds = 100; seconds < 700; seconds += 20) {
+      after({ seconds })
+      dictations.recording({ lease: 'left on' })
+      expect(dictations.active()).toBe(true)
+    }
+
+    after({ seconds: 700 })
+    dictations.recording({ lease: 'left on' })
+    expect(dictations.active()).toBe(false)
+  },
+)
+
+test(
+  'the server reports itself busy while a page records or waits for its text, so an upgrade restarts after it',
+  async () => {
+    const heard = Promise.withResolvers<void>()
+    const answer = Promise.withResolvers<void>()
+    const model = {
+      id: VOICE_MODEL,
+      name: 'Fixture model',
+      filename: 'model.gguf',
+      bytes: 1,
+      installed: true,
+    }
+    const engine = createServer(async (
+      req,
+      res,
+    ) => {
+      req.resume()
+
+      if (req.url === '/v1/audio/transcriptions') {
+        heard.resolve()
+        await answer.promise
+        res.end(JSON.stringify({ text: 'Kept through the upgrade.' }))
+
+        return
+      }
+
+      res.end(JSON.stringify({
+        phase: 'ready',
+        lease: 'recording',
+        model,
+        models: [model],
+        downloadedBytes: 0,
+        totalBytes: 1,
+      }))
+    })
+    await new Promise<void>(resolve => engine.listen(
+      0,
+      '127.0.0.1',
+      resolve,
+    ))
+    onTestFinished(() => new Promise<void>(resolve => engine.close(() => resolve())))
+    const serverUrl = `http://127.0.0.1:${(engine.address() as { port: number }).port}`
+    editSettings({
+      change: ({ document }) => {
+        document.global.voice = {
+          ...DEFAULT_VOICE,
+          serverUrl,
+        }
+      },
+    })
+    await until({
+      what: 'the fixture voice server selected',
+      check: () => server.home().settings.settings.voice.serverUrl === serverUrl,
+    })
+    const authorization = `Bearer ${localToken()}`
+
+    const warm = async ({ body }: { body: object }) => {
+      const response = await fetch(
+        `http://127.0.0.1:${server.port()}/api/voice/warm`,
+        {
+          method: 'POST',
+          headers: {
+            authorization,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        },
+      )
+      expect(response.status).toBe(200)
+    }
+
+    const busy = async () => (await (await fetch(`http://127.0.0.1:${server.port()}/health`)).json()).midTurn
+    expect(await busy()).toBe(false)
+    const form = new FormData()
+    form.set(
+      'audio',
+      new Blob(
+        ['fixture-audio'],
+        { type: 'audio/webm' },
+      ),
+      'recording.webm',
+    )
+    const transcription = fetch(
+      `http://127.0.0.1:${server.port()}/api/voice/transcribe`,
+      {
+        method: 'POST',
+        headers: { authorization },
+        body: form,
+      },
+    )
+    await heard.promise
+    expect(await busy()).toBe(true)
+    answer.resolve()
+    expect(await (await transcription).json()).toEqual({ text: 'Kept through the upgrade.' })
+    await until({
+      what: 'the transcription to stop holding a restart',
+      check: async () => !await busy(),
+    })
+    await warm({ body: {} })
+    expect(await busy()).toBe(true)
+    await warm({
+      body: {
+        lease: 'recording',
+        release: true,
+        discard: true,
+      },
+    })
+    expect(await busy()).toBe(false)
   },
 )
 

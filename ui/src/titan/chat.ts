@@ -2,12 +2,21 @@ import { messageLookupCommand } from '#titan/message-reference.ts'
 import { taskMention } from '#titan/mentions.ts'
 import type { TitanStatus } from '#titan/model.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
+import { clock } from '#web-shared/time.ts'
 import type { Compaction } from '#workers/compaction/model.ts'
 
 export type { DraftComment as ChatComment } from '#titan/drafts/model.ts'
 import type { DraftComment as ChatComment } from '#titan/drafts/model.ts'
 
 const SHORT_QUOTE_WORDS = 3
+const COMMENTS_HEADING = '## Comments on your reply from '
+const COMMENT_HEADING = '### Comment '
+const MESSAGE_SECTION = '## Message\n'
+const MESSAGE_REFERENCE = 'Message reference: '
+const SURROUNDING_MESSAGES = 'Read surrounding messages: '
+const COMMENT_PREVIEW = 48
+const COMMENT_LINE = new RegExp(`^${COMMENT_HEADING}\\d+$`)
+const ESCAPED_LINE = /^(\s*)\\([>#])/
 
 // Edits read the newest list and write through, so a removed comment stays removed and back-to-back edits all land.
 export function commentUpdates({
@@ -141,7 +150,7 @@ const quotedComment = ({
 
   const quoted = paragraph ? `${quote}\n>\n${markdownQuote({ text: markdownQuote({ text: paragraph }) })}` : quote
 
-  return `### Comment ${number}\n${quoted}\n\n${words}`
+  return `${COMMENT_HEADING}${number}\n${quoted}\n\n${words}`
 }
 
 export function orderedComments({ comments }: { comments: ChatComment[] }) {
@@ -236,10 +245,10 @@ export function commentReply({
       titanId,
       card,
     })
-    const reference = first.reference ? `Message reference: ${first.reference}\n` : ''
-    const lookup = command ? `\n\n${reference}Read surrounding messages: \`${command}\`` : ''
+    const reference = first.reference ? `${MESSAGE_REFERENCE}${first.reference}\n` : ''
+    const lookup = command ? `\n\n${reference}${SURROUNDING_MESSAGES}\`${command}\`` : ''
 
-    return `## Comments on your reply from ${first.at ?? first.messageId}${lookup}\n\n${items.map((
+    return `${COMMENTS_HEADING}${first.at ?? first.messageId}${lookup}\n\n${items.map((
       comment,
       index,
     ) => quotedComment({
@@ -249,10 +258,85 @@ export function commentReply({
   })
 
   if (draft.trim()) {
-    sections.push(`## Message\n${draft}`)
+    sections.push(`${MESSAGE_SECTION}${draft}`)
   }
 
   return sections.join('\n\n')
+}
+
+const cutComment = ({ text }: { text: string }) => {
+  if (text.length <= COMMENT_PREVIEW) {
+    return text
+  }
+
+  const words = text.slice(
+    0,
+    COMMENT_PREVIEW + 1,
+  ).replace(
+    /\s+\S*$/,
+    '',
+  )
+
+  return `${words}…`
+}
+
+const commentParts = ({ text }: { text: string }) => {
+  const parts: string[][] = []
+  let part: string[] | undefined
+
+  for (const line of text.split('\n')) {
+    if (line.startsWith(COMMENTS_HEADING)) {
+      part = undefined
+    } else if (COMMENT_LINE.test(line)) {
+      part = []
+      parts.push(part)
+    } else {
+      part?.push(line)
+    }
+  }
+
+  return parts
+}
+
+export function commentReplySummary({ text }: { text: string }) {
+  if (!text.startsWith(COMMENTS_HEADING)) {
+    return undefined
+  }
+
+  const messageAt = text.indexOf(`\n\n${MESSAGE_SECTION}`)
+  const comments = commentParts({
+    text: messageAt < 0 ? text : text.slice(
+      0,
+      messageAt,
+    ),
+  })
+  const [firstComment] = comments
+
+  if (!firstComment) {
+    return undefined
+  }
+
+  const message = messageAt < 0 ? '' : text.slice(messageAt + `\n\n${MESSAGE_SECTION}`.length)
+  const firstWords = firstComment.filter(line => !line.startsWith('>'))
+    .map(line => line.replace(
+      ESCAPED_LINE,
+      '$1$2',
+    ))
+    .join(' ')
+    .replace(
+      /\s+/g,
+      ' ',
+    )
+    .trim()
+  const noun = comments.length === 1 ? 'comment' : 'comments'
+
+  return {
+    line: `${comments.length} ${noun}: "${cutComment({ text: firstWords })}"`,
+    parts: [
+      ...comments.map(lines => lines.join('\n').trim()),
+      message.trim(),
+    ].filter(Boolean),
+  }
 }
 
 export function quoteInto({
@@ -299,40 +383,6 @@ export function duration({ ms }: { ms: number }) {
 
   return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`
 }
-
-export const clock = (() => {
-  const options: Intl.DateTimeFormatOptions = {
-    hour: 'numeric',
-    minute: '2-digit',
-  }
-  const minutes = new Intl.DateTimeFormat(
-    [],
-    options,
-  )
-  const seconds = new Intl.DateTimeFormat(
-    [],
-    {
-      ...options,
-      second: '2-digit',
-    },
-  )
-
-  return ({
-    at,
-    seconds: showSeconds = false,
-  }: {
-    at: string
-    seconds?: boolean
-  }) => {
-    const date = new Date(at)
-
-    if (Number.isNaN(date.getTime())) {
-      return date.toLocaleTimeString()
-    }
-
-    return (showSeconds ? seconds : minutes).format(date)
-  }
-})()
 
 // Shown in the header only while Titan cannot start: nothing else can happen until a start works.
 export const titanDown = ({ status }: { status?: TitanStatus }) => status?.state === 'down'

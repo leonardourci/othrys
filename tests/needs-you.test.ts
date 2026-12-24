@@ -53,7 +53,7 @@ test(
       check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text === 'Which input should I use?',
     })
 
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which input should I use?')
     await titan.owner({
       args: [
@@ -65,7 +65,7 @@ test(
       ],
     })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
   },
 )
@@ -114,7 +114,7 @@ test(
       line: 'reply: Worker answered a separate follow-up',
     })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which result do you prefer?')
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which result do you prefer?')
     await titan.owner({
       args: [
@@ -140,7 +140,7 @@ test(
       ],
     })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Keep investigating?')
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Keep investigating?')
     await titan.owner({
       args: [
@@ -227,6 +227,7 @@ test(
       'activity.log',
     )
     await app.restart({
+      restored: titan,
       whileStopped: () => {
         createTaskFiles({
           home: process.env.OTHRYS_HOME!,
@@ -468,7 +469,7 @@ test(
       pendingPath,
       'utf8',
     )).toBe(originalPending)
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect((await titan.task({ key: 'legacy-pending' })).status).toBe('needs you')
     expect((await titan.task({ key: 'legacy-activity' })).status).toBe('needs you')
     expect(loadTitan({ titanId: titan.id }).state.titanMessages?.filter(message =>
@@ -519,7 +520,7 @@ test(
         'Use the first input and keep the result',
       ],
     })
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[card.id]?.needsYou).toBeFalsy()
     expect((await titan.task({ key: 'legacy-pending' })).status).not.toBe('needs you')
     expect((await titan.task({ key: 'legacy-activity' })).status).not.toBe('needs you')
@@ -544,8 +545,7 @@ test(
   },
 )
 
-// Flaky in CI (7 failures from 12-16 to 12-22, 6 of them on PRs that did not touch it): the test's in-process restart keeps the same open home, so the line it appends to titan.log shows only if the file watcher sees it in time.
-test.skip(
+test(
   'a migrated Titan decision clears through ordinary chat and stays cleared after restart',
   async () => {
     const titan = await app.titan()
@@ -556,6 +556,7 @@ test.skip(
       'titan.log',
     )
     await app.restart({
+      restored: titan,
       whileStopped: () => {
         const last = JSON.parse(readFileSync(
           path,
@@ -605,7 +606,7 @@ test.skip(
       ],
     })
     expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
-    await app.restart({})
+    await app.restart({ restored: titan })
     await until({
       what: 'the restarted Titan to hold the owner message',
       check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.text === 'Use CSV'),
@@ -665,7 +666,7 @@ test(
     expect(await cancel({ message: sent.message })).toMatchObject({ cancelled: sent.message })
     expect(needsYou()).toBeFalsy()
     expect(sentMessage({ id: sent.message })).toMatchObject({ stopped: true })
-    await app.restart({})
+    await app.restart({ restored: titan })
     expect(needsYou()).toBeFalsy()
     expect(sentMessage({ id: sent.message })).toMatchObject({ stopped: true })
   },
@@ -768,7 +769,28 @@ test(
       ],
     })
     expect(unreadableUntil.code).toBe('VALIDATION_ERROR')
-    const untilInText = await caller.refused({
+
+    for (const value of [
+      'tomorrow until 30',
+      '2026-12-24',
+      '2026-13-24T15:00Z',
+      '2026-12-24T15:00Z extra',
+      '999999999999999999999',
+    ]) {
+      const invalidUntil = await caller.refused({
+        args: [
+          'task',
+          'status',
+          'waiting',
+          'CI is running',
+          '--until',
+          value,
+        ],
+      })
+      expect(invalidUntil.code).toBe('VALIDATION_ERROR')
+    }
+
+    await caller.run({
       args: [
         'task',
         'status',
@@ -778,7 +800,6 @@ test(
         '30',
       ],
     })
-    expect(untilInText.code).toBe('VALIDATION_ERROR')
     const { worker: otherWorker } = await titan.startTask({ key: 'reporting-other' })
     const otherTask = await titan.task({ key: 'reporting-other' })
     const elsewhere = await caller.run({
@@ -809,6 +830,7 @@ test(
       'note: Halfway through',
       'link: https://example.com/result Result',
       'reply: It listens on port 8080',
+      'waiting: Paused until the review lands until 30',
       '',
     ].join('\n'))
   },

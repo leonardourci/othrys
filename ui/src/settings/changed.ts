@@ -16,7 +16,6 @@ const differs = ({
 const NON_VIEW_KEYS = [
   'voice',
   'doneAfterHours',
-  'reviewMinutes',
   'helper',
   'titanDefaults',
   'logs',
@@ -28,6 +27,7 @@ const NON_VIEW_KEYS = [
   'desktopUpdates',
   'desktopUpdateChannel',
   'desktopStopOnQuit',
+  'enterWhileWorking',
 ] as const
 
 export function changedIds({

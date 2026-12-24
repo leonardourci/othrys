@@ -1,9 +1,7 @@
 import { MessageBubble, MessageFooter } from './message-surface.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
-import { INSCRIBE_SKILL } from '#setup/skill-names.ts'
-import { upgradeMilestoneIcon } from '#upgrade/model.ts'
-import { isUseWarning } from '#titan/use-warning-text.ts'
-import { skillIcon } from './skill-icons.ts'
+import { isPolisWarning } from '#titan/polis-warning-text.ts'
+import { ChatLine, POLIS_WARNING_ICON } from './chat-line.tsx'
 import type { TurnActions } from '#titan/conversation.ts'
 import type { Catalog } from '#titan/transcripts-catalog.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
@@ -11,6 +9,7 @@ import type { SavedLabelColor } from '#tasks/model.ts'
 import { isEditing } from '#web-shared/ui/focus.ts'
 import { kept } from '#web-shared/stable.ts'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
+import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -22,8 +21,9 @@ import {
   type KeyboardEvent as KeyEvent,
 } from 'react'
 import { useTouch } from '#web-shared/screen.ts'
+import { clock } from '#web-shared/time.ts'
 import { ChatTokensContext } from './chat-token-text.tsx'
-import { clock,copiedText,orderedComments,type ChatComment } from './chat.ts'
+import { commentReplySummary,copiedText,orderedComments,type ChatComment } from './chat.ts'
 import { leadingTask, ownMessage, type TurnTiming } from '#titan/chat-messages.ts'
 import { copyMessageChips } from './clipboard.ts'
 import { CommentAnnotations } from './comment-annotations.tsx'
@@ -50,7 +50,6 @@ import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 
 const messageOf = ({ target }: { target: Element }) => target.closest('.message-row')
 const SELECTION_ACTIONS_SELECTOR = '.comment-pill, .comment-dock'
-const USE_WARNING_ICON = 'warning'
 let highlights = 0
 
 function selectionBelongsToMessages({
@@ -129,43 +128,6 @@ function ChatMessageText({
   )
 }
 
-function milestoneIconName({ text }: { text: string }) {
-  if (isUseWarning({ text })) {
-    return USE_WARNING_ICON
-  }
-
-  if (text === 'Inscribed') {
-    return skillIcon({
-      skill: {
-        name: INSCRIBE_SKILL,
-        builtin: true,
-      },
-    })
-  }
-
-  return upgradeMilestoneIcon({ text })
-}
-
-function MilestoneIcon({ text }: { text: string }) {
-  const name = milestoneIconName({ text })
-
-  return name ? <Icon name={name} size={ICON_SIZE.inline} /> : null
-}
-
-function MilestoneText({
-  text,
-  commit,
-}: {
-  text: string
-  commit?: string
-}) {
-  if (!commit) {
-    return <span>{text}</span>
-  }
-
-  return <Tooltip content={commit}><span tabIndex={0}>{text}</span></Tooltip>
-}
-
 interface RowComment {
   comment: ChatComment
   number: number
@@ -183,6 +145,17 @@ interface MessageActions {
 
 }
 const NO_COMMENTS: RowComment[] = []
+
+function SentCommentReply({ parts }: { parts: string[] }) {
+  return (
+    <div className="flex flex-col gap-5">
+      {parts.map((
+        text,
+        index,
+      ) => <div key={index}><RichText text={text} /></div>)}
+    </div>
+  )
+}
 
 const MessageRow = memo(function MessageRow({
   entry,
@@ -234,8 +207,9 @@ const MessageRow = memo(function MessageRow({
   const retryMessage = canRetry && entry.unsent !== undefined
   const sentAt = entry.sent ?? entry.at
   const replyMessage = entry.kind === 'message' && !ownMessage({ entry }) && !entry.continued
-  const outsideUseList = entry.role === 'Othrys' && isUseWarning({ text: entry.text })
+  const polisWarning = entry.role === 'Othrys' && isPolisWarning({ text: entry.text })
   const [toolRow] = entry.kind === 'tool' ? progressRows({ notes: [entry] }) : []
+  const sentComments = ownMessage({ entry }) ? commentReplySummary({ text: entry.text }) : undefined
 
   if (toolRow && toolRow.kind !== 'message') {
     return (
@@ -253,14 +227,7 @@ const MessageRow = memo(function MessageRow({
   }
 
   return entry.kind === 'divider' ? (
-    <div
-      className="chat-divider mx-0 my-2.5 flex items-center gap-2.5 text-meta text-muted before:flex-1 before:border-t before:border-line before:content-empty after:flex-1 after:border-t after:border-line after:content-empty"
-      role="separator"
-      aria-label={entry.text}
-    >
-      <MilestoneIcon text={entry.text} />
-      <MilestoneText text={entry.text} commit={entry.commit} />
-    </div>
+    <ChatLine text={entry.text} at={entry.at} commit={entry.commit} />
   ) : (
     <>
       {fold?.notes.length ? (
@@ -290,10 +257,10 @@ const MessageRow = memo(function MessageRow({
         {hasTaskReferences && !hasInline && (
           <MessageTask entry={entry} />
         )}
-        {outsideUseList && (
-          <span className="float-left mt-0.5 mr-1.5"><Icon name={USE_WARNING_ICON} size={ICON_SIZE.inline} /></span>
+        {polisWarning && (
+          <span className="float-left mt-0.5 mr-1.5"><Icon name={POLIS_WARNING_ICON} size={ICON_SIZE.inline} /></span>
         )}
-        {inline ?? (
+        {inline ?? (sentComments ? <SentCommentReply parts={sentComments.parts} /> : (
           <ChatMessageText
             catalog={ownMessage({ entry }) ? catalog : undefined}
             colors={labelColors}
@@ -350,7 +317,7 @@ const MessageRow = memo(function MessageRow({
               )
             }}
           />
-        )}
+        ))}
       </MessageBubble>
       {ownMessage({ entry }) && !entry.continued && (
         <MessageFooter variant="owner">
@@ -366,6 +333,7 @@ const MessageRow = memo(function MessageRow({
               Retry
             </InlineButton>
           )}
+          {entry.queued && <span className="px-1">queued</span>}
           {sentAt && (
             <Tooltip
               asChild

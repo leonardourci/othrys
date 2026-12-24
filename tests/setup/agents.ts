@@ -64,6 +64,7 @@ interface TurnPlan {
   quota?: SDKRateLimitInfo
   rateLimits?: Record<string, unknown>
   codexErrorInfo?: string
+  codexTurnError?: string
   // The next prompt ending with this text, or the one match accepts, takes the plan.
   text?: string
   match?({ text }: { text: string }): boolean
@@ -84,7 +85,9 @@ interface TurnPlan {
   beforeStop?(): void
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
+  withoutReceipt?: boolean
   claudeTurnError?: string
+  earlierTurnEndsBeforeReceivingInput?: boolean
   tool?: {
     id: string
     name: string
@@ -168,7 +171,11 @@ export function fakeClaude() {
   const models: {
     list: ModelInfo[]
     failure?: string
-  } = { list: claudeRecording.models }
+    reads: number
+  } = {
+    list: claudeRecording.models,
+    reads: 0,
+  }
 
   const query = (({
     prompt,
@@ -181,6 +188,8 @@ export function fakeClaude() {
     if (options.persistSession === false) {
       return {
         supportedModels: async () => {
+          models.reads++
+
           if (models.failure) {
             throw new Error(models.failure)
           }
@@ -465,6 +474,17 @@ export function fakeClaude() {
           stopped,
         ]) : undefined
 
+        if (plan?.earlierTurnEndsBeforeReceivingInput) {
+          yield {
+            ...claudeRecording.turn.find(recorded => recorded.type === 'result')!,
+            session_id: id,
+            user_message_uuids: [],
+            queued_turn_count: 0,
+            result: '',
+          } as SDKMessage
+          await held
+        }
+
         if (plan?.compactTo !== undefined && !plan.compacting) {
           await held
         }
@@ -718,7 +738,7 @@ export function fakeClaude() {
             yield {
               ...recorded,
               session_id: id,
-              user_message_uuids: [
+              user_message_uuids: plan?.withoutReceipt ? [] : [
                 message.uuid,
                 ...foldedUuids.splice(0),
               ],
@@ -1080,6 +1100,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         if (message.method === 'thread/start' || message.method === 'thread/resume') {
+          session.model = typeof params.model === 'string' ? params.model : undefined
           session.security = {
             approvalPolicy: params.approvalPolicy,
             sandbox: params.sandbox,
@@ -1112,6 +1133,10 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         let plan: ReturnType<typeof turns.take>
 
         if (message.method === 'turn/start') {
+          if (typeof params.model === 'string') {
+            session.model = params.model
+          }
+
           session.turnSecurity ??= []
           session.turnSecurity.push({
             approvalPolicy: params.approvalPolicy,
@@ -1344,6 +1369,29 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
 
           if (notification.method === 'turn/completed') {
             await plan?.wait
+
+            if (plan?.codexTurnError) {
+              send({
+                message: {
+                  ...notification,
+                  params: {
+                    ...notificationParams,
+                    turn: {
+                      id: replay?.id,
+                      status: 'failed',
+                      error: {
+                        message: plan.codexTurnError,
+                        codexErrorInfo: 'contextWindowExceeded',
+                      },
+                    },
+                  },
+                },
+                turn: replay?.id,
+              })
+              session.answered = session.received.length
+
+              return
+            }
           }
 
           if (exited || replay?.cancelled) {

@@ -1,0 +1,762 @@
+import { mayRun } from '#pauses/gate.ts'
+import { changePause } from '#pauses/change.ts'
+import { inform } from '#core/command-notices.ts'
+import { randomUUID } from 'node:crypto'
+import { background } from '#core/background.ts'
+import { applyDecision } from '#core/decision.ts'
+import { ownerActor } from '#core/actors.ts'
+import { agentRequest } from '#core/request-context.ts'
+import type { Meta } from '#core/command-meta.ts'
+import type { Host, Live } from '#core/host-types.ts'
+import type { TitanState } from '#core/model.ts'
+import { loadTitan } from '#core/store.ts'
+import { withWriter } from '#core/writer.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { recordContext } from '#titan/file-context.ts'
+import { TitanError } from '#store/errors.ts'
+import { findCard } from '#tasks/push-rules.ts'
+import type { Card } from '#tasks/model.ts'
+import { candidateIssues } from './dispatch-check.ts'
+import { waitingCardInput, type AgentConfig, type Reply } from './model.ts'
+import { harnessOf } from './providers.ts'
+import { decideReply } from './reply-rules.ts'
+import { sessionId } from './session-attachments.ts'
+import { startTask } from './start.ts'
+import { sessionCommand } from './session-seam.ts'
+import { probeAccountQuota } from './account-waits.ts'
+import { recordQuotaWaitingInput } from './quota-observation.ts'
+import { requireInPolis, taskPolis } from '#poleis/poleis.service.ts'
+import { harnessAccount } from './account-choice.ts'
+import { polisDispatch, requireAccount } from './titan-dispatch.ts'
+import { effectiveDispatch } from './dispatch-config.ts'
+import { holdCardQueue, nextCardBatch, readyCardBatch } from '#message-queue/message-queue.service.ts'
+
+const cardDispatch = ({
+  titanId,
+  state,
+  card,
+}: {
+  titanId: string
+  state: TitanState
+  card: Card
+}) => polisDispatch({
+  limit: taskPolis({
+    titanId,
+    state,
+    card,
+    folder: card.agent?.cwd,
+  }),
+  running: card.agent?.account,
+})
+
+function requireSwitchInPolis({
+  titanId,
+  state,
+  card,
+  agent,
+}: {
+  titanId: string
+  state: TitanState
+  card: Card
+  agent: AgentConfig
+}): void {
+  const switches = agentChange({
+    card,
+    agent,
+  }) === 'session'
+
+  if (!switches) {
+    return
+  }
+
+  const registered = agent.account && effectiveDispatch().accounts[agent.account]
+
+  if (agent.account) {
+    if (registered) {
+      requireInPolis({
+        limit: taskPolis({
+          titanId,
+          state,
+          card,
+          folder: card.agent?.cwd,
+        }),
+        account: agent.account,
+      })
+    }
+
+    return
+  }
+
+  requireAccount({
+    effective: cardDispatch({
+      titanId,
+      state,
+      card,
+    }),
+    harness: agent.harness,
+  })
+}
+
+function inputAccount({
+  titanId,
+  agent,
+  card,
+}: {
+  titanId: string
+  agent: AgentConfig
+  card?: Card
+}) {
+  if (agent.account !== undefined) {
+    return agent.account
+  }
+
+  if (card?.agent && harnessOf({ provider: card.agent.provider }) === agent.harness) {
+    return card.agent.account
+  }
+
+  return harnessAccount({
+    effective: card ? cardDispatch({
+      titanId,
+      state: loadTitan({ titanId }).state,
+      card,
+    }) : effectiveDispatch(),
+    harness: agent.harness,
+  })
+}
+
+export function validateCardInput({
+  text,
+  agent,
+  actor,
+}: {
+  text: string
+  agent: AgentConfig
+  actor: string
+}) {
+  if (!ownerActor({ actor })) {
+    inform({
+      reason: 'Message sent from a card by an agent',
+      clear: 'othrys send --task <task> --text "<message>"',
+    })
+  }
+
+  const issues = candidateIssues({ value: [agent] })
+
+  if (!text.trim() || issues.length) {
+    throw new TitanError({
+      message: issues[0]?.problem ?? 'Message is empty',
+      code: 'VALIDATION_ERROR',
+    })
+  }
+}
+
+export async function queueCardInput({
+  titanId,
+  task,
+  text,
+  agent,
+  meta,
+  afterTurn = false,
+}: {
+  titanId: string
+  task: string
+  text: string
+  agent: AgentConfig
+  meta: Meta
+  afterTurn?: boolean
+}) {
+  validateCardInput({
+    text,
+    agent,
+    actor: meta.actor,
+  })
+
+  const id = meta.id ?? randomUUID()
+
+  return await withWriter({
+    titanId,
+    fn: ({ writer }) => {
+      const card = findCard({
+        state: writer.state,
+        ref: task,
+      })
+      const known = card.replies?.find(reply => reply.id === id)
+
+      if (known) {
+        if (known.text !== text) {
+          throw new TitanError({
+            message: 'This message ID belongs to another send',
+            code: 'CONFLICT',
+          })
+        }
+
+        if (known.state !== 'failed') {
+          return {
+            task: card.id,
+            reply: id,
+            state: known.state,
+          }
+        }
+      }
+
+      requireCardInputTarget({ card })
+      requireSwitchInPolis({
+        titanId,
+        state: writer.state,
+        card,
+        agent,
+      })
+
+      if (card.pause && !afterTurn && !agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
+        changePause({
+          writer,
+          scope: { task: card.id },
+          resume: true,
+          meta: {
+            ...meta,
+            id: `${id}:resume`,
+          },
+        })
+      }
+
+      const selectedAgent = startingAgent({ card }) ?? agent
+      applyDecision({
+        writer,
+        decision: decideReply({
+          state: writer.state,
+          ref: card.id,
+          data: {
+            reply: id,
+            state: 'queued',
+            route: 'othrys',
+            text,
+            worker: {
+              agent: selectedAgent,
+              ...(afterTurn ? { afterTurn } : {}),
+            },
+          },
+          meta: {
+            ...meta,
+            id: known ? undefined : `${id}:queued`,
+          },
+        }),
+      })
+
+      if (!agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
+        const account = inputAccount({
+          titanId,
+          agent: selectedAgent,
+          card,
+        })
+        const current = writer.state.cards[card.id]
+        const first = current?.replies?.find(reply => waitingCardInput({ reply }))
+
+        if (mayRun({
+          state: writer.state,
+          card: writer.state.cards[card.id],
+          account: null,
+        })) {
+          probeAccountQuota({
+            account,
+            model: selectedAgent?.model ?? card.settings?.model,
+            titanId,
+            task: card.id,
+            input: first?.id ?? id,
+            request: id,
+          })
+        }
+
+        recordQuotaWaitingInput({
+          writer,
+          task: card.id,
+          account,
+        })
+      }
+
+      return {
+        task: card.id,
+        reply: id,
+        state: 'queued',
+      }
+    },
+  })
+}
+
+const startingAgent = ({ card }: { card: Card }) =>
+  card.replies?.find(reply => waitingCardInput({ reply }))?.worker?.agent
+
+function requireCardInputTarget({ card }: { card: Card }) {
+  if (card.id === TITAN_CARD) {
+    throw new TitanError({
+      message: 'Choose a task rather than the Titan',
+      code: 'CONFLICT',
+    })
+  }
+
+  if (card.hidden) {
+    inform({
+      task: card.id,
+      reason: 'Message sent to a hidden task',
+      clear: `Review the visibility of task ${card.id} in the UI.`,
+    })
+  }
+
+  if (card.queue) {
+    inform({
+      task: card.id,
+      reason: 'Message sent while the task remains queued',
+      clear: `Review the queue for task ${card.id} in the UI.`,
+    })
+  }
+
+  const outside = !!card.sessionIds?.length && card.agent?.host !== 'othrys'
+
+  if (outside) {
+    throw new TitanError({
+      message: 'Continue this worker in Othrys before changing its agent',
+      code: 'NO_ROUTE',
+    })
+  }
+}
+
+function agentChange({
+  card,
+  agent,
+}: {
+  card: Card
+  agent: AgentConfig
+}) {
+  if (!card.agent) {
+    return 'session'
+  }
+
+  const harness = harnessOf({ provider: card.agent.provider })
+  const changesAccount = agent.account !== undefined && card.agent.account !== agent.account
+
+  if (harness !== agent.harness || changesAccount) {
+    return 'session'
+  }
+
+  const changesSettings = ([
+    'model',
+    'effort',
+  ] as const).some(setting =>
+    agent[setting] !== undefined && agent[setting] !== card.settings?.[setting])
+
+  return changesSettings ? 'settings' : 'none'
+}
+
+export function createCardInputs({
+  titanId,
+  live,
+  host,
+}: {
+  titanId: string
+  live: Map<string, Live>
+  host(): Host
+}) {
+  const sending = new Set<string>()
+
+  const record = async ({
+    card,
+    reply,
+    state,
+    detail,
+    session,
+  }: {
+    card: Card
+    reply: Reply
+    state: 'queued' | 'failed'
+    detail?: string
+    session?: string
+  }) => await withWriter({
+    titanId,
+    fn: ({ writer }) => {
+      const current = writer.state.cards[card.id]?.replies?.find(saved => saved.id === reply.id)
+
+      if (current?.state !== 'queued') {
+        return false
+      }
+
+      applyDecision({
+        writer,
+        decision: decideReply({
+          state: writer.state,
+          ref: card.id,
+          data: {
+            reply: reply.id,
+            state,
+            route: 'othrys',
+            detail,
+            worker: {
+              ...reply.worker!,
+              session,
+            },
+          },
+          meta: {
+            actor: 'othrys',
+            at: new Date().toISOString(),
+          },
+        }),
+      })
+
+      return true
+    },
+  })
+
+  const deliver = async ({
+    card,
+    reply,
+  }: {
+    card: Card
+    reply: Reply
+  }) => {
+    try {
+      if (!mayRun({
+        state: loadTitan({ titanId }).state,
+        card,
+        account: inputAccount({
+          titanId,
+          agent: reply.worker!.agent,
+          card,
+        }),
+        model: reply.worker!.agent?.model,
+      })) {
+        return
+      }
+
+      const { agent } = reply.worker!
+      const current = card.agent
+      const change = agentChange({
+        card,
+        agent,
+      })
+
+      const running = current && live.get(sessionId({ agent: current }))
+
+      if (change !== 'none' && running?.session) {
+        await sessionCommand({
+          entry: running,
+          command: {
+            kind: 'interrupt',
+            cancelQueued: false,
+          },
+        })
+      }
+
+      if (change === 'session') {
+        const previous = current && sessionId({ agent: current })
+        const history: string[] = []
+
+        if (previous) {
+          history.push(recordContext({
+            titanId,
+            task: card.id,
+          }))
+          history.push(`Read the previous session ${JSON.stringify(previous)} completely before continuing.`)
+
+          if (current?.transcriptPath) {
+            history.push(`Its recorded transcript is ${JSON.stringify(current.transcriptPath)}.`)
+          }
+        }
+
+        if (previous) {
+          const released = await host().release({ task: card.id })
+
+          if ('busy' in released) {
+            return
+          }
+        }
+
+        const {
+          harness: targetHarness,
+          ...override
+        } = agent
+        const repeatsBrief = reply.text?.trim() === card.brief?.trim()
+        const started = await startTask({
+          titanId,
+          task: card.id,
+          via: 'othrys',
+          harness: targetHarness,
+          override,
+          replacement: previous,
+          folder: previous ? card.folder : undefined,
+          inputId: reply.id,
+          prompt: [
+            history.join(' '),
+            repeatsBrief ? undefined : reply.text,
+          ].filter(Boolean).join('\n\n') || undefined,
+          meta: {
+            actor: 'web',
+            at: new Date().toISOString(),
+            id: `card:${reply.id}`,
+          },
+        })
+        const anotherActorHoldsTask = started.launch === 'waiting' || started.launch === 'pending'
+
+        if (anotherActorHoldsTask) {
+          await record({
+            card,
+            reply,
+            state: 'failed',
+            detail: String(started.blocker),
+          })
+        }
+      } else {
+        for (const setting of [
+          'model',
+          'effort',
+        ] as const) {
+          const value = agent[setting]
+
+          if (value && value !== card.settings?.[setting]) {
+            await host().set({
+              card: card.id,
+              setting,
+              value,
+              actor: 'web',
+            })
+          }
+        }
+
+        const ready = await record({
+          card,
+          reply,
+          state: 'queued',
+          session: sessionId({ agent: current! }),
+        })
+
+        if (!ready) {
+          return
+        }
+
+        const sent = await host().send({
+          card: card.id,
+          text: reply.text!,
+          actor: 'web',
+          direct: true,
+          inputId: reply.id,
+        })
+
+        if (sent?.deferred) {
+          await record({
+            card,
+            reply,
+            state: 'queued',
+            detail: 'Paused before handoff',
+          })
+        }
+      }
+    } catch (error) {
+      const state = loadTitan({ titanId }).state
+      const paused = !mayRun({
+        state,
+        card: state.cards[card.id],
+        account: inputAccount({
+          titanId,
+          agent: reply.worker!.agent,
+          card: state.cards[card.id],
+        }),
+        model: reply.worker!.agent?.model,
+      })
+      await record({
+        card,
+        reply,
+        state: paused ? 'queued' : 'failed',
+        detail: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      sending.delete(card.id)
+    }
+  }
+
+  const deliverBatch = async ({ card: id }: { card: string }) => {
+    try {
+      const card = loadTitan({ titanId }).state.cards[id]
+      const first = card && nextCardBatch({ card })?.[0]
+
+      if (!card || !first) {
+        return
+      }
+
+      if (!card.agent || agentChange({
+        card,
+        agent: first.worker!.agent,
+      }) !== 'none') {
+        await deliver({
+          card,
+          reply: first,
+        })
+
+        return
+      }
+
+      const session = sessionId({ agent: card.agent })
+      const claimed = await withWriter({
+        titanId,
+        fn: ({ writer }) => {
+          const current = writer.state.cards[id]
+          const candidates = current ? nextCardBatch({ card: current }) ?? [] : []
+          const differentAgent = current ? candidates.findIndex(reply => agentChange({
+            card: current,
+            agent: reply.worker!.agent,
+          }) !== 'none') : 0
+          const batch = differentAgent < 0 ? candidates : candidates.slice(
+            0,
+            differentAgent,
+          )
+
+          for (const reply of batch) {
+            applyDecision({
+              writer,
+              decision: decideReply({
+                state: writer.state,
+                ref: id,
+                data: {
+                  reply: reply.id,
+                  state: 'queued',
+                  route: 'othrys',
+                  worker: {
+                    ...reply.worker!,
+                    session,
+                  },
+                },
+                meta: {
+                  actor: 'othrys',
+                  at: new Date().toISOString(),
+                },
+              }),
+            })
+          }
+
+          return batch
+        },
+      })
+
+      for (const [
+        index,
+        reply,
+      ] of claimed.entries()) {
+        const sent = await host().send({
+          card: id,
+          text: reply.text!,
+          actor: 'web',
+          direct: true,
+          inputId: reply.id,
+        })
+          .catch(() => ({ deferred: true }))
+
+        if (sent?.deferred) {
+          await withWriter({
+            titanId,
+            fn: ({ writer }) => {
+              for (const unsent of claimed.slice(index)) {
+                applyDecision({
+                  writer,
+                  decision: decideReply({
+                    state: writer.state,
+                    ref: id,
+                    data: {
+                      reply: unsent.id,
+                      state: 'queued',
+                      route: 'othrys',
+                      worker: {
+                        ...unsent.worker!,
+                        session: undefined,
+                      },
+                    },
+                    meta: {
+                      actor: 'othrys',
+                      at: new Date().toISOString(),
+                    },
+                  }),
+                })
+              }
+
+              holdCardQueue({
+                writer,
+                card: id,
+                reason: 'failed',
+                at: new Date().toISOString(),
+              })
+            },
+          })
+
+          return
+        }
+      }
+    } finally {
+      sending.delete(id)
+    }
+  }
+
+  const reconcile = ({ state }: { state: TitanState }) => {
+    for (const card of Object.values(state.cards)) {
+      const waiting = card.replies?.filter(saved => waitingCardInput({ reply: saved })) ?? []
+      const reply = waiting.find(saved => !saved.worker?.afterTurn)
+      const queued = waiting[0]
+
+      if (!reply && queued && !sending.has(card.id) && readyCardBatch({
+        state,
+        card,
+        account: inputAccount({
+          titanId,
+          agent: queued.worker!.agent,
+          card,
+        }),
+      })) {
+        sending.add(card.id)
+        setImmediate(() => background({
+          name: 'card.queue',
+          context: {
+            titanId,
+            taskId: card.id,
+          },
+          run: () => deliverBatch({ card: card.id }),
+        }))
+
+        continue
+      }
+
+      if (!reply || sending.has(card.id) || !mayRun({
+        state,
+        card,
+        account: inputAccount({
+          titanId,
+          agent: reply.worker!.agent,
+          card,
+        }),
+        model: reply.worker!.agent?.model,
+      })) {
+        continue
+      }
+
+      sending.add(card.id)
+      // Reconcile can run while a writer is open; sends begin after that transaction commits.
+      setImmediate(() => {
+        const current = loadTitan({ titanId }).state.cards[card.id]
+        const queued = current?.replies?.find(saved => saved.id === reply.id)
+
+        if (!current || !queued || !waitingCardInput({ reply: queued })) {
+          sending.delete(card.id)
+
+          return
+        }
+
+        background({
+          name: 'card.send',
+          context: {
+            titanId,
+            taskId: card.id,
+          },
+          run: () => deliver({
+            card: current,
+            reply: queued,
+          }),
+        })
+      })
+    }
+  }
+
+  return { reconcile }
+}

@@ -1,0 +1,512 @@
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync, watch, type FSWatcher } from 'node:fs'
+import { basename, join } from 'node:path'
+import { isMainThread, parentPort, Worker } from 'node:worker_threads'
+import { log } from '#core/diagnostics.ts'
+import { othrysHome } from '#store/paths.ts'
+import { privateDir, writeDurably } from '#store/storage.ts'
+import { harnessOf } from '#workers/providers.ts'
+import { readSpend, type SpendCursor, type SpendRow, type Tokens } from './spend-read.ts'
+
+export interface SpendJob {
+  titan: string
+  task?: string
+  project?: string
+  session: string
+  provider: string
+  account?: string
+  transcriptPath: string
+  turnEnd?: true
+  helper?: true
+  cost?: number
+}
+
+export interface SpendLine {
+  at: string
+  titan: string
+  task?: string
+  project?: string
+  session: string
+  harness: string
+  account?: string
+  model: string
+  tokens: Tokens
+  transcript: string
+  helper?: true
+  cost?: number
+  cursor?: SpendCursor
+}
+
+const LEDGER = /^spend-\d{4}-\d{2}\.jsonl$/
+
+const folder = () => join(
+  othrysHome(),
+  'usage',
+)
+
+const pad = ({ value }: { value: number }) => String(value).padStart(
+  2,
+  '0',
+)
+
+const dayOf = ({ at }: { at: Date }) => `${at.getFullYear()}-${pad({ value: at.getMonth() + 1 })}-${pad({ value: at.getDate() })}`
+
+const fileOf = ({ at }: { at: string }) => join(
+  folder(),
+  `spend-${dayOf({ at: new Date(at) }).slice(
+    0,
+    7,
+  )}.jsonl`,
+)
+
+export function readLedger({ from = '' }: { from?: string } = {}): SpendLine[] {
+  if (!existsSync(folder())) {
+    return []
+  }
+
+  return readdirSync(folder()).filter(name => LEDGER.test(name) && name >= `spend-${from}`)
+    .sort()
+    .flatMap(name => readFileSync(
+      join(
+        folder(),
+        name,
+      ),
+      'utf8',
+    ).split('\n')
+      .flatMap(line => {
+        try {
+          return line ? [JSON.parse(line) as SpendLine] : []
+        } catch {
+          return []
+        }
+      }))
+}
+
+// ponytail: rebuilt from every ledger line once per server; keep a cursor file beside the ledger if startup slows.
+let cursors: {
+  byTranscript: Map<string, SpendCursor>
+  bySession: Map<string, SpendCursor>
+  bySubagent: Map<string, SpendCursor>
+} | undefined
+
+const savedCursors = () => {
+  if (!existsSync(folder())) {
+    cursors = undefined
+  }
+
+  if (!cursors) {
+    cursors = {
+      byTranscript: new Map(),
+      bySession: new Map(),
+      bySubagent: new Map(),
+    }
+
+    for (const line of readLedger()) {
+      if (line.cursor) {
+        cursors.byTranscript.set(
+          line.transcript,
+          line.cursor,
+        )
+
+        if (line.transcript.includes('/subagents/')) {
+          cursors.bySubagent.set(
+            subagentKey({
+              session: line.session,
+              path: line.transcript,
+            }),
+            line.cursor,
+          )
+        } else {
+          cursors.bySession.set(
+            line.session,
+            line.cursor,
+          )
+        }
+      }
+    }
+  }
+
+  return cursors
+}
+
+function append({
+  path,
+  lines,
+}: {
+  path: string
+  lines: SpendLine[]
+}) {
+  privateDir({ dir: folder() })
+  let torn = false
+
+  if (existsSync(path) && statSync(path).size > 0) {
+    const fd = openSync(
+      path,
+      'r',
+    )
+    const last = Buffer.alloc(1)
+
+    try {
+      readSync(
+        fd,
+        last,
+        0,
+        1,
+        statSync(path).size - 1,
+      )
+      torn = last[0] !== 10
+    } finally {
+      closeSync(fd)
+    }
+  }
+
+  writeDurably({
+    path,
+    data: `${torn ? '\n' : ''}${lines.map(line => JSON.stringify(line)).join('\n')}\n`,
+    flag: 'a',
+  })
+}
+
+function linesOf({
+  job,
+  rows,
+  cursor,
+  now,
+}: {
+  job: SpendJob
+  rows: SpendRow[]
+  cursor: SpendCursor
+  now: string
+}): SpendLine[] {
+  const groups = new Map<string, SpendLine>()
+
+  for (const row of rows) {
+    const at = row.at && Number.isFinite(Date.parse(row.at)) ? row.at : now
+    const key = `${dayOf({ at: new Date(at) })}\n${row.model}`
+    const line = groups.get(key) ?? {
+      at,
+      titan: job.titan,
+      ...(job.task ? { task: job.task } : {}),
+      ...(job.project ? { project: job.project } : {}),
+      session: job.session,
+      harness: harnessOf({ provider: job.provider }),
+      ...(job.account ? { account: job.account } : {}),
+      model: row.model,
+      tokens: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
+      transcript: job.transcriptPath,
+      ...job.helper ? { helper: true as const } : {},
+    }
+    line.at = at > line.at ? at : line.at
+
+    for (const kind of Object.keys(line.tokens) as (keyof Tokens)[]) {
+      line.tokens[kind] += row.tokens[kind]
+    }
+
+    groups.set(
+      key,
+      line,
+    )
+  }
+
+  const lines = [...groups.values()].sort((
+    a,
+    b,
+  ) => a.at.localeCompare(b.at))
+  const last = lines.at(-1)
+
+  if (last) {
+    last.cursor = cursor
+
+    if (job.cost !== undefined) {
+      last.cost = job.cost
+    }
+  }
+
+  return lines
+}
+
+// ponytail: at most WATCHED transcripts wait for a late write at once, each for at most LATE_CHANGES changes; the oldest stops waiting first.
+const WATCHED = 32
+const LATE_CHANGES = 10
+const watched = new Map<string, FSWatcher>()
+
+function followLateWrites({
+  job,
+  changes = LATE_CHANGES,
+}: {
+  job: SpendJob
+  changes?: number
+}) {
+  watched.get(job.transcriptPath)?.close()
+  watched.delete(job.transcriptPath)
+  let watcher: FSWatcher
+
+  try {
+    watcher = watch(
+      job.transcriptPath,
+      () => {
+        watcher.close()
+        watched.delete(job.transcriptPath)
+
+        if (!countLogged({
+          jobs: [job],
+          watch: false,
+        }) && changes > 1) {
+          followLateWrites({
+            job,
+            changes: changes - 1,
+          })
+        }
+      },
+    )
+  } catch {
+    return
+  }
+
+  watcher.on(
+    'error',
+    () => {
+      watcher.close()
+      watched.delete(job.transcriptPath)
+    },
+  )
+  watched.set(
+    job.transcriptPath,
+    watcher,
+  )
+
+  if (watched.size > WATCHED) {
+    const [oldest] = watched
+    oldest[1].close()
+    watched.delete(oldest[0])
+  }
+}
+
+const subagentFiles = ({ job }: { job: SpendJob }) => {
+  if (harnessOf({ provider: job.provider }) !== 'claude') {
+    return []
+  }
+
+  const dir = join(
+    job.transcriptPath.replace(
+      /\.jsonl$/,
+      '',
+    ),
+    'subagents',
+  )
+
+  return existsSync(dir) ? readdirSync(dir).filter(name => /^agent-.+\.jsonl$/.test(name))
+    .map(name => join(
+      dir,
+      name,
+    )) : []
+}
+
+const subagentKey = ({
+  session,
+  path,
+}: {
+  session: string
+  path: string
+}) => `${session}/${basename(path)}`
+
+function countFile({
+  job,
+  cursor,
+}: {
+  job: SpendJob
+  cursor?: SpendCursor
+}): SpendCursor | undefined {
+  const read = readSpend({
+    provider: job.provider,
+    path: job.transcriptPath,
+    cursor,
+  })
+
+  if (!read?.rows.length) {
+    return undefined
+  }
+
+  const lines = linesOf({
+    job,
+    rows: read.rows,
+    cursor: read.cursor,
+    now: new Date().toISOString(),
+  })
+  const byFile = new Map<string, SpendLine[]>()
+
+  for (const line of lines) {
+    const path = fileOf({ at: line.at })
+    byFile.set(
+      path,
+      [
+        ...byFile.get(path) ?? [],
+        line,
+      ],
+    )
+  }
+
+  for (const [
+    path,
+    fileLines,
+  ] of byFile) {
+    append({
+      path,
+      lines: fileLines,
+    })
+  }
+
+  savedCursors().byTranscript.set(
+    job.transcriptPath,
+    read.cursor,
+  )
+
+  return read.cursor
+}
+
+function countSpend({
+  jobs,
+  watch: readLateWrites = true,
+}: {
+  jobs: SpendJob[]
+  watch?: boolean
+}): boolean {
+  const saved = savedCursors()
+  let counted = false
+
+  for (const job of jobs) {
+    if (job.turnEnd && readLateWrites) {
+      followLateWrites({ job })
+    }
+
+    const copiedTranscriptCursor = saved.bySession.get(job.session)
+    const main = countFile({
+      job,
+      cursor: saved.byTranscript.get(job.transcriptPath) ?? (copiedTranscriptCursor && {
+        ...copiedTranscriptCursor,
+        identity: '',
+      }),
+    })
+
+    if (main) {
+      counted = true
+      saved.bySession.set(
+        job.session,
+        main,
+      )
+    }
+
+    for (const path of subagentFiles({ job })) {
+      const key = subagentKey({
+        session: job.session,
+        path,
+      })
+      const copiedSubagentCursor = saved.bySubagent.get(key)
+      const subagent = countFile({
+        job: {
+          ...job,
+          transcriptPath: path,
+          cost: undefined,
+        },
+        cursor: saved.byTranscript.get(path) ?? (copiedSubagentCursor && {
+          ...copiedSubagentCursor,
+          identity: '',
+        }),
+      })
+
+      if (subagent) {
+        counted = true
+        saved.bySubagent.set(
+          key,
+          subagent,
+        )
+      }
+    }
+  }
+
+  return counted
+}
+
+if (!isMainThread && process.env.OTHRYS_SPEND_LEDGER_WORKER === '1') {
+  parentPort!.on(
+    'message',
+    (jobs: SpendJob[]) => {
+      countLogged({ jobs })
+      parentPort!.postMessage('done')
+    },
+  )
+}
+
+function countLogged({
+  jobs,
+  watch: readLateWrites,
+}: {
+  jobs: SpendJob[]
+  watch?: boolean
+}): boolean {
+  try {
+    return countSpend({
+      jobs,
+      watch: readLateWrites,
+    })
+  } catch (error) {
+    log({
+      level: 'error',
+      operation: 'spend.ledger',
+      error,
+    })
+
+    return false
+  }
+}
+
+let worker: Worker | undefined
+let busy = false
+const queued: SpendJob[] = []
+
+function next() {
+  if (busy || !queued.length) {
+    return
+  }
+
+  busy = true
+  worker ??= new Worker(
+    new URL(import.meta.url),
+    {
+      env: {
+        ...process.env,
+        OTHRYS_SPEND_LEDGER_WORKER: '1',
+      },
+    },
+  ).on(
+    'message',
+    () => {
+      busy = false
+      next()
+    },
+  )
+    .on(
+      'error',
+      error => {
+        log({
+          level: 'error',
+          operation: 'spend.ledger',
+          error,
+        })
+        worker = undefined
+        busy = false
+        next()
+      },
+    )
+  worker.unref()
+  worker.postMessage(queued.splice(0))
+}
+
+export function queueSpend({ jobs }: { jobs: SpendJob[] }): void {
+  queued.push(...jobs)
+  next()
+}

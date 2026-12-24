@@ -1,0 +1,574 @@
+import { nextRepoRefresh, REPO_STATE_POLL_MS } from '#integrations/github/repo-state-refresh.ts'
+import { refreshRepoState } from '#integrations/github/repo-state.ts'
+import { discoverPullRequests, discoverableTasks } from '#tasks/delivery/discover.ts'
+import { ingestSpool } from '#integrations/hooks/ingest.ts'
+import { startupGrowthCheck } from '#memory/growth.ts'
+import { settleDone, settles } from '#projects/copies.ts'
+import { readSettings } from '#settings/store.ts'
+import type { createSourceRunner } from '#task-sources/runner.ts'
+import { sourceDeadline } from '#task-sources/state.ts'
+import { followSchedule } from '#tasks/delivery/follow-schedule.ts'
+import { followPullRequests, followedLinks, needsPullRequestFollow } from '#tasks/delivery/follow.ts'
+import { mergeGreenPullRequests } from '#tasks/delivery/auto-merge.ts'
+import { fireReminders } from '#tasks/fire-reminders.ts'
+import { resumeWaits, waitResumesPending, notifyWaitResumes } from '#tasks/resume-waits.ts'
+import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
+import { reminderDeadline } from '#tasks/reminders.ts'
+import { createTaskCleanup } from '#tasks/cleanup.ts'
+import { hideDone } from '#tasks/retention.ts'
+import { doneDeadline } from '#tasks/retention-rules.ts'
+import { advanceQueues } from '#workers/advance-queue.ts'
+import { steeringToFollow } from '#workers/inbox-follow-up.ts'
+import { followUpReplies, repliesToFollow } from '#workers/reply-retry.ts'
+import { backfillChat } from '#chat/backfill.ts'
+import { catchUpChat } from '#chat/capture.ts'
+import { background } from './background.ts'
+import { log } from './diagnostics.ts'
+import type { createHost } from './host.ts'
+import type { TitanState } from './model.ts'
+import type { createServerWorkers } from './server-workers.ts'
+import type { BackgroundWork } from './stop-wait.ts'
+
+// How often replies a route could not confirm are checked for a resend.
+const REPLY_POLL_MS = 30_000
+const DISCOVERY_POLL_MS = 60_000
+const SPOOL_RETRY_MS = 1000
+const SPOOL_BATCH_MS = 500
+
+type ServerWorkers = ReturnType<typeof createServerWorkers>
+
+// The one coalesced scheduler tick of a mounted Titan: read the log, run what is due, and set the next wake.
+export function createServerTick({
+  titanId,
+  state,
+  closed,
+  closing,
+  pump,
+  followDelay,
+  queueDelay,
+  spoolDelay = SPOOL_BATCH_MS,
+  reminderScheduler,
+  runWorker,
+  triedResends,
+  resendReply,
+  agents,
+  sources,
+  recover,
+}: {
+  titanId: string
+  state(): TitanState
+  closed(): boolean
+  closing: AbortSignal
+  pump(): void
+  followDelay: number
+  queueDelay: number
+  spoolDelay?: number
+  reminderScheduler: ReminderScheduler
+  runWorker: ServerWorkers['runWorker']
+  triedResends: ServerWorkers['triedResends']
+  resendReply: ServerWorkers['resendReply']
+  agents(): Pick<ReturnType<typeof createHost>, 'unconfirmed'>
+  sources(): ReturnType<typeof createSourceRunner>
+  recover(): void | Promise<void>
+}) {
+  const active = () => !closed()
+  const initialSpool = Promise.withResolvers<void>()
+  background({
+    name: 'chat log backfill',
+    run: async () => {
+      await initialSpool.promise
+
+      if (closed()) {
+        return
+      }
+
+      await backfillChat({
+        titanId,
+        state,
+      })
+
+      if (closed()) {
+        return
+      }
+
+      await catchUpChat({
+        titanId,
+        closed,
+        initialSpool: initialSpool.promise,
+        state,
+      })
+    },
+    context: { titanId },
+  })
+  const discoveredAt = new Map<string, number>()
+  const followingTasks = () => needsPullRequestFollow({ state: state() })
+  const discoveringTasks = () => discoverableTasks({ state: state() }).length > 0
+  const followChecks = followSchedule({ interval: followDelay })
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined
+  let cancelReminder = () => {}
+  let queueRun: Promise<void> | undefined
+  let queueCheckedAt = 0
+  let queueNeedsRetry = false
+  let discoveryRun: Promise<void> | undefined
+  let repoStateRun: Promise<void> | undefined
+  const repoDueAt = new Map<string, number>()
+  const pendingRepo = () => repoStateRun ? undefined : nextRepoRefresh({
+    state: state(),
+    dueAt: repoDueAt,
+  })
+  let discoveryCheckedAt = 0
+  let followRun: Promise<void> | undefined
+  let settling: Promise<void> | undefined
+  let startupCopySweepPending = true
+  let followCheckedAt = 0
+  let replyRun: Promise<void> | undefined
+  let replyCheckedAt = 0
+  const waitResumeRetryAfter = new Map<string, number>()
+  let scheduled = false
+  let pass: Promise<void> | undefined
+  let spoolDirty = true
+  let spoolDrainDueAt = 0
+  let spoolDrainRunning = false
+  let spoolTimer: ReturnType<typeof setTimeout> | undefined
+  let lastSuccessAt: string | undefined
+  let lastSuccessSeq: number | undefined
+  let lastFailureAt: string | undefined
+
+  const kick = () => {
+    if (closed() || scheduled) {
+      return
+    }
+
+    scheduled = true
+
+    const runDue = async () => {
+      scheduled = false
+
+      if (closed()) {
+        return
+      }
+
+      let repliesPending = false
+
+      try {
+        if (spoolDirty && !spoolDrainRunning && Date.now() >= spoolDrainDueAt) {
+          clearTimeout(spoolTimer)
+          spoolTimer = undefined
+          spoolDirty = false
+          spoolDrainRunning = true
+          spoolDrainDueAt = Date.now() + spoolDelay
+
+          try {
+            await ingestSpool({
+              titanId,
+              active,
+            })
+            initialSpool.resolve()
+          } catch (error) {
+            spoolDirty = true
+            spoolDrainDueAt = Date.now() + SPOOL_RETRY_MS
+            throw error
+          } finally {
+            spoolDrainRunning = false
+          }
+        }
+
+        pump()
+        await resumeWaits({
+          titanId,
+          state: state(),
+        })
+        pump()
+
+        if (!queueRun && Date.now() - queueCheckedAt >= queueDelay) {
+          queueCheckedAt = Date.now()
+          queueRun = (async () => {
+            try {
+              queueNeedsRetry = await advanceQueues({
+                titanId,
+                active,
+                state: state(),
+              })
+            } catch (error) {
+              queueNeedsRetry = true
+              log({
+                level: 'error',
+                operation: 'queue',
+                error,
+                titanId,
+                eventSeq: state().seq,
+              })
+            } finally {
+              queueRun = undefined
+              kick()
+            }
+          })()
+        }
+
+        const discoveryDue = Date.now() - discoveryCheckedAt >= DISCOVERY_POLL_MS
+
+        if (discoveringTasks() && !discoveryRun && discoveryDue) {
+          discoveryCheckedAt = Date.now()
+          discoveryRun = (async () => {
+            try {
+              await discoverPullRequests({
+                titanId,
+                interval: DISCOVERY_POLL_MS,
+                checked: discoveredAt,
+                active,
+              })
+            } catch (error) {
+              log({
+                level: 'error',
+                operation: 'discover pull requests',
+                error,
+                titanId,
+                eventSeq: state().seq,
+              })
+            } finally {
+              discoveryRun = undefined
+              kick()
+            }
+          })()
+        }
+
+        const refresh = pendingRepo()
+
+        if (refresh && refresh.at <= Date.now() && !closed()) {
+          repoDueAt.set(
+            refresh.repository,
+            Date.now() + REPO_STATE_POLL_MS,
+          )
+          repoStateRun = refreshRepoState({
+            titanId,
+            repository: refresh.repository,
+            closed,
+          }).finally(() => {
+            repoStateRun = undefined
+            kick()
+          })
+        }
+
+        followChecks.prune({ links: followedLinks({ state: state() }) })
+        const following = followingTasks()
+
+        if (following && !followRun && Date.now() - followCheckedAt >= followDelay) {
+          followCheckedAt = Date.now()
+          followRun = (async () => {
+            try {
+              await followPullRequests({
+                titanId,
+                active,
+                schedule: followChecks,
+              })
+
+              if (!closed()) {
+                await mergeGreenPullRequests({ titanId })
+              }
+            } catch (error) {
+              log({
+                level: 'error',
+                operation: 'follow',
+                error,
+                titanId,
+                eventSeq: state().seq,
+              })
+            } finally {
+              followRun = undefined
+              kick()
+            }
+          })()
+        }
+
+        const replyCheckDue = Date.now() - replyCheckedAt >= REPLY_POLL_MS
+        repliesPending = repliesToFollow({ state: state() }) || steeringToFollow({ state: state() })
+
+        const waitResumes = waitResumesPending({
+          state: state(),
+          retryAfter: waitResumeRetryAfter,
+        })
+
+        if (!replyRun && repliesPending && (replyCheckDue || waitResumes)) {
+          replyCheckedAt = Date.now()
+          replyRun = (async () => {
+            try {
+              await notifyWaitResumes({
+                titanId,
+                retryAfter: waitResumeRetryAfter,
+                retryDelay: REPLY_POLL_MS,
+              })
+
+              if (steeringToFollow({ state: state() })) {
+                await runWorker({
+                  args: [
+                    'inbox-follow',
+                    titanId,
+                  ],
+                })
+              }
+
+              if (closed()) {
+                return
+              }
+
+              await followUpReplies({
+                titanId,
+                tried: triedResends,
+                resend: resendReply,
+                unconfirmed: agents().unconfirmed,
+              })
+            } catch (error) {
+              if (!closed()) {
+                log({
+                  level: 'error',
+                  operation: 'replies',
+                  error,
+                  titanId,
+                  eventSeq: state().seq,
+                })
+              }
+            } finally {
+              replyRun = undefined
+              kick()
+            }
+          })()
+        }
+
+        sources().reconcile()
+        background({
+          name: 'diagnostic reconcile',
+          run: recover,
+          context: {
+            titanId,
+            eventSeq: state().seq,
+          },
+        })
+        background({
+          name: 'startup growth',
+          run: () => startupGrowthCheck({
+            titanId,
+            daily: true,
+          }),
+          context: {
+            titanId,
+            eventSeq: state().seq,
+          },
+        })
+        await fireReminders({
+          titanId,
+          at: new Date(reminderScheduler.now()).toISOString(),
+          state: state(),
+        })
+        pump()
+        const deadline = doneDeadline({
+          state: state(),
+          hours: readSettings().settings.doneAfterHours,
+        })
+
+        if (deadline !== undefined && deadline <= Date.now()) {
+          await hideDone({ titanId })
+          pump()
+        }
+
+        const settleDue = startupCopySweepPending
+          || Object.values(state().cards).some(card => settles({ card }))
+
+        if (!settling && settleDue) {
+          const recheckKeptCopies = startupCopySweepPending
+
+          startupCopySweepPending = false
+
+          const settle = async () => {
+            const startingSeq = state().seq
+
+            try {
+              await settleDone({
+                titanId,
+                recheckKeptCopies,
+                active,
+              })
+            } catch (error) {
+              log({
+                level: 'error',
+                operation: 'settling copies',
+                error,
+                titanId,
+                eventSeq: state().seq,
+              })
+
+              return
+            } finally {
+              settling = undefined
+
+              if (!closed()) {
+                pump()
+
+                if (state().seq > startingSeq) {
+                  kick()
+                }
+              }
+            }
+          }
+
+          settling = settle()
+        }
+
+        cleanup.start()
+
+        lastSuccessAt = new Date().toISOString()
+        lastSuccessSeq = state().seq
+      } catch (error) {
+        lastFailureAt = new Date().toISOString()
+        // A held lock or a damaged log; the next change retries.
+        log({
+          level: 'error',
+          operation: 'scheduler tick',
+          error,
+          titanId,
+        })
+      } finally {
+        clearTimeout(expiryTimer)
+        cancelReminder()
+        const reminder = reminderDeadline({ state: state() })
+
+        if (reminder !== undefined) {
+          cancelReminder = reminderScheduler.schedule({
+            at: reminder,
+            fire: kick,
+          })
+        }
+
+        const deadlines = [
+          sourceDeadline({ state: state() }),
+          sources().deadline(),
+          cleanup.deadline(),
+          doneDeadline({
+            state: state(),
+            hours: readSettings().settings.doneAfterHours,
+          }),
+          ...(!queueRun && (queueNeedsRetry || Object.values(state().cards).some(c => c.queue))
+            ? [queueCheckedAt + queueDelay] : []),
+        ]
+          .filter((at): at is number => at !== undefined)
+
+        if (spoolDirty && !spoolDrainRunning) {
+          deadlines.push(spoolDrainDueAt)
+        }
+
+        if (!discoveryRun && discoveringTasks()) {
+          deadlines.push(discoveryCheckedAt + DISCOVERY_POLL_MS)
+        }
+
+        const refresh = pendingRepo()
+
+        if (refresh) {
+          deadlines.push(refresh.at)
+        }
+
+        if (!followRun && followingTasks()) {
+          deadlines.push(followCheckedAt + followDelay)
+        }
+
+        const replyFollowUpDue = !replyRun && repliesPending
+
+        if (replyFollowUpDue) {
+          deadlines.push(replyCheckedAt + REPLY_POLL_MS)
+        }
+
+        const deadline = deadlines.length ? Math.min(...deadlines) : undefined
+
+        if (deadline !== undefined) {
+          expiryTimer = setTimeout(
+            kick,
+            Math.max(
+              100,
+              Math.min(
+                60_000,
+                deadline - Date.now(),
+              ),
+            ),
+          )
+        }
+      }
+    }
+
+    setImmediate(() => {
+      pass = runDue()
+    })
+  }
+
+  const cleanup = createTaskCleanup({
+    titanId,
+    state,
+    changed: kick,
+    closing,
+  })
+
+  return {
+    spooled() {
+      spoolDirty = true
+
+      if (spoolDrainRunning) {
+        return
+      }
+
+      const wait = spoolDrainDueAt - Date.now()
+
+      if (wait <= 0) {
+        kick()
+
+        return
+      }
+
+      if (spoolTimer !== undefined) {
+        return
+      }
+
+      spoolTimer = setTimeout(
+        () => {
+          spoolTimer = undefined
+          kick()
+        },
+        wait,
+      ).unref()
+    },
+    refreshLinks({
+      task,
+      restart,
+    }: {
+      task: string
+      restart?: boolean
+    }) {
+      discoveredAt.delete(task)
+      discoveryCheckedAt = 0
+      followChecks.touch({
+        task,
+        restart,
+      })
+      followCheckedAt = 0
+      kick()
+    },
+    health: () => ({
+      lastSuccessAt,
+      lastSuccessSeq,
+      lastFailureAt,
+    }),
+    kick,
+    running: (): BackgroundWork => ({
+      scheduler: pass,
+      'work queue': queueRun,
+      'reply checks': replyRun,
+      'pull request checks': followRun,
+      'pull request discovery': discoveryRun,
+      'repository refresh': repoStateRun,
+      'copy cleanup': settling,
+      'task folder cleanup': cleanup.current(),
+    }),
+    get expiryTimer() {
+      return expiryTimer
+    },
+    get cancelReminder() {
+      return cancelReminder
+    },
+  }
+}

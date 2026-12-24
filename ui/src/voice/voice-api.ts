@@ -18,6 +18,7 @@ export type VoiceServer = {
   phase: string
   bytes: number
   downloadedBytes: number
+  updating?: boolean
   version?: string
   license?: string
   error?: string
@@ -43,6 +44,13 @@ export function downloadProgress({
   status: VoiceStatus
   withProgram: boolean
 }) {
+  if (status.server?.updating) {
+    return {
+      downloaded: status.server.downloadedBytes,
+      total: status.server.bytes,
+    }
+  }
+
   const program = withProgram ? status.server : undefined
   let programBytes = 0
 

@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Chat history keeps questions beside their answers.** When the first history import after an upgrade is cut off by a restart, it now resumes in time order, so each of your questions stays next to the reply it got.
+- **Chat history keeps questions beside their answers.** If a restart cuts off the first history import after an upgrade, it resumes in time order, keeping each question by its reply.
 
 ## Upgrade notes
 

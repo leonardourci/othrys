@@ -23,6 +23,9 @@ import { ComposerExpand } from './composer-expand.tsx'
 import { ComposerShortcutHint } from './composer-shortcut-hint.tsx'
 import { useFieldVoice } from './composer-voice.ts'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
+import { isCapturing } from '#web-voice/voice-input.ts'
+import { replyArgs } from './chat-send.ts'
+import { keySendWay, SEND_WAY, SendControl, useEnterWay } from './composer-queue.tsx'
 
 export function Composer({
   titanId,
@@ -48,6 +51,7 @@ export function Composer({
   unavailable = false,
   limitHeight = true,
   showFocusShortcut = false,
+  queue,
 }: {
   fieldLabel?: string
   placeholder?: string
@@ -74,6 +78,10 @@ export function Composer({
   // An Add project request to write into the draft; projectRequested clears it once written.
   projectRequest?: boolean
   projectRequested?(): void
+  queue?: {
+    list?: ReactNode
+    unavailable?: string
+  }
 }) {
   const readOnly = useContext(ReadOnlyFields)
   const {
@@ -89,6 +97,7 @@ export function Composer({
     setTall,
   ] = useState(false)
   const touch = useTouch()
+  const enter = useEnterWay()
   const field = useRef<ComposerFieldHandle>(null)
   const form = useRef<HTMLFormElement>(null), files = useRef<HTMLInputElement>(null)
   const voice = useFieldVoice({
@@ -96,6 +105,8 @@ export function Composer({
     scope: form,
     fallback: card === TITAN_CARD,
   })
+
+  const recording = isCapturing({ phase: voice.phase })
 
   const write = ({
     text,
@@ -195,7 +206,15 @@ export function Composer({
 
   const insertBlock = ({ block }: { block: string }) => field.current!.insertBlock({ block })
 
-  const send = async ({ restore = false }: { restore?: boolean } = {}) => {
+  const canQueue = queue !== undefined && queue.unavailable === undefined
+
+  const send = async ({
+    restore = false,
+    queued = false,
+  }: {
+    restore?: boolean
+    queued?: boolean
+  } = {}) => {
     const {
       text: draft,
       comments,
@@ -238,6 +257,11 @@ export function Composer({
     }
 
     attempt.current.pending = true
+
+    if (!restore) {
+      attempt.current.queue = queued
+    }
+
     saveAttempt({
       key: card,
       titanId: cacheIdentity,
@@ -263,11 +287,12 @@ export function Composer({
     try {
       await command({
         name: 'reply',
-        args: [
+        args: replyArgs({
           card,
           text,
-          attempt.current.id,
-        ],
+          id: attempt.current.id,
+          queue: attempt.current.queue,
+        }),
       })
     } catch {
       // The chat keeps a message that was not sent, marked with a retry; the error is shown there.
@@ -305,15 +330,24 @@ export function Composer({
       e.preventDefault()
 
       if (!e.repeat) {
-        void send()
+        void send({
+          queued: canQueue && keySendWay({
+            event: e.nativeEvent,
+            enter,
+          }) === 'queue',
+        })
       }
     }
   }
 
-  const sendHint = touch ? 'Send' : 'Send · Enter'
+  const enterQueues = canQueue && enter === 'queue'
+  const mainWay = enterQueues ? SEND_WAY.queue.name : 'Send'
+  const sendHint = touch ? mainWay : `${mainWay} · Enter`
   const expanded = touch && tall
-  const touchPadding = touch ? '[&_.composer-text]:pr-7' : ''
+  const touchPadding = touch ? '[&_.composer-queue]:pr-7 [&_.composer-text]:pr-7' : ''
   const showShortcutHint = showFocusShortcut && !touch
+  const sendTitle = sending ? 'Sending…' : `${sendHint}${thread?.route ? ` · through ${thread.via ?? 'the recorded route'}` : ''}`
+  const sendDisabled = readOnly || unavailable || sending || disabled
 
   return (
     <ComposerFrame
@@ -324,7 +358,7 @@ export function Composer({
       aria-busy={sending}
       // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
       onSubmit={e => {
-        e.preventDefault(); void send()
+        e.preventDefault(); void send({ queued: enterQueues })
       }}
       // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
       onDragOver={event => {
@@ -345,6 +379,7 @@ export function Composer({
         }
       }}
     >
+      {queue?.list}
       {commented > 0 && (
         <CommentsPill
           count={commented}
@@ -477,8 +512,8 @@ export function Composer({
             })()
           }}
         />
-        {settings}
-        {meter}
+        {!recording && settings}
+        {!recording && meter}
         {stop && (
           <ComposerAction
             kind="stop"
@@ -491,16 +526,26 @@ export function Composer({
           </ComposerAction>
         )}
         <VoiceControl voice={voice} label="Dictate reply" className="ml-auto [&~.composer-send]:ml-0" />
-        <ComposerAction
-          kind="send"
-          type="submit"
-          variant="primary"
-          aria-label={sendLabel}
-          title={sending ? 'Sending…' : `${sendHint}${thread?.route ? ` · through ${thread.via ?? 'the recorded route'}` : ''}`}
-          disabled={readOnly || unavailable || sending || disabled}
-        >
-          <Icon name="send" size={ICON_SIZE.toolbar} />
-        </ComposerAction>
+        {queue ? (
+          <SendControl
+            label={sendLabel}
+            title={sendTitle}
+            disabled={sendDisabled}
+            unavailable={queue.unavailable}
+            send={({ queue: queued }) => void send({ queued })}
+          />
+        ) : (
+          <ComposerAction
+            kind="send"
+            type="submit"
+            variant="primary"
+            aria-label={sendLabel}
+            title={sendTitle}
+            disabled={sendDisabled}
+          >
+            <Icon name="send" size={ICON_SIZE.toolbar} />
+          </ComposerAction>
+        )}
       </ComposerBar>
     </ComposerFrame>
   )

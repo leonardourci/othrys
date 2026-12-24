@@ -3,7 +3,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { SelectionActionButton } from './selection-action-button.tsx'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
-import type { Voice } from '#web-voice/voice-input.ts'
+import { isCapturing, type Voice } from '#web-voice/voice-input.ts'
 import type { SelectionCopy } from './comment-dock.tsx'
 
 export function CommentPill({
@@ -30,38 +30,42 @@ export function CommentPill({
       role="group"
       aria-label="Actions by selected text"
     >
-      {copy && (
+      {!isCapturing({ phase: voice.phase }) && (
         <>
-          <CopyButton
-            key={copy.passage}
-            label="Copy selection"
-            caption={actionLabelClass}
-            text={() => copy.passage}
-            afterCopied={copy.afterCopied}
-          />
+          {copy && (
+            <>
+              <CopyButton
+                key={copy.passage}
+                label="Copy selection"
+                caption={actionLabelClass}
+                text={() => copy.passage}
+                afterCopied={copy.afterCopied}
+              />
+              <span className="comment-pill-divider mx-px my-1 w-px self-stretch bg-line" />
+            </>
+          )}
+          <SelectionActionButton
+            aria-label="Comment on selection"
+            title="Enter, or start typing"
+            act={comment}
+          >
+            <Icon name="comment" size={ICON_SIZE.inline} />
+            <span className={actionLabelClass}>Comment</span>
+            <kbd className={shortcutClass}>↵</kbd>
+          </SelectionActionButton>
+          <span className="comment-pill-divider mx-px my-1 w-px self-stretch bg-line" />
+          <SelectionActionButton
+            aria-label="Quote selection"
+            title="Shift+Enter"
+            act={quote}
+          >
+            <Icon name="quote" size={ICON_SIZE.inline} />
+            <span className={actionLabelClass}>Quote</span>
+            <kbd className={shortcutClass}>⇧↵</kbd>
+          </SelectionActionButton>
           <span className="comment-pill-divider mx-px my-1 w-px self-stretch bg-line" />
         </>
       )}
-      <SelectionActionButton
-        aria-label="Comment on selection"
-        title="Enter, or start typing"
-        act={comment}
-      >
-        <Icon name="comment" size={ICON_SIZE.inline} />
-        <span className={actionLabelClass}>Comment</span>
-        <kbd className={shortcutClass}>↵</kbd>
-      </SelectionActionButton>
-      <span className="comment-pill-divider mx-px my-1 w-px self-stretch bg-line" />
-      <SelectionActionButton
-        aria-label="Quote selection"
-        title="Shift+Enter"
-        act={quote}
-      >
-        <Icon name="quote" size={ICON_SIZE.inline} />
-        <span className={actionLabelClass}>Quote</span>
-        <kbd className={shortcutClass}>⇧↵</kbd>
-      </SelectionActionButton>
-      <span className="comment-pill-divider mx-px my-1 w-px self-stretch bg-line" />
       <VoiceControl
         chip
         small

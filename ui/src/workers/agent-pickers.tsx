@@ -22,7 +22,6 @@ const ALL_FIELDS = [
 
 export function AgentPickers({
   agent,
-  inherited,
   command,
   connected,
   disabled = false,
@@ -39,8 +38,6 @@ export function AgentPickers({
 }: {
   agent: AgentConfig
   lastUsed?: AgentConfig
-  // Values the agent falls back to when it names none, such as its rule's.
-  inherited?: Partial<AgentConfig>
   command: Command
   connected: boolean
   // Locks the pickers while still reading the catalogs, so the model keeps its display name.
@@ -74,7 +71,7 @@ export function AgentPickers({
     effective,
     agent: {
       harness: agent.harness,
-      account: agent.account ?? inherited?.account,
+      account: agent.account,
     },
   })
   const catalog = useModels({
@@ -86,14 +83,14 @@ export function AgentPickers({
   })
   const picker = modelOptions({
     models: catalog.models ?? [],
-    selected: agent.model ?? inherited?.model,
+    selected: agent.model,
   })
   // A model the catalog does not list still runs with the harness's defaults.
   const offered = catalog.models?.find(option => option.value === picker.value)
     ?? catalog.models?.find(option => option.isDefault || option.value === 'default') ?? catalog.models?.[0]
   const named = {
     model: agent.model && agent.model !== 'default' ? agent.model : picker.value,
-    effort: agent.effort ?? inherited?.effort ?? offered?.defaultEffort,
+    effort: agent.effort ?? offered?.defaultEffort,
   }
   const resolved: AgentConfig = {
     ...agent,
@@ -188,7 +185,15 @@ export function AgentPickers({
   }
   const choices: SettingChoice[] = (['effort'] as const).filter(field => fields.includes(field)).map(field => {
     const value = named[field]
-    const listed = controls?.controls.find(c => c.setting === field)?.options ?? []
+    const supplied = controls?.controls.find(c => c.setting === field)?.options ?? []
+    const listed = offered?.efforts?.map(value => {
+      const known = supplied.find(option => option.value === value)
+
+      return known ?? {
+        value,
+        label: value,
+      }
+    }) ?? supplied
     const options = listed.map(o => {
       const option: Option = {
         value: o.value,
@@ -203,7 +208,7 @@ export function AgentPickers({
       return option
     })
 
-    if (value && !options.some(o => o.value === value)) {
+    if (value && !offered?.efforts && !options.some(o => o.value === value)) {
       options.push({
         value,
         label: value,

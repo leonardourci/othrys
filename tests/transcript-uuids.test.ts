@@ -23,9 +23,10 @@ function transcriptPath() {
 }
 
 test(
-  'a transcript larger than one read chunk lists every recorded uuid, including one cut by a chunk edge',
+  'a missing transcript lists no uuids, and one larger than a read chunk lists every uuid, including one cut by a chunk edge',
   async () => {
     const path = transcriptPath()
+    expect(await recordedUuids({ path })).toEqual(new Set())
     const first = '11111111-1111-4111-8111-111111111111'
     const cut = '22222222-2222-4222-8222-222222222222'
     const last = '33ABCDEF-3333-4333-8333-333333333333'
@@ -50,12 +51,5 @@ test(
       cut,
       last,
     ])
-  },
-)
-
-test(
-  'a transcript that does not exist records no uuids',
-  async () => {
-    expect(await recordedUuids({ path: transcriptPath() })).toEqual(new Set())
   },
 )

@@ -31,7 +31,7 @@ Your tasks, conversations and memory stay in local files on the computer running
 
 ## Works with
 
-- **Agents:** Claude Code, Codex and Pi, several logins of each
+- **Agents:** Claude Code, Codex and Pi, several logins of each, plus [settings-defined command agents](docs/provider-sessions.md#command-agents)
 - **GitHub:** pull requests, checks and merges, through `gh` and [gh-axi](https://github.com/kunchenguid/gh-axi)
 - **Access:** desktop app (macOS, Linux), Android, any browser, and [Tailscale](https://tailscale.com/) from anywhere
 - **Tools:** [Lavish](https://github.com/kunchenguid/lavish-axi) review pages, [deslop](https://github.com/leonardourci/deslop) quality checks, [quota-axi](https://github.com/kunchenguid/quota-axi) for subscription quotas
@@ -70,6 +70,7 @@ To use GitHub integration, install [GitHub CLI](https://cli.github.com/) and [gh
 - [Open Othrys from your phone](docs/remote-access.md): remote access with Tailscale.
 - [Hooks and sessions](docs/hooks-and-sessions.md): attach existing agents and deliver replies.
 - [Data, privacy and uninstall](docs/data.md): local storage, retained history and removal.
+- [Logging](docs/logging.md): what Othrys logs, where the files are and how to read them.
 - [Development](docs/development.md): builds, tests, upgrades and releases.
 - [Contributing](CONTRIBUTING.md): propose a change and open a pull request.
 - [Security](SECURITY.md): report a vulnerability privately.

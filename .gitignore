@@ -17,6 +17,9 @@ shells/desktop/build/
 .agents/worktrees/
 
 voice-server/target/
+hook-program/target/
+apps/vitals/target/
+hook-program/built/
 .othrys-build-*/
 .othrys-download-*/
 .othrys-upgrade/

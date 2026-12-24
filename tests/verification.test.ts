@@ -163,7 +163,7 @@ test(
       ).toContain(rule)
     }
 
-    const valid = 'const width = window.innerWidth; const element = document.createElement("div"); applyRuntimeStyle({ element, values: { width, maxHeight: width } }); element.classList.add("flex", "text-ink"); <div className="flex w-card-chat text-ink hover:text-gold [&>span]:truncate" style={runtimeStyle({ width, left: -width, top: +width, fontSize: `${width}px` })} />'
+    const valid = 'const width = window.innerWidth; const element = document.createElement("div"); applyRuntimeStyle({ element, values: { width, maxHeight: width } }); element.classList.add("flex", "text-ink"); <div className="flex w-floating-card text-ink hover:text-gold [&>span]:truncate" style={runtimeStyle({ width, left: -width, top: +width, fontSize: `${width}px` })} />'
     const reports = await linter.lintText(
       valid,
       { filePath: 'ui/src/shared/ui/lint-policy.tsx' },
@@ -222,7 +222,8 @@ test(
 
     const cases = [
       {
-        path: 'server/core/server.ts',
+        path: 'apps/server/core/server.ts',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -233,6 +234,7 @@ test(
       },
       {
         path: 'docs/testing.md',
+        commands: [],
         instructions: [
           'kill-ai-slop',
           'project',
@@ -241,6 +243,7 @@ test(
       },
       {
         path: 'skills/othrys-use-cli/SKILL.md',
+        commands: [],
         instructions: [
           'kill-ai-slop',
           'project',
@@ -249,6 +252,7 @@ test(
       },
       {
         path: 'tests/access.test.ts',
+        commands: ['format'],
         instructions: [
           'audit-tests',
           'project',
@@ -257,6 +261,7 @@ test(
       },
       {
         path: 'ui/src/titan/titan-chat.tsx',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -268,6 +273,7 @@ test(
       },
       {
         path: 'src/example/fixtures/input.md',
+        commands: ['format'],
         instructions: [
           'review-code',
           'audit-tests',
@@ -278,6 +284,7 @@ test(
       },
       {
         path: '.github/workflows/tests.yml',
+        commands: [],
         instructions: [
           'review-code',
           'audit-tests',
@@ -291,6 +298,7 @@ test(
 
     for (const {
       path,
+      commands,
       instructions,
     } of cases) {
       const selected = select({
@@ -300,7 +308,7 @@ test(
       expect(
         selected.commands,
         path,
-      ).toEqual([])
+      ).toEqual(commands)
       expect(
         selected.instructions,
         path,
@@ -320,7 +328,7 @@ test(
         '.github/workflows/tests.yml',
       ],
     })
-    expect(selected.commands).toEqual([])
+    expect(selected.commands).toEqual(['format'])
     expect(selected.checks).toEqual(expect.arrayContaining([
       'Test scope',
       'Lint, build and tests',
@@ -357,6 +365,64 @@ test(
   },
 )
 
+const writeTestMap = ({ root }: { root: string }) => {
+  const files = {
+    'package.json': JSON.stringify({ type: 'module' }),
+    'scripts/ci/test-scope.ts': readFileSync(
+      join(
+        policyRoot,
+        'scripts/ci/test-scope.ts',
+      ),
+      'utf8',
+    ),
+    'scripts/ci/test-files.ts': readFileSync(
+      join(
+        policyRoot,
+        'scripts/ci/test-files.ts',
+      ),
+      'utf8',
+    ),
+    'tests/scope.json': JSON.stringify({
+      always: ['basics'],
+      paths: {
+        'docs': [],
+        'apps/server/core': ['*'],
+        'apps/server/tasks': ['cards'],
+        'skills': ['cards'],
+        'tests/browser': ['browser/*'],
+      },
+    }),
+    'tests/basics.test.ts': '',
+    'tests/cards.test.ts': '',
+    'tests/tasks.test.ts': '',
+    'tests/browser/tasks-board.test.ts': '',
+    'apps/server/core/store.ts': '',
+    'apps/server/tasks/model.ts': '',
+    'skills/othrys-use-cli/SKILL.md': '',
+    'docs/testing.md': '',
+  }
+
+  for (const [
+    path,
+    text,
+  ] of Object.entries(files)) {
+    mkdirSync(
+      dirname(join(
+        root,
+        path,
+      )),
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        root,
+        path,
+      ),
+      text,
+    )
+  }
+}
+
 const workflow = parse(readFileSync(
   new URL(
     '../.github/workflows/tests.yml',
@@ -366,6 +432,7 @@ const workflow = parse(readFileSync(
 ))
 const scopeStep = workflow.jobs.scope.steps.find((step: { id?: string }) => step.id === 'scope')
 const scopeScript = scopeStep.run
+const notesScript = workflow.jobs.scope.steps.find((step: { id?: string }) => step.id === 'notes').run
 
 test(
   'every configured CI check names a workflow job',
@@ -393,7 +460,7 @@ test.each([
       'docs/testing.md',
       '.github/workflows/README.md',
     ],
-    output: 'tests=none\nvoice=false\n',
+    output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -403,37 +470,87 @@ test.each([
       'docs/line\nbreak.md',
       'docs/"quoted".md',
     ],
-    output: 'tests=none\nvoice=false\n',
+    output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'source',
     paths: ['src/new.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'test-only changes',
     paths: ['tests/access.test.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=tests/access.test.ts tests/basics.test.ts\nvoice=false\nhooks=false\n',
+    status: 0,
+  },
+  {
+    name: 'a test filename with whitespace',
+    paths: ['tests/access policy.test.ts'],
+    output: 'tests=all\nvoice=false\nhooks=false\n',
+    status: 0,
+  },
+  {
+    name: 'a feature folder with docs',
+    paths: [
+      'apps/server/tasks/model.ts',
+      'docs/tasks.md',
+      'README.md',
+    ],
+    output: 'tests=tests/basics.test.ts tests/browser/tasks-board.test.ts tests/cards.test.ts tests/tasks.test.ts\nvoice=false\nhooks=false\n',
+    summary: [
+      '| `tests/basics.test.ts` | always runs |',
+      '| `tests/cards.test.ts` | `apps/server/tasks/model.ts` |',
+      '| `tests/browser/tasks-board.test.ts` | `apps/server/tasks/model.ts` |',
+    ],
+    status: 0,
+  },
+  {
+    name: 'shared code',
+    paths: [
+      'apps/server/tasks/model.ts',
+      'apps/server/core/store.ts',
+    ],
+    output: 'tests=all\nvoice=false\nhooks=false\n',
+    summary: [
+      '`apps/server/core/store.ts` is shared code (`apps/server/core`)',
+      '- `tests/cards.test.ts`',
+    ],
+    status: 0,
+  },
+  {
+    name: 'feature Markdown chooses no tests',
+    paths: [
+      'apps/server/tasks/README.md',
+      'tests/cards.test.ts',
+    ],
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
+    status: 0,
+  },
+  {
+    name: 'a push to main',
+    paths: ['apps/server/tasks/model.ts'],
+    push: true,
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'shared test setup',
     paths: ['tests/setup/othrys.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'test configuration',
     paths: ['vitest.config.ts'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'hidden configuration',
     paths: ['.coderabbit.yaml'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -442,39 +559,39 @@ test.each([
       'docs/testing.md',
       'src/new.ts',
     ],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'workflow',
     paths: ['.github/workflows/example.yml'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'shipped skills',
     paths: ['skills/othrys-use-cli/SKILL.md'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'fixture Markdown',
     paths: ['skills/othrys-use-cli/fixtures/input.md'],
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'check requirement without local commands or ciRequired',
     paths: ['docs/testing.md'],
     checkOnly: true,
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=tests/basics.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'code renamed into docs',
     paths: [],
     rename: true,
-    output: 'tests=all\nvoice=false\n',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -500,19 +617,19 @@ test.each([
   {
     name: 'native voice source',
     paths: ['voice-server/src/service.rs'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
     name: 'native voice lockfile',
     paths: ['voice-server/Cargo.lock'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
     name: 'voice build options',
     paths: ['scripts/voice/portable.env'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
@@ -521,19 +638,41 @@ test.each([
       'voice-server/README.md',
       'scripts/voice/README.md',
     ],
-    output: 'tests=none\nvoice=false\n',
+    output: 'tests=none\nvoice=false\nhooks=false\n',
+    status: 0,
+  },
+  {
+    name: 'hook program source',
+    paths: ['hook-program/src/main.rs'],
+    output: 'tests=all\nvoice=false\nhooks=true\n',
+    status: 0,
+  },
+  {
+    name: 'hook program workflow',
+    paths: ['.github/workflows/hook-program.yml'],
+    output: 'tests=all\nvoice=false\nhooks=true\n',
     status: 0,
   },
   {
     name: 'native voice workflow',
     paths: ['.github/workflows/tests.yml'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
     name: 'native release workflow',
     paths: ['.github/workflows/release.yml'],
-    output: 'tests=all\nvoice=true\n',
+    output: 'tests=all\nvoice=true\nhooks=false\n',
+    status: 0,
+  },
+  {
+    name: 'a push of only release notes after a green run',
+    paths: [
+      'voice-server/src/service.rs',
+      'hook-program/src/main.rs',
+    ],
+    onlyNotes: true,
+    output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
 ])(
@@ -544,8 +683,22 @@ test.each([
     missingConfig = false,
     missingSelector = false,
     checkOnly = false,
+    push = false,
+    onlyNotes = false,
     output,
+    summary = [],
     status,
+  }: {
+    paths: string[]
+    rename?: boolean
+    missingConfig?: boolean
+    missingSelector?: boolean
+    checkOnly?: boolean
+    push?: boolean
+    onlyNotes?: boolean
+    output: string
+    summary?: string[]
+    status: number
   }) => {
     const runnerTemp = mkdtempSync(join(
       tmpdir(),
@@ -598,6 +751,7 @@ test.each([
       ),
       'export {}\n',
     )
+    writeTestMap({ root })
     git({
       cwd: root,
       args: [
@@ -647,10 +801,13 @@ test.each([
     }
 
     if (rename) {
-      mkdirSync(join(
-        root,
-        'docs',
-      ))
+      mkdirSync(
+        join(
+          root,
+          'docs',
+        ),
+        { recursive: true },
+      )
       git({
         cwd: root,
         args: [
@@ -720,6 +877,10 @@ test.each([
       runnerTemp,
       'output',
     )
+    const summaryPath = join(
+      runnerTemp,
+      'summary.md',
+    )
     const result = spawnSync(
       '/bin/bash',
       [
@@ -737,6 +898,9 @@ test.each([
           ...process.env,
           RUNNER_TEMP: runnerTemp,
           GITHUB_OUTPUT: outputPath,
+          GITHUB_STEP_SUMMARY: summaryPath,
+          GITHUB_EVENT_NAME: push ? 'push' : 'pull_request',
+          ONLY_NOTES: String(onlyNotes),
         },
       },
     )
@@ -745,17 +909,345 @@ test.each([
       result.stderr,
     ).toBe(status)
     expect(result.stdout).toBe(output)
+    expect(existsSync(outputPath) ? readFileSync(
+      outputPath,
+      'utf8',
+    ) : '').toBe(output)
+
+    for (const line of summary) {
+      expect(readFileSync(
+        summaryPath,
+        'utf8',
+      )).toContain(line)
+    }
+  },
+)
+
+test.each([
+  {
+    name: 'a renamed note after a green run',
+    earlier: ['success'],
+    only: true,
+  },
+  {
+    name: 'a renamed note after a failed run',
+    earlier: ['failure'],
+    only: false,
+  },
+  {
+    name: 'a renamed note without an earlier run',
+    earlier: [],
+    only: false,
+  },
+  {
+    name: 'a renamed note when only another pull request with the same commit passed',
+    earlier: [
+      'success',
+      '',
+    ],
+    only: false,
+  },
+  {
+    name: 'a renamed note together with code after a green run',
+    code: true,
+    earlier: ['success'],
+    only: false,
+  },
+  {
+    name: 'an earlier commit that is gone',
+    gone: true,
+    earlier: ['success'],
+    only: false,
+  },
+])(
+  'CI runs nothing again only for release notes pushed after a green run, wherever main is: $name',
+  ({
+    code = false,
+    gone = false,
+    earlier,
+    only,
+  }: {
+    code?: boolean
+    gone?: boolean
+    earlier: string[]
+    only: boolean
+  }) => {
+    const folder = mkdtempSync(join(
+      tmpdir(),
+      'ci-notes-',
+    ))
+    temporaryFolders.push(folder)
+    const root = join(
+      folder,
+      'repo',
+    )
+    const origin = join(
+      folder,
+      'origin',
+    )
+    const bin = join(
+      folder,
+      'bin',
+    )
+    mkdirSync(
+      join(
+        root,
+        'changelog/next',
+      ),
+      { recursive: true },
+    )
+    mkdirSync(bin)
+    const run = ({ args }: { args: string[] }) => git({
+      cwd: root,
+      args,
+    })
+
+    const commit = ({ files }: { files: Record<string, string> }) => {
+      for (const [
+        path,
+        text,
+      ] of Object.entries(files)) {
+        writeFileSync(
+          join(
+            root,
+            path,
+          ),
+          text,
+        )
+      }
+
+      run({
+        args: [
+          'add',
+          '-A',
+        ],
+      })
+      run({
+        args: [
+          'commit',
+          '-m',
+          'change',
+        ],
+      })
+    }
+
+    run({
+      args: [
+        'init',
+        '--initial-branch=main',
+      ],
+    })
+    commit({ files: { 'code.ts': 'first\n\n\n\nlast\n' } })
+    run({
+      args: [
+        'switch',
+        '-c',
+        'change',
+      ],
+    })
+    commit({
+      files: {
+        'code.ts': 'first\n\n\n\nlast changed\n',
+        'changelog/next/2026-01-05-1-note.md': 'A note\n',
+      },
+    })
+    const before = run({
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    run({
+      args: [
+        'mv',
+        'changelog/next/2026-01-05-1-note.md',
+        'changelog/next/2026-01-06-1-note.md',
+      ],
+    })
+    commit({ files: code ? { 'code.ts': 'first\n\n\n\nlast changed again\n' } : {} })
+    run({
+      args: [
+        'switch',
+        'main',
+      ],
+    })
+    commit({ files: { 'code.ts': 'first on main\n\n\n\nlast\n' } })
+    run({
+      args: [
+        'merge',
+        '--no-ff',
+        'change',
+        '-m',
+        'merge',
+      ],
+    })
+    run({
+      args: [
+        'clone',
+        '--bare',
+        root,
+        origin,
+      ],
+    })
+    run({
+      args: [
+        'remote',
+        'add',
+        'origin',
+        origin,
+      ],
+    })
+    writeFileSync(
+      join(
+        bin,
+        'gh',
+      ),
+      `#!/bin/sh
+for filter; do :; done
+case "$*" in
+  "run list --workflow tests.yml "*"--commit ${before} "*) echo '${JSON.stringify(earlier.map(conclusion => ({ conclusion })))}' | jq "$filter" ;;
+  *) echo "unexpected: $*" >&2; exit 1 ;;
+esac
+`,
+      { mode: 0o755 },
+    )
+    const outputPath = join(
+      folder,
+      'output',
+    )
+    const result = spawnSync(
+      '/bin/bash',
+      [
+        '-e',
+        '-o',
+        'pipefail',
+        '-c',
+        notesScript,
+      ],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: CHILD_PROCESS_TIMEOUT_MS,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          BEFORE: gone ? '1'.repeat(before.length) : before,
+          GITHUB_OUTPUT: outputPath,
+        },
+      },
+    )
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
     expect(readFileSync(
       outputPath,
       'utf8',
-    )).toBe(output)
+    )).toBe(`only=${only}\n`)
+  },
+)
+
+test(
+  'the test map check names feature folders and test files the map misses and entries that are gone',
+  () => {
+    const root = mkdtempSync(join(
+      tmpdir(),
+      'test-map-',
+    ))
+    temporaryFolders.push(root)
+    writeTestMap({ root })
+    mkdirSync(
+      join(
+        root,
+        'ui/src',
+      ),
+      { recursive: true },
+    )
+    const check = () => spawnSync(
+      process.execPath,
+      [
+        'scripts/ci/test-scope.ts',
+        '--check',
+      ],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: CHILD_PROCESS_TIMEOUT_MS,
+      },
+    )
+    const clean = check()
+    expect(
+      clean.status,
+      clean.stderr,
+    ).toBe(0)
+
+    for (const folder of [
+      'apps/server/voice',
+      'ui/src/voice',
+    ]) {
+      mkdirSync(
+        join(
+          root,
+          folder,
+        ),
+        { recursive: true },
+      )
+    }
+
+    writeFileSync(
+      join(
+        root,
+        'tests/orphan.test.ts',
+      ),
+      '',
+    )
+    writeFileSync(
+      join(
+        root,
+        'tests/browser/orphan.test.ts',
+      ),
+      '',
+    )
+    rmSync(
+      join(
+        root,
+        'apps/server/core',
+      ),
+      { recursive: true },
+    )
+    const map = JSON.parse(readFileSync(
+      join(
+        root,
+        'tests/scope.json',
+      ),
+      'utf8',
+    ))
+    map.paths['apps/server/tasks'].push('gone')
+    writeFileSync(
+      join(
+        root,
+        'tests/scope.json',
+      ),
+      JSON.stringify(map),
+    )
+    const result = check()
+    expect(result.status).toBe(1)
+    const problems = result.stderr.trim().split('\n')
+    expect(problems.sort()).toEqual([
+      'apps/server/voice has no entry in tests/scope.json',
+      'tests/browser/orphan.test.ts is in no entry of tests/scope.json',
+      'tests/orphan.test.ts is in no entry of tests/scope.json',
+      'tests/scope.json names apps/server/core, which does not exist',
+      'tests/scope.json names gone, which matches no test file',
+      'ui/src/voice has no entry in tests/scope.json',
+    ])
   },
 )
 
 const fingerprintScript = workflow.jobs.scope.steps.find((step: { id?: string }) => step.id === 'fingerprint').run
 
 test(
-  'CI fingerprint ignores changelog notes and unrelated base changes but follows the pull request\'s own changes and where they are',
+  'CI fingerprint ignores changelog notes and unrelated base changes but follows the pull request\'s own changes, where they are and the tests chosen for them',
   () => {
     const root = mkdtempSync(join(
       tmpdir(),
@@ -832,7 +1324,7 @@ test(
       })
     }
 
-    const fingerprint = () => {
+    const fingerprint = ({ tests = 'all' }: { tests?: string } = {}) => {
       run({
         args: [
           'switch',
@@ -868,6 +1360,7 @@ test(
           env: {
             ...process.env,
             GITHUB_OUTPUT: output,
+            TESTS: tests,
           },
         },
       )
@@ -920,6 +1413,7 @@ test(
     })
     const tested = fingerprint()
     expect(tested).toMatch(/^[0-9a-f]{40}$/)
+    expect(fingerprint({ tests: 'tests/basics.test.ts' })).not.toBe(tested)
 
     commit({
       branch: 'change',
@@ -984,6 +1478,657 @@ test(
       files: { 'src/blocks.ts': `${block}\n${stopped}` },
     })
     expect(fingerprint()).not.toBe(firstBlock)
+  },
+)
+
+test(
+  'comments and spacing keep the code fingerprint, and anything that can change behaviour gives a new one',
+  () => {
+    const root = mkdtempSync(join(
+      tmpdir(),
+      'code-fingerprint-',
+    ))
+    temporaryFolders.push(root)
+    const run = ({ args }: { args: string[] }) => git({
+      cwd: root,
+      args,
+    })
+
+    const commit = ({ files }: { files: Record<string, string> }) => {
+      for (const [
+        path,
+        text,
+      ] of Object.entries(files)) {
+        writeFileSync(
+          join(
+            root,
+            path,
+          ),
+          text,
+        )
+      }
+
+      run({
+        args: [
+          'add',
+          '.',
+        ],
+      })
+      run({
+        args: [
+          'commit',
+          '-m',
+          'change',
+        ],
+      })
+    }
+
+    const fingerprint = ({
+      files,
+      parts = 'all',
+    }: {
+      files: Record<string, string>
+      parts?: string
+    }) => {
+      run({
+        args: [
+          'switch',
+          '--detach',
+          'main',
+        ],
+      })
+      commit({ files })
+      const result = spawnSync(
+        process.execPath,
+        [
+          join(
+            policyRoot,
+            'scripts/ci/code-fingerprint.ts',
+          ),
+          require.resolve('deslop/package.json'),
+          parts,
+        ],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          timeout: CHILD_PROCESS_TIMEOUT_MS,
+        },
+      )
+      expect(
+        result.status,
+        result.stderr,
+      ).toBe(0)
+
+      return result.stdout.trim()
+    }
+
+    run({
+      args: [
+        'init',
+        '--initial-branch=main',
+      ],
+    })
+    commit({
+      files: {
+        'code.ts': 'export const next = (x: number) => {\n  return x\n}\n',
+        'style.css': 'a { color: red }\n',
+      },
+    })
+    const tested = fingerprint({ files: { 'code.ts': 'export const next = (x: number) => {\n  // One more.\n  return x + 1\n}\n' } })
+    expect(tested).toMatch(/^[0-9a-f]{64}$/)
+    expect(fingerprint({ files: { 'code.ts': '/** Adds one. */\nexport const next = (x: number) => {\n\n  return x  +  1 // done\n}\n' } })).toBe(tested)
+    expect(fingerprint({ files: { 'code.ts': 'export const next = (x: number) => {\n  return x // same\n}\n' } })).toBe('')
+    expect(fingerprint({
+      files: {
+        'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n',
+        'guide.md': 'How to add one.\n',
+      },
+    })).toBe(tested)
+
+    const others: Record<string, string>[] = [
+      { 'code.ts': 'export const next = (x: number) => {\n  return x - 1\n}\n' },
+      { 'code.ts': 'export const next = (x: number) => {\n  return\n  x + 1\n}\n' },
+      { 'code.ts': 'export const next = (x: number) => {\n  return /* @__PURE__ */ x + 1\n}\n' },
+      { 'code.ts': 'export const next = (x: number) => {\n  return x +\n}\n' },
+      {
+        'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n',
+        'style.css': '/* red */ a { color: red }\n',
+      },
+    ]
+
+    for (const files of others) {
+      expect(
+        [
+          '',
+          tested,
+        ],
+        JSON.stringify(files),
+      ).not.toContain(fingerprint({ files }))
+    }
+
+    expect(fingerprint({
+      files: { 'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n' },
+      parts: 'fewer',
+    })).not.toBe(tested)
+
+    const spacedText = fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) => <p>{name} left</p>\n' } })
+    expect(fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) =>  <p>{name} left</p> // shown\n' } })).toBe(spacedText)
+    expect(fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) => <p>{name}left</p>\n' } })).not.toBe(spacedText)
+  },
+)
+
+const partsRepository = ({
+  files,
+  durations,
+}: {
+  files: string[]
+  durations: Record<string, number>
+}) => {
+  const root = mkdtempSync(join(
+    tmpdir(),
+    'test-parts-',
+  ))
+  temporaryFolders.push(root)
+  const contents = {
+    'package.json': JSON.stringify({ type: 'module' }),
+    'tests/durations.json': JSON.stringify(durations),
+    ...Object.fromEntries(files.map(file => [
+      file,
+      '',
+    ])),
+    ...Object.fromEntries([
+      'scripts/ci/test-files.ts',
+      'scripts/ci/test-parts.ts',
+    ].map(path => [
+      path,
+      readFileSync(
+        join(
+          policyRoot,
+          path,
+        ),
+        'utf8',
+      ),
+    ])),
+  }
+
+  for (const [
+    path,
+    text,
+  ] of Object.entries(contents)) {
+    const target = join(
+      root,
+      path,
+    )
+    mkdirSync(
+      dirname(target),
+      { recursive: true },
+    )
+    writeFileSync(
+      target,
+      text,
+    )
+  }
+
+  return realpathSync(root)
+}
+
+const testParts = ({
+  root,
+  args,
+}: {
+  root: string
+  args: string[]
+}) => spawnSync(
+  process.execPath,
+  [
+    'scripts/ci/test-parts.ts',
+    ...args,
+  ],
+  {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: CHILD_PROCESS_TIMEOUT_MS,
+    env: {
+      ...process.env,
+      GITHUB_STEP_SUMMARY: join(
+        root,
+        'summary.md',
+      ),
+    },
+  },
+)
+
+test(
+  'the test files are shared over parts by how long they take, and a small choice stays on one machine',
+  () => {
+    const root = partsRepository({
+      files: [
+        'tests/browser/slow.test.ts',
+        'tests/new.test.ts',
+        'tests/quick.test.ts',
+        'tests/slow.test.ts',
+        'tests/small.test.ts',
+      ],
+      durations: {
+        'tests/browser/slow.test.ts': 350,
+        'tests/quick.test.ts': 20,
+        'tests/slow.test.ts': 700,
+        'tests/small.test.ts': 10,
+      },
+    })
+
+    const planned = ({ selected }: { selected: string }) => {
+      const result = testParts({
+        root,
+        args: [
+          'plan',
+          selected,
+        ],
+      })
+      expect(
+        result.status,
+        result.stderr,
+      ).toBe(0)
+      const [
+        parts,
+        others,
+      ] = result.stdout.trim().split('\n')
+
+      return {
+        parts: JSON.parse(parts.replace(
+          'parts=',
+          '',
+        )),
+        others: JSON.parse(others.replace(
+          'others=',
+          '',
+        )),
+      }
+    }
+
+    const everything = planned({ selected: 'all' })
+    const files = Object.values<string>(everything.parts).map(part => part.split(' '))
+    expect(everything.others).toEqual([
+      '2',
+      '3',
+    ])
+    expect(files.flat().sort()).toEqual([
+      'tests/browser/slow.test.ts',
+      'tests/new.test.ts',
+      'tests/quick.test.ts',
+      'tests/slow.test.ts',
+      'tests/small.test.ts',
+    ])
+    expect(files.find(part => part.includes('tests/slow.test.ts'))).not.toContain('tests/browser/slow.test.ts')
+    expect(planned({ selected: 'tests/quick.test.ts tests/small.test.ts' })).toEqual({
+      parts: { 1: 'tests/quick.test.ts tests/small.test.ts' },
+      others: [],
+    })
+  },
+)
+
+test(
+  'a slow file does not create empty parts that run the whole suite',
+  () => {
+    const root = partsRepository({
+      files: ['tests/browser/slow.test.ts'],
+      durations: { 'tests/browser/slow.test.ts': 900 },
+    })
+    const result = testParts({
+      root,
+      args: [
+        'plan',
+        'all',
+      ],
+    })
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(result.stdout.trim()).toBe('parts={"1":"tests/browser/slow.test.ts"}\nothers=[]')
+  },
+)
+
+test(
+  'zero-duration files still fill every planned part',
+  () => {
+    const root = partsRepository({
+      files: [
+        'tests/browser/slow.test.ts',
+        'tests/a.test.ts',
+        'tests/b.test.ts',
+      ],
+      durations: {
+        'tests/browser/slow.test.ts': 900,
+        'tests/a.test.ts': 0,
+        'tests/b.test.ts': 0,
+      },
+    })
+    const result = testParts({
+      root,
+      args: [
+        'plan',
+        'all',
+      ],
+    })
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    const parts = JSON.parse(result.stdout.split('\n')[0].replace(
+      'parts=',
+      '',
+    ))
+    expect(Object.values(parts).every(part => typeof part === 'string' && part.length > 0)).toBe(true)
+  },
+)
+
+test(
+  'refreshing durations saves repository-relative test paths',
+  () => {
+    const root = partsRepository({
+      files: ['tests/a.test.ts'],
+      durations: {},
+    })
+    const folder = join(
+      root,
+      'reports/test-report-1',
+    )
+    mkdirSync(
+      folder,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        folder,
+        'first.json',
+      ),
+      JSON.stringify({
+        startTime: 0,
+        testResults: [
+          {
+            name: '/home/runner/work/othrys/othrys/tests/a.test.ts',
+            startTime: 1000,
+            endTime: 3500,
+            assertionResults: [],
+          },
+        ],
+      }),
+    )
+
+    const result = testParts({
+      root,
+      args: [
+        'durations',
+        'reports',
+      ],
+    })
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(JSON.parse(readFileSync(
+      join(
+        root,
+        'tests/durations.json',
+      ),
+      'utf8',
+    ))).toEqual({
+      'tests/a.test.ts': 3,
+    })
+  },
+)
+
+test.each([
+  {
+    name: 'each file in one part',
+    reports: [
+      ['tests/a.test.ts'],
+      ['tests/browser/b.test.ts'],
+    ],
+    selected: 'all',
+    problem: undefined,
+  },
+  {
+    name: 'a file no part ran',
+    reports: [['tests/a.test.ts']],
+    selected: 'all',
+    problem: 'tests/browser/b.test.ts ran in no part',
+  },
+  {
+    name: 'a file two parts ran',
+    reports: [
+      ['tests/a.test.ts'],
+      [
+        'tests/a.test.ts',
+        'tests/browser/b.test.ts',
+      ],
+    ],
+    selected: 'all',
+    problem: 'tests/a.test.ts ran more than once',
+  },
+  {
+    name: 'a file the run did not choose',
+    reports: [
+      ['tests/a.test.ts'],
+      ['tests/browser/b.test.ts'],
+    ],
+    selected: 'tests/a.test.ts',
+    problem: 'tests/browser/b.test.ts was not chosen for this run',
+  },
+])(
+  'the parts check judges $name',
+  ({
+    reports,
+    selected,
+    problem,
+  }) => {
+    const root = partsRepository({
+      files: [
+        'tests/a.test.ts',
+        'tests/browser/b.test.ts',
+      ],
+      durations: {},
+    })
+
+    for (const [
+      index,
+      files,
+    ] of reports.entries()) {
+      const folder = join(
+        root,
+        `reports/test-report-${index + 1}`,
+      )
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
+      writeFileSync(
+        join(
+          folder,
+          'first.json',
+        ),
+        JSON.stringify({
+          startTime: 0,
+          testResults: files.map(file => ({
+            name: `/home/runner/work/othrys/othrys/${file}`,
+            startTime: 0,
+            endTime: 60_000,
+            assertionResults: [
+              {},
+              {},
+            ],
+          })),
+        }),
+      )
+    }
+
+    const result = testParts({
+      root,
+      args: [
+        'check',
+        'reports',
+        selected,
+      ],
+    })
+
+    if (problem) {
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain(problem)
+
+      return
+    }
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(readFileSync(
+      join(
+        root,
+        'summary.md',
+      ),
+      'utf8',
+    )).toContain('2 test files with 4 tests')
+  },
+)
+
+const waitStep = workflow.jobs.test.steps.find((step: { name?: string }) => step.name === 'Wait for the other parts')
+const ended = ({
+  part,
+  conclusion = 'success',
+}: {
+  part: number
+  conclusion?: string
+}) => ({
+  name: `Tests part (${part})`,
+  status: 'completed',
+  conclusion,
+})
+
+test.each([
+  {
+    name: 'passes once the last part ends green',
+    answers: [
+      [
+        ended({ part: 2 }),
+        {
+          name: 'Tests part (3)',
+          status: 'in_progress',
+          conclusion: null,
+        },
+      ],
+      [
+        ended({ part: 2 }),
+        ended({ part: 3 }),
+      ],
+    ],
+    status: 0,
+  },
+  {
+    name: 'fails when a part failed',
+    answers: [
+      [
+        ended({
+          part: 2,
+          conclusion: 'failure',
+        }),
+        ended({ part: 3 }),
+      ],
+    ],
+    status: 1,
+  },
+  {
+    name: 'fails when a part was cancelled',
+    answers: [
+      [
+        ended({ part: 2 }),
+        ended({
+          part: 3,
+          conclusion: 'cancelled',
+        }),
+      ],
+    ],
+    status: 1,
+  },
+  {
+    name: 'fails when a part never started',
+    answers: [[ended({ part: 2 })]],
+    status: 1,
+  },
+])(
+  'the wait for the other parts $name',
+  ({
+    answers,
+    status,
+  }) => {
+    const bin = mkdtempSync(join(
+      tmpdir(),
+      'test-wait-',
+    ))
+    temporaryFolders.push(bin)
+
+    for (const [
+      index,
+      jobs,
+    ] of answers.entries()) {
+      writeFileSync(
+        join(
+          bin,
+          `${index + 1}.json`,
+        ),
+        JSON.stringify({ jobs }),
+      )
+    }
+
+    const fakes = {
+      gh: `#!/bin/sh
+echo call >> "${bin}/calls"
+call=$(wc -l < "${bin}/calls" | tr -d ' ')
+if [ "$call" -gt ${answers.length} ]; then call=${answers.length}; fi
+for filter; do :; done
+jq "$filter" "${bin}/$call.json"
+`,
+      sleep: '#!/bin/sh\n',
+    }
+
+    for (const [
+      command,
+      text,
+    ] of Object.entries(fakes)) {
+      writeFileSync(
+        join(
+          bin,
+          command,
+        ),
+        text,
+        { mode: 0o755 },
+      )
+    }
+
+    const result = spawnSync(
+      '/bin/bash',
+      [
+        '-e',
+        '-c',
+        waitStep.run,
+      ],
+      {
+        encoding: 'utf8',
+        timeout: CHILD_PROCESS_TIMEOUT_MS,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          OTHERS: '["2","3"]',
+        },
+      },
+    )
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(status)
   },
 )
 
@@ -1069,6 +2214,7 @@ test.each<{
   second?: PreparedRun
   status: number
   warnings: string[]
+  tests?: string
 }>([
   {
     name: 'a green first run skips the second',
@@ -1078,6 +2224,16 @@ test.each<{
     },
     status: 0,
     warnings: [],
+  },
+  {
+    name: 'a run of every test file names none',
+    first: {
+      status: 0,
+      report: { testResults: [] },
+    },
+    status: 0,
+    warnings: [],
+    tests: 'all',
   },
   {
     name: 'a first run that failed with no failed test or file keeps its exit code',
@@ -1144,6 +2300,7 @@ test.each<{
     second,
     status,
     warnings,
+    tests = 'tests/area.test.ts tests/setup-fails.test.ts',
   }) => {
     const runnerTemp = realpathSync(mkdtempSync(join(
       tmpdir(),
@@ -1211,6 +2368,7 @@ for arg; do
   esac
 done
 echo "$run" >> "${runs}"
+printf '%s\\n' "$@" > "${runnerTemp}/$run.args"
 mkdir -p "$(dirname "$out")"
 cp "${runnerTemp}/$run.json" "$out"
 if [ -n "$junit" ]; then cp "${runnerTemp}/$run.xml" "$junit"; fi
@@ -1237,6 +2395,7 @@ exit "$(cat "${runnerTemp}/$run.status")"
             'reports',
           ),
           GITHUB_STEP_SUMMARY: summaryPath,
+          TESTS: tests,
         },
       },
     )
@@ -1248,6 +2407,16 @@ exit "$(cat "${runnerTemp}/$run.status")"
       runs,
       'utf8',
     )).toBe(second ? 'first\nsecond\n' : 'first\n')
+    const testArguments = readFileSync(
+      join(
+        runnerTemp,
+        'first.args',
+      ),
+      'utf8',
+    ).split('\n')
+    expect(testArguments.filter(argument => argument.startsWith('tests/'))).toEqual(
+      tests === 'all' ? [] : tests.split(' '),
+    )
     const output = result.stdout.split('\n')
     expect(output.filter(line => line.startsWith('::'))).toEqual(warnings)
 
@@ -1319,5 +2488,172 @@ test(
     })).toThrow('type error')
     expect(built()).toBe('two')
     expect(readdirSync(root)).toEqual(['dist'])
+  },
+)
+
+test(
+  'the quick run starts the named test files for a pushed commit and shows the log of a failure',
+  () => {
+    const folder = mkdtempSync(join(
+      tmpdir(),
+      'quick-tests-',
+    ))
+    temporaryFolders.push(folder)
+    const root = join(
+      folder,
+      'repo',
+    )
+    const calls = join(
+      folder,
+      'calls',
+    )
+    const bin = join(
+      folder,
+      'bin',
+    )
+    mkdirSync(
+      join(
+        root,
+        'tests',
+      ),
+      { recursive: true },
+    )
+    mkdirSync(bin)
+    writeFileSync(
+      join(
+        root,
+        'tests/area.test.ts',
+      ),
+      '',
+    )
+    writeFileSync(
+      join(
+        bin,
+        'gh',
+      ),
+      `#!/bin/sh
+echo "$*" >> "${calls}"
+case "$2" in
+  run) echo https://github.com/owner/repo/actions/runs/42 ;;
+  watch) if [ "$WATCH_STATUS" != 0 ]; then echo 'watch failed' >&2; fi; exit "$WATCH_STATUS" ;;
+  view) echo 'AssertionError: expected 1 to be 2' ;;
+esac
+`,
+      { mode: 0o755 },
+    )
+    const run = ({ args }: { args: string[] }) => git({
+      cwd: root,
+      args,
+    })
+
+    const quick = ({
+      files,
+      watchStatus = 0,
+    }: {
+      files: string[]
+      watchStatus?: number
+    }) => {
+      rmSync(
+        calls,
+        { force: true },
+      )
+      const result = spawnSync(
+        process.execPath,
+        [
+          join(
+            policyRoot,
+            'scripts/ci/quick-tests.ts',
+          ),
+          ...files,
+        ],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          timeout: CHILD_PROCESS_TIMEOUT_MS,
+          env: {
+            ...process.env,
+            PATH: `${bin}:${process.env.PATH}`,
+            WATCH_STATUS: String(watchStatus),
+          },
+        },
+      )
+
+      return {
+        ...result,
+        calls: existsSync(calls) ? readFileSync(
+          calls,
+          'utf8',
+        ) : '',
+      }
+    }
+
+    git({
+      cwd: folder,
+      args: [
+        'init',
+        '--bare',
+        'origin.git',
+      ],
+    })
+    run({
+      args: [
+        'init',
+        '--initial-branch=change',
+      ],
+    })
+    run({
+      args: [
+        'remote',
+        'add',
+        'origin',
+        '../origin.git',
+      ],
+    })
+    run({
+      args: [
+        'add',
+        '.',
+      ],
+    })
+    run({
+      args: [
+        'commit',
+        '-m',
+        'change',
+      ],
+    })
+
+    const files = ['tests/area.test.ts']
+    const unpushed = quick({ files })
+    expect(unpushed.status).toBe(1)
+    expect(unpushed.stderr).toContain('Push change first')
+    expect(unpushed.calls).toBe('')
+
+    run({
+      args: [
+        'push',
+        'origin',
+        'change',
+      ],
+    })
+    const missing = quick({ files: ['tests/gone.test.ts'] })
+    expect(missing.status).toBe(1)
+    expect(missing.calls).toBe('')
+
+    const passed = quick({ files })
+    expect(
+      passed.status,
+      passed.stderr,
+    ).toBe(0)
+    expect(passed.calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=tests/area.test.ts\n')
+    expect(passed.calls).toContain('run watch 42 --exit-status --interval 60\n')
+
+    const failed = quick({
+      files,
+      watchStatus: 1,
+    })
+    expect(failed.status).toBe(1)
+    expect(failed.stdout).toContain('AssertionError: expected 1 to be 2')
+    expect(failed.stderr).toContain('watch failed')
   },
 )

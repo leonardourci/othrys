@@ -1,22 +1,19 @@
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import type { ComponentProps, ReactNode } from 'react'
-import { PROVIDERS, providerIdOf } from '#workers/providers.ts'
 import type { TitanState } from '#core/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
+import { DEFAULT_VIEW } from '#preferences/view.ts'
 import { logDay, logged, type LogLine, type LogMode } from '#core/log-line.ts'
 import { keptDays } from '#diagnostics/retention.ts'
-import { HELPER_MODELS, type DoneAfterHours, type HelperSetting } from '#settings/model.ts'
-import type { AgentConfig } from '#workers/model.ts'
+import { type DoneAfterHours, type SendWay } from '#settings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { projectWidth } from '#web-tasks/project-layout.ts'
 import { columnsFor } from '#web-tasks/view.ts'
+import { SendWayItem, sendKey, sendWays } from '#web-titan/composer-queue.tsx'
 
 // The Titan preview draws a 1440 px screen this many times smaller.
 const TITAN_SCALE = 0.175
 const SCREEN = 1440
-// The gaps and padding a real Titan spends beside the chat and between columns.
-const CHAT_GAP = 20
-const COLUMN_GAP = 12
+const PREVIEW_ROWS = 5
 
 function PreviewCard({
   variant = 'card',
@@ -71,14 +68,14 @@ function PreviewTrace({ ...props }: ComponentProps<'div'>) {
 }
 
 function MiniPanel({
-  column = false,
+  rows = false,
   ...props
-}: ComponentProps<'div'> & { column?: boolean }) {
-  const appearance = column
-    ? 'preview-titan-column flex flex-col gap-0.75 border-subtle bg-background p-0.75 data-dragged:border-dashed data-dragged:border-muted [&>i]:block [&>i]:h-3.5 [&>i]:rounded-xs [&>i]:border [&>i]:border-t-2 [&>i]:border-line [&>i]:border-t-blue [&>i]:bg-surface'
-    : 'preview-titan-chat border-line bg-surface'
+}: ComponentProps<'div'> & { rows?: boolean }) {
+  const appearance = rows
+    ? 'preview-titan-rows flex min-w-0 flex-col gap-0.75 border-subtle bg-background p-0.75 [&>i]:block [&>i]:h-2 [&>i]:rounded-xs [&>i]:border [&>i]:border-line [&>i]:bg-surface'
+    : 'preview-titan-chat shrink-0 border-line bg-surface'
 
-  return <div {...props} className={`relative shrink-0 rounded-preview border transition-width duration-base ease-ui ${appearance}`} />
+  return <div {...props} className={`relative rounded-preview border transition-width duration-base ease-ui ${appearance}`} />
 }
 
 function TimelineLabel({
@@ -148,6 +145,26 @@ export function ThemePreview({
   )
 }
 
+export function SendMenuPreview({ enter }: { enter: SendWay }) {
+  return (
+    <Preview>
+      <div className="preview-send-menu flex max-w-80 flex-col rounded-lg border border-line bg-raised p-1 shadow-menu">
+        {sendWays({ enter }).map(way => (
+          <div key={way} className="flex px-2.5 py-1.75 text-ui">
+            <SendWayItem
+              way={way}
+              shortcut={sendKey({
+                way,
+                enter,
+              })}
+            />
+          </div>
+        ))}
+      </div>
+    </Preview>
+  )
+}
+
 export function CardTextPreview({ view }: { view: ViewPreferences }) {
   const detail = Math.round(view.fontSize * 6 / 7)
 
@@ -194,86 +211,28 @@ export function CodeTextPreview({ view }: { view: ViewPreferences }) {
   )
 }
 
-interface Widths {
-  chat: number
-  columns: {
-    id: string
-    width: number
-    dragged: boolean
-  }[]
-}
-
-const fitting = ({ widths }: { widths: Widths }) => {
-  let room = SCREEN - widths.chat - CHAT_GAP
-  let count = 0
-
-  for (const column of widths.columns) {
-    const needed = column.width + COLUMN_GAP
-
-    if (room < needed) {
-      return count + Math.max(
-        0,
-        room / needed,
-      )
-    }
-
-    count++
-    room -= needed
-  }
-
-  return count
-}
-
-// The same widths drive the Titan and the live Settings preview.
-function titanWidths({
-  state,
-  view,
-  dragged,
-}: {
-  state: TitanState
-  view: ViewPreferences
-  dragged: boolean
-}): Widths {
-  return {
-    chat: dragged ? view.titanWidth : view.defaultTitanWidth,
-    columns: columnsFor({ state }).map(column => {
-      const own = dragged ? view.workspace.projectWidths[column.id] : undefined
-
-      return {
-        id: column.id,
-        width: projectWidth({
-          id: column.id,
-          widths: dragged ? view.workspace.projectWidths : {},
-          viewport: SCREEN,
-        }).width,
-        dragged: own !== undefined,
-      }
-    }),
-  }
-}
-
 function MiniTitan({
-  widths,
+  state,
+  chat,
+  rowsWidth,
   mark,
 }: {
-  widths: Widths
-  mark: 'columns' | 'chat' | 'none'
+  state: TitanState
+  chat: number
+  rowsWidth: number
+  mark: 'rows' | 'chat' | 'none'
 }) {
+  const rows = columnsFor({ state }).slice(
+    0,
+    PREVIEW_ROWS,
+  )
+
   return (
-    <div className="preview-titan relative flex h-23 gap-0.75 overflow-hidden rounded-compact bg-raised p-0.75 [&_[data-marked]]:outline-2 [&_[data-marked]]:-outline-offset-1 [&_[data-marked]]:outline-gold">
-      <MiniPanel data-marked={mark === 'chat' || undefined} style={runtimeStyle({ width: widths.chat * TITAN_SCALE })} />
-      {widths.columns.map(column => (
-        <MiniPanel
-          column
-          key={column.id}
-          data-marked={mark === 'columns' || undefined}
-          data-dragged={column.dragged || undefined}
-          style={runtimeStyle({ width: column.width * TITAN_SCALE })}
-        >
-          <i /><i />
-        </MiniPanel>
-      ))}
-      <span className="preview-titan-screen absolute top-0 bottom-0 w-0.5 bg-red opacity-70" style={runtimeStyle({ left: SCREEN * TITAN_SCALE })} />
+    <div className="preview-titan relative flex h-23 gap-0.75 overflow-hidden rounded-compact bg-raised p-0.75 [&_[data-marked]]:outline-2 [&_[data-marked]]:-outline-offset-1 [&_[data-marked]]:outline-gold" style={runtimeStyle({ width: SCREEN * TITAN_SCALE })}>
+      <MiniPanel data-marked={mark === 'chat' || undefined} style={runtimeStyle({ width: chat * TITAN_SCALE })} />
+      <MiniPanel rows data-marked={mark === 'rows' || undefined} style={runtimeStyle({ width: rowsWidth * TITAN_SCALE })}>
+        {rows.map(row => <i key={row.id} />)}
+      </MiniPanel>
     </div>
   )
 }
@@ -281,25 +240,27 @@ function MiniTitan({
 export function TitanPreview({
   state,
   view,
-  mark,
 }: {
   state: TitanState
   view: ViewPreferences
-  mark: 'columns' | 'chat'
 }) {
-  const widths = titanWidths({
-    state,
-    view,
-    dragged: true,
-  })
-  const fit = fitting({ widths }).toFixed(1)
-  const caption = mark === 'columns'
-    ? `On a 1440 px screen, ${fit} columns fit beside the chat.`
-    : `A ${view.titanWidth} px chat leaves room for ${fit} columns. The red line is the edge of a 1440 px screen.`
+  const chat = view.defaultTitanWidth
+  const rows = Math.max(
+    0,
+    Math.min(
+      view.rowsWidth,
+      SCREEN - chat,
+    ),
+  )
 
   return (
-    <Preview caption={caption}>
-      <MiniTitan widths={widths} mark={mark} />
+    <Preview caption={`On a ${SCREEN} px screen, a ${chat} px chat has ${rows} px of project rows beside it.`}>
+      <MiniTitan
+        state={state}
+        chat={chat}
+        rowsWidth={rows}
+        mark="chat"
+      />
     </Preview>
   )
 }
@@ -618,71 +579,6 @@ export function LogSizePreview({
   )
 }
 
-const harnessName = ({ agent }: { agent: Partial<AgentConfig> }) => PROVIDERS[agent.harness ?? 'claude'].name
-// The pills name only the model, since their icon already shows the harness.
-const modelName = ({ agent }: { agent: Partial<AgentConfig> }) =>
-  agent.model ?? harnessName({ agent })
-
-function Pill({
-  icon,
-  label,
-  helper = false,
-}: {
-  icon: string
-  label: string
-  helper?: boolean
-}) {
-  return <span className="preview-pill inline-flex max-w-full min-w-0 items-center gap-1 justify-self-start rounded-full border border-line bg-surface px-2 py-px wrap-anywhere whitespace-normal data-helper:border-gold/50 data-helper:text-gold" data-helper={helper || undefined}><Icon name={icon} size={ICON_SIZE.badge} />{label}</span>
-}
-
-export function HelperPreview({
-  helper,
-  titan,
-}: {
-  helper: HelperSetting
-  titan: Partial<AgentConfig>
-}) {
-  const main = <Pill icon={providerIdOf({ harness: titan.harness ?? 'claude' })} label={`Titan · ${modelName({ agent: titan })}`} />
-  const routine = helper === 'off' ? main : (
-    <Pill
-      helper
-      icon="helper"
-      label={`Helper · ${helper === 'auto' ? HELPER_MODELS[titan.harness ?? 'claude'] : modelName({ agent: helper })}`}
-    />
-  )
-  const rows: [string, ReactNode][] = [
-    [
-      'Routine wakes',
-      routine,
-    ],
-    [
-      'Your messages',
-      main,
-    ],
-    [
-      'Reviews',
-      main,
-    ],
-  ]
-
-  return (
-    <Preview>
-      <div className="preview-route grid gap-2.5 text-meta">
-        {rows.map(([
-          what,
-          who,
-        ]) => (
-          <div key={what} className="preview-route-row grid grid-cols-icon-content items-center gap-x-1.5 gap-y-1 [&>span:first-child]:col-span-full [&>span:first-child]:text-muted [&>svg]:text-muted">
-            <span>{what}</span>
-            <Icon name="arrow_right" size={ICON_SIZE.badge} />
-            {who}
-          </div>
-        ))}
-      </div>
-    </Preview>
-  )
-}
-
 export function ResetPreview({
   state,
   view,
@@ -690,39 +586,25 @@ export function ResetPreview({
   state: TitanState
   view: ViewPreferences
 }) {
-  const now = titanWidths({
-    state,
-    view,
-    dragged: true,
-  })
-  const after = titanWidths({
-    state,
-    view,
-    dragged: false,
-  })
-  const moved = now.chat !== after.chat || now.columns.some((
-    column,
-    index,
-  ) => column.width !== after.columns[index]?.width)
-  let left = 3
-  const outlines = [
-    after.chat,
-    ...after.columns.map(column => column.width),
-  ].map(width => {
-    const outline = {
-      left,
-      width: width * TITAN_SCALE,
-    }
-    left += width * TITAN_SCALE + 3
-
-    return outline
-  })
+  const now = view.titanWidth
+  const after = view.defaultTitanWidth
+  const rowsAfter = DEFAULT_VIEW.rowsWidth
+  const outline = {
+    left: 3,
+    width: after * TITAN_SCALE,
+  }
+  const resets = now !== after || view.rowsWidth !== rowsAfter
 
   return (
-    <Preview caption={moved ? 'Dashed outlines: where Reset puts each pane.' : 'Widths match the saved settings.'}>
+    <Preview caption={resets ? `Reset makes the chat ${after} px wide and the project rows ${rowsAfter} px.` : 'The chat and the project rows have their default widths.'}>
       <div className="preview-titan-frame relative">
-        <MiniTitan widths={now} mark="none" />
-        {outlines.map(outline => <span key={outline.left} className="preview-titan-ghost pointer-events-none absolute top-0.75 bottom-0.75 rounded-preview border border-dashed border-gold" style={runtimeStyle(outline)} />)}
+        <MiniTitan
+          state={state}
+          chat={now}
+          rowsWidth={view.rowsWidth}
+          mark="none"
+        />
+        {now !== after && <span className="preview-titan-ghost pointer-events-none absolute top-0.75 bottom-0.75 rounded-preview border border-dashed border-gold" style={runtimeStyle(outline)} />}
       </div>
     </Preview>
   )

@@ -27,7 +27,7 @@ export function CardShell({
       style={style}
       data-nest-armed={nesting}
       data-label-color={tint}
-      className={`card group/card relative m-0 flex w-full min-w-0 shrink-0 cursor-pointer touch-pan-y flex-col gap-1.75 overflow-clip rounded-card border bg-card-fill px-2.75 pt-2.25 pb-2.5 transition-colors duration-base backdrop:bg-shadow has-[.resize:active]:transition-colors data-[nest-armed=true]:border-gold-line data-[nest-armed=true]:ring-2 data-[nest-armed=true]:ring-gold data-[nest-armed=true]:ring-inset motion-reduce:transition-none ${border} ${selection} ${className}`}
+      className={`card group/card relative m-0 flex w-full min-w-0 shrink-0 cursor-pointer touch-pan-y flex-col gap-1.75 overflow-clip rounded-card border bg-card-fill px-2.75 pt-2.25 pb-2.5 transition-colors duration-base backdrop:bg-shadow data-[nest-armed=true]:border-gold-line data-[nest-armed=true]:ring-2 data-[nest-armed=true]:ring-gold data-[nest-armed=true]:ring-inset motion-reduce:transition-none ${border} ${selection} ${className}`}
     />
   )
 }

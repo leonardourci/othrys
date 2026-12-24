@@ -1,4 +1,8 @@
 use serde::Serialize;
+use std::io::Write;
+use tokio::sync::broadcast;
+
+const BACKLOG: usize = 64;
 
 #[derive(Serialize)]
 #[serde(tag = "operation")]
@@ -31,8 +35,23 @@ pub enum Event {
     },
 }
 
-pub fn emit(event: Event) {
-    if let Ok(line) = serde_json::to_string(&event) {
-        eprintln!("{line}");
+pub struct Events(broadcast::Sender<String>);
+
+impl Default for Events {
+    fn default() -> Self {
+        Self(broadcast::channel(BACKLOG).0)
+    }
+}
+
+impl Events {
+    pub fn emit(&self, event: Event) {
+        if let Ok(line) = serde_json::to_string(&event) {
+            let _ = writeln!(std::io::stderr(), "{line}");
+            let _ = self.0.send(line);
+        }
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<String> {
+        self.0.subscribe()
     }
 }

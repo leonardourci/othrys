@@ -1,6 +1,8 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import type { Voice } from './voice-input.ts'
-import { isVoiceBusy, isVoiceError } from './voice-input.ts'
+import { isCapturing, isVoiceBusy, isVoiceError } from './voice-input.ts'
+import { useCovered } from '#web-shared/covered.tsx'
+import { matchesShortcut, shortcutLabel } from '#web-shared/shortcuts.ts'
 
 type Control = {
   scope: RefObject<HTMLElement | null>
@@ -11,14 +13,13 @@ type Control = {
 }
 
 const controls = new Set<Control>()
-const APPLE = /Mac|iPhone|iPad/.test(navigator.platform)
 
 const canDiscard = ({ voice }: Control) =>
-  voice.phase === 'recording' || voice.phase === 'model-missing' || voice.retryable || isVoiceBusy({ phase: voice.phase })
+  isCapturing({ phase: voice.phase }) || voice.phase === 'model-missing' || voice.retryable || isVoiceBusy({ phase: voice.phase })
 
 function targetFor({ active }: { active: Element | null }) {
   const registered = [...controls]
-  const recording = registered.find(control => control.voice.phase === 'recording')
+  const recording = registered.find(control => isCapturing({ phase: control.voice.phase }))
 
   if (recording) {
     return recording
@@ -46,7 +47,7 @@ function onKeyDown(event: KeyboardEvent) {
 
   if (event.key === 'Escape' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
     const active = [...controls].find(({ voice }) =>
-      voice.phase === 'recording' || voice.phase === 'model-missing' || isVoiceBusy({ phase: voice.phase }))
+      isCapturing({ phase: voice.phase }) || voice.phase === 'model-missing' || isVoiceBusy({ phase: voice.phase }))
     const working = active ?? [...controls].find(canDiscard)
 
     if (working) {
@@ -58,7 +59,10 @@ function onKeyDown(event: KeyboardEvent) {
     return
   }
 
-  const chord = event.code === 'KeyT' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+  const chord = matchesShortcut({
+    id: 'voice',
+    event,
+  })
   const target = chord ? targetFor({ active: document.activeElement }) : undefined
 
   if (!target) {
@@ -76,12 +80,12 @@ function onKeyDown(event: KeyboardEvent) {
   }
 }
 
-export const VOICE_SHORTCUT_LABEL = APPLE ? '⌥T' : 'Alt+T'
+export const VOICE_SHORTCUT_LABEL = shortcutLabel({ id: 'voice' })
 
 export function useVoiceShortcut({
   voice,
   scope,
-  enabled = true,
+  enabled: allowed = true,
   fallback = false,
   hasPassage,
 }: {
@@ -91,6 +95,8 @@ export function useVoiceShortcut({
   hasPassage?(): boolean
   scope: RefObject<HTMLElement | null>
 }) {
+  const covered = useCovered()
+  const enabled = allowed && !covered
   const control = useRef<Control>({
     scope,
     enabled,

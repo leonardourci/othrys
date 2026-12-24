@@ -3,6 +3,7 @@ import { withDefaults } from '#settings/settings.ts'
 import { createThreadReceiver } from '#titan/thread-receive.ts'
 import type { TitanState } from '#core/model.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { emptyTitan } from '#core/reducer.ts'
 import { saveEventId,savedReply,type SaveCommand } from '#core/save-receipts.ts'
 import type { ServerMessage } from '#core/server-transport.ts'
@@ -13,7 +14,7 @@ import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import { readSavedCommands,saveCommands } from '#web-titan/outbox.ts'
 import { sharedSettings } from '#web-settings/shared-settings.ts'
-import { SETTINGS_PATH, sectionOf } from '#web-settings/section-route.ts'
+import { SETTINGS_PATH, moveOldSettingsAddress, sectionOf, settingsOrigin, titanInPath } from '#web-settings/section-route.ts'
 import { CommandFailure,createPendingResource } from '#web-shared/pending-intents.ts'
 import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
 import { createPendingTurns, pendingTurns } from '#web-workers/pending-turns.ts'
@@ -22,6 +23,7 @@ import { reconnectDelay,retainedReadings,withChanges } from './connection-protoc
 import { createConnectionRequests } from './connection-requests.ts'
 import { createSendTimings } from './send-timings.ts'
 import { createChatOpenTimings } from './chat-open-timings.ts'
+import { timeUIFlow } from './ui-metrics.ts'
 import { dropSnapshots, save } from './connection-storage.ts'
 import { createTitanCreation } from './titan-creation.ts'
 import { applyPageChanges, pageChanges, type HomePage, type StartingPage } from '#core/socket-state.ts'
@@ -29,6 +31,7 @@ import type { SocketCursor } from '#core/socket-history.ts'
 import { log, setLogMode, startPageLog, takeFrames } from './log.ts'
 import { pendingTitan } from './pending-state.ts'
 import { shouldReload } from './view.ts'
+import { hasUnfinishedDictation } from '#web-voice/unfinished.ts'
 import { shareUnchangedBranches } from '#web-shared/stable.ts'
 
 const HEARTBEAT_INTERVAL_MS = 10_000
@@ -45,12 +48,31 @@ const PERMANENT_SCOPE_ERRORS = new Set([
   'OWNER_ONLY',
 ])
 
+const RELOAD_RETRY_MS = 1000
+let reloadTimer: ReturnType<typeof setInterval> | undefined
+
+const reloadForBuild = () => {
+  if (!hasUnfinishedDictation()) {
+    clearInterval(reloadTimer)
+    location.reload()
+
+    return true
+  }
+
+  reloadTimer ??= setInterval(
+    reloadForBuild,
+    RELOAD_RETRY_MS,
+  )
+
+  return false
+}
+
 const routePage = () => {
   if (location.pathname.endsWith('/memory/')) {
     return 'memory'
   }
 
-  return SETTINGS_PATH.test(location.pathname) || new URLSearchParams(location.search).has('settings') ? 'settings' : 'titan'
+  return SETTINGS_PATH.test(location.pathname) ? 'settings' : 'titan'
 }
 
 const emptyQueue = (): TitanQueue => ({
@@ -63,7 +85,11 @@ export function createTitanConnection() {
   const installation = document.querySelector<HTMLMetaElement>('meta[name=othrys-installation]')?.content
     ?? document.querySelector<HTMLMetaElement>('meta[name=othrys-titan]')?.content ?? ''
   const namespace = `${origin}:${installation}`
-  const initialId = location.pathname.split('/')[2] ?? 'default'
+  moveOldSettingsAddress()
+  const initialId = titanInPath({ pathname: location.pathname })
+    ?? titanInPath({ pathname: settingsOrigin() ?? '' })
+    ?? titanInPath({ pathname: new URL(document.baseURI).pathname })
+    ?? 'default'
   const scopes = new Map<string, Scope>()
   const requests = new Map<string, Request>()
   const listeners = new Set<() => void>()
@@ -466,7 +492,7 @@ export function createTitanConnection() {
           return preview ? {
             ...titan,
             name: preview.name,
-            polis: preview.polis ?? 'shared',
+            polis: preview.polis ?? DEFAULT_POLIS,
           } : titan
         }),
       },
@@ -870,6 +896,7 @@ export function createTitanConnection() {
             settings: {
               ...withDefaults({ stored: home.settings.settings }),
               titans: home.settings.settings.titans,
+              poleis: home.settings.settings.poleis,
             },
             revision: home.settings.revision,
           },
@@ -1014,9 +1041,7 @@ export function createTitanConnection() {
       if (shouldReload({
         loaded: document.querySelector<HTMLMetaElement>('meta[name=othrys-build]')?.content,
         server: message.build,
-      })) {
-        location.reload()
-
+      }) && reloadForBuild()) {
         return
       }
     } else if (message.type === 'scope-error') {
@@ -1410,6 +1435,7 @@ export function createTitanConnection() {
     replace?: boolean
   }) => {
     const started = performance.now()
+    const leaving = snapshot.navigation.page
     const next = new URL(
       url,
       location.href,
@@ -1424,7 +1450,10 @@ export function createTitanConnection() {
       })
     }
 
-    selected = next.pathname.split('/')[2]!
+    const opensSettings = SETTINGS_PATH.test(next.pathname)
+    const openedOver = leaving === 'settings' ? settingsOrigin() : `${location.pathname}${location.search}${location.hash}`
+    const entry = opensSettings ? { settingsOrigin: openedOver } : null
+    selected = titanInPath({ pathname: next.pathname }) ?? selected
     const scope = selection()
 
     if (scope.failed) {
@@ -1438,24 +1467,38 @@ export function createTitanConnection() {
     })
 
     if (replace) {
+      const kept = opensSettings || !history.state ? history.state : {
+        ...history.state,
+        settingsOrigin: undefined,
+      }
       history.replaceState(
-        null,
+        kept,
         '',
         next,
       )
     } else {
       history.pushState(
-        null,
+        entry,
         '',
         next,
       )
     }
 
+    const page = routePage()
+    const pagePainted = page === leaving ? undefined : timeUIFlow({
+      surface: 'workspace',
+      titanId: selected,
+      action: page === 'titan' ? `${leaving}.close` : `${page}.open`,
+    })
     publish(); subscribe({ scope })
     openedChat({
       kind: 'switch',
       started,
     })
+
+    if (pagePainted) {
+      requestAnimationFrame(() => requestAnimationFrame(pagePainted))
+    }
   }
 
   const openedChat = ({
@@ -1514,6 +1557,11 @@ export function createTitanConnection() {
       return scopeFor({ id }).command
     },
     navigate,
+    select({ id }: { id: string }) {
+      selected = id
+      subscribe({ scope: selection() })
+      publish()
+    },
     create,
     retry() {
       const scope = selection()

@@ -115,43 +115,148 @@ test(
 )
 
 test(
+  'the server calls GitHub only through its one entry point',
+  async () => {
+    const eslint = new ESLint()
+    const cases = [
+      {
+        source: "runFile({ command: 'gh', args: [], options: {} })",
+        errors: 1,
+      },
+      {
+        source: "execFileSync('gh-axi', ['pr', 'view'])",
+        errors: 1,
+      },
+      {
+        source: "githubApi({ args: ['/repos/o/shop'] })",
+        errors: 0,
+      },
+    ]
+
+    for (const {
+      source,
+      errors,
+    } of cases) {
+      const results = await eslint.lintText(
+        source,
+        { filePath: 'apps/server/tasks/delivery/policy.ts' },
+      )
+      const rejected = results.flatMap(result => result.messages)
+        .filter(message => message.ruleId === 'no-restricted-syntax')
+      expect(
+        rejected,
+        source,
+      ).toHaveLength(errors)
+    }
+  },
+)
+
+test(
+  'UI matches a modifier with a shortcut key only in the shortcut list, and leaves field keys such as Mod+Enter alone',
+  async () => {
+    const eslint = new ESLint()
+    const settings = "const open = (event: KeyboardEvent) => event.metaKey && !event.shiftKey && event.key === ','"
+    const cases = [
+      {
+        source: settings,
+        filePath: 'ui/src/app/policy.ts',
+        errors: 1,
+      },
+      {
+        source: "const dictate = (event: KeyboardEvent) => event.code === 'KeyT' && (event.altKey || event.ctrlKey)",
+        filePath: 'ui/src/app/policy.ts',
+        errors: 1,
+      },
+      {
+        source: "const open = (event: KeyboardEvent) => event.ctrlKey && event.key.toLowerCase() === 'a'",
+        filePath: 'ui/src/app/policy.ts',
+        errors: 1,
+      },
+      {
+        source: "const send = (event: KeyboardEvent) => (event.metaKey || event.ctrlKey) && event.key === 'Enter'",
+        filePath: 'ui/src/app/policy.ts',
+        errors: 0,
+      },
+      {
+        source: "const undo = (event: KeyboardEvent) => (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z'",
+        filePath: 'ui/src/titan/editor.ts',
+        errors: 0,
+      },
+      {
+        source: "const typed = (event: KeyboardEvent) => !event.metaKey && !event.ctrlKey && event.key === 'a'",
+        filePath: 'ui/src/app/policy.ts',
+        errors: 0,
+      },
+      {
+        source: "const selected = (event: KeyboardEvent, mode: string) => event.ctrlKey && mode === 'a'",
+        filePath: 'ui/src/app/policy.ts',
+        errors: 0,
+      },
+      {
+        source: settings,
+        filePath: 'ui/src/shared/shortcuts.ts',
+        errors: 0,
+      },
+    ]
+
+    for (const {
+      source,
+      filePath,
+      errors,
+    } of cases) {
+      const results = await eslint.lintText(
+        source,
+        { filePath },
+      )
+      expect(results.map(result => result.fatalErrorCount)).toEqual([0])
+      const rejected = results.flatMap(result => result.messages)
+        .filter(message => message.ruleId === 'othrys/app-shortcuts')
+      expect(
+        rejected,
+        `${filePath}: ${source}`,
+      ).toHaveLength(errors)
+    }
+  },
+)
+
+test(
   'the message, live-chat and connection paths reject scans of every card or session, deep copies and directory listings',
   async () => {
     const eslint = new ESLint()
     const cases = [
       {
         source: 'const ids = Object.keys(state.cards)',
-        filePath: 'server/titan/send-cli.ts',
+        filePath: 'apps/server/titan/send-cli.ts',
         errors: 1,
       },
       {
         source: 'for (const session of Object.values(snapshot.sessions)) session.id',
-        filePath: 'server/chat/capture.ts',
+        filePath: 'apps/server/chat/capture.ts',
         errors: 1,
       },
       {
         source: 'const copy = structuredClone(state)',
-        filePath: 'server/chat/rows.ts',
+        filePath: 'apps/server/chat/rows.ts',
         errors: 1,
       },
       {
         source: "import { readdirSync } from 'node:fs'; const names = readdirSync(folder)",
-        filePath: 'server/core/server-state.ts',
+        filePath: 'apps/server/core/server-state.ts',
         errors: 1,
       },
       {
         source: "import fs from 'node:fs'; const names = fs.readdirSync(folder)",
-        filePath: 'server/chat/read.ts',
+        filePath: 'apps/server/chat/read.ts',
         errors: 1,
       },
       {
         source: 'const labels = Object.keys(message.labels)',
-        filePath: 'server/titan/send-cli.ts',
+        filePath: 'apps/server/titan/send-cli.ts',
         errors: 0,
       },
       {
         source: 'const ids = Object.keys(state.cards)',
-        filePath: 'server/tasks/cards.ts',
+        filePath: 'apps/server/tasks/cards.ts',
         errors: 0,
       },
     ]
@@ -177,6 +282,8 @@ test(
 )
 
 const REJECTED_IN_TESTS = [
+  "rmSync(join(process.env.OTHRYS_HOME!, 'titans'), { recursive: true })",
+  "rmSync(join(othrysHome(), 'usage'), { recursive: true, force: true })",
   'const started = Date.now()',
   'const today = new Date()',
   'const startedAt = performance.now()',
@@ -188,7 +295,7 @@ const REJECTED_IN_TESTS = [
   'vi.runAllTicks()',
   'vi.runToLastTimerAsync()',
   "vi.mock('#core/store.ts')",
-  "vi.mock('../server/core/store.ts', () => ({}))",
+  "vi.mock('../apps/server/core/store.ts', () => ({}))",
   "test('saves', async () => {}, 60_000)",
   'beforeAll(async () => {}, 60_000)',
   "await until({ what: 'the card', check: () => card, timeoutMs: 60_000 })",
@@ -196,6 +303,8 @@ const REJECTED_IN_TESTS = [
   "await expect(page.getByText('Saved')).toBeVisible({ timeout: 30_000 })",
 ]
 const ACCEPTED_IN_TESTS = [
+  "removeScratch({ path: join(process.env.OTHRYS_HOME!, 'titans') })",
+  'rmSync(folderOfThisTest, { recursive: true })',
   "const due = new Date('2026-01-05T10:00:00Z')",
   "await until({ what: 'the card', check: () => card })",
   "vi.mock('node:fs')",

@@ -1,4 +1,3 @@
-import { PauseControl } from '#web-pauses/pause-control.tsx'
 import { liveStatusLabel, observedStatus } from '#web-tasks/observed-status.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
 import { kept } from '#web-shared/stable.ts'
@@ -11,10 +10,10 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
-import { VIEW_SIZE_LIMITS, traces } from '#preferences/view.ts'
+import { traces } from '#preferences/view.ts'
 import type { Command } from '#web-app/connection.ts'
 import { firstTextShown, forgetSend, markSend } from '#web-app/log.ts'
-import { Resize } from '#web-shared/ui/resize.tsx'
+import { WidthLine } from '#web-preferences/width-line.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { UpgradeRow } from '#web-upgrade/upgrade-row.tsx'
@@ -28,13 +27,14 @@ import { compactionRuns,titanDown,noticesInTimeline,quoteInto,withTimedRows } fr
 import { useChatScroll } from './chat-scroll.ts'
 import { useChatThread } from './chat-thread.ts'
 import { CHAT_FRAME, Chat } from './chat-view.tsx'
-import { sendChatMessage } from './chat-send.ts'
+import { repliesQueued, sendChatMessage } from './chat-send.ts'
+import { ComposerQueue, QUEUE_UNAVAILABLE, waitsInQueue } from './composer-queue.tsx'
+import { QueueKeysHint } from './queue-keys-hint.tsx'
+import { useTouch } from '#web-shared/screen.ts'
 import { useComposerSources } from './composer-sources.tsx'
 import { Composer } from './composer.tsx'
 import { TitanAgent } from './titan-agent.tsx'
 import { TitanHead } from './titan-head.tsx'
-import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
-import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { type TitanIdentity } from './titan-title.tsx'
 import { TraceTexts, useTraceReader } from './trace-texts.ts'
 import { Messages,type ChatEntry } from './messages.tsx'
@@ -57,6 +57,7 @@ const EMPTY_CHAT_QUEUE: TitanChatQueue = {
   working: false,
   through: 0,
   started: [],
+  queued: [],
 }
 
 // Sends the server has not recorded yet; a confirmed one waits for its message to arrive.
@@ -67,6 +68,7 @@ interface Sending {
   confirmed: boolean
   // Why the send failed; the message stays, marked not sent, until a retry.
   failed?: string
+  queued?: boolean
 }
 
 const withFailure = ({
@@ -317,8 +319,14 @@ export const TitanChat = memo(function TitanChat({
   )
   const olderCursor = page?.older
   const conversation = page?.conversation
+  const queuedIds = new Set(chatQueue.queued.map(message => message.id))
+  const shownEntries = (conversation?.entries ?? []).filter(entry => !entry.removed
+    && !waitsInQueue({
+      entry,
+      queued: queuedIds,
+    }))
   const chat = {
-    entries: (conversation?.entries ?? []).map<ChatEntry>(entry => ({
+    entries: shownEntries.map<ChatEntry>(entry => ({
       ...entry,
       unsent: entry.receipt === 'failed' && entry.waiting !== 'stopped' ? entry.waiting : undefined,
     })),
@@ -394,7 +402,7 @@ export const TitanChat = memo(function TitanChat({
         text: '',
         at: operation.startedAt ?? operation.queuedAt,
       })),
-      ...pending.map(s => ({
+      ...pending.filter(s => !s.queued || s.failed !== undefined).map(s => ({
         id: s.id,
         kind: 'message' as const,
         role: 'user',
@@ -458,6 +466,7 @@ export const TitanChat = memo(function TitanChat({
       const id = args[2] ?? crypto.randomUUID()
       const text = args[1] ?? ''
       const at = new Date().toISOString()
+      const queued = repliesQueued({ args })
 
       const markFailed = ({ reason }: { reason: string }) => {
         forgetSend({ titanId })
@@ -486,12 +495,15 @@ export const TitanChat = memo(function TitanChat({
         })
       }
 
-      scroll.toEnd()
-      streamingAtSend.current = new Set(previousEntries.current.filter(entry => entry.streaming)
-        .map(entry => entry.id))
-      lastSend.current = id
-      sendTurnWorked.current = false
-      markSend({ titanId })
+      if (!queued) {
+        scroll.toEnd()
+        streamingAtSend.current = new Set(previousEntries.current.filter(entry => entry.streaming)
+          .map(entry => entry.id))
+        lastSend.current = id
+        sendTurnWorked.current = false
+        markSend({ titanId })
+      }
+
       setSending(items => items.some(s => s.id === id) ? withFailure({
         items,
         id,
@@ -503,6 +515,7 @@ export const TitanChat = memo(function TitanChat({
           text,
           at,
           confirmed: false,
+          queued,
         },
       ])
       const result = await sendChatMessage({
@@ -510,6 +523,7 @@ export const TitanChat = memo(function TitanChat({
         card: TITAN_CARD,
         text,
         id,
+        queue: queued,
       }).catch((error: Error) => {
         markFailed({ reason: error.message })
         throw error
@@ -562,9 +576,26 @@ export const TitanChat = memo(function TitanChat({
     actions: taskActions,
     connected,
   })
+  const othrysRuns = !card?.agent || card.agent.host === 'othrys'
   const canStop = ((working || compacting) && card?.agent?.host === 'othrys') || upgradeRunning
+  const touch = useTouch()
+  const handed = new Set(state.messageQueue?.handed)
+  const queuedMessages = chatQueue.queued.map(message => ({
+    ...message,
+    handed: handed.has(message.id),
+  }))
+  const composerQueue = othrysRuns ? {
+    list: (
+      <ComposerQueue
+        card={TITAN_CARD}
+        messages={queuedMessages}
+        held={state.messageQueue?.held?.reason}
+        command={command}
+        notify={notify}
+      />
+    ),
+  } : { unavailable: QUEUE_UNAVAILABLE }
   const down = titanDown({ status: state.titanStatus })
-  const phone = phoneLayout({ width: useWorkspaceViewport().width })
   const showsTools = traces({
     view,
     card: TITAN_CARD,
@@ -579,6 +610,7 @@ export const TitanChat = memo(function TitanChat({
         reading={queue.reading}
         waiting={queue.waiting}
         state={state}
+        aside={running && othrysRuns && !touch && <QueueKeysHint />}
       >
         {running && showsTools && <ActionBubble action={action} since={since} lookup={lookup} />}
       </Running>
@@ -589,14 +621,14 @@ export const TitanChat = memo(function TitanChat({
 
   return (
     <aside
-      className={`titan-chat relative flex min-h-0 flex-col overflow-visible rounded-xl border border-line bg-surface max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
+      className={`titan-chat relative flex min-h-0 flex-col overflow-visible bg-(--chat-ground) max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
       aria-label="Titan’s chat"
       style={runtimeStyle({
         width: width ?? view.titanWidth,
         flexBasis: width ?? view.titanWidth,
       })}
     >
-      {(!phone || down) && (
+      {down && (
         <TitanHead
           name={identity?.name ?? config.name}
           icon={identity?.icon}
@@ -604,19 +636,7 @@ export const TitanChat = memo(function TitanChat({
           editTitan={editTitan}
           connected={connected}
         >
-          {!phone && (
-            <span className="ml-auto flex items-center gap-2">
-              <PauseControl
-                scope={{ titan: true }}
-                paused={Boolean(state.pause)}
-                command={command}
-                connected={connected}
-                notify={notify}
-                cards={state.cards}
-              />
-            </span>
-          )}
-          {down && <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>}
+          <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>
         </TitanHead>
       )}
       <TraceTexts.Provider value={readTraces}>
@@ -683,6 +703,7 @@ export const TitanChat = memo(function TitanChat({
         projectRequest={projectRequest}
         projectRequested={projectRequested}
         stop={canStop ? stop : undefined}
+        queue={composerQueue}
         meter={<UsageRing card={card} command={command} connected={connected} />}
         settings={(
           <TitanAgent
@@ -693,19 +714,12 @@ export const TitanChat = memo(function TitanChat({
           />
         )}
       />
-      <Resize
-        className="max-phone:hidden"
+      <WidthLine
         label="Resize Titan panel"
-        grows
-        edge
-        value={view.titanWidth}
-        min={VIEW_SIZE_LIMITS.titanWidth.min}
-        onPreview={({ value }) => setWidth(value)}
-        onCommit={({ value }) => save({ patch: { titanWidth: value } }).then(saved => {
-          setWidth(null)
-
-          return saved
-        })}
+        field="titanWidth"
+        view={view}
+        save={save}
+        preview={({ value }) => setWidth(value)}
       />
     </aside>
   )

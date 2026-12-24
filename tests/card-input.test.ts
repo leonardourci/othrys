@@ -2,6 +2,7 @@ import { appendFileSync } from 'node:fs'
 import { prepareWorkerLogFile } from './setup/worker-log.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
+import { askHost } from '#core/server-state.ts'
 import { git } from './setup/upgrade.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -13,6 +14,76 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
+
+test(
+  'a running Claude worker accepts sonnet without reading an unavailable model catalog',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'offline-model-worker' })
+    const login = titan.folder({ name: 'offline-model-login' })
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:offline-model',
+        '--provider',
+        'claude',
+        '--folder',
+        login,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'offline-model',
+        '--title',
+        'Offline catalog',
+        '--folder',
+        folder,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'offline-model',
+        '--harness',
+        'claude',
+        '--account',
+        'claude:offline-model',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the offline-catalog worker finishes its first turn',
+      check: () => worker.answered === 1,
+    })
+    const previousFailure = othrys.claude.models.failure
+    othrys.claude.models.failure = 'Model catalog is offline'
+    onTestFinished(() => {
+      othrys.claude.models.failure = previousFailure
+    })
+    const setModel = ({ value }: { value: string }) => askHost({
+      titanId: titan.id,
+      body: {
+        action: 'set',
+        card: 'offline-model',
+        setting: 'model',
+        value,
+        actor: 'cli',
+      },
+    })
+    await expect(setModel({ value: 'unlisted-model' })).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: 'model cannot be unlisted-model',
+    })
+    await setModel({ value: 'sonnet' })
+    expect(worker.model).toBe('sonnet')
+  },
+)
 
 test(
   'a card send starts one worker directly and retries preserve its receipt',
@@ -578,14 +649,33 @@ test(
       check: () => othrys.codex.sessions.some(session =>
         session.cwd === folder && session.answered === 1),
     })
-    await othrys.restart({ whileStopped: () => held.release() })
-    await until({
-      what: 'the saved switch reaches the new harness',
-      check: () => othrys.codex.sessions.some(session =>
-        session.cwd === folder && session.answered === 1),
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => held.release(),
     })
     expect(await titan.owner({ args })).toMatchObject({ state: 'delivered' })
-    expect(othrys.codex.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'restart-switch',
+        '--harness',
+        'codex',
+        '--text',
+        'Continue once more',
+      ],
+    })
+    const codex = () => othrys.codex.sessions.filter(session => session.cwd === folder)
+    const heard = ({ text }: { text: string }) => codex().flatMap(session => session.received)
+      .filter(received => received.includes(text))
+    await until({
+      what: 'the next message to reach the new harness',
+      check: () => heard({ text: 'Continue once more' }).length > 0,
+    })
+    expect(heard({ text: 'Continue once more' })).toHaveLength(1)
+    expect(heard({ text: 'Continue on Codex after restart' })).toHaveLength(1)
+    expect(codex()).toHaveLength(2)
+    expect(new Set(codex().map(session => session.id)).size).toBe(1)
   },
 )
 

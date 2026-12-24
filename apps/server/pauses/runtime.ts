@@ -1,0 +1,649 @@
+import { readEvents } from '#core/event-log.ts'
+import { randomUUID } from 'node:crypto'
+import { cardStatus } from '#tasks/card-status.ts'
+import { withAsyncRegistryLock } from '#store/storage.ts'
+import { abortTask } from '#core/task-runtime.ts'
+import { findCard } from '#tasks/push-rules.ts'
+import type { Host, Live } from '#core/host-types.ts'
+import { loadTitan } from '#core/store.ts'
+import type { Writer } from '#core/writer.ts'
+import { applyDecision } from '#core/decision.ts'
+import { titanEvent } from '#titan/titan.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import type { Card } from '#tasks/model.ts'
+import { mayRun, projectPause, runBlocker, scopeIncludes, workToResume } from './gate.ts'
+import { changePause, recordPause } from './change.ts'
+import { pendingSteering } from '#workers/steering.ts'
+import { probeAccountQuota } from '#workers/account-waits.ts'
+import { OTHRYS_ACTOR, ownerActor } from '#core/actors.ts'
+import { unreadSettings } from '#settings/file.ts'
+import { titanNotice } from '#titan/settings-notice.ts'
+import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
+import { effectiveDispatch } from '#workers/dispatch-config.ts'
+import { titanDelivery } from '#titan/titan.ts'
+import { heldByCompaction, titanInputDispatched, untakenInputs, waitsForQuota } from '#titan/received.ts'
+import { markQuotaWaiting } from '#workers/quota-observation.ts'
+import { accountWait } from '#workers/quota-state.ts'
+
+const RESUME_DETAIL_CHARS = 160
+const UNREAD_SETTINGS_PAUSE_PREFIX = 'settings:'
+const commandInput = ({ text }: { text: string }) => text.trimStart().startsWith('/')
+
+export function createPauseControl({
+  titanId,
+  live,
+  queuedTitan,
+  write,
+  host,
+  stopHelper,
+  trackedTools,
+}: {
+  titanId: string
+  live: Map<string, Live>
+  queuedTitan: Set<string>
+  write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
+  host(): Host
+  stopHelper(): void
+  trackedTools(): Set<string>
+}) {
+  const pausedStops = new Set<string>()
+  const quotaResumes = new Set<string>()
+  const quotaInputs = new Set<string>()
+
+  const workFor = ({
+    card,
+    processes,
+  }: {
+    card: Card
+    processes: Set<string>
+  }) => {
+    const entries = [...live.values()].filter(entry => entry.task === card.id)
+    const background = entries.flatMap(entry => {
+      const work = entry.session?.snapshot().work.background
+
+      return work?.knowledge === 'known' ? work.tasks.map(job => `${job.type} (${job.id})`) : []
+    })
+    const active = entries.some(entry => entry.activity === 'working')
+    const orphanedTools = !entries.length && processes.has(card.id)
+
+    return active || background.length || orphanedTools ? {
+      task: card.id,
+      jobs: [
+        ...background,
+        ...entries.flatMap(entry => [...entry.toolNames.values()]),
+      ],
+    } : undefined
+  }
+
+  const enforceNow = async () => {
+    const state = loadTitan({ titanId }).state
+    const processes = trackedTools()
+
+    for (const card of Object.values(state.cards)) {
+      const pause = runBlocker({
+        state,
+        card,
+      })
+      const hasSession = [...live.values()].some(entry => entry.task === card.id)
+      const tracked = hasSession || processes.has(card.id)
+
+      if (!pause || !tracked || pausedStops.has(card.id)) {
+        continue
+      }
+
+      pausedStops.add(card.id)
+
+      try {
+        const work = workFor({
+          card,
+          processes,
+        })
+
+        if (work && card.interruptedWork?.id !== pause.id) {
+          await write({
+            fn: ({ writer }) => applyDecision({
+              writer,
+              decision: titanEvent({
+                state: writer.state,
+                cardId: card.id,
+                meta: {
+                  at: new Date().toISOString(),
+                  actor: 'othrys',
+                  id: `${pause.id}:interrupted:${card.id}`,
+                },
+                change: {
+                  type: 'task.pause-interrupted',
+                  data: {
+                    pause: pause.id,
+                    jobs: work.jobs,
+                  },
+                },
+              }),
+            }),
+          })
+        }
+
+        const current = loadTitan({ titanId }).state
+
+        if (mayRun({
+          state: current,
+          card: current.cards[card.id],
+        })) {
+          continue
+        }
+
+        if (card.id === TITAN_CARD && pause.account) {
+          await write({
+            fn: ({ writer }) => markQuotaWaiting({
+              writer,
+              inputs: [...live.values()].filter(entry => entry.task === TITAN_CARD)
+                .flatMap(entry => untakenInputs({ entry })),
+            }),
+          })
+        }
+
+        abortTask({ task: card.id })
+        await host().release({
+          task: card.id,
+          permanent: true,
+        })
+      } finally {
+        pausedStops.delete(card.id)
+      }
+    }
+  }
+
+  const resumeWorkers = async ({
+    input,
+    quotaOnly = false,
+  }: {
+    input?: string
+    quotaOnly?: boolean
+  }) => {
+    const restarted: string[] = []
+
+    for (const task of Object.keys(loadTitan({ titanId }).state.cards)) {
+      const state = loadTitan({ titanId }).state
+      const card = state.cards[task]!
+      const work = card.interruptedWork
+      const quotaWaiting = quotaOnly && accountWait({
+        waits: state.accountWaits,
+        account: card.agent?.account,
+        model: card.settings?.model,
+      })
+      const running = [...live.values()].some(entry => entry.task === card.id && entry.activity === 'working')
+      const key = `${work?.id}:${card.id}`
+
+      if (card.id === TITAN_CARD || !work || quotaWaiting || quotaOnly && running
+        || quotaOnly && (!work.id.startsWith('quota:') || quotaResumes.has(key)) || !mayRun({
+        state,
+        card,
+      })) {
+        continue
+      }
+
+      const queued = card.replies?.some(reply => reply.worker && reply.state === 'queued')
+      const steering = pendingSteering({ card })[0]
+
+      if (!workToResume({ card })) {
+        await write({
+          fn: ({ writer }) => applyDecision({
+            writer,
+            decision: titanEvent({
+              state: writer.state,
+              cardId: card.id,
+              meta: {
+                actor: 'othrys',
+                at: new Date().toISOString(),
+                id: `${work.id}:resumed:${card.id}`,
+              },
+              change: {
+                type: 'task.pause-resumed',
+                data: { pause: work.id },
+              },
+            }),
+          }),
+        })
+
+        if (!queued && !steering) {
+          continue
+        }
+      }
+
+      if (card.id !== input && !queued) {
+        if (quotaOnly) {
+          quotaResumes.add(key)
+        }
+
+        await host().send({
+          card: card.id,
+          actor: 'othrys',
+          text: steering ? '' : 'Read the current task state and continue the work that was stopped.',
+          steering: steering?.id,
+          inputId: `${work.id}:pause-resume:${card.id}`,
+        })
+      }
+
+      restarted.push(card.id)
+    }
+
+    return restarted
+  }
+
+  const pauseNow = async ({
+    scope,
+    resume,
+    meta,
+    ask,
+    message,
+    sourceTitan = titanId,
+    input,
+    ifPaused,
+    automaticSettingsResume = false,
+  }: Parameters<Host['pause']>[0] & {
+    automaticSettingsResume?: boolean
+  }): ReturnType<Host['pause']> => {
+    const state = loadTitan({ titanId }).state
+
+    if (ifPaused !== undefined && state.pause?.id !== ifPaused) {
+      return { event: 'none: pause changed' }
+    }
+
+    if ('task' in scope) {
+      scope = {
+        task: findCard({
+          state,
+          ref: scope.task,
+        }).id,
+      }
+    }
+
+    if (meta.id && state.eventIds[meta.id] !== undefined) {
+      return { event: 'none: duplicate' }
+    }
+
+    meta = {
+      ...meta,
+      id: meta.id ?? randomUUID(),
+    }
+
+    const inScope = ({ card }: { card: Card }) => scopeIncludes({
+      scope,
+      card,
+    })
+    const processes = trackedTools()
+    const stopped = Object.values(state.cards).flatMap(card => {
+      if (!inScope({ card }) || card.agent?.host !== 'othrys') {
+        return []
+      }
+
+      const work = workFor({
+        card,
+        processes,
+      })
+
+      return work ? [work] : []
+    })
+    await write({
+      fn: ({ writer }) => (automaticSettingsResume ? recordPause : changePause)({
+        writer,
+        scope,
+        resume,
+        meta,
+        ask,
+        message,
+        sourceState: loadTitan({ titanId: sourceTitan }).state,
+        stopped: resume ? [] : stopped,
+      }),
+    })
+
+    if (!resume) {
+      stopHelper()
+
+      const affected = Object.values(state.cards).filter(card => inScope({ card }))
+
+      for (const card of affected) {
+        abortTask({ task: card.id })
+      }
+
+      await Promise.all(affected.map(card => host().release({
+        task: card.id,
+        permanent: true,
+      })))
+
+      return { paused: scope }
+    }
+
+    let previousPause = state.pause
+
+    if ('task' in scope) {
+      previousPause = state.cards[scope.task]?.pause
+    } else if ('project' in scope) {
+      previousPause = projectPause({
+        pauses: state.projectPauses,
+        project: scope.project,
+      })
+    }
+
+    const pauseId = previousPause?.id
+    let probeTitan = false
+
+    if (ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
+      const cards = Object.values(loadTitan({ titanId }).state.cards)
+        .filter(card => inScope({ card }))
+
+      for (const card of cards) {
+        if (!mayRun({
+          state: loadTitan({ titanId }).state,
+          card,
+          account: null,
+        })) {
+          continue
+        }
+
+        const queued = card.replies?.find(reply => reply.worker && reply.state === 'queued')
+        const steering = pendingSteering({ card })[0]
+        const work = workToResume({ card })
+
+        if (card.id !== TITAN_CARD && !work && !queued && !steering) {
+          continue
+        }
+
+        const retry = queued?.id ?? steering?.id ?? `${work?.id}:pause-resume:${card.id}`
+        const candidate = card.id === TITAN_CARD ? withAccount({
+          state,
+          agent: titanCandidate({
+            state,
+            dispatch: effectiveDispatch().dispatch,
+          }),
+        }) : undefined
+        const account = candidate?.account ?? card.agent?.account
+        const probing = probeAccountQuota({
+          account,
+          model: candidate?.model ?? card.settings?.model,
+          titanId,
+          task: card.id,
+          input: card.id === TITAN_CARD ? `${meta.id}:resume-summary` : retry,
+          request: meta.id,
+        })
+
+        if (card.id === TITAN_CARD && probing) {
+          probeTitan = true
+        }
+      }
+    }
+
+    const after = pauseId ? state.eventIds[pauseId] : undefined
+    const changes = after === undefined ? [] : readEvents({
+      titanId,
+      after,
+      types: [
+        'task.worker-line',
+        'task.created',
+        'task.edited',
+        'card.outcome',
+        'card.linked',
+        'card.replied',
+      ],
+    })
+    const changed = [...new Set(changes.map(event => event.cardId))]
+      .flatMap(id => {
+        const card = state.cards[id]
+
+        if (!card || !inScope({ card }) || card.id === TITAN_CARD) {
+          return []
+        }
+
+        const latest = card.workerLog?.latest
+        const status = cardStatus({
+          card,
+          cards: state.cards,
+          sessions: state.sessions,
+        })
+        const detail = latest ? `${latest.code}: ${latest.text.slice(
+          0,
+          RESUME_DETAIL_CHARS,
+        )}` : status.text
+
+        return [`- ${card.title}: ${detail}`]
+      })
+    const recap = changed.length ? `Changes recorded while paused:\n${changed.join('\n')}` : 'No task changes were recorded while paused.'
+    const restarted = await resumeWorkers({ input })
+    const workers = restarted.length ? restarted.join(', ') : 'none'
+    const summary = `Work resumed. Restarted workers: ${workers}.\n${recap}`
+
+    const notifyTitan = input !== TITAN_CARD && mayRun({ state: loadTitan({ titanId }).state })
+      && (state.pause || restarted.length || probeTitan || state.cards[TITAN_CARD]?.interruptedWork)
+
+    if (notifyTitan) {
+      await host().titan({
+        id: `${meta.id}:resume-summary`,
+        actor: 'othrys',
+        text: `<othrys-wake>${summary}</othrys-wake>`,
+      })
+    }
+
+    return {
+      resumed: scope,
+      restarted,
+      summary,
+    }
+  }
+
+  const pause: Host['pause'] = ({ ...input }) => withAsyncRegistryLock({ fn: () => pauseNow(input) })
+  const enforce = () => withAsyncRegistryLock({ fn: enforceNow })
+
+  const holdForSettings = () => withAsyncRegistryLock({
+    fn: async () => {
+      const unread = unreadSettings()
+      const {
+        pause,
+        sessions = {},
+      } = loadTitan({ titanId }).state
+      const stoppedByOwner = pause && !pause.id.startsWith(UNREAD_SETTINGS_PAUSE_PREFIX)
+
+      if (!unread || pause?.reason === unread) {
+        return
+      }
+
+      const at = new Date().toISOString()
+      const id = `${UNREAD_SETTINGS_PAUSE_PREFIX}${at}`
+
+      if (stoppedByOwner) {
+        await titanNotice({
+          titanId,
+          id: `${id}:reason`,
+          at,
+          text: unread,
+          multiline: true,
+        })
+
+        return
+      }
+
+      const cut = Object.values(sessions).filter(session => session.agent.host === 'othrys'
+        && (session.sessionActivity ?? session.activity) === 'working')
+      await write({
+        fn: ({ writer }) => recordPause({
+          writer,
+          scope: { titan: true },
+          resume: false,
+          meta: {
+            id,
+            at,
+            actor: OTHRYS_ACTOR,
+            reason: unread,
+          },
+          stopped: cut.flatMap(({ taskId }) => taskId ? [
+            {
+              task: taskId,
+              jobs: [],
+            },
+          ] : []),
+        }),
+      })
+      await titanNotice({
+        titanId,
+        id: `${id}:reason`,
+        at,
+        text: unread,
+        multiline: true,
+      })
+    },
+  })
+
+  const followSettings = () => withAsyncRegistryLock({
+    fn: async () => {
+      const { pause } = loadTitan({ titanId }).state
+
+      if (!pause?.id.startsWith(UNREAD_SETTINGS_PAUSE_PREFIX) || unreadSettings()) {
+        return
+      }
+
+      await pauseNow({
+        scope: { titan: true },
+        resume: true,
+        meta: {
+          id: `${pause.id}:resume`,
+          at: new Date().toISOString(),
+          actor: OTHRYS_ACTOR,
+        },
+        automaticSettingsResume: true,
+      })
+    },
+  })
+
+  return {
+    pause,
+    enforce,
+    holdForSettings,
+    followSettings,
+    resumeQuota: async () => {
+      await resumeWorkers({ quotaOnly: true })
+      const state = loadTitan({ titanId }).state
+      const titan = state.cards[TITAN_CARD]
+      const candidate = withAccount({
+        state,
+        agent: titanCandidate({
+          state,
+          dispatch: effectiveDispatch().dispatch,
+        }),
+      })
+      const quotaWaiting = accountWait({
+        waits: state.accountWaits,
+        account: candidate.account,
+        model: candidate.model,
+      })
+      const work = titan?.interruptedWork
+      const interrupted = work?.id.startsWith('quota:')
+      const held = heldByCompaction({ state })
+      const pending = (state.titanMessages ?? []).filter(message => waitsForQuota({ message })
+        && !held.has(message.id) && !quotaInputs.has(message.id))
+
+      if (quotaWaiting || !mayRun({
+        state,
+        card: titan,
+        account: candidate.account,
+        model: candidate.model,
+      })) {
+        return
+      }
+
+      if (pending.length) {
+        const claimed = await write({
+          fn: ({ writer }) => {
+            const running = [...live.values()].some(entry => entry.task === TITAN_CARD && entry.activity === 'working')
+
+            if (queuedTitan.size || running || !mayRun({
+              state: loadTitan({ titanId }).state,
+              card: writer.state.cards[TITAN_CARD],
+              account: candidate.account,
+              model: candidate.model,
+            })) {
+              return []
+            }
+
+            return pending.flatMap(message => {
+              const current = writer.state.titanMessages?.find(saved => saved.id === message.id)
+
+              if (!current || !waitsForQuota({ message: current })
+                || quotaInputs.has(current.id) || current.attempt !== message.attempt) {
+                return []
+              }
+
+              if (titanInputDispatched({
+                state: writer.state,
+                message: current,
+              })) {
+                applyDecision({
+                  writer,
+                  decision: titanEvent({
+                    state: writer.state,
+                    cardId: TITAN_CARD,
+                    meta: {
+                      actor: 'othrys',
+                      at: new Date().toISOString(),
+                    },
+                    change: {
+                      type: 'titan.input',
+                      data: {
+                        message: current.id,
+                        state: 'retrying',
+                      },
+                    },
+                  }),
+                })
+              }
+
+              quotaInputs.add(current.id)
+
+              return [current]
+            })
+          },
+        })
+        const batches: typeof claimed[] = []
+
+        for (const message of claimed) {
+          const previous = batches.at(-1)
+          const command = commandInput({ text: message.text })
+          const previousCommand = previous && commandInput({ text: previous[0]!.text })
+
+          if (previous && !command && !previousCommand) {
+            previous.push(message)
+          } else {
+            batches.push([message])
+          }
+        }
+
+        try {
+          for (const batch of batches) {
+            const first = batch[0]!
+            await host().titan({
+              id: first.id,
+              actor: first.actor,
+              selected: candidate,
+              text: batch.map(message => titanDelivery({ message })).join('\n\n'),
+              carried: batch.slice(1).map(message => message.id),
+            })
+          }
+        } finally {
+          for (const message of claimed) {
+            quotaInputs.delete(message.id)
+          }
+        }
+
+        return
+      }
+
+      if (work && interrupted && !quotaResumes.has(work.id)) {
+        quotaResumes.add(work.id)
+        await host().titan({
+          id: `${work.id}:pause-resume:${TITAN_CARD}`,
+          actor: 'othrys',
+          selected: candidate,
+          text: 'Account quota is available again. Read the current state and continue the work that was waiting.',
+        })
+      }
+    },
+  }
+}

@@ -1,0 +1,495 @@
+import { polisFor } from '#poleis/poleis.service.ts'
+import { readSettingsFile } from '#settings/file.ts'
+import { titanDispatch } from './titan-dispatch.ts'
+import { readInput } from '#core/request-context.ts'
+import { TEMPLATE_NUDGE } from '#titan/digest.ts'
+import { WRITE, guard, parse, required, meta, type Output } from '#core/cli-support.ts'
+import { ApplyError } from '#core/apply/schema.ts'
+import { parseApplyJson } from '#core/apply/json.ts'
+import { loadTitan, requireTitan } from '#core/store.ts'
+import { withRegistryLock } from '#store/storage.ts'
+import { applyDispatch, DISPATCH_HELP_LINE, dispatchIssues, dispatchRevision, parseEnvelope, proposalStatus, resolveProposal } from './dispatch-apply.ts'
+import { harnessValues, HARNESSES, NAME, NAME_RULE } from './dispatch-check.ts'
+import { candidates, effectiveDispatch, initConfig, invalid, lockedDocument, onTemplate, type Account, type Candidate, type Harness } from './dispatch-config.ts'
+import { levelsNow, startsNow } from './dispatch.ts'
+import { storedOffers } from './model-catalog.ts'
+import { accountRegistration } from './account-choice.ts'
+import { signInFor } from './login-command.ts'
+
+const OPTIONS = {
+  ...WRITE,
+  when: { type: 'string' },
+  candidates: { type: 'string' },
+  harness: { type: 'string' },
+  account: { type: 'string' },
+  label: { type: 'string' },
+  model: { type: 'string' },
+  effort: { type: 'string' },
+  fast: { type: 'string' },
+  main: { type: 'string' },
+  provider: { type: 'string' },
+  folder: { type: 'string' },
+  file: { type: 'string' },
+  json: { type: 'string' },
+  check: { type: 'boolean' },
+  propose: { type: 'boolean' },
+} as const
+
+type Values = Record<string, string | boolean | undefined>
+
+const EXAMPLE = {
+  version: 1,
+  expected: { revision: 3 },
+  patch: {
+    rules: {
+      build: {
+        candidates: [
+          {
+            harness: 'claude',
+            model: 'claude-opus-5-5',
+            effort: 'high',
+          },
+          {
+            harness: 'codex',
+            model: 'gpt-6.1-sol',
+            effort: 'high',
+          },
+        ],
+      },
+      docs: null,
+    },
+    accounts: {
+      'codex:work': {
+        provider: 'codex',
+        folder: '~/.codex-work',
+      },
+    },
+  },
+}
+
+function checkedName({ value }: { value: string }): string {
+  if (!NAME.test(value)) {
+    invalid({ message: NAME_RULE })
+  }
+
+  return value
+}
+
+async function apply({
+  titanId,
+  patch,
+  values,
+  propose,
+  summary,
+}: {
+  titanId: string
+  patch: Record<string, unknown>
+  values: Values
+  propose: boolean
+  summary: string
+}): Promise<Output> {
+  return await applyDispatch({
+    titanId,
+    envelope: {
+      version: 1,
+      patch,
+    },
+    meta: meta({ values }),
+    check: Boolean(values.check),
+    proposeIt: propose,
+    summary,
+  })
+}
+
+// Single-candidate flags edit a rule's first candidate and keep its fallbacks.
+function candidateList({
+  values,
+  existing,
+}: {
+  values: Values
+  existing: Candidate[]
+}): Candidate[] {
+  if (values.candidates !== undefined) {
+    let parsed: unknown
+
+    try {
+      parsed = JSON.parse(String(values.candidates))
+    } catch {
+      return invalid({ message: '--candidates must be a JSON array of harness/model/effort candidates' })
+    }
+
+    return candidates({ value: parsed })
+  }
+
+  const first = existing[0]
+  const harness = (values.harness ?? first?.harness ?? 'claude') as Harness
+  const agent: Candidate = first?.harness === harness ? structuredClone(first) : { harness }
+
+  for (const field of [
+    'account',
+    'model',
+    'effort',
+  ] as const) {
+    if (values[field] === '') {
+      delete agent[field]
+    } else if (values[field] !== undefined) {
+      agent[field] = String(values[field])
+    }
+  }
+
+  if (values.fast === 'default') {
+    delete agent.fast
+  } else if (values.fast !== undefined) {
+    if (values.fast !== 'on' && values.fast !== 'off') {
+      invalid({ message: '--fast must be on, off or default' })
+    }
+
+    agent.fast = values.fast === 'on'
+  }
+
+  return [
+    agent,
+    ...existing.slice(1),
+  ]
+}
+
+// A terminal reads the envelope from a file or stdin; the page, which has neither, sends it inline.
+function readEnvelope({ values }: { values: Values }): unknown {
+  if (values.file !== undefined && values.json !== undefined) {
+    return invalid({ message: 'Use --file or --json, not both' })
+  }
+
+  const file = values.json === undefined ? required({
+    value: values.file as string | undefined,
+    what: '--file <path|-> or --json <envelope>',
+  }) : undefined
+
+  try {
+    return parseApplyJson({
+      contents: file === undefined ? String(values.json) : readInput({ file: file }),
+    })
+  } catch (error) {
+    if (error instanceof ApplyError) {
+      throw error
+    }
+
+    throw new ApplyError({
+      errors: [
+        {
+          operation: null,
+          path: file === undefined ? '/json' : '/file',
+          code: 'VALIDATION_ERROR',
+          reason: error instanceof Error ? error.message : String(error),
+        },
+      ],
+      help: DISPATCH_HELP_LINE,
+    })
+  }
+}
+
+function parsedDocument({ json }: { json?: string }): unknown {
+  if (json === undefined) {
+    return undefined
+  }
+
+  try {
+    return JSON.parse(json) as unknown
+  } catch {
+    return invalid({ message: '--json must be a heads dispatch document; run `othrys rule schema`' })
+  }
+}
+
+async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
+  const propose = args[0] === 'propose'
+  args = propose ? args.slice(1) : args
+  const {
+    values,
+    positionals,
+    titanId,
+  } = parse({
+    args,
+    options: OPTIONS,
+    positionals: 2,
+  })
+  const action = positionals[0] ?? 'list'
+
+  if (propose && ![
+    'set',
+    'remove',
+    'accounts',
+  ].includes(action)) {
+    return invalid({ message: 'Use rule propose set|remove|accounts with the change arguments, or rule apply --propose' })
+  }
+
+  if (action === 'confirm' || action === 'dismiss') {
+    return await resolveProposal({
+      titanId,
+      action,
+      token: required({
+        value: positionals[1],
+        what: 'proposal token',
+      }),
+      meta: meta({ values }),
+    })
+  }
+
+  if (action === 'list') {
+    const { state } = loadTitan({ titanId })
+    const help = [
+      'Titan names a level; task start --level <name> selects a usable model from dispatch.levels without downgrading',
+      'Run `othrys rule show` for the editable document and its revision',
+    ]
+
+    if (onTemplate()) {
+      help.push(TEMPLATE_NUDGE)
+    }
+
+    return {
+      titanId,
+      ...titanDispatch({ state }),
+      revision: dispatchRevision(),
+      proposals: proposalStatus({ state }),
+      help,
+    }
+  }
+
+  if (action === 'show') {
+    // Both under the lock, so a patch built on this document never carries a newer revision.
+    const {
+      document,
+      revision,
+    } = withRegistryLock({
+      fn: () => ({
+        document: lockedDocument(),
+        revision: dispatchRevision(),
+      }),
+    })
+
+    return {
+      revision,
+      document,
+      issues: dispatchIssues({ document }).map(found => `${found.level} ${found.path}: ${found.problem}`),
+      help: ['Edit dispatch rules in Settings'],
+    }
+  }
+
+  if (action === 'schema') {
+    return {
+      document: 'rules{<name>:{when,candidates[]}}, default[], main, accounts{<name>:{provider,folder,label?}}',
+      required: 'rules and accounts are objects that may be empty; default lists at least one candidate; main is optional',
+      names: 'main names a registered account; with no registered accounts, only claude:default and codex:default, the harnesses\' own logins',
+      candidate: '{harness, account?, model?, effort?, fast?}',
+      uniqueness: 'Each provider and account pair appears once per rule; a candidate without an account is its own pair',
+      values: Object.fromEntries(HARNESSES.map(harness => [
+        harness,
+        {
+          effort: harnessValues({
+            harness,
+            setting: 'effort',
+          }),
+
+        },
+      ])),
+      apply: '{version:1, expected?:{revision}, patch}; patch is a JSON Merge Patch (RFC 7386): name only what changes, null removes a key, and a list replaces the whole list',
+      example: JSON.stringify(EXAMPLE),
+      help: ['Error paths point into the document the patch produces'],
+    }
+  }
+
+  if (action === 'apply') {
+    const envelope = parseEnvelope({ value: readEnvelope({ values }) })
+
+    return await applyDispatch({
+      titanId,
+      envelope,
+      meta: meta({ values }),
+      check: Boolean(values.check),
+      proposeIt: Boolean(values.propose),
+      summary: `Apply heads dispatch changes to ${Object.keys(envelope.patch).join(', ')}`,
+    })
+  }
+
+  if (action === 'now') {
+    const config = effectiveDispatch({
+      document: parsedDocument({ json: values.json as string | undefined }),
+    })
+
+    const limit = polisFor({ titanId })
+
+    return {
+      now: await startsNow({
+        config,
+        limit,
+        offers: storedOffers(),
+      }),
+      levels: await levelsNow({
+        config,
+        limit,
+        offers: storedOffers(),
+      }),
+      help: ['Each candidate takes the account of this Titan’s polis with the most quota to spare; the highest known spendPriority starts, and a tie or unknown quota starts the first listed'],
+    }
+  }
+
+  if (action === 'init') {
+    return {
+      ...initConfig({ meta: meta({ values }) }),
+      help: ['Fix login folders and remove unused accounts in Settings before starting workers; Othrys stores no credentials'],
+    }
+  }
+
+  requireTitan({ titanId })
+  const document = lockedDocument()
+
+  if (action === 'accounts') {
+    const patch: Record<string, unknown> = {}
+
+    if (values.main !== undefined) {
+      patch.main = String(values.main)
+    }
+
+    return await apply({
+      titanId,
+      patch,
+      values,
+      propose,
+      summary: 'Rule accounts',
+    })
+  }
+
+  if (action !== 'set' && action !== 'remove') {
+    return invalid({ message: 'Use rule list, show, schema, now, apply, init, set, remove or accounts' })
+  }
+
+  const key = checkedName({
+    value: required({
+      value: positionals[1],
+      what: 'rule name',
+    }),
+  })
+
+  if (action === 'remove' && key === 'default') {
+    invalid({ message: 'the default list cannot be removed; set its candidates instead' })
+  }
+
+  const existing = key === 'default' ? document.default ?? [] : document.rules?.[key]?.candidates ?? []
+  let patch: Record<string, unknown>
+
+  if (action === 'remove') {
+    patch = { rules: { [key]: null } }
+  } else if (key === 'default') {
+    patch = {
+      default: candidateList({
+        values,
+        existing,
+      }),
+    }
+  } else {
+    patch = {
+      rules: {
+        [key]: {
+          when: String(values.when ?? document.rules?.[key]?.when ?? `Use for ${key} work`),
+          candidates: candidateList({
+            values,
+            existing,
+          }),
+        },
+      },
+    }
+  }
+
+  return await apply({
+    titanId,
+    patch,
+    values,
+    propose,
+    summary: `Rule ${action} ${key}`,
+  })
+}
+
+function accountFlags({ values }: { values: Record<string, unknown> }): Account {
+  const account: Account = {
+    provider: required({
+      value: values.provider as string | undefined,
+      what: '--provider',
+    }) as Harness,
+    folder: required({
+      value: values.folder as string | undefined,
+      what: '--folder',
+    }),
+  }
+
+  if (values.label !== undefined) {
+    account.label = String(values.label)
+  }
+
+  return account
+}
+
+async function accountCommand({ args }: { args: string[] }): Promise<Output> {
+  const propose = args[0] === 'propose'
+  args = propose ? args.slice(1) : args
+  const {
+    values,
+    positionals,
+    titanId,
+  } = parse({
+    args,
+    options: OPTIONS,
+    positionals: 2,
+  })
+  const action = positionals[0] ?? 'list'
+
+  if (action === 'list') {
+    return {
+      titanId,
+      accounts: effectiveDispatch().accounts,
+    }
+  }
+
+  if (action === 'sign-in') {
+    return {
+      titanId,
+      command: signInFor({ account: accountFlags({ values }) }) ?? null,
+    }
+  }
+
+  requireTitan({ titanId })
+  const key = checkedName({
+    value: required({
+      value: positionals[1],
+      what: 'account name',
+    }),
+  })
+
+  if (action !== 'set' && action !== 'remove') {
+    return invalid({ message: 'Use account list, sign-in, set or remove' })
+  }
+
+  const patch: Record<string, unknown> = action === 'remove' ? { accounts: { [key]: null } } : accountRegistration({
+    effective: effectiveDispatch(),
+    name: key,
+    account: accountFlags({ values }),
+  })
+
+  const receipt = await apply({
+    titanId,
+    patch,
+    values,
+    propose,
+    summary: `Account ${action} ${key}`,
+  })
+  const { poleis } = readSettingsFile().document
+  const unlisted = action === 'set' && poleis
+    && !Object.values(poleis).some(({ accounts }) => accounts.includes(key))
+
+  return unlisted ? {
+    ...receipt,
+    help: [`No polis lists ${key}, so no agent uses it yet; add it to poleis.<name>.accounts in settings.json`],
+  } : receipt
+}
+
+export const dispatchCommands = {
+  rule: guard({ handler: ruleCommand }),
+  account: guard({ handler: accountCommand }),
+}

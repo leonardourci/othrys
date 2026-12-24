@@ -1,0 +1,619 @@
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Locator } from 'playwright-core'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { useFakeClock } from '../setup/clock.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { openTitan } from './page.ts'
+
+let app: Othrys
+beforeAll(async () => {
+  app = await startOthrys()
+})
+
+test(
+  'the usage window adds, renames and removes an account in place',
+  async () => {
+    const titan = await app.titan()
+    const folder = mkdtempSync(join(
+      tmpdir(),
+      'usage-window-',
+    ))
+    onTestFinished(() => rmSync(
+      folder,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1280,
+        height: 900,
+      },
+      reducedMotion: true,
+    })
+    const labels = async () => Object.values((await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    })).accounts as Record<string, { label?: string }>).map(account => account.label)
+
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Add account' },
+    ).click()
+    const row = usage.getByRole(
+      'group',
+      { name: 'New account' },
+    )
+    await row.getByLabel('Account name').fill('Spare')
+    await row.getByLabel('Home folder').fill(folder)
+    await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
+    await row.getByLabel('Home folder').fill(`${folder}/other`)
+    await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor({ state: 'detached' })
+    await row.getByLabel('Home folder').fill(folder)
+    await row.getByLabel('Home folder').press('Enter')
+
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Spare' },
+    ).click()
+    const name = usage.getByLabel('Account name')
+    await name.fill('Backup')
+    await name.press('Enter')
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Backup' },
+    ).waitFor()
+    expect(await labels()).toContain('Backup')
+
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Backup' },
+    ).click()
+    await usage.getByLabel('Account name').fill('Discarded')
+    await usage.getByLabel('Account name').press('Escape')
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Backup' },
+    ).waitFor()
+
+    await usage.getByRole(
+      'button',
+      { name: 'Remove Backup' },
+    ).click()
+    await usage.getByRole(
+      'group',
+      { name: 'Remove Backup' },
+    ).getByRole(
+      'button',
+      { name: 'Remove' },
+    )
+      .click()
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Backup' },
+    ).waitFor({ state: 'detached' })
+    expect(await labels()).not.toContain('Backup')
+  },
+)
+
+const levelsDocument = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>> }) => (await titan.owner({
+  args: [
+    'rule',
+    'show',
+  ],
+})) as {
+  revision: number
+  document: {
+    levels: Record<string, {
+      effort: string
+      models: {
+        harness: string
+        account?: string
+      }[]
+    }>
+  }
+}
+
+const applyLevels = async ({
+  titan,
+  levels,
+}: {
+  titan: Awaited<ReturnType<Othrys['titan']>>
+  levels: Record<string, unknown>
+}) => {
+  const shown = await levelsDocument({ titan })
+  await titan.owner({
+    args: [
+      'rule',
+      'apply',
+      '--json',
+      JSON.stringify({
+        version: 1,
+        expected: { revision: shown.revision },
+        patch: { levels },
+      }),
+    ],
+  })
+}
+
+test(
+  'the usage window checks the model each level starts now, says why a level cannot start, and edits a level in place without undoing another window',
+  async () => {
+    const titan = await app.titan()
+    await applyLevels({
+      titan,
+      levels: {
+        hard: {
+          models: [
+            {
+              harness: 'claude',
+              account: 'claude:test',
+            },
+            { harness: 'claude' },
+          ],
+        },
+        simple: { models: [{ harness: 'codex' }] },
+        medium: null,
+      },
+    })
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { folder: string }> }
+    const codexFolder = accounts['codex:test']!.folder
+    const away = `${codexFolder}-away`
+    renameSync(
+      codexFolder,
+      away,
+    )
+    onTestFinished(() => renameSync(
+      away,
+      codexFolder,
+    ))
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1280,
+        height: 900,
+      },
+      reducedMotion: true,
+    })
+
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    const hard = usage.locator('[data-level="hard"]')
+    await usage.locator('[data-account="codex:test"]').getByText(`CODEX_HOME=${codexFolder} codex login`)
+      .waitFor()
+    await hard.locator('.model-chip').first()
+      .and(hard.locator('[data-now]'))
+      .waitFor()
+    await usage.locator('[data-level="simple"]').getByText(/^Can't start now: .*codex:test/)
+      .waitFor()
+
+    await applyLevels({
+      titan,
+      levels: { premium: { effort: 'high' } },
+    })
+    const blocked = usage.locator('[data-level="simple"] .level-blocked')
+    await blocked.evaluate(element => element.setAttribute(
+      'data-before-edit',
+      '',
+    ))
+    await hard.getByRole(
+      'button',
+      { name: 'Remove default model on claude:test' },
+    ).nth(1)
+      .click()
+    await until({
+      what: 'hard saved with one model while premium kept the other window\'s effort',
+      check: async () => {
+        const { document } = await levelsDocument({ titan })
+
+        return document.levels.hard!.models.length === 1 && document.levels.premium!.effort === 'high'
+      },
+    })
+    await hard.locator('.model-chip').nth(1)
+      .waitFor({ state: 'detached' })
+    expect(await blocked.getAttribute('data-before-edit')).toBe('')
+    const premium = usage.locator('.level-row[data-level="premium"]')
+    await premium.getByText(
+      'Effort: high',
+      { exact: true },
+    ).waitFor()
+    expect(await premium.getByRole(
+      'button',
+      { name: /effort/i },
+    ).count()).toBe(0)
+
+    await hard.getByRole(
+      'button',
+      { name: /^default model on claude:test: account, levels and order/ },
+    ).first()
+      .click()
+    await page.getByRole(
+      'button',
+      { name: /^Level simple/ },
+    ).click()
+    await until({
+      what: 'the model added to simple from its menu',
+      check: async () => (await levelsDocument({ titan })).document.levels.simple?.models.some(model => model.account === 'claude:test') === true,
+    })
+
+    const medium = usage.locator('[data-level="medium"]')
+    await medium.getByText('Othrys defaults').waitFor()
+    await medium.getByRole(
+      'button',
+      { name: /^Remove opus on claude:test/ },
+    ).click()
+    await until({
+      what: 'medium written into settings without the removed default',
+      check: async () => {
+        const models = (await levelsDocument({ titan })).document.levels.medium!.models
+
+        return models.length === 1 && models[0]!.harness === 'codex'
+      },
+    })
+  },
+)
+
+test(
+  'a rate-limited account says when Othrys checks it again, with the day only when it is not today',
+  async () => {
+    const now = '2026-12-23T15:00:00Z'
+    const clock = useFakeClock({
+      now,
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { folder: string }> }
+    const limited = join(
+      accounts['claude:test']!.folder,
+      'rate-limited',
+    )
+    const limitUntil = ({ minutes }: { minutes: number }) => writeFileSync(
+      limited,
+      new Date(new Date(now).getTime() + minutes * 60_000).toISOString(),
+    )
+    onTestFinished(() => rmSync(
+      limited,
+      { force: true },
+    ))
+    limitUntil({ minutes: 1 })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+    await page.clock.setFixedTime(new Date(now))
+
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    const claude = usage.locator('[data-account="claude:test"]')
+    await usage.getByRole(
+      'button',
+      { name: 'Read accounts again' },
+    ).click()
+    await claude.getByText(/^Checks again at \d/).waitFor()
+
+    clock.set({ at: '2026-12-23T15:02:00Z' })
+    limitUntil({ minutes: 2 * 24 * 60 })
+    await usage.getByRole(
+      'button',
+      { name: 'Read accounts again' },
+    ).click()
+    await claude.getByText(/^Checks again \S+ at \d/).waitFor()
+  },
+)
+
+test(
+  'a model chip with no fixed account names its provider\'s accounts in the order the server gives the polis',
+  async () => {
+    const titan = await app.titan()
+    const previous = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = previous.accounts
+        document.dispatch = previous.dispatch
+        document.poleis = previous.poleis
+        document.titans = previous.titans
+      },
+    }))
+    const workLogin = mkdtempSync(join(
+      tmpdir(),
+      'usage-window-work-',
+    ))
+    onTestFinished(() => rmSync(
+      workLogin,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:work'] = {
+          provider: 'claude',
+          folder: workLogin,
+        }
+        document.poleis = {
+          personal: {
+            folders: [titan.folder({ name: 'personal' })],
+            accounts: [
+              'claude:work',
+              'claude:test',
+              'codex:test',
+            ],
+          },
+        }
+        document.titans[titan.id]!.polis = 'personal'
+        document.dispatch.levels = {
+          ...document.dispatch.levels,
+          hard: {
+            effort: 'medium',
+            models: [{ harness: 'claude' }],
+          },
+        }
+      },
+    })
+    const listed = await titan.owner({
+      args: [
+        'rule',
+        'list',
+      ],
+    }) as {
+      accounts: Record<string, { provider: string }>
+      polis?: { accounts?: string[] }
+    }
+    const claudes = (listed.polis?.accounts ?? []).filter(name => listed.accounts[name]?.provider === 'claude')
+    expect(claudes).toEqual([
+      'claude:test',
+      'claude:work',
+    ])
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    ).locator('[data-level="hard"]')
+      .getByRole(
+        'button',
+        {
+          name: 'default model on claude:test: account, levels and order. Runs on claude:test, then claude:work',
+          exact: true,
+        },
+      )
+      .waitFor()
+  },
+)
+
+test(
+  'in the usage window a model drags inside its level and to another one, an account drags to a level scrolled into view, and no drag closes the window',
+  async () => {
+    const titan = await app.titan()
+    const previous = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = previous.dispatch
+      },
+    }))
+    const claude = {
+      harness: 'claude' as const,
+      account: 'claude:test',
+    }
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels = {
+          premium: {
+            effort: 'medium',
+            models: [claude],
+          },
+          hard: {
+            effort: 'medium',
+            models: [
+              claude,
+              { harness: 'codex' },
+            ],
+          },
+          medium: {
+            effort: 'medium',
+            models: [claude],
+          },
+          simple: {
+            effort: 'medium',
+            models: [claude],
+          },
+        }
+      },
+    })
+    const harnesses = ({ level }: { level: 'premium' | 'hard' | 'medium' | 'simple' }) =>
+      savedSettings().dispatch.levels?.[level]?.models.map(model => model.harness)
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1280,
+        height: 620,
+      },
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    const level = ({ name }: { name: string }) => usage.locator(`.level-row[data-level="${name}"]`)
+    const chips = ({ name }: { name: string }) => level({ name }).locator('[data-drag-chip]')
+    const body = usage.locator('.usage-body')
+
+    const boxOf = async ({ target }: { target: Locator }) => {
+      const box = await target.boundingBox()
+
+      if (!box) {
+        throw new Error('The dragged chip and its target must be laid out')
+      }
+
+      return box
+    }
+
+    const lift = async ({ chip }: { chip: Locator }) => {
+      const box = await boxOf({ target: chip })
+      const x = box.x + 8
+      const y = box.y + box.height / 2
+      await page.mouse.move(
+        x,
+        y,
+      )
+      await page.mouse.down()
+      await page.mouse.move(
+        x + 12,
+        y,
+        { steps: 3 },
+      )
+    }
+
+    const hover = async ({ target }: { target: Locator }) => {
+      const box = await boxOf({ target })
+      await page.mouse.move(
+        box.x + 8,
+        box.y + box.height / 2,
+        { steps: 5 },
+      )
+    }
+
+    const showHard = () => level({ name: 'hard' }).evaluate(element => element.scrollIntoView({ block: 'center' }))
+    await chips({ name: 'hard' }).nth(1)
+      .waitFor()
+
+    await showHard()
+    await lift({ chip: chips({ name: 'hard' }).nth(1) })
+    await hover({ target: chips({ name: 'hard' }).first() })
+    await usage.locator('[data-drop-before]').waitFor()
+    await page.mouse.up()
+    await until({
+      what: 'codex saved first in hard',
+      check: () => harnesses({ level: 'hard' })?.join() === 'codex,claude',
+    })
+    await chips({ name: 'hard' }).first()
+      .getByRole(
+        'button',
+        { name: /^Remove .*codex/ },
+      )
+      .waitFor()
+
+    await showHard()
+    await lift({ chip: chips({ name: 'hard' }).first() })
+    await page.keyboard.press('Escape')
+    await page.locator('[data-drop]').waitFor({ state: 'detached' })
+    await page.mouse.up()
+    expect(await usage.isVisible()).toBe(true)
+
+    await lift({ chip: chips({ name: 'hard' }).first() })
+    const frame = await boxOf({ target: usage })
+    await page.mouse.move(
+      frame.x + 40,
+      frame.y + frame.height + 20,
+      { steps: 5 },
+    )
+    await page.locator('[data-drop]').waitFor({ state: 'detached' })
+    await page.mouse.up()
+    expect(await usage.isVisible()).toBe(true)
+    expect(harnesses({ level: 'hard' })).toEqual([
+      'codex',
+      'claude',
+    ])
+
+    await level({ name: 'premium' }).evaluate(element => element.scrollIntoView({ block: 'start' }))
+    await lift({ chip: chips({ name: 'hard' }).first() })
+    await hover({ target: chips({ name: 'premium' }).first() })
+    await usage.locator('[data-drop-before]').waitFor()
+    await page.mouse.up()
+    await until({
+      what: 'codex moved from hard to the start of premium',
+      check: () => harnesses({ level: 'premium' })?.join() === 'codex,claude' && harnesses({ level: 'hard' })?.join() === 'claude',
+    })
+
+    await body.evaluate(element => element.scrollTo({ top: 0 }))
+    await lift({ chip: usage.locator('[data-account="codex:test"] [data-drag-chip]') })
+    const view = await boxOf({ target: body })
+    await page.mouse.move(
+      view.x + view.width / 2,
+      view.y + view.height - 6,
+      { steps: 5 },
+    )
+    await until({
+      what: 'the held chip to scroll the window to its end',
+      check: () => body.evaluate(element => (
+        element.scrollTop > 0 &&
+        element.scrollTop + element.clientHeight >= element.scrollHeight - 1
+      )),
+    })
+    await hover({ target: level({ name: 'simple' }).locator('.level-description') })
+    await usage.locator('[data-drop]').filter({ has: page.locator('.level-row[data-level="simple"]') })
+      .waitFor()
+    await page.mouse.up()
+    const choices = usage.getByRole(
+      'group',
+      { name: 'Which model on codex:test?' },
+    )
+    await choices.getByRole(
+      'button',
+      { name: /gpt/ },
+    ).first()
+      .click()
+    await until({
+      what: 'the codex account saved at the end of simple',
+      check: () => savedSettings().dispatch.levels?.simple?.models.at(-1)?.account === 'codex:test',
+    })
+    expect(await usage.isVisible()).toBe(true)
+  },
+)

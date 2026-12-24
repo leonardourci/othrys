@@ -6,6 +6,36 @@ Cohere Transcribe 2 Q8 is the only bundled catalog entry. Its 2,352,361,856-byte
 
 Audio is decoded and resampled to 16 kHz mono in memory. There are no audio files, transcript logs or transcription history. Browser WebM/Opus and MP4/AAC are supported. The native worker's standard output and error are suppressed; only its private framed result pipe carries text back to the HTTP server. A canceled native request discards its worker so responses cannot cross between recordings.
 
+## Use it without Othrys
+
+The program needs nothing from Othrys. Download the file for your system from the [latest release](https://github.com/leonardourci/othrys/releases/latest): `othrys-voice-server-<version>-` followed by `macos-arm64`, `macos-x64`, `linux-arm64`, `linux-x64` or `windows-x64.exe`. On a Mac with Apple silicon, with the release's version in place of `0.5.0`:
+
+```sh
+version=0.5.0
+curl -fL -o othrys-voice-server "https://github.com/leonardourci/othrys/releases/download/v$version/othrys-voice-server-$version-macos-arm64"
+chmod +x othrys-voice-server
+./othrys-voice-server --port 8080
+```
+
+It prints `{"url":"http://127.0.0.1:8080"}` when it is ready. From another terminal, download the model once (2.35 GB) and watch `phase` until it says `ready`:
+
+```sh
+curl -X POST http://127.0.0.1:8080/voice/download
+curl http://127.0.0.1:8080/voice/status
+```
+
+Then send it a recording, such as WebM, MP4, Ogg, FLAC, MP3 or WAV:
+
+```sh
+curl http://127.0.0.1:8080/v1/audio/transcriptions -F file=@recording.wav -F language=en
+```
+
+Leave `language` out to have it detected. The answer is `{"text":"..."}`. The endpoint has the shape of OpenAI's transcription API, so tools that accept another base URL for it can use `http://127.0.0.1:8080/v1`; the model name is `cohere-transcribe-2.0`.
+
+Stop it with Ctrl+C. Started like this it never exits by itself, and Othrys never stops or replaces it. To use it from Othrys, set `global.voice.serverUrl` to `http://127.0.0.1:8080` in `settings.json`. It listens only on this computer and has no login of its own: any program on the computer can use it, and requests from web pages are refused.
+
+An app that starts the program for itself can pass `--exit-without-clients <seconds>` and keep one `POST /voice/events` request open. The program then exits by itself once nothing has listened for that long, so it is never left behind.
+
 ## Build and run
 
 Building requires a stable Rust toolchain, CMake and a C++ compiler. End users of prebuilt releases do not need those tools. Apple builds enable Metal; other builds currently use the CPU backend.
@@ -51,6 +81,7 @@ An empty `serverUrl` selects the managed server. Custom addresses are base URLs,
 | `GET /voice/status` | Model information (including Apache-2.0 license), installed flag, phase and download byte progress. Othrys sends the saved policy in the `X-Othrys-Idle-Unload` header to its managed server; ordinary status reads never change it. A policy change applies to the loaded model without a recording lease. |
 | `POST /voice/warm` | `{}` starts loading in the background and returns a recording lease with status. Renew with `{ "lease": "..." }` while recording. |
 | `POST /voice/warm` | `{ "lease": "...", "release": true }` ends recording; add `discard: true` for cancellation. |
+| `POST /voice/events` | Stays open and sends one JSON event per line: model loads and unloads, transcription times and errors, never audio or text. Blank lines keep a quiet connection open. A client that falls behind is disconnected instead of missing events unnoticed. |
 | `POST /voice/download` | Starts or resumes the pinned model download, verifies its size/SHA256 and loads it; status reaches `ready` on success. |
 | `DELETE /voice/model` | Cancels a download and deletes the selected cached model. Active recording/transcription refuses deletion. |
 

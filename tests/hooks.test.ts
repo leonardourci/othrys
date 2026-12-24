@@ -11,31 +11,28 @@ import * as transcriptReader from '#workers/transcript-read.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { spawn } from 'node:child_process'
-import { createServer, type Socket } from 'node:net'
-import { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { syncBuiltinESMExports } from 'node:module'
+import fs, { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { git } from './setup/upgrade.ts'
+import { removeScratch } from './setup/scratch.ts'
 
-const HOOK = join(
+const INSTALLATION = join(
   import.meta.dirname,
   '..',
-  'setup',
-  'hooks',
-  'othrys-hook.sh',
 )
-const CONTEXT = join(
-  import.meta.dirname,
-  '..',
+const HOOK = join(
+  INSTALLATION,
   'dist',
-  'setup',
-  'hook-context.js',
+  'hook-program',
+  `${process.platform}-${process.arch}`,
+  'othrys-hook',
 )
 // A hook that has not ended by itself after this long is stuck; the test then stops it and fails. It is no speed target.
 const HOOK_STUCK_MS = 30_000
-const HARNESS_HOOK_LIMIT_MS = 3000
-const SOCKET_PREFIX_BYTES = 8192
 const LARGE_PROMPT_BYTES = 1024 * 1024
 
 let othrys: Othrys
@@ -51,10 +48,12 @@ const hook = ({
   command,
   timeoutMs = HOOK_STUCK_MS,
   env = process.env,
+  damaged = false,
 }: {
   event: string
   command?: string
   timeoutMs?: number
+  damaged?: boolean
   payload: Record<string, unknown> & { cwd: string }
   env?: NodeJS.ProcessEnv
 }) => new Promise<{
@@ -62,22 +61,24 @@ const hook = ({
   stdout: string
   // Whether the hook ended by itself instead of being stopped as stuck.
   ended: boolean
-}>(resolve => {
+}>((
+  resolve,
+  reject,
+) => {
   mkdirSync(
     payload.cwd,
     { recursive: true },
   )
   let ended = true
   const child = spawn(
-    'sh',
+    command ? 'sh' : HOOK,
     command ? [
       '-c',
       command,
     ] : [
-      HOOK,
       'claude',
       event,
-      CONTEXT,
+      INSTALLATION,
     ],
     {
       cwd: payload.cwd,
@@ -109,6 +110,16 @@ const hook = ({
         stdout,
         ended,
       })
+    },
+  )
+  child.stdin.on(
+    'error',
+    (error: NodeJS.ErrnoException) => {
+      const closedUnread = damaged && error.code === 'EPIPE'
+
+      if (!closedUnread) {
+        reject(error)
+      }
     },
   )
   child.stdin.end(JSON.stringify({
@@ -313,20 +324,6 @@ test(
   'outside hooks keep facts without an implicit card, and the assigned chat shows its typed prompt without a steering notice',
   async () => {
     const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'settings',
-        'set',
-        '--json',
-        '{"logs":"on"}',
-      ],
-    })
-    await flushLogs()
-    const onStart = logFiles().map(file => readFileSync(
-      file.path,
-      'utf8',
-    ))
-      .join('').length
     const beforeTasks = parsed(await operation({
       args: [
         'task',
@@ -585,106 +582,13 @@ test(
       .filter(entry => entry.role === 'user' || entry.role === 'You')
       .map(entry => entry.text)).toEqual(['Fix the flaky login test'])
 
-    const replacement = {
-      ...working.agent,
-      sessionId: 'outside-replacement',
-    }
-    await assignedTitan.owner({
-      args: [
-        'push',
-        '--key',
-        'outside-replacement',
-        '--file',
-        '-',
-      ],
-      input: JSON.stringify({
-        agent: replacement,
-        terminal: { tty: '/dev/ttys99998' },
-      }),
-    })
-    const replacementId = (await sessionFacts({ session: 'outside-replacement' })).id
-    const replaced = await assignedTitan.owner({
-      args: [
-        'task',
-        'attach',
-        'outside-hook-chat',
-        '--session',
-        replacementId,
-      ],
-    })
-    expect(replaced.notices).toBeDefined()
-    expect((await assignedTitan.task({ key: 'outside-hook-chat' })).worker).toBe(replacementId)
-    const sessions = await assignedTitan.owner({
-      args: [
-        'task',
-        'sessions',
-      ],
-    })
-    expect(sessions.sessions).toContainEqual(expect.objectContaining({
-      id: working.id,
-      task: 'none',
-    }))
-    const project = assignedTitan.folder({ name: 'queued-attachment' })
-    await assignedTitan.owner({
-      args: [
-        'project',
-        'add',
-        project,
-      ],
-    })
     await assignedTitan.owner({
       args: [
         'task',
-        'rename',
-        'outside-hook-chat',
-        '--project',
-        project,
-      ],
-    })
-    await assignedTitan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'queued-attachment',
-        '--title',
-        'Queued work',
-        '--project',
-        project,
-      ],
-    })
-    await assignedTitan.owner({
-      args: [
-        'task',
-        'queue',
-        'queued-attachment',
-        '--behind',
+        'detach',
         'outside-hook-chat',
       ],
     })
-    expect((await assignedTitan.task({ key: 'queued-attachment' })).queue).toBeDefined()
-    const attached = await assignedTitan.owner({
-      args: [
-        'task',
-        'attach',
-        'queued-attachment',
-        '--session',
-        replacementId,
-      ],
-    })
-    expect(attached.notices).toBeDefined()
-    expect((await assignedTitan.task({ key: 'queued-attachment' })).queue).toBeUndefined()
-    expect((await assignedTitan.task({ key: 'queued-attachment' })).worker).toBe(replacementId)
-
-    await flushLogs()
-    const onLogs = logFiles().map(file => readFileSync(
-      file.path,
-      'utf8',
-    ))
-      .join('')
-      .slice(onStart)
-    expect(onLogs).not.toContain('card.observed')
     await titan.owner({
       args: [
         'settings',
@@ -1176,118 +1080,223 @@ test(
   },
 )
 
+const shellHook = ({
+  home = process.env.OTHRYS_HOME!,
+  harness = 'claude',
+  event = 'Stop',
+}: {
+  home?: string
+  harness?: string
+  event?: string
+} = {}) => ({
+  hooks: [
+    {
+      type: 'command',
+      command: `'${home}/hooks/othrys-hook.sh' ${harness} ${event}`,
+      timeout: 3,
+    },
+  ],
+})
+
 test(
-  'server startup brings this home\'s installed hooks up to date and leaves another home\'s hooks alone',
+  'server startup moves the shell hooks of every registered login folder to the program and leaves another home alone',
   async () => {
     const titan = await othrys.titan()
-    const installation = await runOthrys({
-      env: process.env,
-      args: [
-        'setup',
-        'hooks',
-        '--harness',
-        'claude',
-        '--allow-custom-home',
-        '--json',
-      ],
-    })
-    expect(installation.status).toBe(0)
-    const installed = JSON.parse(installation.stdout) as { hooks: { config: string }[] }
-    const claudeConfig = installed.hooks[0]!.config
-    const original = readFileSync(
-      claudeConfig,
+    const home = process.env.OTHRYS_HOME!
+    const program = join(
+      home,
+      'hooks',
+      'othrys-hook',
+    )
+    const second = {
+      claude: mkdtempSync(join(
+        process.env.TMPDIR!,
+        'second-claude-',
+      )),
+      codex: mkdtempSync(join(
+        process.env.TMPDIR!,
+        'second-codex-',
+      )),
+    }
+    const settings = join(
+      home,
+      'settings.json',
+    )
+    const savedSettings = readFileSync(
+      settings,
       'utf8',
     )
-    const mixed = JSON.parse(original) as {
-      hooks: {
-        SessionStart: {
-          hooks: {
-            type: string
-            command: string
-          }[]
-        }[]
-      }
-    }
-    const otherCommand = "'/other-home/hooks/othrys-hook.sh' claude SessionStart '/other'"
-    mixed.hooks.SessionStart[0]!.hooks.unshift({
-      type: 'command',
-      command: otherCommand,
-    })
-    const current = `${JSON.stringify(
-      mixed,
-      null,
-      2,
-    )}\n`
-    const installedCommand = (JSON.parse(current) as {
-      hooks: { SessionStart: { hooks: { command: string }[] }[] }
-    }).hooks.SessionStart[0]!.hooks[1]!.command
-    expect(installedCommand).not.toContain('dist.build.')
-    const stale = `'${join(
-      process.env.OTHRYS_HOME!,
-      'hooks',
-      'othrys-hook.sh',
-    )}' claude SessionStart '/gone/dist.build.0d0d0d0d-0000-4000-8000-000000000004/setup/hook-context.js'`
-    writeFileSync(
-      claudeConfig,
-      current.replace(
-        JSON.stringify(installedCommand),
-        JSON.stringify(stale),
+    const configs = {
+      claude: join(
+        process.env.CLAUDE_CONFIG_DIR!,
+        'settings.json',
       ),
-    )
-    const script = join(
-      process.env.OTHRYS_HOME!,
-      'hooks',
-      'othrys-hook.sh',
-    )
-    writeFileSync(
-      script,
-      '#!/bin/sh\nexit 0\n',
-    )
-    const codexConfig = join(
-      process.env.CODEX_HOME!,
-      'hooks.json',
-    )
-    const otherHome = `${JSON.stringify({
+      secondClaude: join(
+        second.claude,
+        'settings.json',
+      ),
+      secondCodex: join(
+        second.codex,
+        'hooks.json',
+      ),
+      otherHome: join(
+        process.env.CODEX_HOME!,
+        'hooks.json',
+      ),
+    }
+    const otherHome = JSON.stringify({
       hooks: {
-        SessionStart: [
-          {
-            hooks: [
-              {
-                type: 'command',
-                command: '\'/other-home/hooks/othrys-hook.sh\' codex SessionStart \'/other/dist.build.0e0e/setup/hook-context.js\'',
-              },
-            ],
-          },
+        Stop: [
+          shellHook({
+            home: '/other-home',
+            harness: 'codex',
+          }),
         ],
       },
-    })}\n`
-    mkdirSync(
-      process.env.CODEX_HOME!,
-      { recursive: true },
-    )
-    writeFileSync(
-      codexConfig,
-      otherHome,
-    )
-    onTestFinished(() => rmSync(codexConfig))
+    })
 
-    await othrys.restart()
+    const commands = ({ config }: { config: string }) => {
+      const { hooks } = JSON.parse(readFileSync(
+        config,
+        'utf8',
+      )) as { hooks: Record<string, { hooks: { command: string }[] }[]> }
+
+      return Object.values(hooks).flatMap(groups => groups.flatMap(group =>
+        group.hooks.map(handler => handler.command)))
+    }
+
+    onTestFinished(async () => {
+      await othrys.restart({
+        whileStopped: () => {
+          writeFileSync(
+            settings,
+            savedSettings,
+          )
+
+          for (const config of Object.values(configs)) {
+            rmSync(
+              config,
+              { force: true },
+            )
+          }
+        },
+      })
+    })
+
+    await othrys.restart({
+      whileStopped: () => {
+        const document = JSON.parse(readFileSync(
+          settings,
+          'utf8',
+        ))
+        document.accounts = {
+          ...document.accounts,
+          'claude:second': {
+            provider: 'claude',
+            folder: second.claude,
+          },
+          'codex:second': {
+            provider: 'codex',
+            folder: second.codex,
+          },
+        }
+        writeFileSync(
+          settings,
+          JSON.stringify(document),
+        )
+        mkdirSync(
+          process.env.CODEX_HOME!,
+          { recursive: true },
+        )
+        writeFileSync(
+          configs.otherHome,
+          otherHome,
+        )
+
+        for (const [
+          config,
+          harness,
+        ] of [
+            [
+              configs.claude,
+              'claude',
+            ],
+            [
+              configs.secondClaude,
+              'claude',
+            ],
+            [
+              configs.secondCodex,
+              'codex',
+            ],
+          ] as const) {
+          writeFileSync(
+            config,
+            JSON.stringify({ hooks: { Stop: [shellHook({ harness })] } }),
+          )
+        }
+      },
+    })
+
+    for (const [
+      config,
+      harness,
+    ] of [
+        [
+          configs.claude,
+          'claude',
+        ],
+        [
+          configs.secondClaude,
+          'claude',
+        ],
+        [
+          configs.secondCodex,
+          'codex',
+        ],
+      ] as const) {
+      const installed = commands({ config })
+      expect(installed.some(command => command.startsWith(`'${program}' ${harness} Stop`))).toBe(true)
+      expect(installed.filter(command => !command.startsWith(`'${program}' `))).toEqual([])
+    }
 
     expect(readFileSync(
-      claudeConfig,
-      'utf8',
-    )).toBe(current)
-    expect(readFileSync(
-      script,
-      'utf8',
-    )).toBe(readFileSync(
-      HOOK,
-      'utf8',
-    ))
-    expect(readFileSync(
-      codexConfig,
+      configs.otherHome,
       'utf8',
     )).toBe(otherHome)
+    const stop = commands({ config: configs.claude }).find(command => command.includes(' claude Stop '))
+    expect(await hook({
+      command: stop,
+      event: 'Stop',
+      payload: {
+        session_id: 'installed-program',
+        cwd: second.claude,
+      },
+    })).toMatchObject({
+      status: 0,
+      stdout: '',
+    })
+    await until({
+      what: 'the installed program to report',
+      check: () => sessionFacts({ session: 'installed-program' }),
+    })
+    writeFileSync(
+      program,
+      'if ( then',
+    )
+    expect(await hook({
+      command: stop,
+      event: 'Stop',
+      damaged: true,
+      payload: {
+        session_id: 'damaged-program',
+        cwd: second.claude,
+      },
+    })).toMatchObject({
+      status: 0,
+      stdout: '',
+    })
+    await othrys.restart()
     const check = parsed(await operation({
       env: process.env,
       args: [
@@ -1296,64 +1305,233 @@ test(
         '--titan',
         titan.id,
       ],
-    })) as {
-      missing?: {
-        name: string
-        missing: string
-      }[]
-    }
-    const claudeHooks = check.missing?.filter(item => item.name === 'hooks'
-      && item.missing.includes(claudeConfig))
-    expect(claudeHooks).toEqual([])
+    })) as { missing?: { missing: string }[] }
+    const hooksMissing = check.missing?.filter(item => [
+      configs.claude,
+      second.claude,
+    ].some(path => item.missing.includes(path)))
+    expect(hooksMissing).toEqual([])
   },
 )
 
 test(
-  'a hook that runs while the server is down exits 0 at once and its report lands when the server is back',
+  'a program that cannot be installed leaves the hooks of the last version in place',
   async () => {
-    const cwd = join(
-      process.env.TMPDIR!,
-      'offline',
+    const config = join(
+      process.env.CLAUDE_CONFIG_DIR!,
+      'settings.json',
     )
-    let offline: Awaited<ReturnType<typeof hook>> | undefined
+    const folder = join(
+      process.env.OTHRYS_HOME!,
+      'hooks',
+    )
+    const before = JSON.stringify({ hooks: { Stop: [shellHook()] } })
+    onTestFinished(() => {
+      rmSync(
+        folder,
+        { force: true },
+      )
+      rmSync(config)
+    })
     await othrys.restart({
-      whileStopped: async () => {
-        offline = await hook({
-          event: 'UserPromptSubmit',
-          payload: {
-            session_id: 'offline-1',
-            cwd,
-            prompt: 'Written while Othrys was down',
-          },
-        })
-        const envelopes = readdirSync(join(
-          process.env.OTHRYS_HOME!,
-          'titans',
-          'default',
-          'spool',
-        )).map(file => JSON.parse(readFileSync(
-          join(
-            process.env.OTHRYS_HOME!,
-            'titans',
-            'default',
-            'spool',
-            file,
-          ),
-          'utf8',
-        )))
-        const envelope = envelopes.find(entry => entry.payload?.session_id === 'offline-1')
-        expect(envelope.at).toMatch(/\.\d{3}Z$/)
+      whileStopped: () => {
+        writeFileSync(
+          config,
+          before,
+        )
+        removeScratch({ path: folder })
+        writeFileSync(
+          folder,
+          'Not a folder',
+        )
       },
     })
-    expect(offline).toMatchObject({
-      status: 0,
-      stdout: '',
-      ended: true,
+    expect(readFileSync(
+      config,
+      'utf8',
+    )).toBe(before)
+  },
+)
+
+test(
+  'a new program that does not run on this computer never replaces the working one',
+  async () => {
+    const config = join(
+      process.env.CLAUDE_CONFIG_DIR!,
+      'settings.json',
+    )
+    const folder = join(
+      process.env.OTHRYS_HOME!,
+      'hooks',
+    )
+    const program = join(
+      folder,
+      'othrys-hook',
+    )
+    const copy = fs.copyFileSync
+    const broken = vi.spyOn(
+      fs,
+      'copyFileSync',
+    )
+    broken.mockImplementation(() => {
+      const copied = broken.mock.lastCall!
+
+      if (String(copied[1]).startsWith(program)) {
+        writeFileSync(
+          copied[1],
+          '#!/bin/sh\nexit 1\n',
+        )
+      } else {
+        copy(...copied)
+      }
+    })
+    syncBuiltinESMExports()
+    onTestFinished(() => {
+      broken.mockRestore()
+      syncBuiltinESMExports()
+      removeScratch({ path: folder })
+      rmSync(config)
+    })
+    await othrys.restart({
+      whileStopped: () => {
+        writeFileSync(
+          config,
+          JSON.stringify({ hooks: { Stop: [shellHook()] } }),
+        )
+        removeScratch({ path: folder })
+        mkdirSync(folder)
+        writeFileSync(
+          program,
+          'The program of the last version',
+        )
+      },
+    })
+    expect(broken).toHaveBeenCalled()
+    expect(readdirSync(folder)).toEqual(['othrys-hook'])
+    expect(readFileSync(
+      program,
+      'utf8',
+    )).toBe('The program of the last version')
+  },
+)
+
+test(
+  'setup check names gh-axi as missing until it is a file that can run',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'gh-axi-check' })
+    const file = join(
+      folder,
+      'gh-axi',
+    )
+    writeFileSync(
+      file,
+      '',
+    )
+    const missing = async ({ ghAxi }: { ghAxi: string }) => (parsed(await operation({
+      env: {
+        ...process.env,
+        OTHRYS_GH_AXI: ghAxi,
+      },
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })).missing ?? []).map((item: { name: string }) => item.name)
+
+    for (const ghAxi of [
+      join(
+        folder,
+        'absent',
+      ),
+      folder,
+      file,
+    ]) {
+      expect(await missing({ ghAxi })).toContain('gh-axi')
+    }
+
+    expect(await missing({ ghAxi: process.execPath })).not.toContain('gh-axi')
+  },
+)
+
+test(
+  'a hook that runs while the server is down exits 0 at once, and its whole report lands when the server is back, however large and beside a damaged one',
+  async () => {
+    const spool = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      'default',
+      'spool',
+    )
+    const prompts = {
+      'offline-1': 'Written while Othrys was down',
+      'offline-large': `Keep this complete ${'x'.repeat(LARGE_PROMPT_BYTES)}`,
+    }
+    await othrys.restart({
+      whileStopped: async () => {
+        writeFileSync(
+          join(
+            spool,
+            '0-damaged.json',
+          ),
+          '{"v":1,"id":',
+        )
+
+        for (const [
+          session,
+          prompt,
+        ] of Object.entries(prompts)) {
+          expect(await hook({
+            event: 'UserPromptSubmit',
+            payload: {
+              session_id: session,
+              cwd: join(
+                process.env.TMPDIR!,
+                'offline',
+              ),
+              prompt,
+            },
+            env: {
+              ...process.env,
+              FORCE_COLOR: '1',
+            },
+          })).toMatchObject({
+            status: 0,
+            stdout: '',
+            ended: true,
+          })
+        }
+
+        const envelopes = readdirSync(spool)
+          .filter(name => name.endsWith('.json') && name !== '0-damaged.json')
+          .map(name => JSON.parse(readFileSync(
+            join(
+              spool,
+              name,
+            ),
+            'utf8',
+          )))
+
+        for (const [
+          session,
+          prompt,
+        ] of Object.entries(prompts)) {
+          const envelope = envelopes.find(entry => entry.payload?.session_id === session)
+          expect(envelope.payload.prompt).toBe(prompt)
+          expect(envelope.at).toMatch(/\.\d{3}Z$/)
+        }
+      },
     })
     expect((await until({
       what: 'the spooled report to land',
       check: () => sessionFacts({ session: 'offline-1' }),
-    })).title).toBe('Written while Othrys was down')
+    })).title).toBe(prompts['offline-1'])
+    expect((await until({
+      what: 'the large report to land',
+      check: () => sessionFacts({ session: 'offline-large' }),
+    })).title).toMatch(/^Keep this complete x+…$/)
   },
 )
 
@@ -1451,121 +1629,6 @@ test(
 )
 
 test(
-  'a large hook report survives a server that stops reading after the first 8 KiB',
-  async () => {
-    const dir = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      'default',
-    )
-    const prompt = `Keep this complete ${'x'.repeat(LARGE_PROMPT_BYTES)}`
-    await othrys.restart({
-      whileStopped: async () => {
-        const connections: Socket[] = []
-        const silent = createServer(connection => {
-          connections.push(connection)
-          let received = 0
-          connection.on(
-            'data',
-            chunk => {
-              received += chunk.length
-
-              if (received >= SOCKET_PREFIX_BYTES) {
-                connection.pause()
-              }
-            },
-          )
-        })
-        await new Promise<void>(resolve => silent.listen(
-          join(
-            dir,
-            'server.sock',
-          ),
-          resolve,
-        ))
-
-        try {
-          expect(await hook({
-            event: 'UserPromptSubmit',
-            timeoutMs: HARNESS_HOOK_LIMIT_MS,
-            payload: {
-              session_id: 'interrupted-large-report',
-              cwd: join(
-                process.env.TMPDIR!,
-                'large-report',
-              ),
-              prompt,
-            },
-          })).toMatchObject({
-            status: 0,
-            stdout: '',
-            ended: true,
-          })
-          const spool = join(
-            dir,
-            'spool',
-          )
-          const envelopes = readdirSync(spool)
-            .filter(name => name.endsWith('.json') && !name.startsWith('.'))
-            .map(name => JSON.parse(readFileSync(
-              join(
-                spool,
-                name,
-              ),
-              'utf8',
-            )))
-          expect(envelopes.find(entry => entry.payload?.session_id === 'interrupted-large-report')?.payload.prompt).toBe(prompt)
-        } finally {
-          for (const connection of connections) {
-            connection.destroy()
-          }
-
-          await new Promise<void>(resolve => silent.close(() => resolve()))
-        }
-      },
-    })
-    expect((await until({
-      what: 'the complete large report to land after restart',
-      check: () => sessionFacts({ session: 'interrupted-large-report' }),
-    })).title).toMatch(/^Keep this complete x+…$/)
-  },
-)
-
-test(
-  'an outside session reporting with OTHRYS_TITAN set lands on that Titan, not the default one',
-  async () => {
-    const titan = await othrys.titan()
-    const cwd = join(
-      process.env.TMPDIR!,
-      'named',
-    )
-    const run = await hook({
-      event: 'UserPromptSubmit',
-      payload: {
-        session_id: 'named-1',
-        cwd,
-        prompt: 'Reported to a named Titan',
-      },
-      env: {
-        ...process.env,
-        OTHRYS_TITAN: titan.id,
-      },
-    })
-    expect(run).toMatchObject({
-      status: 0,
-      stdout: '',
-    })
-    expect((await until({
-      what: 'the session facts on its own Titan',
-      check: () => sessionFacts({
-        session: 'named-1',
-        titan: titan.id,
-      }),
-    })).title).toBe('Reported to a named Titan')
-  },
-)
-
-test(
   'with the server down a hook keeps its event in the spool of its Titan and drops an unknown Titan without making a folder',
   async () => {
     const home = join(
@@ -1626,16 +1689,59 @@ test(
   },
 )
 
+function writeLegacyHookReport({
+  titan,
+  task,
+  at,
+  event,
+  payload,
+}: {
+  titan: string
+  task: string
+  at: string
+  event: string
+  payload: Record<string, unknown>
+}) {
+  const id = `older-${randomUUID()}`
+  const spool = join(
+    process.env.OTHRYS_HOME!,
+    'titans',
+    titan,
+    'spool',
+  )
+  const hidden = join(
+    spool,
+    `.tmp-${id}.json`,
+  )
+  mkdirSync(
+    spool,
+    { recursive: true },
+  )
+  writeFileSync(
+    hidden,
+    JSON.stringify({
+      v: 1,
+      id,
+      at,
+      harness: 'claude',
+      event,
+      task,
+      payload,
+    }),
+  )
+  renameSync(
+    hidden,
+    join(
+      spool,
+      `${id}.json`,
+    ),
+  )
+}
+
 test(
-  'subagent hooks keep session facts on the attached task',
+  'a child agent that an older hook reports makes no task, and its work is recorded on the task of its session',
   async () => {
     const titan = await othrys.titan()
-    const first = othrys.claude.plan({
-      titan: titan.id,
-      text: 'Watch hook activity',
-      hold: true,
-    })
-    await titan.chat({ text: 'Watch hook activity' })
     const cwd = titan.folder({ name: 'outside-agent' })
     await titan.owner({
       args: [
@@ -1666,22 +1772,26 @@ test(
       },
       env,
     })
-    await until({
+    const root = await until({
       what: 'outside root session',
       check: () => sessionFacts({
         session: 'root-agent',
         titan: titan.id,
       }),
     })
+    const later = ({ milliseconds }: { milliseconds: number }) =>
+      new Date(Date.parse(root.lastSeen) + milliseconds).toISOString()
     const child = {
       ...base,
       agent_id: 'child-agent',
       agent_type: 'Explore',
     }
-    await hook({
+    writeLegacyHookReport({
+      titan: titan.id,
+      task: assigned.id,
+      at: later({ milliseconds: 1 }),
       event: 'SubagentStart',
       payload: child,
-      env,
     })
     await until({
       what: 'subagent session without a task card',
@@ -1722,14 +1832,16 @@ test(
         settings: { model: 'test-model' },
       }),
     })
-    await hook({
+    writeLegacyHookReport({
+      titan: titan.id,
+      task: assigned.id,
+      at: later({ milliseconds: 2 }),
       event: 'PreToolUse',
       payload: {
         ...child,
         tool_name: 'Bash',
         tool_input: { command: 'inspect-package' },
       },
-      env,
     })
     await until({
       what: 'the child tool call to be observed',
@@ -1764,16 +1876,6 @@ test(
         }),
       }),
     }))
-    first.release()
-    await hook({
-      event: 'SubagentStop',
-      payload: child,
-      env,
-    })
-    await until({
-      what: 'subagent to finish',
-      check: async () => (await titan.task({ key: 'attached' })).status === 'running',
-    })
   },
 )
 
@@ -2266,5 +2368,257 @@ test(
       directory,
       { recursive: true },
     )
+  },
+)
+
+test(
+  'a session Othrys runs reports only the pull request it opens, which links to its task',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'hosted-hooks' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'hosted-hooks',
+        '--title',
+        'Open the pull request',
+        '--folder',
+        folder,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'hosted-hooks',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    const home = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'hosted-home-',
+    ))
+    mkdirSync(
+      join(
+        home,
+        'titans',
+        titan.id,
+      ),
+      { recursive: true },
+    )
+    const payload = {
+      session_id: worker.id,
+      cwd: folder,
+    }
+    const pullRequest = {
+      ...payload,
+      tool_name: 'Bash',
+      tool_input: { command: 'git push && gh pr create --fill' },
+      tool_response: {
+        bashEditDiff: 'https://github.com/example/checkout/pull/40',
+        stdout: 'https://github.com/example/checkout/pull/41\n',
+      },
+    }
+
+    for (const [
+      event,
+      report,
+    ] of [
+        [
+          'SessionStart',
+          payload,
+        ],
+        [
+          'UserPromptSubmit',
+          payload,
+        ],
+        [
+          'Stop',
+          payload,
+        ],
+        [
+          'PostToolUse',
+          {
+            ...payload,
+            tool_name: 'Bash',
+            tool_input: { command: 'pnpm test' },
+          },
+        ],
+        [
+          'PostToolUse',
+          pullRequest,
+        ],
+      ] as const) {
+      expect(await hook({
+        event,
+        payload: report,
+        env: {
+          ...worker.env,
+          OTHRYS_HOME: home,
+        },
+      })).toMatchObject({
+        status: 0,
+        stdout: '',
+        ended: true,
+      })
+    }
+
+    const spool = join(
+      home,
+      'titans',
+      titan.id,
+      'spool',
+    )
+    expect(readdirSync(spool).map(name => JSON.parse(readFileSync(
+      join(
+        spool,
+        name,
+      ),
+      'utf8',
+    )).payload)).toEqual([expect.objectContaining(pullRequest)])
+
+    await hook({
+      event: 'PostToolUse',
+      payload: {
+        ...pullRequest,
+        tool_response: { bashEditDiff: 'https://github.com/example/checkout/pull/40' },
+      },
+      env: worker.env,
+    })
+    await hook({
+      event: 'PostToolUse',
+      payload: {
+        ...pullRequest,
+        tool_input: { command: 'git push && gh pr\tcreate --fill' },
+      },
+      env: worker.env,
+    })
+    const links = await until({
+      what: 'the pull request to be linked to the task',
+      check: async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            'hosted-hooks',
+            '--full',
+          ],
+        })
+
+        return task.links.length > 0 && task.links
+      },
+    })
+    expect(links.map((link: { url: string }) => link.url)).toEqual(['https://github.com/example/checkout/pull/41'])
+  },
+)
+
+test(
+  'an outside session stays working while a background agent runs after its turn, and finishes with it',
+  async () => {
+    const payload = {
+      session_id: 'background-agent',
+      cwd: join(
+        process.env.TMPDIR!,
+        'background-agent',
+      ),
+    }
+    const stop = ({ tasks }: { tasks: { type: string }[] }) => hook({
+      event: 'Stop',
+      payload: {
+        ...payload,
+        background_tasks: tasks,
+      },
+    })
+    const activity = async () => (await sessionFacts({ session: payload.session_id }))?.activity
+    await stop({
+      tasks: [
+        { type: 'shell' },
+        { type: 'subagent' },
+      ],
+    })
+    await until({
+      what: 'the session to be seen working',
+      check: async () => await activity() === 'working',
+    })
+    await stop({ tasks: [{ type: 'shell' }] })
+    await until({
+      what: 'the session to finish',
+      check: async () => await activity() === 'finished',
+    })
+  },
+)
+
+test(
+  'setup replaces an older install that hooked every tool call with only the events Othrys uses, and keeps other hooks',
+  async () => {
+    const login = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'older-hooks-',
+    ))
+    const config = join(
+      login,
+      'settings.json',
+    )
+    const env = {
+      ...process.env,
+      CLAUDE_CONFIG_DIR: login,
+    }
+    const install = () => operation({
+      args: [
+        'setup',
+        'hooks',
+        '--harness',
+        'claude',
+        '--allow-custom-home',
+      ],
+      env,
+    })
+    const own = {
+      matcher: 'Bash',
+      hooks: [
+        {
+          type: 'command',
+          command: 'my-guard',
+        },
+      ],
+    }
+    writeFileSync(
+      config,
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [
+            own,
+            shellHook({ event: 'PreToolUse' }),
+          ],
+          PostToolUse: [shellHook({ event: 'PostToolUse' })],
+          SubagentStart: [shellHook({ event: 'SubagentStart' })],
+          Stop: [shellHook({ event: 'Stop' })],
+        },
+      }),
+    )
+    expect((await install()).status).toBe(0)
+    const { hooks } = JSON.parse(readFileSync(
+      config,
+      'utf8',
+    )) as {
+      hooks: Record<string, {
+        matcher?: string
+        hooks: { if?: string }[]
+      }[]>
+    }
+
+    expect(hooks.PreToolUse).toEqual([own])
+    expect(hooks).not.toHaveProperty('SubagentStart')
+    expect(hooks.Stop).toHaveLength(1)
+    expect(hooks.PostToolUse).toHaveLength(1)
+    expect(hooks.PostToolUse![0]!.matcher).toBe('Bash')
+    expect(hooks.PostToolUse![0]!.hooks.map(handler => handler.if)).toEqual([
+      'Bash(gh pr create *)',
+      'Bash(gh-axi pr create *)',
+    ])
+    expect(parsed(await install()).hooks).toContainEqual(expect.objectContaining({ change: 'unchanged' }))
   },
 )

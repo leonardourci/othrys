@@ -1,0 +1,154 @@
+import { recordContext } from '#titan/file-context.ts'
+import { OTHRYS_ROOT } from '#store/installation.ts'
+import { workerTaskDir } from './worker-log.ts'
+import { runForClient, requestEnv, requestCwd } from '#core/request-context.ts'
+import { ORCHESTRATE_SKILL, REPORT_PROGRESS_SKILL } from '#setup/skill-names.ts'
+import { taskInstructions } from '#tasks/owner-ask.ts'
+import { projectWorkerContext } from '#projects/context.ts'
+import { memoryDir } from '#memory/files.ts'
+import { WORKERS_FILE } from '#memory/names.ts'
+import { READINESS_INSTRUCTIONS, taskStops } from '#tasks/delivery/rule.ts'
+import { dirname, join } from 'node:path'
+import { currentState } from '#tasks/card-status.ts'
+import type { Card } from '#tasks/model.ts'
+import { loadTitan } from '#core/store.ts'
+
+const TITAN_SKILL = join(
+  OTHRYS_ROOT,
+  'skills',
+  ORCHESTRATE_SKILL,
+  'SKILL.md',
+)
+
+function workerPrompt({
+  titanId,
+  id,
+  title,
+}: {
+  titanId: string
+  id: string
+  title: string
+}): string {
+  return `You are the Othrys worker for task ${id} "${title}" on Titan ${titanId}.`
+}
+
+function workerHeader({
+  titanId,
+  id,
+  stops = [],
+}: {
+  titanId: string
+  id: string
+  stops?: string[]
+}): string {
+  const sharedWorkerRules = join(
+    memoryDir(),
+    WORKERS_FILE,
+  )
+
+  return [
+    `<othrys-worker task="${id}" titan="${titanId}">`,
+    `You are a worker that Titan supervises on Othrys Titan ${titanId}, for task ${id} only.`,
+    `Follow the ${REPORT_PROGRESS_SKILL} skill when it is installed.`,
+    `Append one line to "${workerTaskDir({
+      titanId,
+      task: id,
+    })}/worker.log" using needs-you: <message>, blocked: <why>, done: <summary>, waiting: <what> [until <ISO time or minutes>], link: <url> <label>, note: <progress>, or reply: <plain text> to wake Titan with a message.`,
+    'End every turn on a done, needs-you, blocked or waiting line. Use waiting: owner: <what> for an owner decision and waiting: <what> for other waits; ordinary waits get one check at until, or after four hours without it. Always wait for CI in the foreground because nothing wakes you when it finishes. Othrys observes running and idle automatically.',
+    "Start deslop directly after pushing, never under heavy-run. It waits for the repository's CI checks. Use deslop answer for routine questions, including those tagged [blocker], even if the project instructions leave the procedure open. Ask Titan about unsettled product or design choices.",
+    recordContext({
+      titanId,
+      task: id,
+    }),
+    'When an ID-only steering notice arrives, read the full instruction in these files, then use its supplied othrys task ack action for each exact ID and assignment. Acknowledge only what you read; keep the same IDs on retries. A read receipt never means completed work.',
+    "Before changing anything, read your project's AGENTS.md, CLAUDE.md and CONTRIBUTING.md when present, and its skills under .agents/skills, .claude/skills and skills/. Follow them over generic habits, and use the project's skills for the jobs they cover.",
+    'Scope: work inside your current folder, the task\'s own copy, and on nothing outside this task.',
+    'Authority: run routine commands (reading, building, testing, linting, committing on your own branch) without asking. Workers run with full access and ask for decisions in plain text; built-in user-input tools are disabled.',
+    'Ask Titan, never the owner, by appending `needs-you: <message>` to worker.log about procedural questions your project\'s instructions leave open, product or architecture choices the owner\'s ask leaves unsettled, proposed departures from an approved design, merges, destructive actions, writes to shared or production systems, and work outside this task. This sets the card’s status and wakes Titan; the next message to you clears it. Wait for a response before dependent work; continue independent, already-authorized work.',
+    `Run heavy local jobs (suites, builds, emulators) through heavy-run, as the shared worker rules describe. Before asking Titan for permission or starting a long or heavy job, read the shared worker rules at "${sharedWorkerRules}" if the file exists. This read is allowed outside your task folder.`,
+    READINESS_INSTRUCTIONS,
+    ...stops,
+    '</othrys-worker>',
+  ].join('\n')
+}
+
+// A worker that replaces a lost session picks up its work from the same folder.
+function replacingNote({
+  card,
+  replacing,
+}: {
+  card: Card
+  replacing: string
+}): string {
+  const lines = [`This start continues from session ${replacing} in the existing folder; keep its work and pick up where it stopped.`]
+
+  const latest = currentState({ card })
+
+  if (latest) {
+    lines.push(`Latest worker update: ${latest.text}`)
+  }
+
+  return lines.join(' ')
+}
+
+export async function taskPrompt({
+  titanId,
+  card,
+  prompt,
+  replacing,
+}: {
+  titanId: string
+  card: Card
+  prompt?: string
+  replacing?: string
+}): Promise<string> {
+  return runForClient({
+    identity: {
+      ...requestEnv(),
+      OTHRYS_ACTOR: `worker:${card.id}`,
+      OTHRYS_TITAN: titanId,
+      OTHRYS_TASK: card.id,
+    },
+    cwd: requestCwd(),
+    run: async () => {
+      const instructions = prompt ?? workerPrompt({
+        titanId,
+        id: card.id,
+        title: card.title,
+      })
+      const state = loadTitan({ titanId }).state
+      const header = workerHeader({
+        titanId,
+        id: card.id,
+        stops: taskStops({
+          state,
+          card,
+        }),
+      })
+
+      let progress: string | undefined
+
+      if (replacing) {
+        progress = replacingNote({
+          card,
+          replacing,
+        })
+      }
+
+      return [
+        header,
+        projectWorkerContext({
+          state,
+          project: card.project,
+        }),
+        taskInstructions({ card }),
+        instructions,
+        progress,
+      ].filter(Boolean).join('\n\n')
+    },
+  })
+}
+
+export const titanPrompt = ({ titanId }: { titanId: string }) =>
+  `You are Titan, the orchestrator of the Othrys Titan "${titanId}". Read ${TITAN_SKILL} and follow it; the skills it names are beside it in ${dirname(dirname(TITAN_SKILL))}. `
+  + recordContext({ titanId })

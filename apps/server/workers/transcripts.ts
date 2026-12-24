@@ -1,0 +1,76 @@
+import { readCommandTranscript } from '#workers/agent/command.ts'
+import { readClaudeTranscript } from './claude.ts'
+import { readCodexTranscript } from './codex.ts'
+import { readPiConversation, readPiTranscript } from './pi-transcript.ts'
+import { readClaudeConversation } from './conversation-claude.ts'
+import { readCodexConversation } from './conversation-codex.ts'
+import { buildConversation } from './conversation.ts'
+import type { Conversation, ConversationEntry, ConversationReader } from './conversation.ts'
+import type { TranscriptReader, TranscriptRecord } from './provider.ts'
+
+const readers: TranscriptReader[] = [
+  readCommandTranscript,
+  readPiTranscript,
+  readCodexTranscript,
+  readClaudeTranscript,
+]
+
+export function readTranscriptRecord({
+  record,
+  subagent = false,
+  source,
+}: Parameters<TranscriptReader>[0]): TranscriptRecord {
+  for (const read of readers) {
+    const parsed = read({
+      record,
+      subagent,
+      source,
+    })
+
+    if (parsed) {
+      return parsed
+    }
+  }
+
+  // The same role a Claude record without a type gets; no reader matches it.
+  return {
+    role: 'undefined',
+    messages: [],
+    traces: [],
+    calls: [],
+    results: [],
+    notes: [],
+  }
+}
+
+const conversationReaders: ConversationReader[] = [
+  readPiConversation,
+  readCodexConversation,
+  readClaudeConversation,
+]
+
+export function readConversation({
+  records,
+  subagent = false,
+}: {
+  records: unknown[]
+  subagent?: boolean
+}): Conversation {
+  const entries: ConversationEntry[] = []
+
+  for (const record of records) {
+    for (const read of conversationReaders) {
+      const entry = read({
+        record,
+        subagent,
+      })
+
+      if (entry) {
+        entries.push(entry)
+        break
+      }
+    }
+  }
+
+  return buildConversation({ entries })
+}

@@ -20,8 +20,8 @@ export function Disclosure({
     expanded,
     setExpanded,
   ] = useState(open ?? false)
-  const summaryPadding = leading ? 'pl-3.5' : 'pr-5'
-  const position = leading ? 'left-0 text-inherit' : 'right-0.5 text-muted'
+  const summaryPadding = leading ? 'pl-5' : 'pr-5'
+  const position = leading ? 'inset-y-0 left-0 flex items-center text-inherit' : 'top-0 right-0.5 text-muted'
 
   return (
     <details
@@ -35,7 +35,7 @@ export function Disclosure({
     >
       <summary className={`relative cursor-pointer list-none text-ui in-[.ask]:py-0.75 [&::-webkit-details-marker]:hidden ${summaryPadding}`}>
         {typeof title === 'function' ? title({ open: expanded }) : title}
-        <span className={`disclosure-chevron absolute top-0 ${position}`} aria-hidden="true"><DisclosureChevron expanded={expanded} /></span>
+        <span className={`disclosure-chevron absolute ${position}`} aria-hidden="true"><DisclosureChevron expanded={expanded} /></span>
       </summary>
       <div className="disclosure-body pt-2">{children}</div>
     </details>

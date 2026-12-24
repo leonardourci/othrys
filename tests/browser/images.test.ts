@@ -567,14 +567,14 @@ for (const engine of [
   'webkit',
 ] as const) {
   test(
-    `${engine}: an image popover inside a task modal keeps focus and closes independently`,
+    `${engine}: an image popover inside a floating task card keeps focus and closes independently`,
     async () => {
       const page = await openTitan({
         port: othrys.port(),
         titanId: titan.id,
         engine,
       })
-      await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/?task=${parentTask}`)
+      await page.locator(`[data-column] [data-card="${parentTask}"]`).click()
       const parent = page.getByRole(
         'dialog',
         {

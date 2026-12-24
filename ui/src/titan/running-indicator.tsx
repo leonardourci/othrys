@@ -5,7 +5,8 @@ import type { QueuedUpdate } from '#titan/wakes.ts'
 import { LiveLabel } from '#web-shared/ui/live-label.tsx'
 import { Tooltip,TooltipPanel,TooltipSection } from '#web-shared/ui/tooltip.tsx'
 import { useEffect,useState,type ReactNode } from 'react'
-import { clock,duration } from './chat.ts'
+import { clock } from '#web-shared/time.ts'
+import { duration } from './chat.ts'
 import { WorkingDots } from './streaming.tsx'
 
 export function Running({
@@ -17,6 +18,7 @@ export function Running({
   waiting,
   state,
   children,
+  aside,
 }: {
   since: string | null
   running: boolean
@@ -26,6 +28,7 @@ export function Running({
   waiting: QueuedUpdate[]
   state: TitanState
   children?: ReactNode
+  aside?: ReactNode
 }) {
   const [
     now,
@@ -73,7 +76,7 @@ export function Running({
       })}` : undefined}
     >
       <div
-        className="chat-running absolute bottom-1.5 left-4 z-3 flex max-w-running flex-wrap items-center gap-x-2 gap-y-1 rounded-card bg-surface py-0.5 pr-2 pl-0 text-meta text-muted tabular-nums in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-running-chat in-[.chat-frame]:flex-none in-[.chat-frame]:px-0 in-[.chat-frame]:py-1 [&_.working-dots_i]:size-1.25"
+        className="chat-running absolute bottom-1.5 left-4 z-3 flex max-w-running flex-wrap items-center gap-x-2 gap-y-1 rounded-card bg-surface py-0.5 pr-2 pl-0 text-meta text-muted tabular-nums in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-running-chat in-[.chat-frame]:flex-none in-[.chat-frame]:bg-(--chat-ground) in-[.chat-frame]:px-0 in-[.chat-frame]:py-1 [&_.working-dots_i]:size-1.25"
       >
         <span
           className="chat-running-status inline-flex max-w-full min-w-0 items-center gap-2 [&>:not(.action-bubble,.chat-status-label)]:shrink-0 [&>:not(.action-bubble,.chat-status-label)]:whitespace-nowrap"
@@ -137,7 +140,7 @@ export function Running({
             </Tooltip>
           )}
         </span>
-
+        {aside && <span className="chat-running-aside ml-auto min-w-0 grow basis-0 truncate text-right">{aside}</span>}
       </div>
     </Tooltip>
   )

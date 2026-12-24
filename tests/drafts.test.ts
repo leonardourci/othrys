@@ -1,6 +1,5 @@
-import { flushLogs, logsDir, type LogLine } from '#core/diagnostics.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { draftsDir } from '#titan/drafts/files.ts'
@@ -15,7 +14,7 @@ beforeAll(async () => {
 })
 
 test(
-  'draft saves push text and comments to another device, reject older edits and survive restart and file edits',
+  'draft saves push text and comments to another device, reject older edits, refuse a failed write and survive restart and file edits',
   async () => {
     const titan = await othrys.titan()
     const first = await openHomePage({
@@ -89,25 +88,19 @@ test(
         edited: 101,
       },
     })).toMatchObject({ draft: latest })
-    await flushLogs()
-    const measured = readdirSync(logsDir()).filter(file => file.endsWith('.jsonl'))
-      .flatMap(file =>
-        readFileSync(
-          join(
-            logsDir(),
-            file,
-          ),
-          'utf8',
-        ).trim()
-          .split('\n')
-          .map(line => JSON.parse(line) as LogLine))
-      .filter(line => line.operation === 'draft.save' && line.titanId === titan.id && line.name === TITAN_CARD)
-    expect(measured).toHaveLength(2)
-    expect(measured[0].bytes).toBe(Buffer.byteLength(JSON.stringify(draft)))
-    expect(measured[0].sincePreviousMs).toBeUndefined()
-    expect(measured[1].bytes).toBe(Buffer.byteLength(JSON.stringify(latest)))
-    expect(typeof measured[1].sincePreviousMs).toBe('number')
-    expect(measured[1].sincePreviousMs).toBeGreaterThanOrEqual(0)
+    const blocked = join(
+      draftsDir({ titanId: titan.id }),
+      'blocked.json',
+    )
+    mkdirSync(blocked)
+    expect(await save({
+      value: draft,
+      chat: 'blocked',
+    })).toMatchObject({ type: 'error' })
+    rmSync(
+      blocked,
+      { recursive: true },
+    )
     const winner = {
       ...draft,
       text: 'Tie winner',
@@ -240,7 +233,7 @@ test(
         'broken',
         JSON.stringify(latest),
       ],
-    })).toMatchObject({ type: 'error' })
+    })).toMatchObject({ type: 'receipt' })
     expect(await restored.send({
       name: 'draft',
       args: [
@@ -249,10 +242,35 @@ test(
       ],
     })).toMatchObject({ type: 'receipt' })
     await until({
-      what: 'valid draft beside malformed file',
-      check: () => restored.read().home.scopes[titan.id]?.drafts['after-broken-file']?.text === 'Laptop edit',
+      what: 'the draft over the malformed file and the one beside it',
+      check: () => [
+        'broken',
+        'after-broken-file',
+      ].every(chat => restored.read().home.scopes[titan.id]?.drafts[chat]?.text === 'Laptop edit'),
     })
+    writeFileSync(
+      join(
+        draftsDir({ titanId: titan.id }),
+        'invalid-file.json',
+      ),
+      JSON.stringify(malformed),
+    )
+    expect(await restored.send({
+      name: 'draft',
+      args: [
+        'invalid-file',
+        JSON.stringify(latest),
+      ],
+    })).toMatchObject({ type: 'receipt' })
     restored.close()
+    await othrys.restart()
+    const reopened = await openHomePage({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    expect(reopened.read().home.scopes[titan.id].drafts.broken).toEqual(latest)
+    expect(reopened.read().home.scopes[titan.id].drafts['invalid-file']).toEqual(latest)
+    reopened.close()
   },
 )
 
@@ -408,33 +426,5 @@ test(
       vi.unstubAllGlobals()
       vi.useRealTimers()
     }
-  },
-)
-
-test(
-  'a failed draft file write returns a refusal without changing the saved draft',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await titan.page()
-    mkdirSync(
-      join(
-        draftsDir({ titanId: titan.id }),
-        'blocked.json',
-      ),
-      { recursive: true },
-    )
-    expect(await page.send({
-      name: 'draft',
-      args: [
-        'blocked',
-        JSON.stringify({
-          text: 'keep locally',
-          comments: [],
-          edited: 1,
-          id: 'edit',
-        }),
-      ],
-    })).toMatchObject({ type: 'error' })
-    page.close()
   },
 )

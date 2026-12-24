@@ -20,7 +20,7 @@ const settings = async ({ titan }: { titan: Titan }) => (await titan.owner({
 
 const pageSettings = () => othrys.home().settings.settings
 
-const projectWidth = async ({ titan }: { titan: Titan }) => {
+const chatWidth = async ({ titan }: { titan: Titan }) => {
   const { view } = await titan.owner({
     args: [
       'view',
@@ -28,11 +28,11 @@ const projectWidth = async ({ titan }: { titan: Titan }) => {
     ],
   })
 
-  return view.workspace.projectWidths.ideas ?? null
+  return view.titanWidth
 }
 
 test(
-  'shared settings reach other Titans and their pages, saved 24-hour retention survives a restart, and dragged widths stay local',
+  'shared settings reach other Titans and their pages, saved 24-hour retention survives a restart, and a dragged chat width stays local',
   async () => {
     const first = await othrys.titan()
     const second = await othrys.titan()
@@ -75,17 +75,17 @@ test(
     })
     page.close()
 
-    const defaultWidth = await projectWidth({ titan: second })
+    const defaultWidth = await chatWidth({ titan: second })
     await first.owner({
       args: [
         'view',
         'set',
         '--json',
-        '{"workspace":{"projectWidths":{"ideas":600}}}',
+        '{"titanWidth":600}',
       ],
     })
-    expect(await projectWidth({ titan: first })).toBe(600)
-    expect(await projectWidth({ titan: second })).toBe(defaultWidth)
+    expect(await chatWidth({ titan: first })).toBe(600)
+    expect(await chatWidth({ titan: second })).toBe(defaultWidth)
 
     await first.owner({
       args: [
@@ -104,7 +104,7 @@ test(
       what: 'the page settings to show 24-hour retention after restart',
       check: () => pageSettings()?.doneAfterHours === 24,
     })
-    expect(await projectWidth({ titan: first })).toBe(600)
+    expect(await chatWidth({ titan: first })).toBe(600)
   },
 )
 
@@ -344,7 +344,7 @@ test(
 )
 
 test(
-  'layout reset removes project widths and keeps card heights',
+  'layout reset restores the widths of the chat and the project rows and keeps what a card shows',
   async () => {
     const titan = await othrys.titan()
     const task = await titan.owner({
@@ -353,7 +353,13 @@ test(
         'create',
         '--no-start',
         '--title',
-        'Sized card',
+        'Card with tool calls',
+      ],
+    })
+    const { defaults } = await titan.owner({
+      args: [
+        'layout',
+        'show',
       ],
     })
     await titan.owner({
@@ -362,8 +368,9 @@ test(
         'set',
         '--json',
         JSON.stringify({
-          workspace: { projectWidths: { ideas: 944 } },
-          cardHeights: { [task.card.id]: 640 },
+          titanWidth: defaults.titan + 44,
+          rowsWidth: defaults.rows + 60,
+          cardTraceOverrides: { [task.card.id]: { tools: true } },
         }),
       ],
     })
@@ -372,9 +379,12 @@ test(
         'layout',
         'show',
       ],
-    })).toMatchObject({
-      widths: { projects: { ideas: 944 } },
-    })
+    })).toEqual(expect.objectContaining({
+      widths: {
+        titan: defaults.titan + 44,
+        rows: defaults.rows + 60,
+      },
+    }))
     const reset = await titan.owner({
       args: [
         'layout',
@@ -389,8 +399,9 @@ test(
         'show',
       ],
     })
-    expect(view.workspace.projectWidths).toEqual({})
-    expect(view.cardHeights[task.card.id]).toBe(640)
+    expect(view.titanWidth).toBe(defaults.titan)
+    expect(view.rowsWidth).toBe(defaults.rows)
+    expect(view.cardTraceOverrides[task.card.id]).toEqual({ tools: true })
   },
 )
 
@@ -547,11 +558,7 @@ test(
       'thinkingDetails',
       'doneAfterHours',
       'reviewMinutes',
-      'helper',
-      'titanAgent',
-      'titanDefaults',
-      'accounts',
-      'dispatch',
+      'models',
       'logs',
       'logDays',
       'logMaxMB',
@@ -562,6 +569,7 @@ test(
       'desktopUpdateChannel',
       'desktopStopOnQuit',
       'upgradeChannel',
+      'enterWhileWorking',
     ]))
     expect(new Set(ids).size).toBe(ids.length)
 
@@ -610,14 +618,32 @@ test(
     const labels = ({ query }: { query: string }) => searchSettings({ query })
       .map(({ entry }) => entry.label)
 
-    expect(labels({ query: 'resize' })).toContain('Titan chat width')
-    expect(labels({ query: 'homes' })).toContain('Accounts')
+    expect(labels({ query: 'resize' })).toContain('Default chat width')
     expect(labels({ query: 'cohere' })).toContain('Voice input')
-    expect(labels({ query: 'choose' })).toContain('Routine helper')
-    expect(labels({ query: 'routing' })).toContain('Titan dispatch')
-    expect(labels({ query: 'settings' })).toContain('Titan dispatch')
+
+    for (const query of [
+      'accounts',
+      'dispatch',
+      'routine helper',
+      'routing',
+      'levels',
+      'orchestrator',
+      'opus',
+      'starting account',
+      'homes',
+      'choose',
+      'rules',
+      'candidates',
+      'luna',
+      'settings',
+    ]) {
+      expect(
+        labels({ query }),
+        query,
+      ).toContain('Models')
+    }
+
     expect(labels({ query: 'restore widths' })).toContain('Reset widths')
-    expect(labels({ query: 'model' })).not.toContain('Titan dispatch')
     expect(labels({ query: 'debugging' })).toEqual(expect.arrayContaining([
       'Logging',
       'Keep logs for',
@@ -626,7 +652,7 @@ test(
     expect(labels({ query: 'debugging size limit' })).toEqual(['Log size limit'])
     expect(labels({ query: 'rechecks' })).toContain('Recheck interval')
     const folderMatches = labels({ query: 'folder' })
-    expect(folderMatches).toContain('Accounts')
+    expect(folderMatches).toContain('Models')
     expect(folderMatches).not.toContain('Logging')
     expect(searchSettings({ query: 'bigger interface' })).toMatchObject([
       {

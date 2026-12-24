@@ -3,7 +3,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { SelectionActionButton } from './selection-action-button.tsx'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
-import type { Voice } from '#web-voice/voice-input.ts'
+import { isCapturing, type Voice } from '#web-voice/voice-input.ts'
 
 export type SelectionCopy = {
   passage: string
@@ -35,23 +35,27 @@ export function CommentDock({
       aria-label="Selected text"
     >
       <span className="comment-dock-quote min-w-0 flex-1 truncate pl-1.5 text-meta text-muted max-phone:hidden">“{passage}”</span>
-      {copy && (
-        <CopyButton
-          key={copy.passage}
-          label="Copy"
-          caption={label}
-          text={() => copy.passage}
-          afterCopied={copy.afterCopied}
-        />
+      {!isCapturing({ phase: voice.phase }) && (
+        <>
+          {copy && (
+            <CopyButton
+              key={copy.passage}
+              label="Copy"
+              caption={label}
+              text={() => copy.passage}
+              afterCopied={copy.afterCopied}
+            />
+          )}
+          <SelectionActionButton act={comment}>
+            <Icon name="comment" size={ICON_SIZE.inline} />
+            <span className={label}>Comment</span>
+          </SelectionActionButton>
+          <SelectionActionButton act={quote}>
+            <Icon name="quote" size={ICON_SIZE.inline} />
+            <span className={label}>Quote</span>
+          </SelectionActionButton>
+        </>
       )}
-      <SelectionActionButton act={comment}>
-        <Icon name="comment" size={ICON_SIZE.inline} />
-        <span className={label}>Comment</span>
-      </SelectionActionButton>
-      <SelectionActionButton act={quote}>
-        <Icon name="quote" size={ICON_SIZE.inline} />
-        <span className={label}>Quote</span>
-      </SelectionActionButton>
       <span className="ml-auto" />
       <VoiceControl voice={voice} label="Dictate comment on selection" />
     </div>,

@@ -1,18 +1,20 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { loadTitan } from '#core/store.ts'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsFile } from '#settings/file.ts'
+import type { Polis } from '#poleis/poleis.service.ts'
 import { schemaText } from '#settings/schema-file.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
-import { appendOldCardProject, appendOldProject } from './setup/old-home.ts'
+import { appendOldCardProject, appendOldProject, appendOldView } from './setup/old-home.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 let othrys: Othrys
 
 beforeAll(async () => {
-  othrys = await startOthrys()
+  othrys = await startOthrys({ probeTimeout: 2000 })
 })
 
 const changeLines = (): unknown[] => readFileSync(
@@ -112,6 +114,138 @@ test(
   },
 )
 
+test(
+  'a start that cannot read settings.json says where it is wrong, starts no agent and goes on by itself once the file is right',
+  async () => {
+    const stopped = await othrys.titan()
+    await stopped.owner({ args: ['pause'] })
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'cut-by-restart' })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep this turn open'),
+      hold: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'cut',
+        '--title',
+        'Cut by the restart',
+        '--brief',
+        'Keep this turn open',
+        '--folder',
+        folder,
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the held turn to start',
+      check: () => worker.received.length > 0,
+    })
+    const right = readFileSync(
+      settingsPath(),
+      'utf8',
+    )
+    onTestFinished(() => {
+      turn.release()
+      writeFileSync(
+        settingsPath(),
+        right,
+      )
+    })
+    const recorded = changeLines().length
+    const started = othrys.claude.sessions.length
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => writeFileSync(
+        settingsPath(),
+        right.replace(
+          ',\n',
+          '\n',
+        ),
+      ),
+    })
+
+    const notice = await until({
+      what: 'Titan’s chat to name the broken line',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages
+        ?.find(message => /\(line \d+ column \d+\)/.test(message.text)),
+    })
+    expect(notice.text).toContain(settingsPath())
+    expect(notice.text).toContain('settings-changes.jsonl')
+    const stoppedNotice = await until({
+      what: 'the stopped Titan’s chat to name the broken line',
+      check: () => loadTitan({ titanId: stopped.id }).state.titanMessages
+        ?.find(message => /\(line \d+ column \d+\)/.test(message.text)),
+    })
+    expect(stoppedNotice.text).toContain(settingsPath())
+    expect(stoppedNotice.text).toContain('settings-changes.jsonl')
+
+    for (const client of [
+      titan,
+      stopped,
+    ]) {
+      expect(await client.ownerRefused({ args: ['resume'] })).toMatchObject({
+        code: 'CONFLICT',
+        error: expect.stringContaining(settingsPath()),
+      })
+    }
+
+    expect((await titan.ownerRefused({
+      args: [
+        'send',
+        '--text',
+        'Are you there',
+      ],
+    })).code).toBe('CONFLICT')
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'The page stays usable',
+        '--key',
+        'usable',
+      ],
+    })
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'usable',
+      ],
+    })).code).toBe('PAUSED')
+    expect(othrys.claude.sessions).toHaveLength(started)
+
+    writeFileSync(
+      settingsPath(),
+      right,
+    )
+    const heard = ({ text }: { text: string }) => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .some(session => session.received.some(received => received.includes(text)))
+    await until({
+      what: 'the cut worker to go on',
+      check: () => heard({ text: 'continue the work that was stopped' }),
+    })
+    await until({
+      what: 'Titan to hear that work goes on',
+      check: () => heard({ text: 'Work resumed. Restarted workers: ' }),
+    })
+    expect(await stopped.owner({
+      args: [
+        'pause',
+        '--check',
+      ],
+    })).toMatchObject({ mayRun: false })
+    expect(changeLines()).toHaveLength(recorded)
+  },
+)
+
 test.each([
   {
     claude: 'exec sleep 30',
@@ -144,11 +278,93 @@ test.each([
       `#!/bin/sh\n${claude}\n`,
       { mode: 0o755 },
     )
-    const names = (parsed(await operation({
-      env: {
-        ...process.env,
-        PATH: `${bin}:${process.env.PATH}`,
+    vi.stubEnv(
+      'PATH',
+      `${bin}:${process.env.PATH}`,
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const answer = await page.send({
+      name: 'setup',
+      args: ['check'],
+    })
+
+    const signedOut = [expect.objectContaining({ name: 'auth:claude:test' })]
+
+    expect(answer).toMatchObject({
+      type: 'receipt',
+      missing: reported ? expect.arrayContaining(signedOut) : expect.not.arrayContaining(signedOut),
+    })
+  },
+)
+
+test(
+  'setup check asks the default login without naming its folder, and any other folder with it',
+  async () => {
+    const titan = await othrys.titan()
+    const bin = join(
+      process.env.TMPDIR!,
+      'claude-default-login',
+    )
+    mkdirSync(
+      bin,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        bin,
+        'claude',
+      ),
+      '#!/bin/sh\nif [ -n "$CLAUDE_CONFIG_DIR" ] && [ ! -f "$CLAUDE_CONFIG_DIR/signed-in" ]; then echo \'{"loggedIn":false}\'; exit 1; fi\necho \'{"loggedIn":true}\'\n',
+      { mode: 0o755 },
+    )
+    const home = join(
+      process.env.HOME!,
+      '.claude',
+    )
+    const other = join(
+      process.env.TMPDIR!,
+      'claude-other-login',
+    )
+
+    for (const folder of [
+      home,
+      other,
+    ]) {
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
+    }
+
+    const saved = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = saved.accounts
       },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:home'] = {
+          provider: 'claude',
+          folder: home,
+        }
+        document.accounts['claude:other'] = {
+          provider: 'claude',
+          folder: other,
+        }
+      },
+    })
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+    }
+    delete env.CLAUDE_CONFIG_DIR
+    const names = (parsed(await operation({
+      env,
       args: [
         'setup',
         'check',
@@ -157,7 +373,8 @@ test.each([
       ],
     })).missing as { name: string }[]).map(item => item.name)
 
-    expect(names.includes('auth:claude:test')).toBe(reported)
+    expect(names).not.toContain('auth:claude:home')
+    expect(names).toContain('auth:claude:other')
   },
 )
 
@@ -348,14 +565,14 @@ test(
         }),
       ],
     })
-    expect(savedSettings().dispatch.rules.docs).toEqual({
+    expect(savedSettings().dispatch.rules!.docs).toEqual({
       when: 'Use for docs work',
       candidates: [{ harness: 'claude' }],
     })
     expect(Object.keys(savedSettings().accounts)).toContain('claude:test')
     editSettings({
       change: ({ document }) => {
-        delete document.dispatch.rules.docs
+        delete document.dispatch.rules!.docs
       },
     })
     expect((await titan.owner({
@@ -368,7 +585,6 @@ test(
 )
 
 const LEVEL = {
-  when: 'Use only when the owner asks for the best model',
   effort: 'high',
   models: [
     {
@@ -405,7 +621,7 @@ async function applyLevels({
 }
 
 test(
-  'dispatch levels are saved when valid and refused with the reason when not',
+  'dispatch levels are saved when valid, even with an effort a model lacks, and refused with the reason when not',
   async () => {
     const titan = await othrys.titan()
     const original = savedSettings().dispatch
@@ -420,16 +636,33 @@ test(
         levels: { premium: LEVEL },
       }),
     })
+    const beyondCodex = {
+      effort: 'max',
+      models: [{ harness: 'codex' }],
+    }
+    await titan.owner({
+      args: await applyLevels({
+        titan,
+        levels: { hard: beyondCodex },
+      }),
+    })
     const expected = {
       ...original?.levels,
-      premium: LEVEL,
+      premium: {
+        ...original?.levels?.premium,
+        ...LEVEL,
+      },
+      hard: {
+        ...original?.levels?.hard,
+        ...beyondCodex,
+      },
     }
     expect(savedSettings().dispatch.levels).toEqual(expected)
 
     const refusals = [
       {
         levels: { extreme: LEVEL },
-        reason: 'levels are simple, medium, hard, premium',
+        reason: 'level extreme is not one of simple, medium, hard, premium',
       },
       {
         levels: {
@@ -445,15 +678,6 @@ test(
           hard: {
             ...LEVEL,
             effort: 'turbo',
-          },
-        },
-        reason: 'claude takes effort',
-      },
-      {
-        levels: {
-          hard: {
-            ...LEVEL,
-            effort: 'turbo',
             models: [
               {
                 harness: 'claude',
@@ -462,16 +686,7 @@ test(
             ],
           },
         },
-        reason: 'needs a default effort',
-      },
-      {
-        levels: {
-          hard: {
-            ...LEVEL,
-            when: '',
-          },
-        },
-        reason: 'needs a plain-language when',
+        reason: 'needs an effort for all its models, one of off, minimal, low, medium, high, xhigh, max',
       },
     ]
 
@@ -511,17 +726,7 @@ test(
         {
           models: LEVEL.models,
           effort: 'turbo',
-          reason: 'claude takes effort',
-        },
-        {
-          models: [
-            {
-              harness: 'claude' as const,
-              effort: 'turbo',
-            },
-          ],
-          effort: 'high',
-          reason: 'claude takes effort',
+          reason: 'needs an effort for all its models, one of off, minimal, low, medium, high, xhigh, max',
         },
       ]) {
       editSettings({
@@ -543,158 +748,159 @@ test(
       })
       expect(issue).toContain(reason)
     }
-  },
-)
 
-test(
-  'a Titan use list takes registered accounts and providers, and an unknown account is refused',
-  async () => {
-    const titan = await othrys.titan()
-    const original = savedSettings()
-    onTestFinished(() => editSettings({
+    editSettings({
       change: ({ document }) => {
-        delete document.titans[titan.id].dispatch
-        document.accounts = original.accounts
+        document.dispatch.levels = {
+          hard: {
+            ...LEVEL,
+            effort: 'high',
+            models: [
+              {
+                harness: 'claude' as const,
+                effort: 'turbo',
+              },
+            ],
+          },
+        }
       },
-    }))
-    const showIssue = async () => (await titan.owner({
+    })
+    const { issue: ignored } = await titan.owner({
       args: [
         'settings',
         'show',
       ],
-    })).issue as string | undefined
+    })
+    expect(String(ignored ?? '')).not.toContain('turbo')
+  },
+)
 
-    for (const use of [
-      ['claude:test'],
-      ['codex:test'],
-      ['codex'],
-      [
-        'claude:test',
-        'codex',
-      ],
-    ]) {
+test(
+  'a polis takes registered accounts and its own folders, and a wrong entry says what to use instead',
+  async () => {
+    const titan = await othrys.titan()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.poleis
+      },
+    }))
+    const personal = titan.folder({ name: 'personal' })
+    const app = titan.folder({ name: 'personal/app' })
+    const client = titan.folder({ name: 'client' })
+    const link = join(
+      client,
+      'app-link',
+    )
+    symlinkSync(
+      app,
+      link,
+    )
+
+    const issueWith = async ({ poleis }: { poleis: Record<string, Polis> }) => {
       editSettings({
         change: ({ document }) => {
-          document.titans[titan.id].dispatch = { use }
+          document.poleis = poleis
         },
       })
-      expect(await showIssue()).toBeUndefined()
+
+      return (await titan.owner({
+        args: [
+          'settings',
+          'show',
+        ],
+      })).issue as string | undefined
     }
 
-    for (const [
-      use,
-      reason,
-    ] of [
-        [
-          ['claude:gone'],
-          'is not a registered account',
-        ],
-        [
-          [],
-          'leave use out for no limit',
-        ],
-        [
-          [
-            'codex',
-            'codex',
+    const polis = ({
+      folders,
+      accounts = ['claude:test'],
+    }: Partial<Polis>): Polis => ({
+      folders: folders ?? [],
+      accounts,
+    })
+
+    expect(await issueWith({
+      poleis: {
+        home: polis({
+          folders: [
+            personal,
+            app,
           ],
-          'takes each item once',
-        ],
-      ] as const) {
-      editSettings({
-        change: ({ document }) => {
-          document.titans[titan.id].dispatch = { use: [...use] }
+        }),
+        work: polis({ folders: [client] }),
+      },
+    })).toBeUndefined()
+
+    const unknown = await issueWith({ poleis: { work: polis({ accounts: ['claude:gone'] }) } })
+    expect(unknown).toContain('poleis.work.accounts: claude:gone is not a registered account')
+    expect(unknown).toContain('claude:test')
+    expect(unknown).toContain('codex:test')
+    expect(await issueWith({ poleis: { work: polis({ accounts: [] }) } }))
+      .toContain('poleis.work.accounts: needs at least one account')
+
+    for (const folder of [
+      personal,
+      app,
+      link,
+      join(
+        link,
+        'not-created',
+      ),
+    ]) {
+      const overlap = await issueWith({
+        poleis: {
+          home: polis({ folders: [personal] }),
+          work: polis({ folders: [folder] }),
         },
       })
-
-      expect(await showIssue()).toContain(reason)
+      expect(overlap).toContain('a folder belongs to one polis')
+      expect(overlap).toContain('home')
+      expect(overlap).toContain('work')
     }
 
-    editSettings({
-      change: ({ document }) => {
-        document.accounts = {}
-        document.titans[titan.id].dispatch = { use: ['claude:default'] }
+    const missing = `~/${titan.id}-not-there`
+    expect(await issueWith({
+      poleis: {
+        home: {
+          ...polis({
+            folders: [
+              '~',
+              missing,
+            ],
+          }),
+          color: 'teal',
+        },
+        work: {
+          ...polis({}),
+          color: 'gold',
+        },
       },
-    })
-    expect(await showIssue()).toContain('claude:default is not a registered account')
-  },
-)
-
-const useListNotes = ({ titan }: { titan: Titan }) => {
-  const outside = `, which is outside titans.${titan.id}.dispatch.use`
-
-  return readFileSync(
-    join(
-      othrysHome(),
-      'titans',
-      titan.id,
-      'titan.log',
-    ),
-    'utf8',
-  ).trimEnd()
-    .split('\n')
-    .map(line => JSON.parse(line))
-    .filter(fact => fact.event?.type === 'titan.message' && String(fact.event.data.text).endsWith(outside))
-}
-
-test(
-  'a Titan session on an account outside its use list is not blocked and gets one note in titan.log',
-  async () => {
-    const titan = await othrys.titan()
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.titans[titan.id].dispatch
-      },
-    }))
-    editSettings({
-      change: ({ document }) => {
-        document.titans[titan.id].dispatch = { use: ['codex'] }
-      },
-    })
-    const notes = () => useListNotes({ titan })
-
-    await titan.chat({ text: 'plan outside the list' })
-    expect(notes()).toHaveLength(1)
-    expect(notes()[0].event.data.text).toMatch(/^Titan runs on /)
-    await titan.chat({ text: 'and another message' })
-    expect(notes()).toHaveLength(1)
-
-    const page = await titan.page()
-    await page.send({
-      name: 'titan-agent',
+    })).toBeUndefined()
+    const check = await operation({
+      env: process.env,
       args: [
-        JSON.stringify({
-          harness: 'claude',
-          model: 'claude-haiku-5-5',
-        }),
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
       ],
     })
-    page.close()
-    await titan.chat({ text: 'now on another model' })
-    expect(notes()).toHaveLength(2)
-    expect(notes()[1].event.data.text).toContain('claude-haiku-5-5')
-    await titan.chat({ text: 'and once more on it' })
-    expect(notes()).toHaveLength(2)
-  },
-)
-
-test(
-  'a Titan session whose provider is in its use list gets no use-list note',
-  async () => {
-    const titan = await othrys.titan()
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.titans[titan.id].dispatch
-      },
+    const warnings = parsed(check).missing.filter(({ name }: { name: string }) => name.startsWith('polis:'))
+      .filter(({ missing: problem }: { missing: string }) => !problem.startsWith('Titan '))
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        name: 'polis:home',
+        missing: `folder ${missing} does not exist`,
+      }),
+      expect.objectContaining({
+        name: 'polis:work',
+        missing: expect.stringContaining('color gold is not one the page has; use teal, violet, rose, slate'),
+      }),
+    ])
+    expect(parsed(check).missing).toContainEqual(expect.objectContaining({
+      name: 'polis:shared',
+      missing: expect.stringContaining(`Titan ${titan.id} is in polis shared, which poleis does not have`),
     }))
-    editSettings({
-      change: ({ document }) => {
-        document.titans[titan.id].dispatch = { use: ['claude'] }
-      },
-    })
-
-    await titan.chat({ text: 'plan inside the list' })
-    expect(useListNotes({ titan })).toEqual([])
   },
 )
 
@@ -788,7 +994,6 @@ test(
           {
             harness: 'claude',
             model: 'claude-haiku-5-5',
-            effort: 'medium',
           },
         ],
       },
@@ -798,14 +1003,11 @@ test(
         effort: 'xhigh',
         models: [
           { harness: 'codex' },
-          {
-            harness: 'claude',
-            effort: 'high',
-          },
+          { harness: 'claude' },
         ],
       },
     })
-    expect(Object.keys(dispatch.rules)).toEqual([
+    expect(Object.keys(dispatch.rules!)).toEqual([
       'mechanical',
       'build',
       'investigate',
@@ -954,7 +1156,7 @@ test(
         'view',
         'set',
         '--json',
-        JSON.stringify({ workspace: { projectWidths: { [folder]: 411 } } }),
+        JSON.stringify({ workspace: { foldedProjects: { [folder]: true } } }),
       ],
     })
     const home = othrysHome()
@@ -1082,7 +1284,7 @@ test(
       helper: 'off',
       reviewMinutes: 25,
     })
-    expect(document.dispatch.rules.review).toEqual({
+    expect(document.dispatch.rules!.review).toEqual({
       when: 'Use for reviews',
       candidates: [{ harness: 'codex' }],
     })
@@ -1099,7 +1301,7 @@ test(
         'view',
         'show',
       ],
-    })).view.workspace.projectWidths).toMatchObject({ 'old-app': 411 })
+    })).view.workspace.foldedProjects).toEqual(['old-app'])
     expect((await titan.owner({
       args: [
         'project',
@@ -1443,7 +1645,7 @@ test(
             provider: 'claude',
             folder: login.folder,
           }
-          document.dispatch.rules.titan = {
+          document.dispatch.rules!.titan = {
             when: 'Titan',
             candidates: [
               {
@@ -1581,10 +1783,6 @@ test(
       document.dispatch!,
       {
         futureDispatch: future,
-        workers: {
-          ...document.dispatch?.workers,
-          futureHarness: future,
-        },
       },
     )
     Object.assign(
@@ -1625,7 +1823,6 @@ test(
       projects: { future: { futureProject: future } },
       dispatch: {
         futureDispatch: future,
-        workers: { futureHarness: future },
       },
       accounts: { 'claude:test': { futureAccount: future } },
     })
@@ -1673,5 +1870,63 @@ test(
 
     await othrys.restart()
     expect(savedSettings()).toMatchObject({ futureSection })
+  },
+)
+
+test(
+  'a saved view from before project rows, still holding column widths, loads and saves without them',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { foldedProjects: { ideas: true } } }),
+      ],
+    })
+    await appendOldView({
+      titanId: titan.id,
+      widths: { ideas: 411 },
+    })
+    await othrys.restart()
+    const shown = async () => (await titan.owner({
+      args: [
+        'view',
+        'show',
+      ],
+    })).view.workspace
+    expect(await shown()).toEqual({
+      collapsed: false,
+      chatCollapsed: false,
+      foldedProjects: ['ideas'],
+      projectOrder: [],
+    })
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { foldedProjects: { ideas: false } } }),
+      ],
+    })
+    expect((await shown()).foldedProjects).toEqual([])
+    const { view } = await titan.owner({
+      args: [
+        'view',
+        'show',
+      ],
+    })
+
+    for (const key of [
+      'panelPlacement',
+      'panelWidth',
+      'cardHeight',
+      'cardHeights',
+      'closedCardHeights',
+      'cardColors',
+    ]) {
+      expect(view).not.toHaveProperty(key)
+    }
   },
 )

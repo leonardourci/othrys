@@ -1,5 +1,9 @@
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
 
 let othrys: Othrys
@@ -16,7 +20,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/about/`)
     const channel = page.getByRole(
       'radiogroup',
       { name: 'Upgrade channel' },
@@ -34,7 +38,7 @@ test(
       { exact: true },
     )
     await version.waitFor({ state: 'visible' })
-    await page.getByText(/^Version v\d+\.\d+\.\d+/).waitFor({ state: 'visible' })
+    await page.getByText(/^Version (?:v\d+\.\d+\.\d+|Canary .+ \(canary-\d{4}-\d{2}-\d{2}-\d{4})/).waitFor({ state: 'visible' })
 
     const search = page.getByRole(
       'textbox',
@@ -72,7 +76,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/`)
     const search = page.getByRole(
       'textbox',
       { name: 'Search settings' },
@@ -120,54 +124,6 @@ test(
     ).waitFor({ state: 'visible' })
     expect(await refresh.getAttribute('aria-checked')).toBe('true')
     expect(await updates.getAttribute('aria-checked')).toBe('true')
-  },
-)
-
-test(
-  'a default for new Titans saves from Settings and clears back to the built-in one',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
-    await page.getByRole(
-      'textbox',
-      { name: 'Search settings' },
-    ).fill('titan defaults')
-    const effort = page.getByRole(
-      'group',
-      {
-        name: 'Claude Code',
-        exact: true,
-      },
-    ).getByRole(
-      'combobox',
-      { name: 'Effort' },
-    )
-
-    const choose = async ({ name }: { name: string }) => {
-      await effort.click()
-      await page.getByRole(
-        'option',
-        {
-          name,
-          exact: true,
-        },
-      ).click()
-    }
-
-    await choose({ name: 'high' })
-    await until({
-      what: 'the default effort to save',
-      check: () => othrys.home().settings.settings.titanDefaults.claude?.effort === 'high',
-    })
-    await choose({ name: 'Model’s effort' })
-    await until({
-      what: 'the default effort to clear',
-      check: () => othrys.home().settings.settings.titanDefaults.claude === undefined,
-    })
   },
 )
 
@@ -233,7 +189,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/`)
     await page.getByRole(
       'navigation',
       { name: 'Settings sections' },
@@ -314,7 +270,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    const base = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`
+    const base = `http://127.0.0.1:${othrys.port()}/settings/`
     const sections = page.getByRole(
       'navigation',
       { name: 'Settings sections' },
@@ -438,7 +394,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/appearance/`)
     const resetAll = page.getByRole(
       'button',
       { name: /^Reset all/ },
@@ -598,7 +554,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/about/`)
     const updates = page.getByRole(
       'switch',
       { name: 'Automatic Mac app updates' },
@@ -661,7 +617,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/appearance/`)
     const theme = page.getByRole(
       'radiogroup',
       { name: 'Theme' },
@@ -683,6 +639,8 @@ test(
       { exact: true },
     )
       .waitFor({ state: 'visible' })
+
+    await search.fill('card')
     await page.getByRole(
       'region',
       {
@@ -690,7 +648,7 @@ test(
         exact: true,
       },
     ).getByText(
-      'Model and effort',
+      'Hide Done cards',
       { exact: true },
     )
       .waitFor({ state: 'visible' })
@@ -731,7 +689,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/appearance/`)
     const search = page.getByRole(
       'textbox',
       { name: 'Search settings' },
@@ -789,7 +747,7 @@ test(
       titanId: titan.id,
     })
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/about/`)
     const updates = page.getByRole(
       'switch',
       { name: 'Automatic Mac app updates' },
@@ -872,5 +830,611 @@ test(
       what: 'Mac updates to reset to off',
       check: () => !othrys.home().settings.settings.desktopUpdates,
     })
+  },
+)
+
+test(
+  'Settings Models edits accounts and levels in place, moves models by menu and by mouse, and sends old links to Models',
+  async () => {
+    const titan = await othrys.titan()
+    const previous = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = previous.accounts
+        document.dispatch = previous.dispatch
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels = {
+          ...document.dispatch.levels,
+          hard: {
+            effort: 'medium',
+            models: [
+              { harness: 'claude' },
+              { harness: 'codex' },
+            ],
+          },
+          simple: {
+            effort: 'medium',
+            models: [{ harness: 'codex' }],
+          },
+          premium: {
+            effort: 'medium',
+            models: [{ harness: 'codex' }],
+          },
+        }
+      },
+    })
+    const levels = () => savedSettings().dispatch.levels ?? {}
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1280,
+        height: 1000,
+      },
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/accounts/`)
+    const models = page.locator('#settings-models')
+    await models.getByRole(
+      'heading',
+      { name: 'Models' },
+    ).waitFor()
+
+    await models.getByRole(
+      'button',
+      { name: 'Edit claude:test' },
+    ).click()
+    await models.getByLabel('Account name').fill('claude:main')
+    await models.getByLabel('Account name').press('Enter')
+    await until({
+      what: 'the account renamed in place',
+      check: () => savedSettings().accounts['claude:test']?.label === 'claude:main',
+    })
+
+    const hard = models.locator('.level-row[data-level="hard"]')
+    const simple = models.locator('.level-row[data-level="simple"]')
+    await hard.locator('.model-chip').first()
+      .waitFor()
+
+    await hard.getByRole(
+      'button',
+      { name: /^default model on claude:main: account, levels and order/ },
+    ).click()
+    await page.getByRole(
+      'button',
+      { name: /^Level premium/ },
+    ).click()
+    await until({
+      what: 'the hard model added to premium from its menu',
+      check: () => levels().premium?.models.length === 2,
+    })
+
+    const chip = hard.locator('[data-drag-chip]').first()
+    const from = await chip.boundingBox()
+    const to = await simple.boundingBox()
+    await page.mouse.move(
+      from!.x + 8,
+      from!.y + from!.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      from!.x + 30,
+      from!.y + 20,
+      { steps: 5 },
+    )
+    await page.mouse.move(
+      to!.x + to!.width - 20,
+      to!.y + to!.height - 10,
+      { steps: 10 },
+    )
+    await page.mouse.up()
+    await until({
+      what: 'the dragged model saved in simple and gone from hard',
+      check: () => levels().simple?.models.length === 2 && levels().hard?.models.length === 1,
+    })
+
+    const account = models.locator('[data-account="codex:test"] [data-drag-chip]')
+    const accountBox = await account.boundingBox()
+    const medium = await models.locator('.level-row[data-level="medium"]').boundingBox()
+    await page.mouse.move(
+      accountBox!.x + 8,
+      accountBox!.y + accountBox!.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      accountBox!.x + 30,
+      accountBox!.y + 20,
+      { steps: 5 },
+    )
+    await page.mouse.move(
+      medium!.x + medium!.width - 20,
+      medium!.y + medium!.height - 10,
+      { steps: 10 },
+    )
+    await page.mouse.up()
+    await models.getByRole(
+      'group',
+      { name: 'Which model on codex:test?' },
+    ).waitFor()
+  },
+)
+
+test(
+  'Settings Models lists settings-defined command agents as configured in settings.json without edits, and adding a login keeps the default logins',
+  async () => {
+    const titan = await othrys.titan()
+    const previous = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = previous.accounts
+        document.dispatch = previous.dispatch
+        document.global.agents = previous.global.agents
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = {}
+        document.dispatch.main = undefined
+        document.global.agents = {
+          settingscli: {
+            label: 'Settings-defined CLI',
+            command: [
+              'printf',
+              'synthetic',
+            ],
+            models: ['tiny'],
+          },
+        }
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/models/`)
+    const accounts = page.locator('#settings-models').getByRole(
+      'region',
+      {
+        name: 'Accounts',
+        exact: true,
+      },
+    )
+    const commandAgent = accounts.locator('[data-account="agent:settingscli"]')
+
+    const commandAgentIsReadOnly = async () => {
+      await commandAgent.getByText(
+        'Settings-defined CLI',
+        { exact: true },
+      ).waitFor()
+      await commandAgent.getByText(
+        'Configured in settings.json',
+        { exact: true },
+      ).waitFor()
+      expect(await commandAgent.getByRole('button').count()).toBe(0)
+    }
+
+    await commandAgentIsReadOnly()
+
+    for (const login of [
+      'claude:default',
+      'codex:default',
+      'pi:default',
+    ]) {
+      await accounts.getByText(
+        login,
+        { exact: true },
+      ).waitFor()
+    }
+
+    await accounts.getByRole(
+      'button',
+      {
+        name: 'Add account',
+        exact: true,
+      },
+    ).click()
+    await accounts.getByRole(
+      'combobox',
+      {
+        name: 'Account provider',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'option',
+      {
+        name: 'Claude Code',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await page.getByRole(
+      'option',
+      {
+        name: 'Command agent',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await accounts.getByRole(
+      'textbox',
+      {
+        name: 'Account name',
+        exact: true,
+      },
+    ).fill('Named native login')
+    const folder = accounts.getByRole(
+      'textbox',
+      {
+        name: 'Home folder',
+        exact: true,
+      },
+    )
+    await folder.fill(process.env.CLAUDE_CONFIG_DIR!)
+    await folder.press('Enter')
+    await until({
+      what: 'the named login saves alongside the implicit native logins',
+      check: () => Object.values(savedSettings().accounts).some(account => account.label === 'Named native login'),
+    })
+    expect(savedSettings().accounts).toMatchObject({
+      'claude:default': { provider: 'claude' },
+      'codex:default': { provider: 'codex' },
+      'pi:default': { provider: 'pi' },
+    })
+    await accounts.getByText(
+      'Named native login',
+      { exact: true },
+    ).waitFor()
+    await commandAgentIsReadOnly()
+
+    await page.getByRole(
+      'button',
+      {
+        name: 'Close Settings',
+        exact: true,
+      },
+    ).click()
+    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'button',
+      { name: /^Model: / },
+    )
+      .click()
+    const providers = page.getByRole(
+      'listbox',
+      {
+        name: 'Providers',
+        exact: true,
+      },
+    )
+
+    for (const provider of [
+      'Claude Code',
+      'Codex',
+      'Pi',
+    ]) {
+      await providers.getByRole(
+        'button',
+        {
+          name: provider,
+          exact: true,
+        },
+      ).waitFor()
+    }
+  },
+)
+
+test(
+  'Mod+, opens Settings from the focused composer and closes it back to the chat with the draft kept, and the gear names the shortcut',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const composer = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    const sections = page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    )
+    await page.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).hover()
+    await page.getByRole('tooltip').filter({ hasText: /^Settings (⌘|Ctrl\+),$/ })
+      .waitFor()
+    await composer.click()
+    await page.keyboard.type('Half a thought')
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await sections.waitFor()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await sections.waitFor({ state: 'detached' })
+    await until({
+      what: 'the typed draft back in the chat composer',
+      check: async () => await composer.textContent() === 'Half a thought',
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Memory',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).click()
+    await sections.waitFor()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await sections.waitFor({ state: 'detached' })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Close Memory',
+        exact: true,
+      },
+    ).waitFor()
+  },
+)
+
+test(
+  'Settings Models shows a routine helper list as its models, and removing one keeps the list and its effort for every Titan',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({
+          helper: {
+            effort: 'low',
+            models: [
+              {
+                harness: 'claude',
+                model: 'claude-haiku-5-5',
+              },
+              {
+                harness: 'codex',
+                model: 'gpt-6-luna',
+              },
+            ],
+          },
+        }),
+      ],
+    })
+    onTestFinished(async () => {
+      for (const each of [
+        titan,
+        other,
+      ]) {
+        await each.owner({
+          args: [
+            'settings',
+            'set',
+            '--json',
+            JSON.stringify({ helper: 'auto' }),
+          ],
+        })
+      }
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/models/`)
+    const helper = page.getByRole(
+      'region',
+      { name: 'Routine helper' },
+    )
+    await helper.getByText(
+      'haiku-5-5',
+      { exact: true },
+    ).waitFor()
+    await helper.getByRole(
+      'button',
+      { name: 'Remove haiku-5-5 from the routine helper' },
+    ).click()
+    await until({
+      what: 'the helper list saved without the removed model in both Titans',
+      check: () => [
+        titan,
+        other,
+      ].every(each => {
+        const saved = savedSettings().titans[each.id]?.helper
+
+        return typeof saved === 'object' && 'models' in saved && saved.effort === 'low'
+          && saved.models.length === 1 && saved.models[0]!.model === 'gpt-6-luna'
+      }),
+    })
+  },
+)
+
+const pageFlows = ({ titanId }: { titanId: string }) => readdirSync(logsDir())
+  .filter(file => file.endsWith('.jsonl'))
+  .flatMap(file => readFileSync(
+    join(
+      logsDir(),
+      file,
+    ),
+    'utf8',
+  ).split('\n'))
+  .filter(line => line.includes('"operation":"page.flow"'))
+  .map(line => JSON.parse(line))
+  .filter(line => line.titanId === titanId)
+  .map(line => line.action)
+
+test(
+  'the workspace is as the owner left it after Settings and Memory close, and each opening and closing is logged',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (let index = 0; index < 12; index++) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--title',
+          `Kept task ${index}`,
+          '--no-start',
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1440,
+        height: 600,
+      },
+    })
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const lastCard = workspace.locator('[data-task]').last()
+    await lastCard.waitFor()
+    await lastCard.scrollIntoViewIfNeeded()
+    const cardElement = await lastCard.elementHandle()
+    const cardTop = () => cardElement!.evaluate(card =>
+      Math.round(card.getBoundingClientRect().top))
+    let topBefore = await cardTop()
+    const button = ({ name }: { name: string }) => page.getByRole(
+      'button',
+      {
+        name,
+        exact: true,
+      },
+    )
+
+    const expectWorkspaceKept = async () => {
+      await lastCard.waitFor()
+      expect(await cardElement!.evaluate(card => card.isConnected)).toBe(true)
+      expect(await cardTop()).toBe(topBefore)
+      expect(await workspace.locator('[data-task]').count()).toBe(12)
+    }
+
+    await button({ name: 'Memory' }).click()
+    await button({ name: 'Close Memory' }).waitFor()
+    await page.goBack()
+    await expectWorkspaceKept()
+
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    ).click()
+    const title = workspace.getByRole(
+      'textbox',
+      { name: 'Task title' },
+    )
+    await title.fill('Half a task')
+    await lastCard.scrollIntoViewIfNeeded()
+    topBefore = await cardTop()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await page.getByRole(
+      'heading',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).click()
+    await button({ name: 'Close Settings' }).click()
+    await expectWorkspaceKept()
+    expect(await title.inputValue()).toBe('Half a task')
+
+    await until({
+      what: 'every opening and closing to be logged',
+      check: () => {
+        const flows = pageFlows({ titanId: titan.id })
+
+        return [
+          'settings.open',
+          'settings.close',
+          'memory.open',
+          'memory.close',
+        ].every(action => flows.includes(action))
+      },
+    })
+  },
+)
+
+test(
+  'Settings opened over a floating card can be used, and closing it brings the card back with its unsent text',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'floating-under-settings',
+        '--title',
+        'Floating under Settings',
+        '--no-start',
+      ],
+    })
+    const task = await titan.task({ key: 'floating-under-settings' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.locator(`[data-column] [data-card="${task.id}"]`).click()
+    const card = page.getByRole(
+      'dialog',
+      {
+        name: 'Floating under Settings',
+        exact: true,
+      },
+    )
+    const message = card.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    )
+    await message.fill('Not sent before Settings')
+    await page.keyboard.press('ControlOrMeta+Comma')
+    const sections = page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    )
+    await sections.waitFor()
+    expect(await card.isVisible()).toBe(false)
+    await page.keyboard.press('Escape')
+    await sections.getByText(
+      'About',
+      { exact: true },
+    ).click()
+    await page.getByText(
+      'Version and upgrade',
+      { exact: true },
+    ).waitFor()
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await sections.waitFor({ state: 'detached' })
+    await card.waitFor()
+    expect(await message.innerText()).toBe('Not sent before Settings')
   },
 )

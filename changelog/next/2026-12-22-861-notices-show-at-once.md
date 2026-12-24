@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Othrys notices show up right away.** A notice Othrys saves just after one of your messages now appears in the chat at once instead of after the next restart.
+- **Othrys notices show up right away.** A notice Othrys saves just after your message now shows in the chat at once, not after the next restart.
 
 ## Upgrade notes
 

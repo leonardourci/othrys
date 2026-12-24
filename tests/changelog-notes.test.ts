@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -308,27 +309,27 @@ test(
 
 ## New
 
-- **Faster boards.** Boards open faster. (2026-12-20, #901)
+- **Faster boards.** Boards open faster. (2026-12-20, [#901](https://github.com/leonardourci/othrys/pull/901))
 
 ## Fixed
 
-- **No more freezes.** The server keeps answering. (2026-12-21, #905)
+- **No more freezes.** The server keeps answering. (2026-12-21, [#905](https://github.com/leonardourci/othrys/pull/905))
 
   ![The server under load](https://example.test/load.mp4)
-- **Earlier fix.** Boards stay open. (2026-12-20, #901)
+- **Earlier fix.** Boards stay open. (2026-12-20, [#901](https://github.com/leonardourci/othrys/pull/901))
   ![Board](https://example.test/board.png)
-- **Video.** Watch the board. (2026-12-20, #901)
+- **Video.** Watch the board. (2026-12-20, [#901](https://github.com/leonardourci/othrys/pull/901))
   <video src="https://example.test/board.mp4"></video>
 
 <details><summary>For agents</summary>
 
-- Boards load lazily now. (2026-12-20, #901)
+- Boards load lazily now. (2026-12-20, [#901](https://github.com/leonardourci/othrys/pull/901))
 
 </details>
 
 <details><summary>Internal</summary>
 
-- **Retry the download.** CI retries once. (2026-12-21, #905)
+- **Retry the download.** CI retries once. (2026-12-21, [#905](https://github.com/leonardourci/othrys/pull/905))
 
 </details>
 `)
@@ -340,6 +341,35 @@ test(
 
     expect(unwritten.status).toBe(1)
     expect(unwritten.stderr).toContain('changelog/0.6.0.md: replace {title}')
+  },
+)
+
+test(
+  'the check refuses an item longer than its section allows and names it, counting every paragraph after the bold title but no image or video',
+  () => {
+    const root = repository()
+    const sentence = ({ length }: { length: number }) => `${'a'.repeat(length - 1)}.`
+    write({
+      root,
+      file: '2026-12-20-901-long.md',
+      text: note({
+        newItem: `- **A title that does not count.** ${sentence({ length: 160 })}`,
+        fixed: `- **Too long.** ${sentence({ length: 161 })}\n- **Two paragraphs.** ${sentence({ length: 100 })}\n\n  ${sentence({ length: 100 })}`,
+        internal: `- **With an image.** ${sentence({ length: 160 })}\n  ![Board](https://example.test/board.png)\n  <video src="https://example.test/board.mp4"></video>`,
+        agents: `- **Plain item.** ${sentence({ length: 225 })}`,
+      }),
+    })
+    const checked = changelog({
+      root,
+      args: ['check'],
+    })
+
+    expect(checked.status).toBe(1)
+    expect(checked.stderr).toContain('Fixed: "Too long." has 161 characters after its title; keep it to 160, one short sentence, and leave the rest in the pull request')
+    expect(checked.stderr).toContain(`For agents: "**Plain item.** ${'a'.repeat(24)}…" has 241 characters; keep it to 240`)
+    expect(checked.stderr).toContain('Fixed: "Two paragraphs." has 201 characters after its title; keep it to 160')
+    expect(checked.stderr).not.toContain('A title that does not count')
+    expect(checked.stderr).not.toContain('With an image')
   },
 )
 
@@ -447,6 +477,33 @@ test(
 )
 
 test(
+  'a released item that names several pull requests belongs to the first',
+  () => {
+    const root = repository()
+    writeFileSync(
+      join(
+        root,
+        'changelog',
+        '0.4.0.md',
+      ),
+      '# Othrys 0.4.0: voice input\n\n## New\n\n- **Speak your messages.** Use the microphone. (2026-12-12, #688, #708)\n',
+    )
+
+    expect(changelogData({ root }).items).toEqual([
+      {
+        key: '2026-12-12-00000688',
+        date: '2026-12-12',
+        pr: 688,
+        section: 'New',
+        fold: false,
+        text: '**Speak your messages.** Use the microphone.',
+        release: '0.4.0',
+      },
+    ])
+  },
+)
+
+test(
   'a release with only fixes is a patch',
   () => {
     const root = repository()
@@ -465,6 +522,184 @@ test(
       'changelog',
       '0.5.1.md',
     ))).toBe(true)
+  },
+)
+
+test(
+  'release bumps package.json and dates each note the UTC day its pull request merged, keeping the date of a note without a merge',
+  () => {
+    const root = repository()
+    git({
+      cwd: root,
+      args: [
+        'checkout',
+        '-b',
+        'freeze',
+      ],
+    })
+    git({
+      cwd: root,
+      args: [
+        'commit',
+        '--allow-empty',
+        '-m',
+        'Fix the freeze',
+      ],
+    })
+    git({
+      cwd: root,
+      args: [
+        'checkout',
+        'main',
+      ],
+    })
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'merge',
+        '--no-ff',
+        'freeze',
+        '-m',
+        'Merge pull request #905 from someone/freeze',
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          GIT_COMMITTER_DATE: '2026-12-21T23:30:00-05:00',
+        },
+      },
+    )
+    write({
+      root,
+      file: '2026-12-21-905-freeze.md',
+      text: note({ fixed: '- **No more freezes.** The server keeps answering.' }),
+    })
+    write({
+      root,
+      file: '2026-12-20-901-boards.md',
+      text: note({ fixed: '- **Boards stay open.** Closing a task keeps its board.' }),
+    })
+
+    const released = changelog({
+      root,
+      args: ['release'],
+    })
+
+    expect(
+      released.status,
+      released.stderr,
+    ).toBe(0)
+    expect(released.stdout).toContain(`${NOTES}/2026-12-21-905-freeze.md: dated 2026-12-22, the day #905 merged`)
+    expect(released.stdout).toContain('package.json: version 0.5.0 -> 0.5.1')
+    expect(JSON.parse(readFileSync(
+      join(
+        root,
+        'package.json',
+      ),
+      'utf8',
+    )).version).toBe('0.5.1')
+    const text = readFileSync(
+      join(
+        root,
+        'changelog',
+        '0.5.1.md',
+      ),
+      'utf8',
+    )
+    expect(text).toContain('- **No more freezes.** The server keeps answering. (2026-12-22, [#905](https://github.com/leonardourci/othrys/pull/905))')
+    expect(text).toContain('- **Boards stay open.** Closing a task keeps its board. (2026-12-20, [#901](https://github.com/leonardourci/othrys/pull/901))')
+  },
+)
+
+test(
+  'a release pull request, which adds the version file and removes the notes, needs no note of its own',
+  () => {
+    const root = repository()
+    write({
+      root,
+      file: '2026-12-21-905-freeze.md',
+      text: note({ fixed: '- **No more freezes.** The server keeps answering.' }),
+    })
+    git({
+      cwd: root,
+      args: [
+        'add',
+        '-A',
+      ],
+    })
+    git({
+      cwd: root,
+      args: [
+        'commit',
+        '-m',
+        'notes',
+      ],
+    })
+    expect(changelog({
+      root,
+      args: ['release'],
+    }).status).toBe(0)
+    const file = join(
+      root,
+      'changelog',
+      '0.5.1.md',
+    )
+    writeFileSync(
+      file,
+      readFileSync(
+        file,
+        'utf8',
+      ).replace(
+        '{title}',
+        'No more freezes',
+      )
+        .replace(
+          '{text}',
+          'The server keeps answering.',
+        ),
+    )
+    const unstaged = changelog({
+      root,
+      args: [
+        'check',
+        '--pr',
+        '950',
+        '--base',
+        'main',
+      ],
+    })
+    expect(
+      unstaged.status,
+      unstaged.stderr,
+    ).toBe(0)
+    git({
+      cwd: root,
+      args: [
+        'add',
+        '-A',
+      ],
+    })
+
+    const result = changelog({
+      root,
+      args: [
+        'check',
+        '--pr',
+        '950',
+        '--base',
+        'main',
+      ],
+    })
+
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
   },
 )
 

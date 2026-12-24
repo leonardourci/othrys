@@ -1,4 +1,5 @@
 import js from '@eslint/js'
+import appShortcuts from './eslint/app-shortcuts.js'
 import itemNewline from './eslint/item-newline.js'
 import nativeUi from './eslint/native-ui.js'
 import objectParams from './eslint/object-params.js'
@@ -10,7 +11,7 @@ import tailwind from 'eslint-plugin-better-tailwindcss'
 
 // A specifier into another folder: one that climbs with ../ or descends with ./<folder>/.
 const OTHER_FOLDER = /^(\.\.\/|\.\/.*\/)/
-const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for server/, #web-<folder>/<file> for ui/src/.'
+const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for apps/server/, #web-<folder>/<file> for ui/src/.'
 
 const ICON_PACKAGES = /^(?!@tabler\u002ficons-react(?:\u002f|$))(?:lucide(?:-react)?|phosphor-react|react-feather|@fortawesome|(?![.#])[^\u002f]*icon[^\u002f]*|@[^\u002f]+\u002f[^\u002f]*icon[^\u002f]*)/
 const ICON_LIBRARIES = new RegExp(`${ICON_PACKAGES.source}(?:\\u002f|$)`)
@@ -45,6 +46,14 @@ const IMPORT_RESTRICTIONS = [
   },
 ]
 
+const GITHUB_API = 'apps/server/integrations/github/api.ts'
+const RAW_GH_RESTRICTIONS = [
+  {
+    selector: ':matches(Property[key.name="command"] > Literal.value, CallExpression[callee.name=/^(?:exec|spawn)/] > Literal.arguments:first-child)[value=/^gh(?:-axi)?$/]',
+    message: `Call GitHub through githubApi in ${GITHUB_API}, which reads for free when nothing changed and stops while GitHub refuses.`,
+  },
+]
+
 const HOT_PATH_MESSAGE = 'Keep whole-state work off the message, live-chat and connection paths: read what this one message needs.'
 const HOT_PATH_RESTRICTIONS = [
   {
@@ -58,14 +67,14 @@ const HOT_PATH_RESTRICTIONS = [
 ]
 
 const HOT_PATH = [
-  'server/titan/send-cli.ts',
-  'server/titan/chat-queue.ts',
-  'server/titan/chat-messages.ts',
-  'server/chat/capture.ts',
-  'server/chat/read.ts',
-  'server/chat/rows.ts',
-  'server/chat/cli.ts',
-  'server/core/server-state.ts',
+  'apps/server/titan/send-cli.ts',
+  'apps/server/titan/chat-queue.ts',
+  'apps/server/titan/chat-messages.ts',
+  'apps/server/chat/capture.ts',
+  'apps/server/chat/read.ts',
+  'apps/server/chat/rows.ts',
+  'apps/server/chat/cli.ts',
+  'apps/server/core/server-state.ts',
 ]
 
 const STYLED_WEB = ['ui/**/*.{ts,tsx}']
@@ -149,6 +158,7 @@ const DOM_STYLE_RESTRICTION = {
 
 const RUNTIME_STYLE = 'ui/src/shared/ui/runtime-style.ts'
 const CLIPBOARD = 'ui/src/shared/clipboard.ts'
+const SHORTCUTS = 'ui/src/shared/shortcuts.ts'
 
 const CLOCK_MESSAGE = "Give the code a fixed time (new Date('2026-01-05T10:00:00Z') or a now option): the real clock makes the result depend on when the test runs."
 const SLEEP_MESSAGE = 'Wait for the condition itself (until with a check, expect.poll or a promise the code settles), not for time: a fixed delay passes or fails with machine load.'
@@ -156,7 +166,12 @@ const FAKE_TIMERS_MESSAGE = 'Fake time only through useFakeClock from tests/setu
 const OWN_MOCK_MESSAGE = 'Run Othrys modules for real and fake only what Othrys does not own (agent CLIs, the network, the platform) at its boundary, so the test checks the app instead of the mock.'
 const TIMEOUT_MESSAGE = 'Keep the default time limit: a longer one hides a slow or missed condition. Wait on what the test needs, or make the code faster.'
 
+const HOME_DELETE_RESTRICTION = {
+  selector: 'CallExpression[callee.name=/^(?:rm|rmSync)$/]:has(Property[key.name="recursive"]):has(CallExpression[callee.name=/^(?:othrysHome|scratchHome)$/], MemberExpression[property.name="OTHRYS_HOME"])',
+  message: 'Delete a folder under the home with removeScratch from tests/setup/scratch.ts. It refuses a path outside the scratch folder, such as the home of whoever runs the tests.',
+}
 const TEST_RESTRICTIONS = [
+  HOME_DELETE_RESTRICTION,
   {
     selector: 'CallExpression[callee.object.name=/^(?:Date|performance)$/][callee.property.name="now"], NewExpression[callee.name="Date"][arguments.length=0]',
     message: CLOCK_MESSAGE,
@@ -204,7 +219,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     files: [
-      'server/**',
+      'apps/server/**',
       'shells/**',
       'scripts/**',
       'eslint/**',
@@ -269,6 +284,7 @@ export default tseslint.config(
       '@stylistic': stylistic,
       othrys: {
         rules: {
+          'app-shortcuts': appShortcuts,
           'object-params': objectParams,
           'item-newline': itemNewline,
           'native-ui': nativeUi,
@@ -503,7 +519,7 @@ export default tseslint.config(
   },
   {
     files: [
-      'server/**',
+      'apps/server/**',
       'ui/src/**',
       'scripts/**',
     ],
@@ -527,12 +543,24 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/server/**'],
+    ignores: [GITHUB_API],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
+      ],
+    },
+  },
+  {
     files: HOT_PATH,
     rules: {
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
         ...HOT_PATH_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
       ],
     },
   },
@@ -576,6 +604,11 @@ export default tseslint.config(
   },
   {
     files: STYLED_WEB,
+    ignores: [SHORTCUTS],
+    rules: { 'othrys/app-shortcuts': 'error' },
+  },
+  {
+    files: STYLED_WEB,
     rules: {
       'no-alert': 'error',
       'othrys/native-ui': 'error',
@@ -587,6 +620,15 @@ export default tseslint.config(
       'othrys/test-determinism': [
         'error',
         TEST_RESTRICTIONS,
+      ],
+    },
+  },
+  {
+    files: ['tests/setup/**/*.ts'],
+    rules: {
+      'othrys/test-determinism': [
+        'error',
+        [HOME_DELETE_RESTRICTION],
       ],
     },
   },

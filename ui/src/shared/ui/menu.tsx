@@ -1,22 +1,108 @@
 import { applyRuntimeStyle } from './runtime-style.ts'
 import { FloatingPanel } from './floating-panel.tsx'
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useAnchoredPanel } from './use-anchored-panel.ts'
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+
+interface Point {
+  x: number
+  y: number
+}
+
+type MenuPlace = {
+  at: Point
+  anchor?: undefined
+} | {
+  anchor: RefObject<HTMLElement | null>
+  at?: undefined
+}
+
+const placeAt = ({
+  element,
+  at,
+}: {
+  element: HTMLDivElement
+  at: Point
+}) => {
+  element.showPopover()
+  applyRuntimeStyle({
+    element,
+    values: {
+      left: Math.max(
+        8,
+        Math.min(
+          at.x,
+          innerWidth - element.offsetWidth - 8,
+        ),
+      ),
+    },
+  })
+  applyRuntimeStyle({
+    element,
+    values: {
+      top: Math.max(
+        8,
+        Math.min(
+          at.y,
+          innerHeight - element.offsetHeight - 8,
+        ),
+      ),
+    },
+  })
+}
+
+const menuItems = ({ panel }: { panel: HTMLElement }) =>
+  [...panel.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')]
+
+function focusStep({
+  panel,
+  key,
+}: {
+  panel: HTMLElement
+  key: string
+}) {
+  const items = menuItems({ panel })
+
+  if (items.length === 0) {
+    return false
+  }
+
+  const at = items.indexOf(document.activeElement as HTMLElement)
+  const targets: Record<string, number> = {
+    ArrowDown: (at + 1) % items.length,
+    ArrowUp: (at <= 0 ? items.length : at) - 1,
+    Home: 0,
+    End: items.length - 1,
+  }
+
+  if (!Object.hasOwn(
+    targets,
+    key,
+  )) {
+    return false
+  }
+
+  items[targets[key]]?.focus()
+
+  return true
+}
 
 export function ContextMenu({
   label,
   at,
+  anchor,
   close,
   children,
-}: {
+}: MenuPlace & {
   label: string
-  at: {
-    x: number
-    y: number
-  }
   close(): void
   children: ReactNode
 }) {
   const menu = useRef<HTMLDivElement>(null)
+  useAnchoredPanel({
+    anchor,
+    panel: menu,
+    align: 'end',
+  })
   useLayoutEffect(
     () => {
       const element = menu.current
@@ -25,31 +111,13 @@ export function ContextMenu({
         return
       }
 
-      element.showPopover()
-      applyRuntimeStyle({
-        element,
-        values: {
-          left: Math.max(
-            8,
-            Math.min(
-              at.x,
-              innerWidth - element.offsetWidth - 8,
-            ),
-          ),
-        },
-      })
-      applyRuntimeStyle({
-        element,
-        values: {
-          top: Math.max(
-            8,
-            Math.min(
-              at.y,
-              innerHeight - element.offsetHeight - 8,
-            ),
-          ),
-        },
-      })
+      if (at) {
+        placeAt({
+          element,
+          at,
+        })
+      }
+
       element.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
     },
     [at],
@@ -86,6 +154,11 @@ export function ContextMenu({
       onKeyDown={event => {
         if (event.key === 'Escape') {
           event.stopPropagation(); close()
+        } else if (focusStep({
+          panel: event.currentTarget,
+          key: event.key,
+        })) {
+          event.preventDefault()
         }
       }}
       // eslint-disable-next-line othrys/object-params -- React owns the div event signature.

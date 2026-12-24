@@ -19,6 +19,7 @@ import { COPY_LEASE_PREFIX, dropCopyLeases, taskLease, taskLeasePresent } from '
 import { appendRecords } from './setup/transcripts.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import { othrys as runOthrys, parsed, startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 let othrys: Othrys
 
@@ -574,13 +575,7 @@ test(
     try {
       await othrys.restart({
         whileStopped: () => {
-          rmSync(
-            spool,
-            {
-              recursive: true,
-              force: true,
-            },
-          )
+          removeScratch({ path: spool })
           writeFileSync(
             spool,
             'not a spool directory',
@@ -1043,10 +1038,26 @@ test(
       titan.id,
       'titan.log',
     )
-    const prefix = readFileSync(
-      path,
-      'utf8',
-    )
+    const first = ((await titan.owner({
+      args: [
+        'titan',
+        'messages',
+      ],
+    })).messages as {
+      id: string
+      text: string
+    }[]).find(message => message.text === 'FIRST-NATIVE-WORDS-TO-KEEP')!
+    const prefix = await until({
+      what: 'the first message to be marked received in titan.log',
+      check: () => {
+        const text = readFileSync(
+          path,
+          'utf8',
+        )
+
+        return text.split('\n').some(line => line.includes('"titan.received"') && line.includes(first.id)) && text
+      },
+    })
     await titan.chat({ text: 'SECOND-NATIVE-WORDS-TO-KEEP' })
     const suffix = readFileSync(
       path,
@@ -1054,6 +1065,10 @@ test(
     ).slice(prefix.length)
     expect(suffix).toContain('SECOND-NATIVE-WORDS-TO-KEEP')
     expect(suffix).not.toContain('FIRST-NATIVE-WORDS-TO-KEEP')
+    expect(prefix).toContain('"titan.received"')
+    expect(prefix.split('\n').filter(line => line.includes('"titan.received"'))
+      .join('\n'))
+      .not.toContain('NATIVE-WORDS-TO-KEEP')
     await othrys.restart()
     const saved = (await titan.owner({
       args: [
@@ -1065,6 +1080,8 @@ test(
       'FIRST-NATIVE-WORDS-TO-KEEP',
       'SECOND-NATIVE-WORDS-TO-KEEP',
     ]))
+    const reloaded = loadTitan({ titanId: titan.id }).state.titanMessages ?? []
+    expect(reloaded.find(message => message.id === first.id)?.received).toEqual(expect.any(String))
   },
 )
 

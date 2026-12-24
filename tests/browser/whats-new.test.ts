@@ -23,12 +23,23 @@ const REPOSITORY = join(
   '..',
   '..',
 )
+const AFTER_THE_CHECK_WINDOW = 5 * 60_000 + 1
+
+const noteTemplate = () => readFileSync(
+  join(
+    REPOSITORY,
+    'changelog',
+    'template.md',
+  ),
+  'utf8',
+)
 
 let othrys: Othrys
 let owner: Titan
 let folder: ReturnType<typeof upgradeFolder>
 let payload: Changelog
 let seenAtStart: SeenChanges
+let clock = 0
 
 function releasedChangelog() {
   const root = repository()
@@ -88,6 +99,14 @@ const setSettings = ({ patch }: { patch: Record<string, unknown> }) => owner.own
   ],
 })
 
+const noUpgradeOut = async () => {
+  await setSettings({ patch: { upgradeChannel: 'stable' } })
+  await until({
+    what: 'the stable channel to clear the upgrade status',
+    check: () => !othrys.home().upgrade,
+  })
+}
+
 beforeAll(async () => {
   const root = join(
     process.env.TMPDIR!,
@@ -95,7 +114,10 @@ beforeAll(async () => {
   )
   mkdirSync(root)
   folder = upgradeFolder({ root })
-  othrys = await startOthrys({ upgradeRoot: folder.install })
+  othrys = await startOthrys({
+    upgradeRoot: folder.install,
+    upgradeCheckNow: () => clock,
+  })
   owner = await othrys.titan()
   seenAtStart = (await settings()).whatsNewSeen
   payload = releasedChangelog()
@@ -145,8 +167,9 @@ test(
 )
 
 test(
-  'the gift shows a dot for unseen changes, New for you lists them once on every Titan, and History groups every change by release or day',
+  'the gift shows a dot for unread changes, and the window lists every change newest first with the installed one outlined and unread ones marked, once on every Titan',
   async () => {
+    await noUpgradeOut()
     await setSettings({ patch: { whatsNewSeen: NOTHING_SEEN } })
     const titan = await othrys.titan()
     const page = await open({ titanId: titan.id })
@@ -155,21 +178,31 @@ test(
     expect(await page.locator('.whats-new-dot').count()).toBe(1)
     await gift({ page }).click()
     const window = page.locator('.whats-new-window')
-    await window.getByText('A gift shows what changed.').waitFor()
-    await window.getByText('Boards open faster.').waitFor()
-    expect(await window.locator(
-      'details',
-      { hasText: 'For agents' },
-    ).getAttribute('open')).toBeNull()
-
-    await window.getByRole(
-      'tab',
-      { name: 'History' },
-    ).click()
+    const installed = window.locator('.whats-new-installed')
+    await installed.getByText('You have this').waitFor()
+    await installed.getByText('A gift shows what changed.').waitFor()
+    expect(await window.getByRole('tab').count()).toBe(0)
     const headings = await window.locator('.dialog-body h3').allTextContents()
     expect(headings).toHaveLength(2)
     expect(headings[1]).toBe('Othrys 0.6.0: Faster boards')
     await window.getByText('Boards open at once.').waitFor()
+    expect(await installed.getByText('Boards open faster.').count()).toBe(0)
+    expect(await window.locator(
+      '.whats-new-unread',
+      { hasText: 'A gift shows what changed.' },
+    ).count()).toBe(1)
+    expect(await window.locator(
+      '.whats-new-unread',
+      { hasText: 'Boards open faster.' },
+    ).count()).toBe(1)
+    expect(await window.getByRole(
+      'link',
+      { name: '#910' },
+    ).getAttribute('href')).toBe('https://github.com/leonardourci/othrys/pull/910')
+    expect(await window.locator(
+      'details',
+      { hasText: 'For agents' },
+    ).getAttribute('open')).toBeNull()
 
     await page.keyboard.press('Escape')
     await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
@@ -179,8 +212,9 @@ test(
     await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
     expect(await page.locator('.whats-new-dot').count()).toBe(0)
     await gift({ page }).click()
-    await page.locator('.whats-new-window').getByText('Nothing new since you last looked.')
+    await page.locator('.whats-new-window').getByText('A gift shows what changed.')
       .waitFor()
+    expect(await page.locator('.whats-new-unread').count()).toBe(0)
 
     const other = await open({ titanId: (await othrys.titan()).id })
     await expect.poll(() => gift({ page: other }).getAttribute('aria-label')).toBe('What\'s new')
@@ -190,6 +224,7 @@ test(
 test(
   'a change that lands later with an older date and a lower number still shows as new, once',
   async () => {
+    await noUpgradeOut()
     await setSettings({ patch: { whatsNewSeen: SEEN_AFTER_PAYLOAD } })
     const late: Changelog = {
       ...payload,
@@ -213,8 +248,11 @@ test(
     await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new: something new')
     await gift({ page }).click()
     const window = page.locator('.whats-new-window')
-    await window.getByText('A change that merged late.').waitFor()
-    expect(await window.getByText('A gift shows what changed.').count()).toBe(0)
+    await window.locator(
+      '.whats-new-unread',
+      { hasText: 'A change that merged late.' },
+    ).waitFor()
+    expect(await window.locator('.whats-new-unread').count()).toBe(1)
     await page.keyboard.press('Escape')
     await until({
       what: 'the late change to count as shown',
@@ -227,18 +265,11 @@ test(
 )
 
 test(
-  'New for you lists the changes an upgrade would install, and leaves out the installed ones',
+  'the window lists the changes an upgrade would install above the installed ones, with the Upgrade button',
   async () => {
     folder.publish({
       files: {
-        'changelog/template.md': readFileSync(
-          join(
-            REPOSITORY,
-            'changelog',
-            'template.md',
-          ),
-          'utf8',
-        ),
+        'changelog/template.md': noteTemplate(),
         'changelog/next/2026-12-20-901-boards.md': note({ newItem: '- **Boards.** Already installed.' }),
       },
       message: 'installed notes',
@@ -255,6 +286,7 @@ test(
       files: { 'changelog/next/2026-12-21-905-freeze.md': note({ fixed: '- **No more freezes.** The server keeps answering.' }) },
       message: 'coming notes',
     })
+    await noUpgradeOut()
     await setSettings({ patch: { upgradeChannel: 'canary' } })
     await until({
       what: 'the upgrade check to read the changes it would install',
@@ -271,6 +303,9 @@ test(
     ).getByText('The server keeps answering.')
       .waitFor()
     expect(await offer.getByText('Already installed.').count()).toBe(0)
+    const offerBox = await offer.boundingBox()
+    const installedBox = await page.locator('.whats-new-installed').boundingBox()
+    expect(offerBox!.y + offerBox!.height).toBeLessThanOrEqual(installedBox!.y)
 
     await page.keyboard.press('Escape')
     await expect.poll(() => gift({ page }).getAttribute('aria-label')).toBe('What\'s new')
@@ -306,9 +341,73 @@ test(
 )
 
 test(
-  'the phone header carries the gift and the window fills the screen',
+  'opening the window or coming back to the app checks for an upgrade',
+  async () => {
+    const publishComing = ({
+      pr,
+      text,
+    }: {
+      pr: number
+      text: string
+    }) => folder.publish({
+      files: {
+        'changelog/template.md': noteTemplate(),
+        [`changelog/next/2026-12-23-${pr}-coming.md`]: note({ fixed: `- **Coming.** ${text}` }),
+      },
+      message: text,
+    })
+    await noUpgradeOut()
+    await setSettings({ patch: { upgradeChannel: 'canary' } })
+    await until({
+      what: 'the canary switch to check for an upgrade',
+      check: () => othrys.home().upgrade,
+    })
+    const page = await open({ titanId: owner.id })
+    await gift({ page }).waitFor()
+
+    publishComing({
+      pr: 920,
+      text: 'Found when the window opens.',
+    })
+    clock += AFTER_THE_CHECK_WINDOW
+    await gift({ page }).click()
+    await until({
+      what: 'opening the window to check for an upgrade',
+      check: () => othrys.home().upgrade?.coming?.items.some(item => item.text.includes('Found when the window opens.')),
+    })
+    await page.locator('.upgrade-offer').getByRole(
+      'region',
+      { name: 'Not installed yet' },
+    )
+      .getByText('Found when the window opens.')
+      .waitFor()
+    await page.keyboard.press('Escape')
+
+    publishComing({
+      pr: 921,
+      text: 'Found when the owner comes back.',
+    })
+    clock += AFTER_THE_CHECK_WINDOW
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('blur'))
+      window.dispatchEvent(new Event('focus'))
+    })
+    await until({
+      what: 'coming back to the app to check for an upgrade',
+      check: () => othrys.home().upgrade?.coming?.items.some(item => item.text.includes('Found when the owner comes back.')),
+    })
+  },
+)
+
+test(
+  'the window is 820 pixels wide on a computer, and on a phone the header carries the gift and the window fills the screen',
   async () => {
     const titan = await othrys.titan()
+    const computer = await open({ titanId: titan.id })
+
+    await gift({ page: computer }).click()
+    expect((await computer.locator('.whats-new-window').boundingBox())?.width).toBe(820)
+
     const page = await open({
       titanId: titan.id,
       viewport: PHONE,
@@ -322,7 +421,75 @@ test(
 )
 
 test(
-  'history keeps a release together when an unreleased change falls between its items',
+  'a long list scrolls inside the window, keeping the header and reaching the last link by Tab, on a computer and a phone',
+  async () => {
+    await noUpgradeOut()
+    const long: Changelog = {
+      ...payload,
+      items: Array.from(
+        { length: 40 },
+        (
+          _,
+          index,
+        ) => {
+          const date = `2026-12-${String(19 - index % 9).padStart(
+            2,
+            '0',
+          )}`
+
+          return {
+            key: `${date}-${String(700 + index).padStart(
+              8,
+              '0',
+            )}`,
+            date,
+            pr: 700 + index,
+            section: 'Fixed',
+            fold: false,
+            text: `**Change ${index}.** A change long enough to wrap onto a second line in the window on a phone.`,
+          }
+        },
+      ).toSorted((
+        first,
+        second,
+      ) => second.key.localeCompare(first.key)),
+    }
+
+    for (const viewport of [
+      undefined,
+      PHONE,
+    ]) {
+      await setSettings({ patch: { whatsNewSeen: NOTHING_SEEN } })
+      const page = await open({
+        titanId: owner.id,
+        viewport,
+        shown: long,
+      })
+      await gift({ page }).click()
+      const window = page.locator('.whats-new-window')
+      await window.locator('.whats-new-unread').first()
+        .waitFor()
+      await window.locator('.dialog-body').evaluate(element => {
+        element.scrollTop = element.scrollHeight
+      })
+      const links = window.locator('.dialog-body a')
+      await links.nth(await links.count() - 2).focus()
+      await page.keyboard.press('Tab')
+
+      expect(await links.last().evaluate(element => element === document.activeElement)).toBe(true)
+      expect(await window.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0)
+      const frame = await window.boundingBox()
+      const header = await window.locator('.dialog-head').boundingBox()
+      const last = await window.locator('.dialog-body li').last()
+        .boundingBox()
+      expect(header!.y).toBeGreaterThanOrEqual(frame!.y)
+      expect(last!.y + last!.height).toBeLessThanOrEqual(frame!.y + frame!.height)
+    }
+  },
+)
+
+test(
+  'the list keeps a release together when an unreleased change falls between its items',
   async () => {
     const titan = await othrys.titan()
     const page = await open({
@@ -345,10 +512,6 @@ test(
     })
 
     await gift({ page }).click()
-    await page.getByRole(
-      'tab',
-      { name: 'History' },
-    ).click()
     await page.getByText('A later released change.').waitFor()
     expect(await page.getByRole(
       'heading',

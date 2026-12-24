@@ -1,3 +1,4 @@
+import { withDeviceTimes } from './time.ts'
 import { TitanError } from '#store/errors.ts'
 
 export type IntentStage = 'pending' | 'sending' | 'accepted' | 'confirmed' | 'refused' | 'unknown'
@@ -18,7 +19,7 @@ export class CommandFailure extends Error {
     help?: string[]
     outcome?: 'refused' | 'unknown'
   }) {
-    super(message)
+    super(withDeviceTimes({ text: message }))
     this.name = 'CommandFailure'
     this.code = code
     this.help = help

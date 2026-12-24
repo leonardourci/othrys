@@ -2,13 +2,16 @@ import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serverOperation } from './operations.ts'
-import { afterAll } from 'vitest'
+import { afterAll, expect, onTestFinished } from 'vitest'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { startServer } from '#core/server-daemon.ts'
+import { closeNativeHomes } from '#core/native-home.ts'
+import { othrysHome } from '#store/paths.ts'
 import type { RunningServer } from '#core/server-transport.ts'
 import { saveDispatch } from '#workers/dispatch-config.ts'
 import { fakeClaude, fakeCodex, type AgentSession } from './agents.ts'
 import { until, WAIT_MS } from './until.ts'
+import { removeScratch } from './scratch.ts'
 import { openPage } from './page-socket.ts'
 import { openHomePage } from './home-page.ts'
 import { fakePi } from './fake-pi.ts'
@@ -255,6 +258,11 @@ if (existsSync(join(folder, 'signed-out'))) {
   console.log(JSON.stringify({ providers: [{ provider, state: { authStatus: 'unusable' } }] }))
   process.exit(1)
 }
+if (existsSync(join(folder, 'rate-limited'))) {
+  const retryAfter = readFileSync(join(folder, 'rate-limited'), 'utf8').trim()
+  console.log(JSON.stringify({ schemaVersion: 5, providers: [{ provider, plan: 'max', state: { status: 'rate_limited', stale: false, error: 'Claude quota endpoint rate limited retry after ' + retryAfter, retryAfter }, windows: [] }] }))
+  process.exit(0)
+}
 const spent = existsSync(join(folder, 'exhausted'))
 const percent = existsSync(join(folder, 'percent')) ? Number(readFileSync(join(folder, 'percent'), 'utf8')) : undefined
 const remaining = spent ? 0 : percent
@@ -264,7 +272,7 @@ if (existsSync(join(folder, 'priority'))) reading.selection = { status: 'known',
 const effectiveAvailability = remaining === undefined ? [] : [reading]
 if (existsSync(join(folder, 'unknown'))) effectiveAvailability.push({ scope: 'all_models', status: 'unknown' })
 if (process.argv.includes('models')) console.log('{}')
-else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fresh', authStatus: 'usable' }, quotaSemantics: { effectiveAvailability }, windows }] }))
+else console.log(JSON.stringify({ schemaVersion: 5, providers: [{ provider, state: { status: 'fresh', stale: existsSync(join(folder, 'stale')) }, quotaSemantics: { status: 'known', effectiveAvailability }, windows }] }))
 `,
   )
   chmodSync(
@@ -294,11 +302,6 @@ else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fres
       ])),
       main: 'claude:test',
       default: [{ harness: 'claude' }],
-      workers: {
-        claude: ['claude:test'],
-        codex: ['codex:test'],
-      },
-      projects: {},
       accounts: {
         'claude:test': {
           provider: 'claude',
@@ -322,8 +325,13 @@ export interface OthrysOptions {
   restart?(): void | Promise<void>
   stallDelay?: number
   idleDelay?: number
-  stallNow?(): number
+  stallNow?({ titanId }: { titanId: string }): number
+  upgradeCheckNow?(): number
+  stopGrace?: number
+  probeTimeout?: number
   taskFilesRecheckMs?: number
+  build?: string
+  keepHelperOff?: boolean
 }
 
 export type Othrys = Awaited<ReturnType<typeof startOthrys>>
@@ -339,8 +347,14 @@ export async function startOthrys({
   stallDelay,
   idleDelay,
   stallNow,
+  upgradeCheckNow,
+  stopGrace,
+  probeTimeout,
   taskFilesRecheckMs,
+  build,
+  keepHelperOff = true,
 }: OthrysOptions = {}) {
+  const home = othrysHome()
   const root = join(
     process.env.TMPDIR!,
     'othrys-run',
@@ -361,7 +375,11 @@ export async function startOthrys({
 
   const start = async ({
     queueDelay: resumedQueueDelay = queueDelay,
-  }: { queueDelay?: number } = {}) => {
+    followDelay = 100,
+  }: {
+    queueDelay?: number
+    followDelay?: number
+  } = {}) => {
     server = await startServer({
       voice,
       port,
@@ -371,7 +389,13 @@ export async function startOthrys({
       wakeDelay: 50,
       // Retries wait longer than a test file, so only the owner's messages try a failed start again.
       retryDelays: [600_000],
-      followDelay: 100,
+      followDelay,
+      spoolDelay: 50,
+      quietLogDelay: 500,
+      mergeChecks: {
+        delay: 50,
+        limit: 500,
+      },
       recoveryPause: 100,
       compactionDelay,
       queueDelay: resumedQueueDelay,
@@ -383,7 +407,12 @@ export async function startOthrys({
       stallDelay,
       idleDelay,
       stallNow,
+      upgradeCheckNow,
+      stopGrace,
+      probeTimeout,
       taskFilesRecheckMs,
+      build,
+      keepHelperOff,
     })
     port = server.port
     homePage = await openHomePage({
@@ -411,6 +440,22 @@ export async function startOthrys({
 
   testServerStops.push(stop)
 
+  const finishedTitans = new Set<string>()
+
+  const forgetFinishedTitans = () => {
+    for (const id of finishedTitans) {
+      removeScratch({
+        path: join(
+          home,
+          'titans',
+          id,
+        ),
+      })
+    }
+
+    finishedTitans.clear()
+  }
+
   const sessions = () => [
     ...claude.sessions,
     ...codex.sessions,
@@ -428,15 +473,22 @@ export async function startOthrys({
     restart: async ({
       whileStopped,
       queueDelay,
+      followDelay,
       restored,
     }: {
       whileStopped?(): void | Promise<void>
       queueDelay?: number
+      followDelay?: number
       restored?: { id: string }
     } = {}) => {
       await stop()
+      await closeNativeHomes()
+      forgetFinishedTitans()
       await whileStopped?.()
-      const restarted = await start({ queueDelay })
+      const restarted = await start({
+        queueDelay,
+        followDelay,
+      })
 
       if (restored) {
         await restarted.open({ id: restored.id })
@@ -452,6 +504,7 @@ export async function startOthrys({
       id?: string
       create?: boolean
     } = {}) => {
+      const finished = finishedTitans.delete(id)
       const titan = titanClient({
         titanId: id,
         root,
@@ -472,6 +525,14 @@ export async function startOthrys({
       }
 
       await server!.open({ id })
+
+      if ((create || finished) && expect.getState().currentTestName) {
+        onTestFinished(({ task }) => {
+          if (task.result?.state === 'pass') {
+            finishedTitans.add(id)
+          }
+        })
+      }
 
       return titan
     },

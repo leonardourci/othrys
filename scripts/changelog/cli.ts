@@ -11,6 +11,7 @@ import {
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
+  dayUtc,
   emptyNote,
   format,
   hasChanges,
@@ -24,10 +25,14 @@ import {
   releaseText,
   todayUtc,
 } from '#changelog/notes.ts'
+import { dateMergeNote } from '#changelog/merge-date.ts'
 
 const root = process.cwd()
 const VERSION_FILE = /^\d+\.\d+\.\d+\.md$/
+const RELEASE_FILE = /^changelog\/\d+\.\d+\.\d+\.md$/
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const PULL_REQUEST_MERGE = /^(\d+) Merge pull request #(\d+)(?:\s|$)/
+const MILLISECONDS_PER_SECOND = 1000
 
 const git = ({ args }: { args: string[] }) => execFileSync(
   'git',
@@ -190,6 +195,34 @@ function check({
     ],
   }))
   const changed = from ? changedNotes({ base: from }) : undefined
+  const releasing = from !== undefined && [
+    ...lines({
+      text: git({
+        args: [
+          'diff',
+          '--name-only',
+          '--diff-filter=A',
+          from,
+          '--',
+          'changelog',
+        ],
+      }),
+    }),
+    ...lines({
+      text: git({
+        args: [
+          'ls-files',
+          '--others',
+          '--exclude-standard',
+          '--',
+          'changelog',
+        ],
+      }),
+    }),
+  ].some(path => RELEASE_FILE.test(path) && existsSync(join(
+    root,
+    path,
+  )))
   const found: string[] = []
   const current = new Set(changed ? [
     ...changed.added,
@@ -255,7 +288,9 @@ function check({
   const hasOwn = [...current].some(file => noteName({ file })?.pr === number
     && existsSync(notePath({ file })))
 
-  if (number !== undefined && changed && !hasOwn) {
+  const needsNote = number !== undefined && changed !== undefined && !releasing
+
+  if (needsNote && !hasOwn) {
     found.push(`This pull request has no note in ${NOTES_FOLDER}/: run pnpm changelog new <name>`)
 
     for (const file of current) {
@@ -286,13 +321,47 @@ function check({
   }
 }
 
+function mergeDays() {
+  const days = new Map<number, string>()
+  const merges = lines({
+    text: git({
+      args: [
+        'log',
+        '--first-parent',
+        '--merges',
+        '--format=%ct %s',
+      ],
+    }),
+  })
+
+  for (const line of merges) {
+    const merge = PULL_REQUEST_MERGE.exec(line)
+
+    if (!merge) {
+      continue
+    }
+
+    const pr = Number(merge[2])
+    const mergedAt = new Date(Number(merge[1]) * MILLISECONDS_PER_SECOND)
+
+    if (!days.has(pr)) {
+      days.set(
+        pr,
+        dayUtc({ date: mergedAt }),
+      )
+    }
+  }
+
+  return days
+}
+
 function release({ version }: { version?: string }) {
   if (version !== undefined && !/^\d+\.\d+\.\d+$/.test(version)) {
     fail({ message: 'Version must be in the form <major>.<minor>.<patch>.' })
   }
 
   const sections = readSections({ root })
-  const notes = noteFiles().map(file => ({
+  const found = noteFiles().map(file => ({
     note: noteName({ file }) ?? fail({ message: `${NOTES_FOLDER}/${file}: run pnpm changelog check first` }),
     text: readFileSync(
       notePath({ file }),
@@ -301,11 +370,11 @@ function release({ version }: { version?: string }) {
     file,
   }))
 
-  if (!notes.length) {
+  if (!found.length) {
     fail({ message: `No notes in ${NOTES_FOLDER}/ to release.` })
   }
 
-  const invalid = notes.flatMap(({
+  const invalid = found.flatMap(({
     file,
     text,
   }) => problems({
@@ -317,6 +386,34 @@ function release({ version }: { version?: string }) {
   if (invalid.length) {
     fail({ message: invalid.join('\n') })
   }
+
+  const merged = mergeDays()
+  const changes: string[] = []
+  const notes = found.map(entry => {
+    const day = merged.get(entry.note.pr)
+
+    if (!day || day === entry.note.date) {
+      return entry
+    }
+
+    changes.push(`${NOTES_FOLDER}/${entry.file}: dated ${day}, the day #${entry.note.pr} merged`)
+
+    return {
+      ...entry,
+      note: {
+        ...entry.note,
+        date: day,
+      },
+    }
+  })
+  const packageFile = join(
+    root,
+    'package.json',
+  )
+  const packageJson = JSON.parse(readFileSync(
+    packageFile,
+    'utf8',
+  ))
 
   const last = version === undefined ? git({
     args: [
@@ -333,7 +430,7 @@ function release({ version }: { version?: string }) {
       last,
       'HEAD',
       '--',
-      'server/store/home-format.json',
+      'apps/server/store/home-format.json',
     ],
   })
   const minor = newFormat || notes.some(({ text }) => [
@@ -374,11 +471,66 @@ function release({ version }: { version?: string }) {
     { flag: 'wx' },
   )
 
+  writeFileSync(
+    packageFile,
+    `${JSON.stringify(
+      {
+        ...packageJson,
+        version: target,
+      },
+      null,
+      2,
+    )}\n`,
+  )
+
   for (const note of notes) {
     rmSync(notePath({ file: note.file }))
   }
 
-  console.log(`Wrote changelog/${target}.md from ${notes.length} notes; write its title and text.`)
+  console.log([
+    ...changes,
+    `package.json: version ${packageJson.version} -> ${target}`,
+    `Wrote changelog/${target}.md from ${notes.length} notes; write its title and text.`,
+  ].join('\n'))
+}
+
+async function dateNote({
+  pr,
+  today,
+}: {
+  pr?: string
+  today: string
+}) {
+  const repo = execFileSync(
+    'gh',
+    [
+      'repo',
+      'view',
+      '--json',
+      'nameWithOwner',
+      '--jq',
+      '.nameWithOwner',
+    ],
+    {
+      cwd: root,
+      encoding: 'utf8',
+    },
+  ).trim()
+  const number = pullRequestNumber({ pr })
+  const dated = await dateMergeNote({
+    url: `https://github.com/${repo}/pull/${number}`,
+    today,
+  })
+
+  if (!dated) {
+    console.log(`#${number} has no note to move to ${today}.`)
+
+    return
+  }
+
+  for (const note of dated.moved) {
+    console.log(`Moved ${note.from} to ${note.to} in ${dated.commit}.`)
+  }
 }
 
 const {
@@ -414,6 +566,11 @@ if (command === 'new') {
   })
 } else if (command === 'release') {
   release({ version: argument })
+} else if (command === 'date') {
+  await dateNote({
+    pr: argument ?? values.pr,
+    today: date,
+  })
 } else {
-  fail({ message: 'Usage: pnpm changelog new <name> [--pr <number>] | check [--fix] [--pr <number> [--base <ref>]] | release [<version>]' })
+  fail({ message: 'Usage: pnpm changelog new <name> [--pr <number>] | check [--fix] [--pr <number> [--base <ref>]] | date [<number>] | release [<version>]' })
 }

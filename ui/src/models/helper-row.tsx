@@ -1,0 +1,145 @@
+import type { Command } from '#web-app/connection.ts'
+import type { Candidate, EffectiveDispatch } from '#workers/dispatch-config.ts'
+import type { HelperModels, HelperSetting } from '#settings/model.ts'
+import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { providerFor } from '#web-workers/account-model-picker.tsx'
+import { HelperEffortPicker } from './effort-picker.tsx'
+import { AddModelChip } from './level-row.tsx'
+import { shortModel } from './model-chip.tsx'
+import { runOrder } from './run-order.ts'
+
+const CHIP = 'inline-flex min-w-0 items-center gap-1 rounded-full border border-line bg-raised py-0.5 pr-0.5 pl-2 text-meta'
+
+const helperModels = ({ helper }: { helper: HelperSetting }): Candidate[] => {
+  if (typeof helper !== 'object') {
+    return []
+  }
+
+  return 'models' in helper ? helper.models : [helper]
+}
+
+function HelperChip({
+  model,
+  effective,
+  remove,
+}: {
+  model: Candidate
+  effective?: EffectiveDispatch
+  remove(): void
+}) {
+  const provider = providerFor({ harness: model.harness })
+  const account = runOrder({
+    effective,
+    candidate: model,
+  })[0]
+
+  return (
+    <span className={CHIP}>
+      <Icon name={provider.icon} size={ICON_SIZE.badge} />
+      <span className="truncate font-mono">{shortModel({ model: model.model })}</span>
+      {account && <span className="truncate text-muted">{account}</span>}
+      <IconButton
+        size="compact"
+        icon="close"
+        iconSize={ICON_SIZE.badge}
+        label={`Remove ${shortModel({ model: model.model })} from the routine helper`}
+        onClick={remove}
+      />
+    </span>
+  )
+}
+
+export function HelperRow({
+  helper,
+  effective,
+  command,
+  connected,
+  save,
+}: {
+  helper: HelperSetting
+  effective?: EffectiveDispatch
+  command: Command
+  connected: boolean
+  save({ helper }: { helper: HelperSetting }): void
+}) {
+  const models = helperModels({ helper })
+  const list: HelperModels | undefined = typeof helper === 'object' && 'models' in helper
+    ? helper
+    : undefined
+  const effort = list ? list.effort : models[0]?.effort
+  const automatic = helper === 'auto' ? 'Automatic' : 'Off'
+
+  const keep = ({ kept }: { kept: Candidate[] }): HelperSetting => {
+    if (!kept.length) {
+      return 'auto'
+    }
+
+    return list || kept.length > 1 ? {
+      effort: effort ?? 'medium',
+      models: kept,
+    } : kept[0]!
+  }
+
+  return (
+    <div className="helper-row flex flex-col gap-1.5" data-level="helper">
+      <span className="inline-flex items-center gap-1.75">
+        <Icon name="helper" size={ICON_SIZE.inline} />
+        <b className="font-mono text-meta tracking-eyebrow uppercase">Routine helper</b>
+        {effort && (
+          <HelperEffortPicker
+            command={command}
+            connected={connected}
+            label="Effort for the routine helper"
+            effort={effort}
+            models={models}
+            change={({ effort: next }) => save({
+              helper: list ? {
+                ...list,
+                effort: next,
+              } : {
+                ...models[0]!,
+                effort: next,
+              },
+            })}
+          />
+        )}
+      </span>
+      <span className="text-meta text-muted">Runs Titan’s routine wakes on a cheaper model.</span>
+      <span className="flex flex-wrap items-center gap-1.5" aria-label="Routine helper model">
+        {models.length ? models.map((
+          model,
+          index,
+        ) => (
+          <HelperChip
+            key={`${model.harness}:${model.model ?? ''}:${model.account ?? ''}`}
+            model={model}
+            effective={effective}
+            remove={() => save({
+              helper: keep({
+                kept: models.filter((
+                  _,
+                  other,
+                ) => other !== index),
+              }),
+            })}
+          />
+        )) : <span className={`${CHIP} border-dashed pr-2 text-muted`}>{automatic}</span>}
+        <AddModelChip
+          effective={effective}
+          command={command}
+          connected={connected}
+          label="Choose the routine helper’s model"
+          add={({ candidate }) => save({
+            helper: keep({
+              kept: [
+                ...(list ? models : []),
+                candidate,
+              ],
+            }),
+          })}
+        />
+      </span>
+    </div>
+  )
+}

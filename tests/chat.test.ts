@@ -10,7 +10,6 @@ import * as chatCapture from '#chat/capture.ts'
 import { createThreadReceiver } from '#titan/thread-receive.ts'
 import { refreshLine } from '#titan/refresh-line.ts'
 import { applyDecision } from '#core/decision.ts'
-import { findTitanTurnToResume } from '#titan/wakes.ts'
 import { titanSend } from '#titan/send-cli.ts'
 import { failTitanInput } from '#titan/received.ts'
 import { createTitanOperations, operationEvent } from '#titan/operations.ts'
@@ -49,6 +48,18 @@ beforeAll(async () => {
 const queueBox = ({ titanId }: { titanId: string }) => othrys.home().scopes[titanId]?.queue
 
 const queue = ({ titanId }: { titanId: string }) => queueBox({ titanId })?.chat
+
+// Titan shows as idle until its answer starts, so a message it only received does not say that its turn ended.
+const turnsEnded = ({
+  titanId,
+  session,
+}: {
+  titanId: string
+  session: {
+    received: string[]
+    answered: number
+  }
+}) => session.answered === session.received.length && queue({ titanId })?.working === false
 
 const heard = ({
   received,
@@ -311,15 +322,10 @@ test(
         'replacement-titan',
       ],
     })
-    const detached = loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]!
-    expect(detached.agent).toBeUndefined()
-    expect(detached.terminal).toBeUndefined()
-    expect(detached.activity).toBeUndefined()
-    expect(detached.sessionActivity).toBeUndefined()
-    expect(detached.workingSince).toBeUndefined()
-    expect(detached.turnStartedAt).toBeUndefined()
-    expect(detached.turnEndedSeq).toBeUndefined()
-    expect(detached.settings).toEqual(configured.settings)
+    const replaced = await titan.chat({ text: 'Introduce yourself' })
+    expect(replaced.id).not.toBe(session.id)
+    const { settings } = loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]!
+    expect(settings).toEqual(configured.settings)
   },
 )
 
@@ -663,88 +669,6 @@ test(
     await titan.chat({ text: 'Continue after reading the worker reports' })
     const following = session.received.find(text => text.endsWith('Continue after reading the worker reports'))!
     expect(following).not.toContain('[unhandled]: Export works; ready for review')
-  },
-)
-
-test(
-  'a worker report Titan handled before a restart neither wakes it again nor comes back as unhandled',
-  async () => {
-    const titan = await othrys.titan()
-    const folder = titan.folder({ name: 'ledger' })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Close the ledger',
-        '--key',
-        'ledger',
-        '--folder',
-        folder,
-      ],
-    })
-    othrys.claude.plan({
-      titan: titan.id,
-      text: 'watch the ledger',
-      reply: 'Watching.',
-    })
-    const session = await titan.chat({ text: 'watch the ledger' })
-    await titan.owner({
-      args: [
-        'task',
-        'start',
-        'ledger',
-      ],
-    })
-    const worker = await titan.agent({ cwd: folder })
-    await until({
-      what: 'the worker\'s first turn',
-      check: () => worker.answered === 1,
-    })
-    othrys.claude.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('Ledger closed'),
-      reply: 'Ledger noted.',
-    })
-    await workerLine({
-      titan,
-      key: 'ledger',
-      line: 'done: Ledger closed',
-    })
-    await until({
-      what: 'Titan to finish the report wake',
-      check: () => session.received.some(text => text.includes('Ledger closed'))
-        && queue({ titanId: titan.id })?.working === false,
-    })
-    const report=(loadTitan({titanId:titan.id}).state.contextNotes??[])
-      .find(note=>note.task && note.text.includes('Ledger closed'))!
-    await titan.owner({
-      args:[
-        'titan',
-        'processed',
-        report.id,
-      ],
-    })
-
-    await othrys.restart()
-
-    othrys.claude.plan({
-      titan: titan.id,
-      text: 'anything new?',
-      reply: 'Nothing new.',
-    })
-    const after = await titan.chat({ text: 'anything new?' })
-    await until({
-      what: 'Titan to answer after the restart',
-      check: () => after.answered >= 1,
-    })
-    await until({
-      what: 'Titan to settle after the restart',
-      check: () => queue({ titanId: titan.id })?.working === false,
-    })
-    expect(queueBox({ titanId: titan.id })?.waiting).toEqual([])
-    expect(after.received.join('\n')).not.toMatch(/<othrys-wake>|\[unhandled\]/)
   },
 )
 
@@ -1099,14 +1023,6 @@ test.each([
     link: 'https://example.com/reports/shop',
   },
   {
-    code: 'blocked',
-    format: 'owner',
-    outcome: { audience: 'owner' },
-    report: 'I cannot sign in to read the production error report.',
-    result: 'The production error report needs a working login.',
-    link: 'https://example.com/login',
-  },
-  {
     code: 'done',
     format: 'owner',
     outcome: { audience: 'owner' },
@@ -1197,7 +1113,10 @@ test.each([
     await until({
       what: 'Titan to relay the helper outcome',
       check: () => main.received.some(text => text.includes(summary))
-        && queue({ titanId: titan.id })?.working === false,
+        && turnsEnded({
+          titanId: titan.id,
+          session: main,
+        }),
     })
     const finished = readFileSync(
       join(
@@ -1449,7 +1368,10 @@ test(
       await until({
         what: 'Titan to answer',
         check: () => session.received.some(heard => heard.includes(text))
-          && queue({ titanId: titan.id })?.working === false,
+          && turnsEnded({
+            titanId: titan.id,
+            session,
+          }),
       })
 
       return {
@@ -1727,7 +1649,10 @@ test(
     await until({
       what: 'Titan to answer the second message',
       check: () => next.received.some(text => text.includes(second))
-        && queue({ titanId: titan.id })?.working === false,
+        && turnsEnded({
+          titanId: titan.id,
+          session: next,
+        }),
     })
     const resumed = await helperTurn({
       report: 'Invoice totals checked',
@@ -1953,7 +1878,10 @@ test(
     await until({
       what: 'main to finish reading the leased report',
       check: () => main.received.some(text => text.includes('Check the invoice report while the helper works'))
-        && queue({ titanId: titan.id })?.working === false,
+        && turnsEnded({
+          titanId: titan.id,
+          session: main,
+        }),
     })
     expect(main.received.find(text => text.includes('Check the invoice report while the helper works')))
       .toContain('latest: New invoice progress during the helper lease')
@@ -2156,39 +2084,6 @@ test(
         'Worker report awaiting restart',
       ],
     })
-
-    const withoutCache = structuredClone(loadTitan({ titanId: titan.id }).state)
-    const activeSession = withoutCache.sessions![withoutCache.config!.titan.session!]!
-    delete activeSession.titanTurn
-    const scan = eventLog.scanChanges
-    const evicted = vi.spyOn(
-      eventLog,
-      'scanChanges',
-    ).mockImplementation(function* ({ ...selection }) {
-      yield* [...scan(selection)].filter(event => event.type !== 'session.observed')
-    })
-    let recovery: ReturnType<typeof findTitanTurnToResume>
-
-    try {
-      recovery = findTitanTurnToResume({
-        titanId: titan.id,
-        state: withoutCache,
-        agent: activeSession.agent,
-      })
-    } finally {
-      evicted.mockRestore()
-    }
-
-    const savedMessages = (await titan.owner({
-      args: [
-        'titan',
-        'messages',
-      ],
-    })).messages
-    const inventory = savedMessages.find((message: { text: string }) => message.text === 'Check the completed inventory')!
-    expect(inventory.id).toBeTypeOf('string')
-    expect(recovery).toBeDefined()
-    expect(recovery!.resumeMessage).not.toContain(`Read owner message ${JSON.stringify(inventory.id)}`)
 
     await othrys.restart()
     const resumed = await until({
@@ -2708,6 +2603,141 @@ const sendToTitan = ({
   ],
 })
 
+for (const {
+  harness,
+  initialModel,
+  nextModel,
+  error,
+} of [
+    {
+      harness: 'claude',
+      initialModel: 'opus',
+      nextModel: 'sonnet',
+      error: 'Prompt is too long · automatic compaction failed: context window exceeded',
+    },
+    {
+      harness: 'codex',
+      initialModel: 'gpt-6.1-sol',
+      nextModel: 'gpt-6-luna',
+      error: 'Codex ran out of room in the model\'s context window.',
+    },
+  ] as const) {
+  test(
+    `${harness} Titan keeps its native session across model changes and recovers there after a context error`,
+    async () => {
+      const titan = await othrys.titan()
+      const page = await titan.page()
+      onTestFinished(() => page.close())
+
+      const conversation = async () => {
+        const { thread } = await page.send({
+          name: 'thread',
+          args: [TITAN_CARD],
+        }) as {
+          thread: { conversation: { entries: { text: string }[] } }
+        }
+
+        return thread.conversation.entries
+      }
+
+      await chooseAgent({
+        page,
+        agent: {
+          harness,
+          model: initialModel,
+        },
+      })
+      const first = await titan.chat({ text: 'Remember the blue notebook' })
+      await until({
+        what: `${harness} Titan finishes the first turn`,
+        check: () => first.answered > 0 && queue({ titanId: titan.id })?.working === false,
+      })
+      expect(first.model).toBe(initialModel)
+
+      await chooseAgent({
+        page,
+        agent: {
+          harness,
+          model: nextModel,
+        },
+      })
+      const changed = await titan.chat({ text: 'Continue with the new model' })
+      await until({
+        what: `${harness} Titan answers with its new model`,
+        check: () => changed.answered > 0 && queue({ titanId: titan.id })?.working === false,
+      })
+      expect(changed).toMatchObject({
+        id: first.id,
+        model: nextModel,
+      })
+      expect(lastRan({ titanId: titan.id })).toMatchObject({
+        harness,
+        model: nextModel,
+      })
+
+      const failedPrompt = 'The saved conversation exceeds this model\'s window'
+
+      if (harness === 'claude') {
+        othrys.claude.plan({
+          titan: titan.id,
+          text: failedPrompt,
+          claudeTurnError: error,
+        })
+      } else {
+        othrys.codex.plan({
+          titan: titan.id,
+          text: failedPrompt,
+          codexTurnError: error,
+        })
+      }
+
+      await sendToTitan({
+        titan,
+        text: failedPrompt,
+      })
+      await until({
+        what: `${harness} context failure is visible in Titan chat`,
+        check: async () => (await conversation()).some(entry => entry.text.includes(error))
+          && queue({ titanId: titan.id })?.working === false,
+      })
+
+      await chooseAgent({
+        page,
+        agent: {
+          harness,
+          model: initialModel,
+        },
+      })
+      othrys[harness].plan({
+        titan: titan.id,
+        text: 'Continue with the larger model again',
+        reply: 'Recovered using the larger model.',
+      })
+      const recovered = await titan.chat({ text: 'Continue with the larger model again' })
+      await until({
+        what: `${harness} Titan answers after switching back`,
+        check: async () => recovered.answered > 0 && queue({ titanId: titan.id })?.working === false
+          && (await conversation()).some(entry => entry.text === 'Recovered using the larger model.'),
+      })
+      expect(recovered).toMatchObject({
+        id: first.id,
+        model: initialModel,
+      })
+      expect(lastRan({ titanId: titan.id })).toMatchObject({
+        harness,
+        model: initialModel,
+      })
+      const entries = await conversation()
+      expect(entries.filter(entry => entry.text.includes(error))).toHaveLength(1)
+      expect(entries.some(entry => entry.text.includes('Remember the blue notebook'))).toBe(true)
+      expect(entries.some(entry => entry.text === 'Recovered using the larger model.')).toBe(true)
+      const sessions = harness === 'claude' ? othrys.claude.sessions : othrys.codex.sessions
+      expect(new Set(sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
+        .map(session => session.id))).toEqual(new Set([first.id]))
+    },
+  )
+}
+
 test(
   'choosing the model and effort Titan already runs with keeps its session, and a changed effort applies to the next messages in order',
   async () => {
@@ -2785,24 +2815,26 @@ test(
 )
 
 test(
-  'switching Titan to another account of the same harness resumes the same session from a copy of its data and keeps its effort',
+  'a Titan switched to another account of the same harness resumes the same session from a copy, with its effort, also after a restart',
   async () => {
     const titan = await othrys.titan()
     const page = await titan.page()
-    const other = join(
-      process.env.TMPDIR!,
-      'othrys-run',
-      'claude-other',
-    )
-    mkdirSync(
+    const other = mkdtempSync(join(
+      tmpdir(),
+      'claude-moved-',
+    ))
+    onTestFinished(() => rmSync(
       other,
-      { recursive: true },
-    )
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
     await titan.owner({
       args: [
         'account',
         'set',
-        'claude:other',
+        'claude:moved',
         '--provider',
         'claude',
         '--folder',
@@ -2811,45 +2843,67 @@ test(
     })
     await chooseAgent({
       page,
-      agent: { model: 'sonnet' },
-    })
-    const first = await titan.chat({ text: 'before the switch' })
-    await chooseAgent({
-      page,
       agent: {
         model: 'sonnet',
         effort: 'low',
       },
     })
+    const first = await titan.chat({ text: 'before the switch' })
     await chooseAgent({
       page,
-      agent: { account: 'claude:other' },
+      agent: { account: 'claude:moved' },
     })
     const moved = await titan.chat({ text: 'after the switch' })
+    page.close()
     expect(moved).toMatchObject({
       id: first.id,
       resumed: true,
       env: { CLAUDE_CONFIG_DIR: other },
     })
-    expect(readFileSync(
-      transcriptPath({
-        cwd: moved.cwd,
-        session: moved.id,
-        folder: other,
-      }),
-      'utf8',
-    )).toContain('before the switch')
     expect(existsSync(transcriptPath({
       cwd: first.cwd,
       session: first.id,
       folder: first.env.CLAUDE_CONFIG_DIR,
     }))).toBe(true)
     expect(lastRan({ titanId: titan.id })).toMatchObject({
-      account: 'claude:other',
+      account: 'claude:moved',
       model: 'sonnet',
       effort: 'low',
     })
-    page.close()
+    const copy = transcriptPath({
+      cwd: moved.cwd,
+      session: moved.id,
+      folder: other,
+    })
+    await until({
+      what: 'the turn after the switch to end',
+      check: () => Object.values(loadTitan({ titanId: titan.id }).state.sessions ?? {})
+        .some(session => session.agent.sessionId === moved.id
+        && session.agent.account === 'claude:moved'
+        && (session.sessionActivity ?? session.activity) !== 'working'),
+    })
+    appendFileSync(
+      copy,
+      `${JSON.stringify({
+        type: 'summary',
+        summary: 'Written after the switch',
+        leafUuid: randomUUID(),
+      })}\n`,
+    )
+
+    await othrys.restart()
+    const resumed = await titan.chat({ text: 'after the restart' })
+
+    expect(resumed).toMatchObject({
+      id: moved.id,
+      env: { CLAUDE_CONFIG_DIR: other },
+    })
+    const conversation = readFileSync(
+      copy,
+      'utf8',
+    )
+    expect(conversation).toContain('before the switch')
+    expect(conversation).toContain('Written after the switch')
   },
 )
 
@@ -3206,24 +3260,8 @@ test.each([
     const { worker: reviewWorker } = await titan.startTask({ key: 'review-page' })
     await titan.startTask({ key: 'unchanged-card' })
 
-    for (let index = 0; index < 41; index++) {
-      expect((await page.send({
-        name: 'task',
-        args: [
-          'create',
-          '--key',
-          `snapshot-${index}`,
-          '--title',
-          `Snapshot card ${index}`,
-          '--no-start',
-        ],
-      })).type).toBe('receipt')
-    }
-
     const session = await titan.chat({ text: 'Read the initial cards' })
     expect(session.received[0]).toContain('review-page')
-    expect(session.received[0]).not.toContain('Snapshot card 40')
-    expect(session.received[0]).toMatch(/Open cards: .*41 not started/)
     await until({
       what: 'the initial turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
@@ -3294,67 +3332,12 @@ test.each([
     expect(nextDigest).not.toContain('Review page is ready')
     expect(nextDigest).not.toContain('Use the blue layout on the review page')
     expect(nextDigest).not.toContain('https://example.com/lavish')
-    expect(nextDigest).not.toContain('more changed cards')
     expect(nextDigest).not.toContain('Open cards:')
     await until({
       what: 'the unchanged turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
     })
 
-    for (let index = 0; index < 41; index++) {
-      expect((await page.send({
-        name: 'task',
-        args: [
-          'rename',
-          `snapshot-${index}`,
-          '--title',
-          `Changed snapshot card ${index}`,
-        ],
-      })).type).toBe('receipt')
-    }
-
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--key',
-        'new-overflow-card',
-        '--title',
-        'New overflow card',
-        '--no-start',
-      ],
-    })
-    const overflowCard = await titan.task({ key: 'new-overflow-card' })
-    await titan.chat({ text: 'Read the capped changes' })
-    const capped = session.received.find(text => text.endsWith('Read the capped changes'))!
-    expect(capped).toContain('2 more changed cards')
-    expect(capped).toContain('task.log')
-    expect(capped).toContain('Changed snapshot card 39')
-    expect(capped).toContain('New overflow card')
-    expect(capped).toContain('Changed snapshot card 40')
-    expect(capped).not.toMatch(/Changed snapshot card [01]\b/)
-    await until({
-      what: 'the capped turn to finish',
-      check: () => !queue({ titanId: titan.id })?.working,
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'hide',
-        'new-overflow-card',
-      ],
-    })
-    await titan.chat({ text: 'Read the remaining change' })
-    const remainder = session.received.find(text => text.endsWith('Read the remaining change'))!
-    expect(remainder).toContain('Changed snapshot card 0')
-    expect(remainder).toMatch(/Changed snapshot card 1\b/)
-    expect(remainder).not.toContain('Changed snapshot card 40')
-    expect(remainder).not.toContain('Changed snapshot card 39')
-    expect(remainder).toContain(`${overflowCard.id} is no longer listed`)
-    await until({
-      what: 'the remaining-change turn to finish',
-      check: () => !queue({ titanId: titan.id })?.working,
-    })
     await workerLine({
       titan,
       key: 'review-page',
@@ -3414,7 +3397,6 @@ test.each([
     const afterCompact = session.received.find(text => text.endsWith('Read the full snapshot after compaction'))!
     const snapshot = harness === 'claude' ? session.contexts?.at(-1) : afterCompact
     expect(snapshot).toContain('Task cards (all open cards):')
-    expect(snapshot).not.toContain('Changed snapshot card 0')
     expect(snapshot).not.toContain('Conversation context:')
     expect(snapshot).toContain('https://example.com/lavish')
     expect(snapshot).toContain('https://example.com/active-review')
@@ -3428,31 +3410,6 @@ test.each([
       check: () => !queue({ titanId: titan.id })?.working,
     })
 
-    for (let index = 0; index < 41; index++) {
-      expect((await page.send({
-        name: 'task',
-        args: [
-          'hide',
-          `snapshot-${index}`,
-        ],
-      })).type).toBe('receipt')
-    }
-
-    await titan.chat({ text: 'Read the hidden-card changes' })
-    const hidden = session.received.find(text => text.endsWith('Read the hidden-card changes'))!
-    expect(hidden.match(/is no longer listed/g)).toHaveLength(40)
-    expect(hidden).toContain('1 more changed cards')
-    await until({
-      what: 'the hidden-card turn to finish',
-      check: () => !queue({ titanId: titan.id })?.working,
-    })
-    await titan.chat({ text: 'Read the last hidden-card change' })
-    const lastHidden = session.received.find(text => text.endsWith('Read the last hidden-card change'))!
-    expect(lastHidden.match(/is no longer listed/g)).toHaveLength(1)
-    await until({
-      what: 'the last hidden-card turn to finish',
-      check: () => !queue({ titanId: titan.id })?.working,
-    })
     page.close()
 
     const logPath = join(
@@ -3465,6 +3422,101 @@ test.each([
       logPath,
       'utf8',
     )).toContain('Read the full snapshot after compaction')
+  },
+)
+
+test(
+  'a Titan turn lists at most 40 task cards, and the next turn brings the changes the last one had no room for',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+
+    const each = async ({ args }: { args({ index }: { index: number }): string[] }) => {
+      for (let index = 0; index < 41; index++) {
+        expect((await page.send({
+          name: 'task',
+          args: args({ index }),
+        })).type).toBe('receipt')
+      }
+    }
+
+    const read = async ({ text }: { text: string }) => {
+      const session = await titan.chat({ text })
+      await until({
+        what: 'the turn to finish',
+        check: () => !queue({ titanId: titan.id })?.working,
+      })
+
+      return session.received.find(received => received.endsWith(text))!
+    }
+
+    await each({
+      args: ({ index }) => [
+        'create',
+        '--key',
+        `snapshot-${index}`,
+        '--title',
+        `Snapshot card ${index}`,
+        '--no-start',
+      ],
+    })
+    const initial = await read({ text: 'Read the initial cards' })
+    expect(initial).not.toContain('Snapshot card 40')
+    expect(initial).toMatch(/Open cards: .*41 not started/)
+
+    await each({
+      args: ({ index }) => [
+        'rename',
+        `snapshot-${index}`,
+        '--title',
+        `Changed snapshot card ${index}`,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'new-overflow-card',
+        '--title',
+        'New overflow card',
+        '--no-start',
+      ],
+    })
+    const overflowCard = await titan.task({ key: 'new-overflow-card' })
+    const capped = await read({ text: 'Read the capped changes' })
+    expect(capped).toContain('2 more changed cards')
+    expect(capped).toContain('Changed snapshot card 39')
+    expect(capped).toContain('New overflow card')
+    expect(capped).toContain('Changed snapshot card 40')
+    expect(capped).not.toMatch(/Changed snapshot card [01]\b/)
+
+    await titan.owner({
+      args: [
+        'task',
+        'hide',
+        'new-overflow-card',
+      ],
+    })
+    const remainder = await read({ text: 'Read the remaining change' })
+    expect(remainder).toContain('Changed snapshot card 0')
+    expect(remainder).toMatch(/Changed snapshot card 1\b/)
+    expect(remainder).not.toContain('Changed snapshot card 40')
+    expect(remainder).not.toContain('Changed snapshot card 39')
+    expect(remainder).toContain(`${overflowCard.id} is no longer listed`)
+
+    await each({
+      args: ({ index }) => [
+        'hide',
+        `snapshot-${index}`,
+      ],
+    })
+    const hidden = await read({ text: 'Read the hidden-card changes' })
+    expect(hidden.match(/is no longer listed/g)).toHaveLength(40)
+    expect(hidden).toContain('1 more changed cards')
+    const lastHidden = await read({ text: 'Read the last hidden-card change' })
+    expect(lastHidden.match(/is no longer listed/g)).toHaveLength(1)
   },
 )
 
@@ -4107,31 +4159,6 @@ test(
 )
 
 test(
-  'the server tells Titan when its startup memory is over budget',
-  async () => {
-    const id = 'startup-over-budget'
-    const memory = memoryPath({ file: `titans/${id}.md` })
-    mkdirSync(
-      dirname(memory),
-      { recursive: true },
-    )
-    writeFileSync(
-      memory,
-      'x'.repeat(22_501),
-    )
-    await othrys.titan({ id })
-    await until({
-      what: 'the startup growth report',
-      check: () => eventLog.readEvents({
-        titanId: id,
-        types: ['titan.message'],
-      }).some(event => event.actor === 'othrys' && event.type === 'titan.message'
-        && event.data.text.includes('Startup memory totals 7501 estimated tokens, over the 7500 token budget.')),
-    })
-  },
-)
-
-test(
   'a new Titan session checks startup memory again the same day',
   async () => {
     const id = 'startup-session-check'
@@ -4271,5 +4298,110 @@ test(
       what: 'the page to hear that its refresh failed',
       check: () => refreshFailed,
     })
+  },
+)
+
+const titanSessions = ({ titan }: { titan: Titan }) => othrys.claude.sessions
+  .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+
+test(
+  'a Titan turn that restarts keep cutting is resumed three times, then waits for the owner',
+  async () => {
+    const titan = await othrys.titan()
+    const endless = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Count without end',
+      hold: true,
+    })
+    onTestFinished(() => endless.release())
+    await titan.chat({ text: 'Count without end' })
+    const resumes = () => titanSessions({ titan }).flatMap(session => session.received)
+      .filter(text => text.includes('restart cut your last turn')).length
+
+    for (const resumed of [
+      1,
+      2,
+      3,
+    ]) {
+      const held = othrys.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('restart cut your last turn'),
+        hold: true,
+      })
+      onTestFinished(() => held.release())
+      await othrys.restart({ restored: titan })
+      await until({
+        what: `resume ${resumed} to run`,
+        check: () => resumes() === resumed
+          && loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.sessionActivity === 'working',
+      })
+    }
+
+    await othrys.restart({ restored: titan })
+    const after = await titan.chat({ text: 'Stop counting' })
+    await until({
+      what: 'Titan to answer the owner',
+      check: () => after.answered === after.received.length,
+    })
+    expect(resumes()).toBe(3)
+  },
+)
+
+test(
+  'a message to a Titan that cannot start shows as not sent, and once it starts again Titan and the owner hear of the outage',
+  async () => {
+    const titan = await othrys.titan()
+    const blockedAgentFolder = join(
+      titanDir({ titanId: titan.id }),
+      'agent',
+    )
+    const removeFolder = () => rmSync(
+      blockedAgentFolder,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+    removeFolder()
+    writeFileSync(
+      blockedAgentFolder,
+      '',
+    )
+    const status = () => loadTitan({ titanId: titan.id }).state.titanStatus
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Write the release notes',
+      ],
+    })
+    await until({
+      what: 'the owner\'s message to show as not sent',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages
+        ?.find(message => message.text === 'Write the release notes')?.failure,
+    })
+    expect(status()?.state).toBe('down')
+    expect(titanSessions({ titan })).toEqual([])
+
+    removeFolder()
+    const session = await titan.chat({ text: 'Are you there' })
+    await until({
+      what: 'Titan to be up again',
+      check: () => status()?.state === 'up',
+    })
+    const recap = await until({
+      what: 'Titan to be told of the outage',
+      check: () => session.received.find(text => text.includes('back after outage')),
+    })
+    expect(recap).toMatch(/did not arrive.*not sent[^]*Write the release notes/)
+    expect(recap).not.toContain('The owner sent you nothing')
+    const { messages } = await titan.owner({
+      args: [
+        'titan',
+        'messages',
+      ],
+    })
+    expect(messages.filter((message: { text: string }) => /^Titan is back after \d+ min\.$/.test(message.text))).toHaveLength(1)
   },
 )

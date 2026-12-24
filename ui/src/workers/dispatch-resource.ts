@@ -24,7 +24,7 @@ function createDispatch({ scope }: { scope: string }) {
         return state
       }
 
-      const rule = state.dispatch.rules.titan
+      const rule = state.dispatch.rules?.titan
       const base = rule?.candidates[0] ?? { harness: 'claude' as const }
       const candidate = {
         ...base,
@@ -52,7 +52,7 @@ function createDispatch({ scope }: { scope: string }) {
       state,
       patch,
     }) => {
-      const candidate: Partial<AgentConfig> | undefined = state.dispatch.rules.titan?.candidates[0]
+      const candidate: Partial<AgentConfig> | undefined = state.dispatch.rules?.titan?.candidates[0]
 
       return !!candidate && Object.entries(patch).every(([
         key,
@@ -80,7 +80,7 @@ export function dispatchSettings() {
 }
 
 // The editable document as rule show prints it; a write is the merge patch rule apply takes.
-export interface SavedDispatch {
+interface SavedDispatch {
   document: DispatchDocument
   revision: number
 }

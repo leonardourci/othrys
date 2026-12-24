@@ -41,18 +41,17 @@ async fn a_failed_native_load_returns_only_its_private_frame() {
     assert_eq!(response["error"], "model load failed");
 }
 
-#[tokio::test]
-async fn a_new_install_offers_the_model_and_recording_leases_protect_deletion() {
-    let cache = tempfile::tempdir().unwrap();
+fn start(cache: &std::path::Path, options: &[&str]) -> (Running, String) {
     let mut process = Command::new(env!("CARGO_BIN_EXE_othrys-voice-server"))
         .args(["--port", "0"])
-        .env("HF_HUB_CACHE", cache.path())
+        .args(options)
+        .env("HF_HUB_CACHE", cache)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::null())
         .spawn()
         .unwrap();
     let output = process.stdout.take().unwrap();
-    let _running = Running(process);
+    let running = Running(process);
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut line = String::new();
@@ -61,7 +60,50 @@ async fn a_new_install_offers_the_model_and_recording_leases_protect_deletion() 
     });
     let ready: Value =
         serde_json::from_str(&receiver.recv_timeout(Duration::from_secs(20)).unwrap()).unwrap();
-    let url = ready["url"].as_str().unwrap();
+    (running, ready["url"].as_str().unwrap().to_owned())
+}
+
+#[test]
+fn exit_without_clients_requires_a_duration() {
+    let output = Command::new(env!("CARGO_BIN_EXE_othrys-voice-server"))
+        .arg("--exit-without-clients")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("requires a number of seconds"));
+}
+
+#[tokio::test]
+async fn it_stays_while_a_client_listens_and_exits_by_itself_once_none_does() {
+    let cache = tempfile::tempdir().unwrap();
+    let (mut running, url) = start(cache.path(), &["--exit-without-clients", "3"]);
+    let events = reqwest::Client::new()
+        .post(format!("{url}/voice/events"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(running.0.try_wait().unwrap().is_none());
+    drop(events);
+    let exited = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            if let Some(status) = running.0.try_wait().unwrap() {
+                return status;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(exited.success());
+}
+
+#[tokio::test]
+async fn a_new_install_offers_the_model_and_recording_leases_protect_deletion() {
+    let cache = tempfile::tempdir().unwrap();
+    let (_running, url) = start(cache.path(), &[]);
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .build()

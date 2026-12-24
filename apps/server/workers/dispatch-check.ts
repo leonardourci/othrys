@@ -1,0 +1,983 @@
+import type { Account, Harness, TitanDispatch } from './dispatch-config.ts'
+import { fallbackAccount, HARNESSES, providerIdOf } from './providers.ts'
+import { asRecord } from '#core/command-validation.ts'
+import { harnessControls } from './controls.ts'
+import { AGENT_FLAG } from './model.ts'
+import { ACCOUNT_LABEL_MAX, homeFolderValid, LINE_BREAK } from './account-choice.ts'
+import { isLevel, unknownLevelProblem } from './levels.ts'
+
+// The one document Settings, the CLI and Titan read and change: heads dispatch and its accounts.
+export interface DispatchDocument extends TitanDispatch {
+  accounts: Record<string, Account>
+}
+
+export interface DispatchIssue {
+  path: string
+  level: 'error' | 'warning'
+  problem: string
+  // An error a saved document can still be read with; a save may not add a new one.
+  readable?: true
+}
+
+export interface DispatchChange {
+  path: string
+  before?: unknown
+  after?: unknown
+}
+
+type Fields = Record<string, unknown>
+type Report = ({
+  segments,
+  problem,
+  readable,
+}: {
+  segments: string[]
+  problem: string
+  readable?: boolean
+}) => void
+
+export { HARNESSES } from './providers.ts'
+export const NAME = /^[a-z][a-z0-9:._-]{0,79}$/
+export const NAME_RULE = 'names use lowercase letters, digits, colon, dot, underscore and dash'
+const DOCUMENT_FIELDS = [
+  'rules',
+  'levels',
+  'helper',
+  'default',
+  'main',
+  'accounts',
+]
+const RULE_FIELDS = [
+  'when',
+  'candidates',
+]
+const CANDIDATE_FIELDS = [
+  'harness',
+  'account',
+  'model',
+  'effort',
+  'mode',
+  'fast',
+]
+export { LEVELS } from './levels.ts'
+const LEVEL_FIELDS = [
+  'when',
+  'effort',
+  'models',
+]
+const ACCOUNT_FIELDS = [
+  'provider',
+  'folder',
+  'label',
+]
+
+// The harness's own login, which Titan and workers run on while no account is registered.
+export { fallbackAccount } from './providers.ts'
+
+const FALLBACK_ACCOUNTS: Fields = Object.fromEntries(HARNESSES.map(provider => [
+  fallbackAccount({ provider }),
+  { provider },
+]))
+
+// Claude Code takes a 1M-context suffix on any model it lists, such as opus[1m].
+export const ONE_MILLION = /\[1m\]$/
+
+export const offered = ({
+  harness,
+  model,
+  available,
+}: {
+  harness: Harness
+  model: string
+  available: string[]
+}) => available.includes(harness === 'claude' ? model.replace(
+  ONE_MILLION,
+  '',
+) : model)
+
+const pointer = ({ segments }: { segments: string[] }) => segments
+  .map(segment => `/${segment.replaceAll(
+    '~',
+    '~0',
+  ).replaceAll(
+    '/',
+    '~1',
+  )}`)
+  .join('')
+
+export function harnessValues({
+  harness,
+  setting,
+}: {
+  harness: Harness
+  setting: 'effort'
+}): string[] {
+  const controls = harnessControls({
+    provider: providerIdOf({ harness }),
+    hosted: true,
+  })?.controls ?? []
+
+  return controls.find(control => control.setting === setting)?.options
+    .map(option => option.value) ?? []
+}
+
+export function effortProblem({
+  harness,
+  model,
+  effort,
+}: {
+  harness: Harness
+  model?: string
+  effort: string
+}): string | undefined {
+  const efforts = harnessValues({
+    harness,
+    setting: 'effort',
+  })
+
+  if (!efforts.length || efforts.includes(effort)) {
+    return undefined
+  }
+
+  return `${model ? `${harness}/${model}` : harness} has no effort ${effort}; it takes ${efforts.join(', ')}`
+}
+
+const EFFORT_ORDER = [
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+]
+
+export const knownEfforts = (): string[] => {
+  const offered = HARNESSES.flatMap(harness => harnessValues({
+    harness,
+    setting: 'effort',
+  }))
+
+  return EFFORT_ORDER.filter(effort => offered.includes(effort))
+}
+
+export function fitEffort({
+  efforts,
+  effort,
+  name,
+}: {
+  efforts: string[]
+  effort: string
+  name: string
+}): {
+  effort?: string
+  note?: string
+} {
+  if (!efforts.length) {
+    return {}
+  }
+
+  if (efforts.includes(effort)) {
+    return { effort }
+  }
+
+  const below = EFFORT_ORDER.slice(
+    0,
+    Math.max(
+      EFFORT_ORDER.indexOf(effort),
+      0,
+    ),
+  )
+  const used = below.filter(value => efforts.includes(value)).at(-1)
+    ?? EFFORT_ORDER.find(value => efforts.includes(value)) ?? efforts[0]!
+
+  return {
+    effort: used,
+    note: `${name}: ${effort} not offered, uses ${used}`,
+  }
+}
+
+function fieldsOf({
+  value,
+  allowed,
+  segments,
+  what,
+  error,
+}: {
+  value: unknown
+  allowed: string[]
+  segments: string[]
+  what: string
+  error: Report
+}): Fields | undefined {
+  const fields = asRecord({ value })
+
+  if (!fields) {
+    error({
+      segments,
+      problem: `${what} must be an object`,
+    })
+
+    return undefined
+  }
+
+  for (const key of Object.keys(fields).filter(key => !allowed.includes(key))) {
+    error({
+      segments: [
+        ...segments,
+        key,
+      ],
+      problem: `unknown field; ${what} takes ${allowed.join(', ')}`,
+      readable: true,
+    })
+  }
+
+  return fields
+}
+
+function checkCandidates({
+  value,
+  segments,
+  catalog,
+  accounts,
+  values = true,
+  noun = 'candidate',
+  error,
+  warn,
+}: {
+  value: unknown
+  segments: string[]
+  catalog?: Partial<Record<Harness, string[]>>
+  accounts?: Fields
+  values?: boolean
+  noun?: 'candidate' | 'model'
+  error: Report
+  warn: Report
+}): void {
+  if (!Array.isArray(value)) {
+    error({
+      segments,
+      problem: `${noun}s must be a list`,
+    })
+
+    return
+  }
+
+  if (!value.length) {
+    error({
+      segments,
+      problem: `needs at least one ${noun}`,
+      readable: true,
+    })
+  }
+
+  const seen = new Set<string>()
+
+  value.forEach((
+    raw,
+    index,
+  ) => {
+    const at = [
+      ...segments,
+      String(index),
+    ]
+    const candidate = fieldsOf({
+      value: raw,
+      allowed: CANDIDATE_FIELDS,
+      segments: at,
+      what: `a ${noun}`,
+      error,
+    })
+
+    if (!candidate) {
+      return
+    }
+
+    const harness = candidate.harness as Harness
+
+    if (!HARNESSES.includes(harness)) {
+      error({
+        segments: [
+          ...at,
+          'harness',
+        ],
+        problem: `harness must be one of ${HARNESSES.join(', ')}`,
+      })
+
+      return
+    }
+
+    const pair = JSON.stringify([
+      harness,
+      candidate.account ?? null,
+    ])
+
+    if (seen.has(pair)) {
+      error({
+        segments: [
+          ...at,
+          'account',
+        ],
+        problem: `${harness} / ${candidate.account ?? 'automatic account'} is already used in this ${noun === 'model' ? 'level' : 'rule'}; choose another account or remove this ${noun}`,
+        readable: true,
+      })
+    }
+
+    seen.add(pair)
+
+    if (candidate.account !== undefined) {
+      const name = candidate.account
+      const validName = typeof name === 'string' && NAME.test(name)
+      const problem = validName && accounts ? accountProblem({
+        name,
+        harness,
+        accounts,
+      }) : undefined
+
+      if (!validName || problem) {
+        error({
+          segments: [
+            ...at,
+            'account',
+          ],
+          problem: problem ?? NAME_RULE,
+        })
+      }
+    }
+
+    for (const key of [
+      'model',
+      'effort',
+    ] as const) {
+      const field = key === 'effort' && noun === 'model' ? undefined : candidate[key]
+
+      if (field === undefined) {
+        continue
+      }
+
+      if (typeof field !== 'string' || !AGENT_FLAG.test(field)) {
+        error({
+          segments: [
+            ...at,
+            key,
+          ],
+          problem: `${key} has characters a harness flag cannot take`,
+        })
+        continue
+      }
+
+      const model = typeof candidate.model === 'string' ? candidate.model : undefined
+      const problem = key === 'effort' && values ? effortProblem({
+        harness,
+        model,
+        effort: field,
+      }) : undefined
+
+      if (problem) {
+        error({
+          segments: [
+            ...at,
+            key,
+          ],
+          problem,
+          readable: true,
+        })
+      }
+
+      const available = catalog?.[harness]
+
+      if (key === 'model' && available?.length && !offered({
+        harness,
+        model: field,
+        available,
+      })) {
+        warn({
+          segments: [
+            ...at,
+            key,
+          ],
+          problem: `${harness} does not offer model ${field} now`,
+        })
+      }
+    }
+
+    if (candidate.fast !== undefined && typeof candidate.fast !== 'boolean') {
+      error({
+        segments: [
+          ...at,
+          'fast',
+        ],
+        problem: 'fast must be true or false',
+      })
+    }
+  })
+}
+
+export function accountProblem({
+  name,
+  harness,
+  accounts,
+}: {
+  name: unknown
+  harness?: Harness
+  accounts?: Fields
+}): string | undefined {
+  if (typeof name !== 'string' || !NAME.test(name)) {
+    return NAME_RULE
+  }
+
+  const registered = accounts && Object.keys(accounts).length ? accounts : FALLBACK_ACCOUNTS
+  const account = Object.hasOwn(
+    registered,
+    name,
+  ) ? asRecord({ value: registered[name] }) : undefined
+
+  if (!account) {
+    return `${name} is not a registered account; use ${Object.keys(registered).join(', ')}`
+  }
+
+  return harness && account.provider !== harness ? `${name} is a ${String(account.provider)} account` : undefined
+}
+
+function checkAccounts({
+  value,
+  exists,
+  error,
+  warn,
+}: {
+  value: unknown
+  exists?({ folder }: { folder: string }): boolean
+  error: Report
+  warn: Report
+}): Fields | undefined {
+  const accounts = fieldsOf({
+    value,
+    allowed: Object.keys(asRecord({ value }) ?? {}),
+    segments: ['accounts'],
+    what: 'accounts',
+    error,
+  })
+
+  for (const [
+    name,
+    raw,
+  ] of Object.entries(accounts ?? {})) {
+    const at = [
+      'accounts',
+      name,
+    ]
+    const account = fieldsOf({
+      value: raw,
+      allowed: ACCOUNT_FIELDS,
+      segments: at,
+      what: 'an account',
+      error,
+    })
+
+    if (!NAME.test(name)) {
+      error({
+        segments: at,
+        problem: NAME_RULE,
+      })
+    }
+
+    if (!account) {
+      continue
+    }
+
+    if (!HARNESSES.includes(account.provider as Harness)) {
+      error({
+        segments: [
+          ...at,
+          'provider',
+        ],
+        problem: `provider must be one of ${HARNESSES.join(', ')}`,
+      })
+    }
+
+    const folder = account.folder
+
+    const label = account.label
+    const labelValid = label === undefined || (typeof label === 'string'
+      && !!label.trim() && label.length <= ACCOUNT_LABEL_MAX && !LINE_BREAK.test(label))
+
+    if (!labelValid) {
+      error({
+        segments: [
+          ...at,
+          'label',
+        ],
+        problem: `account label takes 1 to ${ACCOUNT_LABEL_MAX} characters on one line`,
+      })
+    }
+
+    if (typeof folder !== 'string' || !homeFolderValid({ folder })) {
+      error({
+        segments: [
+          ...at,
+          'folder',
+        ],
+        problem: 'needs an absolute login folder or ~/path',
+      })
+    } else if (exists && !exists({ folder })) {
+      warn({
+        segments: [
+          ...at,
+          'folder',
+        ],
+        problem: `login folder ${folder} does not exist`,
+      })
+    }
+  }
+
+  return accounts
+}
+
+export function checkLevels({
+  value,
+  catalog,
+  accounts,
+  error,
+  warn,
+}: {
+  value: unknown
+  catalog?: Partial<Record<Harness, string[]>>
+  accounts?: Fields
+  error: Report
+  warn?: Report
+}): void {
+  if (value === undefined) {
+    return
+  }
+
+  const levels = asRecord({ value })
+
+  if (!levels) {
+    error({
+      segments: ['levels'],
+      problem: 'levels must be an object',
+    })
+
+    return
+  }
+
+  for (const [
+    name,
+    raw,
+  ] of Object.entries(levels)) {
+    const at = [
+      'levels',
+      name,
+    ]
+
+    if (!isLevel({ name })) {
+      error({
+        segments: at,
+        problem: unknownLevelProblem({ name }),
+      })
+    }
+
+    checkModelList({
+      value: raw,
+      at,
+      what: 'a level',
+      catalog,
+      accounts,
+      error,
+      warn,
+    })
+  }
+}
+
+function checkModelList({
+  value,
+  at,
+  what,
+  catalog,
+  accounts,
+  error,
+  warn,
+}: {
+  value: unknown
+  at: string[]
+  what: string
+  catalog?: Partial<Record<Harness, string[]>>
+  accounts?: Fields
+  error: Report
+  warn?: Report
+}): void {
+  const level = fieldsOf({
+    value,
+    allowed: LEVEL_FIELDS,
+    segments: at,
+    what,
+    error,
+  })
+
+  if (!level) {
+    return
+  }
+
+  const known = knownEfforts()
+
+  if (typeof level.effort !== 'string' || !known.includes(level.effort)) {
+    error({
+      segments: [
+        ...at,
+        'effort',
+      ],
+      problem: `needs an effort for all its models, one of ${known.join(', ')}`,
+    })
+  }
+
+  checkCandidates({
+    value: level.models,
+    segments: [
+      ...at,
+      'models',
+    ],
+    catalog,
+    accounts,
+    noun: 'model',
+    error,
+    warn: warn ?? (() => {}),
+  })
+}
+
+// Shape and characters only, for a start override whose harness is not chosen yet.
+export function candidateIssues({ value }: { value: unknown }): DispatchIssue[] {
+  const issues: DispatchIssue[] = []
+
+  const error: Report = ({
+    segments,
+    problem,
+  }) => {
+    issues.push({
+      path: pointer({ segments }),
+      level: 'error',
+      problem,
+    })
+  }
+
+  checkCandidates({
+    value,
+    segments: [],
+    values: false,
+    error,
+    warn: () => {},
+  })
+
+  return issues
+}
+
+// Every problem at once, each at its JSON pointer; errors block a save, warnings do not.
+export function checkDispatch({
+  document,
+  catalog,
+  exists,
+}: {
+  document: unknown
+  catalog?: Partial<Record<Harness, string[]>>
+  exists?({ folder }: { folder: string }): boolean
+}): DispatchIssue[] {
+  const issues: DispatchIssue[] = []
+
+  const report = ({ level }: { level: DispatchIssue['level'] }): Report => ({
+    segments,
+    problem,
+    readable,
+  }) => {
+    const issue: DispatchIssue = {
+      path: pointer({ segments }),
+      level,
+      problem,
+    }
+
+    if (readable) {
+      issue.readable = true
+    }
+
+    issues.push(issue)
+  }
+
+  const error = report({ level: 'error' })
+  const warn = report({ level: 'warning' })
+  const fields = fieldsOf({
+    value: document,
+    allowed: DOCUMENT_FIELDS,
+    segments: [],
+    what: 'heads dispatch',
+    error,
+  })
+
+  if (!fields) {
+    return issues
+  }
+
+  const accounts = checkAccounts({
+    value: fields.accounts,
+    exists,
+    error,
+    warn,
+  })
+  const rules = fields.rules === undefined ? {} : fieldsOf({
+    value: fields.rules,
+    allowed: Object.keys(asRecord({ value: fields.rules }) ?? {}),
+    segments: ['rules'],
+    what: 'rules',
+    error,
+  }) ?? {}
+
+  for (const [
+    name,
+    raw,
+  ] of Object.entries(rules)) {
+    const at = [
+      'rules',
+      name,
+    ]
+    const rule = fieldsOf({
+      value: raw,
+      allowed: RULE_FIELDS,
+      segments: at,
+      what: 'a rule',
+      error,
+    })
+
+    if (!NAME.test(name) || name === 'default') {
+      error({
+        segments: at,
+        problem: name === 'default' ? 'default is its own candidate list, not a rule' : NAME_RULE,
+      })
+    }
+
+    if (!rule) {
+      continue
+    }
+
+    if (typeof rule.when !== 'string' || !rule.when.trim()) {
+      error({
+        segments: [
+          ...at,
+          'when',
+        ],
+        problem: 'needs a plain-language when',
+      })
+    }
+
+    checkCandidates({
+      value: rule.candidates,
+      segments: [
+        ...at,
+        'candidates',
+      ],
+      catalog,
+      accounts,
+      error,
+      warn,
+    })
+  }
+
+  checkLevels({
+    value: fields.levels,
+    catalog,
+    accounts,
+    error: ({
+      segments,
+      problem,
+    }) => error({
+      segments,
+      problem,
+    }),
+    warn,
+  })
+
+  if (fields.helper !== undefined && fields.helper !== 'auto') {
+    checkModelList({
+      value: fields.helper,
+      at: ['helper'],
+      what: 'the routine helper',
+      catalog,
+      accounts,
+      error,
+      warn,
+    })
+  }
+
+  if (fields.default !== undefined) {
+    checkCandidates({
+      value: fields.default,
+      segments: ['default'],
+      catalog,
+      accounts,
+      error,
+      warn,
+    })
+  }
+
+  if (fields.main !== undefined) {
+    const problem = accountProblem({
+      name: fields.main,
+      accounts,
+    })
+
+    if (problem) {
+      error({
+        segments: ['main'],
+        problem,
+        readable: problem !== NAME_RULE,
+      })
+    }
+  }
+
+  return issues
+}
+
+// RFC 7386: an object merges key by key, null removes a key, and anything else replaces the value.
+export function mergePatch({
+  target,
+  patch,
+}: {
+  target: unknown
+  patch: unknown
+}): unknown {
+  const changes = asRecord({ value: patch })
+
+  if (!changes) {
+    return structuredClone(patch)
+  }
+
+  const result: Fields = structuredClone(asRecord({ value: target }) ?? {})
+
+  for (const [
+    key,
+    value,
+  ] of Object.entries(changes)) {
+    if (value === null) {
+      delete result[key]
+    } else {
+      result[key] = mergePatch({
+        target: result[key],
+        patch: value,
+      })
+    }
+  }
+
+  return result
+}
+
+const sorted = ({ value }: { value: unknown }): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(item => sorted({ value: item }))
+  }
+
+  const fields = asRecord({ value })
+
+  return fields ? Object.fromEntries(Object.keys(fields).sort()
+    .map(key => [
+      key,
+      sorted({ value: fields[key] }),
+    ])) : value
+}
+
+// Key order never counts as a change.
+export const canonical = ({ value }: { value: unknown }) => JSON.stringify(sorted({ value }))
+
+// The values a patch changes, each at the deepest path the patch names.
+export function patchChanges({
+  document,
+  patch,
+  segments = [],
+}: {
+  document: unknown
+  patch: unknown
+  segments?: string[]
+}): DispatchChange[] {
+  const changes = asRecord({ value: patch })
+
+  if (!changes) {
+    return []
+  }
+
+  const current = asRecord({ value: document })
+
+  return Object.entries(changes).flatMap(([
+    key,
+    value,
+  ]) => {
+    const at = [
+      ...segments,
+      key,
+    ]
+    const before = current && Object.hasOwn(
+      current,
+      key,
+    ) ? current[key] : undefined
+
+    if (asRecord({ value }) && asRecord({ value: before })) {
+      return patchChanges({
+        document: before,
+        patch: value,
+        segments: at,
+      })
+    }
+
+    const after = value === null ? undefined : mergePatch({
+      target: before,
+      patch: value,
+    })
+
+    return canonical({ value: before }) === canonical({ value: after }) ? [] : [
+      {
+        path: pointer({ segments: at }),
+        before,
+        after,
+      },
+    ]
+  })
+}
+
+// A change is out of date once any value it replaces is no longer what it saw.
+export function outOfDate({
+  document,
+  changes,
+}: {
+  document: unknown
+  changes: DispatchChange[]
+}): boolean {
+  return changes.some(change => canonical({
+    value: valueAt({
+      document,
+      path: change.path,
+    }),
+  }) !== canonical({ value: change.before }))
+}
+
+const keysOf = ({ path }: { path: string }) => path.split('/').slice(1)
+  .map(segment => segment.replaceAll(
+    '~1',
+    '/',
+  ).replaceAll(
+    '~0',
+    '~',
+  ))
+
+function valueAt({
+  document,
+  path,
+}: {
+  document: unknown
+  path: string
+}): unknown {
+  let value = document
+
+  for (const key of keysOf({ path })) {
+    const fields = asRecord({ value })
+    value = fields && Object.hasOwn(
+      fields,
+      key,
+    ) ? fields[key] : undefined
+  }
+
+  return value
+}

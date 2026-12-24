@@ -18,11 +18,18 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       tests: ${{ steps.scope.outputs.tests }}
       voice: ${{ steps.scope.outputs.voice }}
+      hooks: ${{ steps.scope.outputs.hooks }}
       fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
-      covered: ${{ steps.covered.outputs.cache-hit }}
+      covered: ${{ steps.notes.outputs.only == 'true' || steps.covered.outputs.cache-hit == 'true' }}
+      code: ${{ steps.code.outputs.code }}
+      parts: ${{ steps.parts.outputs.parts }}
+      others: ${{ steps.parts.outputs.others }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,11 +42,30 @@ jobs:
 
       - run: npm install --prefix "$RUNNER_TEMP/deslop-scope" --ignore-scripts --no-audit --no-fund --package-lock=false "$(jq -r .devDependencies.deslop package.json)"
 
+      # The earlier result counts even when main has moved: main runs everything after the merge.
+      - id: notes
+        name: See whether only release notes changed since a green run
+        if: github.event_name == 'pull_request' && github.event.before != ''
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          only=false
+          if git fetch --quiet --depth=1 origin "$BEFORE" && git diff --quiet "$BEFORE" HEAD^2 -- . ':(exclude)changelog/next/'; then
+            # Another pull request can have the same commit, so each of its runs must have passed.
+            passed=$(gh run list --workflow tests.yml --event pull_request --commit "$BEFORE" --json conclusion --jq 'length > 0 and all(.conclusion == "success")') || passed=false
+            if [ "$passed" = true ]; then only=true; fi
+          fi
+          echo "only=$only" | tee -a "$GITHUB_OUTPUT"
+
       - id: scope
         shell: bash
+        env:
+          ONLY_NOTES: ${{ steps.notes.outputs.only }}
         run: |
           git diff --no-renames --name-only -z HEAD^1 HEAD > "$RUNNER_TEMP/paths"
-          node --input-type=module -e "
+          scope=$(node --input-type=module -e "
             import { readFileSync, realpathSync } from 'node:fs'
             import { createRequire } from 'node:module'
             const deslop = realpathSync(process.env.RUNNER_TEMP + '/deslop-scope/node_modules/deslop')
@@ -51,27 +77,43 @@ jobs:
             const paths = readFileSync(process.argv[1], 'utf8').split('\0').filter(Boolean)
             if (!paths.length) throw new Error('Empty change list')
             const selected = select({ config, paths })
-            const tests = selected.checks.includes('Lint, build and tests') ? 'all' : 'none'
             const voice = paths.some(path =>
               ((path.startsWith('voice-server/') || path.startsWith('scripts/voice/')) && !path.endsWith('.md')) ||
-              ['server/store/storage.ts', 'server/cli/version.ts', 'server/cli/voice-inputs.ts', 'server/core/run-process.ts', 'server/voice/protocol.ts'].includes(path) ||
+              ['apps/server/store/storage.ts', 'apps/server/cli/version.ts', 'apps/server/cli/voice-inputs.ts', 'apps/server/core/run-process.ts', 'apps/server/voice/protocol.ts'].includes(path) ||
               path === 'package.json' ||
               path === 'pnpm-lock.yaml' ||
               path === '.github/workflows/voice-build.yml' ||
               path === '.github/workflows/tests.yml' ||
               path === '.github/workflows/release.yml')
-            console.log('tests=' + tests)
-            console.log('voice=' + voice)
-          " "$RUNNER_TEMP/paths" >> "$GITHUB_OUTPUT"
-          cat "$GITHUB_OUTPUT"
+            const hooks = paths.some(path => path.startsWith('hook-program/') || path === '.github/workflows/hook-program.yml')
+            console.log(selected.checks.includes('Lint, build and tests') + ' ' + voice + ' ' + hooks)
+          " "$RUNNER_TEMP/paths")
+          read -r wants_tests voice hooks <<< "$scope"
+          tests=none
+          if [ "$wants_tests" = true ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            tests=$(node scripts/ci/test-scope.ts "$RUNNER_TEMP/paths")
+          elif [ "$wants_tests" = true ]; then
+            tests=all
+          fi
+          if [ "$ONLY_NOTES" = true ]; then voice=false hooks=false; fi
+          printf 'tests=%s\nvoice=%s\nhooks=%s\n' "$tests" "$voice" "$hooks" | tee -a "$GITHUB_OUTPUT"
+
+      - id: parts
+        if: github.event_name == 'push' || steps.scope.outputs.tests != 'none'
+        env:
+          TESTS: ${{ github.event_name == 'push' && 'all' || steps.scope.outputs.tests }}
+        shell: bash
+        run: node scripts/ci/test-parts.ts plan "$TESTS" | tee -a "$GITHUB_OUTPUT"
 
       - id: fingerprint
-        if: steps.scope.outputs.tests == 'all'
+        if: steps.scope.outputs.tests != 'none'
         shell: bash
+        env:
+          TESTS: ${{ steps.scope.outputs.tests }}
         run: |
           fingerprint=
           if ! git diff --quiet HEAD^1 HEAD -- . ':(exclude)changelog/'; then
-            fingerprint=$(git diff --binary HEAD^1 HEAD -- . ':(exclude)changelog/' | git hash-object --stdin)
+            fingerprint=$( { git diff --binary HEAD^1 HEAD -- . ':(exclude)changelog/'; echo "tests=$TESTS"; } | git hash-object --stdin)
           fi
           echo "fingerprint=$fingerprint" | tee -a "$GITHUB_OUTPUT"
 
@@ -82,6 +124,15 @@ jobs:
           path: tests-passed
           key: tests-passed-${{ steps.fingerprint.outputs.fingerprint }}
           lookup-only: true
+
+      - id: code
+        if: github.event_name == 'pull_request' && steps.scope.outputs.tests != 'none'
+        shell: bash
+        env:
+          PARTS: ${{ steps.parts.outputs.parts }}
+        run: |
+          code=$(node scripts/ci/code-fingerprint.ts "$RUNNER_TEMP/deslop-scope/node_modules/deslop/package.json" "$PARTS")
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
   changelog:
     name: Changelog
@@ -111,59 +162,94 @@ jobs:
     environment: ${{ github.event_name == 'pull_request' && needs.scope.outputs.covered != 'true' && 'ci' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
     env:
+      PART: 1
+      TESTS: ${{ fromJSON(needs.scope.result == 'success' && needs.scope.outputs.parts || '{"1":"all"}')['1'] }}
+      OTHERS: ${{ needs.scope.result == 'success' && needs.scope.outputs.others || '[]' }}
+      CODE: ${{ needs.scope.result == 'success' && needs.scope.outputs.code || '' }}
       COVERED: ${{ needs.scope.outputs.covered == 'true' }}
       FINGERPRINT: ${{ github.event_name == 'pull_request' && needs.scope.outputs.fingerprint || '' }}
     steps:
       - name: Covered by an earlier green run
         if: env.COVERED == 'true'
-        run: echo "An earlier green run of this pull request tested the same changes (fingerprint $FINGERPRINT)."
+        run: echo "An earlier green run of this pull request tested the same changes."
 
-      - uses: actions/checkout@v4
+      - &earlier
+        id: earlier
+        name: Find these tests in an earlier run of the same code
+        if: env.COVERED != 'true' && env.CODE != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/test-reports
+          key: part-passed-${{ env.CODE }}-${{ env.PART }}
+
+      - &checkout
+        uses: actions/checkout@v4
         if: env.COVERED != 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - &node
+        uses: actions/setup-node@v4
         if: env.COVERED != 'true'
         with:
           node-version: 24
 
-      - if: env.COVERED != 'true'
+      - &corepack
+        if: env.COVERED != 'true'
         run: corepack enable
 
-      - if: env.COVERED != 'true'
+      - &install
+        if: env.COVERED != 'true'
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright browsers
-        if: env.COVERED != 'true'
+      - &browsers
+        name: Install Playwright browsers
+        if: env.COVERED != 'true' && steps.earlier.outputs.cache-hit != 'true'
         uses: ./.github/actions/playwright
         timeout-minutes: 5
 
+      - &hook-program
+        name: Take the hook program from the cache
+        if: env.COVERED != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: hook-program/built
+          key: hook-program-${{ hashFiles('hook-program/src/**', 'hook-program/Cargo.toml', 'hook-program/Cargo.lock', 'hook-program/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
+
       - name: Lint and build
         if: env.COVERED != 'true'
+        env:
+          OTHRYS_REQUIRE_HOOKS: '1'
         run: |
           pnpm run typecheck & typecheck=$!
           pnpm exec eslint . & eslint=$!
           pnpm run lint:css & css=$!
           pnpm run build & build=$!
+          node scripts/ci/test-scope.ts --check & scope=$!
           failed=0
-          for job in "$typecheck" "$eslint" "$css" "$build"; do wait "$job" || failed=1; done
+          for job in "$typecheck" "$eslint" "$css" "$build" "$scope"; do wait "$job" || failed=1; done
           exit "$failed"
 
       - name: Unused code and dependencies
         if: env.COVERED != 'true'
         run: pnpm run knip
 
-      - name: Tests
-        if: env.COVERED != 'true'
+      - &tests
+        name: Tests
+        if: env.COVERED != 'true' && steps.earlier.outputs.cache-hit != 'true'
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
           REPORTS: ${{ runner.temp }}/test-reports
         run: |
+          files=()
+          if [ "$TESTS" != all ]; then read -r -a files <<< "$TESTS"; fi
           first=0
-          pnpm exec vitest run --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$REPORTS/first.json" --reporter=junit --outputFile.junit="$REPORTS/first.xml" || first=$?
+          pnpm exec vitest run "${files[@]}" --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$REPORTS/first.json" --reporter=junit --outputFile.junit="$REPORTS/first.xml" || first=$?
           if [ "$first" = 0 ]; then exit 0; fi
           if ! jq --exit-status 'any(.testResults[]; .status == "failed")' "$REPORTS/first.json" > /dev/null || [ ! -s "$REPORTS/first.xml" ] || grep --quiet 'name="vitest unhandled errors"' "$REPORTS/first.xml"; then
             exit "$first"
@@ -173,15 +259,72 @@ jobs:
           node scripts/ci/name-retried-tests.ts "$REPORTS/first.json" "$REPORTS/second.json"
           exit "$status"
 
+      - &passed
+        name: Record that these tests passed
+        if: env.COVERED != 'true' && steps.earlier.outputs.cache-hit != 'true' && env.CODE != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/test-reports
+          key: part-passed-${{ env.CODE }}-${{ env.PART }}
+
       # The tests' scratch homes and the Postgres log, so a failure only CI shows can be read.
-      - name: Keep the test files
+      - &test-files
+        name: Keep the test files
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-files
+          name: test-files-${{ env.PART }}
           path: ${{ runner.temp }}/test-files
           retention-days: 3
           if-no-files-found: ignore
+
+      - &report
+        name: Keep the test report
+        if: ${{ !cancelled() && env.COVERED != 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-${{ env.PART }}
+          path: ${{ runner.temp }}/test-reports/first.json
+          retention-days: 7
+          if-no-files-found: ignore
+          overwrite: true
+
+      - name: Wait for the other parts
+        if: env.COVERED != 'true' && env.OTHERS != '[]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          expected=$(jq length <<< "$OTHERS")
+          for attempt in $(seq 1 180); do
+            parts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("Tests part")) | {name, status, conclusion}]') || parts='[]'
+            if jq --exit-status --argjson expected "$expected" 'length == $expected and all(.status == "completed")' <<< "$parts" > /dev/null; then
+              jq --raw-output '.[] | "\(.name): \(.conclusion)"' <<< "$parts"
+              jq --exit-status 'all(.conclusion == "success")' <<< "$parts" > /dev/null
+              exit
+            fi
+            sleep 10
+          done
+          echo "The other parts did not finish in 30 minutes: $parts" >&2
+          exit 1
+
+      - name: Collect the test reports
+        if: env.COVERED != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: test-report-*
+          path: ${{ runner.temp }}/part-reports
+
+      - name: Add part 1 test report
+        if: env.COVERED != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/part-reports/test-report-1"
+          cp "$RUNNER_TEMP/test-reports/first.json" "$RUNNER_TEMP/part-reports/test-report-1/first.json"
+
+      - name: Check that every test file ran once
+        if: env.COVERED != 'true'
+        env:
+          CHOSEN: ${{ github.event_name == 'pull_request' && needs.scope.result == 'success' && needs.scope.outputs.tests || 'all' }}
+        run: node scripts/ci/test-parts.ts check "$RUNNER_TEMP/part-reports" "$CHOSEN"
 
       - name: Record that these changes passed
         if: env.COVERED != 'true' && env.FINGERPRINT != ''
@@ -192,6 +335,65 @@ jobs:
         with:
           path: tests-passed
           key: tests-passed-${{ env.FINGERPRINT }}
+
+  part:
+    name: Tests part
+    needs: scope
+    if: ${{ needs.scope.outputs.covered != 'true' && needs.scope.outputs.others != '' && needs.scope.outputs.others != '[]' }}
+    environment: ${{ github.event_name == 'pull_request' && 'ci' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.scope.outputs.others) }}
+    env:
+      PART: ${{ matrix.part }}
+      CODE: ${{ needs.scope.outputs.code }}
+      TESTS: ${{ fromJSON(needs.scope.outputs.parts)[matrix.part] }}
+    steps:
+      - *earlier
+      - *checkout
+      - *node
+      - *corepack
+      - *install
+      - *browsers
+      - *hook-program
+      - if: steps.earlier.outputs.cache-hit != 'true'
+        run: pnpm run build
+        env:
+          OTHRYS_REQUIRE_HOOKS: '1'
+      - *tests
+      - *passed
+      - *test-files
+      - *report
+
+  hook-checks:
+    name: Hook program on ${{ matrix.runner }}
+    needs: scope
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.repository.private && (needs.scope.result != 'success' || needs.scope.outputs.hooks == 'true') }}
+    environment: ci
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        runner: [macos-15-intel, ubuntu-24.04, windows-2025]
+    defaults:
+      run:
+        working-directory: hook-program
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  hook-copies:
+    name: Hook program copies
+    needs: hook-checks
+    if: ${{ !cancelled() && needs.hook-checks.result == 'success' }}
+    uses: ./.github/workflows/hook-program.yml
 
   voice:
     name: Voice server

@@ -6,6 +6,7 @@ import { HOVER_CLAIM, TOOLTIP_ANCHOR } from './tooltip.tsx'
 export const ACTIONS_TRIGGER = 'data-actions-trigger'
 const VIEWPORT_GAP = 8
 const CARD_INSET = 10
+const FIRST_LINE_FROM_TOP = 10
 
 export function HoverActions({
   anchor,
@@ -41,7 +42,7 @@ export function HoverActions({
       const top = Math.max(
         VIEWPORT_GAP,
         Math.min(
-          rect.top - element.offsetHeight / 2,
+          rect.top + FIRST_LINE_FROM_TOP - element.offsetHeight,
           innerHeight - element.offsetHeight - VIEWPORT_GAP,
         ),
       )
