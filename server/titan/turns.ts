@@ -701,7 +701,6 @@ export function createTitanTurns({
               agent: previous.agent,
               input: { activity: 'working' },
               actor,
-              // Names the resume, as a worker's does, so another restart during it can count and resume it.
               eventId: resumedTurn ? `${id}:turn` : undefined,
             })
           } else {
