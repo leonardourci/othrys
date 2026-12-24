@@ -214,7 +214,7 @@ impl Runs {
         runs
     }
 
-    pub fn save_active(&self, home: &Home) -> io::Result<()> {
+    fn save_active(&self, home: &Home) -> io::Result<()> {
         home.create_private(FOLDER)?;
         home.replace(ACTIVE, &serde_json::to_string(&self.active)?)
     }
