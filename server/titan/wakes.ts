@@ -144,7 +144,11 @@ export function findTitanTurnToResume({
   const session = state.sessions?.[sessionId({ agent })]
   const lastFinishedSeq = session?.turnFinishedSeq ?? 0
   const deliveryMatchesLastFinish = session?.titanTurn?.finishedThrough === lastFinishedSeq
-  const recordedTurn = deliveryMatchesLastFinish ? session?.titanTurn : session?.turn
+  const delivered = deliveryMatchesLastFinish ? session?.titanTurn : undefined
+  // Titan's delivery of a resume is not saved, so after another restart the resume is found in the session's own turn.
+  const turn = session?.turn
+  const cutResume = turn?.id.startsWith('resume:') && turn.seq > (delivered?.seq ?? 0)
+  const recordedTurn = cutResume ? turn : delivered ?? turn
   const legacyTurn = recordedTurn ? undefined : scanChanges({
     titanId,
     cardId: TITAN_CARD,
