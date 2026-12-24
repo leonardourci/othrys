@@ -61,7 +61,10 @@ export function observedStatus({
   })
 
   const needsAccount = card && card.id !== TITAN_CARD
-    ? workerNeedsAccount({ card, sessions: state?.sessions })
+    ? workerNeedsAccount({
+      card,
+      sessions: state?.sessions,
+    })
     : state && titanNeedsAccount({ state })
 
   if (pause && (!pause.account || needsAccount || pending)) {
