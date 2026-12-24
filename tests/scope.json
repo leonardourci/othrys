@@ -13,6 +13,7 @@
     "apps/vitals": [],
     "docs": [],
     "apps/hook": ["hooks", "poleis"],
+    "scripts/ci/share-machines.ts": ["share-machines"],
     "scripts/fixtures": ["*"],
     "scripts/hook": ["hook-build", "hooks"],
     "scripts/migrations": ["*"],
