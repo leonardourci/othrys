@@ -1256,6 +1256,9 @@ test(
       throw new Error('Expected the task in the migration plan')
     }
 
+    const runtime = join(home, 'runtime/tasks/in-project')
+    mkdirSync(runtime, { recursive: true })
+    linkSync(join(from, 'task.log'), join(runtime, 'task.log'))
     appendFileSync(
       join(
         copy.to,
@@ -1269,6 +1272,7 @@ test(
     )
     expect(removeOldLayout({ home })).toBe(4)
     expect(existsSync(from)).toBe(false)
+    expect(readFileSync(join(runtime, 'task.log'))).toEqual(readFileSync(join(copy.to, 'task.log')))
   },
 )
 
@@ -1309,7 +1313,6 @@ test(
   },
 )
 
-// Serves a home as v0.5.0 left it: format 1, with its task in the Titan's own tasks folder.
 const serveOldHome = async ({ beforeStart }: {
   beforeStart({
     home,
@@ -1448,7 +1451,6 @@ test(
           log,
           CUT_LINE,
         )
-        // The try that failed saved the original's sum with the half-written line, and its copy without it.
         manifest.items[0]!.sha = createHash('sha256').update(whole + CUT_LINE)
           .digest('hex')
         writeFileSync(

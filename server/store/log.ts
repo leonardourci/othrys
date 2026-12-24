@@ -155,7 +155,6 @@ function entryOf({
   return entry as LogEntry
 }
 
-// A log up to the last line reading it for writing keeps: a crash can leave one half-written line at its end.
 export function withoutTornLine({ log }: { log: Buffer }): Buffer {
   const terminated = log.subarray(
     0,

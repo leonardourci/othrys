@@ -12,7 +12,6 @@ import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 
 const NEW_LAYOUT_FORMAT = 2
 const SAVE_EVERY = 25
-// Where a copy goes: a project's tasks, a Titan's ideas, or a memory file.
 const COPY_PLACE = /^(?:projects\/[^/]+\/tasks\/[^/]+|titans\/[^/]+\/ideas\/[^/]+|(?:projects|titans)\/[^/]+\/memory\.md)$/
 const DERIVED_FILES = new Set([
   'state.md',
@@ -155,7 +154,6 @@ const hash = ({ contents }: { contents: Buffer }) => createHash('sha256').update
 
 const sha = ({ path }: { path: string }) => hash({ contents: readFileSync(path) })
 
-// Loading a copy drops a half-written last line that its original keeps, so neither counts it.
 const logSha = ({ path }: { path: string }) =>
   hash({ contents: withoutTornLine({ log: readFileSync(path) }) })
 
@@ -636,7 +634,6 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
   })
 
   for (const item of manifest.items) {
-    // Loading finishes a move to another Titan that was cut half-way.
     const titan = [...loaded.values()].find(files => Object.hasOwn(
       files.tasks,
       item.task,
@@ -870,8 +867,8 @@ function auditCleanup({ home }: { home: string }): {
         { throwIfNoEntry: false },
       )?.isFile() ? readFileSync(copy) : undefined
 
-      if (current && startsWith({
-        whole: live,
+      if (current && contents.equals(live) && startsWith({
+        whole: contents,
         beginning: current,
       })) {
         relinks.push({
@@ -1080,14 +1077,12 @@ export function switchHomeFormat({ home }: { home: string }): void {
   })
 }
 
-// The home reads its originals until its format switches, so nobody has worked in the copies of a try that never did.
 function setAsideEarlierTry({ home }: { home: string }): void {
   const path = manifestPath({ home })
   const {
     items,
     memory,
   } = readManifest({ home })!
-  // A memory file that is no copy was there before, and copying refuses to replace it.
   const copiedMemory = memory.filter(({
     to,
     sha: expected,
