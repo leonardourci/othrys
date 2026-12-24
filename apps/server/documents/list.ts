@@ -211,6 +211,27 @@ export async function countDocuments(): Promise<Record<string, number>> {
   return counts
 }
 
+function isInside({
+  root,
+  path,
+}: {
+  root: string
+  path: string
+}): boolean {
+  try {
+    return within({
+      root: realpathSync(root),
+      path: realpathSync(path),
+    })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return false
+    }
+
+    throw error
+  }
+}
+
 function documentPath({ file }: { file: string }): string {
   const parts = file.slice(DOCUMENTS.length).split('/')
   const isPlain = parts.every(part => part && !part.startsWith('.') && !/[\\\0]/.test(part))
@@ -220,9 +241,9 @@ function documentPath({ file }: { file: string }): string {
     root,
     ...parts,
   )
-  const isDocument = isPlain && EXTENSIONS.includes(extname(file)) && within({
-    root: realpathSync(root),
-    path: realpathSync(path),
+  const isDocument = isPlain && EXTENSIONS.includes(extname(file)) && isInside({
+    root,
+    path,
   })
 
   if (!isDocument) {
