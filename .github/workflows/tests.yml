@@ -98,6 +98,7 @@ jobs:
               path === 'package.json' ||
               path === 'pnpm-lock.yaml' ||
               path === '.github/workflows/voice-build.yml' ||
+              path === '.github/workflows/voice-programs.yml' ||
               path === '.github/workflows/tests.yml' ||
               path === '.github/workflows/release.yml')
             const hooks = paths.some(path => path.startsWith('apps/hook/') || path === '.github/workflows/hook-program.yml')
@@ -456,10 +457,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Record voice build inputs
         run: node --conditions=source scripts/voice/prepare.ts prepare
-      - name: Check voice program reuse
+      - name: Look up the voice programs
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node --conditions=source scripts/voice/prepare.ts reuse
+        run: node --conditions=source scripts/voice/prepare.ts missing
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
