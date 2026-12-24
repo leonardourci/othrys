@@ -1,5 +1,4 @@
 import type { Command } from '#web-app/connection.ts'
-import type { PauseScope } from '#pauses/model.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
@@ -41,22 +40,45 @@ function titanConfirmation({
   }
 }
 
-export function PauseControl({
-  scope,
+async function changePause({
   paused,
+  scopes,
   command,
-  connected,
   notify,
-  tooltip,
-  cards,
 }: {
-  scope: PauseScope | PauseScope[]
   paused: boolean
+  scopes: string[][]
   command: Command
-  connected: boolean
   notify({ text }: { text: string }): void
-  tooltip?: string
-  cards?: TitanState['cards']
+}) {
+  try {
+    for (const scope of scopes) {
+      await command({
+        name: paused ? 'resume' : 'pause',
+        args: [
+          ...scope,
+          '--event-id',
+          crypto.randomUUID(),
+        ],
+      })
+    }
+  } catch (error) {
+    notify({ text: (error as Error).message })
+  }
+}
+
+export function useStopEverything({
+  paused,
+  cards,
+  command,
+  available,
+  notify,
+}: {
+  paused: boolean
+  cards: TitanState['cards']
+  command: Command
+  available: boolean
+  notify({ text }: { text: string }): void
 }) {
   const [
     confirming,
@@ -64,117 +86,104 @@ export function PauseControl({
   ] = useState<boolean>()
   useEffect(
     () => {
-      if (confirming !== undefined && (confirming !== paused || !connected)) {
+      if (confirming !== undefined && (confirming !== paused || !available)) {
         setConfirming(undefined)
       }
     },
     [
       confirming,
       paused,
-      connected,
+      available,
     ],
   )
-  const scopes = Array.isArray(scope) ? scope : [scope]
-  const titan = scopes.some(scope => 'titan' in scope)
-  let label = 'Pause'
-  let icon = 'pause'
-  let hint = label
-
-  if (titan) {
-    label = 'Stop everything'
-    icon = 'stop'
-    hint = 'Stop Titan, its workers and their jobs'
-  }
-
-  if (paused) {
-    label = 'Resume'
-    icon = 'play'
-    hint = label
-  }
-
-  const change = async () => {
-    try {
-      for (const scope of scopes) {
-        let args: string[] = []
-
-        if ('task' in scope) {
-          args = [
-            '--task',
-            scope.task,
-          ]
-        } else if ('project' in scope) {
-          args = [
-            '--project',
-            scope.project,
-          ]
-        }
-
-        await command({
-          name: paused ? 'resume' : 'pause',
-          args: [
-            ...args,
-            '--event-id',
-            crypto.randomUUID(),
-          ],
-        })
-      }
-    } catch (error) {
-      notify({ text: (error as Error).message })
-    }
-  }
-
-  const press = cards ? () => setConfirming(paused) : change
-  const confirmation = cards && confirming === paused && connected && titanConfirmation({
+  const confirmation = confirming === paused && available && titanConfirmation({
     paused,
     cards,
   })
 
+  const question = confirmation && createPortal(
+    <ConfirmDialog
+      title={confirmation.title}
+      confirm={confirmation.confirm}
+      cancel="Cancel"
+      focusConfirm
+      onConfirm={() => void changePause({
+        paused,
+        scopes: [[]],
+        command,
+        notify,
+      })}
+      close={() => setConfirming(undefined)}
+    >
+      {confirmation.text}
+    </ConfirmDialog>,
+    document.body,
+  )
+
+  return {
+    label: paused ? 'Resume' : 'Stop everything',
+    icon: paused ? 'play' : 'stop',
+    ask: () => setConfirming(paused),
+    question,
+  }
+}
+
+type StopEverything = Pick<ReturnType<typeof useStopEverything>, 'label' | 'icon' | 'ask'>
+
+export function StopEverythingButton({
+  label,
+  icon,
+  ask,
+  paused,
+  connected,
+}: StopEverything & {
+  paused: boolean
+  connected: boolean
+}) {
   return (
-    <>
-      <Tooltip content={tooltip ?? hint} asChild>
-        {titan || !paused ? (
-          <IconButton
-            icon={icon}
-            label={label}
-            disabled={!connected}
-            onClick={press}
-            className={titan && paused ? STOPPED : ''}
-          />
-        ) : (
-          <Button
-            disabled={!connected}
-            onClick={press}
-            className="shrink-0 font-sans font-normal"
-            aria-label={label}
-          >
-            <Icon name={icon} size={ICON_SIZE.control} />{label}
-          </Button>
-        )}
-      </Tooltip>
-      {confirmation && createPortal(
-        <ConfirmDialog
-          title={confirmation.title}
-          confirm={confirmation.confirm}
-          cancel="Cancel"
-          focusConfirm
-          onConfirm={() => void change()}
-          close={() => setConfirming(undefined)}
-        >
-          {confirmation.text}
-        </ConfirmDialog>,
-        document.body,
-      )}
-    </>
+    <Tooltip content={paused ? label : 'Stop Titan, its workers and their jobs'} asChild>
+      <IconButton
+        icon={icon}
+        label={label}
+        disabled={!connected}
+        onClick={ask}
+        className={paused ? STOPPED : ''}
+      />
+    </Tooltip>
+  )
+}
+
+export function StopEverythingRow({
+  label,
+  icon,
+  ask,
+  connected,
+}: StopEverything & { connected: boolean }) {
+  return (
+    <Button
+      variant="menu-choice"
+      className="min-h-11"
+      disabled={!connected}
+      onClick={ask}
+    >
+      <Icon name={icon} size={ICON_SIZE.control} />
+      <span>{label}</span>
+    </Button>
   )
 }
 
 export function ProjectPauseControl({
   projects,
   pauses,
-  ...control
-}: Omit<Parameters<typeof PauseControl>[0], 'scope' | 'paused' | 'tooltip'> & {
+  command,
+  connected,
+  notify,
+}: {
   projects: string[]
   pauses: TitanState['projectPauses']
+  command: Command
+  connected: boolean
+  notify({ text }: { text: string }): void
 }) {
   if (!projects.length) {
     return null
@@ -190,14 +199,38 @@ export function ProjectPauseControl({
     project,
   }))
   const targets = [...new Set(remaining.map(name => projectFolderName({ name })))]
-  const tooltip = !allPaused && stopped.length ? `Already paused: ${stopped.join(', ')}` : undefined
+  const label = allPaused ? 'Resume' : 'Pause'
+  const tooltip = !allPaused && stopped.length ? `Already paused: ${stopped.join(', ')}` : label
+
+  const change = () => changePause({
+    paused: allPaused,
+    scopes: targets.map(project => [
+      '--project',
+      project,
+    ]),
+    command,
+    notify,
+  })
 
   return (
-    <PauseControl
-      {...control}
-      scope={targets.map(project => ({ project }))}
-      paused={allPaused}
-      tooltip={tooltip}
-    />
+    <Tooltip content={tooltip} asChild>
+      {allPaused ? (
+        <Button
+          disabled={!connected}
+          onClick={change}
+          className="shrink-0 font-sans font-normal"
+          aria-label={label}
+        >
+          <Icon name="play" size={ICON_SIZE.control} />{label}
+        </Button>
+      ) : (
+        <IconButton
+          icon="pause"
+          label={label}
+          disabled={!connected}
+          onClick={change}
+        />
+      )}
+    </Tooltip>
   )
 }

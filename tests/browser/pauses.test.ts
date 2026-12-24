@@ -7,13 +7,36 @@ beforeAll(async () => {
   app = await startOthrys()
 })
 
-for (const width of [
-  1440,
-  390,
-]) {
+const PHONE_WIDTH = 390
+const TAP_TARGET = 44
+
+const LAYOUTS = [
+  {
+    width: 1440,
+    place: 'the current Titan’s segment of the top bar',
+  },
+  {
+    width: 900,
+    place: 'the current Titan’s segment of the top bar',
+  },
+  {
+    width: 899,
+    place: 'the navigation sheet and not the top bar',
+  },
+  {
+    width: PHONE_WIDTH,
+    place: 'the navigation sheet and not the top bar',
+  },
+]
+
+for (const {
+  width,
+  place,
+} of LAYOUTS) {
   test(
-    `Titan Stop everything asks first and remains available while idle and paused at width ${width}, in the current Titan's segment of the top bar`,
+    `Titan Stop everything asks first and remains available while idle and paused at width ${width}, in ${place}`,
     async () => {
+      const phone = width < 900
       const titan = await app.titan()
       const page = await openTitan({
         port: app.port(),
@@ -22,19 +45,53 @@ for (const width of [
           width,
           height: 900,
         },
-        touch: width === 390,
+        touch: phone,
         reducedMotion: true,
       })
       const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
       const controls = page.locator('header[aria-label="Othrys navigation"]')
-      const stop = controls.getByRole(
+      const sheet = page.getByRole(
+        'dialog',
+        { name: 'Navigation' },
+      )
+      const holder = phone ? sheet : controls
+      const stop = holder.getByRole(
         'button',
         {
           name: 'Stop everything',
           exact: true,
         },
       )
+      const resume = holder.getByRole(
+        'button',
+        {
+          name: 'Resume',
+          exact: true,
+        },
+      )
+      const segment = controls.getByRole(
+        'button',
+        { name: 'open navigation' },
+      )
+
+      const reachControl = async () => {
+        if (phone) {
+          await segment.tap()
+        }
+      }
+
+      await reachControl()
       await stop.waitFor({ state: 'visible' })
+
+      if (phone) {
+        expect(await controls.getByRole(
+          'button',
+          { name: 'Stop everything' },
+        ).count()).toBe(0)
+        expect((await stop.boundingBox())!.height).toBeGreaterThanOrEqual(TAP_TARGET)
+        expect(await sheet.getByRole('button').last()
+          .textContent()).toBe('Stop everything')
+      }
 
       if (width === 1440) {
         await stop.hover()
@@ -43,6 +100,11 @@ for (const width of [
       }
 
       await stop.click()
+
+      if (phone) {
+        await sheet.waitFor({ state: 'hidden' })
+      }
+
       const stopping = page.getByRole(
         'dialog',
         { name: 'Stop everything?' },
@@ -81,13 +143,22 @@ for (const width of [
         what: 'Titan pause to be saved',
         check: () => Boolean(app.home().scopes[titan.id].state.pause),
       })
-      const resume = controls.getByRole(
-        'button',
-        {
-          name: 'Resume',
-          exact: true,
-        },
-      )
+
+      if (phone) {
+        await controls.getByRole(
+          'button',
+          { name: 'stopped: open navigation' },
+        ).waitFor()
+        expect(await controls.getByRole(
+          'button',
+          {
+            name: 'Resume',
+            exact: true,
+          },
+        ).count()).toBe(0)
+      }
+
+      await reachControl()
       await resume.waitFor({ state: 'visible' })
       await chat.locator('[data-placeholder="Message Titan to resume work"]').waitFor({ state: 'visible' })
       await resume.click()
@@ -105,7 +176,8 @@ for (const width of [
         what: 'Titan pause to clear',
         check: () => !app.home().scopes[titan.id].state.pause,
       })
-      await stop.first().waitFor({ state: 'visible' })
+      await reachControl()
+      await stop.waitFor({ state: 'visible' })
       expect(await page.getByRole(
         'button',
         {
@@ -116,7 +188,7 @@ for (const width of [
 
       expect(await chat.locator('.titan-head').count()).toBe(0)
 
-      if (width === 390) {
+      if (phone) {
         await stop.click()
         await stopping.getByRole(
           'button',
@@ -125,7 +197,11 @@ for (const width of [
             exact: true,
           },
         ).click()
-        await resume.waitFor({ state: 'visible' })
+        await until({
+          what: 'the second Titan pause to be saved',
+          check: () => Boolean(app.home().scopes[titan.id].state.pause),
+        })
+        await reachControl()
         await resume.click()
         await resuming.getByRole(
           'button',
@@ -135,7 +211,7 @@ for (const width of [
           },
         ).click()
         await until({
-          what: 'Titan pause to clear after resuming from the top bar',
+          what: 'Titan pause to clear after resuming from the sheet',
           check: () => !app.home().scopes[titan.id].state.pause,
         })
       }
