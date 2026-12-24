@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { captureTaskChat } from '#chat/task-chat.ts'
 import { flushLogs } from '#core/diagnostics.ts'
+import { loadTitan } from '#core/store.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { titanFiles } from '#store/file-home.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -174,6 +175,8 @@ test.each([
 
     await app.restart({ restored: titan })
     expect(stateLines({ path })).toEqual(settled)
+    expect(Object.keys(loadTitan({ titanId: titan.id }).state.eventIds)
+      .filter(id => id.startsWith('state:'))).toEqual([])
 
     await titan.owner({
       args: [
@@ -182,7 +185,14 @@ test.each([
         'done',
       ],
     })
-    expect(stateLines({ path }).slice(settled.length)).toEqual([
+    expect(await until({
+      what: 'the outcome to be saved as a state',
+      check: () => {
+        const later = stateLines({ path }).slice(settled.length)
+
+        return later.length > 0 && later
+      },
+    })).toEqual([
       expect.objectContaining({
         by: 'owner',
         from: 'idle',
@@ -484,7 +494,15 @@ test(
         'cancelled',
       ],
     })
-    expect(steps({ lines: stateLines({ path }) })).toEqual(['idle > cancelled: outcome'])
+    const later = await until({
+      what: 'the outcome to be saved as a state',
+      check: () => {
+        const lines = stateLines({ path })
+
+        return lines.length > 0 && lines
+      },
+    })
+    expect(steps({ lines: later })).toEqual(['idle > cancelled: outcome'])
   },
 )
 
