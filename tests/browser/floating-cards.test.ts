@@ -440,7 +440,10 @@ test(
     })
     await until({
       what: 'the open card to own the history entry',
-      check: () => page.evaluate(id => history.state?.floatingCard === id, first),
+      check: () => page.evaluate(
+        id => history.state?.floatingCard === id,
+        first,
+      ),
     })
     await page.evaluate(() => history.back())
     await floating({
@@ -463,7 +466,10 @@ test(
     })
     await until({
       what: 'the reopened card to own the history entry',
-      check: () => page.evaluate(id => history.state?.floatingCard === id, first),
+      check: () => page.evaluate(
+        id => history.state?.floatingCard === id,
+        first,
+      ),
     })
     await floating({
       page,
@@ -496,7 +502,10 @@ test(
     expect(await floatingIds({ page })).toEqual([second])
     await until({
       what: 'the replacement card to own the history entry',
-      check: () => page.evaluate(id => history.state?.floatingCard === id, second),
+      check: () => page.evaluate(
+        id => history.state?.floatingCard === id,
+        second,
+      ),
     })
     await page.evaluate(() => history.back())
     await floating({
