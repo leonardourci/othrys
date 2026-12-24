@@ -7,6 +7,7 @@ pub mod login;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod name;
+pub mod points;
 pub mod reading;
 pub mod sample;
 pub mod serve;
