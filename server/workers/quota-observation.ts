@@ -16,6 +16,7 @@ import type { HostedQuota } from './provider.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { serverCommandText } from '#upgrade/model.ts'
 
+// Pass only inputs that were just refused: a missing receipt does not show that a message was never delivered.
 export function markQuotaWaiting({
   writer,
   inputs,

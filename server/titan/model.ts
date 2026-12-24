@@ -49,6 +49,7 @@ export interface TitanMessage {
   titan: string
   // When Titan's harness confirmed it took the message.
   received?: string
+  // Since when. Versions before 2026-12-24 saved true on every message without a receipt, so true proves nothing.
   quotaWaiting?: string | true
   stopped?: boolean
   failure?: string

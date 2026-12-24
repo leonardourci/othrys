@@ -749,6 +749,7 @@ export function createLiveSessions({
           const { queue } = entry.session.snapshot().work
           const moreTurnsWait = queue.knowledge === 'known' && queue.count > 0
 
+          // An agent can end a turn without a receipt for its input, and a later limit must not send that input again.
           for (const input of [
             ...received.outcome.inputIds,
             ...moreTurnsWait ? [] : givenBeforeTurn,
