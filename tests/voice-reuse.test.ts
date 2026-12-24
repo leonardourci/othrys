@@ -1,3 +1,4 @@
+import { fakeGithubTools } from './setup/github.ts'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -139,10 +140,7 @@ test.each([
         env: {
           ...process.env,
           GITHUB_OUTPUT: output,
-          OTHRYS_GH_AXI: join(
-            import.meta.dirname,
-            'setup/fixtures/upgrade-gh-axi.mjs',
-          ),
+          ...fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
           OTHRYS_FAKE_UPGRADE_ARTIFACT: config,
         },
       },

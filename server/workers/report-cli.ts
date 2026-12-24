@@ -6,7 +6,7 @@ import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { workerTaskDir } from './worker-log.ts'
 import { REPORT_VERBS } from './report-verbs.ts'
-import { declaredUntil, untilTime } from '#tasks/worker-wait.ts'
+import { untilTime } from '#tasks/worker-wait.ts'
 import { workerIdentity } from './worker-identity.ts'
 
 const STATES = [
@@ -98,24 +98,16 @@ function reportLine({
     })
   }
 
+  const lineText = until === undefined ? text : `${text} until ${until}`
+
   if (until !== undefined && untilTime({
-    until: until.trim(),
+    until,
     declaredAt: Date.now(),
   }) === undefined) {
     throw invalid({
       message: `cannot read --until "${until}"`,
       verb,
       hint: 'give an ISO time such as 2026-12-17T15:00:00Z or a number of minutes such as 30',
-    })
-  }
-
-  const lineText = until === undefined ? text : `${text} until ${until}`
-
-  if (until !== undefined && declaredUntil({ text: lineText }) !== until.trim()) {
-    throw invalid({
-      message: 'the text already says "until", which would be read as the deadline',
-      verb,
-      hint: 'rephrase the text without "until" or drop --until',
     })
   }
 

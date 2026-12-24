@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { runFile, runProcess } from '#core/run-process.ts'
 import { createFileIndex } from '#projects/file-index.ts'
-import { githubApi } from '#integrations/github/pull-request.ts'
+import { githubApi } from '#integrations/github/api.ts'
+import { FAKE_GH } from './setup/github.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { createProject } from './setup/projects.ts'
 import { quietNativeWatch } from './setup/watch.ts'
@@ -13,6 +14,7 @@ import { quietNativeWatch } from './setup/watch.ts'
 let othrys: Othrys
 
 beforeAll(async () => {
+  process.env.OTHRYS_GH = FAKE_GH
   othrys = await startOthrys()
 })
 
