@@ -1372,19 +1372,19 @@ test(
     const broken = vi.spyOn(
       fs,
       'copyFileSync',
-    // eslint-disable-next-line othrys/object-params -- Node owns copyFileSync's positional signature.
-    ).mockImplementation((
-      from,
-      to,
-      mode,
-    ) => String(to).startsWith(program) ? writeFileSync(
-      to,
-      '#!/bin/sh\nexit 1\n',
-    ) : copy(
-      from,
-      to,
-      mode,
-    ))
+    )
+    broken.mockImplementation(() => {
+      const copied = broken.mock.lastCall!
+
+      if (String(copied[1]).startsWith(program)) {
+        writeFileSync(
+          copied[1],
+          '#!/bin/sh\nexit 1\n',
+        )
+      } else {
+        copy(...copied)
+      }
+    })
     syncBuiltinESMExports()
     onTestFinished(() => {
       broken.mockRestore()
