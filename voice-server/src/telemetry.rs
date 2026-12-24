@@ -62,7 +62,6 @@ pub enum Event {
 }
 
 impl Event {
-    /// A transcription that takes longer than its recording is a warning.
     fn level(&self) -> &'static str {
         match self {
             Self::Error { .. } => "error",
@@ -76,7 +75,6 @@ impl Event {
     }
 }
 
-/// Names the cause of a failure without its message, which can hold paths and addresses.
 pub fn failure_code(error: &anyhow::Error) -> String {
     for cause in error.chain() {
         if let Some(error) = cause.downcast_ref::<reqwest::Error>() {
@@ -124,8 +122,6 @@ impl Default for Events {
 }
 
 impl Events {
-    /// Writes one log line, in the form of Othrys's own.
-    /// Without a client it is kept for the next one.
     pub fn emit(&self, event: Event) {
         let line = Line {
             v: 1,
@@ -150,7 +146,6 @@ impl Events {
         kept.push_back(line);
     }
 
-    /// The lines nobody was there for, and every line from now on.
     pub fn subscribe(&self) -> (VecDeque<String>, broadcast::Receiver<String>) {
         let mut kept = self.kept.lock().unwrap();
         (std::mem::take(&mut kept), self.live.subscribe())

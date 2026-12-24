@@ -23,7 +23,6 @@ const NUMBERS = [
   'decodeMs',
   'inferenceMs',
 ] as const
-// The program sends no text of a dictation; a value of any other shape is dropped all the same.
 const WORDS = {
   action: /^[a-z_]{1,32}$/,
   code: /^[A-Z0-9_]{1,64}$/,
@@ -51,7 +50,6 @@ function eventTime({ value }: { value: unknown }): string | undefined {
   return time <= Date.now() + MAX_CLOCK_LEAD_MS ? new Date(time).toISOString() : undefined
 }
 
-// Writes a line of the voice server into Othrys's logs, at the time and with the process id it carries.
 export function observeVoiceLine({ line }: { line: string }): void {
   const event = readEvent({ line })
   const operation = event?.operation

@@ -9,7 +9,6 @@ import { VOICE_API_VERSION } from './protocol.ts'
 
 const REQUEST_TIMEOUT_MS = 120_000
 const MAX_REPLY_BYTES = 1024 * 1024
-// An update takes over from the running program by then, whatever people dictate.
 const SWITCH_WAIT_MS = 15 * 60_000
 const SWITCH_POLL_MS = 500
 
@@ -69,7 +68,6 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
   })
   let closed = false
 
-  // Dictations under way end on the running program, for as long as SWITCH_WAIT_MS allows.
   const dictationsEnd = async ({ signal }: { signal: AbortSignal }) => {
     const deadline = Date.now() + SWITCH_WAIT_MS
 

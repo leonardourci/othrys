@@ -371,9 +371,6 @@ async fn status(
     status_with_lease(&service, None)
 }
 
-/// One event per line while the client listens, after the ones that waited for a client.
-/// Blank lines keep a quiet connection open.
-/// The stream ends for a client too slow to get every event.
 async fn events(State(service): State<Arc<Service>>) -> Response {
     let (kept, live) = service.events.subscribe();
     let client = Client::connect(service);

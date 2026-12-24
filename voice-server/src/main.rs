@@ -58,7 +58,6 @@ async fn main() -> anyhow::Result<()> {
     std::process::exit(0)
 }
 
-/// Leaves the last line time to reach a connected client.
 #[cfg(feature = "engine")]
 const LAST_LINE_TIME: std::time::Duration = std::time::Duration::from_millis(100);
 

@@ -14,7 +14,6 @@ const STOP_TIMEOUT_MS = 5000
 const STOP_POLL_MS = 50
 const MAX_READY_BYTES = 4096
 const MAX_LINE_CHARS = 4096
-// Longer than a restart or an upgrade keeps Othrys away.
 const EXIT_WITHOUT_OTHRYS_SECONDS = 600
 
 export interface ProgramProcess {
@@ -101,7 +100,6 @@ const kill = ({
   }
 }
 
-// The program this home started, while that same process still runs. A copied home finds none.
 export async function findProcess({ name }: { name: string }): Promise<ProgramProcess | undefined> {
   const record = readRecord({ name })
 
@@ -122,7 +120,6 @@ export async function fileChecksum({ path }: { path: string }): Promise<string> 
   return hash.digest('hex')
 }
 
-// systemd ends everything in a service's group with the service, so there the program gets a group of its own.
 const SCOPE = [
   'systemd-run',
   '--user',
@@ -315,7 +312,6 @@ export async function stopProcess({ name }: { name: string }): Promise<void> {
   )
 }
 
-// Listens to the program's events, which also tells it that Othrys is there. Resolves `ended` when they stop.
 export async function followProcess({
   url,
   observe,
