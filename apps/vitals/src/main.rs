@@ -1,5 +1,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
-use othrys_vitals::{history, home::Home, log, name, serve, table};
+#[cfg(windows)]
+use othrys_vitals::login;
+use othrys_vitals::{history, home::Home, install, log, name, serve, table};
 use serde_json::json;
 use std::process::ExitCode;
 
@@ -10,12 +12,15 @@ Usage: othrys-vitals [command] [--json]
 
   now                               right now; also the answer without a command
   day                               the last 24 hours
-  history --from <time> [--to <time>]
-                                    any time it was watched, such as 2026-12-24T15:00:00Z
+  history --from <time> [--to <time>] [--points <number>]
+                                    any time it was watched, such as 2026-12-24T15:00:00Z;
+                                    with --points and --json as at most so many points
   name                              the name this computer goes by
   name <new name>                   give it another name
   name --reset                      go back to the computer's own name
   serve [--port 4748]               watch the computer, keep the history and answer over HTTP
+  install                           copy this program to a fixed place, start it now and at every login
+  uninstall                         stop it and take it away; the history stays
   logs                              what the program itself did, one JSON line for each action
 
   --json      now, day, history and name as JSON
@@ -64,9 +69,18 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
         "history" => {
             let from = take_value(&mut args, "--from")?.ok_or("Say from when: --from <time>.")?;
             let to = take_value(&mut args, "--to")?;
+            let points = take_value(&mut args, "--points")?;
             nothing_left(&args)?;
+            let from = serve::parse_time(&from)?;
             let to = to.map_or(Ok(Utc::now()), |to| serve::parse_time(&to))?;
-            Ok(history(&home, serve::parse_time(&from)?, to, as_json))
+            match points {
+                Some(_) if !as_json => Err("--points shapes the JSON. Add --json.".into()),
+                Some(most) => {
+                    let most = serve::parse_points(&most)?;
+                    Ok(format!("{}\n", serve::thinned(&home, from, to, most)))
+                }
+                None => Ok(history(&home, from, to, as_json)),
+            }
         }
         "name" => {
             let reset = take_flag(&mut args, "--reset");
@@ -90,10 +104,24 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
                     .map_err(|_| format!("--port cannot be {port}."))?,
                 None => serve::PORT,
             };
+            #[cfg(windows)]
+            if take_flag(&mut args, "--background") {
+                nothing_left(&args)?;
+                login::start_without_a_window(&std::env::current_exe()?)?;
+                return Ok(String::new());
+            }
             nothing_left(&args)?;
             serve::run(home, port)
                 .map_err(|error| format!("Could not start on port {port}: {error}"))?;
             Ok(String::new())
+        }
+        "install" => {
+            nothing_left(&args)?;
+            Ok(install::install(&home)?)
+        }
+        "uninstall" => {
+            nothing_left(&args)?;
+            Ok(install::uninstall(&home)?)
         }
         "logs" => {
             nothing_left(&args)?;
@@ -110,7 +138,12 @@ fn history(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>, as_json: bool) -
         return format!("{}\n", serve::span(home, from, to));
     }
     let name = name::names(home).name.unwrap_or_default();
-    table::of(&name, &history::between(home, from, to), from, to)
+    table::of(
+        &name,
+        &history::between(home, from, to).collect::<Vec<_>>(),
+        from,
+        to,
+    )
 }
 
 fn take_flag(args: &mut Vec<String>, flag: &str) -> bool {
