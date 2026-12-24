@@ -288,16 +288,17 @@ test(
         voiceProgram: 'e'.repeat(64),
       },
     })
+    await service.updateProgram()
     await until({
-      what: 'the missing update to give its reason',
-      check: async () => ((await call()).body as VoiceStatus).server?.error?.includes('GitHub login is unavailable'),
+      what: 'the lookup of the update',
+      check: () => calls().length > before,
     })
-    expect((await call()).body).toMatchObject({
-      server: {
-        installed: false,
-        available: false,
-      },
+    const { server } = (await call()).body as VoiceStatus
+    expect(server).toMatchObject({
+      installed: true,
+      available: true,
     })
+    expect(server?.error).toBeUndefined()
     expect(existsSync(join(
       programs,
       asset.sha256,
@@ -309,6 +310,15 @@ const brokenFile = join(
   process.env.OTHRYS_HOME!,
   'fixture-voice-broken',
 )
+
+const recordFile = join(
+  programs,
+  'install.json',
+)
+const recordedProgram = (): string => JSON.parse(readFileSync(
+  recordFile,
+  'utf8',
+)).sha256
 
 const runningFile = join(
   process.env.OTHRYS_HOME!,
@@ -501,6 +511,10 @@ test(
       { force: true },
     ))
     await service!.updateProgram()
+    await until({
+      what: 'the new program to be recorded',
+      check: () => recordedProgram() === next,
+    })
     const press = async () => ((await call({
       path: 'warm',
       method: 'POST',
@@ -628,11 +642,6 @@ const silentFile = join(
   process.env.OTHRYS_HOME!,
   'fixture-voice-silent',
 )
-const recordFile = join(
-  programs,
-  'install.json',
-)
-
 test.each([
   {
     program: 'with another API version',
@@ -679,7 +688,10 @@ test.each([
     publish()
     laterThanTheNextTry()
     expect((await dictate()).text).toBe('Real proxy response')
-    expect(readdirSync(programs)).not.toContain(asset.sha256)
+    await until({
+      what: 'the new program to take over',
+      check: () => !readdirSync(programs).includes(asset.sha256),
+    })
   },
 )
 
