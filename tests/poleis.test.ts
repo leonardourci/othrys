@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import * as eventLog from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
@@ -1408,6 +1408,100 @@ test(
 )
 
 test(
+  'a start moves archived memories into the archive of the polis their heading names, keeps a copy of the old archive, and leaves the rest where it was',
+  async () => {
+    settingsKeptAfter()
+    const files = [
+      'archive.md',
+      'archive/personal.md',
+      'archive/work.md',
+    ]
+    onTestFinished(() => files.forEach(file => rmSync(
+      memoryPath({ file }),
+      { force: true },
+    )))
+    const [
+      shared,
+      ofPersonal,
+      ofWork,
+    ] = files as [string, string, string]
+    editSettings({
+      change: ({ document }) => {
+        document.projects['Client App'] = {
+          repo: join(
+            work,
+            'client-app',
+          ),
+          titans: [titan.id],
+        }
+        document.projects.common = {
+          repo: join(
+            work,
+            'common',
+          ),
+          titans: [titan.id],
+          poleis: [
+            'personal',
+            'work',
+          ],
+        }
+      },
+    })
+    const section = ({ heading }: { heading: string }) => `## ${heading}\n\n- About ${heading}\n`
+    const headings = [
+      `titans/${titan.id}.md (12-08 pass)`,
+      'projects/client-app/memory.md',
+      'poleis/work.md',
+      'projects/common.md',
+      'owner.md',
+      'inscribe pass (budget)',
+    ]
+    const archive = [
+      '# Archive\n',
+      ...headings.map(heading => section({ heading })),
+    ].join('\n')
+    saveMemory({
+      file: ofWork,
+      text: '# Archive\n\n- Already here.\n',
+    })
+    await othrys.restart({
+      whileStopped: () => saveMemory({
+        file: shared,
+        text: archive,
+      }),
+    })
+
+    const placed = ({ file }: { file: string }) => headings
+      .filter(heading => readMemory({ file }).includes(section({ heading }).trimEnd()))
+    const [
+      ofTitan,
+      ofProject,
+      ofPolis,
+      ...rest
+    ] = headings
+    expect(placed({ file: ofPersonal })).toEqual([ofTitan])
+    expect(placed({ file: ofWork })).toEqual([
+      ofProject,
+      ofPolis,
+    ])
+    expect(readMemory({ file: ofWork })).toContain('- Already here.')
+    expect(placed({ file: shared })).toEqual(rest)
+    const backups = join(
+      dirname(memoryDir()),
+      'backups',
+    )
+    expect(readdirSync(backups).filter(name => name.startsWith('memory-archive-'))
+      .map(name => readFileSync(
+        join(
+          backups,
+          name,
+        ),
+        'utf8',
+      ))).toContain(archive)
+  },
+)
+
+test(
   'renaming a polis takes its Titans and its memory along and tells them, and a polis goes only when no Titan is in it',
   async () => {
     settingsKeptAfter()
@@ -1416,7 +1510,14 @@ test(
       'guests',
       'earlier',
     ].map(polis => `poleis/${polis}.md`)
-    onTestFinished(() => files.forEach(file => rmSync(
+    const archives = [
+      'archive/work.md',
+      'archive/guests.md',
+    ]
+    onTestFinished(() => [
+      ...files,
+      ...archives,
+    ].forEach(file => rmSync(
       memoryPath({ file }),
       { force: true },
     )))
@@ -1438,6 +1539,10 @@ test(
     saveMemory({
       file: work,
       text: 'Clients come first.',
+    })
+    saveMemory({
+      file: archives[0]!,
+      text: 'An old rule.',
     })
     saveMemory({
       file: earlier,
@@ -1522,6 +1627,10 @@ test(
     expect(renamed.titans[titan.id]!.polis).toBe('guests')
     expect(readMemory({ file: guests })).toBe('Clients come first.')
     expect(readMemory({ file: work })).toBe('')
+    expect(archives.map(file => readMemory({ file }))).toEqual([
+      '',
+      'An old rule.',
+    ])
     expect(eventLog.readEvents({
       titanId: titan.id,
       types: ['titan.message'],
