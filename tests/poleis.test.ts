@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { readMemory, saveMemory } from '#memory/files.ts'
+import { POLIS_ICONS, pickPolis } from '#poleis/looks.ts'
 import { pickPolis } from '#poleis/looks.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -1153,5 +1154,50 @@ test(
     })
     expect(stale.code).toBe('REVISION_CONFLICT')
     expect(savedSettings().poleis).toEqual(before)
+  },
+)
+
+test(
+  'a new polis is offered the first free city whose own icon is free too, and another free icon only once every city icon is taken',
+  () => {
+    expect(pickPolis({
+      poleis: {
+        personal: {
+          icon: 'temple',
+          color: 'teal',
+        },
+        work: {
+          icon: 'stoa',
+          color: 'violet',
+        },
+      },
+    })).toEqual({
+      name: 'athens',
+      icon: 'owl',
+      color: 'rose',
+    })
+    expect(pickPolis({ poleis: { personal: { icon: 'owl' } } })).toMatchObject({
+      name: 'sparta',
+      icon: 'walls',
+    })
+
+    const allButLyre = Object.fromEntries(POLIS_ICONS.filter(icon => icon !== 'lyre')
+      .map(icon => [
+        `polis-of-${icon}`,
+        { icon },
+      ]))
+    expect(pickPolis({ poleis: allButLyre })).toMatchObject({
+      name: 'lesbos',
+      icon: 'lyre',
+    })
+
+    const every = Object.fromEntries(POLIS_ICONS.map(icon => [
+      `polis-of-${icon}`,
+      { icon },
+    ]))
+    expect(pickPolis({ poleis: every })).toMatchObject({
+      name: 'athens',
+      icon: POLIS_ICONS[0],
+    })
   },
 )
