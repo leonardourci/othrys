@@ -29,22 +29,7 @@ const POLIS_BOX = 24
 
 export const polisIconId = ({ icon }: { icon: string }) => `polis-${icon}`
 
-const polisIcons = POLIS_ICONS.map((icon): IdentityIcon => {
-  const id = polisIconId({ icon })
-
-  return {
-    id,
-    label: icon[0]!.toUpperCase() + icon.slice(1),
-    file: `${id}.svg`,
-    author: OTHRYS_AUTHOR,
-    license: OTHRYS_LICENSE,
-    source: `${OTHRYS_SOURCE}/${id}.svg`,
-    kind: 'polis',
-    box: POLIS_BOX,
-  }
-})
-
-export const IDENTITY_ICONS: IdentityIcon[] = [
+const NAMED_ICONS: IdentityIcon[] = [
   {
     id: 'cronus',
     label: 'Cronus',
@@ -460,7 +445,40 @@ export const IDENTITY_ICONS: IdentityIcon[] = [
     kind: 'control',
     bold: true,
   },
-  ...polisIcons,
+]
+
+// A city icon the Titan icons already draw clearly is that same drawing, credited to its author.
+const POLIS_BORROWED: Record<string, string> = { owl: 'athena' }
+
+const polisIcon = ({ icon }: { icon: string }): IdentityIcon => {
+  const id = polisIconId({ icon })
+  const label = icon[0]!.toUpperCase() + icon.slice(1)
+  const borrowed = NAMED_ICONS.find(named => named.id === POLIS_BORROWED[icon])
+
+  if (borrowed) {
+    return {
+      ...borrowed,
+      id,
+      label,
+      kind: 'polis',
+    }
+  }
+
+  return {
+    id,
+    label,
+    file: `${id}.svg`,
+    author: OTHRYS_AUTHOR,
+    license: OTHRYS_LICENSE,
+    source: `${OTHRYS_SOURCE}/${id}.svg`,
+    kind: 'polis',
+    box: POLIS_BOX,
+  }
+}
+
+export const IDENTITY_ICONS: IdentityIcon[] = [
+  ...NAMED_ICONS,
+  ...POLIS_ICONS.map(icon => polisIcon({ icon })),
 ]
 
 export const identityIcon = ({ id }: { id: string }) => IDENTITY_ICONS.find(icon => icon.id === id)
