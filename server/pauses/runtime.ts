@@ -19,7 +19,7 @@ import { ownerActor } from '#core/actors.ts'
 import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import { titanDelivery } from '#titan/titan.ts'
-import { titanInputDispatched, untakenInputs, waitsForQuota } from '#titan/received.ts'
+import { heldByCompaction, titanInputDispatched, untakenInputs, waitsForQuota } from '#titan/received.ts'
 import { markQuotaWaiting } from '#workers/quota-observation.ts'
 import { accountWait } from '#workers/quota-state.ts'
 
@@ -422,13 +422,9 @@ export function createPauseControl({
       })
       const work = titan?.interruptedWork
       const interrupted = work?.id.startsWith('quota:')
-      // The end of the compaction sends these, each block as one.
-      const heldByCompaction = new Set(titan?.compaction?.inputs.flatMap(input => [
-        input.id,
-        ...input.carried ?? [],
-      ]))
+      const held = heldByCompaction({ state })
       const pending = (state.titanMessages ?? []).filter(message => waitsForQuota({ message })
-        && !heldByCompaction.has(message.id) && !quotaInputs.has(message.id))
+        && !held.has(message.id) && !quotaInputs.has(message.id))
 
       if (quotaWaiting || !mayRun({
         state,

@@ -57,6 +57,25 @@ export function titanInputDispatched({
     )
 }
 
+// The end of the compaction sends these, each block as one.
+export const heldByCompaction = ({ state }: { state: TitanState }) =>
+  new Set(state.cards[TITAN_CARD]?.compaction?.inputs.flatMap(input => [
+    input.id,
+    ...input.carried ?? [],
+  ]))
+
+// A recap leaves out what the agent already has and what the end of a compaction or of a limit still sends.
+export const missingFromTitan = ({
+  state,
+  message,
+}: {
+  state: TitanState
+  message: TitanMessage
+}) => !titanInputDispatched({
+  state,
+  message,
+}) && !waitsForQuota({ message }) && !heldByCompaction({ state }).has(message.id)
+
 export function failTitanInput({
   writer,
   input,
