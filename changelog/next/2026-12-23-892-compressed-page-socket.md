@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-Nothing.
+- **The chat stays put while Othrys starts.** The saved chat already shows the tasks Titan acted on, so nothing jumps when the live one takes over.
 
 ## Upgrade notes
 
