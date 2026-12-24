@@ -1,3 +1,4 @@
+import { fakeGithubTools } from './setup/github.ts'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -29,11 +30,9 @@ beforeAll(async () => {
   }
 
   process.env.OTHRYS_FAKE_GITHUB = github
-  process.env.OTHRYS_GH_AXI = join(
-    import.meta.dirname,
-    'setup',
-    'fixtures',
-    'gh-axi.mjs',
+  Object.assign(
+    process.env,
+    fakeGithubTools({ ghAxi: 'gh-axi.mjs' }),
   )
   othrys = await startOthrys({ queueDelay: 100 })
 })

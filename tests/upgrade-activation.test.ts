@@ -1,3 +1,4 @@
+import { fakeGithubTools } from './setup/github.ts'
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
@@ -389,9 +390,9 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
         ...prebuilt ? {} : { runs: [] },
       }),
     )
-    process.env.OTHRYS_GH_AXI = join(
-      import.meta.dirname,
-      'setup/fixtures/upgrade-gh-axi.mjs',
+    Object.assign(
+      process.env,
+      fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
     )
     process.env.OTHRYS_FAKE_UPGRADE_ARTIFACT = config
     const env = {
@@ -1168,6 +1169,7 @@ writeFileSync('dist/version.json', JSON.stringify({ label: 'v0.0.1-canary.1', co
       root,
       'unavailable-gh-axi',
     )
+    process.env.OTHRYS_GH = process.env.OTHRYS_GH_AXI
     const result = await runUpgrade({
       root: folder.install,
       channel: 'canary',

@@ -110,6 +110,9 @@ public class NativeSurfaceTest {
             waitFor("window.othrysNativeSurface?.message === 'No browser is available to open this link.'");
             navigate("dismiss", surfaceToken());
             waitFor("window.othrysNativeSurface === null");
+            evaluate("history.pushState({ floatingCard: 'task' }, '')");
+            instrumentation.runOnMainSync(() -> running.getOnBackPressedDispatcher().onBackPressed());
+            waitFor("history.state === null && location.origin !== 'https://localhost'");
             instrumentation.runOnMainSync(() -> running.showNativeError("Error before Back"));
             waitFor("window.othrysNativeSurface?.message === 'Error before Back'");
             loadPage(() -> running.getOnBackPressedDispatcher().onBackPressed());

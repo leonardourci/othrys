@@ -251,7 +251,7 @@ const RAW_GLOBAL_SCHEMA = {
     requires: ['global.focusMode false'],
   },
   defaultTitanWidth: whole({
-    description: 'Resize this Titan’s chat and save the width for new Titans.',
+    description: 'How wide a Titan’s chat is until you set that Titan’s own width.',
     minimum: VIEW_SIZE_LIMITS.titanWidth.min,
     default: DEFAULT_SETTINGS.defaultTitanWidth,
   }),

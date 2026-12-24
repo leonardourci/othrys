@@ -3,7 +3,7 @@ import type { Candidate } from '#workers/dispatch-config.ts'
 import type { DispatchDocument } from '#workers/dispatch-check.ts'
 import { levelSetting, type LevelName } from '#workers/levels.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
-import { useStartsNow } from '#web-workers/dispatch-settings.tsx'
+import { useStartsNow } from './use-starts-now.ts'
 import { DISPATCH_CHANGED, showingAfter, useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 
 export const levelIn = ({
@@ -126,6 +126,58 @@ export function useLevels({
     },
   })
 
+  const moveModel = ({
+    from,
+    index,
+    to,
+    before,
+  }: {
+    from: LevelName
+    index: number
+    to: LevelName
+    before?: number
+  }) => write({
+    build: ({ document }) => {
+      const source = levelIn({
+        document,
+        level: from,
+      })
+      const target = levelIn({
+        document,
+        level: to,
+      })
+      const moved = source.models[index]
+
+      if (!moved) {
+        return { levels: {} }
+      }
+
+      const joined = [...target.models]
+      joined.splice(
+        before ?? joined.length,
+        0,
+        moved,
+      )
+      const left = source.models.filter((
+        _,
+        at,
+      ) => at !== index)
+
+      return {
+        levels: {
+          [from]: left.length ? {
+            effort: source.effort,
+            models: left,
+          } : null,
+          [to]: {
+            effort: target.effort,
+            models: joined,
+          },
+        },
+      }
+    },
+  })
+
   const setEffort = ({
     level,
     effort,
@@ -152,6 +204,7 @@ export function useLevels({
     now: starts?.levels,
     nowError: starts?.error,
     editModels,
+    moveModel,
     setEffort,
   }
 }

@@ -24,6 +24,7 @@ import java.util.UUID;
 
 public class MainActivity extends BridgeActivity {
     private static final String LOCAL_ORIGIN = "https://localhost";
+    private static final String CLOSE_OPEN_CARD = "(function(){if(history.state&&history.state.floatingCard){history.back();return true}return false})()";
     private SharedPreferences preferences;
     private String server;
     private AppUpdate appUpdate;
@@ -130,10 +131,14 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
                 String current = webView.getUrl();
-                if (current == null || !isLocal(Uri.parse(current))) {
+                if (current == null) {
                     showConnection(false);
-                } else {
+                } else if (isLocal(Uri.parse(current))) {
                     finish();
+                } else {
+                    webView.evaluateJavascript(CLOSE_OPEN_CARD, closed -> {
+                        if (!"true".equals(closed)) showConnection(false);
+                    });
                 }
             }
         });

@@ -1,3 +1,4 @@
+import { fakeGithubTools } from './setup/github.ts'
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -36,11 +37,9 @@ beforeAll(async () => {
     { recursive: true },
   )
   process.env.OTHRYS_FAKE_GITHUB = github
-  process.env.OTHRYS_GH_AXI = join(
-    import.meta.dirname,
-    'setup',
-    'fixtures',
-    'gh-axi.mjs',
+  Object.assign(
+    process.env,
+    fakeGithubTools({ ghAxi: 'gh-axi.mjs' }),
   )
   othrys = await startOthrys({
     stallDelay: STALL_MS,
@@ -703,6 +702,25 @@ test(
   },
 )
 
+test(
+  'a waiting line whose words after until only look like a date has no deadline of its own',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'wait-words' })
+    const task = await titan.task({ key: 'wait-words' })
+    await workerLine({
+      titan,
+      key: 'wait-words',
+      line: 'waiting: CI on #939 (d2fb1e6, just pushed; its checks show 0/0 until the run starts) and deslop; CI then deslop on #959',
+    })
+    await until({
+      what: 'state.md to show the waiting line',
+      check: () => stateText({ task: task.id }).includes('latest: CI on #939'),
+    })
+    expect(stateText({ task: task.id })).not.toContain('overdue')
+  },
+)
+
 test.each([
   {
     until: '2020-01-01T00:00:00.000Z',
@@ -725,7 +743,7 @@ test.each([
     await workerLine({
       titan,
       key,
-      line: `waiting: CI is running until ${waitUntil}`,
+      line: `waiting: CI is running until it passes until ${waitUntil}`,
     })
     await until({
       what: 'state.md to show the waiting line',
@@ -1535,6 +1553,28 @@ test(
   },
 )
 
+const processAlarms = async ({
+  titan,
+  task,
+}: {
+  titan: Titan
+  task: string
+}) => {
+  const ids = (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+    .filter(note => note.task === task && note.wake?.kind === 'checks' && note.presented)
+    .map(note => note.id)
+
+  if (ids.length) {
+    await titan.owner({
+      args: [
+        'titan',
+        'processed',
+        ...ids,
+      ],
+    })
+  }
+}
+
 const refreshPullRequest = async ({
   titan,
   key,
@@ -1855,6 +1895,11 @@ test(
     await observeStallPolls()
     expect(alarms()).toBe(count)
     const repeated = alarms()
+    // An unprocessed alarm is listed again in every later message to Titan, whatever that one is about.
+    await processAlarms({
+      titan,
+      task: task.id,
+    })
     writeFileSync(
       file,
       JSON.stringify({
@@ -2151,18 +2196,10 @@ test.each([
         what:'Titan to finish its pending-check turn',
         check:()=>main.answered===main.received.length,
       })
-      const ids=(loadTitan({titanId:titan.id}).state.contextNotes??[])
-        .filter(note=>note.task===task.id && note.wake?.kind==='checks' && note.presented).map(note=>note.id)
-
-      if(ids.length) {
-        await titan.owner({
-          args:[
-            'titan',
-            'processed',
-            ...ids,
-          ],
-        })
-      }
+      await processAlarms({
+        titan,
+        task: task.id,
+      })
     }
 
     await titan.chat({ text: 'Continue watching CI.' })

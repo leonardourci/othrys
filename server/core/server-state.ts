@@ -173,6 +173,13 @@ export function localToken(): string {
 
 export const titanRemoval = {
   close: undefined as undefined | (({ titanId }: { titanId: string }) => Promise<void>),
+  replace: undefined as undefined | (({
+    titanId,
+    polis,
+  }: {
+    titanId: string
+    polis?: string
+  }) => Promise<string>),
   finished: undefined as undefined | (({ titanId }: { titanId: string }) => void),
 }
 

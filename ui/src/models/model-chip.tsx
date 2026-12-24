@@ -1,4 +1,3 @@
-import type { ComponentProps } from 'react'
 import type { Candidate, EffectiveDispatch, Harness } from '#workers/dispatch-config.ts'
 import { LEVELS, type LevelName } from '#workers/levels.ts'
 import { accountLabel } from '#workers/account-choice.ts'
@@ -19,7 +18,7 @@ const PROVIDER_SHORT: Record<Harness, string> = {
 
 const CHIP = 'model-chip inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-line bg-raised py-0.5 pr-0.5 pl-2 text-meta data-now:border-green'
 
-const shortModel = ({ model }: { model?: string }) => model?.replace(
+export const shortModel = ({ model }: { model?: string }) => model?.replace(
   /^claude-/,
   '',
 ) ?? 'default model'
@@ -128,7 +127,6 @@ export function ModelChip({
   first,
   last,
   actions,
-  ...drag
 }: {
   candidate: Candidate
   order: string[]
@@ -142,7 +140,7 @@ export function ModelChip({
   first: boolean
   last: boolean
   actions: ChipActions
-} & Pick<ComponentProps<'span'>, 'draggable' | 'onDragStart' | 'onDragEnd'>) {
+}) {
   const provider = providerFor({ harness: candidate.harness })
   const model = shortModel({ model: candidate.model })
   const usable = accountLabels({
@@ -157,7 +155,6 @@ export function ModelChip({
       className={CHIP}
       data-now={startsNow || undefined}
       data-model={candidate.model}
-      {...drag}
     >
       {startsNow && <span className="inline-flex text-green" aria-label="Starts now"><Icon name="check" size={ICON_SIZE.badge} /></span>}
       <Icon name={provider.icon} size={ICON_SIZE.badge} />
