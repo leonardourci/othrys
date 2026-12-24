@@ -2250,7 +2250,9 @@ test(
     ])
     await app.restart({
       restored: { id: titan.id },
-      whileStopped: () => clock.set({ at: '2026-12-24T03:00:00Z' }),
+      whileStopped: () => {
+        clock.set({ at: '2026-12-24T03:00:00Z' })
+      },
     })
     await until({
       what: 'the message sent during the limit',
@@ -2271,7 +2273,7 @@ test(
 )
 
 test(
-  'messages held together behind /inscribe-compact after a reset arrive once and each get their receipt',
+  'messages held together behind a compaction after a reset arrive once and each get their receipt',
   async () => {
     const clock = useFakeClock({
       now: '2026-12-24T01:00:00Z',
@@ -2288,74 +2290,99 @@ test(
       key: 'held-block',
       resetsAt: '2026-12-24T01:00:01Z',
     })
-    const block = [
+    const texts = [
+      '/compact',
       'first behind the compaction',
       'second behind the compaction',
     ]
 
-    for (const text of [
-      ...block,
-      '/inscribe-compact',
-    ]) {
+    for (const text of texts) {
       await send({
         titan,
         text,
       })
     }
 
-    const asked = app.claude.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('the owner sent /inscribe-compact'),
-      hold: true,
-    })
-    app.claude.plan({
+    const compacting = app.claude.plan({
       titan: titan.id,
       text: '/compact',
       compacting: true,
-      compactTo: 100,
+      hold: true,
     })
+    onTestFinished(() => compacting.release())
     clock.set({ at: '2026-12-24T01:01:00Z' })
     await until({
-      what: 'the block to wait behind the command',
-      check: () => app.home().scopes[titan.id]?.queue?.chat.compactInputs.length === 2
-        && heard({
-          titan,
-          texts: ['the owner sent /inscribe-compact'],
-        }).length > 0,
+      what: 'the block to wait behind the compaction',
+      check: () => app.home().scopes[titan.id]?.queue?.chat?.compactInputs
+        .some(input => input.text.includes('second behind the compaction')),
     })
-    const pass = await titan.owner({
-      args: [
-        'titan',
-        'inscribe',
-        'start',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'titan',
-        'inscribe',
-        'finish',
-        '--through',
-        String(pass.through),
-      ],
-    })
-    asked.release()
+    compacting.release()
     await until({
       what: 'a receipt for every message of the block',
       check: () => (loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
-        .filter(message => block.includes(message.text) && message.received).length === 2,
+        .filter(message => message.text.endsWith('behind the compaction') && message.received).length === 2,
     })
     await titanSettled({ titan })
     expect(heard({
       titan,
-      texts: [
-        '/compact',
-        ...block,
-      ],
-    })).toEqual([
-      '/compact',
-      ...block,
-    ])
+      texts,
+    })).toEqual(texts)
+  },
+)
+
+test(
+  'a message whose turn finished without a receipt is not sent again when the account runs out later',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const texts = [
+      'Answered without a receipt',
+      'Sent during the later limit',
+    ]
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Answered without a receipt'),
+      withoutReceipt: true,
+    })
+    await send({
+      titan,
+      text: 'Answered without a receipt',
+    })
+    await until({
+      what: 'the turn to run',
+      check: () => heard({
+        titan,
+        texts,
+      }).length === 1,
+    })
+    await titanSettled({ titan })
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages
+      ?.find(message => message.text === 'Answered without a receipt')?.received).toBeUndefined()
+    await runOutOfQuota({
+      titan,
+      key: 'later-limit',
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    await send({
+      titan,
+      text: 'Sent during the later limit',
+    })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the message sent during the later limit',
+      check: () => heard({
+        titan,
+        texts: ['Sent during the later limit'],
+      }).length > 0,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts,
+    })).toEqual(texts)
   },
 )
 
@@ -2445,7 +2472,9 @@ test(
     })
     await app.restart({
       restored: { id: titan.id },
-      whileStopped: () => clock.set({ at: '2026-12-24T03:00:00Z' }),
+      whileStopped: () => {
+        clock.set({ at: '2026-12-24T03:00:00Z' })
+      },
     })
     const texts = [
       'Queued during the limit',
