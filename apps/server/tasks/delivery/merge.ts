@@ -8,7 +8,7 @@ import { TitanError } from '#store/errors.ts'
 import { completedOutcome, ranChecks, type Link } from './model.ts'
 import { pullRequestMergeEvidence, pullRequestMergeOutcome, type MergeEvidence } from '#integrations/github/merge-evidence.ts'
 import { githubRefused } from '#integrations/github/api.ts'
-import { MergeRejectedError, mergePullRequest, pullRequestStatus, type PullRequestStatus } from '#integrations/github/pull-request.ts'
+import { MergeRejectedError, markPullRequestReady, mergePullRequest, pullRequestStatus, type PullRequestStatus } from '#integrations/github/pull-request.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { attemptFailed, mergeObservation, requestOverAt, type MergeAttempt } from './merge-observation.ts'
@@ -22,6 +22,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 const MERGE_ERROR_TAIL_CHARS = 300
 const SHORT_SHA = 7
+const CHECK_RUNNING = /^(?:check still running|commit status still pending)/
 const STILL_RUNNING = /^(?:check still running|commit status still pending|missing required check)/
 let checksTiming = {
   delay: 10_000,
@@ -162,6 +163,75 @@ async function datedHeadEvidence({
   }
 }
 
+async function evidenceOnceChecksEnd({
+  url,
+  readEvidence,
+  delay,
+  limit,
+}: {
+  url: string
+  readEvidence: typeof pullRequestMergeEvidence
+  delay: number
+  limit: number
+}): Promise<MergeEvidence> {
+  const deadline = performance.now() + limit
+
+  for (;;) {
+    let evidence: MergeEvidence
+
+    try {
+      evidence = await readEvidence({ url })
+    } catch (error) {
+      refuse({
+        message: `merge evidence unreadable: ${(error as Error).message}; the pull request is still open`,
+        code: 'UNAVAILABLE',
+      })
+    }
+
+    const running = evidence.problems.some(problem => CHECK_RUNNING.test(problem))
+
+    if (!running || performance.now() >= deadline) {
+      return evidence
+    }
+
+    await sleep(delay)
+  }
+}
+
+async function readyDraft({ status }: { status: PullRequestStatus }): Promise<void> {
+  try {
+    if (!status.id) {
+      throw new Error('GitHub gave no ID for it')
+    }
+
+    await markPullRequestReady({ id: status.id })
+  } catch (error) {
+    refuse({
+      message: `could not mark the draft ready for review: ${(error as Error).message}; the pull request is still open`,
+      code: 'MERGE_FAILED',
+    })
+  }
+
+  status.draft = false
+}
+
+function refuseUnexpectedBase({
+  status,
+  expected,
+  into,
+}: {
+  status: PullRequestStatus
+  expected?: string
+  into?: string
+}): void {
+  const base = status.mergeability?.base
+  const wanted = into ?? expected
+
+  if (base && wanted && base !== wanted) {
+    refuse({ message: `not merged: the pull request goes into ${base}, not ${wanted}; change its base on GitHub, or pass --into ${base} to merge it there` })
+  }
+}
+
 function nextForUnconfirmed({ attempt }: { attempt: MergeAttempt }): string {
   const time = new Date(requestOverAt({ attempt })).toISOString()
     .slice(
@@ -203,6 +273,7 @@ export async function mergeCommand({
   titanId,
   ref,
   url,
+  into,
   meta,
   readStatus = pullRequestStatus,
   merge = mergePullRequest,
@@ -215,6 +286,7 @@ export async function mergeCommand({
   titanId: string
   ref?: string
   url?: string
+  into?: string
   meta: Meta
   readStatus?: typeof pullRequestStatus
   merge?: typeof mergePullRequest
@@ -292,6 +364,20 @@ export async function mergeCommand({
   let attempt = waitsForEarlier ? earlier : undefined
 
   if (status.state !== 'merged' && !waitsForEarlier) {
+    const asked = owner || meta.actor === TITAN_ACTOR
+
+    if (asked) {
+      refuseUnexpectedBase({
+        status,
+        expected: card.copy?.base ?? status.defaultBranch,
+        into,
+      })
+    }
+
+    if (asked && status.draft && status.state === 'open') {
+      await readyDraft({ status })
+    }
+
     mergeNotices({ status })
     const day = today()
     const dated = await dateNote({
@@ -329,14 +415,12 @@ export async function mergeCommand({
         }
       }
     } else {
-      try {
-        evidence = await readEvidence({ url: link.url })
-      } catch (error) {
-        refuse({
-          message: `merge evidence unreadable: ${(error as Error).message}; the pull request is still open`,
-          code: 'UNAVAILABLE',
-        })
-      }
+      evidence = await evidenceOnceChecksEnd({
+        url: link.url,
+        readEvidence,
+        delay: checksDelay,
+        limit: checksLimit,
+      })
     }
 
     if (evidence.problems.length) {
@@ -347,7 +431,10 @@ export async function mergeCommand({
       })
     }
 
-    const { head } = evidence
+    const {
+      head,
+      problems,
+    } = evidence
     const claimed = await withWriter({
       titanId,
       fn: ({ writer }) => {
@@ -462,7 +549,10 @@ export async function mergeCommand({
             },
           })
           refuse({
-            message: `GitHub rejected the merge: ${(error as Error).message.trim().slice(-MERGE_ERROR_TAIL_CHARS)}`,
+            message: [
+              `GitHub rejected the merge: ${(error as Error).message.trim().slice(-MERGE_ERROR_TAIL_CHARS)}`,
+              ...problems,
+            ].join('; '),
             code: 'MERGE_FAILED',
           })
         }

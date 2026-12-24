@@ -113,6 +113,7 @@ export const TASK_OPTIONS: Options = {
   'from-message': { type: 'string' },
   file: { type: 'string' },
   url: { type: 'string' },
+  into: { type: 'string' },
   landing: { type: 'string' },
   merge: { type: 'string' },
   clear: { type: 'boolean' },
@@ -305,6 +306,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       titanId,
       ref: positionals[1],
       url: values.url as string | undefined,
+      into: values.into as string | undefined,
       meta: m,
     })
   }

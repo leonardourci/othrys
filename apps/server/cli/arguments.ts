@@ -36,6 +36,7 @@ const VALUE_FLAGS = [
   'generation',
   'port',
   'url',
+  'into',
 ]
 
 export function cliArguments({ argv }: { argv: string[] }) {
