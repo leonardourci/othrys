@@ -276,7 +276,7 @@ The `Hook program` workflow gives the server build and releases all five copies:
 
 ## Vitals program
 
-`apps/vitals/` is `othrys-vitals`, a Rust program of its own that says how a computer is doing. It shares no code with Othrys, and its [README](../apps/vitals/README.md) covers its commands, JSON and tests. The `Vitals` workflow runs its formatting, Clippy and tests on Mac and Linux, both arm64 and x64, for pull requests that change more than its Markdown, after `ci` approval. It has a workflow of its own because no other check depends on the program.
+`apps/vitals/` is `othrys-vitals`, a Rust program of its own that says how a computer is doing. It shares no code with Othrys, and its [README](../apps/vitals/README.md) covers its commands, JSON and tests. The `Vitals` workflow runs its formatting, Clippy and tests on Mac and Linux, both arm64 and x64, for pull requests that change more than its Markdown, after `ci` approval. It has a workflow of its own because no other check depends on the program. Othrys looks for the program in `dist/vitals/<platform>-<arch>/`; `OTHRYS_VITALS_PROGRAM` names another file to install, and `OTHRYS_VITALS_HOME` another folder to install into, so a trial never touches the real one.
 
 ## Settings schema
 
