@@ -63,6 +63,7 @@ import { PolisBar, titanWaiting } from './polis-bar.tsx'
 import { OtherTitanMenu } from './titan-menu.tsx'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
+import { useTouch } from '#web-shared/screen.ts'
 import { NewMenu } from './new-menu.tsx'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { useNavHidden } from './nav-visibility.ts'
@@ -288,6 +289,7 @@ export function TitanView({
     seq: state.seq,
   })
   const shared = useSharedSettings()
+  const touch = useTouch()
   const poleis = usePoleis()
   const [
     startingView,
@@ -829,6 +831,9 @@ export function TitanView({
     ] : []
   }))
 
+  // A touch screen has no keyboard to press the shortcut on, so it shows none, as the composer drops its ⌘L hint.
+  const hideLabel = touch ? 'Hide the nav' : `Hide the nav (${NAV_SHORTCUT_LABEL})`
+  const hideText = touch ? 'Hide' : `Hide ${NAV_SHORTCUT_LABEL}`
   const pinnedColumns = columns.filter(column => column.id === IDEAS_COLUMN)
   const sortableColumns = columns.filter(column => column.id !== IDEAS_COLUMN)
   const titanMenu = (
@@ -863,11 +868,11 @@ export function TitanView({
         <Button
           role="menuitem"
           tabIndex={-1}
-          aria-label={`Hide the nav (${NAV_SHORTCUT_LABEL})`}
+          aria-label={hideLabel}
           onClick={nav.toggle}
         >
           <Icon name="chevron_up" />
-          Hide {NAV_SHORTCUT_LABEL}
+          {hideText}
         </Button>
       </div>
     </>

@@ -592,7 +592,7 @@ test(
 )
 
 test(
-  'on a phone a long press on the open Titan opens its menu and not the navigation sheet',
+  'on a phone a long press on the open Titan opens its menu, without the nav shortcut no touch screen can press, and not the navigation sheet',
   async () => {
     const page = await openTitan({
       port: othrys.port(),
@@ -640,6 +640,17 @@ test(
       .waitFor()
     expect(await page.locator('[aria-label="Navigation"]').count()).toBe(0)
     expect(await opener.getAttribute('aria-expanded')).toBe('false')
+    const hide = page.getByRole(
+      'menu',
+      { name: 'Poseidon menu' },
+    ).getByRole(
+      'menuitem',
+      {
+        name: 'Hide the nav',
+        exact: true,
+      },
+    )
+    expect((await hide.textContent())?.trim()).toBe('Hide')
   },
 )
 
