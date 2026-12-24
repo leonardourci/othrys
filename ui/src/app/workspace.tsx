@@ -1118,7 +1118,7 @@ export function TitanView({
     >
       <div
         ref={setLayer}
-        className="app titan-workspace group/workspace flex h-full w-workspace-frame flex-none snap-start flex-col overflow-clip rounded-workspace border border-line p-2 text-ui leading-normal data-[collapsed=true]:w-14.5 data-[collapsed=true]:min-w-0 max-phone:w-max max-phone:min-w-screen max-phone:rounded-none max-phone:border-0 max-phone:p-0 max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0"
+        className="app titan-workspace group/workspace flex h-full w-screen flex-none snap-start flex-col overflow-clip border-line text-ui leading-normal not-first:border-l data-[collapsed=true]:w-10 data-[collapsed=true]:min-w-0 max-phone:w-max max-phone:min-w-screen max-phone:border-l-0 max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0"
         data-ui-surface="workspace"
         data-titan-workspace={navigation.titanId}
         data-active={active}
@@ -1287,7 +1287,7 @@ export function TitanView({
         <FoldContent
           as="main"
           open={!titanFolded}
-          className="shell flex min-h-0 flex-1 flex-col gap-2 overflow-visible p-0"
+          className="shell flex min-h-0 flex-1 flex-col gap-2 overflow-visible p-0 [&>.error-banner]:mx-2 [&>.error-banner]:mt-2 max-phone:[&>.error-banner]:m-0"
           aria-busy={!!loading || !loaded}
           data-titan={navigation.titanId}
           data-provisional={titan.creating || undefined}
@@ -1324,15 +1324,15 @@ export function TitanView({
           />
           {workspaceReady && (
             <KeepWhileCovered covered={covered}>
-              <div className="titan-page flex h-full min-h-0 flex-row gap-2.5 overflow-visible max-phone:gap-0">
-                <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full ${chatFolded ? 'collapsed w-10 flex-none rounded-card border border-line [&>.chat-fold]:inset-x-1.25' : 'flex min-w-0 max-phone:flex-none'}`}>
+              <div className="titan-page flex h-full min-h-0 flex-row overflow-visible">
+                <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full border-r border-line max-phone:border-r-0 ${chatFolded ? 'collapsed w-10 flex-none [&>.chat-fold]:inset-x-1.25' : 'flex min-w-0 max-phone:flex-none'}`}>
                   <IconButton
                     className="chat-fold absolute top-3 right-1.75 z-4 p-1 max-phone:hidden"
                     label={chatFolded ? 'Unfold chat' : 'Fold chat'}
                     onClick={toggleChat}
                     icon={chatFolded ? 'chevron_right' : 'chevron_left'}
                   />
-                  <FoldContent open={!chatFolded} className="chat-content flex h-full min-w-0 grow [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 [&>.titan-chat]:rounded-xl [&>.titan-chat]:border [&>.titan-chat]:border-line max-phone:[&>.titan-chat]:min-w-0 max-phone:[&>.titan-chat]:rounded-none max-phone:[&>.titan-chat]:border-0">
+                  <FoldContent open={!chatFolded} className="chat-content flex h-full min-w-0 grow [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 max-phone:[&>.titan-chat]:min-w-0">
                     <ProfileSurface name="chat" titanId={navigation.titanId}>
                       <TitanChat
                         titanId={navigation.titanId}

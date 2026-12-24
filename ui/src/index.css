@@ -34,8 +34,6 @@
   --grid-template-columns-setting: var(--spacing-setting-icon) minmax(0, 1fr);
   --grid-template-columns-setting-preview: var(--spacing-setting-icon) minmax(0, 1fr) var(--spacing-setting-preview);
   --grid-template-columns-dispatch-issue: var(--spacing-dispatch-issue) minmax(0, 1fr);
-  --spacing-workspace-frame: calc(100vw - --spacing(6));
-  --spacing-workspace-axis-top: calc(var(--spacing-topbar-height) + --spacing(2.5));
   --spacing-oracle-excerpt: 9em;
   --spacing-search-basis: 100px;
   --color-background: #ffffff;
@@ -109,7 +107,6 @@
   --shadow-notice: 0 2px 12px var(--color-shadow);
   --radius-message: 16px 2px 16px 16px;
   --radius-card: 10px;
-  --radius-workspace: var(--radius-2xl);
   --text-settings-section: calc(var(--text-ui) * 21 / 14);
   --text-workspace: 21px;
   --text-count: 11px;
@@ -293,14 +290,8 @@
 }
 
 :root[data-nav-hidden] { --spacing-bar-height: max(calc(var(--spacing) * 11 + var(--spacing-safe-top)), env(titlebar-area-height, 0px)); }
-:root[data-nav-overlay] {
-  --spacing-topbar-height: var(--spacing-safe-top);
-  --spacing-workspace-axis-top: calc(var(--spacing-safe-top) + max(0px, --spacing(2.5) - env(titlebar-area-height, 0px)));
-}
-:root[data-nav-overlay] .titan-head {
-  --titan-header-inset: --spacing(5.5);
-  padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px) - var(--titan-header-inset));
-}
+:root[data-nav-overlay] { --spacing-topbar-height: var(--spacing-safe-top); }
+:root[data-nav-overlay] .titan-head { padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px)); }
 /* The global switch and OS preference also cover third-party and inline animations. */
 :root[data-motion="off"] { --transition-duration-fast: var(--transition-duration-instant); --transition-duration-base: var(--transition-duration-instant); --transition-duration-slow: var(--transition-duration-instant); --transition-duration-ambient: var(--transition-duration-instant); --transition-duration-highlight: var(--transition-duration-instant); }
 :root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation-duration: var(--transition-duration-instant)!important; animation-delay: var(--transition-duration-instant)!important; animation-iteration-count: 1!important; transition-duration: var(--transition-duration-instant)!important; transition-delay: var(--transition-duration-instant)!important; }

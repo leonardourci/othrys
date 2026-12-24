@@ -398,8 +398,7 @@ export function App() {
       }
 
       const position = () => {
-        const padding = parseFloat(getComputedStyle(surface).scrollPaddingLeft) || 0
-        const left = group.offsetLeft + inner.offsetLeft - surface.offsetLeft - padding
+        const left = group.offsetLeft + inner.offsetLeft - surface.offsetLeft
 
         const range = Math.max(
           0,
@@ -522,8 +521,7 @@ export function App() {
           return
         }
 
-        const padding = parseFloat(getComputedStyle(surface).scrollPaddingLeft) || 0
-        const left = surface.getBoundingClientRect().left + padding
+        const { left } = surface.getBoundingClientRect()
         const destination = [...surface.querySelectorAll<HTMLElement>('[data-titan-workspace]')]
           .find(element => Math.abs(element.getBoundingClientRect().left - left) < 2)
           ?.dataset.titanWorkspace
@@ -707,11 +705,11 @@ export function App() {
             <motion.div
               onBeforeLayoutMeasure={() => anchor.current?.()}
               ref={axis}
-              className="workspace-axis flex h-dvh snap-x snap-proximity scroll-px-3 items-stretch gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 pt-workspace-axis-top pb-3 data-[dragging]:cursor-grabbing data-[page=memory]:overflow-hidden data-[page=settings]:overflow-hidden max-phone:snap-none! max-phone:scroll-px-0 max-phone:gap-0 max-phone:overflow-x-hidden max-phone:px-0 max-phone:pt-topbar-height max-phone:pb-safe-bottom [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none!"
+              className="workspace-axis flex h-dvh snap-x snap-proximity items-stretch overflow-x-auto overflow-y-hidden overscroll-x-contain pt-topbar-height pb-safe-bottom data-[dragging]:cursor-grabbing data-[page=memory]:overflow-hidden data-[page=settings]:overflow-hidden max-phone:snap-none! max-phone:overflow-x-hidden [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none!"
               data-page={titan.navigation.page}
               aria-label="Titans"
             >
-              <div ref={track} data-sort-surface="titan-axis" className={`workspace-track relative flex h-full w-max shrink-0 items-stretch gap-3 keep-last-size ${covered ? 'content-kept' : ''}`}>
+              <div ref={track} data-sort-surface="titan-axis" className={`workspace-track relative flex h-full w-max shrink-0 items-stretch keep-last-size ${covered ? 'content-kept' : ''}`}>
                 <SortGroup id="titan-axis" items={visibleWorkspaceIds}>
                   {workspaces.map(workspace => (
                     <ProfileSurface key={workspace.viewKey} name="workspace" titanId={workspace.navigation.titanId}>
