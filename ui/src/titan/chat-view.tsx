@@ -126,7 +126,7 @@ function ChatError({ text }: { text?: string }) {
 function JumpToLatest({ scroll }: { scroll: ChatScroll }) {
   return (
     <>
-      <div className="chat-fade pointer-events-none absolute inset-x-0 bottom-0 z-2 h-(--chat-end) animate-chat-fade bg-linear-to-b/srgb from-transparent to-surface motion-reduce:animate-none" aria-hidden="true" />
+      <div className="chat-fade pointer-events-none absolute inset-x-0 bottom-0 z-2 h-(--chat-end) animate-chat-fade bg-linear-to-b/srgb from-transparent to-(--chat-ground) motion-reduce:animate-none" aria-hidden="true" />
       <Button
         className="jump absolute bottom-2.5 left-jump-center z-3 size-jump animate-chat-fade justify-center rounded-full border border-line bg-surface p-0 text-ink shadow-jump enabled:hover:bg-raised motion-reduce:animate-none"
         aria-label="Jump to latest"

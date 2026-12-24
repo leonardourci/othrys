@@ -558,10 +558,15 @@ kbd {
 
 .chat-frame {
   --chat-max: var(--spacing-chat-max);
+  --chat-ground: var(--color-surface);
   --chat-pad: var(--spacing-chat-pad);
   --chat-gap: var(--spacing-chat-gap);
   --chat-inset: max(calc(var(--chat-pad) + var(--chat-scrollbar, 0px)), calc((100% - var(--chat-max)) / 2));
   @variant max-phone { --chat-pad: var(--spacing-chat-pad-phone); }
+}
+.titan-chat {
+  --chat-ground: var(--color-background);
+  @variant max-phone { --chat-ground: var(--color-surface); }
 }
 .composer-bar { --composer-control-h: var(--spacing-composer-control); }
 .messages { --message-gap: var(--chat-gap, var(--spacing-message-gap)); }

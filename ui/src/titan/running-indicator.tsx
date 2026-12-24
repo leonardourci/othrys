@@ -75,7 +75,7 @@ export function Running({
       })}` : undefined}
     >
       <div
-        className="chat-running absolute bottom-1.5 left-4 z-3 flex max-w-running flex-wrap items-center gap-x-2 gap-y-1 rounded-card bg-surface py-0.5 pr-2 pl-0 text-meta text-muted tabular-nums in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-running-chat in-[.chat-frame]:flex-none in-[.chat-frame]:px-0 in-[.chat-frame]:py-1 [&_.working-dots_i]:size-1.25"
+        className="chat-running absolute bottom-1.5 left-4 z-3 flex max-w-running flex-wrap items-center gap-x-2 gap-y-1 rounded-card bg-(--chat-ground) py-0.5 pr-2 pl-0 text-meta text-muted tabular-nums in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-running-chat in-[.chat-frame]:flex-none in-[.chat-frame]:px-0 in-[.chat-frame]:py-1 [&_.working-dots_i]:size-1.25"
       >
         <span
           className="chat-running-status inline-flex max-w-full min-w-0 items-center gap-2 [&>:not(.action-bubble,.chat-status-label)]:shrink-0 [&>:not(.action-bubble,.chat-status-label)]:whitespace-nowrap"
