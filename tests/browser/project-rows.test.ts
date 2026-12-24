@@ -313,6 +313,7 @@ test(
     expect(last.width).toBeCloseTo(first.width)
 
     await cardsOf({ column: alpha }).first()
+      .locator('[data-card]')
       .focus()
     await page.keyboard.press('Enter')
     await page.locator('[data-floating-card]').waitFor()
