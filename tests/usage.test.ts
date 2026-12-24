@@ -636,7 +636,6 @@ test(
       ],
     })
 
-    // Each Pi turn reports 10 tokens in and 5 out.
     expect(answer).toMatchObject({
       spent: {
         titans: expect.arrayContaining([
