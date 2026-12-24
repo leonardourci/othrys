@@ -408,6 +408,8 @@ test(
         title,
         '--brief',
         'Read the task record.',
+        '--harness',
+        'claude',
         ...parent ? [
           '--parent',
           parent,
@@ -426,6 +428,11 @@ test(
       home: scratchHome(),
       task,
     }))
+    await until({
+      what: 'both workers to start in their first folders',
+      check: () => originalFolders.every(folder => othrys.claude.sessions.some(session =>
+        session.env.OTHRYS_TASK_DIR === folder && session.received.length > 0)),
+    })
     await titan.owner({
       args: [
         'task',
