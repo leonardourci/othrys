@@ -32,8 +32,7 @@ interface HookGroup {
 
 const fileRules = ({ files }: { files: string }) => FILE_TOOLS.map(tool => `${tool}(/${files})`)
 
-// These start the program for every memory file. It reads settings.json then, so a polis made later counts too.
-function memoryRules(): string[] {
+function rulesForAllMemoryFiles(): string[] {
   const homes = [
     configuredHome(),
     othrysHome(),
@@ -89,7 +88,7 @@ export function polisHook({ polis }: { polis?: string }): HookGroup[] {
   ])
   const rules = new Set([
     ...folderRules,
-    ...memoryRules(),
+    ...rulesForAllMemoryFiles(),
   ])
 
   return [

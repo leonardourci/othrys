@@ -119,7 +119,7 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
         (!is_recent(&once) && !in_setup(path, agent)).then(|| (path, (*polis).clone()))
     });
     let Some((path, polis)) = refused else {
-        return memory_warning(&opened, &settings, agent);
+        return memory_warning_once(&opened, &settings, agent);
     };
 
     let once = once_file(agent, &polis);
@@ -159,8 +159,7 @@ fn is_recent(file: &Path) -> bool {
         .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < ONCE_LASTS))
 }
 
-/// Stops the first call only. When it cannot note that the agent was told, the call goes on.
-fn memory_warning(opened: &[PathBuf], settings: &Settings, agent: &Agent) -> Option<String> {
+fn memory_warning_once(opened: &[PathBuf], settings: &Settings, agent: &Agent) -> Option<String> {
     let homes = with_real_path(agent.home.clone());
     let mut untold = foreign_memories(settings, agent);
     untold.retain(|(_, memory)| {
@@ -228,7 +227,7 @@ fn poleis_of_project<'a>(
     of_its_folder.chain(of_its_titans).collect()
 }
 
-/// The same name as `projectFolderName` in `apps/server/projects/folder-name.ts`.
+// KEEP: must give the same name as `projectFolderName` in `apps/server/projects/folder-name.ts`, which names the folder on disk.
 fn project_folder_name(name: &str) -> String {
     let words: Vec<String> = name
         .to_lowercase()
