@@ -876,7 +876,10 @@ mod tests {
             assert_eq!(file(&agent, path), None, "{path}");
         }
         assert_eq!(command(&agent, "cat ~/projects/app/a.txt"), None);
-        for path in ["~/projects/dev/other.md", "~/.othrys/projects/dev/memory.md"] {
+        for path in [
+            "~/projects/dev/other.md",
+            "~/.othrys/projects/dev/memory.md",
+        ] {
             assert!(file(&agent, path).is_some(), "{path}");
         }
         assert!(command(&agent, "cat ~/projects/app/a.txt ~/projects/dev/other.md").is_some());
