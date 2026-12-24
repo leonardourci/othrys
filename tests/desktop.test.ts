@@ -9,7 +9,7 @@ import { startDesktop, stopDesktop } from '#setup/desktop.ts'
 import { desktopServiceMarker, interactiveServiceFile, serviceFile, setupService } from '#setup/service.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { editSettings } from './setup/settings-file.ts'
-import { installDesktopApp } from '../shells/desktop/install.ts'
+import { installDesktopApp } from '../apps/desktop/install.ts'
 import { mkdtemp, readlink, readdir, symlink, mkdir, writeFile } from 'node:fs/promises'
 import { CLI, othrys, parsed, until } from './setup/othrys.ts'
 
