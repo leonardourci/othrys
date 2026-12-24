@@ -209,11 +209,8 @@ fn opened(call: &Call, user: &Path) -> Vec<PathBuf> {
     if let Some(command) = &input.command {
         return paths_in(command, &call.cwd, user);
     }
-    let searched = input
-        .path
-        .as_ref()
-        .map(|path| absolute(path, &call.cwd, user));
-    // Grep's pattern is text to look for; Glob's is a path.
+    let searched = input.path.as_ref().map(|path| absolute(path, &call.cwd, user))
+        .or_else(|| (call.tool_name == "Grep").then(|| call.cwd.clone()));
     let glob = input
         .pattern
         .as_ref()
@@ -283,9 +280,6 @@ fn in_setup(path: &Path, agent: &Agent) -> bool {
         .any(|target| real.starts_with(target))
 }
 
-/// The existing paths a shell command names, each from the folder a `cd` before it leads to.
-/// Quoted text with spaces is a path only as a whole, heredocs are scripts, and an `othrys`
-/// command names folders without opening them.
 fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
     let command = without_heredocs(command);
     let mut paths = Vec::new();
@@ -568,6 +562,8 @@ mod tests {
         ] {
             assert_eq!(search(&agent, tool, input.clone()), None, "{input}");
         }
+        let call = serde_json::json!({"cwd": theirs, "tool_name": "Grep", "tool_input": {"pattern": "x"}});
+        assert!(refusal(call.to_string().as_bytes(), &agent).is_some());
     }
 
     #[test]
