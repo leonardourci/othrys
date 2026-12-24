@@ -372,6 +372,30 @@ export function App() {
         scroll: number
       } | undefined
       let clamped = false
+      let phonePage: {
+        width: number
+        index: number
+      } | undefined
+
+      const pageShown = () => Math.round(surface.scrollLeft / surface.clientWidth)
+
+      const pageToFill = () => {
+        if (!phonePage) {
+          return 0
+        }
+
+        return phonePage.width === surface.clientWidth ? pageShown() : phonePage.index
+      }
+
+      const fillPhone = () => {
+        const width = surface.clientWidth
+        const index = pageToFill()
+        surface.scrollTo({ left: index * width })
+        phonePage = {
+          width,
+          index,
+        }
+      }
 
       const position = () => {
         const padding = parseFloat(getComputedStyle(surface).scrollPaddingLeft) || 0
@@ -390,6 +414,10 @@ export function App() {
       }
 
       const rememberScroll = () => {
+        if (phonePage?.width === surface.clientWidth) {
+          phonePage.index = pageShown()
+        }
+
         if (!previous) {
           return
         }
@@ -412,6 +440,15 @@ export function App() {
         } = position()
         group.dataset.axisOffset = String(left)
         group.dataset.axisRange = String(range)
+
+        if (phoneLayout({ width: innerWidth })) {
+          fillPhone()
+          previous = undefined
+
+          return
+        }
+
+        phonePage = undefined
         const actualScroll = surface.scrollLeft
         const lastPosition = previous
         const layoutChanged = lastPosition !== undefined
