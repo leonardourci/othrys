@@ -20,7 +20,6 @@ import { dateMergeNote, type DatedNote } from '#changelog/merge-date.ts'
 import { todayUtc } from '#changelog/notes.ts'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-// gh-axi's last lines say why a merge failed; the rest is its usage noise.
 const MERGE_ERROR_TAIL_CHARS = 300
 const SHORT_SHA = 7
 const STILL_RUNNING = /^(?:check still running|commit status still pending|missing required check)/
@@ -278,7 +277,7 @@ export async function mergeCommand({
 
   if (!status) {
     refuse({
-      message: `gh-axi could not read ${link.url}`,
+      message: `Othrys could not read ${link.url}`,
       code: 'UNAVAILABLE',
     })
   }
@@ -469,7 +468,7 @@ export async function mergeCommand({
         }
 
         refuse({
-          message: `gh-axi could not merge ${link.url}: ${(error as Error).message.trim().slice(-MERGE_ERROR_TAIL_CHARS)}; ${nextForUnconfirmed({ attempt: claimed })}`,
+          message: `GitHub did not confirm the merge of ${link.url}: ${(error as Error).message.trim().slice(-MERGE_ERROR_TAIL_CHARS)}; ${nextForUnconfirmed({ attempt: claimed })}`,
           code: 'MERGE_FAILED',
         })
       }

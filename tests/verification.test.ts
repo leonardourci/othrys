@@ -154,7 +154,7 @@ test(
     } of cases) {
       const reports = await linter.lintText(
         source,
-        { filePath: 'ui/src/shared/ui/lint-policy.tsx' },
+        { filePath: 'apps/web/src/shared/ui/lint-policy.tsx' },
       )
       const messages = reports.flatMap(report => report.messages)
       expect(
@@ -166,7 +166,7 @@ test(
     const valid = 'const width = window.innerWidth; const element = document.createElement("div"); applyRuntimeStyle({ element, values: { width, maxHeight: width } }); element.classList.add("flex", "text-ink"); <div className="flex w-floating-card text-ink hover:text-gold [&>span]:truncate" style={runtimeStyle({ width, left: -width, top: +width, fontSize: `${width}px` })} />'
     const reports = await linter.lintText(
       valid,
-      { filePath: 'ui/src/shared/ui/lint-policy.tsx' },
+      { filePath: 'apps/web/src/shared/ui/lint-policy.tsx' },
     )
     const policyRules = new Set([
       'better-tailwindcss/no-restricted-classes',
@@ -260,7 +260,7 @@ test(
         ],
       },
       {
-        path: 'ui/src/titan/titan-chat.tsx',
+        path: 'apps/web/src/titan/titan-chat.tsx',
         commands: ['format'],
         instructions: [
           'review-code',
@@ -324,7 +324,7 @@ test(
       paths: [
         'docs/testing.md',
         'tests/access.test.ts',
-        'ui/src/titan/titan-chat.tsx',
+        'apps/web/src/titan/titan-chat.tsx',
         '.github/workflows/tests.yml',
       ],
     })
@@ -1159,7 +1159,7 @@ test(
     mkdirSync(
       join(
         root,
-        'ui/src',
+        'apps/web/src',
       ),
       { recursive: true },
     )
@@ -1183,7 +1183,7 @@ test(
 
     for (const folder of [
       'apps/server/voice',
-      'ui/src/voice',
+      'apps/web/src/voice',
     ]) {
       mkdirSync(
         join(
@@ -1235,11 +1235,11 @@ test(
     const problems = result.stderr.trim().split('\n')
     expect(problems.sort()).toEqual([
       'apps/server/voice has no entry in tests/scope.json',
+      'apps/web/src/voice has no entry in tests/scope.json',
       'tests/browser/orphan.test.ts is in no entry of tests/scope.json',
       'tests/orphan.test.ts is in no entry of tests/scope.json',
       'tests/scope.json names apps/server/core, which does not exist',
       'tests/scope.json names gone, which matches no test file',
-      'ui/src/voice has no entry in tests/scope.json',
     ])
   },
 )

@@ -1,0 +1,612 @@
+import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
+import type { ComponentProps, ReactNode } from 'react'
+import type { TitanState } from '#core/model.ts'
+import type { ViewPreferences } from '#preferences/model.ts'
+import { DEFAULT_VIEW } from '#preferences/view.ts'
+import { logDay, logged, type LogLine, type LogMode } from '#core/log-line.ts'
+import { keptDays } from '#diagnostics/retention.ts'
+import { type DoneAfterHours, type SendWay } from '#settings/model.ts'
+import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { columnsFor } from '#web-tasks/view.ts'
+import { SendWayItem, sendKey, sendWays } from '#web-titan/composer-queue.tsx'
+
+// The Titan preview draws a 1440 px screen this many times smaller.
+const TITAN_SCALE = 0.175
+const SCREEN = 1440
+const PREVIEW_ROWS = 5
+
+function PreviewCard({
+  variant = 'card',
+  className = '',
+  ...props
+}: ComponentProps<'div'> & { variant?: 'card' | 'done' }) {
+  const appearance = variant === 'done'
+    ? 'flex-row justify-between py-1.5 text-meta transition-opacity duration-base ease-ui data-hidden:border-dashed data-hidden:opacity-35'
+    : 'flex-col border-t-3 border-t-blue py-2 text-ui'
+
+  return <div {...props} className={`preview-card flex max-w-80 gap-1.25 rounded-md border border-line bg-surface px-2.25 ${appearance} ${className}`} />
+}
+
+function PreviewTitle({ ...props }: ComponentProps<'span'>) {
+  return <span {...props} className="preview-card-title leading-preview-title font-bold" />
+}
+
+function PreviewMeta({ ...props }: ComponentProps<'span'>) {
+  return <span {...props} className="preview-card-meta flex flex-wrap items-center gap-1.5 text-meta text-muted" />
+}
+
+function PreviewChip({
+  kind,
+  ...props
+}: ComponentProps<'span'> & { kind?: 'task' | 'skill' | 'command' | 'pr' }) {
+  const appearance = {
+    task: 'border-blue/35 text-blue',
+    skill: 'border-purple/35 text-purple',
+    command: 'border-teal/35 font-mono text-teal',
+    pr: 'border-green/35 text-green',
+    plain: 'border-line text-ink',
+  }[kind ?? 'plain']
+
+  // eslint-disable-next-line no-restricted-syntax -- A small drawing of the chat's own mentions.
+  return <span {...props} data-kind={kind} className={`preview-chip inline-flex items-center gap-1 rounded-full border bg-raised px-preview-chip py-0 text-preview-chip leading-preview-chip whitespace-nowrap ${appearance}`} />
+}
+
+function PreviewConversation({ ...props }: ComponentProps<'div'>) {
+  return <div {...props} className="preview-convo flex flex-col gap-1.5 text-ui" />
+}
+
+function PreviewBubble({
+  owner = false,
+  ...props
+}: ComponentProps<'div'> & { owner?: boolean }) {
+  const appearance = owner ? 'ml-6 border-gold-line bg-gold-wash' : 'border-line bg-surface'
+
+  return <div {...props} data-from={owner ? 'owner' : undefined} className={`preview-bubble rounded-lg border px-2.5 py-2 leading-preview-bubble ${appearance}`} />
+}
+
+function PreviewTrace({ ...props }: ComponentProps<'div'>) {
+  return <div {...props} className="preview-trace flex flex-wrap items-center gap-1 rounded-md border border-dashed border-line px-2 py-1 text-meta text-muted [&>pre]:mx-0 [&>pre]:mt-1 [&>pre]:mb-0 [&>pre]:basis-full [&>pre]:text-meta [&>pre]:whitespace-pre-wrap [&>pre]:text-ink" />
+}
+
+function MiniPanel({
+  rows = false,
+  ...props
+}: ComponentProps<'div'> & { rows?: boolean }) {
+  const appearance = rows
+    ? 'preview-titan-rows flex min-w-0 flex-col gap-0.75 border-subtle bg-background p-0.75 [&>i]:block [&>i]:h-2 [&>i]:rounded-xs [&>i]:border [&>i]:border-line [&>i]:bg-surface'
+    : 'preview-titan-chat shrink-0 border-line bg-surface'
+
+  return <div {...props} className={`relative rounded-preview border transition-width duration-base ease-ui ${appearance}`} />
+}
+
+function TimelineLabel({
+  className = '',
+  ...props
+}: ComponentProps<'span'>) {
+  return <span {...props} className={`preview-timeline-label absolute top-9.5 -translate-x-1/2 text-meta whitespace-nowrap text-muted first-of-type:translate-x-0 data-end:-translate-x-full ${className}`} />
+}
+
+function Preview({
+  caption,
+  children,
+}: {
+  caption?: string
+  children: ReactNode
+}) {
+  return (
+    <>
+      <div className="setting-preview-box relative min-h-22.5 overflow-hidden rounded-lg border border-subtle bg-background p-2.5">{children}</div>
+      {caption && <p className="setting-preview-caption mx-0 mt-1.5 mb-0 text-meta text-muted">{caption}</p>}
+    </>
+  )
+}
+
+const THEME_TILES = [
+  {
+    value: 'system',
+    label: 'System',
+    icon: 'theme-system',
+  },
+  {
+    value: 'light',
+    label: 'Light',
+    icon: 'theme-light',
+  },
+  {
+    value: 'dark',
+    label: 'Dark',
+    icon: 'theme-dark',
+  },
+] as const
+
+export function ThemePreview({
+  view,
+  choose,
+}: {
+  view: ViewPreferences
+  choose({ theme }: { theme: ViewPreferences['theme'] }): void
+}) {
+  return (
+    <Preview>
+      <div className="preview-theme-tiles grid grid-cols-3 gap-2">
+        {THEME_TILES.map(tile => (
+          <button
+            key={tile.value}
+            type="button"
+            className="preview-theme-tile relative h-16 cursor-pointer rounded-md border border-line p-0 aria-pressed:outline-2 aria-pressed:outline-offset-1 aria-pressed:outline-gold data-[theme-tile=dark]:bg-tile-dark data-[theme-tile=light]:bg-tile-light data-[theme-tile=system]:bg-preview-theme [&>span]:absolute [&>span]:bottom-1 [&>span]:left-1.5 [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1 [&>span]:rounded-sm [&>span]:bg-surface [&>span]:px-1.25 [&>span]:py-0 [&>span]:text-meta [&>span]:text-ink"
+            data-theme-tile={tile.value}
+            aria-pressed={view.theme === tile.value}
+            onClick={() => choose({ theme: tile.value })}
+          >
+            <span><Icon name={tile.icon} size={ICON_SIZE.inline} />{tile.label}</span>
+          </button>
+        ))}
+      </div>
+    </Preview>
+  )
+}
+
+export function SendMenuPreview({ enter }: { enter: SendWay }) {
+  return (
+    <Preview>
+      <div className="preview-send-menu flex max-w-80 flex-col rounded-lg border border-line bg-raised p-1 shadow-menu">
+        {sendWays({ enter }).map(way => (
+          <div key={way} className="flex px-2.5 py-1.75 text-ui">
+            <SendWayItem
+              way={way}
+              shortcut={sendKey({
+                way,
+                enter,
+              })}
+            />
+          </div>
+        ))}
+      </div>
+    </Preview>
+  )
+}
+
+export function CardTextPreview({ view }: { view: ViewPreferences }) {
+  const detail = Math.round(view.fontSize * 6 / 7)
+
+  return (
+    <Preview caption={`${view.fontSize} px titles, ${detail} px details and tags`}>
+      <PreviewCard style={runtimeStyle({ fontSize: view.fontSize })}>
+        <PreviewTitle >Add CSV export to reports</PreviewTitle>
+        <PreviewMeta style={runtimeStyle({ fontSize: detail })}>
+          <Icon name="in_progress" size={ICON_SIZE.badge} /> In progress · <Icon name="claude-code" size={ICON_SIZE.badge} /> Claude Code · 12 min
+        </PreviewMeta>
+        <PreviewMeta style={runtimeStyle({ fontSize: detail })}>
+          <PreviewChip >build</PreviewChip>
+          <PreviewChip kind="pr"><Icon name="github_pr" size={ICON_SIZE.badge} />PR #212</PreviewChip>
+          <PreviewChip >atlas</PreviewChip>
+        </PreviewMeta>
+      </PreviewCard>
+    </Preview>
+  )
+}
+
+export function ChatTextPreview({ view }: { view: ViewPreferences }) {
+  return (
+    <Preview>
+      <PreviewConversation style={runtimeStyle({ fontSize: view.chatFontSize })}>
+        <PreviewBubble owner>
+          Ship <PreviewChip kind="task"><Icon name="task" size={ICON_SIZE.badge} />Add CSV export</PreviewChip> behind a flag, like
+          {' '}<PreviewChip kind="pr"><Icon name="github_pr" size={ICON_SIZE.badge} />#198</PreviewChip>.
+          {' '}Empty state: <span className="preview-image-chip inline-flex h-preview-image-height items-center gap-preview-image-gap rounded-preview-image border border-line bg-surface py-0 pr-preview-image-right pl-preview-image-left align-middle [&>span:first-child]:h-attachment-icon [&>span:first-child]:w-preview-thumbnail [&>span:first-child]:rounded-preview-thumbnail [&>span:first-child]:bg-preview-image [&>span:last-child]:text-preview-image"><span /><span>export-empty.png</span></span>
+        </PreviewBubble>
+        <PreviewBubble >
+          On it with <PreviewChip kind="skill"><Icon name="skill" size={ICON_SIZE.badge} />othrys-report-progress</PreviewChip>.
+          {' '}Running <PreviewChip kind="command"><Icon name="terminal" size={ICON_SIZE.badge} />/test</PreviewChip> next.
+        </PreviewBubble>
+      </PreviewConversation>
+    </Preview>
+  )
+}
+
+export function CodeTextPreview({ view }: { view: ViewPreferences }) {
+  return (
+    <Preview>
+      <pre className="preview-code m-0 rounded-md bg-raised px-2.5 py-2 font-mono whitespace-pre" style={runtimeStyle({ fontSize: view.codeFontSize })}>{'othrys task create --title Build \\\n  --rule build'}</pre>
+    </Preview>
+  )
+}
+
+function MiniTitan({
+  state,
+  chat,
+  rowsWidth,
+  mark,
+}: {
+  state: TitanState
+  chat: number
+  rowsWidth: number
+  mark: 'rows' | 'chat' | 'none'
+}) {
+  const rows = columnsFor({ state }).slice(
+    0,
+    PREVIEW_ROWS,
+  )
+
+  return (
+    <div className="preview-titan relative flex h-23 gap-0.75 overflow-hidden rounded-compact bg-raised p-0.75 [&_[data-marked]]:outline-2 [&_[data-marked]]:-outline-offset-1 [&_[data-marked]]:outline-gold" style={runtimeStyle({ width: SCREEN * TITAN_SCALE })}>
+      <MiniPanel data-marked={mark === 'chat' || undefined} style={runtimeStyle({ width: chat * TITAN_SCALE })} />
+      <MiniPanel rows data-marked={mark === 'rows' || undefined} style={runtimeStyle({ width: rowsWidth * TITAN_SCALE })}>
+        {rows.map(row => <i key={row.id} />)}
+      </MiniPanel>
+    </div>
+  )
+}
+
+export function TitanPreview({
+  state,
+  view,
+}: {
+  state: TitanState
+  view: ViewPreferences
+}) {
+  const chat = view.defaultTitanWidth
+  const rows = Math.max(
+    0,
+    Math.min(
+      view.rowsWidth,
+      SCREEN - chat,
+    ),
+  )
+
+  return (
+    <Preview caption={`On a ${SCREEN} px screen, a ${chat} px chat has ${rows} px of project rows beside it.`}>
+      <MiniTitan
+        state={state}
+        chat={chat}
+        rowsWidth={rows}
+        mark="chat"
+      />
+    </Preview>
+  )
+}
+
+export function CardUpdatesPreview({ view }: { view: ViewPreferences }) {
+  return (
+    <Preview>
+      <PreviewCard >
+        <PreviewTitle >Fix login redirect loop</PreviewTitle>
+        <PreviewMeta ><Icon name="in_progress" size={ICON_SIZE.badge} /> In progress · <Icon name="codex" size={ICON_SIZE.badge} /> Codex · 4 min</PreviewMeta>
+        {view.lastMessageOnCards && <span className="preview-card-latest border-t border-subtle pt-1 text-meta [&_b]:font-medium [&_b]:text-muted"><b>Latest:</b> Found it: the session cookie is set after the redirect. Writing the fix now.</span>}
+      </PreviewCard>
+    </Preview>
+  )
+}
+
+const THINKING = 'The empty report path skips the header row, so the CSV has no columns…'
+
+// open shows the conversation as Focus mode off would, so the tool and thinking switches have something to open.
+export function ConversationPreview({
+  view,
+  open = false,
+}: {
+  view: ViewPreferences
+  open?: boolean
+}) {
+  const traces = open || !view.focusMode
+  const caption = view.focusMode ? open ? 'How it looks once Focus mode is off.' : 'Focus mode hides tool calls and thinking.' : undefined
+
+  return (
+    <Preview caption={caption}>
+      <PreviewConversation >
+        <PreviewBubble owner>Why does the export test fail?</PreviewBubble>
+        {traces && (
+          <PreviewTrace >
+            <Icon name="thinking" size={ICON_SIZE.badge} /> Thinking
+            {view.thinkingDetails && <pre>{THINKING}</pre>}
+          </PreviewTrace>
+        )}
+        {traces && (
+          <PreviewTrace >
+            <Icon name="tool" size={ICON_SIZE.badge} /> Ran <code>pnpm test reports</code>
+            {view.toolDetails && <pre>{'✓ 41 passed  ✗ 1 failed\n  export › empty report'}</pre>}
+          </PreviewTrace>
+        )}
+        <PreviewBubble >The empty report skips its header row. Fixing it.</PreviewBubble>
+      </PreviewConversation>
+    </Preview>
+  )
+}
+
+// Hours in Done for each synthetic card, so the preview shows which ones the delay would hide.
+const DONE_CARDS = [
+  {
+    title: 'Rename settings route',
+    hours: 0,
+  },
+  {
+    title: 'Bump Vite',
+    hours: 20,
+  },
+  {
+    title: 'Fix flaky e2e',
+    hours: 30,
+  },
+  {
+    title: 'Upgrade Node',
+    hours: 80,
+  },
+]
+
+const age = ({ hours }: { hours: number }) => {
+  if (hours === 0) {
+    return 'just now'
+  }
+
+  return hours < 48 ? `${hours} h` : `${Math.round(hours / 24)} d`
+}
+
+export function DonePreview({ hours }: { hours: DoneAfterHours }) {
+  const hidden = ({ card }: { card: typeof DONE_CARDS[number] }) => hours !== 'off' && card.hours >= hours
+  const count = DONE_CARDS.filter(card => hidden({ card })).length
+  const caption = hours === 'off' ? 'Every Done card stays on the Titan.' : `${count} of ${DONE_CARDS.length} Done cards hidden.`
+
+  return (
+    <Preview caption={caption}>
+      <div className="preview-done flex max-w-80 flex-col gap-1">
+        {DONE_CARDS.map(card => (
+          <PreviewCard variant="done" key={card.title} data-hidden={hidden({ card }) || undefined}>
+            <span>{card.title}</span>
+            <PreviewMeta >{age({ hours: card.hours })}</PreviewMeta>
+          </PreviewCard>
+        ))}
+      </div>
+    </Preview>
+  )
+}
+
+const TIMELINE_MINUTES = 180
+const MAX_TICKS = 60
+
+export function ReviewPreview({ minutes }: { minutes: number }) {
+  const count = minutes > 0 ? Math.min(
+    Math.floor(TIMELINE_MINUTES / minutes),
+    MAX_TICKS,
+  ) : 0
+  const ticks = Array.from(
+    { length: count },
+    (
+      _,
+      index,
+    ) => (index + 1) * minutes,
+  )
+
+  const caption = minutes === 0 ? 'Repeat rechecks off.'
+    : minutes > TIMELINE_MINUTES ? `A wait without a deadline is first checked after ${minutes} min.` : `Up to ${ticks.length} rechecks of an unchanged wait in the next 3 hours.`
+
+  return (
+    <Preview caption={caption}>
+      <div className="preview-timeline relative mx-2 mt-1 mb-0 h-13.5">
+        <span className="preview-timeline-axis absolute top-6 right-0 left-0 h-0.5 rounded-hairline bg-line" />
+        {ticks.map(at => <span key={at} className="preview-timeline-tick absolute top-4 h-4.5 w-0.5 rounded-hairline bg-gold" style={runtimeStyle({ left: `${at / TIMELINE_MINUTES * 100}%` })} />)}
+        <TimelineLabel className="left-0">now</TimelineLabel>
+        <TimelineLabel className="left-1/2">+1.5 h</TimelineLabel>
+        <TimelineLabel data-end className="left-full">+3 h</TimelineLabel>
+      </div>
+    </Preview>
+  )
+}
+
+// Example lines at each level, shown or dimmed by the same rule the loggers use.
+const LOG_LINES: {
+  text: string
+  line: Pick<LogLine, 'level' | 'detailed'>
+}[] = [
+  {
+    text: '12:04:31 command.page 38 ms',
+    line: {},
+  },
+  {
+    text: '12:04:33 thread.live 2 ms',
+    line: { detailed: true },
+  },
+  {
+    text: '12:04:33 page.frame 17 ms',
+    line: { detailed: true },
+  },
+  {
+    text: '12:04:39 turn.end 8.2 s',
+    line: {},
+  },
+  {
+    text: '12:05:00 process 212 MB',
+    line: {},
+  },
+  {
+    text: '12:05:02 warn follow.read',
+    line: { level: 'warn' },
+  },
+]
+
+const LOG_CAPTIONS: Record<LogMode, string> = {
+  off: 'Only warnings and errors are written.',
+  on: 'One line per action, with its duration and the server’s memory.',
+  detailed: 'Adds a line for every live chat update and frame. Switch back to On once the debugging is done.',
+}
+
+export function LogLinesPreview({ mode }: { mode: LogMode }) {
+  return (
+    <Preview caption={LOG_CAPTIONS[mode]}>
+      <div className="preview-log flex max-w-90 flex-col gap-0.75 [&>code]:rounded-md [&>code]:border [&>code]:border-line [&>code]:bg-surface [&>code]:px-2 [&>code]:py-0.75 [&>code]:text-meta [&>code]:wrap-anywhere [&>code]:transition-opacity [&>code]:duration-base [&>code]:ease-ui [&>code[data-detailed]]:border-gold/50 [&>code[data-hidden]]:border-dashed [&>code[data-hidden]]:opacity-35">
+        {LOG_LINES.map(({
+          text,
+          line,
+        }) => {
+          const hidden = !logged({
+            mode,
+            line,
+          }) || undefined
+          const detailed = line.detailed || undefined
+
+          return (
+            <code key={text} data-hidden={hidden} data-detailed={detailed}>
+              {text}
+            </code>
+          )
+        })}
+      </div>
+    </Preview>
+  )
+}
+
+const BYTES_PER_MB = 1024 * 1024
+const DAY_MS = 24 * 60 * 60 * 1000
+// Ten example days of logs in MB, newest first: one detailed debugging day among ordinary ones.
+const LOG_DAY_SIZES = [
+  6,
+  5,
+  7,
+  240,
+  6,
+  5,
+  4,
+  6,
+  5,
+  7,
+]
+
+const dayName = ({ index }: { index: number }) => index === 0 ? 'Today' : `${index} d ago`
+
+// The example days as a cleanup sees them, ending today, and which of them it keeps.
+function exampleDays({
+  days,
+  maxMB,
+}: {
+  days: number
+  maxMB: number
+}) {
+  const now = Date.now()
+  const files = LOG_DAY_SIZES.map((
+    size,
+    index,
+  ) => ({
+    name: dayName({ index }),
+    size,
+    day: logDay({ at: new Date(now - index * DAY_MS).toISOString() }),
+    bytes: size * BYTES_PER_MB,
+  }))
+  const retained = keptDays({
+    days: files,
+    keepDays: days,
+    maxBytes: maxMB * BYTES_PER_MB,
+    today: files[0]!.day,
+  })
+
+  return {
+    files: files.map(file => ({
+      ...file,
+      kept: retained.kept.has(file.day),
+    })),
+    full: files[0]!.size > maxMB,
+  }
+}
+
+export function LogDaysPreview({
+  days,
+  maxMB,
+}: {
+  days: number
+  maxMB: number
+}) {
+  const { files } = exampleDays({
+    days,
+    maxMB,
+  })
+  const count = files.filter(file => file.kept).length
+  const caption = `${count} of ${files.length} example days kept; the rest are deleted.`
+
+  return (
+    <Preview caption={caption}>
+      <div className="preview-days grid max-w-90 grid-cols-5 gap-1">
+        {files.map(file => (
+          <div key={file.name} className="preview-day flex flex-col gap-0.5 rounded-md border border-line bg-surface px-1.25 py-1 text-meta whitespace-nowrap transition-opacity duration-base ease-ui data-hidden:border-dashed data-hidden:opacity-35" data-hidden={!file.kept || undefined}>
+            <span>{file.name}</span>
+            <PreviewMeta >{file.size} MB</PreviewMeta>
+          </div>
+        ))}
+      </div>
+    </Preview>
+  )
+}
+
+export function LogSizePreview({
+  days,
+  maxMB,
+}: {
+  days: number
+  maxMB: number
+}) {
+  const {
+    files,
+    full,
+  } = exampleDays({
+    days,
+    maxMB,
+  })
+  const kept = files.filter(file => file.kept)
+  const used = kept.reduce(
+    (
+      sum,
+      file,
+    ) => sum + file.size,
+    0,
+  )
+  const caption = full
+    ? 'Today alone is past the limit, so it takes only warnings and errors until tomorrow.'
+    : 'Each kept example day takes its share of the limit. Past it, the oldest day goes first.'
+
+  return (
+    <Preview caption={caption}>
+      <div className="preview-meter mx-0 mt-1.5 mb-1 flex h-3 gap-0.25 overflow-hidden rounded-md bg-line [&>span]:h-full [&>span]:shrink-0 [&>span]:bg-gold [&>span]:transition-width [&>span]:duration-base [&>span]:ease-ui" role="presentation">
+        {kept.map(file => (
+          <span
+            key={file.name}
+            style={runtimeStyle({
+              width: `${Math.min(
+                file.size / maxMB,
+                1,
+              ) * 100}%`,
+            })}
+          />
+        ))}
+      </div>
+      <p className="preview-meter-label text-meta text-muted">{`${used} of ${maxMB} MB`}</p>
+    </Preview>
+  )
+}
+
+export function ResetPreview({
+  state,
+  view,
+}: {
+  state: TitanState
+  view: ViewPreferences
+}) {
+  const now = view.titanWidth
+  const after = view.defaultTitanWidth
+  const rowsAfter = DEFAULT_VIEW.rowsWidth
+  const outline = {
+    left: 3,
+    width: after * TITAN_SCALE,
+  }
+  const resets = now !== after || view.rowsWidth !== rowsAfter
+
+  return (
+    <Preview caption={resets ? `Reset makes the chat ${after} px wide and the project rows ${rowsAfter} px.` : 'The chat and the project rows have their default widths.'}>
+      <div className="preview-titan-frame relative">
+        <MiniTitan
+          state={state}
+          chat={now}
+          rowsWidth={view.rowsWidth}
+          mark="none"
+        />
+        {now !== after && <span className="preview-titan-ghost pointer-events-none absolute top-0.75 bottom-0.75 rounded-preview border border-dashed border-gold" style={runtimeStyle(outline)} />}
+      </div>
+    </Preview>
+  )
+}

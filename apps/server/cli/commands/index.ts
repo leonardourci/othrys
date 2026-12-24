@@ -4,6 +4,7 @@ import { dispatchCommand } from './dispatch.ts'
 import { usageCommand } from './usage.ts'
 import { checkUpgradeCommand } from './check-upgrade.ts'
 import { polisCommand } from './polis.ts'
+import { machineCommand, machinesCommand } from './machines.ts'
 
 export const COMMANDS: Command[] = [
   dispatchCommand,
@@ -12,6 +13,8 @@ export const COMMANDS: Command[] = [
   resume,
   checkUpgradeCommand,
   polisCommand,
+  machinesCommand,
+  machineCommand,
 ]
 
 export const definedCommand = ({ name }: { name?: string }): Command | undefined =>

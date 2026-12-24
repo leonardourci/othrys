@@ -12,18 +12,26 @@ export function memoryCommand({
     action,
     file,
     text,
+    base,
   ] = args
   const reading = action === 'read' && args.length === 2
-  const saving = action === 'save' && args.length === 3 && text !== undefined
+  const saving = action === 'save' && args.length === 4 && text !== undefined
 
   if (file === undefined || !(reading || saving)) {
     throw new TitanError({
-      message: 'memory expects read <file> or save <file> <text>',
+      message: 'memory expects read <file>, or save <file> <text> <the text it replaces>',
       code: 'VALIDATION_ERROR',
     })
   }
 
   if (saving) {
+    if (readMemory({ file }) !== base) {
+      throw new TitanError({
+        message: `${file} changed since you opened it`,
+        code: 'REVISION_CONFLICT',
+      })
+    }
+
     saveMemory({
       file,
       text,

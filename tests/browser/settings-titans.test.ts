@@ -30,6 +30,40 @@ const button = ({
   },
 )
 
+const openTitanWindow = async ({
+  page,
+  id,
+}: {
+  page: Page
+  id: string
+}) => {
+  const name = nameOf({ id })
+  await page.getByRole(
+    'region',
+    {
+      name: 'Poleis and projects',
+      exact: true,
+    },
+  ).getByRole(
+    'button',
+    {
+      name,
+      exact: true,
+    },
+  )
+    .click()
+  const dialog = page.getByRole(
+    'dialog',
+    {
+      name,
+      exact: true,
+    },
+  )
+  await dialog.waitFor()
+
+  return dialog
+}
+
 const nameOf = ({ id }: { id: string }) => othrys.home().titans.find(titan => titan.id === id)!.name
 
 test(
@@ -77,7 +111,7 @@ test(
 )
 
 test(
-  'a Titan’s row changes that Titan’s own settings, and the Layout width changes only the default',
+  'a Titan’s window in Settings changes that Titan’s own settings, and the Layout width changes only the default',
   async () => {
     const opened = await othrys.titan()
     const other = await othrys.titan()
@@ -87,16 +121,11 @@ test(
     })
     await page.locator(`[data-titan-workspace="${opened.id}"][data-connected=true]`).waitFor()
     await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
-    const row = page.getByRole(
-      'listitem',
-      {
-        name: nameOf({ id: other.id }),
-        exact: true,
-      },
-    )
-    await row.locator('[aria-expanded]').first()
-      .click()
-    const interval = row.getByRole(
+    const otherWindow = await openTitanWindow({
+      page,
+      id: other.id,
+    })
+    const interval = otherWindow.getByRole(
       'textbox',
       { name: 'Recheck interval' },
     )
@@ -108,16 +137,13 @@ test(
     })
     expect(savedSettings().titans[opened.id]?.reviewMinutes).not.toBe(25)
 
-    const openedRow = page.getByRole(
-      'listitem',
-      {
-        name: nameOf({ id: opened.id }),
-        exact: true,
-      },
-    )
-    await openedRow.locator('[aria-expanded]').first()
-      .click()
-    const ownWidth = openedRow.getByRole(
+    await page.keyboard.press('Escape')
+    await otherWindow.waitFor({ state: 'detached' })
+    const openedWindow = await openTitanWindow({
+      page,
+      id: opened.id,
+    })
+    const ownWidth = openedWindow.getByRole(
       'textbox',
       { name: 'Chat width' },
     )
@@ -250,7 +276,7 @@ test(
       'navigation',
       { name: 'Settings sections' },
     ).getByText(
-      'Titans',
+      'Poleis and projects',
       { exact: true },
     )
       .click()
@@ -258,6 +284,10 @@ test(
       page,
       name: `Remove ${name}`,
     }).first()
+    const titanWindow = await openTitanWindow({
+      page,
+      id: target.id,
+    })
     await removeButton.click()
     const dialog = page.getByRole(
       'dialog',
@@ -276,8 +306,7 @@ test(
     ).waitFor()
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'detached' })
-    await expect.poll(() => removeButton.evaluate(element => element === document.activeElement))
-      .toBe(true)
+    await titanWindow.waitFor()
 
     await removeButton.click()
     const confirm = dialog.getByRole(
@@ -332,6 +361,10 @@ test(
       page,
       name: 'Settings',
     }).click()
+    await openTitanWindow({
+      page,
+      id: target.id,
+    })
     await removeButton.click()
     await confirm.click()
     await dialog.waitFor({ state: 'detached' })
