@@ -539,7 +539,7 @@ kbd {
 
 .messages :is(.comment-card, .comment-pill, .comment-annotations, .code-language, .trace summary) { user-select: none; }
 ::highlight(othrys-comments) { background-color: var(--comment-highlight); }
-[data-own-selection], .comment-dock, .touch-copy-bar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+[data-own-selection], .comment-dock, .touch-copy-bar, [data-touch-drag] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 [data-own-selection] { touch-action: manipulation; }
 [data-own-selection] :is(input, textarea, [contenteditable=true], .composer-field) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 ::highlight(othrys-comment-emphasis) { background-color: var(--comment-emphasis); text-decoration: underline; text-decoration-color: var(--color-gold); }
