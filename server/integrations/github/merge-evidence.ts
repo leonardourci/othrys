@@ -9,6 +9,7 @@ interface RequiredCheck {
 export interface MergeEvidence {
   head: string
   problems: string[]
+  reportedChecks: number
 }
 
 export type MergeOutcome = {
@@ -239,7 +240,9 @@ async function readCommitStatuses({
 
     seen.add(status.context)
 
-    if (status.state !== 'success') {
+    if (status.state === 'pending') {
+      problems.push(`commit status still pending: ${status.context}`)
+    } else if (status.state !== 'success') {
       problems.push(`commit status is not green: ${status.context}`)
     }
 
@@ -352,6 +355,7 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
   return {
     head: details.head,
     problems,
+    reportedChecks: reported.length,
   }
 }
 

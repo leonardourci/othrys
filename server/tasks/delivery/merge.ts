@@ -5,7 +5,7 @@ import { findCard } from '#tasks/push-rules.ts'
 import { decideLink } from './links.ts'
 import { OTHRYS_ACTOR, TITAN_ACTOR, ownerActor } from '#core/actors.ts'
 import { TitanError } from '#store/errors.ts'
-import { completedOutcome, type Link } from './model.ts'
+import { completedOutcome, ranChecks, type Link } from './model.ts'
 import { pullRequestMergeEvidence, pullRequestMergeOutcome, type MergeEvidence } from '#integrations/github/merge-evidence.ts'
 import { githubRefused } from '#integrations/github/api.ts'
 import { MergeRejectedError, mergePullRequest, pullRequestStatus, type PullRequestStatus } from '#integrations/github/pull-request.ts'
@@ -23,7 +23,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 // gh-axi's last lines say why a merge failed; the rest is its usage noise.
 const MERGE_ERROR_TAIL_CHARS = 300
 const SHORT_SHA = 7
-const STILL_RUNNING = /^(?:check still running|missing required check)/
+const STILL_RUNNING = /^(?:check still running|commit status still pending|missing required check)/
 let checksTiming = {
   delay: 10_000,
   limit: 5 * 60_000,
@@ -108,11 +108,13 @@ async function dateNote({
 async function datedHeadEvidence({
   url,
   commit,
+  hadChecks,
   delay,
   limit,
 }: {
   url: string
   commit: string
+  hadChecks: boolean
   delay: number
   limit: number
 }): Promise<MergeEvidence> {
@@ -135,7 +137,9 @@ async function datedHeadEvidence({
     }
 
     const pushed = evidence.head === commit
-    const running = !pushed || evidence.problems.some(problem => STILL_RUNNING.test(problem))
+    const registered = !hadChecks || evidence.reportedChecks > 0
+    const running = !pushed || !registered
+      || evidence.problems.some(problem => STILL_RUNNING.test(problem))
 
     if (!running && !evidence.problems.length) {
       return evidence
@@ -297,10 +301,13 @@ export async function mergeCommand({
     })
     let evidence
 
+    const hadChecks = status.checks.pending > 0 || ranChecks({ checks: status.checks.summary })
+
     if (dated) {
       evidence = await datedHeadEvidence({
         url: link.url,
         commit: dated.commit,
+        hadChecks,
         delay: checksDelay,
         limit: checksLimit,
       })
@@ -316,6 +323,7 @@ export async function mergeCommand({
           evidence = await datedHeadEvidence({
             url: link.url,
             commit: redated.commit,
+            hadChecks: evidence.reportedChecks > 0,
             delay: checksDelay,
             limit: checksLimit,
           })

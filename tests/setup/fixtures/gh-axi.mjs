@@ -346,6 +346,7 @@ function gitData({
         ...run,
         head_sha: body.sha,
       })),
+      statuses: pr.statusesAfterPush,
       holdAfterPush: undefined,
     }),
   })
@@ -737,7 +738,19 @@ if (args[0] === 'api') {
   } else if (route?.includes('/check-runs')) {
     payload({ value: { check_runs: evidence.checkRuns ?? [] } })
   } else if (route?.includes('/statuses')) {
-    payload({ value: [] })
+    const sha = route.split('/').at(-1)
+      .split('?')[0]
+    const folder = join(
+      root,
+      repo,
+    )
+    payload({
+      value: apiPage({
+        items: readPullRequests({ folder }).filter(pr => pr.head === sha)
+          .flatMap(pr => pr.statuses ?? []),
+        route,
+      }),
+    })
   } else if (route?.match(/^\/repos\/[^/]+\/[^/]+\/pulls$/) || (args.includes('graphql') && query.includes('pullRequests('))) {
     const graphql = args.includes('graphql')
     const head = args.find(arg => arg.startsWith('head='))?.slice(5)
