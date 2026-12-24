@@ -112,6 +112,118 @@ test(
   },
 )
 
+test(
+  'Enter pressed again while the form of a new account closes adds the account once',
+  async () => {
+    const titan = await app.titan()
+    const folder = titan.folder({ name: 'pressed-twice' })
+    let saves = 0
+    const reads: string[] = []
+    const held: (() => void)[] = []
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const {
+                id,
+                name,
+                args,
+              } = JSON.parse(String(message)) as {
+                id: string
+                name?: string
+                args?: string[]
+              }
+
+              if (name === 'rule' && args?.[0] === 'apply') {
+                saves += 1
+              } else if (name === 'rule' && args?.[0] === 'show' && saves) {
+                reads.push(id)
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => {
+              const { id } = JSON.parse(String(message)) as { id?: string }
+
+              // The first read after the save lists the account, and the form waits for the next one.
+              if (id !== undefined && reads.indexOf(id) > 0) {
+                held.push(() => socket.send(message))
+              } else {
+                socket.send(message)
+              }
+            })
+          },
+        )
+      },
+    })
+    const added = async () => Object.entries((await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    })).accounts as Record<string, { label?: string }>).filter(([
+      ,
+      account,
+    ]) => account.label === 'Pressed twice')
+      .map(([key]) => key)
+    onTestFinished(async () => {
+      for (const key of await added()) {
+        await titan.owner({
+          args: [
+            'account',
+            'remove',
+            key,
+          ],
+        })
+      }
+    })
+
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Add account' },
+    ).click()
+    const row = usage.getByRole(
+      'group',
+      { name: 'New account' },
+    )
+    await row.getByLabel('Account name').fill('Pressed twice')
+    await row.getByLabel('Home folder').fill(folder)
+    await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
+    await row.getByLabel('Home folder').press('Enter')
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Pressed twice' },
+    ).waitFor()
+    await until({
+      what: 'the read the form waits for',
+      check: () => held.length > 0,
+    })
+    await row.getByLabel('Home folder').press('Enter')
+
+    for (const answer of held.splice(0)) {
+      answer()
+    }
+
+    await row.waitFor({ state: 'detached' })
+    expect(saves).toBe(1)
+    expect(await added()).toHaveLength(1)
+  },
+)
+
 const levelsDocument = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>> }) => (await titan.owner({
   args: [
     'rule',
