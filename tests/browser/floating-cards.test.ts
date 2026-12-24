@@ -607,6 +607,110 @@ test(
 )
 
 test(
+  'a card open on a phone stays open when the browser is late to go back for a turned screen or for the card before it',
+  async () => {
+    const {
+      titan,
+      ids: [
+        first,
+        second,
+      ],
+    } = await titanWithCards({
+      titles: [
+        'Turned twice',
+        'Opened right after',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: PHONE,
+    })
+
+    const ownsEntry = ({ id }: { id: string }) => page.evaluate(
+      id => history.state?.floatingCard === id,
+      id,
+    )
+
+    const holdBack = () => page.evaluate(() => {
+      const back = history.back.bind(history)
+
+      history.back = () => {
+        history.back = back
+        document.documentElement.dataset.backHeld = 'true'
+      }
+    })
+    const backHeld = page.locator('html[data-back-held]')
+
+    const letBackLand = () => page.evaluate(() => {
+      delete document.documentElement.dataset.backHeld
+
+      return new Promise<void>(resolve => {
+        addEventListener(
+          'popstate',
+          () => resolve(),
+          { once: true },
+        )
+        history.back()
+      })
+    })
+
+    await openFromRow({
+      page,
+      id: first!,
+    })
+    await until({
+      what: 'the open card to own the history entry',
+      check: () => ownsEntry({ id: first! }),
+    })
+    await holdBack()
+    await page.setViewportSize(LAPTOP)
+    await backHeld.waitFor()
+    await page.setViewportSize(PHONE)
+    await page.getByRole(
+      'button',
+      { name: 'open navigation' },
+    ).waitFor()
+    await letBackLand()
+    await until({
+      what: 'the card to own a history entry again after the turn',
+      check: () => ownsEntry({ id: first! }),
+    })
+    expect(await floatingIds({ page })).toEqual([first])
+
+    await holdBack()
+    await floating({
+      page,
+      id: first!,
+    }).getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    )
+      .click()
+    await backHeld.waitFor()
+    await openFromRow({
+      page,
+      id: second!,
+    })
+    await letBackLand()
+    await until({
+      what: 'the second card to own the history entry',
+      check: () => ownsEntry({ id: second! }),
+    })
+    expect(await floatingIds({ page })).toEqual([second])
+
+    await page.evaluate(() => history.back())
+    await floating({
+      page,
+      id: second!,
+    }).waitFor({ state: 'detached' })
+  },
+)
+
+test(
   'an open card floats on while its row is folded and stays one card when the row opens again',
   async () => {
     const {

@@ -1,4 +1,4 @@
-import { settleSavedCommand } from '#web-titan/outbox.ts'
+import { settleSavedCommand } from '#web-chat/outbox.ts'
 import type { ServerMessage } from '#core/server-transport.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { reminderTime } from '#tasks/time.ts'
