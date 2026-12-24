@@ -1457,6 +1457,14 @@ test(
           ),
           titans: [titan.id],
         }
+        document.projects.lent = {
+          repo: join(
+            work,
+            'lent',
+          ),
+          titans: [titan.id],
+          poleis: ['personal'],
+        }
         document.projects.common = {
           repo: join(
             work,
@@ -1474,6 +1482,7 @@ test(
     const headings = [
       `titans/${titan.id}.md (12-08 pass)`,
       'inscribe pass (Argus)',
+      'projects/lent.md',
       'projects/client-app/memory.md',
       'poleis/work.md',
       'projects/common.md',
@@ -1500,6 +1509,7 @@ test(
     const [
       ofTitan,
       namingTitan,
+      ofAttachedProject,
       ofProject,
       ofPolis,
       ...rest
@@ -1507,6 +1517,7 @@ test(
     expect(placed({ file: ofPersonal })).toEqual([
       ofTitan,
       namingTitan,
+      ofAttachedProject,
     ])
     expect(placed({ file: ofWork })).toEqual([
       ofProject,
