@@ -1487,3 +1487,86 @@ test(
     })).agent.host).toBe('othrys')
   },
 )
+
+test.each([
+  { outcome: 'done' },
+  { outcome: 'cancelled' },
+] as const)(
+  'an owner resume leaves a task marked $outcome asleep and allows a deliberate message',
+  async ({ outcome }) => {
+    const titan = await app.titan()
+    const held = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Hold finished pause work'),
+      hold: true,
+    })
+    onTestFinished(() => held.release())
+    const folder = titan.folder({ name: 'finished-pause' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'finished-pause',
+        '--title',
+        'Finished pause',
+        '--brief',
+        'Hold finished pause work',
+        '--folder',
+        folder,
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the worker to start',
+      check: () => worker.received.length > 0,
+    })
+    await titan.owner({
+      args: [
+        'pause',
+        '--task',
+        'finished-pause',
+      ],
+    })
+    await until({
+      what: 'the paused worker to close',
+      check: () => worker.closed,
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished-pause',
+        outcome,
+      ],
+    })
+    await app.restart({ restored: { id: titan.id } })
+    await titan.owner({
+      args: [
+        'resume',
+        '--task',
+        'finished-pause',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'finished-pause',
+        '--harness',
+        'claude',
+        '--text',
+        'Explain the completed result',
+      ],
+    })
+    await until({
+      what: 'the deliberate message to be answered',
+      check: () => app.claude.sessions.some(session => session.cwd === folder
+        && session.received.some(text => text.includes('Explain the completed result'))
+        && session.answered > 0),
+    })
+    const messages = app.claude.sessions.filter(session => session.cwd === folder)
+      .flatMap(session => session.received)
+    expect(messages.filter(text => text.includes('Read the current task state and continue'))).toEqual([])
+    expect(messages.filter(text => text.includes('Resumed after a pause'))).toEqual([])
+  },
+)

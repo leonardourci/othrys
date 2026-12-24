@@ -2497,3 +2497,78 @@ test(
     }).length).toBeLessThan(5)
   },
 )
+
+test.each([
+  { outcome: 'done' },
+  { outcome: 'cancelled' },
+] as const)(
+  'a usage reset leaves a task marked $outcome asleep while another worker resumes',
+  async ({ outcome }) => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const held = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for still-open'),
+      hold: true,
+    })
+    onTestFinished(() => held.release())
+    const other = await startWorker({
+      titan,
+      key: 'still-open',
+    })
+    await runOutOfQuota({
+      titan,
+      key: 'finished-limit',
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    const folder = titan.folder({ name: 'finished-limit' })
+    await until({
+      what: 'both workers to stop for quota',
+      check: () => other.worker.closed && app.claude.sessions
+        .filter(session => session.cwd === folder).every(session => session.closed),
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished-limit',
+        outcome,
+      ],
+    })
+    await app.restart({ restored: { id: titan.id } })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the unfinished worker to resume after the reset',
+      check: () => received({
+        harness: 'claude',
+        folder: other.folder,
+      })
+        .some(text => text.includes('Resumed after a pause')),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'finished-limit',
+        '--harness',
+        'claude',
+        '--text',
+        'Explain the finished result',
+      ],
+    })
+    await until({
+      what: 'the deliberate message to be answered',
+      check: () => app.claude.sessions.some(session => session.cwd === folder
+        && session.received.some(text => text.includes('Explain the finished result'))
+        && session.answered > 0),
+    })
+    const messages = received({
+      harness: 'claude',
+      folder,
+    })
+    expect(messages.filter(text => text.includes('Read the current task state and continue'))).toEqual([])
+    expect(messages.filter(text => text.includes('Resumed after a pause'))).toEqual([])
+  },
+)
