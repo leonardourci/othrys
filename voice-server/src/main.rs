@@ -1,12 +1,7 @@
 #[cfg(feature = "engine")]
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    use std::{
-        future::IntoFuture,
-        io::{Read, Write},
-        num::NonZeroU64,
-        time::Duration,
-    };
+    use std::{future::IntoFuture, io::Write, num::NonZeroU64, time::Duration};
     let args: Vec<String> = std::env::args().collect();
     if args
         .iter()
@@ -25,17 +20,6 @@ async fn main() -> anyhow::Result<()> {
                 .ok_or_else(|| anyhow::anyhow!("model path required"))?,
         ));
     }
-    if args.iter().any(|value| value == "--parent-stdin") {
-        std::thread::spawn(|| {
-            let mut buffer = [0; 1];
-            loop {
-                match std::io::stdin().read(&mut buffer) {
-                    Ok(0) | Err(_) => std::process::exit(0),
-                    Ok(_) => {}
-                }
-            }
-        });
-    }
     let value = |name: &str| {
         args.windows(2)
             .find(|pair| pair[0] == name)
@@ -51,6 +35,7 @@ async fn main() -> anyhow::Result<()> {
     }
     let service =
         othrys_voice_server::service::Service::new(othrys_voice_server::cache::Cache::standard()?);
+    let stop = asked_to_stop()?;
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
     println!(
         "{}",
@@ -59,14 +44,41 @@ async fn main() -> anyhow::Result<()> {
     std::io::stdout().flush()?;
     let router = othrys_voice_server::service::router(service.clone());
     let server = axum::serve(listener, router).into_future();
-    match exit_without_clients {
-        Some(limit) => tokio::select! {
-            result = server => result?,
-            () = service.abandoned(limit) => {}
-        },
-        None => server.await?,
-    }
-    Ok(())
+    service.started();
+    let limit = exit_without_clients.unwrap_or(Duration::MAX);
+    let reason = tokio::select! {
+        result = server => {
+            result?;
+            "closed"
+        }
+        () = service.abandoned(limit) => "no_clients",
+        () = stop => "signal",
+    };
+    service.stopped(reason);
+    tokio::time::sleep(LAST_LINE_TIME).await;
+    std::process::exit(0)
+}
+
+#[cfg(feature = "engine")]
+const LAST_LINE_TIME: std::time::Duration = std::time::Duration::from_millis(100);
+
+#[cfg(feature = "engine")]
+fn asked_to_stop() -> std::io::Result<impl std::future::Future<Output = ()>> {
+    #[cfg(unix)]
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    Ok(async move {
+        #[cfg(unix)]
+        {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = terminate.recv() => {}
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+        }
+    })
 }
 
 #[cfg(not(feature = "engine"))]

@@ -60,6 +60,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/machines/` | the owner's machines: `machines.service.ts` reads each one from the `othrys-vitals` on it, and finds, adds and names them; it saves only their addresses, in `settings.json` |
 | `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `apps/server/documents/` | the shared `documents/` folder, its header template and the migration from `research/` |
+| `apps/server/programs/` | programs Othrys starts as processes of their own, such as the voice server: `programs.service.ts` starts one, finds it again after a restart, follows its events, replaces it when its file changed and stops it |
 | `apps/server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
 | `apps/server/poleis/` | poleis: the folders, accounts, icon and color of each, their settings definition and checks; other features import `poleis.service.ts` |
 | `apps/server/preferences/` | view and layout preferences and their commands |
