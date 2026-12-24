@@ -1,11 +1,20 @@
-import { ghAxi, githubApi, githubApiPages } from './api.ts'
-import { runProcess } from '#core/run-process.ts'
+import { githubApi, githubApiPages, githubErrorCode } from './api.ts'
 import { log } from '#core/diagnostics.ts'
 import type { SourceNote } from '#tasks/model.ts'
 import { failedChecks, pendingChecks, type LinkState, type PendingWorkflow } from '#tasks/delivery/model.ts'
 
-const VIEW_TIMEOUT_MS = 30_000
 const BODY_MAX = 8000
+// Answers after which GitHub has surely not merged; after any other failure the merge may still have happened.
+const MERGE_REJECTIONS = new Set([
+  'AUTH_REQUIRED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'VALIDATION_ERROR',
+  'GH_NOT_INSTALLED',
+  'HTTP_400',
+  'HTTP_405',
+  'HTTP_409',
+])
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
 const PULL_REQUEST_QUERY = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){url title state isDraft mergeable baseRefName headRefName headRefOid headRepository{nameWithOwner} author{login} comments{totalCount} reviews{totalCount} commits(last:1){nodes{commit{oid statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}}}}}'
 const PASSED_CHECK_STATES = new Set([
@@ -28,34 +37,6 @@ const SKIPPED_CHECK_STATES = new Set([
 const MERGEABLE_CONFLICTS: Record<string, boolean | undefined> = {
   MERGEABLE: false,
   CONFLICTING: true,
-}
-
-// One `  key: value` field of gh-axi's TOON output; a quoted value is a JSON string.
-function field({
-  out,
-  key,
-}: {
-  out: string
-  key: string
-}): string | undefined {
-  const line = new RegExp(
-    `^ {2}${key}: (.*)$`,
-    'm',
-  ).exec(out)?.[1]
-
-  if (line === undefined) {
-    return undefined
-  }
-
-  if (!line.startsWith('"')) {
-    return line
-  }
-
-  try {
-    return JSON.parse(line) as string
-  } catch {
-    return undefined
-  }
 }
 
 // The description without its collapsed blocks and HTML comments, which hold
@@ -83,7 +64,7 @@ function description({ body }: { body: string }): string {
 }
 
 // The pull request as a context note, or null when it is not a GitHub pull request
-// URL or gh-axi cannot read it. The ref carries the text, so an edited description
+// URL or GitHub does not give it. The ref carries the text, so an edited description
 // becomes a new note and the earlier one stays.
 export async function pullRequestNote({ url }: { url: string }): Promise<SourceNote | null> {
   const pr = PR_URL.exec(url)
@@ -97,39 +78,30 @@ export async function pullRequestNote({ url }: { url: string }): Promise<SourceN
     repo,
     number,
   ] = pr
-  const result = await runProcess({
-    command: ghAxi(),
-    args: [
-      'pr',
-      'view',
-      number!,
-      '--repo',
-      `${owner}/${repo}`,
-      '--full',
-    ],
-    cacheMs: 0,
-    timeout: VIEW_TIMEOUT_MS,
-  })
+  let request: {
+    title?: unknown
+    body?: unknown
+  }
 
-  if (result.status !== 0) {
+  try {
+    request = await githubApi({ args: [`/repos/${owner}/${repo}/pulls/${number}`] }) as typeof request
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'github.pull-request-note',
+      error,
+    })
+
     return null
   }
 
-  const title = field({
-    out: result.stdout,
-    key: 'title',
-  })
+  const { title } = request
 
-  if (!title) {
+  if (typeof title !== 'string' || !title) {
     return null
   }
 
-  const body = description({
-    body: field({
-      out: result.stdout,
-      key: 'body',
-    }) ?? '',
-  })
+  const body = description({ body: typeof request.body === 'string' ? request.body : '' })
   const text = `Pull request #${number}: ${title}${body ? `\n\n${body}` : ''}`
 
   return {
@@ -319,7 +291,7 @@ export interface PullRequestStatus extends PullRequestObservation {
   checks: PullRequestChecks
 }
 
-// gh-axi's checks line ("3 passed, 1 failed, 1 skipped, 6 total").
+// The checks line ("3 passed, 1 failed, 1 skipped, 6 total").
 function checkCounts({ summary }: { summary: string }): PullRequestChecks {
   return {
     summary,
@@ -721,13 +693,7 @@ export async function mergePullRequest({
       ],
     })
   } catch (error) {
-    const output = (error as Error & {
-      stdout?: string
-      stderr?: string
-    })
-    const message = `${output.stdout || ''}\n${output.stderr || ''}`
-    const rejected = /HTTP (?:400|401|403|404|405|409|422)\b/.test(message)
-      || /^code: (?:FORBIDDEN|AUTH_REQUIRED|NOT_FOUND|VALIDATION_ERROR|GH_NOT_INSTALLED)$/m.test(message)
+    const rejected = MERGE_REJECTIONS.has(githubErrorCode({ error }) ?? '')
 
     if (rejected) {
       throw new MergeRejectedError((error as Error).message)

@@ -5,7 +5,7 @@ import { projectsFor } from '#projects/read.ts'
 import { SET_UP_SKILL } from './skill-names.ts'
 import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { delimiter, join, sep } from 'node:path'
-import { ghAxi } from '#integrations/github/api.ts'
+import { gh } from '#integrations/github/api.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Account, type Harness } from '#workers/dispatch-config.ts'
@@ -61,8 +61,8 @@ function executableAvailable({ command }: { command: string }): boolean {
   })
 }
 
-export function ghAxiInstalled(): boolean {
-  return executableAvailable({ command: ghAxi() })
+export function ghInstalled(): boolean {
+  return executableAvailable({ command: gh() })
 }
 
 const SIGN_IN: Record<Harness, string> = {
@@ -213,12 +213,12 @@ export function setupCheck({
     })
   }
 
-  if (!ghAxiInstalled()) {
+  if (!ghInstalled()) {
     items.push({
-      name: 'gh-axi',
-      missing: 'gh-axi executable not found, so Othrys cannot follow or merge pull requests',
+      name: 'gh',
+      missing: 'gh executable not found, so Othrys cannot follow or merge pull requests',
       by: 'owner',
-      fix: 'install gh-axi (https://axi.md) and sign in with `gh auth login`',
+      fix: 'install gh (https://cli.github.com) and sign in with `gh auth login`',
     })
   }
 

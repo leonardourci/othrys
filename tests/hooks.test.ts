@@ -1416,22 +1416,22 @@ test(
 )
 
 test(
-  'setup check names gh-axi as missing until it is a file that can run',
+  'setup check names gh as missing until it is a file that can run',
   async () => {
     const titan = await othrys.titan()
-    const folder = titan.folder({ name: 'gh-axi-check' })
+    const folder = titan.folder({ name: 'gh-check' })
     const file = join(
       folder,
-      'gh-axi',
+      'gh',
     )
     writeFileSync(
       file,
       '',
     )
-    const missing = async ({ ghAxi }: { ghAxi: string }) => (parsed(await operation({
+    const missing = async ({ gh }: { gh: string }) => (parsed(await operation({
       env: {
         ...process.env,
-        OTHRYS_GH_AXI: ghAxi,
+        OTHRYS_GH: gh,
       },
       args: [
         'setup',
@@ -1441,7 +1441,7 @@ test(
       ],
     })).missing ?? []).map((item: { name: string }) => item.name)
 
-    for (const ghAxi of [
+    for (const gh of [
       join(
         folder,
         'absent',
@@ -1449,10 +1449,10 @@ test(
       folder,
       file,
     ]) {
-      expect(await missing({ ghAxi })).toContain('gh-axi')
+      expect(await missing({ gh })).toContain('gh')
     }
 
-    expect(await missing({ ghAxi: process.execPath })).not.toContain('gh-axi')
+    expect(await missing({ gh: process.execPath })).not.toContain('gh')
   },
 )
 

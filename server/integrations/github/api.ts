@@ -14,7 +14,9 @@ const ERROR_CODES: Record<number, string | undefined> = {
   401: 'AUTH_REQUIRED',
   403: 'FORBIDDEN',
   404: 'NOT_FOUND',
+  422: 'VALIDATION_ERROR',
 }
+const MISSING_REPOSITORY = /^Could not resolve to a Repository\b/
 
 type Allowance = 'rest' | 'graphql'
 
@@ -49,13 +51,7 @@ export function githubRefused({ error }: { error: unknown }): boolean {
   return error instanceof GithubError && error.code === REFUSED
 }
 
-export function ghAxi() {
-  const override = process.env.OTHRYS_GH_AXI
-
-  return override ? resolve(override) : 'gh-axi'
-}
-
-function gh() {
+export function gh() {
   const override = process.env.OTHRYS_GH
 
   return override ? resolve(override) : 'gh'
@@ -66,30 +62,13 @@ export function githubErrorCode({ error }: { error: unknown }): string | undefin
     return error.code
   }
 
-  if (!error || typeof error !== 'object') {
-    return undefined
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+
+  if (code === 'ENOENT') {
+    return 'GH_NOT_INSTALLED'
   }
 
-  const {
-    stdout,
-    stderr,
-  } = error as {
-    stdout?: unknown
-    stderr?: unknown
-  }
-
-  for (const output of [
-    stdout,
-    stderr,
-  ]) {
-    const code = typeof output === 'string' ? /^code: (\S+)[ \t]*\r?$/m.exec(output)?.[1] : undefined
-
-    if (code) {
-      return code
-    }
-  }
-
-  return undefined
+  return code === GH_NOT_LOGGED_IN ? 'AUTH_REQUIRED' : undefined
 }
 
 function refusal({ until }: { until: number }): GithubError {
@@ -224,13 +203,13 @@ function refusedUntilTime({
 }
 
 async function runGh({
-  path,
-  etag,
-  fresh,
+  args,
+  body,
+  cacheMs,
 }: {
-  path: string
-  etag?: string
-  fresh: boolean
+  args: string[]
+  body?: unknown
+  cacheMs?: number
 }): Promise<Answer> {
   let output: string
   let failure: unknown
@@ -241,13 +220,14 @@ async function runGh({
       args: [
         'api',
         '-i',
-        ...etag ? [
-          '-H',
-          `If-None-Match: ${etag}`,
-        ] : [],
-        path,
+        ...args,
+        ...body === undefined ? [] : [
+          '--input',
+          '-',
+        ],
       ],
-      cacheMs: fresh ? undefined : 0,
+      input: body === undefined ? undefined : JSON.stringify(body),
+      cacheMs,
       options: { timeout: CALL_TIMEOUT_MS },
     })
     output = result.stdout
@@ -301,31 +281,15 @@ function keep({
   }
 }
 
-async function readGithub({
-  path,
-  fresh,
+// GitHub's JSON, or its error as one Othrys error; a used-up limit also stops later calls on that allowance.
+function answerValue({
+  answer,
+  allowance,
 }: {
-  path: string
-  fresh: boolean
-}): Promise<unknown> {
-  assertAnswering({ allowance: 'rest' })
-  const kept = keptAnswers.get(path)
-  const answer = await runGh({
-    path,
-    etag: kept?.etag,
-    fresh,
-  })
-
-  if (answer.status === 304 && kept) {
-    return JSON.parse(kept.body)
-  }
-
+  answer: Answer
+  allowance: Allowance
+}): unknown {
   if (answer.status >= 200 && answer.status < 300) {
-    keep({
-      path,
-      answer,
-    })
-
     return JSON.parse(answer.body)
   }
 
@@ -337,7 +301,7 @@ async function readGithub({
 
   if (until !== undefined) {
     refuse({
-      allowance: 'rest',
+      allowance,
       until,
     })
   }
@@ -348,38 +312,73 @@ async function readGithub({
   })
 }
 
-async function runGhAxi({
-  args,
-  body,
-}: {
-  args: string[]
-  body?: unknown
-}): Promise<unknown> {
-  const { stdout } = await runFile({
-    command: ghAxi(),
-    args: [
-      'api',
-      ...args,
-      ...body === undefined ? [] : [
-        '--input',
-        '-',
-      ],
-      '--jq',
-      '{payload: tojson}',
-      '--full',
-    ],
-    input: body === undefined ? undefined : JSON.stringify(body),
-    options: { timeout: CALL_TIMEOUT_MS },
-  })
-  const encoded = /^payload: (.+)$/m.exec(stdout)?.[1]
+// GraphQL answers 200 with a list of errors when it could not do what was asked.
+function graphqlValue({ answer }: { answer: Answer }): unknown {
+  const value = answerValue({
+    answer,
+    allowance: 'graphql',
+  }) as {
+    errors?: {
+      type?: string
+      message: string
+    }[]
+  }
+  const [error] = value.errors ?? []
 
-  if (!encoded) {
-    throw new Error('gh-axi returned no API payload')
+  if (!error) {
+    return value
   }
 
-  return JSON.parse(JSON.parse(encoded) as string) as unknown
+  if (/rate limit/i.test(error.message)) {
+    refuse({
+      allowance: 'graphql',
+      until: Date.now() + UNNAMED_WAIT_MS,
+    })
+  }
+
+  throw new GithubError({
+    code: MISSING_REPOSITORY.test(error.message) ? 'REPO_NOT_FOUND' : error.type ?? 'GRAPHQL_ERROR',
+    message: error.message,
+  })
 }
 
+async function readGithub({
+  path,
+  fresh,
+}: {
+  path: string
+  fresh: boolean
+}): Promise<unknown> {
+  assertAnswering({ allowance: 'rest' })
+  const kept = keptAnswers.get(path)
+  const answer = await runGh({
+    args: [
+      ...kept ? [
+        '-H',
+        `If-None-Match: ${kept.etag}`,
+      ] : [],
+      path,
+    ],
+    cacheMs: fresh ? undefined : 0,
+  })
+
+  if (answer.status === 304 && kept) {
+    return JSON.parse(kept.body)
+  }
+
+  const value = answerValue({
+    answer,
+    allowance: 'rest',
+  })
+  keep({
+    path,
+    answer,
+  })
+
+  return value
+}
+
+// Reads take one path; anything else is a method, a route and gh's own field flags.
 export async function githubApi({
   args,
   fresh = false,
@@ -398,30 +397,31 @@ export async function githubApi({
     })
   }
 
-  if (!args.includes('graphql')) {
-    return await runGhAxi({
-      args,
-      body,
+  const [
+    method,
+    route,
+    ...fields
+  ] = args
+  const request = {
+    args: [
+      '--method',
+      method!,
+      route!,
+      ...fields,
+    ],
+    body,
+  }
+
+  if (route !== 'graphql') {
+    return answerValue({
+      answer: await runGh(request),
+      allowance: 'rest',
     })
   }
 
   assertAnswering({ allowance: 'graphql' })
 
-  try {
-    return await runGhAxi({
-      args,
-      body,
-    })
-  } catch (error) {
-    if (githubErrorCode({ error }) === REFUSED) {
-      refuse({
-        allowance: 'graphql',
-        until: Date.now() + UNNAMED_WAIT_MS,
-      })
-    }
-
-    throw error
-  }
+  return graphqlValue({ answer: await runGh(request) })
 }
 
 export async function githubApiPages({

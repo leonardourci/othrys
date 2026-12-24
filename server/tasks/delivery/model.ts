@@ -251,7 +251,7 @@ export function cardLanding({
   return project ? landingRule({ project }) : undefined
 }
 
-// gh-axi's checks line ("3 passed, 1 failed, 1 skipped, 6 total"), counted.
+// The checks line ("3 passed, 1 failed, 1 skipped, 6 total"), counted.
 function checkTally({ checks }: { checks?: string }) {
   const count = ({ word }: { word: string }) => Number(new RegExp(`(\\d+) ${word}`).exec(checks ?? '')?.[1] ?? 0)
 

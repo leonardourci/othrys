@@ -197,7 +197,7 @@ beforeEach(() => {
   )
   Object.assign(
     process.env,
-    fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
+    fakeGithubTools({ answers: 'upgrade-gh-answers.mjs' }),
   )
   process.env.OTHRYS_FAKE_UPGRADE_ARTIFACT = configFile
   delete process.env.OTHRYS_VOICE_SERVER

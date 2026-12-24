@@ -82,11 +82,11 @@ beforeEach(async () => {
     ),
     { recursive: true },
   )
-  // Pull request state comes from this fake gh-axi, never GitHub.
+  // Pull request state comes from this fake gh, never GitHub.
   process.env.OTHRYS_FAKE_GITHUB = github
   Object.assign(
     process.env,
-    fakeGithubTools({ ghAxi: 'gh-axi.mjs' }),
+    fakeGithubTools({ answers: 'gh-answers.mjs' }),
   )
   othrys = await startOthrys({ queueDelay: 100 })
   stopServer = () => othrys.stop()
