@@ -428,7 +428,6 @@ export async function startOthrys({
 
   const finishedTitans = new Set<string>()
 
-  // A start opens every Titan in the home, so those of tests that passed would make each later restart slower.
   const forgetFinishedTitans = () => {
     for (const id of finishedTitans) {
       rmSync(
@@ -490,6 +489,7 @@ export async function startOthrys({
       id?: string
       create?: boolean
     } = {}) => {
+      finishedTitans.delete(id)
       const titan = titanClient({
         titanId: id,
         root,
