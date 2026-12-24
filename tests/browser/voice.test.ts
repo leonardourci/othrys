@@ -960,6 +960,7 @@ test(
       reply: sentence,
     })
     const warms: unknown[] = []
+    const recordings: Buffer[] = []
     let transcript: { text?: string } = { text: 'hello from the service' }
     await page.route(
       '**/api/voice/warm',
@@ -976,7 +977,14 @@ test(
     )
     await page.route(
       '**/api/voice/transcribe',
-      route => route.fulfill({ json: transcript }),
+      async route => {
+        const form = await new Response(
+          route.request().postDataBuffer(),
+          { headers: { 'content-type': route.request().headers()['content-type']! } },
+        ).formData()
+        recordings.push(Buffer.from(await (form.get('audio') as File).arrayBuffer()))
+        await route.fulfill({ json: transcript })
+      },
     )
     await workspace.getByRole(
       'button',
@@ -1033,6 +1041,12 @@ test(
     ).click()
     await expect.poll(() => composer.textContent()).toBe('hello from the service and the words that failed')
     await failure.waitFor({ state: 'detached' })
+    const [
+      failed,
+      retried,
+    ] = recordings.slice(-2)
+    expect(failed!.length).toBeGreaterThan(0)
+    expect(retried!.equals(failed!)).toBe(true)
   },
 )
 
