@@ -99,6 +99,7 @@ export function openIndex({
   )
   const { DatabaseSync } = sqlite()
   const db = new DatabaseSync(path)
+  let latest: ReturnType<DatabaseSync['prepare']>
 
   try {
     chmodSync(
@@ -129,12 +130,11 @@ export function openIndex({
       sources,
       positions,
     })
+    latest = db.prepare('SELECT max((julianday(at) - 2440587.5) * 86400000) AS at FROM docs WHERE card=?')
   } catch (error) {
     db.close()
     throw error
   }
-
-  const latest = db.prepare('SELECT max((julianday(at) - 2440587.5) * 86400000) AS at FROM docs WHERE card=?')
 
   return {
     newestAt({ card }: { card: string }) {
