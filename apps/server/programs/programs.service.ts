@@ -25,6 +25,7 @@ export function connectProgram({
   const following = new AbortController()
   let connection: Promise<string> | undefined
   let serving: string | undefined
+  let connectedPid: number | undefined
   let reconnection: Promise<void> | undefined
 
   const follow = async ({ url }: Address) => ({
@@ -50,12 +51,15 @@ export function connectProgram({
     action: 'started' | 'found' | 'replaced'
     since: number
     pid: number
-  }) => log({
-    operation: `${name}.process.connect`,
-    action,
-    pid,
-    ms: performance.now() - since,
-  })
+  }) => {
+    connectedPid = pid
+    log({
+      operation: `${name}.process.connect`,
+      action,
+      pid,
+      ms: performance.now() - since,
+    })
+  }
 
   const connect = async () => {
     const since = performance.now()
@@ -63,7 +67,9 @@ export function connectProgram({
     const checksum = binary ? await fileChecksum({ path: binary }) : undefined
     const running = await findProcess({ name })
 
-    if (running && running.checksum === checksum) {
+    const unchanged = running?.checksum === checksum || running?.pid === connectedPid
+
+    if (running && unchanged) {
       try {
         const found = await follow(running)
         connected({
@@ -196,6 +202,7 @@ export function connectProgram({
         await idle()
         connection = undefined
         serving = undefined
+        connectedPid = undefined
       }
     },
     async close({ restarting = false }: { restarting?: boolean } = {}) {

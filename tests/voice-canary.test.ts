@@ -559,6 +559,15 @@ test(
       },
       model: { installed: true },
     })
+    process.kill(
+      earlier,
+      'SIGUSR2',
+    )
+    await until({
+      what: 'Othrys to listen to the same voice server again',
+      check: async () => ((await call()).body as VoiceStatus & { followed: number }).followed === 2,
+    })
+    expect((await dictate()).text).toBe('Real proxy response')
     expect(runningPid()).toBe(earlier)
     expect(readdirSync(programs)).toContain(asset.sha256)
     service!.dictations.recorded({
