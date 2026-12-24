@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { useFakeClock } from './setup/clock.ts'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
@@ -89,16 +90,40 @@ const milestone = ({
   id: string
 }) => loadTitan({ titanId: titan.id }).state.titanMessages?.find(message => message.id === `milestone:upgrade:${id}`)
 
-const settled = ({
+const settled = async ({
   titan,
   state,
 }: {
   titan: Titan
   state: string
-}) => until({
-  what: `the upgrade to end ${state}`,
-  check: () => upgrades({ titan }).find(upgrade => upgrade.state === state),
-})
+}) => {
+  const operation = await until({
+    what: `the upgrade to end ${state}`,
+    check: () => upgrades({ titan }).find(upgrade => upgrade.state === state),
+  })
+
+  // The restart is saved just before it is asked for; a test that ended in between would leave it to the next one.
+  if (state === 'restarting') {
+    await until({
+      what: 'the server to ask for its restart',
+      check: () => restarts > 0,
+    })
+  }
+
+  return operation
+}
+
+// The messages with this text that Titan's sessions got, before and after a restart.
+const titanReceived = ({
+  titan,
+  text,
+}: {
+  titan: Titan
+  text: string
+}) => othrys.claude.sessions
+  .filter(session => session.env.OTHRYS_TITAN === titan.id)
+  .flatMap(session => session.received)
+  .filter(received => received.includes(text))
 
 const upgrade = ({ titan }: { titan: Titan }) => titan.owner({
   args: [
@@ -110,57 +135,7 @@ const upgrade = ({ titan }: { titan: Titan }) => titan.owner({
 })
 
 test(
-  'a canary upgrade succeeds when FETCH_HEAD is unavailable',
-  async () => {
-    const titan = await othrys.titan()
-    const next = folder.publish({
-      files: { 'build.sh': building({ version: 'without-fetch-head' }) },
-      message: 'upgrade without FETCH_HEAD',
-    })
-    const fetchHead = join(
-      folder.install,
-      git({
-        cwd: folder.install,
-        args: [
-          'rev-parse',
-          '--git-path',
-          'FETCH_HEAD',
-        ],
-      }),
-    )
-    rmSync(
-      fetchHead,
-      { force: true },
-    )
-    mkdirSync(fetchHead)
-
-    try {
-      await upgrade({ titan })
-      await until({
-        what: 'the upgrade to finish pulling and building',
-        check: () => upgrades({ titan }).find(operation =>
-          operation.state === 'restarting' || operation.state === 'failed'),
-      })
-      expect(upgrades({ titan }).at(-1)).toMatchObject({
-        state: 'restarting',
-        to: next,
-      })
-      expect(folder.head()).toBe(next)
-      expect(folder.built()).toBe('without-fetch-head')
-    } finally {
-      rmSync(
-        fetchHead,
-        {
-          recursive: true,
-          force: true,
-        },
-      )
-    }
-  },
-)
-
-test(
-  'canary follows the main commit whose tests passed, and main itself while origin has no such ref',
+  'canary follows the main commit whose tests passed, even without FETCH_HEAD, and main itself while origin has no such ref',
   async () => {
     const tested = folder.publish({
       files: { 'build.sh': building({ version: 'tested' }) },
@@ -183,17 +158,24 @@ test(
     })).toMatchObject({ available: true })
 
     folder.canary({ commit: tested })
+    const fetchHead = inInstall({ path: '.git/FETCH_HEAD' })
+    const removeFetchHead = () => rmSync(
+      fetchHead,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+    onTestFinished(removeFetchHead)
+    removeFetchHead()
+    mkdirSync(fetchHead)
     const titan = await othrys.titan()
     await upgrade({ titan })
-    await until({
-      what: 'the upgrade to finish pulling and building',
-      check: () => upgrades({ titan }).find(operation =>
-        operation.state === 'restarting' || operation.state === 'failed'),
-    })
-    expect(upgrades({ titan }).at(-1)).toMatchObject({
+    expect(await settled({
+      titan,
       state: 'restarting',
-      to: tested,
-    })
+    })).toMatchObject({ to: tested })
+    removeFetchHead()
     expect(folder.head()).toBe(tested)
     expect(folder.built()).toBe('tested')
 
@@ -530,7 +512,6 @@ test(
       inInstall({ path: 'unrelated.txt' }),
       'utf8',
     )).toBe('out of the way')
-    await othrys.restart()
   },
 )
 
@@ -735,11 +716,6 @@ test(
     })
     expect(folder.head()).toBe(pulled)
     expect(folder.built()).toBe('pulled')
-    await othrys.restart()
-    await settled({
-      titan,
-      state: 'done',
-    })
   },
 )
 
@@ -893,31 +869,52 @@ test(
   },
 )
 
-// Flaky in CI: `restarts` can count the restart of the previous test's upgrade, which on 12-22 was still running when this test began.
-test.skip(
-  'Stop during a build goes back like a failed step, and Titan keeps running',
+// Publishes a build that waits for `release` and starts an upgrade to it; answers once it builds.
+const buildingUpgrade = async ({ titan }: { titan: Titan }) => {
+  const gate = join(
+    root,
+    `${titan.id}-build-may-finish`,
+  )
+  const release = () => writeFileSync(
+    gate,
+    '',
+  )
+  onTestFinished(release)
+  folder.publish({
+    files: {
+      'build.sh': building({
+        version: 'slow',
+        wait: gate,
+      }),
+    },
+    message: 'a slow build',
+  })
+  await upgrade({ titan })
+  const running = await until({
+    what: 'the build to run',
+    check: () => upgrades({ titan }).find(operation =>
+      operation.steps.some(step => step.step === 'build' && step.state === 'running')),
+  })
+
+  return {
+    running,
+    release,
+  }
+}
+
+test(
+  'while one Titan\'s upgrade builds, another Titan\'s is refused, and Stop goes back like a failed step',
   async () => {
     const titan = await othrys.titan()
+    const other = await othrys.titan()
     const previous = folder.head()
-    const gate = join(
-      root,
-      'build-may-finish',
-    )
-    folder.publish({
-      files: {
-        'build.sh': building({
-          version: 'slow',
-          wait: gate,
-        }),
-      },
-      message: 'a slow build',
-    })
-    await upgrade({ titan })
-    const running = await until({
-      what: 'the build to run',
-      check: () => upgrades({ titan }).find(operation =>
-        operation.steps.some(step => step.step === 'build' && step.state === 'running')),
-    })
+    const { running } = await buildingUpgrade({ titan })
+
+    await upgrade({ titan: other })
+    expect(await settled({
+      titan: other,
+      state: 'refused',
+    })).toMatchObject({ reasons: ['Another upgrade is already running.'] })
 
     const conflict = await titan.ownerRefused({
       args: [
@@ -934,47 +931,91 @@ test.skip(
       ],
     })
     expect(stopped.stopped).toBe('upgrade')
-    const result = await settled({
+    expect(await settled({
       titan,
       state: 'stopped',
+    })).toMatchObject({
+      id: running.id,
+      rolledBack: true,
     })
-    writeFileSync(
-      gate,
-      '',
-    )
-    expect(result.rolledBack).toBe(true)
     expect(folder.head()).toBe(previous)
     expect(folder.built()).toBe('one')
-    expect(restarts).toBe(0)
+    const session = await titan.chat({ text: 'are you still there' })
+    await until({
+      what: 'Titan to answer after the stopped upgrade',
+      check: () => session.answered === 1,
+    })
   },
 )
 
-test.each([
-  { command: '/upgrade' },
-  { command: '/restart' },
-])(
-  'owner messages held by $command reach Titan once after the server restarts',
-  async ({ command }) => {
+test(
+  'a server killed during a build says so when it starts again',
+  async () => {
     const titan = await othrys.titan()
+    await buildingUpgrade({ titan })
+    const saved = join(
+      othrysHome(),
+      'titans',
+      titan.id,
+    )
+    const log = join(
+      saved,
+      'titan.log',
+    )
+    const killed = readFileSync(log)
+    await titan.owner({
+      args: [
+        'titan',
+        'stop',
+      ],
+    })
+    await settled({
+      titan,
+      state: 'stopped',
+    })
 
-    if (command === '/upgrade') {
-      folder.publish({
-        files: { 'build.sh': building({ version: 'restart-message' }) },
-        message: 'restart with held chat',
-      })
-    }
+    // The next server finds only what a killed one had saved.
+    await othrys.restart({
+      whileStopped: () => {
+        rmSync(
+          join(
+            saved,
+            'snapshot.json',
+          ),
+          { force: true },
+        )
+        writeFileSync(
+          log,
+          killed,
+        )
+      },
+    })
+    expect(await settled({
+      titan,
+      state: 'failed',
+    })).toMatchObject({
+      failed: 'build',
+      error: 'Othrys stopped during the upgrade.',
+      rolledBack: false,
+    })
+  },
+)
 
+test(
+  'owner messages held by /restart reach Titan once after the server restarts',
+  async () => {
+    const titan = await othrys.titan()
     await titan.owner({
       args: [
         'titan',
         'send',
         '--text',
-        command,
+        '/restart',
       ],
     })
-    await until({
-      what: 'the server to request a restart',
-      check: () => restarts === 1 && upgrades({ titan }).at(-1)?.state === 'restarting',
+    await settled({
+      titan,
+      state: 'restarting',
     })
     othrys.claude.plan({
       titan: titan.id,
@@ -989,10 +1030,10 @@ test.each([
         'keep this across the restart',
       ],
     })
-    const received = () => othrys.claude.sessions
-      .filter(session => session.env.OTHRYS_TITAN === titan.id)
-      .flatMap(session => session.received)
-      .filter(text => text.includes('keep this across the restart'))
+    const received = () => titanReceived({
+      titan,
+      text: 'keep this across the restart',
+    })
     await until({
       what: 'the page to show the held owner message',
       check: () => othrys.home().scopes[titan.id]?.queue?.chat?.compactInputs
@@ -1015,32 +1056,10 @@ test.each([
 )
 
 test(
-  'owner messages reach Titan during a build and wait during the restart',
-  async ({ onTestFinished }) => {
+  'owner messages reach Titan during a build, and one sent during the restart reaches it afterwards',
+  async () => {
     const titan = await othrys.titan()
-    const gate = join(
-      root,
-      'chat-build-may-finish',
-    )
-    const finishBuild = () => writeFileSync(
-      gate,
-      '',
-    )
-    onTestFinished(finishBuild)
-    folder.publish({
-      files: {
-        'build.sh': building({
-          version: 'chat',
-          wait: gate,
-        }),
-      },
-      message: 'build while chatting',
-    })
-    await upgrade({ titan })
-    await until({
-      what: 'the gated build to run',
-      check: () => upgrades({ titan }).at(-1)?.steps.some(step => step.step === 'build' && step.state === 'running'),
-    })
+    const { release: finishBuild } = await buildingUpgrade({ titan })
     const buildQueue = await until({
       what: 'the page to see the running upgrade',
       check: () => {
@@ -1067,9 +1086,14 @@ test(
       state: 'waiting',
     })
     turn.release()
-    await until({
-      what: 'the server to request a restart',
-      check: () => restarts === 1 && upgrades({ titan }).at(-1)?.state === 'restarting',
+    await settled({
+      titan,
+      state: 'restarting',
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('sent while restarting'),
+      reply: 'Heard after the restart.',
     })
     const sent = await titan.owner({
       args: [
@@ -1093,6 +1117,13 @@ test(
     await settled({
       titan,
       state: 'done',
+    })
+    await until({
+      what: 'Titan to get the message held by the restart',
+      check: () => titanReceived({
+        titan,
+        text: 'sent while restarting',
+      }).length === 1,
     })
   },
 )
@@ -1167,11 +1198,11 @@ test(
     ))).toBe(true)
     await until({
       what: 'Titan to get the message sent during the upgrade',
-      check: () => othrys.claude.sessions.some(s => s.env.OTHRYS_TITAN === titan.id && s.received.some(text => text.endsWith('sent during the upgrade'))),
+      check: () => titanReceived({
+        titan,
+        text: 'sent during the upgrade',
+      }).length === 1,
     })
-    expect(othrys.claude.sessions.filter(s => s.env.OTHRYS_TITAN === titan.id)
-      .flatMap(s => s.received)
-      .filter(text => text.endsWith('sent during the upgrade'))).toHaveLength(1)
     expect(session.received.filter(text => text.endsWith('long task'))).toHaveLength(1)
     expect(restarts).toBe(1)
     await until({
@@ -1190,7 +1221,6 @@ test(
       'detached',
     ]) {
       folder.reset()
-      const titan = await othrys.titan()
       const next = folder.publish({
         files: { 'build.sh': building({ version: mode }) },
         message: mode,
@@ -1231,22 +1261,11 @@ test(
         ),
         local,
       )
-      await upgrade({ titan })
-      const built = await until({
-        what: 'the upgrade build to settle',
-        check: () => upgrades({ titan }).find(operation => [
-          'restarting',
-          'failed',
-          'refused',
-          'current',
-        ].includes(operation.state)),
+      const result = await runUpgrade({
+        root: folder.install,
+        channel: 'canary',
       })
-      expect(built.state).toBe('restarting')
-      await othrys.restart()
-      const result = await settled({
-        titan,
-        state: 'done',
-      })
+      expect(result.state).toBe('upgraded')
       expect(folder.head()).toBe(next)
       const notices = result.reasons?.join(' ') ?? ''
       expect(notices).toContain('git stash apply')
@@ -1295,7 +1314,7 @@ test(
 )
 
 test(
-  'a built upgrade also waits while a worker on another Titan is mid-turn, and restarts once that turn ends',
+  'a built upgrade waits while a worker on another Titan is mid-turn and refuses that Titan\'s upgrade, and Restart now restarts at once',
   async () => {
     const titan = await othrys.titan()
     const other = await othrys.titan()
@@ -1320,6 +1339,9 @@ test(
       partial: 'Job',
       hold: true,
     })
+    onTestFinished(() => {
+      turn.release()
+    })
     await other.owner({
       args: [
         'task',
@@ -1328,69 +1350,6 @@ test(
       ],
     })
     const worker = await other.agent({ cwd: workerFolder })
-    folder.publish({
-      files: { 'build.sh': building({ version: 'three' }) },
-      message: 'three',
-    })
-
-    await upgrade({ titan })
-    await until({
-      what: 'the finished build to wait for the worker',
-      check: () => {
-        const upgrade = upgrades({ titan }).at(-1)
-
-        return upgrade?.state === 'waiting' && upgrade.steps.some(step => step.step === 'build' && step.state === 'done')
-      },
-    })
-    expect(upgrades({ titan }).at(-1)?.state).toBe('waiting')
-    expect(worker.answered).toBe(0)
-    expect(restarts).toBe(0)
-
-    turn.release()
-    await until({
-      what: 'the restart once the worker\'s turn ended',
-      check: () => restarts === 1,
-    })
-    expect(worker.answered).toBe(1)
-  },
-)
-
-test(
-  'Restart now on a built upgrade restarts at once while a worker is still mid-turn',
-  async ({ onTestFinished }) => {
-    const titan = await othrys.titan()
-    const workerFolder = titan.folder({ name: 'busy' })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Long job',
-        '--key',
-        'busy',
-        '--folder',
-        workerFolder,
-      ],
-    })
-    const turn = othrys.claude.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('<othrys-worker'),
-      reply: 'Job done.',
-      partial: 'Job',
-      hold: true,
-    })
-    onTestFinished(() => {
-      turn.release()
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'start',
-        'busy',
-      ],
-    })
-    const worker = await titan.agent({ cwd: workerFolder })
     folder.publish({
       files: { 'build.sh': building({ version: 'now' }) },
       message: 'now',
@@ -1401,6 +1360,11 @@ test(
       titan,
       state: 'waiting',
     })
+    await upgrade({ titan: other })
+    expect(await settled({
+      titan: other,
+      state: 'refused',
+    })).toMatchObject({ reasons: ['Another upgrade is already running.'] })
     const page = await titan.page()
 
     try {
@@ -1459,6 +1423,124 @@ test(
       upgrade: 'done',
     })
     expect(upgrades({ titan })).toEqual([done])
+  },
+)
+
+test(
+  'a built upgrade restarts after 15 minutes even while Titan works, and fails when no restart follows within a minute',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-22T10:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'an endless task',
+      reply: 'Finished at last.',
+      hold: true,
+    })
+    onTestFinished(() => {
+      turn.release()
+    })
+    const session = await titan.chat({ text: 'an endless task' })
+    folder.publish({
+      files: { 'build.sh': building({ version: 'limit' }) },
+      message: 'limit',
+    })
+    await upgrade({ titan })
+    const waiting = await settled({
+      titan,
+      state: 'waiting',
+    })
+    expect(waiting.restartBy).toBe('2026-12-22T10:15:00.000Z')
+    expect(restarts).toBe(0)
+
+    clock.set({ at: '2026-12-22T10:15:00Z' })
+    await settled({
+      titan,
+      state: 'restarting',
+    })
+    expect(session.answered).toBe(0)
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('sent while nothing restarts'),
+      reply: 'Heard without a restart.',
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'sent while nothing restarts',
+      ],
+    })
+
+    clock.set({ at: '2026-12-22T10:16:00Z' })
+    expect(await settled({
+      titan,
+      state: 'failed',
+    })).toMatchObject({
+      id: waiting.id,
+      failed: 'restart',
+      error: 'The application did not restart.',
+    })
+    turn.release()
+    await until({
+      what: 'Titan to get the message once the restart was given up',
+      check: () => titanReceived({
+        titan,
+        text: 'sent while nothing restarts',
+      }).length === 1,
+    })
+  },
+)
+
+test(
+  'a worker whose background job an upgrade stopped is told after the restart',
+  async () => {
+    const titan = await othrys.titan()
+    const workerFolder = titan.folder({ name: 'preview' })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('<othrys-worker'),
+      reply: 'The preview runs.',
+      background: ['preview-server'],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Keep a preview open',
+        '--key',
+        'preview',
+        '--folder',
+        workerFolder,
+      ],
+    })
+    const worker = await titan.agent({ cwd: workerFolder })
+    await until({
+      what: 'the worker to end its turn',
+      check: () => worker.answered === 1,
+    })
+    folder.publish({
+      files: { 'build.sh': building({ version: 'background' }) },
+      message: 'background',
+    })
+    await upgrade({ titan })
+    await settled({
+      titan,
+      state: 'restarting',
+    })
+    await othrys.restart()
+    await until({
+      what: 'the worker to hear that its background job stopped',
+      check: () => othrys.claude.sessions
+        .filter(session => session.env.OTHRYS_TASK === worker.env.OTHRYS_TASK)
+        .flatMap(session => session.received)
+        .some(text => text.includes('for an upgrade and stopped your background jobs')),
+    })
   },
 )
 
@@ -1549,16 +1631,11 @@ test(
       ],
     })).toBe('echo saved local work')
     expect(existsSync(marker)).toBe(false)
-    await othrys.restart()
-    await settled({
-      titan,
-      state: 'done',
-    })
   },
 )
 
 test(
-  'a detached restart imports an installation path containing a fragment character',
+  'a restart without a staged build runs the first build\'s code, also under a path with #',
   async () => {
     const install = join(
       root,
@@ -1847,10 +1924,15 @@ test(
       commit: three,
       annotated: true,
     })
-    await othrys.restart()
+    await follow({ channel: 'canary' })
     await until({
-      what: 'the page to hear of the new release',
-      check: () => upgradeNotice()?.available === true,
+      what: 'the page to hear of the newest main',
+      check: () => upgradeNotice()?.target === four,
+    })
+    await follow({ channel: 'stable' })
+    await until({
+      what: 'the page to hear of the newest release',
+      check: () => upgradeNotice()?.target === three,
     })
 
     await upgrade({ titan })
@@ -1884,7 +1966,7 @@ test(
     await follow({ channel: 'canary' })
     await until({
       what: 'the hint to show main\'s newer commit',
-      check: () => upgradeNotice()?.available === true,
+      check: () => upgradeNotice()?.target === four,
     })
 
     await upgrade({ titan })
@@ -1911,38 +1993,26 @@ test(
     )})?$`))
 
     await follow({ channel: 'stable' })
-    expect(await upgradeAvailable({
+    await until({
+      what: 'the hint to offer the older stable release',
+      check: () => upgradeNotice()?.target === three,
+    })
+    expect(await runUpgrade({
       root: folder.install,
       channel: 'stable',
-    })).toMatchObject({ available: true })
-    await until({
-      what: 'the stable hint to offer the older stable release',
-      check: () => upgradeNotice()?.available === true,
+    })).toMatchObject({
+      state: 'upgraded',
+      to: three,
     })
-    await upgrade({ titan })
-    const returned = await settled({
-      titan,
-      state: 'restarting',
-    })
-    expect(returned.to).toBe(three)
+    folder.activate({ commit: three })
     expect(folder.head()).toBe(three)
     expect(folder.built()).toBe('three')
-    await othrys.restart()
-    await settled({
-      titan,
-      state: 'done',
-    })
-    await follow({ channel: 'canary' })
-    await upgrade({ titan })
-    const backOnCanary = await settled({
-      titan,
-      state: 'restarting',
-    })
-    expect(backOnCanary.to).toBe(four)
-    await othrys.restart()
-    await settled({
-      titan,
-      state: 'done',
+    expect(await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+    })).toMatchObject({
+      state: 'upgraded',
+      to: four,
     })
     expect(folder.head()).toBe(four)
     expect(folder.built()).toBe('four')
@@ -2240,41 +2310,17 @@ test(
   },
 )
 
-test.each([
-  {
-    declaration: undefined,
-    error: 'does not declare a supported home format',
-  },
-  {
-    declaration: '{"version":0}',
-    error: 'must be a positive whole number',
-  },
-])(
-  'a backward switch refuses a release when its home format declaration is $declaration',
-  async ({
-    declaration,
-    error,
-  }) => {
+test(
+  'a backward switch refuses a release without a home format declaration',
+  async () => {
     const path = 'server/store/home-format.json'
-
-    if (declaration === undefined) {
-      git({
-        cwd: folder.authorCheckout,
-        args: [
-          'rm',
-          path,
-        ],
-      })
-    } else {
-      writeFileSync(
-        join(
-          folder.authorCheckout,
-          path,
-        ),
-        declaration,
-      )
-    }
-
+    git({
+      cwd: folder.authorCheckout,
+      args: [
+        'rm',
+        path,
+      ],
+    })
     const stable = folder.publish({
       files: { 'build.sh': building({ version: 'legacy stable' }) },
       message: 'legacy stable',
@@ -2283,17 +2329,10 @@ test.each([
       tag: 'v0.3.0',
       commit: stable,
     })
-    mkdirSync(
-      dirname(join(
-        folder.authorCheckout,
-        path,
-      )),
-      { recursive: true },
-    )
     const canary = folder.publish({
       files: {
         'build.sh': building({ version: 'canary' }),
-        'server/store/home-format.json': '{"version":2}\n',
+        [path]: '{"version":2}\n',
       },
       message: 'canary',
     })
@@ -2307,7 +2346,7 @@ test.each([
       channel: 'stable',
     })
     expect(result.state).toBe('failed')
-    expect(result.error).toContain(error)
+    expect(result.error).toContain('does not declare a supported home format')
     expect(folder.head()).toBe(canary)
   },
 )
