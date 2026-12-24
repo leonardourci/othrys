@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { DocumentEntry } from '#documents/list.ts'
@@ -39,6 +39,7 @@ const write = ({
     path,
     content,
   )
+  onTestFinished(() => rmSync(path))
 
   return path
 }
