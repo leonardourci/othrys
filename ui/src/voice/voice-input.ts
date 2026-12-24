@@ -5,7 +5,7 @@ import { downloadProgress, isUsable, type VoiceStatus } from './voice-api.ts'
 import { markDictation } from './unfinished.ts'
 
 export type VoicePhase =
-  | 'idle' | 'opening' | 'recording' | 'stopping' | 'transcribing' | 'starting'
+  | 'idle' | 'opening' | 'recording' | 'paused' | 'stopping' | 'transcribing' | 'starting'
   | 'downloading' | 'denied' | 'no-microphone' | 'unavailable' | 'model-missing' | 'failed'
 
 const VOICE_ERRORS = [
@@ -24,6 +24,7 @@ const VOICE_BUSY = [
 const VOICE_RECORDING: readonly VoicePhase[] = [
   'opening',
   'recording',
+  'paused',
   'stopping',
 ]
 
@@ -32,6 +33,8 @@ export const isVoiceError = ({ phase }: { phase: VoicePhase }) =>
 
 export const isVoiceBusy = ({ phase }: { phase: VoicePhase }) =>
   (VOICE_BUSY as readonly string[]).includes(phase)
+
+export const isCapturing = ({ phase }: { phase: VoicePhase }) => phase === 'recording' || phase === 'paused'
 
 export const canRetry = ({ phase }: { phase: VoicePhase }) => phase === 'unavailable' || phase === 'failed'
 
@@ -137,6 +140,20 @@ export function useVoiceInput<Saved>({
     [],
   )
 
+  const keepLease = useCallback(
+    ({ id }: { id: string }) => {
+      letGo({ discard: false })
+      lease.current = {
+        id,
+        renewer: setInterval(
+          () => void renew({ lease: id }).catch(() => undefined),
+          LEASE_RENEWAL_MS,
+        ),
+      }
+    },
+    [letGo],
+  )
+
   const release = useCallback(
     () => {
       recording.current?.stream.getTracks().forEach(track => track.stop())
@@ -237,13 +254,7 @@ export function useVoiceInput<Saved>({
           return
         }
 
-        lease.current = {
-          id: warmed.lease,
-          renewer: setInterval(
-            () => void renew({ lease: warmed.lease }).catch(() => undefined),
-            LEASE_RENEWAL_MS,
-          ),
-        }
+        keepLease({ id: warmed.lease })
       } catch (error) {
         if (id === attempt.current) {
           move({ to: failure({ error }) })
@@ -327,6 +338,7 @@ export function useVoiceInput<Saved>({
       move({ to: 'recording' })
     },
     [
+      keepLease,
       letGo,
       move,
       release,
@@ -334,11 +346,60 @@ export function useVoiceInput<Saved>({
     ],
   )
 
+  const pause = useCallback(
+    () => {
+      const recorder = recording.current?.recorder
+
+      if (phaseRef.current === 'recording' && recorder?.state === 'recording') {
+        recorder.pause()
+        letGo({ discard: false })
+        move({ to: 'paused' })
+      }
+    },
+    [
+      letGo,
+      move,
+    ],
+  )
+
+  const resume = useCallback(
+    async () => {
+      const recorder = recording.current?.recorder
+
+      if (phaseRef.current !== 'paused' || recorder?.state !== 'paused') {
+        return
+      }
+
+      recorder.resume()
+      move({ to: 'recording' })
+      const id = attempt.current
+      const warmed = await warm().catch(() => undefined)
+
+      if (!warmed) {
+        return
+      }
+
+      if (id === attempt.current && phaseRef.current === 'recording') {
+        warming.current = warmed.phase === 'loading'
+        keepLease({ id: warmed.lease })
+      } else {
+        void releaseLease({
+          lease: warmed.lease,
+          discard: false,
+        }).catch(() => undefined)
+      }
+    },
+    [
+      keepLease,
+      move,
+    ],
+  )
+
   const stop = useCallback(
     () => {
       const active = recording.current
 
-      if (phaseRef.current === 'recording' && active) {
+      if (isCapturing({ phase: phaseRef.current }) && active) {
         letGo({ discard: false })
         move({ to: 'stopping' })
         active.recorder.stop()
@@ -359,7 +420,7 @@ export function useVoiceInput<Saved>({
       setProgress(null)
       const active = recording.current
 
-      if (active?.recorder.state === 'recording') {
+      if (active && active.recorder.state !== 'inactive') {
         active.recorder.stop()
       }
 
@@ -472,7 +533,7 @@ export function useVoiceInput<Saved>({
 
   const toggle = useCallback(
     () => {
-      if (phaseRef.current === 'recording') {
+      if (isCapturing({ phase: phaseRef.current })) {
         stop()
       } else if (phaseRef.current === 'idle') {
         void start()
@@ -505,6 +566,8 @@ export function useVoiceInput<Saved>({
     phase,
     stream: recording.current?.stream,
     start,
+    pause,
+    resume,
     stop,
     toggle,
     discard,

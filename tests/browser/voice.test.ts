@@ -293,9 +293,12 @@ test(
   },
 )
 
-test(
-  'a page recording through an upgrade puts the text in the draft before it loads the new build',
-  async () => {
+test.each([
+  'recording',
+  'paused',
+])(
+  'a page with a %s dictation puts the text in the draft before it loads the new build after an upgrade',
+  async state => {
     const {
       page,
       workspace,
@@ -325,6 +328,17 @@ test(
       },
     ).click()
     await stop.waitFor()
+
+    if (state === 'paused') {
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Pause recording',
+          exact: true,
+        },
+      ).click()
+    }
+
     await page.evaluate(() => {
       Reflect.set(
         window,
@@ -1127,6 +1141,102 @@ test(
     await stop.waitFor({ state: 'detached' })
     await workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
       .waitFor()
+  },
+)
+
+test(
+  'a paused recording stands still, continues in the same clip and brings its text once',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({
+      mock: false,
+      viewport: PHONE,
+    })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const warms: unknown[] = []
+    let clips = 0
+    await page.route(
+      '**/api/voice/warm',
+      async route => {
+        const body = route.request().postDataJSON() as { lease?: string }
+        warms.push(body)
+        await route.fulfill({
+          json: {
+            lease: body.lease ?? `lease-${warms.length}`,
+            phase: 'ready',
+            status: status({ phase: 'ready' }),
+          },
+        })
+      },
+    )
+    await page.route(
+      '**/api/voice/transcribe',
+      async route => {
+        clips += 1
+        await route.fulfill({ json: { text: 'before and after the pause' } })
+      },
+    )
+    const button = ({ name }: { name: string }) => workspace.getByRole(
+      'button',
+      {
+        name,
+        exact: true,
+      },
+    )
+    const loudest = () => page.evaluate(() => Math.max(...Array.from(
+      document.querySelectorAll('.voice-wave i'),
+    ).map(bar => new DOMMatrixReadOnly(getComputedStyle(bar).transform).d)))
+    const timer = workspace.locator('.voice-time')
+    await page.clock.install({ time: new Date('2026-01-05T10:00:00Z') })
+    await page.clock.pauseAt(new Date('2026-01-05T10:00:01Z'))
+    await button({ name: 'Dictate reply' }).click()
+    await stop.waitFor()
+    await page.clock.runFor(3000)
+    expect(await timer.textContent()).toBe('00:03')
+    expect(await loudest()).toBeGreaterThan(0.2)
+
+    await button({ name: 'Pause recording' }).click()
+    await button({ name: 'Continue recording' }).waitFor()
+    await page.clock.runFor(5000)
+    expect(await timer.textContent()).toBe('00:03')
+    expect(await loudest()).toBeCloseTo(
+      0.1,
+      3,
+    )
+    expect(warms).toEqual([
+      {},
+      {
+        lease: 'lease-1',
+        release: true,
+      },
+    ])
+
+    await button({ name: 'Continue recording' }).click()
+    await button({ name: 'Pause recording' }).waitFor()
+    await page.clock.runFor(2000)
+    expect(await timer.textContent()).toBe('00:05')
+    await stop.click()
+    await composer.getByText('before and after the pause').waitFor()
+    expect(clips).toBe(1)
+    expect(warms.slice(2)).toEqual([
+      {},
+      {
+        lease: 'lease-3',
+        release: true,
+      },
+    ])
+
+    await button({ name: 'Dictate reply' }).click()
+    await button({ name: 'Pause recording' }).click()
+    await button({ name: 'Continue recording' }).waitFor()
+    await page.keyboard.press('Escape')
+    await button({ name: 'Dictate reply' }).waitFor()
+    expect(clips).toBe(1)
+    expect(await composer.textContent()).toBe('before and after the pause')
   },
 )
 
