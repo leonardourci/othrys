@@ -574,11 +574,15 @@ const orderIn = async ({
   name: string
   titans: string[]
 }) => {
-  const labels = await polis({
+  const buttons = await polis({
     page,
     name,
-  }).getByRole('button')
-    .evaluateAll(elements => elements.map(element => element.getAttribute('aria-label') ?? ''))
+  }).getByRole('button').all()
+  const labels: string[] = []
+
+  for (const button of buttons) {
+    labels.push(await button.getAttribute('aria-label') ?? '')
+  }
 
   return labels.filter(label => titans.includes(label))
 }
