@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { settingsPath } from '#settings/file.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { taskStateText } from './setup/task-folder.ts'
 import { git } from './setup/upgrade.ts'
@@ -62,6 +63,7 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
+  await forgetQuota()
   titan = await othrys.titan()
   personal = titan.folder({ name: 'personal' })
   work = titan.folder({ name: 'work' })
