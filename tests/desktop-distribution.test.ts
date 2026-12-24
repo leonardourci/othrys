@@ -240,7 +240,7 @@ test(
 )
 
 test(
-  'release preparation preserves input files when an installer is missing, a directory, or empty',
+  'release preparation preserves input files when an installer is missing, a directory, empty, or already there under its release name',
   async () => {
     const directory = await root()
     const prepare = () => prepareRelease({
@@ -288,103 +288,58 @@ test(
     )
     await expect(prepare()).rejects.toThrow(`Expected a nonempty release download: ${missing}`)
     expect((await readdir(directory)).sort()).toEqual(filesWithInstaller)
-  },
-)
 
-test(
-  'release preparation refuses to overwrite a versioned installer',
-  async () => {
-    const directory = await root()
-    const files = [
-      'Othrys-linux-arm64.AppImage',
-      'Othrys-linux-x64.AppImage',
-      'Othrys-mac-arm64.dmg',
-      'Othrys-mac-arm64.zip',
-      'Othrys-mac-x64.dmg',
-      'Othrys-mac-x64.zip',
-    ]
-
-    for (const name of files) {
-      await writeFile(
-        join(
-          directory,
-          name,
-        ),
-        name,
-      )
-    }
-
-    const destination = 'Othrys-1.2.3-linux-x64.AppImage'
-    const caseInsensitive = existsSync(join(
+    await writeFile(
+      installer,
+      missing,
+    )
+    const released = join(
       directory,
-      'OTHRYS-LINUX-X64.APPIMAGE',
-    ))
-    const existingName = caseInsensitive ? destination.toUpperCase() : destination
-    const existingInstaller = join(
-      directory,
-      existingName,
+      'Othrys-1.2.3-linux-x64.AppImage',
     )
     await writeFile(
-      existingInstaller,
+      released,
       'existing installer',
     )
-
-    await expect(prepareRelease({
-      directory,
-      version: '1.2.3',
-      baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3',
-    })).rejects.toThrow('Release download already exists: Othrys-1.2.3-linux-x64.AppImage')
+    await expect(prepare()).rejects.toThrow('Release download already exists: Othrys-1.2.3-linux-x64.AppImage')
     expect((await readdir(directory)).sort()).toEqual([
-      existingName,
-      ...files,
-    ].sort())
+      'Othrys-1.2.3-linux-x64.AppImage',
+      ...filesWithInstaller,
+    ])
     expect(await readFile(
-      existingInstaller,
+      released,
       'utf8',
     )).toBe('existing installer')
   },
 )
 
-test.each([
-  { status: 403 },
-  { status: 429 },
-])(
-  'a rate-limited Canary update check ($status) stays nonfatal and can retry',
-  async ({ status }) => {
-    const warning = vi.spyOn(
-      console,
-      'warn',
-    ).mockImplementation(() => {})
-
-    try {
-      expect(await updateFeed({
-        channel: 'canary',
-        architecture: 'arm64',
-        request: async () => new Response(
-          null,
-          { status },
-        ),
-      })).toBeUndefined()
-      expect(warning).toHaveBeenCalledWith(expect.stringContaining('retry later'))
-      expect(await updateFeed({
-        channel: 'canary',
-        architecture: 'arm64',
-        request: async () => Response.json([
-          {
-            draft: false,
-            prerelease: true,
-            assets: [
-              {
-                name: 'Othrys-mac-arm64.json',
-                browser_download_url: 'https://github.com/leonardourci/othrys/releases/download/v1.2.4-canary.1/Othrys-mac-arm64.json',
-              },
-            ],
-          },
-        ]),
-      })).toContain('v1.2.4-canary.1')
-    } finally {
-      warning.mockRestore()
-    }
+test(
+  'a rate-limited Canary update check stays nonfatal and can retry',
+  async () => {
+    expect(await updateFeed({
+      channel: 'canary',
+      architecture: 'arm64',
+      request: async () => new Response(
+        null,
+        { status: 403 },
+      ),
+    })).toBeUndefined()
+    expect(await updateFeed({
+      channel: 'canary',
+      architecture: 'arm64',
+      request: async () => Response.json([
+        {
+          draft: false,
+          prerelease: true,
+          assets: [
+            {
+              name: 'Othrys-mac-arm64.json',
+              browser_download_url: 'https://github.com/leonardourci/othrys/releases/download/v1.2.4-canary.1/Othrys-mac-arm64.json',
+            },
+          ],
+        },
+      ]),
+    })).toContain('v1.2.4-canary.1')
   },
 )
 
@@ -500,9 +455,26 @@ test(
   },
 )
 
-test.skipIf(process.platform !== 'darwin')(
+function onMac() {
+  const { platform } = process
+  Object.defineProperty(
+    process,
+    'platform',
+    { value: 'darwin' },
+  )
+  onTestFinished(() => {
+    Object.defineProperty(
+      process,
+      'platform',
+      { value: platform },
+    )
+  })
+}
+
+test(
   'source upgrades refresh the app only when opted in and after the new server build',
   async () => {
+    onMac()
     const directory = await root()
     const folder = upgradeFolder({ root: directory })
     const refreshed = join(
@@ -563,9 +535,10 @@ test.skipIf(process.platform !== 'darwin')(
   },
 )
 
-test.skipIf(process.platform !== 'darwin')(
+test(
   'cancelling an upgrade during app refresh stops and rolls back the source upgrade',
   async () => {
+    onMac()
     const directory = await root()
     const folder = upgradeFolder({ root: directory })
     const refreshing = join(

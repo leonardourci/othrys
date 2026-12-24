@@ -28,7 +28,7 @@ beforeAll(async () => {
 })
 
 test(
-  'voice requests require the installation token before starting or contacting an engine',
+  'voice requests require the installation token before starting or contacting an engine, and an unknown route returns 404 with it',
   async () => {
     for (const method of [
       'GET',
@@ -41,17 +41,11 @@ test(
       )
       expect(response.status).toBe(401)
     }
-  },
-)
 
-test(
-  'unknown voice routes return 404 for an authenticated caller',
-  async () => {
-    const response = await fetch(
+    expect((await fetch(
       `http://127.0.0.1:${server.port()}/api/voice/toString`,
       { headers: { authorization: `Bearer ${localToken()}` } },
-    )
-    expect(response.status).toBe(404)
+    )).status).toBe(404)
   },
 )
 
