@@ -382,7 +382,7 @@ test(
     await bar.waitFor({ state: 'detached' })
     await page.setViewportSize(PHONE)
     await titanChips.waitFor()
-    await expect(phoneNav.count()).resolves.toBe(0)
+    await expect(page.locator('.phone-header').count()).resolves.toBe(0)
   },
 )
 
