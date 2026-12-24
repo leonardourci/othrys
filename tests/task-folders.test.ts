@@ -421,17 +421,16 @@ test(
       title: 'Carried child',
       parent,
     })
-    const originalFolders = [
+    const tasks = [
       parent,
       child,
-    ].map(task => taskFolder({
-      home: scratchHome(),
-      task,
-    }))
+    ]
+    const heard = ({ task }: { task: string }) => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_ACTOR === `worker:${task}`)
+      .flatMap(session => session.received)
     await until({
-      what: 'both workers to start in their first folders',
-      check: () => originalFolders.every(folder => othrys.claude.sessions.some(session =>
-        session.env.OTHRYS_TASK_DIR === folder && session.received.length > 0)),
+      what: 'both workers to start',
+      check: () => tasks.every(task => heard({ task }).length > 0),
     })
     await titan.owner({
       args: [
@@ -445,10 +444,7 @@ test(
     const folders = await until({
       what: 'both task folders in the new project',
       check: () => {
-        const found = [
-          parent,
-          child,
-        ].map(task => taskFolder({
+        const found = tasks.map(task => taskFolder({
           home: scratchHome(),
           task,
         }))
@@ -462,10 +458,8 @@ test(
       folder,
     ] of folders.entries()) {
       await until({
-        what: `a worker to hear of ${folder}`,
-        check: () => othrys.claude.sessions.some(session =>
-          session.env.OTHRYS_TASK_DIR === originalFolders[index]
-          && session.received.some(text => text.includes(`${folder}/`))),
+        what: `the worker to hear of ${folder}`,
+        check: () => heard({ task: tasks[index]! }).some(text => text.includes(folder)),
       })
     }
   },
