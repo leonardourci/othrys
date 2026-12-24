@@ -12,8 +12,10 @@ import { ProgramLine } from './program-line.tsx'
 import { RangeChoice } from './range-choice.tsx'
 import { dayText, isLong, momentText, MONTH_MS, type RangeId } from './ranges.ts'
 import { diskGb, isHot, machineName, reachText, systemText } from './readings.ts'
+import type { OpenRow } from './ran-rows.tsx'
 import { useHistory, type HistoryView } from './use-history.ts'
 import type { ShownMachine } from './use-machines.ts'
+import { useRan } from './use-ran.ts'
 
 const CHART_POINTS = 300
 const MINUTES_PER_HOUR = 60
@@ -112,11 +114,13 @@ function MachineTimeline({
   machine,
   reading,
   range,
+  openRow,
 }: {
   command: Command
   machine: ShownMachine
   reading: MachineReading
   range: RangeId
+  openRow: OpenRow
 }) {
   const [
     place,
@@ -138,6 +142,15 @@ function MachineTimeline({
     address: machine.address,
     range,
     points: CHART_POINTS,
+    back,
+  })
+  const {
+    ran,
+    pale: ranPale,
+  } = useRan({
+    command,
+    address: machine.address,
+    range,
     back,
   })
   const unit = reading.cores.unit
@@ -206,6 +219,9 @@ function MachineTimeline({
         at={at}
         setAt={show}
         drag={range === 'all' ? ({ ms }) => goBack({ ms: -ms }) : undefined}
+        ran={ran}
+        ranPale={ranPale}
+        open={openRow}
       />
     </>
   )
@@ -216,6 +232,7 @@ export function MachinePage({
   machine,
   range,
   setRange,
+  openRow,
   renamed,
   removed,
 }: {
@@ -223,6 +240,7 @@ export function MachinePage({
   machine: ShownMachine
   range: RangeId
   setRange({ range }: { range: RangeId }): void
+  openRow: OpenRow
   renamed(): Promise<void>
   removed(): Promise<void>
 }) {
@@ -255,6 +273,7 @@ export function MachinePage({
           machine={machine}
           reading={reading}
           range={range}
+          openRow={openRow}
         />
       ) : <p className="py-4 text-muted">{machine.state === 'asking' ? 'Asking this machine…' : 'This machine does not answer.'}</p>}
       {machine.program?.installed && reading && (

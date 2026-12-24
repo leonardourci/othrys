@@ -735,6 +735,22 @@ export function App() {
     ],
   )
 
+  const openCard = ({
+    titanId,
+    id,
+  }: {
+    titanId: string
+    id?: string
+  }) => {
+    openWorkspaceTarget({
+      navigate,
+      target: {
+        titan: titanId,
+        id,
+      },
+    }).catch((error: Error) => rootNotify({ text: error.message }))
+  }
+
   return (
     <MotionConfig
       reducedMotion={duration === 0 ? 'always' : 'user'}
@@ -786,18 +802,7 @@ export function App() {
           titan={titan}
           page={settingsPage}
           notify={rootNotify}
-          openCard={({
-            titanId,
-            id,
-          }) => {
-            openWorkspaceTarget({
-              navigate,
-              target: {
-                titan: titanId,
-                id,
-              },
-            }).catch((error: Error) => rootNotify({ text: error.message }))
-          }}
+          openCard={openCard}
         />
       )}
       {rootError && (
@@ -808,7 +813,7 @@ export function App() {
         />
         </StatusNotice>
       )}
-      <UsageWindow command={titan.command} />
+      <UsageWindow command={titan.command} openCard={openCard} />
       {setup && (
         <DesktopSetup
           command={titan.command}

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
+import type { OpenRow } from '#web-machines/ran-rows.tsx'
 import { MachinesTab } from '#web-machines/machines-tab.tsx'
 import type { RangeId } from '#web-machines/ranges.ts'
 import { isHot } from '#web-machines/readings.ts'
@@ -24,7 +25,19 @@ function MachinesLabel({ hot }: { hot: boolean }) {
   )
 }
 
-export function UsageWindow({ command }: { command: Command }) {
+export function UsageWindow({
+  command,
+  openCard,
+}: {
+  command: Command
+  openCard({
+    titanId,
+    id,
+  }: {
+    titanId: string
+    id?: string
+  }): void
+}) {
   const open = useUsageOpen()
   const [
     tab,
@@ -53,6 +66,15 @@ export function UsageWindow({ command }: { command: Command }) {
   }
 
   const showsMachines = tab === MACHINES
+
+  const openRow: OpenRow = ({ opens }) => {
+    closeUsage()
+    openCard({
+      titanId: opens.titan,
+      id: opens.task,
+    })
+  }
+
   const back = (
     <IconButton
       size="small"
@@ -115,6 +137,7 @@ export function UsageWindow({ command }: { command: Command }) {
             setRange={({ range: next }) => setRange(next)}
             opened={opened}
             open={({ address }) => setOpened(address)}
+            openRow={openRow}
             leave={() => setOpened(undefined)}
           />
         ) : <AccountsTab command={command} accounts={accounts} />}
