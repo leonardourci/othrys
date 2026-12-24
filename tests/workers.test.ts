@@ -2375,12 +2375,9 @@ test(
           ]),
         )
         let now = Date.parse('2026-12-24T10:00:00Z')
-        // The process outlives even SIGKILL, and each look at it moves the clock on, so the wait for it ends at once.
-        const kill = vi.spyOn(
-          process,
-          'kill',
+
         // eslint-disable-next-line othrys/object-params -- Node owns this signature.
-        ).mockImplementation((
+        const outliveKill: typeof process.kill = (
           target,
           name,
         ) => {
@@ -2391,11 +2388,17 @@ test(
             )
           }
 
+          // Each look at the process moves the clock on, so the server's wait for its end is over at once.
           now += 60_000
           clock.set({ at: new Date(now).toISOString() })
 
           return true
-        })
+        }
+
+        const kill = vi.spyOn(
+          process,
+          'kill',
+        ).mockImplementation(outliveKill)
         onTestFinished(() => kill.mockRestore())
       },
     })
