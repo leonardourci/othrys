@@ -1553,6 +1553,28 @@ test(
   },
 )
 
+const processAlarms = async ({
+  titan,
+  task,
+}: {
+  titan: Titan
+  task: string
+}) => {
+  const ids = (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+    .filter(note => note.task === task && note.wake?.kind === 'checks' && note.presented)
+    .map(note => note.id)
+
+  if (ids.length) {
+    await titan.owner({
+      args: [
+        'titan',
+        'processed',
+        ...ids,
+      ],
+    })
+  }
+}
+
 const refreshPullRequest = async ({
   titan,
   key,
@@ -1873,6 +1895,11 @@ test(
     await observeStallPolls()
     expect(alarms()).toBe(count)
     const repeated = alarms()
+    // An unprocessed alarm is listed again in every later message to Titan, whatever that one is about.
+    await processAlarms({
+      titan,
+      task: task.id,
+    })
     writeFileSync(
       file,
       JSON.stringify({
@@ -2169,18 +2196,10 @@ test.each([
         what:'Titan to finish its pending-check turn',
         check:()=>main.answered===main.received.length,
       })
-      const ids=(loadTitan({titanId:titan.id}).state.contextNotes??[])
-        .filter(note=>note.task===task.id && note.wake?.kind==='checks' && note.presented).map(note=>note.id)
-
-      if(ids.length) {
-        await titan.owner({
-          args:[
-            'titan',
-            'processed',
-            ...ids,
-          ],
-        })
-      }
+      await processAlarms({
+        titan,
+        task: task.id,
+      })
     }
 
     await titan.chat({ text: 'Continue watching CI.' })
