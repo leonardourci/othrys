@@ -47,6 +47,7 @@ function PreviewChip({
     plain: 'border-line text-ink',
   }[kind ?? 'plain']
 
+  // eslint-disable-next-line no-restricted-syntax -- A small drawing of the chat's own mentions.
   return <span {...props} data-kind={kind} className={`preview-chip inline-flex items-center gap-1 rounded-full border bg-raised px-preview-chip py-0 text-preview-chip leading-preview-chip whitespace-nowrap ${appearance}`} />
 }
 

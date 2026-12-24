@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import type { SettingIssue } from '#settings/schema-check.ts'
 import { expandHome, within } from '#store/paths.ts'
 import { accountProblem } from '#workers/dispatch-check.ts'
 import type { Account } from '#workers/dispatch-config.ts'
@@ -9,75 +10,108 @@ import type { Polis } from './schema.ts'
 
 type Poleis = Record<string, Polis>
 
-function accountIssue({
+function accountIssues({
   poleis,
   accounts,
 }: {
   poleis: Poleis
   accounts: Record<string, Account>
-}): string | undefined {
-  for (const [
+}): SettingIssue[] {
+  return Object.entries(poleis).flatMap(([
     name,
     polis,
-  ] of Object.entries(poleis)) {
-    const path = `poleis.${name}.accounts`
+  ]) => {
+    const path = [
+      'poleis',
+      name,
+      'accounts',
+    ]
 
     if (!polis.accounts.length) {
-      return `${path}: needs at least one account`
+      return [
+        {
+          path,
+          problem: 'needs at least one account',
+        },
+      ]
     }
 
-    for (const account of polis.accounts) {
+    return polis.accounts.flatMap((
+      account,
+      index,
+    ) => {
       const problem = accountProblem({
         name: account,
         accounts,
       })
 
-      if (problem) {
-        return `${path}: ${problem}`
-      }
-    }
-  }
-
-  return undefined
+      return problem ? [
+        {
+          path: [
+            ...path,
+            index,
+          ],
+          problem,
+        },
+      ] : []
+    })
+  })
 }
 
-function folderIssue({ poleis }: { poleis: Poleis }): string | undefined {
+function folderIssues({ poleis }: { poleis: Poleis }): SettingIssue[] {
   const listed = Object.entries(poleis).flatMap(([
     name,
     polis,
-  ]) => polis.folders.map(folder => ({
+  ]) => polis.folders.map((
+    folder,
+    index,
+  ) => ({
     name,
     folder,
+    index,
     real: realFolder({ path: folder }),
   })))
 
-  for (const inner of listed) {
+  return listed.flatMap(inner => {
     const outer = listed.find(other => other.name !== inner.name && within({
       root: other.real,
       path: inner.real,
     }))
 
-    if (outer) {
-      const how = outer.real === inner.real ? 'is also a folder of' : `is inside ${outer.folder}, a folder of`
-
-      return `poleis.${inner.name}.folders: ${inner.folder} ${how} polis ${outer.name}; a folder belongs to one polis`
+    if (!outer) {
+      return []
     }
-  }
 
-  return undefined
+    const how = outer.real === inner.real ? 'is also a folder of' : `is inside ${outer.folder}, a folder of`
+
+    return [
+      {
+        path: [
+          'poleis',
+          inner.name,
+          'folders',
+          inner.index,
+        ],
+        problem: `${inner.folder} ${how} polis ${outer.name}; a folder belongs to one polis`,
+      },
+    ]
+  })
 }
 
-export function poleisIssue({
+export function poleisIssues({
   poleis,
   accounts,
 }: {
   poleis: Poleis
   accounts: Record<string, Account>
-}): string | undefined {
-  return accountIssue({
-    poleis,
-    accounts,
-  }) ?? folderIssue({ poleis })
+}): SettingIssue[] {
+  return [
+    ...accountIssues({
+      poleis,
+      accounts,
+    }),
+    ...folderIssues({ poleis }),
+  ]
 }
 
 const lookProblem = ({

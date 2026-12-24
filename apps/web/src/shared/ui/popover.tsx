@@ -1,11 +1,12 @@
 import { useAnchoredPanel } from './use-anchored-panel.ts'
 import { DisclosureChevron } from './disclosure-chevron.tsx'
 import { FloatingPanel } from './floating-panel.tsx'
-import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode, type RefObject } from 'react'
 import { Button } from './controls.tsx'
 
 export function Popover({
   label,
+  as: Trigger = Button,
   trigger,
   chevronSize,
   children,
@@ -18,7 +19,8 @@ export function Popover({
   defaultOpen = false,
 }: {
   label: string
-  trigger: ReactNode
+  as?: ComponentType<ComponentProps<typeof Button>>
+  trigger?: ReactNode
   chevronSize?: number
   children({ close }: { close(): void }): ReactNode
   className?: string
@@ -106,7 +108,7 @@ export function Popover({
         }
       }}
     >
-      <Button
+      <Trigger
         // eslint-disable-next-line othrys/object-params -- React ref callback.
         ref={element => {
           button.current = element
@@ -127,7 +129,7 @@ export function Popover({
       >
         {trigger}
         {chevronSize !== undefined && <DisclosureChevron expanded={open} size={chevronSize} />}
-      </Button>
+      </Trigger>
       {open && (
         <FloatingPanel
           ref={panel}

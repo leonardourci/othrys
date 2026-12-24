@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -6,6 +6,7 @@ import { infoPath } from '#core/server-state.ts'
 import type { SetupItem } from '#setup/check.ts'
 import { operation, parsed, startOthrys, type Othrys } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
+import { fakeTailscale } from './setup/tailscale.ts'
 
 let othrys: Othrys
 
@@ -14,64 +15,6 @@ beforeAll(async () => {
 })
 
 const NAME = 'studio.tail1234.ts.net'
-
-function fakeTailscale({
-  status,
-  serve,
-  statusExit = 0,
-}: {
-  status: unknown
-  serve: unknown
-  statusExit?: number
-}) {
-  const folder = mkdtempSync(join(
-    tmpdir(),
-    'ts-',
-  ))
-  writeFileSync(
-    join(
-      folder,
-      'status.json',
-    ),
-    status === undefined ? '' : JSON.stringify(status),
-  )
-  writeFileSync(
-    join(
-      folder,
-      'serve.json',
-    ),
-    serve === undefined ? '' : JSON.stringify(serve),
-  )
-  const script = join(
-    folder,
-    'tailscale',
-  )
-  writeFileSync(
-    script,
-    `#!/bin/sh
-case "$*" in
-"status --json") cat "${folder}/status.json"; exit ${statusExit};;
-"serve status --json") cat "${folder}/serve.json";;
-*) echo "$*" >> "${folder}/unexpected"; exit 78;;
-esac
-`,
-  )
-  chmodSync(
-    script,
-    0o755,
-  )
-  vi.stubEnv(
-    'PATH',
-    `${folder}:${process.env.PATH}`,
-  )
-  onTestFinished(() => {
-    vi.unstubAllEnvs()
-    expect(existsSync(join(
-      folder,
-      'unexpected',
-    ))).toBe(false)
-  })
-}
 
 const running = {
   BackendState: 'Running',

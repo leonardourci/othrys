@@ -18,6 +18,24 @@ type ServeStatus = {
   AllowFunnel?: Record<string, boolean>
 }
 
+interface TailnetMachine {
+  DNSName?: string
+  UserID?: number
+  OS?: string
+  Online?: boolean
+}
+
+interface Tailnet {
+  BackendState?: string
+  Self?: TailnetMachine
+  Peer?: Record<string, TailnetMachine>
+}
+
+export type TailnetStatus = { state: 'missing' | 'unknown' | 'not-running' } | {
+  state: 'running'
+  status: Tailnet
+}
+
 const TAILSCALE_TIMEOUT_MS = 5000
 
 function isObject({ value }: { value: unknown }) {
@@ -121,11 +139,8 @@ function routeFor({
   return new RegExp(`^http://(127\\.0\\.0\\.1|localhost):${port}/?$`).test(root.Proxy ?? '') ? 'othrys' : 'elsewhere'
 }
 
-export async function remoteAccess({ port }: { port: number }): Promise<RemoteAccess> {
-  const status = await tailscaleJson<{
-    BackendState?: string
-    Self?: { DNSName?: string }
-  }>({
+export async function tailnetStatus(): Promise<TailnetStatus> {
+  const status = await tailscaleJson<Tailnet>({
     args: [
       'status',
       '--json',
@@ -133,17 +148,27 @@ export async function remoteAccess({ port }: { port: number }): Promise<RemoteAc
   })
 
   if (status === undefined) {
-    return { tailscale: 'missing' }
+    return { state: 'missing' }
   }
 
   if (!status || typeof status.BackendState !== 'string') {
-    return { tailscale: 'unknown' }
+    return { state: 'unknown' }
   }
 
-  if (status.BackendState !== 'Running') {
-    return { tailscale: 'not-running' }
+  return status.BackendState === 'Running' ? {
+    state: 'running',
+    status,
+  } : { state: 'not-running' }
+}
+
+export async function remoteAccess({ port }: { port: number }): Promise<RemoteAccess> {
+  const tailnet = await tailnetStatus()
+
+  if (tailnet.state !== 'running') {
+    return { tailscale: tailnet.state }
   }
 
+  const { status } = tailnet
   const dnsName = status.Self?.DNSName
 
   if (dnsName !== undefined && typeof dnsName !== 'string') {
