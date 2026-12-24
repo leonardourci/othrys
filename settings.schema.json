@@ -6,10 +6,9 @@
   "additionalProperties": true,
   "x-sections": [
     {
-      "id": "titans",
-      "label": "Titans",
-      "icon": "titan",
-      "note": "Each Titan’s own settings, and when finished cards hide."
+      "id": "poleis",
+      "label": "Poleis and projects",
+      "icon": "polis-temple"
     },
     {
       "id": "models",
@@ -59,14 +58,16 @@
   "x-widgets": {
     "titanList": {
       "type": "object",
-      "description": "Open a Titan for its recheck interval and chat width, hide or remove it, and see which repositories more than one Titan claims.",
-      "title": "Titans",
+      "description": "Each polis with its Titans, projects, accounts and memories. Open a Titan for its recheck interval and chat width, or to hide or remove it, and see which repositories more than one Titan claims.",
+      "title": "Poleis",
       "x-page": {
-        "section": "titans",
+        "section": "poleis",
         "order": 0,
-        "icon": "titan",
+        "icon": "polis-temple",
         "widget": "titan-list",
         "keywords": [
+          "titan",
+          "titans",
           "hide",
           "show",
           "remove",
@@ -76,7 +77,14 @@
           "ownership",
           "list",
           "switcher",
-          "width"
+          "width",
+          "memory",
+          "memories",
+          "inscribe",
+          "icon",
+          "color",
+          "folder",
+          "folders"
         ]
       }
     },
@@ -593,7 +601,7 @@
             "Off"
           ],
           "x-page": {
-            "section": "titans",
+            "section": "cards",
             "order": 12,
             "icon": "done",
             "widget": "done-cards",
@@ -1116,7 +1124,7 @@
             ],
             "title": "Recheck interval",
             "x-page": {
-              "section": "titans",
+              "section": "poleis",
               "order": 13,
               "icon": "reminder",
               "widget": "review-minutes",

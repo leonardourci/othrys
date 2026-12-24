@@ -30,8 +30,8 @@ import { focusElement } from '#web-shared/ui/focus.ts'
 import { useSaveView } from '#web-preferences/save-view.ts'
 import { useViewTheme } from '#web-preferences/view-theme.ts'
 import { useProjectIntents } from '#web-projects/project-resource.ts'
+import { POLEIS_SECTION } from '#web-settings/section-route.ts'
 import type { useSettingsPage } from '#web-settings/app-settings.tsx'
-import { MemoryPage } from '#web-memory/memory-page.tsx'
 import { usePoleis, useSharedSettings } from '#web-settings/shared-settings.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -67,6 +67,7 @@ import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { NewMenu } from './new-menu.tsx'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
+import { lookCommand } from './polis-looks.tsx'
 import { useNavHidden } from './nav-visibility.ts'
 import { onWorkspaceTarget, openWorkspaceTarget, type WorkspaceTarget } from './workspace-target.ts'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
@@ -93,7 +94,7 @@ export function TitanView({
   covered: boolean
   edits: ReturnType<typeof useTitanEdits>
   preview: SortMove | null
-  settings: Pick<ReturnType<typeof useSettingsPage>, 'open' | 'close' | 'search'>
+  settings: Pick<ReturnType<typeof useSettingsPage>, 'open' | 'openSection' | 'close' | 'search'>
 }) {
   const {
     state,
@@ -104,7 +105,6 @@ export function TitanView({
     titanThread,
     titanQueue,
     upgrade,
-    memory,
     actions,
     navigation,
     navigate,
@@ -194,6 +194,8 @@ export function TitanView({
   const openPage = ({ page: nextPage }: { page: string }) => {
     if (nextPage === 'settings') {
       settings.open()
+    } else if (nextPage === 'memory') {
+      settings.openSection({ id: POLEIS_SECTION })
     } else if (page === 'settings' && nextPage === 'titan') {
       settings.close()
     } else {
@@ -954,7 +956,7 @@ export function TitanView({
           </Button>
         </section>
         <div className="flex flex-none gap-2 border-t border-line pt-2">
-          <Button variant="surface" onClick={() => choose({ action: () => setPage({ page: 'memory' }) })}>
+          <Button variant="surface" onClick={() => choose({ action: () => openPage({ page: 'memory' }) })}>
             <Icon name="inscribe" size={ICON_SIZE.inline} />
             Memory
           </Button>
@@ -1233,24 +1235,13 @@ export function TitanView({
                 icon,
                 color,
               }) => {
-                const looks = icon ? [
-                  '--icon',
-                  icon,
-                ] : [
-                  '--color',
-                  color ?? '',
-                ]
-
-                command({
-                  name: 'polis',
-                  args: [
-                    '--name',
-                    polis,
-                    ...looks,
-                    '--event-id',
-                    crypto.randomUUID(),
-                  ],
-                }).catch((error: Error) => notify({ text: error.message }))
+                command(lookCommand({
+                  polis,
+                  look: {
+                    icon,
+                    color,
+                  },
+                })).catch((error: Error) => notify({ text: error.message }))
               }}
               create={(
                 <NewMenu
@@ -1477,15 +1468,6 @@ export function TitanView({
                 </TaskReferencesProvider>
               </div>
             </KeepWhileCovered>
-          )}
-          {active && page === 'memory' && createPortal(
-            <div
-              className="settings-route fixed inset-x-0 top-topbar-height bottom-0 z-65 flex bg-background [&>.settings-page]:w-full [&>.settings-page]:min-w-0"
-              style={runtimeStyle(fontSizes)}
-            >
-              <MemoryPage files={memory} command={command} connected={connected} />
-            </div>,
-            document.body,
           )}
         </FoldContent>
         {notice && createPortal(

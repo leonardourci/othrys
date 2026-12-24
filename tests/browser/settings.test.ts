@@ -288,14 +288,13 @@ test(
     await page.getByRole(
       'region',
       {
-        name: 'Titans',
+        name: 'Poleis and projects',
         exact: true,
       },
     ).getByRole(
       'button',
-      { name: /^Remove / },
+      { name: /^Your preferences/ },
     )
-      .first()
       .waitFor({ state: 'visible' })
 
     await page.goto(`${base}appearance/`)
@@ -644,7 +643,7 @@ test(
     await page.getByRole(
       'region',
       {
-        name: 'Titans',
+        name: 'Cards and chat',
         exact: true,
       },
     ).getByText(
@@ -1243,23 +1242,12 @@ test(
         exact: true,
       },
     ).click()
-    await page.getByRole(
-      'button',
-      {
-        name: 'Settings',
-        exact: true,
-      },
-    ).click()
     await sections.waitFor()
+    expect(new URL(page.url()).pathname).toBe('/settings/poleis/')
     await page.keyboard.press('ControlOrMeta+Comma')
     await sections.waitFor({ state: 'detached' })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Close Memory',
-        exact: true,
-      },
-    ).waitFor()
+    await page.goto(`${new URL(page.url()).href}memory/`)
+    await page.waitForURL('**/settings/poleis/')
   },
 )
 
@@ -1355,7 +1343,7 @@ const pageFlows = ({ titanId }: { titanId: string }) => readdirSync(logsDir())
   .map(line => line.action)
 
 test(
-  'the workspace is as the owner left it after Settings and Memory close, and each opening and closing is logged',
+  'the workspace is as the owner left it after Settings closes, also when Memory opened it, and each opening and closing is logged',
   async () => {
     const titan = await othrys.titan()
 
@@ -1403,7 +1391,7 @@ test(
     }
 
     await button({ name: 'Memory' }).click()
-    await button({ name: 'Close Memory' }).waitFor()
+    await button({ name: 'Close Settings' }).waitFor()
     await page.goBack()
     await expectWorkspaceKept()
 
@@ -1441,8 +1429,6 @@ test(
         return [
           'settings.open',
           'settings.close',
-          'memory.open',
-          'memory.close',
         ].every(action => flows.includes(action))
       },
     })

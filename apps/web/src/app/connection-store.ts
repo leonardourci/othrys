@@ -67,13 +67,7 @@ const reloadForBuild = () => {
   return false
 }
 
-const routePage = () => {
-  if (location.pathname.endsWith('/memory/')) {
-    return 'memory'
-  }
-
-  return SETTINGS_PATH.test(location.pathname) ? 'settings' : 'titan'
-}
+const routePage = () => SETTINGS_PATH.test(location.pathname) ? 'settings' : 'titan'
 
 const emptyQueue = (): TitanQueue => ({
   waiting: [],
@@ -1441,7 +1435,7 @@ export function createTitanConnection() {
       location.href,
     )
 
-    const validPage = SETTINGS_PATH.test(next.pathname) || /^\/titan\/[a-z0-9._-]+\/(?:memory\/)?$/.test(next.pathname)
+    const validPage = SETTINGS_PATH.test(next.pathname) || /^\/titan\/[a-z0-9._-]+\/$/.test(next.pathname)
 
     if (next.origin !== origin || !validPage) {
       throw new CommandFailure({

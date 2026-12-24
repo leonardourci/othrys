@@ -20,11 +20,13 @@ export function Segmented({
   label,
   value,
   options,
+  iconsOnPhone = false,
   onChange,
 }: {
   label: string
   value: string
   options: SegmentedOption[]
+  iconsOnPhone?: boolean
   onChange({ value }: { value: string }): unknown
 }) {
   const group = useRef<HTMLDivElement>(null)
@@ -76,7 +78,7 @@ export function Segmented({
           onClick={() => choose({ index })}
         >
           {option.icon && <Icon name={option.icon} size={ICON_SIZE.inline} />}
-          {option.label}
+          <span className={iconsOnPhone ? 'max-phone:sr-only' : undefined}>{option.label}</span>
         </button>
       ))}
     </div>

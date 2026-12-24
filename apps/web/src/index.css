@@ -23,6 +23,7 @@
   --background-image-preview-theme: linear-gradient(135deg, var(--color-tile-light) 50%, var(--color-tile-dark) 50%);
   --background-image-slider-fill: linear-gradient(var(--color-gold-fill), var(--color-gold-fill));
   --grid-template-columns-cards: repeat(auto-fill, minmax(min(100%, var(--spacing-card-min)), 1fr));
+  --grid-template-columns-memories: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
   --grid-template-columns-machine-row: minmax(0, 1fr) repeat(4, --spacing(37.5)) --spacing(5);
   --grid-template-columns-machine-chart: --spacing(50) --spacing(9) minmax(0, 1fr);
   --grid-template-columns-machine-chart-phone: --spacing(7.5) minmax(0, 1fr);

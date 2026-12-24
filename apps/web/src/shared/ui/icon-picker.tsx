@@ -3,6 +3,34 @@ import { Button } from './controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Popover } from './popover.tsx'
 
+export function IconChoices({
+  value,
+  choices,
+  label,
+  pick,
+}: {
+  value: string
+  choices: string[]
+  label: string
+  pick({ icon }: { icon: string }): void
+}) {
+  return (
+    <div className="icon-grid grid grid-cols-7 gap-1 [&>.button]:h-9 [&>.button]:min-h-0 [&>.button]:border [&>.button]:border-transparent [&>.button]:p-0 [&>.button[aria-selected=true]]:border-gold-line [&>.button[aria-selected=true]]:bg-gold-wash [&>.button[aria-selected=true]]:text-gold" role="listbox" aria-label={label}>
+      {choices.map(icon => (
+        <Button
+          key={icon}
+          role="option"
+          aria-selected={icon === value}
+          aria-label={icon}
+          title={icon}
+          onClick={() => pick({ icon })}
+        ><Icon name={icon} size={ICON_SIZE.brand} />
+        </Button>
+      ))}
+    </div>
+  )
+}
+
 export function IconPicker({
   value,
   choices,
@@ -30,21 +58,15 @@ export function IconPicker({
     >
       {({ close }) => (
         <>
-          <div className="icon-grid grid grid-cols-7 gap-1 [&>.button]:h-9 [&>.button]:min-h-0 [&>.button]:border [&>.button]:border-transparent [&>.button]:p-0 [&>.button[aria-selected=true]]:border-gold-line [&>.button[aria-selected=true]]:bg-gold-wash [&>.button[aria-selected=true]]:text-gold" role="listbox" aria-label={label}>
-            {choices.map(icon => (
-              <Button
-                key={icon}
-                role="option"
-                aria-selected={icon === value}
-                aria-label={icon}
-                title={icon}
-                onClick={() => {
-                  pick({ icon }); close()
-                }}
-              ><Icon name={icon} size={ICON_SIZE.brand} />
-              </Button>
-            ))}
-          </div>
+          <IconChoices
+            label={label}
+            value={value}
+            choices={choices}
+            pick={({ icon }) => {
+              pick({ icon })
+              close()
+            }}
+          />
           {footer && <div className="mt-3">{footer}</div>}
         </>
       )}
