@@ -14,8 +14,7 @@ const REPORTED_EXCERPT = /^(Unexpected token '(.+?)'), (\.\.\.)?"([\s\S]*?)"(?:\
 const EXCERPT_LEAD = 10
 const MISSING_SEPARATOR = /^Expected ','/
 
-// V8 names the position in most messages, and otherwise quotes the text around the wrong character.
-function reported({
+function positionFromV8Message({
   text,
   message,
 }: {
@@ -67,7 +66,7 @@ function syntaxMistake({
   const {
     position,
     problem,
-  } = reported({
+  } = positionFromV8Message({
     text,
     message,
   })
@@ -75,11 +74,10 @@ function syntaxMistake({
     0,
     position,
   )
-  // A missing comma is noticed at the next word, and belongs behind the last one.
-  const before = MISSING_SEPARATOR.test(problem) ? written.trimEnd() : written
+  const endOfLastValue = MISSING_SEPARATOR.test(problem) ? written.trimEnd() : written
 
   return {
-    line: before.split('\n').length,
+    line: endOfLastValue.split('\n').length,
     problem,
   }
 }

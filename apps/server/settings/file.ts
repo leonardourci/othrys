@@ -130,8 +130,7 @@ const globalDefaults = (): GlobalSettings => {
   return global as GlobalSettings
 }
 
-// The dispatch check points into its own document, which holds the accounts too.
-function dispatchPath({ pointer }: { pointer: string }): string[] {
+function settingPathOfDispatchPointer({ pointer }: { pointer: string }): string[] {
   const keys = pointer.split('/').slice(1)
     .map(key => key.replaceAll(
       '~1',
@@ -234,7 +233,7 @@ function acrossSectionIssues({ document }: { document: SettingsDocument }): Sett
       path,
       problem,
     }) => ({
-      path: dispatchPath({ pointer: path }),
+      path: settingPathOfDispatchPointer({ pointer: path }),
       problem,
     })))
   }
