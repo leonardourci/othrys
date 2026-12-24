@@ -642,6 +642,56 @@ test(
 )
 
 test(
+  'phone: a card shows its agent beside the actions button, in its row and open',
+  async () => {
+    const titan = await othrys.titan()
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Show both icons',
+        '--key',
+        'icons',
+        '--folder',
+        titan.folder({ name: 'icons' }),
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      viewport: PHONE,
+      touch: true,
+      reducedMotion: true,
+    })
+
+    const agentClearOfActions = async ({ shown }: { shown: Locator }) => {
+      const agent = await shown.locator('.card-agent').boundingBox()
+      const actions = await shown.getByRole(
+        'button',
+        { name: 'Card actions' },
+      ).boundingBox()
+
+      return !!agent && !!actions && agent.x + agent.width <= actions.x
+    }
+
+    const inRow = page.locator(`[data-column] [data-task="${card.id}"]`)
+    await until({
+      what: 'the agent beside the actions button in the row',
+      check: () => agentClearOfActions({ shown: inRow }),
+    })
+
+    await inRow.locator(`[data-card="${card.id}"]`).tap()
+    const open = page.locator(`[data-floating-card="${card.id}"]`)
+    await until({
+      what: 'the agent beside the actions button in the open card',
+      check: () => agentClearOfActions({ shown: open }),
+    })
+  },
+)
+
+test(
   'webkit phone: a long tool name is cut short on the working bar’s one line',
   async () => {
     const titan = await titanShowingTools()
