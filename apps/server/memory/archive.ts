@@ -35,7 +35,6 @@ function projectPolis({
   return covered ? polis : undefined
 }
 
-// The polis an archived section came from, when its heading names one; the rest is for a Titan to sort.
 function sectionPolis({
   section,
   document,
@@ -125,14 +124,13 @@ export function splitArchive(): string | undefined {
   ] of moved) {
     const file = archiveFile({ polis })
     const held = readMemory({ file }) || HEADING
-    // A start that was cut off after this file and before the shared one finds its sections here already.
-    const missing = sections.map(({ section }) => section.trimEnd())
+    const notYetCopied = sections.map(({ section }) => section.trimEnd())
       .filter(section => !held.includes(section))
     saveMemory({
       file,
       text: `${[
         held.trimEnd(),
-        ...missing,
+        ...notYetCopied,
       ].join('\n\n')}\n`,
     })
   }
