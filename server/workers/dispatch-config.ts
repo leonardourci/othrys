@@ -25,15 +25,12 @@ export interface Level {
   effort: string
   models: Candidate[]
 }
-export type AccountOrder = Partial<Record<Harness, string[]>>
 export interface TitanDispatch {
   rules?: Record<string, Rule>
   levels?: Partial<Record<LevelName, Level>>
   helper?: 'auto' | HelperModels
   default?: Candidate[]
   main?: string
-  workers: AccountOrder
-  projects: Record<string, AccountOrder>
 }
 export const namedCandidates = ({ dispatch }: { dispatch: TitanDispatch }): Candidate[] => [
   ...Object.values(dispatch.levels ?? {}).flatMap(level => level?.models ?? []),
@@ -106,21 +103,13 @@ function templateAccounts(): { accounts: Record<string, Account> } {
 
 export const templateDocument = (): DispatchDocument => ({
   ...templateRules(),
-  workers: {},
-  projects: {},
   ...templateAccounts(),
 })
-
-const NO_ORDERS: Pick<TitanDispatch, 'workers' | 'projects'> = {
-  workers: {},
-  projects: {},
-}
 
 function committedDocument(): DispatchDocument | undefined {
   const { document } = readSettingsFile()
 
   return document.dispatch ? structuredClone({
-    ...NO_ORDERS,
     ...document.dispatch,
     accounts: document.accounts ?? {},
   }) : undefined
@@ -165,15 +154,8 @@ export function saveDispatch({
         ...dispatch
       } = structuredClone(document)
 
-      for (const key of [
-        'workers',
-        'projects',
-      ] as const) {
-        const added = settings.dispatch?.[key] === undefined && !Object.keys(dispatch[key]).length
-
-        if (added) {
-          delete (dispatch as Partial<TitanDispatch>)[key]
-        }
+      for (const polis of Object.values(settings.poleis ?? {})) {
+        polis.accounts = polis.accounts.filter(name => !settings.accounts?.[name] || accounts[name])
       }
 
       return {
@@ -258,17 +240,7 @@ export function effectiveDispatch({
   }
   const names = Object.keys(accounts)
   const main = dispatch.main ?? names[0]
-  const workers = Object.fromEntries(names.map(key => [
-    accounts[key]!.provider,
-    [key],
-  ]))
-  const fallback: TitanDispatch = {
-    ...dispatch,
-    workers: {
-      ...workers,
-      ...dispatch.workers,
-    },
-  }
+  const fallback: TitanDispatch = { ...dispatch }
 
   if (main) {
     fallback.main = main
