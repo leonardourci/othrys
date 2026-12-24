@@ -200,7 +200,23 @@ test(
         'fake/CACHEDIR.TAG': 'my notes',
         'tools/env/pyvenv.cfg': 'home = /usr/bin',
         'notes/plan.md': 'plan',
+        'phone/.gitignore': 'build\ndist\n',
+        'phone/android/app/build/outputs/mapping/release/mapping.txt': 'a -> b',
+        'phone/android/app/build/dist/part.js': 'built',
+        'phone/build/shop.aab': 'store package',
+        'phone/ios/build/Shop.ipa': 'store package',
+        'phone/web/build/index.js': 'built',
       },
+    })
+    git({
+      cwd: join(
+        folder,
+        'phone',
+      ),
+      args: [
+        'init',
+        '-q',
+      ],
     })
     const clone = ({ name }: { name: string }) => join(
       folder,
@@ -267,10 +283,15 @@ test(
       goes: [
         'clones/pushed',
         'node_modules',
+        'phone/web/build',
         'rust/out',
         'tools/env',
       ],
       stays: {
+        phone: 'it has uncommitted changes',
+        'phone/android/app/build': 'it holds a phone app\'s release files',
+        'phone/build': 'it holds a phone app\'s release files',
+        'phone/ios/build': 'it holds a phone app\'s release files',
         'clones/changed': 'it has uncommitted changes',
         'clones/local': 'it has no remote outside this computer',
         'clones/secret': 'git ignores .env, which only exists here',
@@ -304,6 +325,7 @@ test(
         'run.log': 'log',
         'scratch/notes.txt': 'notes',
         'report.html': 'report',
+        'store/shop.aab': 'store package',
       },
     })
     pushedClone({
@@ -355,6 +377,7 @@ test(
         baseline: 'baseline/shop: it has uncommitted changes',
         'remote.git': 'it holds a git repository without a checkout',
         'report.html': 'a card or document links to it',
+        store: 'it holds a phone app\'s release files',
       },
       whole: undefined,
     })

@@ -233,6 +233,38 @@ function kindOf({ path }: { path: string }): LeftoverKind | undefined {
   return BUILDS.includes(name) ? 'build' : undefined
 }
 
+const RELEASE_REASON = 'it holds a phone app\'s release files'
+
+// Crash reports of a published version can only be read with the files of that very build.
+async function holdsReleaseFiles({
+  path,
+  runQuietly,
+}: {
+  path: string
+  runQuietly: RunQuietly
+}): Promise<boolean> {
+  const found = await runQuietly({
+    command: 'find',
+    args: [
+      path,
+      '(',
+      '-iname',
+      '*.aab',
+      '-o',
+      '-iname',
+      '*.ipa',
+      '-o',
+      '-name',
+      'mapping.txt',
+      ')',
+      '-print',
+      '-quit',
+    ],
+  })
+
+  return found !== ''
+}
+
 const HOLDS_NOTHING_BUT_PACKAGES: LeftoverKind[] = [
   'packages',
   'python environment',
@@ -288,7 +320,16 @@ async function reasonToKeep({
     return 'a card or document links to it'
   }
 
-  const resultFiles = HOLDS_NOTHING_BUT_PACKAGES.includes(kind) ? [] : [
+  const onlyPackages = HOLDS_NOTHING_BUT_PACKAGES.includes(kind)
+
+  if (!onlyPackages && await holdsReleaseFiles({
+    path,
+    runQuietly,
+  })) {
+    return RELEASE_REASON
+  }
+
+  const resultFiles = onlyPackages ? [] : [
     '-o',
     '-name',
     '*.log',
@@ -529,7 +570,10 @@ export async function leftoversIn({
       }
     }
 
-    return undefined
+    return await holdsReleaseFiles({
+      path,
+      runQuietly,
+    }) ? RELEASE_REASON : undefined
   }
 
   if (folder.temp) {
@@ -555,12 +599,15 @@ export async function leftoversIn({
     folder,
     runQuietly,
   })) {
-    const goesWithParent = items.some(item => item.keep === undefined && within({
-      root: item.path,
+    const settledByParent = items.some(({
+      path: root,
+      keep,
+    }) => (keep === undefined || keep === RELEASE_REASON) && within({
+      root,
       path,
     }))
 
-    if (goesWithParent) {
+    if (settledByParent) {
       continue
     }
 
