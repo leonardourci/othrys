@@ -3,6 +3,7 @@ import { withDefaults } from '#settings/settings.ts'
 import { createThreadReceiver } from '#titan/thread-receive.ts'
 import type { TitanState } from '#core/model.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { emptyTitan } from '#core/reducer.ts'
 import { saveEventId,savedReply,type SaveCommand } from '#core/save-receipts.ts'
 import type { ServerMessage } from '#core/server-transport.ts'
@@ -471,7 +472,7 @@ export function createTitanConnection() {
           return preview ? {
             ...titan,
             name: preview.name,
-            polis: preview.polis ?? 'shared',
+            polis: preview.polis ?? DEFAULT_POLIS,
           } : titan
         }),
       },

@@ -7,7 +7,8 @@ import { within } from '#store/paths.ts'
 import { defaultLogin, loginFolder, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { fallbackAccount, HARNESSES } from '#workers/providers.ts'
 import { realFolder } from './folders.ts'
-import { DEFAULT_POLIS, type Polis } from './schema.ts'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
+import type { Polis } from './schema.ts'
 
 type AccountOrder = Partial<Record<Harness, string[]>>
 
