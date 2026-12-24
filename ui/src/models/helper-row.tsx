@@ -135,7 +135,7 @@ export function HelperRow({
           add={({ candidate }) => save({
             helper: keep({
               kept: [
-                ...models,
+                ...(list ? models : []),
                 candidate,
               ],
             }),
