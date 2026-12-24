@@ -85,13 +85,7 @@ export async function pullRequestNote({ url }: { url: string }): Promise<SourceN
 
   try {
     request = await githubApi({ args: [`/repos/${owner}/${repo}/pulls/${number}`] }) as typeof request
-  } catch (error) {
-    log({
-      level: 'warn',
-      operation: 'github.pull-request-note',
-      error,
-    })
-
+  } catch {
     return null
   }
 
