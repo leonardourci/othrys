@@ -18,12 +18,15 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       tests: ${{ steps.scope.outputs.tests }}
       voice: ${{ steps.scope.outputs.voice }}
       hooks: ${{ steps.scope.outputs.hooks }}
       fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
-      covered: ${{ steps.covered.outputs.cache-hit }}
+      covered: ${{ steps.notes.outputs.only == 'true' || steps.covered.outputs.cache-hit == 'true' }}
       code: ${{ steps.code.outputs.code }}
       parts: ${{ steps.parts.outputs.parts }}
       others: ${{ steps.parts.outputs.others }}
@@ -39,8 +42,26 @@ jobs:
 
       - run: npm install --prefix "$RUNNER_TEMP/deslop-scope" --ignore-scripts --no-audit --no-fund --package-lock=false "$(jq -r .devDependencies.deslop package.json)"
 
+      # The earlier result counts even when main has moved: main runs everything after the merge.
+      - id: notes
+        name: See whether only release notes changed since a green run
+        if: github.event_name == 'pull_request' && github.event.before != ''
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          only=false
+          if git fetch --quiet --depth=1 origin "$BEFORE" && git diff --quiet "$BEFORE" HEAD^2 -- . ':(exclude)changelog/next/'; then
+            earlier=$(gh run list --workflow tests.yml --event pull_request --commit "$BEFORE" --limit 1 --json conclusion --jq '.[0].conclusion') || earlier=
+            if [ "$earlier" = success ]; then only=true; fi
+          fi
+          echo "only=$only" | tee -a "$GITHUB_OUTPUT"
+
       - id: scope
         shell: bash
+        env:
+          ONLY_NOTES: ${{ steps.notes.outputs.only }}
         run: |
           git diff --no-renames --name-only -z HEAD^1 HEAD > "$RUNNER_TEMP/paths"
           scope=$(node --input-type=module -e "
@@ -73,6 +94,7 @@ jobs:
           elif [ "$wants_tests" = true ]; then
             tests=all
           fi
+          if [ "$ONLY_NOTES" = true ]; then voice=false hooks=false; fi
           printf 'tests=%s\nvoice=%s\nhooks=%s\n' "$tests" "$voice" "$hooks" | tee -a "$GITHUB_OUTPUT"
 
       - id: parts
@@ -152,7 +174,7 @@ jobs:
     steps:
       - name: Covered by an earlier green run
         if: env.COVERED == 'true'
-        run: echo "An earlier green run of this pull request tested the same changes (fingerprint $FINGERPRINT)."
+        run: echo "An earlier green run of this pull request tested the same changes."
 
       - &earlier
         id: earlier
