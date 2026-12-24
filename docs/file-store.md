@@ -11,6 +11,7 @@ $OTHRYS_HOME/
 │   └── tasks/<task>/
 │       ├── task.log
 │       ├── activity.log
+│       ├── times.jsonl     the task's state changes and long commands (derived)
 │       ├── worker.log
 │       ├── brief.md
 │       ├── owner          the Titan that handles the task
@@ -21,6 +22,7 @@ $OTHRYS_HOME/
 └── titans/<titan>/
     ├── titan.log
     ├── activity.log
+    ├── times.jsonl
     ├── snapshot.json
     ├── memory.md
     └── ideas/<task>/      older tasks with no project, same files
@@ -31,6 +33,10 @@ A new task's folder is named `<YYYY-MM-DD>-<HHMM>--<uuid>` (UTC creation time an
 `task.json` holds what the card shows: `v`, `id`, `title`, `goal`, `project`, `titan`, `parent`, `rank`, `status` (`working`, `waiting`, `needs-you`, `blocked` or `done`; null before a worker starts, unless the task is queued, held or waiting, which reads `waiting`), `outcome`, `dispatch`, `copy`, `links`, `tags`, `log` (the file that holds the task's history) and `createdAt`. Othrys writes it beside `state.md`, through a temp file and a rename, only when one of those fields changes: opening the home leaves a current file untouched and writes a missing one again from the logs. A change to `title` or `tags` made by hand while the server runs is applied to the card as an edit by `file` at the Titan's next state change, or within about a minute when the Titan is idle; a hand change to any other field is written over with the derived value, and so is an edit made while the server is stopped. Othrys refuses a file that is not a JSON object, names another task's `id`, has an unknown `status` word, has a `title` or `tags` of the wrong type, or has an empty title or tag: it leaves that file as written, logs the problem once and keeps the card's last good values. Status lines go to `worker.log`, by hand or with `othrys task status`; Othrys does not read status lines appended to `task.log`.
 
 `activity.log` uses the same line format as the other logs and holds the scope's turn records. The store does not fold it: the daemon reads it at open to place its records in the event sequence and to set each session's turn fields, and appends to it after the commit's decisions. A torn final line is truncated like any log tail; a file that cannot be read is reported and left alone, and Othrys stops appending to it.
+
+A state line has `t: "state"` and records one change of a card's state: `at`, `by` (who caused it), `from`, `to` and `why`. The writer adds it to `task.log`, or to `titan.log` for the Titan's own turns, in the same save as the event that changed the card. It carries no `event`, and its `change` keeps the newest state and its time as `status` in the scope's saved state; the next change is compared with that, so a restart repeats nothing. A build from before these lines replays them as a plain state change. An agent that Othrys runs stops with the server, so the next start closes a turn it cut at the last write to the agent's transcript, and the line's `at` is then older than the lines around it.
+
+`times.jsonl` is a small copy for reading times without opening a log. Each line has `v` and is either a state (`at`, `state`, `why`, `by`) or a command that took 10 seconds or more (`id`, `from`, `to`, `tool`, `what`). Othrys appends states after the log is saved and commands when it saves the task's chat lines, and never rewrites the file for a change. A read goes back from the end of the file only as far as the time asked for. A file that is missing, damaged or of another version, or whose last state differs from the saved `status`, is built again from the logs. States read from turn records and outcomes, for the time before a task's first state line, are marked `derived`. A Titan's file holds no commands.
 
 Each log line is newline-terminated JSON. Its header is `n`, `v`, `at`, `by`, `t`, `id`, followed by the fact's fields. `v` is the log format version, 1 today; a line without it reads as version 0, and a line with a higher `v` than this build knows keeps its number but is not applied. A chat line, one of the task's messages and tool notes, has `t: "chat"` and its header in the order `n`, `v`, `t`, `id`, `at`, `by`, so replay recognises it from its first bytes, counts it and skips it without parsing; it takes a line number beside the decisions, is never folded into the task's state and is not recorded among the accepted ids, so repeating its id appends it again. Othrys appends a task's chat lines when its worker's turn ends, from the task's session transcripts and the Titan messages about the task, skipping ids already in `task.log`; a tool note's `full` names `<YYYY-MM>.log@<offset>+<length>` in the task's `outputs/`. Numbers belong to each log, starting at one. There is no cross-file append counter. Application facts can include an `event` containing the domain decision without its process-local sequence, a `change` containing projection updates, and a `receipt` containing an explicit command result. Sequence references in those values name a scope and native ID. The caller supplies the native ID, including the client or harness input ID for an owner message; the store keeps it unchanged.
 
