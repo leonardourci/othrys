@@ -85,22 +85,28 @@ export function splitArchive(): string | undefined {
     return undefined
   }
 
-  const parts = text.split(SECTION_START)
-  const placed = parts.map(section => {
+  const kept: string[] = []
+  const moved = new Map<string, string[]>()
+
+  for (const section of text.split(SECTION_START)) {
     const polis = sectionPolis({
       section,
       document,
     })
 
-    return {
-      section,
-      polis: polis !== undefined && poleis[polis] ? polis : undefined,
+    if (polis === undefined || !poleis[polis]) {
+      kept.push(section)
+      continue
     }
-  })
-  const moved = Map.groupBy(
-    placed.filter(({ polis }) => polis !== undefined),
-    ({ polis }) => polis!,
-  )
+
+    moved.set(
+      polis,
+      [
+        ...moved.get(polis) ?? [],
+        section,
+      ],
+    )
+  }
 
   if (!moved.size) {
     return undefined
@@ -134,7 +140,7 @@ export function splitArchive(): string | undefined {
   ] of moved) {
     const file = archiveFile({ polis })
     const held = readMemory({ file }) || HEADING
-    const notYetCopied = sections.map(({ section }) => section.trimEnd())
+    const notYetCopied = sections.map(section => section.trimEnd())
       .filter(section => !held.includes(section))
     saveMemory({
       file,
@@ -147,8 +153,7 @@ export function splitArchive(): string | undefined {
 
   saveMemory({
     file: ARCHIVE_FILE,
-    text: placed.filter(({ polis }) => polis === undefined).map(({ section }) => section)
-      .join(''),
+    text: kept.join(''),
   })
   const files = [...moved.keys()].map(polis => `memory/${archiveFile({ polis })}`)
 
