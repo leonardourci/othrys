@@ -1,3 +1,4 @@
+import { fakeGithubTools } from './setup/github.ts'
 import { symlinkSync as linkCopyFolder, unlinkSync as unlinkCopyFolder } from 'node:fs'
 import { withWriter } from '#core/writer.ts'
 import { base } from '#core/command-meta.ts'
@@ -24,7 +25,7 @@ import type { Link } from '#tasks/delivery/model.ts'
 import type { TaskCopy } from '#projects/model.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
 import { discoverPullRequests } from '#tasks/delivery/discover.ts'
-import { githubApi } from '#integrations/github/pull-request.ts'
+import { githubApi } from '#integrations/github/api.ts'
 import { pullRequestMergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
@@ -80,11 +81,9 @@ beforeEach(async () => {
   )
   // Pull request state comes from this fake gh-axi, never GitHub.
   process.env.OTHRYS_FAKE_GITHUB = github
-  process.env.OTHRYS_GH_AXI = join(
-    import.meta.dirname,
-    'setup',
-    'fixtures',
-    'gh-axi.mjs',
+  Object.assign(
+    process.env,
+    fakeGithubTools({ ghAxi: 'gh-axi.mjs' }),
   )
   othrys = await startOthrys({ queueDelay: 100 })
   stopServer = () => othrys.stop()
@@ -2679,6 +2678,255 @@ test(
     const submissions = calls.filter(args => args.includes('PUT') && args.includes(`/repos/o/${repo}/pulls/22/merge`))
     expect(submissions).toHaveLength(10)
     expect(submissions[0]).toContain(`sha=${head}`)
+  },
+)
+
+const restCalls = ({ path }: { path: string }) => readFileSync(
+  join(
+    github,
+    'rest-calls.jsonl',
+  ),
+  'utf8',
+).trim()
+  .split('\n')
+  .map(line => JSON.parse(line) as {
+    path: string
+    status: number
+  })
+  .filter(call => call.path.includes(path))
+  .map(call => call.status)
+
+const linkedPullRequest = async ({
+  titan,
+  number,
+  pullRequest,
+}: {
+  titan: Titan
+  number: number
+  pullRequest: object
+}) => {
+  const url = `https://github.com/o/shop/pull/${number}`
+  const file = join(
+    github,
+    'o/shop',
+    `${number}.json`,
+  )
+  writeRecord({
+    file,
+    content: JSON.stringify(pullRequest),
+  })
+  await createProject({
+    titan,
+    landing: 'pr',
+    remote: 'https://github.com/o/shop.git',
+  })
+  await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--title',
+      'Fix the cart',
+      '--key',
+      'cart',
+      '--project',
+      'shop',
+    ],
+  })
+  await titan.owner({
+    args: [
+      'link',
+      'cart',
+      '--url',
+      url,
+    ],
+  })
+
+  return {
+    file,
+    merge: [
+      'task',
+      'merge',
+      'cart',
+      '--url',
+      url,
+    ],
+  }
+}
+
+test(
+  'following a pull request asks GitHub only for what changed and still sees each change',
+  async () => {
+    const titan = await othrys.titan()
+    const reviews = '/pulls/231/reviews'
+    const pullRequest = {
+      state: 'open',
+      checks: '1 passed, 0 failed, 1 total',
+      reviews: [
+        {
+          user: 'ana',
+          state: 'CHANGES_REQUESTED',
+          at: '2026-12-01T10:00:00Z',
+        },
+      ],
+    }
+    const { file } = await linkedPullRequest({
+      titan,
+      number: 231,
+      pullRequest,
+    })
+    const requested = async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        'cart',
+        '--full',
+      ],
+    })).task.links[0]?.changesRequested
+    const refresh = () => titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        'cart',
+      ],
+    })
+    await until({
+      what: 'the first review to be read',
+      check: async () => (await requested())?.includes('ana'),
+    })
+    await refresh()
+    await until({
+      what: 'the reviews to be read again',
+      check: () => restCalls({ path: reviews }).length > 1,
+    })
+    expect(restCalls({ path: reviews })[0]).toBe(200)
+    expect(new Set(restCalls({ path: reviews }).slice(1))).toEqual(new Set([304]))
+    expect(await requested()).toEqual(['ana'])
+
+    writeRecord({
+      file,
+      content: JSON.stringify({
+        ...pullRequest,
+        reviews: [
+          ...pullRequest.reviews,
+          {
+            user: 'ana',
+            state: 'APPROVED',
+            at: '2026-12-01T11:00:00Z',
+          },
+        ],
+      }),
+    })
+    await refresh()
+    await until({
+      what: 'the approval to clear the requested changes',
+      check: async () => (await requested())?.length === 0,
+    })
+    expect(restCalls({ path: reviews }).at(-1)).toBe(200)
+  },
+)
+
+test.each([
+  {
+    name: 'the hourly limit is used up',
+    refusal: {
+      status: 403,
+      headers: {
+        'X-Ratelimit-Remaining': '0',
+        'X-Ratelimit-Reset': '1798021800',
+      },
+      message: 'API rate limit exceeded for user ID 1. If you reach out to GitHub Support for help, please include the request ID.',
+    },
+    answersAt: '10:30 UTC',
+    after: '2026-12-23T10:30:01Z',
+  },
+  {
+    name: 'the hourly limit has no reset time',
+    refusal: {
+      status: 403,
+      headers: { 'X-Ratelimit-Remaining': '0' },
+      message: 'Access denied.',
+    },
+    answersAt: '10:01 UTC',
+    after: '2026-12-23T10:01:01Z',
+  },
+  {
+    name: 'GitHub names a wait',
+    refusal: {
+      status: 429,
+      headers: { 'Retry-After': '600' },
+      message: 'Too many requests.',
+    },
+    answersAt: '10:10 UTC',
+    after: '2026-12-23T10:10:01Z',
+  },
+  {
+    name: 'GitHub names a wait ending between minutes',
+    refusal: {
+      status: 429,
+      headers: { 'Retry-After': '630' },
+      message: 'Too many requests.',
+    },
+    answersAt: '10:11 UTC',
+    after: '2026-12-23T10:10:31Z',
+  },
+  {
+    name: 'GitHub reports its secondary limit without a time',
+    refusal: {
+      status: 403,
+      headers: {},
+      message: 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.',
+    },
+    answersAt: '10:01 UTC',
+    after: '2026-12-23T10:01:01Z',
+  },
+])(
+  'a merge stops when $name while its branch rules are read, says when GitHub answers again and then goes through',
+  async ({
+    refusal,
+    answersAt,
+    after,
+  }) => {
+    const clock = useFakeClock({
+      now: '2026-12-23T10:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const { merge } = await linkedPullRequest({
+      titan,
+      number: 232,
+      pullRequest: {
+        state: 'open',
+        checks: '1 passed, 0 failed, 1 total',
+      },
+    })
+    const refusalFile = join(
+      github,
+      'refusal.json',
+    )
+    writeRecord({
+      file: refusalFile,
+      content: JSON.stringify({
+        ...refusal,
+        path: '/rules/branches/',
+      }),
+    })
+
+    const refused = await titan.ownerRefused({ args: merge })
+    expect(refused.code).toBe('UNAVAILABLE')
+    expect(refused.error).toContain(answersAt)
+    expect(merges({ number: 232 })).toBe(0)
+
+    const rules = restCalls({ path: '/rules/branches/' })
+    expect(rules).toEqual([refusal.status])
+    const again = await titan.ownerRefused({ args: merge })
+    expect(again.error).toContain(answersAt)
+    expect(restCalls({ path: '/rules/branches/' })).toEqual(rules)
+    expect(merges({ number: 232 })).toBe(0)
+
+    rmSync(refusalFile)
+    clock.set({ at: after })
+    expect((await titan.owner({ args: merge })).merge).toBe('merged')
   },
 )
 
