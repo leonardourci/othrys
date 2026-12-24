@@ -926,29 +926,37 @@ test.each([
 test.each([
   {
     name: 'a renamed note after a green run',
-    earlier: 'success',
+    earlier: ['success'],
     only: true,
   },
   {
     name: 'a renamed note after a failed run',
-    earlier: 'failure',
+    earlier: ['failure'],
     only: false,
   },
   {
-    name: 'a renamed note after a run GitHub does not know',
-    earlier: '',
+    name: 'a renamed note without an earlier run',
+    earlier: [],
+    only: false,
+  },
+  {
+    name: 'a renamed note when only another pull request with the same commit passed',
+    earlier: [
+      'success',
+      '',
+    ],
     only: false,
   },
   {
     name: 'a renamed note together with code after a green run',
     code: true,
-    earlier: 'success',
+    earlier: ['success'],
     only: false,
   },
   {
     name: 'an earlier commit that is gone',
     gone: true,
-    earlier: 'success',
+    earlier: ['success'],
     only: false,
   },
 ])(
@@ -961,7 +969,7 @@ test.each([
   }: {
     code?: boolean
     gone?: boolean
-    earlier: string
+    earlier: string[]
     only: boolean
   }) => {
     const folder = mkdtempSync(join(
@@ -1095,8 +1103,9 @@ test.each([
         'gh',
       ),
       `#!/bin/sh
+for filter; do :; done
 case "$*" in
-  "run list --workflow tests.yml "*"--commit ${before} "*) echo '${earlier}' ;;
+  "run list --workflow tests.yml "*"--commit ${before} "*) echo '${JSON.stringify(earlier.map(conclusion => ({ conclusion })))}' | jq "$filter" ;;
   *) echo "unexpected: $*" >&2; exit 1 ;;
 esac
 `,

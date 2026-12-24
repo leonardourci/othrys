@@ -53,8 +53,9 @@ jobs:
         run: |
           only=false
           if git fetch --quiet --depth=1 origin "$BEFORE" && git diff --quiet "$BEFORE" HEAD^2 -- . ':(exclude)changelog/next/'; then
-            earlier=$(gh run list --workflow tests.yml --event pull_request --commit "$BEFORE" --limit 1 --json conclusion --jq '.[0].conclusion') || earlier=
-            if [ "$earlier" = success ]; then only=true; fi
+            # Another pull request can have the same commit, so each of its runs must have passed.
+            passed=$(gh run list --workflow tests.yml --event pull_request --commit "$BEFORE" --json conclusion --jq 'length > 0 and all(.conclusion == "success")') || passed=false
+            if [ "$passed" = true ]; then only=true; fi
           fi
           echo "only=$only" | tee -a "$GITHUB_OUTPUT"
 
