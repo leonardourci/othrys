@@ -1298,21 +1298,23 @@ export function TitanView({
             </StatusMessage>,
             document.body,
           )}
-          {!starting && (loading || !loaded || titan.offline) && (
-            <StatusMessage role="status">
-              {titan.offline && 'Connection lost. Reconnecting automatically.'}
-              {!titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
-            </StatusMessage>
-          )}
-          {error && <ErrorBanner role="alert">{error} <Button onClick={titan.dismissError}>Dismiss</Button></ErrorBanner>}
-          {titan.recovery && (
-            <ErrorBanner role="alert">
-              {titan.recovery.message}
-              {titan.recovery.action === 'retry' && <Button onClick={titan.retryTitan}>{retryLabel}</Button>}
-              {titan.recovery.action === 'reload' && <Button onClick={() => location.reload()}>Reload page</Button>}
-            </ErrorBanner>
-          )}
-          {checking && <StatusMessage className="save-checking" role="status">Checking whether your changes were saved. Retrying automatically.</StatusMessage>}
+          <div className="contents max-phone:sticky max-phone:left-0 max-phone:flex max-phone:w-screen max-phone:flex-col max-phone:gap-2 max-phone:empty:hidden">
+            {!starting && (loading || !loaded || titan.offline) && (
+              <StatusMessage role="status">
+                {titan.offline && 'Connection lost. Reconnecting automatically.'}
+                {!titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
+              </StatusMessage>
+            )}
+            {error && <ErrorBanner role="alert">{error}<Button onClick={titan.dismissError}>Dismiss</Button></ErrorBanner>}
+            {titan.recovery && (
+              <ErrorBanner role="alert">
+                {titan.recovery.message}
+                {titan.recovery.action === 'retry' && <Button onClick={titan.retryTitan}>{retryLabel}</Button>}
+                {titan.recovery.action === 'reload' && <Button onClick={() => location.reload()}>Reload page</Button>}
+              </ErrorBanner>
+            )}
+            {checking && <StatusMessage className="save-checking" role="status">Checking whether your changes were saved. Retrying automatically.</StatusMessage>}
+          </div>
           <PendingStatus
             intents={[
               ...titan.intents,
