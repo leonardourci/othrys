@@ -32,7 +32,7 @@ Your tasks, conversations and memory stay in local files on the computer running
 ## Works with
 
 - **Agents:** Claude Code, Codex and Pi, several logins of each, plus [settings-defined command agents](docs/provider-sessions.md#command-agents)
-- **GitHub:** pull requests, checks and merges, through `gh` and [gh-axi](https://github.com/kunchenguid/gh-axi)
+- **GitHub:** pull requests, checks and merges, through `gh`
 - **Access:** desktop app (macOS, Linux), Android, any browser, and [Tailscale](https://tailscale.com/) from anywhere
 - **Tools:** [Lavish](https://github.com/kunchenguid/lavish-axi) review pages, [deslop](https://github.com/leonardourci/deslop) quality checks, [quota-axi](https://github.com/kunchenguid/quota-axi) for subscription quotas
 
@@ -61,7 +61,7 @@ Agree on a task with Titan, then ask it to start a worker. Follow the card's upd
 
 If pnpm's global bin directory is missing from PATH, run `pnpm setup`, reopen your terminal, and retry the global install. You can also run `./dist/cli/othrys.js` directly from the clone.
 
-To use GitHub integration, install [GitHub CLI](https://cli.github.com/) and [gh-axi](https://github.com/kunchenguid/gh-axi), then run `gh auth login`.
+To use GitHub integration, install [GitHub CLI](https://cli.github.com/), then run `gh auth login`. Workers read failed checks and reviews with [gh-axi](https://github.com/kunchenguid/gh-axi), so install it too when they should fix those.
 
 ## Learn more
 

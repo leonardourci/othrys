@@ -1,0 +1,88 @@
+proc/stat:cpu  3300631 27629223 3280507 22985097 64599 0 51360 0 12922 1125096
+proc/stat:cpu0 440026 3263865 426949 3004521 8870 0 6554 0 1514 140766
+proc/stat:cpu1 440302 3254538 435279 3008796 8018 0 8041 0 1697 138936
+proc/stat:cpu2 382085 3648328 387884 2738278 6255 0 6657 0 1428 140104
+proc/stat:cpu3 380155 3634196 381389 2762000 6985 0 5802 0 1732 139944
+proc/stat:cpu4 435572 3263002 421905 3022408 10141 0 7116 0 2166 139771
+proc/stat:cpu5 441392 3275861 434568 2994685 8391 0 6387 0 1205 142567
+proc/stat:cpu6 389516 3638829 389501 2742177 7097 0 5063 0 1632 141011
+proc/stat:cpu7 391581 3650600 403029 2712228 8838 0 5737 0 1545 141995
+sys/class/hwmon/hwmon0/name:ADP0
+sys/class/hwmon/hwmon1/name:BAT0
+sys/class/hwmon/hwmon2/name:nvme
+sys/class/hwmon/hwmon3/name:nvme
+sys/class/hwmon/hwmon4/name:pch_cometlake
+sys/class/hwmon/hwmon5/name:iwlwifi_1
+sys/class/hwmon/hwmon6/name:jc42
+sys/class/hwmon/hwmon7/name:jc42
+sys/class/hwmon/hwmon8/name:coretemp
+sys/class/hwmon/hwmon2/temp1_label:Composite
+sys/class/hwmon/hwmon3/temp1_label:Composite
+sys/class/hwmon/hwmon3/temp2_label:Sensor 1
+sys/class/hwmon/hwmon8/temp1_label:Package id 0
+sys/class/hwmon/hwmon8/temp2_label:Core 0
+sys/class/hwmon/hwmon8/temp3_label:Core 1
+sys/class/hwmon/hwmon8/temp4_label:Core 2
+sys/class/hwmon/hwmon8/temp5_label:Core 3
+sys/class/hwmon/hwmon2/temp1_input:49850
+sys/class/hwmon/hwmon3/temp1_input:42850
+sys/class/hwmon/hwmon3/temp2_input:41850
+sys/class/hwmon/hwmon4/temp1_input:76000
+sys/class/hwmon/hwmon5/temp1_input:65000
+sys/class/hwmon/hwmon6/temp1_input:59750
+sys/class/hwmon/hwmon7/temp1_input:57000
+sys/class/hwmon/hwmon8/temp1_input:78000
+sys/class/hwmon/hwmon8/temp2_input:74000
+sys/class/hwmon/hwmon8/temp3_input:74000
+sys/class/hwmon/hwmon8/temp4_input:73000
+sys/class/hwmon/hwmon8/temp5_input:78000
+sys/class/hwmon/hwmon2/temp1_crit:89850
+sys/class/hwmon/hwmon3/temp1_crit:84850
+sys/class/hwmon/hwmon6/temp1_crit:0
+sys/class/hwmon/hwmon7/temp1_crit:0
+sys/class/hwmon/hwmon8/temp1_crit:100000
+sys/class/hwmon/hwmon8/temp2_crit:100000
+sys/class/hwmon/hwmon8/temp3_crit:100000
+sys/class/hwmon/hwmon8/temp4_crit:100000
+sys/class/hwmon/hwmon8/temp5_crit:100000
+sys/class/thermal/cooling_device0/type:Processor
+sys/class/thermal/cooling_device1/type:Processor
+sys/class/thermal/cooling_device2/type:Processor
+sys/class/thermal/cooling_device3/type:Processor
+sys/class/thermal/cooling_device4/type:Processor
+sys/class/thermal/cooling_device5/type:Processor
+sys/class/thermal/cooling_device6/type:Processor
+sys/class/thermal/cooling_device7/type:Processor
+sys/class/thermal/cooling_device8/type:intel_powerclamp
+sys/class/thermal/cooling_device9/type:TCC Offset
+sys/class/thermal/cooling_device0/cur_state:0
+sys/class/thermal/cooling_device1/cur_state:0
+sys/class/thermal/cooling_device2/cur_state:0
+sys/class/thermal/cooling_device3/cur_state:0
+sys/class/thermal/cooling_device4/cur_state:0
+sys/class/thermal/cooling_device5/cur_state:0
+sys/class/thermal/cooling_device6/cur_state:0
+sys/class/thermal/cooling_device7/cur_state:0
+sys/class/thermal/cooling_device8/cur_state:0
+sys/class/thermal/cooling_device9/cur_state:6
+sys/devices/system/cpu/cpu0/topology/physical_package_id:0
+sys/devices/system/cpu/cpu1/topology/physical_package_id:0
+sys/devices/system/cpu/cpu2/topology/physical_package_id:0
+sys/devices/system/cpu/cpu3/topology/physical_package_id:0
+sys/devices/system/cpu/cpu4/topology/physical_package_id:0
+sys/devices/system/cpu/cpu5/topology/physical_package_id:0
+sys/devices/system/cpu/cpu6/topology/physical_package_id:0
+sys/devices/system/cpu/cpu7/topology/physical_package_id:0
+sys/devices/system/cpu/cpu0/thermal_throttle/package_throttle_total_time_ms:11795
+sys/devices/system/cpu/cpu1/thermal_throttle/package_throttle_total_time_ms:11799
+sys/devices/system/cpu/cpu2/thermal_throttle/package_throttle_total_time_ms:11790
+sys/devices/system/cpu/cpu3/thermal_throttle/package_throttle_total_time_ms:11788
+sys/devices/system/cpu/cpu4/thermal_throttle/package_throttle_total_time_ms:11794
+sys/devices/system/cpu/cpu5/thermal_throttle/package_throttle_total_time_ms:11798
+sys/devices/system/cpu/cpu6/thermal_throttle/package_throttle_total_time_ms:11789
+sys/devices/system/cpu/cpu7/thermal_throttle/package_throttle_total_time_ms:11788
+sys/class/power_supply/ADP0/type:Mains
+sys/class/power_supply/BAT0/type:Battery
+sys/class/power_supply/ADP0/online:1
+sys/class/power_supply/BAT0/capacity:100
+sys/class/power_supply/BAT0/status:Full

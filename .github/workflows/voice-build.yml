@@ -26,15 +26,12 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - name: Install artifact lookup CLI
-        run: npm install --prefix "${{ runner.temp }}/voice-tools" --no-save --ignore-scripts gh-axi@0.1.53
       - name: Record voice inputs
         run: node --conditions=source scripts/voice/prepare.ts prepare
       - name: Find the programs no main build has
         id: missing
         env:
           GH_TOKEN: ${{ github.token }}
-          OTHRYS_GH_AXI: ${{ runner.temp }}/voice-tools/node_modules/gh-axi/dist/bin/gh-axi.js
         run: node --conditions=source scripts/voice/prepare.ts missing
 
   program:
@@ -61,15 +58,12 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - name: Install artifact lookup CLI
-        run: npm install --prefix "${{ runner.temp }}/voice-tools" --no-save --ignore-scripts gh-axi@0.1.53
       - name: Record voice inputs
         run: node --conditions=source scripts/voice/prepare.ts prepare
       - name: Check for the existing program
         id: reuse
         env:
           GH_TOKEN: ${{ github.token }}
-          OTHRYS_GH_AXI: ${{ runner.temp }}/voice-tools/node_modules/gh-axi/dist/bin/gh-axi.js
         run: node --conditions=source scripts/voice/prepare.ts reuse
       - uses: dtolnay/rust-toolchain@stable
         if: steps.reuse.outputs.available != 'true'

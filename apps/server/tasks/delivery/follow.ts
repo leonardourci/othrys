@@ -343,8 +343,8 @@ export async function followPullRequests({
             card,
             link,
             readStillCurrent,
-            why: `its last ${FAILED_READ_NOTICE_THRESHOLD} reads failed${code ? ` (gh-axi: ${code})` : ''}`,
-            clear: 'Run `othrys setup check` and check gh-axi’s GitHub login; the server log has each error as follow.read',
+            why: `its last ${FAILED_READ_NOTICE_THRESHOLD} reads failed${code ? ` (GitHub: ${code})` : ''}`,
+            clear: 'Run `othrys setup check` and check the login with `gh auth status`; the server log has each error as follow.read',
           })
         }
 

@@ -40,7 +40,7 @@ beforeAll(() => {
   process.env.OTHRYS_FAKE_GITHUB = github
   Object.assign(
     process.env,
-    fakeGithubTools({ ghAxi: 'gh-axi.mjs' }),
+    fakeGithubTools({ answers: 'gh-answers.mjs' }),
   )
 })
 
