@@ -199,6 +199,7 @@ export function MachineCharts({
         view={view}
         measure={measures.heat}
         marks={marks}
+        range={range}
         value={shown.heat}
         tone={shown.hot ? 'text-red' : ''}
       />
@@ -206,6 +207,7 @@ export function MachineCharts({
         view={view}
         measure={measures.cores}
         marks={marks}
+        range={range}
         value={shown.cores}
       />
       {measures.memory && (
@@ -213,6 +215,7 @@ export function MachineCharts({
           view={view}
           measure={measures.memory}
           marks={marks}
+          range={range}
           value={shown.memory}
         />
       )}
