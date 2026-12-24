@@ -509,7 +509,7 @@ export async function startOthrys({
 
       await server!.open({ id })
 
-      if (expect.getState().currentTestName) {
+      if (create && expect.getState().currentTestName) {
         onTestFinished(({ task }) => {
           if (task.result?.state === 'pass') {
             finishedTitans.add(id)
