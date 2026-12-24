@@ -6,6 +6,11 @@ import { addMachine, findMachines, machineHistory, readMachines, renameMachine }
 const DEFAULT_POINTS = 24
 const MOST_POINTS = 2_000
 
+const pointsOf = ({ points }: { points?: string }) => integer({
+  value: points,
+  flag: '--points',
+}) ?? DEFAULT_POINTS
+
 export const machinesCommand = defineCommand({
   name: 'machines',
   summary: 'Shows how each machine is doing: heat, cores in use, memory and disk, as othrys-vitals reads them there.',
@@ -51,10 +56,7 @@ export const machinesCommand = defineCommand({
       })
     }
 
-    const points = integer({
-      value: input.points,
-      flag: '--points',
-    }) ?? DEFAULT_POINTS
+    const points = pointsOf(input)
 
     if (points < 1 || points > MOST_POINTS) {
       throw new UsageError({
@@ -74,10 +76,7 @@ export const machinesCommand = defineCommand({
           address: input.address,
           from: input.from,
           to: input.to,
-          points: integer({
-            value: input.points,
-            flag: '--points',
-          }) ?? DEFAULT_POINTS,
+          points: pointsOf(input),
         }),
       }
     }
