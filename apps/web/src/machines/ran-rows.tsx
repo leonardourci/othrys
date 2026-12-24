@@ -114,13 +114,11 @@ export function RanRows({
     rows,
     span,
   },
-  heading,
   running,
   pale,
   open,
 }: {
   ran: RanView
-  heading: string
   running: ShownRow[]
   pale: boolean
   open: OpenRow
@@ -128,7 +126,7 @@ export function RanRows({
   const runningNow = new Set(running)
 
   return (
-    <ul className={pale ? 'opacity-40' : ''} aria-label={heading}>
+    <ul className={pale ? 'opacity-40' : ''} aria-label="What ran here">
       {rows.map(row => (
         <li key={row.id} className="border-t border-subtle skip-offscreen-row">
           <RanLine

@@ -35,19 +35,21 @@ export function RanHere({
   }
 
   return (
-    <Timeline
-      span={ran.span}
-      marks={timeMarks({
-        span: ran.span,
-        range,
-      })}
-      range={range}
-      at={at}
-      setAt={({ at: moment }) => setAt(moment)}
-      ran={ran}
-      ranPale={pale}
-      heading="What ran on this machine"
-      open={openRow}
-    />
+    <section className="mt-3 border-t border-line pt-3">
+      <h4 className="mb-5 text-chat font-bold">This machine</h4>
+      <Timeline
+        span={ran.span}
+        marks={timeMarks({
+          span: ran.span,
+          range,
+        })}
+        range={range}
+        at={at}
+        setAt={({ at: moment }) => setAt(moment)}
+        ran={ran}
+        ranPale={pale}
+        open={openRow}
+      />
+    </section>
   )
 }

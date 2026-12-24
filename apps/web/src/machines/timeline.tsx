@@ -37,7 +37,6 @@ export function Timeline({
   drag,
   ran,
   ranPale,
-  heading = 'What ran here',
   open,
   children,
 }: {
@@ -50,7 +49,6 @@ export function Timeline({
   drag?({ ms }: { ms: number }): void
   ran?: RanView
   ranPale: boolean
-  heading?: string
   open: OpenRow
   children?: ReactNode
 }) {
@@ -84,13 +82,12 @@ export function Timeline({
       {children}
       <TimeAxis marks={marks} />
       <div className="mb-1.5 grid grid-cols-machine-chart items-baseline max-phone:grid-cols-machine-chart-phone">
-        {rows.length > 0 && <h4 className="eyebrow max-phone:col-span-full">{heading}</h4>}
+        {rows.length > 0 && <h4 className="eyebrow max-phone:col-span-full">What ran here</h4>}
         <span className="machine-moment-time col-start-3 text-meta text-muted tabular-nums max-phone:col-start-2">{momentLine}</span>
       </div>
       {ran && (
         <RanRows
           ran={ran}
-          heading={heading}
           running={running}
           pale={ranPale && !pale}
           open={open}
