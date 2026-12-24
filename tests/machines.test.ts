@@ -98,14 +98,18 @@ test(
       },
     ]
     const page = await titan.page()
-    const shown = await page.send({
+
+    expect(await page.send({
       name: 'machines',
       args: [],
-    })
+    })).toMatchObject({ machines: expected })
 
-    expect(shown.machines).toMatchObject(expected)
-    expect(shown.machines[1].reading).toBeUndefined()
-    expect((await titan.owner({ args: ['machines'] })).machines).toMatchObject(expected)
+    const { machines } = await titan.owner({ args: ['machines'] })
+    expect(machines).toMatchObject(expected)
+    expect(machines[1]).toEqual({
+      address: NOBODY,
+      reach: 'address',
+    })
   },
 )
 
