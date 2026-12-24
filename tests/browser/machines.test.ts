@@ -466,17 +466,20 @@ test(
     const program = fakeVitalsProgram()
     const vitals = await fakeVitals({ history: 'filled' })
     const realFetch = fetch
-    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
-    const reroutedFetch: typeof fetch = (
-      input,
-      init,
-    ) => realFetch(
-      String(input).replace(
-        'http://127.0.0.1:4748',
-        program.installed() ? vitals.address : 'http://127.0.0.1:9',
-      ),
-      init,
-    )
+    const reroutedFetch = (...request: Parameters<typeof fetch>) => {
+      const [
+        input,
+        init,
+      ] = request
+
+      return realFetch(
+        String(input).replace(
+          'http://127.0.0.1:4748',
+          program.installed() ? vitals.address : 'http://127.0.0.1:9',
+        ),
+        init,
+      )
+    }
     vi.stubGlobal(
       'fetch',
       reroutedFetch,
