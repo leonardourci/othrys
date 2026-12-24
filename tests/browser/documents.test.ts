@@ -5,6 +5,7 @@ import type { DocumentEntry } from '#documents/list.ts'
 import { memoryPath, saveMemory } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { removeScratch } from '../setup/scratch.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
 
@@ -96,16 +97,12 @@ test(
       mine,
       theirs,
     } = await inPoleis()
-    rmSync(
-      join(
+    removeScratch({
+      path: join(
         othrysHome(),
         'documents',
       ),
-      {
-        recursive: true,
-        force: true,
-      },
-    )
+    })
     const page = await mine.page()
     const documents = ({ args }: { args: string[] }) => page.send({
       name: 'documents',
