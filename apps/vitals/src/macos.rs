@@ -125,11 +125,20 @@ fn battery() -> Option<Battery> {
         }
         let charge = number(source, "Current Capacity")?;
         let full = number(source, "Max Capacity").filter(|full| *full > 0)?;
+        let plugged_in = power_state(&string(source, "Power Source State")?)?;
         Some(Battery {
             percent: (charge * 100 / full).clamp(0, 100) as u8,
-            plugged_in: string(source, "Power Source State")? == "AC Power",
+            plugged_in,
         })
     })
+}
+
+fn power_state(state: &str) -> Option<bool> {
+    match state {
+        "AC Power" => Some(true),
+        "Battery Power" => Some(false),
+        _ => None,
+    }
 }
 
 fn value(source: &CFDictionary<CFString, CFType>, key: &str) -> Option<CFRetained<CFType>> {
@@ -142,4 +151,16 @@ fn string(source: &CFDictionary<CFString, CFType>, key: &str) -> Option<String> 
 
 fn number(source: &CFDictionary<CFString, CFType>, key: &str) -> Option<i64> {
     value(source, key)?.downcast_ref::<CFNumber>()?.as_i64()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::power_state;
+
+    #[test]
+    fn unknown_power_source_is_not_reported_as_battery_power() {
+        assert_eq!(power_state("AC Power"), Some(true));
+        assert_eq!(power_state("Battery Power"), Some(false));
+        assert_eq!(power_state("Unknown"), None);
+    }
 }
