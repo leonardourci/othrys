@@ -73,6 +73,7 @@ export function useVoiceInput<Saved>({
   const phaseRef = useRef<VoicePhase>('idle')
   const [owner] = useState(() => ({}))
   const attempt = useRef(0)
+  const resumeAttempt = useRef(0)
   const recording = useRef<Recording | null>(null)
   const lease = useRef<{
     id: string
@@ -352,6 +353,7 @@ export function useVoiceInput<Saved>({
 
       if (phaseRef.current === 'recording' && recorder?.state === 'recording') {
         recorder.pause()
+        resumeAttempt.current += 1
         letGo({ discard: false })
         move({ to: 'paused' })
       }
@@ -373,13 +375,14 @@ export function useVoiceInput<Saved>({
       recorder.resume()
       move({ to: 'recording' })
       const id = attempt.current
+      const resumeId = ++resumeAttempt.current
       const warmed = await warm().catch(() => undefined)
 
       if (!warmed) {
         return
       }
 
-      if (id === attempt.current && phaseRef.current === 'recording') {
+      if (id === attempt.current && resumeId === resumeAttempt.current && phaseRef.current === 'recording') {
         warming.current = warmed.phase === 'loading'
         keepLease({ id: warmed.lease })
       } else {

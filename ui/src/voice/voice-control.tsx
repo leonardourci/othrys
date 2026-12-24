@@ -109,6 +109,7 @@ const clock = ({ seconds }: { seconds: number }) =>
   )}`
 
 function RecordingTimer({ paused }: { paused: boolean }) {
+  const elapsed = useRef(0)
   const [
     seconds,
     setSeconds,
@@ -120,12 +121,16 @@ function RecordingTimer({ paused }: { paused: boolean }) {
         return
       }
 
+      const started = Date.now()
       const timer = setInterval(
-        () => setSeconds(elapsed => elapsed + 1),
+        () => setSeconds(Math.floor((elapsed.current + Date.now() - started) / 1000)),
         1000,
       )
 
-      return () => clearInterval(timer)
+      return () => {
+        clearInterval(timer)
+        elapsed.current += Date.now() - started
+      }
     },
     [paused],
   )
