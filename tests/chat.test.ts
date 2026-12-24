@@ -50,6 +50,18 @@ const queueBox = ({ titanId }: { titanId: string }) => othrys.home().scopes[tita
 
 const queue = ({ titanId }: { titanId: string }) => queueBox({ titanId })?.chat
 
+// Titan shows as idle until its answer starts, so a message it only received does not say that its turn ended.
+const turnsEnded = ({
+  titanId,
+  session,
+}: {
+  titanId: string
+  session: {
+    received: string[]
+    answered: number
+  }
+}) => session.answered === session.received.length && queue({ titanId })?.working === false
+
 const heard = ({
   received,
   text,
@@ -715,7 +727,10 @@ test(
     await until({
       what: 'Titan to finish the report wake',
       check: () => session.received.some(text => text.includes('Ledger closed'))
-        && queue({ titanId: titan.id })?.working === false,
+        && turnsEnded({
+          titanId: titan.id,
+          session,
+        }),
     })
     const report=(loadTitan({titanId:titan.id}).state.contextNotes??[])
       .find(note=>note.task && note.text.includes('Ledger closed'))!
@@ -1197,7 +1212,10 @@ test.each([
     await until({
       what: 'Titan to relay the helper outcome',
       check: () => main.received.some(text => text.includes(summary))
-        && queue({ titanId: titan.id })?.working === false,
+        && turnsEnded({
+          titanId: titan.id,
+          session: main,
+        }),
     })
     const finished = readFileSync(
       join(
@@ -1449,7 +1467,10 @@ test(
       await until({
         what: 'Titan to answer',
         check: () => session.received.some(heard => heard.includes(text))
-          && queue({ titanId: titan.id })?.working === false,
+          && turnsEnded({
+            titanId: titan.id,
+            session,
+          }),
       })
 
       return {
@@ -1727,7 +1748,10 @@ test(
     await until({
       what: 'Titan to answer the second message',
       check: () => next.received.some(text => text.includes(second))
-        && queue({ titanId: titan.id })?.working === false,
+        && turnsEnded({
+          titanId: titan.id,
+          session: next,
+        }),
     })
     const resumed = await helperTurn({
       report: 'Invoice totals checked',
@@ -1953,7 +1977,10 @@ test(
     await until({
       what: 'main to finish reading the leased report',
       check: () => main.received.some(text => text.includes('Check the invoice report while the helper works'))
-        && queue({ titanId: titan.id })?.working === false,
+        && turnsEnded({
+          titanId: titan.id,
+          session: main,
+        }),
     })
     expect(main.received.find(text => text.includes('Check the invoice report while the helper works')))
       .toContain('latest: New invoice progress during the helper lease')

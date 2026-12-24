@@ -1,4 +1,5 @@
-import { ghAxiErrorCode, githubApi, pullRequestDetails, pullRequestRef } from '#integrations/github/pull-request.ts'
+import { githubErrorCode, githubApi } from '#integrations/github/api.ts'
+import { pullRequestDetails, pullRequestRef } from '#integrations/github/pull-request.ts'
 import { noteFile, noteName, NOTES_FOLDER, todayUtc } from './notes.ts'
 
 export interface DatedNote {
@@ -27,7 +28,7 @@ async function notesAt({
       sha: string
     }[]
   } catch (error) {
-    if (ghAxiErrorCode({ error }) === 'NOT_FOUND') {
+    if (githubErrorCode({ error }) === 'NOT_FOUND') {
       return []
     }
 

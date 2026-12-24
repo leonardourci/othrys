@@ -1243,6 +1243,142 @@ test(
   },
 )
 
+test(
+  'comments and spacing keep the code fingerprint, and anything that can change behaviour gives a new one',
+  () => {
+    const root = mkdtempSync(join(
+      tmpdir(),
+      'code-fingerprint-',
+    ))
+    temporaryFolders.push(root)
+    const run = ({ args }: { args: string[] }) => git({
+      cwd: root,
+      args,
+    })
+
+    const commit = ({ files }: { files: Record<string, string> }) => {
+      for (const [
+        path,
+        text,
+      ] of Object.entries(files)) {
+        writeFileSync(
+          join(
+            root,
+            path,
+          ),
+          text,
+        )
+      }
+
+      run({
+        args: [
+          'add',
+          '.',
+        ],
+      })
+      run({
+        args: [
+          'commit',
+          '-m',
+          'change',
+        ],
+      })
+    }
+
+    const fingerprint = ({
+      files,
+      parts = 'all',
+    }: {
+      files: Record<string, string>
+      parts?: string
+    }) => {
+      run({
+        args: [
+          'switch',
+          '--detach',
+          'main',
+        ],
+      })
+      commit({ files })
+      const result = spawnSync(
+        process.execPath,
+        [
+          join(
+            policyRoot,
+            'scripts/ci/code-fingerprint.ts',
+          ),
+          require.resolve('deslop/package.json'),
+          parts,
+        ],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          timeout: CHILD_PROCESS_TIMEOUT_MS,
+        },
+      )
+      expect(
+        result.status,
+        result.stderr,
+      ).toBe(0)
+
+      return result.stdout.trim()
+    }
+
+    run({
+      args: [
+        'init',
+        '--initial-branch=main',
+      ],
+    })
+    commit({
+      files: {
+        'code.ts': 'export const next = (x: number) => {\n  return x\n}\n',
+        'style.css': 'a { color: red }\n',
+      },
+    })
+    const tested = fingerprint({ files: { 'code.ts': 'export const next = (x: number) => {\n  // One more.\n  return x + 1\n}\n' } })
+    expect(tested).toMatch(/^[0-9a-f]{64}$/)
+    expect(fingerprint({ files: { 'code.ts': '/** Adds one. */\nexport const next = (x: number) => {\n\n  return x  +  1 // done\n}\n' } })).toBe(tested)
+    expect(fingerprint({ files: { 'code.ts': 'export const next = (x: number) => {\n  return x // same\n}\n' } })).toBe('')
+    expect(fingerprint({
+      files: {
+        'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n',
+        'guide.md': 'How to add one.\n',
+      },
+    })).toBe(tested)
+
+    const others: Record<string, string>[] = [
+      { 'code.ts': 'export const next = (x: number) => {\n  return x - 1\n}\n' },
+      { 'code.ts': 'export const next = (x: number) => {\n  return\n  x + 1\n}\n' },
+      { 'code.ts': 'export const next = (x: number) => {\n  return /* @__PURE__ */ x + 1\n}\n' },
+      { 'code.ts': 'export const next = (x: number) => {\n  return x +\n}\n' },
+      {
+        'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n',
+        'style.css': '/* red */ a { color: red }\n',
+      },
+    ]
+
+    for (const files of others) {
+      expect(
+        [
+          '',
+          tested,
+        ],
+        JSON.stringify(files),
+      ).not.toContain(fingerprint({ files }))
+    }
+
+    expect(fingerprint({
+      files: { 'code.ts': 'export const next = (x: number) => {\n  return x + 1\n}\n' },
+      parts: 'fewer',
+    })).not.toBe(tested)
+
+    const spacedText = fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) => <p>{name} left</p>\n' } })
+    expect(fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) =>  <p>{name} left</p> // shown\n' } })).toBe(spacedText)
+    expect(fingerprint({ files: { 'page.tsx': 'export const Left = ({ name }: { name: string }) => <p>{name}left</p>\n' } })).not.toBe(spacedText)
+  },
+)
+
 const partsRepository = ({
   files,
   durations,
@@ -2114,5 +2250,172 @@ test(
     })).toThrow('type error')
     expect(built()).toBe('two')
     expect(readdirSync(root)).toEqual(['dist'])
+  },
+)
+
+test(
+  'the quick run starts the named test files for a pushed commit and shows the log of a failure',
+  () => {
+    const folder = mkdtempSync(join(
+      tmpdir(),
+      'quick-tests-',
+    ))
+    temporaryFolders.push(folder)
+    const root = join(
+      folder,
+      'repo',
+    )
+    const calls = join(
+      folder,
+      'calls',
+    )
+    const bin = join(
+      folder,
+      'bin',
+    )
+    mkdirSync(
+      join(
+        root,
+        'tests',
+      ),
+      { recursive: true },
+    )
+    mkdirSync(bin)
+    writeFileSync(
+      join(
+        root,
+        'tests/area.test.ts',
+      ),
+      '',
+    )
+    writeFileSync(
+      join(
+        bin,
+        'gh',
+      ),
+      `#!/bin/sh
+echo "$*" >> "${calls}"
+case "$2" in
+  run) echo https://github.com/owner/repo/actions/runs/42 ;;
+  watch) if [ "$WATCH_STATUS" != 0 ]; then echo 'watch failed' >&2; fi; exit "$WATCH_STATUS" ;;
+  view) echo 'AssertionError: expected 1 to be 2' ;;
+esac
+`,
+      { mode: 0o755 },
+    )
+    const run = ({ args }: { args: string[] }) => git({
+      cwd: root,
+      args,
+    })
+
+    const quick = ({
+      files,
+      watchStatus = 0,
+    }: {
+      files: string[]
+      watchStatus?: number
+    }) => {
+      rmSync(
+        calls,
+        { force: true },
+      )
+      const result = spawnSync(
+        process.execPath,
+        [
+          join(
+            policyRoot,
+            'scripts/ci/quick-tests.ts',
+          ),
+          ...files,
+        ],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          timeout: CHILD_PROCESS_TIMEOUT_MS,
+          env: {
+            ...process.env,
+            PATH: `${bin}:${process.env.PATH}`,
+            WATCH_STATUS: String(watchStatus),
+          },
+        },
+      )
+
+      return {
+        ...result,
+        calls: existsSync(calls) ? readFileSync(
+          calls,
+          'utf8',
+        ) : '',
+      }
+    }
+
+    git({
+      cwd: folder,
+      args: [
+        'init',
+        '--bare',
+        'origin.git',
+      ],
+    })
+    run({
+      args: [
+        'init',
+        '--initial-branch=change',
+      ],
+    })
+    run({
+      args: [
+        'remote',
+        'add',
+        'origin',
+        '../origin.git',
+      ],
+    })
+    run({
+      args: [
+        'add',
+        '.',
+      ],
+    })
+    run({
+      args: [
+        'commit',
+        '-m',
+        'change',
+      ],
+    })
+
+    const files = ['tests/area.test.ts']
+    const unpushed = quick({ files })
+    expect(unpushed.status).toBe(1)
+    expect(unpushed.stderr).toContain('Push change first')
+    expect(unpushed.calls).toBe('')
+
+    run({
+      args: [
+        'push',
+        'origin',
+        'change',
+      ],
+    })
+    const missing = quick({ files: ['tests/gone.test.ts'] })
+    expect(missing.status).toBe(1)
+    expect(missing.calls).toBe('')
+
+    const passed = quick({ files })
+    expect(
+      passed.status,
+      passed.stderr,
+    ).toBe(0)
+    expect(passed.calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=tests/area.test.ts\n')
+    expect(passed.calls).toContain('run watch 42 --exit-status --interval 60\n')
+
+    const failed = quick({
+      files,
+      watchStatus: 1,
+    })
+    expect(failed.status).toBe(1)
+    expect(failed.stdout).toContain('AssertionError: expected 1 to be 2')
+    expect(failed.stderr).toContain('watch failed')
   },
 )

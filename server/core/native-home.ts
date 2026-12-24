@@ -1115,8 +1115,6 @@ export class NativeHome {
   }
 }
 
-export const openNativeHomePaths = (): string[] => [...homes.keys()]
-
 export const closeNativeHomes = (): Promise<void[]> =>
   Promise.all([...homes.values()].map(home => home.close()))
 

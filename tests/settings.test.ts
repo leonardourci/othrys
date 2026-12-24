@@ -551,11 +551,7 @@ test(
       'thinkingDetails',
       'doneAfterHours',
       'reviewMinutes',
-      'helper',
-      'titanAgent',
-      'titanDefaults',
-      'accounts',
-      'dispatch',
+      'models',
       'logs',
       'logDays',
       'logMaxMB',
@@ -616,13 +612,31 @@ test(
       .map(({ entry }) => entry.label)
 
     expect(labels({ query: 'resize' })).toContain('Titan chat width')
-    expect(labels({ query: 'homes' })).toContain('Accounts')
     expect(labels({ query: 'cohere' })).toContain('Voice input')
-    expect(labels({ query: 'choose' })).toContain('Routine helper')
-    expect(labels({ query: 'routing' })).toContain('Titan dispatch')
-    expect(labels({ query: 'settings' })).toContain('Titan dispatch')
+
+    for (const query of [
+      'accounts',
+      'dispatch',
+      'routine helper',
+      'routing',
+      'levels',
+      'orchestrator',
+      'opus',
+      'starting account',
+      'homes',
+      'choose',
+      'rules',
+      'candidates',
+      'luna',
+      'settings',
+    ]) {
+      expect(
+        labels({ query }),
+        query,
+      ).toContain('Models')
+    }
+
     expect(labels({ query: 'restore widths' })).toContain('Reset widths')
-    expect(labels({ query: 'model' })).not.toContain('Titan dispatch')
     expect(labels({ query: 'debugging' })).toEqual(expect.arrayContaining([
       'Logging',
       'Keep logs for',
@@ -631,7 +645,7 @@ test(
     expect(labels({ query: 'debugging size limit' })).toEqual(['Log size limit'])
     expect(labels({ query: 'rechecks' })).toContain('Recheck interval')
     const folderMatches = labels({ query: 'folder' })
-    expect(folderMatches).toContain('Accounts')
+    expect(folderMatches).toContain('Models')
     expect(folderMatches).not.toContain('Logging')
     expect(searchSettings({ query: 'bigger interface' })).toMatchObject([
       {

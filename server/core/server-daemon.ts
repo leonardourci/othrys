@@ -49,7 +49,7 @@ import { watchPath } from './watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
 import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
-import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, moveSettingsFile } from '#settings/migrate.ts'
+import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, migratePoleis, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
 import { comingChanges } from '#upgrade/coming.ts'
@@ -147,6 +147,7 @@ export async function startServer({
 
     resetSettingsReadCache()
     const renamed = migrateDevelopmentUpgradeChannel()
+    const poleisMigration = migratePoleis()
     const moved = await moveSettingsFile()
     const focusMigration = migrateFocusModeDefault()
     const levelsMigration = migrateDispatchLevels()
@@ -213,6 +214,7 @@ export async function startServer({
 
     for (const name of [
       renamed,
+      poleisMigration,
       moved,
       focusMigration,
       levelsMigration,

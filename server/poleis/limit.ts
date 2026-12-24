@@ -2,7 +2,6 @@ export interface PolisLimit {
   polis: string
   folder?: string
   accounts?: string[]
-  nameable?: string[]
 }
 
 export const inPolis = ({
@@ -11,6 +10,4 @@ export const inPolis = ({
 }: {
   limit?: PolisLimit
   account: string
-}): boolean => !limit?.accounts
-  || limit.accounts.includes(account)
-  || Boolean(limit.nameable?.includes(account))
+}): boolean => !limit?.accounts || limit.accounts.includes(account)

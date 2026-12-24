@@ -416,6 +416,7 @@ function QueuedMessageLine({
 
 function QueueRow({
   message,
+  rows,
   editing,
   draft,
   setDraft,
@@ -425,6 +426,7 @@ function QueueRow({
   run,
 }: {
   message: QueuedMessage
+  rows: string[]
   editing: boolean
   draft: string
   setDraft({ text }: { text: string }): void
@@ -444,6 +446,8 @@ function QueueRow({
     id: message.id,
     disabled: message.handed,
     transition: null,
+    // The list grows upwards, so a row that changes size also moves the rows above it.
+    resizeObserverConfig: { updateMeasurementsFor: rows },
   })
   const shift = transform ? `0 ${transform.y}px` : undefined
 
@@ -770,6 +774,7 @@ export function ComposerQueue({
             <QueueRow
               key={message.id}
               message={message}
+              rows={ids}
               editing={editing === message.id}
               draft={draft}
               setDraft={({ text }) => setDraft(text)}

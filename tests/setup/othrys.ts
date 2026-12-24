@@ -299,11 +299,6 @@ else console.log(JSON.stringify({ schemaVersion: 5, providers: [{ provider, stat
       ])),
       main: 'claude:test',
       default: [{ harness: 'claude' }],
-      workers: {
-        claude: ['claude:test'],
-        codex: ['codex:test'],
-      },
-      projects: {},
       accounts: {
         'claude:test': {
           provider: 'claude',
