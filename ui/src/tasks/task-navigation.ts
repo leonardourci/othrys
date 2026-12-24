@@ -431,6 +431,7 @@ export function useTaskNavigation({
     const controller = new AbortController()
     const { signal } = controller
     pendingOpen.current = controller
+    const focusAtOpen = document.activeElement
     // eslint-disable-next-line othrys/object-params -- React state setter callback contract.
     setView(current => showingPage({
       view: current,
@@ -498,8 +499,10 @@ export function useTaskNavigation({
         signal,
       })
       const panel = element?.querySelector<HTMLElement>(VISIBLE_TAB_PANEL)
+      const focused = document.activeElement
+      const focusStayed = focused === focusAtOpen || focused === document.body
 
-      if (focusPanel) {
+      if (focusPanel && focusStayed) {
         panel?.focus({ preventScroll: true })
       }
 
@@ -572,9 +575,15 @@ export function useTaskNavigation({
       selected: selected === id ? remaining.at(-1) ?? null : current.selected,
     }))
 
-    requestAnimationFrame(() => focusElement({
-      selector: target ? `[data-card="${CSS.escape(target.id)}"]` : `[data-column-heading="${CSS.escape(project)}"]`,
-    }))
+    requestAnimationFrame(() => {
+      const workspace = `[data-titan-workspace="${CSS.escape(titanId)}"]`
+      const rowSelector = target && `${workspace} [data-column] [data-card="${CSS.escape(target.id)}"]`
+      const rowCard = rowSelector ? document.querySelector<HTMLElement>(rowSelector) : null
+      const shown = !!rowCard && rowCard.getClientRects().length > 0
+      focusElement({
+        selector: shown && rowSelector ? rowSelector : `${workspace} [data-column-heading="${CSS.escape(project)}"]`,
+      })
+    })
   }
 
   return {

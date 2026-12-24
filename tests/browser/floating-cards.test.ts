@@ -20,6 +20,10 @@ const TWO_PLACES = {
   width: 1900,
   height: 900,
 }
+const PHONE = {
+  width: 390,
+  height: 844,
+}
 
 async function titanWithCards({ titles }: { titles: string[] }) {
   const titan = await othrys.titan()
@@ -81,6 +85,13 @@ const openFromRow = async ({
     page,
     id,
   }).waitFor()
+  await until({
+    what: 'focus inside the opened card',
+    check: () => floating({
+      page,
+      id,
+    }).evaluate(card => card.contains(document.activeElement)),
+  })
 }
 
 const floatingIds = ({ page }: { page: Page }) => page.evaluate(() =>
@@ -400,5 +411,182 @@ test(
         exact: true,
       },
     ).waitFor()
+  },
+)
+
+test(
+  'on a phone Back closes the open card and leaves the Titan where it was, and a card closed another way leaves no entry behind',
+  async () => {
+    const {
+      titan,
+      ids: [
+        first,
+        second,
+      ],
+    } = await titanWithCards({
+      titles: [
+        'Full screen',
+        'Opened after',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: PHONE,
+    })
+    const titanAddress = page.url()
+    const beforeCard = () => page.evaluate(() =>
+      history.state?.beforeCard === true && !history.state?.floatingCard)
+    await page.evaluate(() => history.pushState(
+      { beforeCard: true },
+      '',
+    ))
+
+    await openFromRow({
+      page,
+      id: first!,
+    })
+    await until({
+      what: 'the open card to own the history entry',
+      check: () => page.evaluate(
+        id => history.state?.floatingCard === id,
+        first,
+      ),
+    })
+    await page.evaluate(() => history.back())
+    await floating({
+      page,
+      id: first!,
+    }).waitFor({ state: 'detached' })
+    await until({
+      what: 'Back to land on the entry from before the card',
+      check: beforeCard,
+    })
+    expect(page.url()).toBe(titanAddress)
+    await rowTitle({
+      page,
+      id: first!,
+    }).waitFor()
+
+    await openFromRow({
+      page,
+      id: first!,
+    })
+    await until({
+      what: 'the reopened card to own the history entry',
+      check: () => page.evaluate(
+        id => history.state?.floatingCard === id,
+        first,
+      ),
+    })
+    await floating({
+      page,
+      id: first!,
+    }).getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    )
+      .click()
+    await floating({
+      page,
+      id: first!,
+    }).waitFor({ state: 'detached' })
+    await until({
+      what: 'the closed card to give its history entry back',
+      check: beforeCard,
+    })
+
+    await openFromRow({
+      page,
+      id: first!,
+    })
+    await openFromRow({
+      page,
+      id: second!,
+    })
+    expect(await floatingIds({ page })).toEqual([second])
+    await until({
+      what: 'the replacement card to own the history entry',
+      check: () => page.evaluate(
+        id => history.state?.floatingCard === id,
+        second,
+      ),
+    })
+    await page.evaluate(() => history.back())
+    await floating({
+      page,
+      id: second!,
+    }).waitFor({ state: 'detached' })
+    await until({
+      what: 'one Back to close the card that replaced the first',
+      check: beforeCard,
+    })
+
+    await page.evaluate(() => history.back())
+    await until({
+      what: 'Back to do what it did before any card opened',
+      check: async () => !await beforeCard(),
+    })
+    expect(page.url()).toBe(titanAddress)
+  },
+)
+
+test(
+  'an open card floats on while its row is folded and stays one card when the row opens again',
+  async () => {
+    const {
+      titan,
+      ids: [card],
+    } = await titanWithCards({ titles: ['Outlives the fold'] })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: LAPTOP,
+    })
+    await openFromRow({
+      page,
+      id: card!,
+    })
+    const heading = page.locator('[data-titan-workspace][data-active=true] [data-column-heading="ideas"]')
+    await heading.click()
+    await expect.poll(() => heading.getAttribute('aria-expanded')).toBe('false')
+    await messageBox({
+      page,
+      id: card!,
+    }).fill('Still here')
+    expect(await floatingIds({ page })).toEqual([card])
+
+    await heading.click()
+    await expect.poll(() => heading.getAttribute('aria-expanded')).toBe('true')
+    expect(await floatingIds({ page })).toEqual([card])
+    expect(await rowTitle({
+      page,
+      id: card!,
+    }).count()).toBe(1)
+    expect(await messageBox({
+      page,
+      id: card!,
+    }).innerText()).toBe('Still here')
+
+    await heading.click()
+    await expect.poll(() => heading.getAttribute('aria-expanded')).toBe('false')
+    await floating({
+      page,
+      id: card!,
+    }).getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    )
+      .click()
+    await until({
+      what: 'focus on the folded row heading after closing the card',
+      check: () => heading.evaluate(element => element === document.activeElement),
+    })
   },
 )

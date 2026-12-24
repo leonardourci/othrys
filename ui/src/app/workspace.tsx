@@ -52,7 +52,7 @@ import { Detail } from '#web-tasks/detail.tsx'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 import { TaskCreate } from '#web-tasks/task-create.tsx'
 import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
-import { FloatingCards, floatingPlaces } from '#web-tasks/floating-cards.tsx'
+import { FloatingCards, floatingPlaces, useBackClosesCard } from '#web-tasks/floating-cards.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { useInstallationPending } from '#web-workers/dispatch-resource.ts'
@@ -558,6 +558,10 @@ export function TitanView({
       },
     },
   })
+  useBackClosesCard({
+    id: phone && active ? expandedIds.at(-1) ?? null : null,
+    close: closeCard,
+  })
   const floatActions = useStableActions({
     actions: {
       closeLast: () => {
@@ -810,6 +814,16 @@ export function TitanView({
     )
   }
 
+  const openCardRows = new Set(expandedIds.flatMap(id => {
+    const card = state.cards[id]
+
+    return card ? [
+      taskProjectGroup({
+        state,
+        card,
+      }),
+    ] : []
+  }))
   const pinnedColumns = columns.filter(column => column.id === IDEAS_COLUMN)
   const sortableColumns = columns.filter(column => column.id !== IDEAS_COLUMN)
   const titanMenu = (
@@ -1294,6 +1308,7 @@ export function TitanView({
                                 titanId={navigation.titanId}
                                 view={view}
                                 save={save}
+                                holdsOpenCard={openCardRows.has(c.id)}
                                 dropProject={ideasDestination({
                                   state,
                                   column: c.id,
