@@ -12,7 +12,6 @@ interface Starts {
   error?: string
 }
 
-// Until the edited levels are read again, each result stays with its model, so nothing jumps under the pointer.
 function carriedOver({
   levels,
   before,
