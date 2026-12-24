@@ -1,6 +1,7 @@
 import type { ThreadDelta } from '#titan/thread-delta.ts'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { commands as cliCommands } from './cli.ts'
 import { approval } from './confirmations.ts'
 import { project } from '#projects/cli.ts'
@@ -23,9 +24,7 @@ export { MAX_BODY } from './server-protocol.ts'
 export { CLI_COMMANDS } from './command-registry.ts'
 
 export const WEB_ROOT = import.meta.filename.endsWith('.ts') ? join(
-  import.meta.dirname,
-  '..',
-  '..',
+  OTHRYS_ROOT,
   'dist',
   'ui',
 ) : join(

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFil
 import { dirname, join, resolve } from 'node:path'
 import { log } from '#core/diagnostics.ts'
 import { readSettingsFile } from '#settings/file.ts'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { TitanError } from '#store/errors.ts'
 import { configuredHome } from '#store/paths.ts'
 import { defaultLogin, loginFolder } from '#workers/dispatch-config.ts'
@@ -36,12 +37,6 @@ const CONFIG_FILES: Record<HookHarness, string> = {
 }
 
 const IGNORE_HOOK_FAILURE = ' 2>/dev/null || true'
-
-const INSTALLATION_FOLDER = join(
-  import.meta.dirname,
-  '..',
-  '..',
-)
 
 function quote({ value }: { value: string }): string {
   return `'${value.replace(
@@ -151,7 +146,7 @@ function merged({
       }) => {
         const handler: Handler = {
           type: 'command',
-          command: `${runtime}${quote({ value: hookProgramPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: INSTALLATION_FOLDER })}` : ''}${IGNORE_HOOK_FAILURE}`,
+          command: `${runtime}${quote({ value: hookProgramPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: OTHRYS_ROOT })}` : ''}${IGNORE_HOOK_FAILURE}`,
           timeout: TIMEOUT_SECONDS,
         }
 

@@ -219,6 +219,11 @@ test(
       titan,
       levels: { premium: { effort: 'high' } },
     })
+    const blocked = usage.locator('[data-level="simple"] .level-blocked')
+    await blocked.evaluate(element => element.setAttribute(
+      'data-before-edit',
+      '',
+    ))
     await hard.getByRole(
       'button',
       { name: 'Remove default model on claude:test' },
@@ -232,6 +237,9 @@ test(
         return document.levels.hard!.models.length === 1 && document.levels.premium!.effort === 'high'
       },
     })
+    await hard.locator('.model-chip').nth(1)
+      .waitFor({ state: 'detached' })
+    expect(await blocked.getAttribute('data-before-edit')).toBe('')
 
     await hard.getByRole(
       'button',

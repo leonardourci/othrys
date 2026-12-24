@@ -2,6 +2,7 @@ import { messageLookupCommand } from '#titan/message-reference.ts'
 import { taskMention } from '#titan/mentions.ts'
 import type { TitanStatus } from '#titan/model.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
+import { clock } from '#web-shared/time.ts'
 import type { Compaction } from '#workers/compaction/model.ts'
 
 export type { DraftComment as ChatComment } from '#titan/drafts/model.ts'
@@ -382,40 +383,6 @@ export function duration({ ms }: { ms: number }) {
 
   return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`
 }
-
-export const clock = (() => {
-  const options: Intl.DateTimeFormatOptions = {
-    hour: 'numeric',
-    minute: '2-digit',
-  }
-  const minutes = new Intl.DateTimeFormat(
-    [],
-    options,
-  )
-  const seconds = new Intl.DateTimeFormat(
-    [],
-    {
-      ...options,
-      second: '2-digit',
-    },
-  )
-
-  return ({
-    at,
-    seconds: showSeconds = false,
-  }: {
-    at: string
-    seconds?: boolean
-  }) => {
-    const date = new Date(at)
-
-    if (Number.isNaN(date.getTime())) {
-      return date.toLocaleTimeString()
-    }
-
-    return (showSeconds ? seconds : minutes).format(date)
-  }
-})()
 
 // Shown in the header only while Titan cannot start: nothing else can happen until a start works.
 export const titanDown = ({ status }: { status?: TitanStatus }) => status?.state === 'down'

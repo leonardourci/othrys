@@ -1,10 +1,7 @@
 import { MessageBubble, MessageFooter } from './message-surface.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
-import { INSCRIBE_SKILL } from '#setup/skill-names.ts'
-import { upgradeMilestoneIcon } from '#upgrade/model.ts'
-import { namedVersions } from '#cli/version-name.ts'
 import { isPolisWarning } from '#titan/polis-warning-text.ts'
-import { skillIcon } from './skill-icons.ts'
+import { ChatLine, POLIS_WARNING_ICON } from './chat-line.tsx'
 import type { TurnActions } from '#titan/conversation.ts'
 import type { Catalog } from '#titan/transcripts-catalog.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
@@ -24,8 +21,9 @@ import {
   type KeyboardEvent as KeyEvent,
 } from 'react'
 import { useTouch } from '#web-shared/screen.ts'
+import { clock } from '#web-shared/time.ts'
 import { ChatTokensContext } from './chat-token-text.tsx'
-import { clock,commentReplySummary,copiedText,orderedComments,type ChatComment } from './chat.ts'
+import { commentReplySummary,copiedText,orderedComments,type ChatComment } from './chat.ts'
 import { leadingTask, ownMessage, type TurnTiming } from '#titan/chat-messages.ts'
 import { copyMessageChips } from './clipboard.ts'
 import { CommentAnnotations } from './comment-annotations.tsx'
@@ -52,7 +50,6 @@ import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 
 const messageOf = ({ target }: { target: Element }) => target.closest('.message-row')
 const SELECTION_ACTIONS_SELECTOR = '.comment-pill, .comment-dock'
-const POLIS_WARNING_ICON = 'warning'
 let highlights = 0
 
 function selectionBelongsToMessages({
@@ -129,45 +126,6 @@ function ChatMessageText({
       </SavedTaskLabels.Provider>
     </ChatTokensContext.Provider>
   )
-}
-
-function milestoneIconName({ text }: { text: string }) {
-  if (isPolisWarning({ text })) {
-    return POLIS_WARNING_ICON
-  }
-
-  if (text === 'Inscribed') {
-    return skillIcon({
-      skill: {
-        name: INSCRIBE_SKILL,
-        builtin: true,
-      },
-    })
-  }
-
-  return upgradeMilestoneIcon({ text })
-}
-
-function MilestoneIcon({ text }: { text: string }) {
-  const name = milestoneIconName({ text })
-
-  return name ? <Icon name={name} size={ICON_SIZE.inline} /> : null
-}
-
-function MilestoneText({
-  text,
-  commit,
-}: {
-  text: string
-  commit?: string
-}) {
-  const shown = namedVersions({ text })
-
-  if (!commit) {
-    return <span>{shown}</span>
-  }
-
-  return <Tooltip content={commit}><span tabIndex={0}>{shown}</span></Tooltip>
 }
 
 interface RowComment {
@@ -269,14 +227,7 @@ const MessageRow = memo(function MessageRow({
   }
 
   return entry.kind === 'divider' ? (
-    <div
-      className="chat-divider mx-0 my-2.5 flex items-center gap-2.5 text-meta text-muted before:flex-1 before:border-t before:border-line before:content-empty after:flex-1 after:border-t after:border-line after:content-empty"
-      role="separator"
-      aria-label={entry.text}
-    >
-      <MilestoneIcon text={entry.text} />
-      <MilestoneText text={entry.text} commit={entry.commit} />
-    </div>
+    <ChatLine text={entry.text} at={entry.at} commit={entry.commit} />
   ) : (
     <>
       {fold?.notes.length ? (

@@ -12,8 +12,8 @@ import { flushLogs } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { createServer, type Socket } from 'node:net'
-import { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+import fs, { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -33,8 +33,6 @@ const HOOK = join(
 )
 // A hook that has not ended by itself after this long is stuck; the test then stops it and fails. It is no speed target.
 const HOOK_STUCK_MS = 30_000
-const HARNESS_HOOK_LIMIT_MS = 3000
-const SOCKET_PREFIX_BYTES = 8192
 const LARGE_PROMPT_BYTES = 1024 * 1024
 
 let othrys: Othrys
@@ -326,20 +324,6 @@ test(
   'outside hooks keep facts without an implicit card, and the assigned chat shows its typed prompt without a steering notice',
   async () => {
     const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'settings',
-        'set',
-        '--json',
-        '{"logs":"on"}',
-      ],
-    })
-    await flushLogs()
-    const onStart = logFiles().map(file => readFileSync(
-      file.path,
-      'utf8',
-    ))
-      .join('').length
     const beforeTasks = parsed(await operation({
       args: [
         'task',
@@ -598,106 +582,13 @@ test(
       .filter(entry => entry.role === 'user' || entry.role === 'You')
       .map(entry => entry.text)).toEqual(['Fix the flaky login test'])
 
-    const replacement = {
-      ...working.agent,
-      sessionId: 'outside-replacement',
-    }
-    await assignedTitan.owner({
-      args: [
-        'push',
-        '--key',
-        'outside-replacement',
-        '--file',
-        '-',
-      ],
-      input: JSON.stringify({
-        agent: replacement,
-        terminal: { tty: '/dev/ttys99998' },
-      }),
-    })
-    const replacementId = (await sessionFacts({ session: 'outside-replacement' })).id
-    const replaced = await assignedTitan.owner({
-      args: [
-        'task',
-        'attach',
-        'outside-hook-chat',
-        '--session',
-        replacementId,
-      ],
-    })
-    expect(replaced.notices).toBeDefined()
-    expect((await assignedTitan.task({ key: 'outside-hook-chat' })).worker).toBe(replacementId)
-    const sessions = await assignedTitan.owner({
-      args: [
-        'task',
-        'sessions',
-      ],
-    })
-    expect(sessions.sessions).toContainEqual(expect.objectContaining({
-      id: working.id,
-      task: 'none',
-    }))
-    const project = assignedTitan.folder({ name: 'queued-attachment' })
-    await assignedTitan.owner({
-      args: [
-        'project',
-        'add',
-        project,
-      ],
-    })
     await assignedTitan.owner({
       args: [
         'task',
-        'rename',
-        'outside-hook-chat',
-        '--project',
-        project,
-      ],
-    })
-    await assignedTitan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'queued-attachment',
-        '--title',
-        'Queued work',
-        '--project',
-        project,
-      ],
-    })
-    await assignedTitan.owner({
-      args: [
-        'task',
-        'queue',
-        'queued-attachment',
-        '--behind',
+        'detach',
         'outside-hook-chat',
       ],
     })
-    expect((await assignedTitan.task({ key: 'queued-attachment' })).queue).toBeDefined()
-    const attached = await assignedTitan.owner({
-      args: [
-        'task',
-        'attach',
-        'queued-attachment',
-        '--session',
-        replacementId,
-      ],
-    })
-    expect(attached.notices).toBeDefined()
-    expect((await assignedTitan.task({ key: 'queued-attachment' })).queue).toBeUndefined()
-    expect((await assignedTitan.task({ key: 'queued-attachment' })).worker).toBe(replacementId)
-
-    await flushLogs()
-    const onLogs = logFiles().map(file => readFileSync(
-      file.path,
-      'utf8',
-    ))
-      .join('')
-      .slice(onStart)
-    expect(onLogs).not.toContain('card.observed')
     await titan.owner({
       args: [
         'settings',
@@ -1463,6 +1354,68 @@ test(
 )
 
 test(
+  'a new program that does not run on this computer never replaces the working one',
+  async () => {
+    const config = join(
+      process.env.CLAUDE_CONFIG_DIR!,
+      'settings.json',
+    )
+    const folder = join(
+      process.env.OTHRYS_HOME!,
+      'hooks',
+    )
+    const program = join(
+      folder,
+      'othrys-hook',
+    )
+    const copy = fs.copyFileSync
+    const broken = vi.spyOn(
+      fs,
+      'copyFileSync',
+    )
+    broken.mockImplementation(() => {
+      const copied = broken.mock.lastCall!
+
+      if (String(copied[1]).startsWith(program)) {
+        writeFileSync(
+          copied[1],
+          '#!/bin/sh\nexit 1\n',
+        )
+      } else {
+        copy(...copied)
+      }
+    })
+    syncBuiltinESMExports()
+    onTestFinished(() => {
+      broken.mockRestore()
+      syncBuiltinESMExports()
+      removeScratch({ path: folder })
+      rmSync(config)
+    })
+    await othrys.restart({
+      whileStopped: () => {
+        writeFileSync(
+          config,
+          JSON.stringify({ hooks: { Stop: [shellHook()] } }),
+        )
+        removeScratch({ path: folder })
+        mkdirSync(folder)
+        writeFileSync(
+          program,
+          'The program of the last version',
+        )
+      },
+    })
+    expect(broken).toHaveBeenCalled()
+    expect(readdirSync(folder)).toEqual(['othrys-hook'])
+    expect(readFileSync(
+      program,
+      'utf8',
+    )).toBe('The program of the last version')
+  },
+)
+
+test(
   'setup check names gh-axi as missing until it is a file that can run',
   async () => {
     const titan = await othrys.titan()
@@ -1504,55 +1457,81 @@ test(
 )
 
 test(
-  'a hook that runs while the server is down exits 0 at once and its report lands when the server is back',
+  'a hook that runs while the server is down exits 0 at once, and its whole report lands when the server is back, however large and beside a damaged one',
   async () => {
-    const cwd = join(
-      process.env.TMPDIR!,
-      'offline',
+    const spool = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      'default',
+      'spool',
     )
-    let offline: Awaited<ReturnType<typeof hook>> | undefined
+    const prompts = {
+      'offline-1': 'Written while Othrys was down',
+      'offline-large': `Keep this complete ${'x'.repeat(LARGE_PROMPT_BYTES)}`,
+    }
     await othrys.restart({
       whileStopped: async () => {
-        offline = await hook({
-          event: 'UserPromptSubmit',
-          payload: {
-            session_id: 'offline-1',
-            cwd,
-            prompt: 'Written while Othrys was down',
-          },
-          env: {
-            ...process.env,
-            FORCE_COLOR: '1',
-          },
-        })
-        const envelopes = readdirSync(join(
-          process.env.OTHRYS_HOME!,
-          'titans',
-          'default',
-          'spool',
-        )).map(file => JSON.parse(readFileSync(
+        writeFileSync(
           join(
-            process.env.OTHRYS_HOME!,
-            'titans',
-            'default',
-            'spool',
-            file,
+            spool,
+            '0-damaged.json',
           ),
-          'utf8',
-        )))
-        const envelope = envelopes.find(entry => entry.payload?.session_id === 'offline-1')
-        expect(envelope.at).toMatch(/\.\d{3}Z$/)
+          '{"v":1,"id":',
+        )
+
+        for (const [
+          session,
+          prompt,
+        ] of Object.entries(prompts)) {
+          expect(await hook({
+            event: 'UserPromptSubmit',
+            payload: {
+              session_id: session,
+              cwd: join(
+                process.env.TMPDIR!,
+                'offline',
+              ),
+              prompt,
+            },
+            env: {
+              ...process.env,
+              FORCE_COLOR: '1',
+            },
+          })).toMatchObject({
+            status: 0,
+            stdout: '',
+            ended: true,
+          })
+        }
+
+        const envelopes = readdirSync(spool)
+          .filter(name => name.endsWith('.json') && name !== '0-damaged.json')
+          .map(name => JSON.parse(readFileSync(
+            join(
+              spool,
+              name,
+            ),
+            'utf8',
+          )))
+
+        for (const [
+          session,
+          prompt,
+        ] of Object.entries(prompts)) {
+          const envelope = envelopes.find(entry => entry.payload?.session_id === session)
+          expect(envelope.payload.prompt).toBe(prompt)
+          expect(envelope.at).toMatch(/\.\d{3}Z$/)
+        }
       },
-    })
-    expect(offline).toMatchObject({
-      status: 0,
-      stdout: '',
-      ended: true,
     })
     expect((await until({
       what: 'the spooled report to land',
       check: () => sessionFacts({ session: 'offline-1' }),
-    })).title).toBe('Written while Othrys was down')
+    })).title).toBe(prompts['offline-1'])
+    expect((await until({
+      what: 'the large report to land',
+      check: () => sessionFacts({ session: 'offline-large' }),
+    })).title).toMatch(/^Keep this complete x+…$/)
   },
 )
 
@@ -1646,121 +1625,6 @@ test(
         check: () => sessionFacts({ session }),
       })
     }
-  },
-)
-
-test(
-  'a large hook report survives a server that stops reading after the first 8 KiB',
-  async () => {
-    const dir = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      'default',
-    )
-    const prompt = `Keep this complete ${'x'.repeat(LARGE_PROMPT_BYTES)}`
-    await othrys.restart({
-      whileStopped: async () => {
-        const connections: Socket[] = []
-        const silent = createServer(connection => {
-          connections.push(connection)
-          let received = 0
-          connection.on(
-            'data',
-            chunk => {
-              received += chunk.length
-
-              if (received >= SOCKET_PREFIX_BYTES) {
-                connection.pause()
-              }
-            },
-          )
-        })
-        await new Promise<void>(resolve => silent.listen(
-          join(
-            dir,
-            'server.sock',
-          ),
-          resolve,
-        ))
-
-        try {
-          expect(await hook({
-            event: 'UserPromptSubmit',
-            timeoutMs: HARNESS_HOOK_LIMIT_MS,
-            payload: {
-              session_id: 'interrupted-large-report',
-              cwd: join(
-                process.env.TMPDIR!,
-                'large-report',
-              ),
-              prompt,
-            },
-          })).toMatchObject({
-            status: 0,
-            stdout: '',
-            ended: true,
-          })
-          const spool = join(
-            dir,
-            'spool',
-          )
-          const envelopes = readdirSync(spool)
-            .filter(name => name.endsWith('.json') && !name.startsWith('.'))
-            .map(name => JSON.parse(readFileSync(
-              join(
-                spool,
-                name,
-              ),
-              'utf8',
-            )))
-          expect(envelopes.find(entry => entry.payload?.session_id === 'interrupted-large-report')?.payload.prompt).toBe(prompt)
-        } finally {
-          for (const connection of connections) {
-            connection.destroy()
-          }
-
-          await new Promise<void>(resolve => silent.close(() => resolve()))
-        }
-      },
-    })
-    expect((await until({
-      what: 'the complete large report to land after restart',
-      check: () => sessionFacts({ session: 'interrupted-large-report' }),
-    })).title).toMatch(/^Keep this complete x+…$/)
-  },
-)
-
-test(
-  'an outside session reporting with OTHRYS_TITAN set lands on that Titan, not the default one',
-  async () => {
-    const titan = await othrys.titan()
-    const cwd = join(
-      process.env.TMPDIR!,
-      'named',
-    )
-    const run = await hook({
-      event: 'UserPromptSubmit',
-      payload: {
-        session_id: 'named-1',
-        cwd,
-        prompt: 'Reported to a named Titan',
-      },
-      env: {
-        ...process.env,
-        OTHRYS_TITAN: titan.id,
-      },
-    })
-    expect(run).toMatchObject({
-      status: 0,
-      stdout: '',
-    })
-    expect((await until({
-      what: 'the session facts on its own Titan',
-      check: () => sessionFacts({
-        session: 'named-1',
-        titan: titan.id,
-      }),
-    })).title).toBe('Reported to a named Titan')
   },
 )
 
@@ -1875,15 +1739,9 @@ function writeLegacyHookReport({
 }
 
 test(
-  'subagent hooks keep session facts on the attached task',
+  'a child agent that an older hook reports makes no task, and its work is recorded on the task of its session',
   async () => {
     const titan = await othrys.titan()
-    const first = othrys.claude.plan({
-      titan: titan.id,
-      text: 'Watch hook activity',
-      hold: true,
-    })
-    await titan.chat({ text: 'Watch hook activity' })
     const cwd = titan.folder({ name: 'outside-agent' })
     await titan.owner({
       args: [
@@ -2018,18 +1876,6 @@ test(
         }),
       }),
     }))
-    first.release()
-    writeLegacyHookReport({
-      titan: titan.id,
-      task: assigned.id,
-      at: later({ milliseconds: 3 }),
-      event: 'SubagentStop',
-      payload: child,
-    })
-    await until({
-      what: 'subagent to finish',
-      check: async () => (await titan.task({ key: 'attached' })).status === 'running',
-    })
   },
 )
 

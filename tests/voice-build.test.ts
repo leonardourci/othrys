@@ -52,8 +52,11 @@ test(
       'server/diagnostics/context.ts',
       'server/diagnostics/log-failure.ts',
       'server/diagnostics/repeated-lines.ts',
+      'server/store/installation.ts',
       'server/store/paths.ts',
       'server/store/storage.ts',
+      'setup/config/titan-accounts.example.json',
+      'setup/config/titan-dispatch.example.json',
     ]) {
       const destination = join(
         root,

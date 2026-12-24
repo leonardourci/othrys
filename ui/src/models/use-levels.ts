@@ -37,7 +37,6 @@ export function useLevels({
   const starts = useStartsNow({
     command,
     document: saved?.document,
-    ready: !!saved,
   })
 
   const send = async ({ build }: { build: BuildPatch }) => {

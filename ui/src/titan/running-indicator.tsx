@@ -5,7 +5,8 @@ import type { QueuedUpdate } from '#titan/wakes.ts'
 import { LiveLabel } from '#web-shared/ui/live-label.tsx'
 import { Tooltip,TooltipPanel,TooltipSection } from '#web-shared/ui/tooltip.tsx'
 import { useEffect,useState,type ReactNode } from 'react'
-import { clock,duration } from './chat.ts'
+import { clock } from '#web-shared/time.ts'
+import { duration } from './chat.ts'
 import { WorkingDots } from './streaming.tsx'
 
 export function Running({
