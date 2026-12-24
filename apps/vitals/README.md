@@ -135,8 +135,8 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 
 | File | Holds | Limit |
 | --- | --- | --- |
-| `history/<day>.jsonl` | one line for each minute watched from its start to its end, in one file for each UTC day | 30 days, or `keepMinutesDays` in the settings; about 0.4 MB a day |
-| `logs/<day>.jsonl` | what the program did, in one file for each UTC day | 7 days; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
+| `history/<day>.jsonl` | one line for each minute watched from its start to its end, in one file for each UTC day | today and the 30 days before it, or as many as `keepMinutesDays` in the settings says; about 0.4 MB a day |
+| `logs/<day>.jsonl` | what the program did, in one file for each UTC day | today and the 7 days before it; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
 | `name` | the name you gave the computer | 60 characters on one line |
 | `settings.json` | your settings, such as `{"keepMinutesDays": 90}`; you write it, and `serve` reads it when it starts and when a day begins | |
 

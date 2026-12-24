@@ -23,9 +23,17 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// Nothing right after a gap, because core use needs two samples.
-    pub fn now(&self, home: &Home) -> Option<Reading> {
-        (self.samples.len() > 1).then(|| Reading::of(&self.samples, home))
+    /// Nothing until two samples follow a gap: core use needs two, and older ones are over.
+    pub fn now(&self, at: DateTime<Utc>, home: &Home) -> Option<Reading> {
+        let last = self.samples.last()?;
+        if at - last.at > GAP {
+            return None;
+        }
+        let recent = self
+            .samples
+            .partition_point(|sample| sample.at < last.at - MINUTE);
+        let minute = &self.samples[recent..];
+        (minute.len() > 1).then(|| Reading::of(minute, home))
     }
 
     pub fn add(&mut self, sample: Sample, home: &Home) {
@@ -38,7 +46,7 @@ impl Watch {
         self.notice_sensors(&sample, home);
         let running = self.samples.last().map(|last| minute_of(last.at));
         let minute = minute_of(sample.at);
-        let oldest = sample.at - MINUTE - EVERY;
+        let oldest = sample.at - MINUTE - GAP;
         self.samples.push(sample);
         if let Some(finished) = running.filter(|running| *running < minute) {
             self.finish(finished, home);
@@ -56,7 +64,7 @@ impl Watch {
         let [first, .., last] = &watched[..] else {
             return;
         };
-        let missed_its_start = first.at - at > EVERY;
+        let missed_its_start = first.at > at && self.samples[0].at >= at;
         if missed_its_start {
             return;
         }

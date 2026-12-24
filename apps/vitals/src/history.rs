@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
+    path::Path,
 };
 
 pub const FOLDER: &str = "history";
@@ -52,20 +53,25 @@ pub fn between(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Minut
     home.day_files(FOLDER)
         .iter()
         .filter(|(day, _)| (from.date_naive()..=to.date_naive()).contains(day))
-        .filter_map(|(_, file)| fs::read_to_string(file).ok())
-        .flat_map(|text| {
-            text.lines()
-                .filter_map(|line| serde_json::from_str(line).ok())
-                .filter(|minute: &Minute| minute.at >= from && minute.at < to)
-                .collect::<Vec<_>>()
-        })
+        .flat_map(|(_, file)| minutes_in(file))
+        .filter(|minute| minute.at >= from && minute.at < to)
+        .collect()
+}
+
+fn minutes_in(file: &Path) -> Vec<Minute> {
+    let bytes = fs::read(file).unwrap_or_default();
+    String::from_utf8_lossy(&bytes)
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
         .collect()
 }
 
 pub fn hot_since(home: &Home, now: DateTime<Utc>) -> DateTime<Utc> {
     let mut since = now;
     let mut allowance = UNSAVED;
-    for minute in between(home, now - TimeDelta::days(1), now).iter().rev() {
+    let days = home.day_files(FOLDER).into_iter().rev();
+    let minutes = days.flat_map(|(_, file)| minutes_in(&file).into_iter().rev());
+    for minute in minutes.filter(|minute| minute.at < now) {
         let adjoins = since - minute.at <= allowance;
         if !adjoins || minute.heat.state != Some(HeatState::Hot) {
             break;
