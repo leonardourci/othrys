@@ -70,13 +70,24 @@ function noteAnswer({
     return
   }
 
-  log({
+  const line = {
     operation: 'machines.answer',
-    level: now ? undefined : 'warn',
     name: machine.reach,
-    status: now ? 'back' : 'away',
-    error,
-  })
+  }
+
+  if (now) {
+    log({
+      ...line,
+      status: 'back',
+    })
+  } else {
+    log({
+      ...line,
+      level: 'warn',
+      status: 'away',
+      error,
+    })
+  }
 }
 
 async function readMachine({ machine }: { machine: Machine }): Promise<Machine> {
