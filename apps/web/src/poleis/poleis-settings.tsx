@@ -98,9 +98,7 @@ function Names({
   return (
     <ChipList role="list" aria-label={label}>
       {names.map(name => (
-        <Chip key={name} role="listitem" icon={icon}>
-          <span className="truncate font-mono">{name}</span>
-        </Chip>
+        <Chip key={name} role="listitem" icon={icon}>{name}</Chip>
       ))}
     </ChipList>
   )
