@@ -105,6 +105,7 @@ export function ActionBubble({
   return (
     <span
       className={look === 'inline' ? 'action-label inline-flex min-w-0'
+        // eslint-disable-next-line no-restricted-syntax -- The live line of what an agent does, not a chip.
         : 'action-bubble inline-flex h-5.5 w-max max-w-action min-w-0 flex-initial items-center rounded-full border border-line bg-background px-2 py-0 font-medium text-ink empty:hidden [&_img]:text-muted [&_svg]:text-muted'}
     >
       <LiveLabel<Shown>

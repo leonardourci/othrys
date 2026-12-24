@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import * as eventLog from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
-import { memoryPath, readMemory, saveMemory } from '#memory/files.ts'
+import { memoryDir, memoryPath, readMemory, saveMemory } from '#memory/files.ts'
 import { POLIS_ICONS, pickPolis } from '#poleis/looks.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { othrys as runOthrys, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -957,6 +957,8 @@ test(
       `Write(/${personal}/**)`,
       `Bash(*${basename(personal)}*)`,
       'Bash(*my*notes*)',
+      `Edit(/${memoryDir()}/**)`,
+      'Bash(*memory*)',
     ]))
     expect(handlers.filter(handler => handler.if?.includes(work))).toEqual([])
 
@@ -1070,6 +1072,25 @@ test(
         }),
         JSON.stringify(input),
       ).toMatchObject({ permissionDecision: 'deny' })
+    }
+
+    const theirMemory = memoryPath({ file: 'poleis/personal.md' })
+    const ourMemory = memoryPath({ file: 'poleis/work.md' })
+    const wrongMemory = answer({
+      tool: 'Edit',
+      input: { file_path: theirMemory },
+    })
+    expect(wrongMemory.permissionDecision).toBe('deny')
+    expect(wrongMemory.permissionDecisionReason).toContain(`use ${ourMemory}, or repeat this call`)
+
+    for (const memory of [
+      theirMemory,
+      ourMemory,
+    ]) {
+      expect(answer({
+        tool: 'Edit',
+        input: { file_path: memory },
+      })).toBe('')
     }
 
     const refused = answer({ input: { file_path: theirs } })

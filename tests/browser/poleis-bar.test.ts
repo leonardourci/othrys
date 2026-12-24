@@ -942,3 +942,69 @@ test(
     await page.waitForURL(`${root}/titan/${artemis.id}/`)
   },
 )
+
+test(
+  'the New polis form adds folders with a + named for screen readers, and the cross on a folder takes only that one away',
+  async () => {
+    const kept = poseidon.folder({ name: 'kept' })
+    const dropped = poseidon.folder({ name: 'dropped' })
+    const before = Object.keys(savedSettings().poleis ?? {})
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: poseidon.id,
+    })
+    await button({
+      within: titanBar({ page }),
+      name: 'New Titan or polis',
+    }).click()
+    const form = page.getByRole(
+      'dialog',
+      { name: 'New Titan or polis' },
+    )
+    await button({
+      within: form,
+      name: 'New polis',
+    }).click()
+
+    for (const folder of [
+      dropped,
+      kept,
+    ]) {
+      await button({
+        within: form,
+        name: 'Add folder',
+      }).click()
+      await form.getByRole(
+        'textbox',
+        { name: 'Folder' },
+      ).fill(folder)
+      await page.keyboard.press('Enter')
+    }
+
+    await button({
+      within: form,
+      name: `Remove ${dropped}`,
+    }).click()
+    await button({
+      within: form,
+      name: 'Accounts',
+    }).click()
+    await form.getByRole(
+      'option',
+      { name: 'claude:test' },
+    ).click()
+    await button({
+      within: form,
+      name: 'Make polis',
+    }).click()
+    await until({
+      what: 'the new polis saved with the folder that stayed',
+      check: () => {
+        const poleis = savedSettings().poleis ?? {}
+        const made = Object.keys(poleis).find(name => !before.includes(name))
+
+        return made !== undefined && poleis[made]!.folders.join() === kept
+      },
+    })
+  },
+)
