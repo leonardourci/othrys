@@ -282,13 +282,18 @@ test(
       `#!/bin/sh\ntouch '${ran}'\n`,
       { mode: 0o755 },
     )
+
     for (const harness of HARNESSES.filter(harness => harness !== 'agent')) {
       writeFileSync(
-        join(source, harness),
+        join(
+          source,
+          harness,
+        ),
         '#!/bin/sh\nexit 0\n',
         { mode: 0o755 },
       )
     }
+
     writeFileSync(
       join(
         source,
@@ -361,7 +366,10 @@ test(
     expect(readFileSync(
       blocked,
       'utf8',
-    )).toBe(`${commands.map(([command, ...args]) => `${command === agents.local.command[0] ? 'agent' : command} ${args.join(' ')}`).join('\n')}\n`)
+    )).toBe(`${commands.map(([
+      command,
+      ...args
+    ]) => `${command === agents.local.command[0] ? 'agent' : command} ${args.join(' ')}`).join('\n')}\n`)
     expect(existsSync(ran)).toBe(false)
   },
 )
