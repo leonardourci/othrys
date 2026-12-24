@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Smaller page snapshots.** The server compresses large page socket messages, including the first home snapshot, when the client supports compression. In a test with a large home, the snapshot was about a sixth of its original size.
+- **Smaller page snapshots.** The server compresses large page messages, so the first snapshot of a large home arrives at about a sixth of its size.
 
 ## Fixed
 
