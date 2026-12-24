@@ -8,6 +8,7 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { PolisLooks, polisTone } from './polis-looks.tsx'
+import { lastTitanIn, useRememberLastTitan } from './polis-last-titan.ts'
 import { titanTitle } from './view.ts'
 
 const FIT = {
@@ -258,17 +259,20 @@ function PolisHead({
     </>
   )
   const shape = 'polis-head relative flex h-6.5 items-center gap-1.5 rounded-full px-2'
-  const first = group.titans[0]
+  const target = lastTitanIn({
+    polis: group.name,
+    titans: group.titans,
+  })
 
-  if (current || !first) {
+  if (current || !target) {
     return <span className={shape}>{content}</span>
   }
 
   return (
     <Button
       className={`${shape} min-h-0 py-0`}
-      aria-label={`${group.name}: open ${titanTitle(first)}`}
-      onClick={() => open({ titan: first.id })}
+      aria-label={`${group.name}: open ${titanTitle(target)}`}
+      onClick={() => open({ titan: target.id })}
     >{content}
     </Button>
   )
@@ -353,6 +357,13 @@ export function PolisBar({
   const groups = polisGroups({
     titans,
     poleis,
+  })
+  const holdsSelected = ({ group }: { group: PolisGroup }) =>
+    group.titans.some(titan => titan.id === selected)
+  const selectedPolis = groups.find(group => holdsSelected({ group }))?.name
+  useRememberLastTitan({
+    polis: selectedPolis,
+    titan: selected,
   })
   const content = JSON.stringify([
     selected,
