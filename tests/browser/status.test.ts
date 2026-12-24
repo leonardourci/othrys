@@ -158,7 +158,10 @@ const sendToTitan = ({
 })
 
 type BadgeFrame = Record<string, string | undefined>
-type BadgeWindow = Window & { badgeFrames: BadgeFrame[], badgeFrameRequest?: number }
+type BadgeWindow = Window & {
+  badgeFrames: BadgeFrame[]
+  badgeFrameRequest?: number
+}
 
 const recordBadges = ({
   page,
@@ -169,9 +172,11 @@ const recordBadges = ({
 }) => page.evaluate(
   selectors => {
     const badgeWindow = window as unknown as BadgeWindow
+
     if (badgeWindow.badgeFrameRequest !== undefined) {
       cancelAnimationFrame(badgeWindow.badgeFrameRequest)
     }
+
     const frames: BadgeFrame[] = []
     Object.assign(
       window,
