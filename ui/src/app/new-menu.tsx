@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import type { TitanSummary } from '#core/server-titans.ts'
-import { POLIS_COLORS, POLIS_ICONS, pickPolis } from '#poleis/looks.ts'
+import { pickPolis } from '#poleis/looks.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
 import { pickName } from '#titan/titan-names.ts'
 import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
@@ -8,18 +8,18 @@ import type { Command } from '#web-app/connection.ts'
 import { AccountChip } from '#web-models/account-chip.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Chip } from '#web-shared/ui/chip.tsx'
-import { Button, Input } from '#web-shared/ui/controls.tsx'
+import { Button, Input, useBusy } from '#web-shared/ui/controls.tsx'
 import { IconPicker } from '#web-shared/ui/icon-picker.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { Popover } from '#web-shared/ui/popover.tsx'
 import { SuggestionPicker, type PickerItem } from '#web-shared/ui/suggestion-picker.tsx'
 import { TitanNameEditor, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
-import { polisGroups, polisTone } from './polis-bar.tsx'
+import { polisGroups } from './polis-bar.tsx'
+import { ColorChoices, POLIS_ICON_IDS, polisIconOf, polisTone } from './polis-looks.tsx'
 import { titanTitle } from './view.ts'
 
 const EYEBROW = 'px-0.5 text-meta tracking-eyebrow text-muted uppercase'
-const POLIS_ICON_IDS = POLIS_ICONS.map(icon => polisIconId({ icon }))
 const NAME_BUTTON = 'min-h-0 min-w-0 flex-1 cursor-text justify-start px-1.5 py-0.5 font-bold'
 
 interface NewTitan {
@@ -178,29 +178,6 @@ function NewTitanForm({
   )
 }
 
-function ColorChoice({
-  color,
-  chosen,
-  pick,
-}: {
-  color: string
-  chosen: boolean
-  pick(): void
-}) {
-  const ring = chosen ? 'ring-2 ring-polis ring-offset-2 ring-offset-surface' : ''
-
-  return (
-    <Button
-      role="radio"
-      aria-checked={chosen}
-      aria-label={color}
-      className={`size-6 min-h-0 rounded-full bg-polis p-0 text-surface enabled:hover:bg-polis ${polisTone({ color })} ${ring}`}
-      onClick={pick}
-    >{chosen && <Icon name="check" size={ICON_SIZE.badge} />}
-    </Button>
-  )
-}
-
 function FolderChips({
   folders,
   change,
@@ -348,7 +325,7 @@ function NewPolisForm({
   const [
     icon,
     setIcon,
-  ] = useState(polisIconId({ icon: look.icon }))
+  ] = useState(look.icon)
   const [
     color,
     setColor,
@@ -361,8 +338,50 @@ function NewPolisForm({
     accounts,
     setAccounts,
   ] = useState<string[]>([])
+  const [
+    refusal,
+    setRefusal,
+  ] = useState<string>()
+  const [
+    saving,
+    save,
+  ] = useBusy()
   const { effective } = useTitanDispatch({ command })
   const registered = Object.keys(effective?.accounts ?? {})
+  const missing = accounts.length ? undefined : 'Add an account'
+  const note = refusal ?? missing
+
+  const make = () => save({
+    save: async () => {
+      setRefusal(undefined)
+
+      try {
+        await command({
+          name: 'polis',
+          args: [
+            '--new',
+            '--name',
+            name,
+            '--icon',
+            icon,
+            '--color',
+            color,
+            '--accounts',
+            accounts.join(','),
+            ...folders.length ? [
+              '--folders',
+              folders.join(','),
+            ] : [],
+            '--event-id',
+            crypto.randomUUID(),
+          ],
+        })
+        close()
+      } catch (error) {
+        setRefusal(error instanceof Error ? error.message : String(error))
+      }
+    },
+  })
 
   return (
     <div className={`new-polis flex flex-col gap-2 ${polisTone({ color })}`}>
@@ -370,10 +389,10 @@ function NewPolisForm({
       <span className="flex min-w-0 items-center gap-1.5 text-polis">
         <IconPicker
           label="Change icon"
-          value={icon}
+          value={polisIconId({ icon })}
           choices={POLIS_ICON_IDS}
           size={ICON_SIZE.heading}
-          pick={({ icon }) => setIcon(icon)}
+          pick={({ icon: id }) => setIcon(polisIconOf({ id }) ?? icon)}
         />
         {editing ? (
           <Input
@@ -404,25 +423,17 @@ function NewPolisForm({
           </Button>
         )}
       </span>
-      <div role="radiogroup" aria-label="Color" className="flex items-center gap-2 px-0.5">
-        {POLIS_COLORS.map(choice => (
-          <ColorChoice
-            key={choice}
-            color={choice}
-            chosen={choice === color}
-            pick={() => setColor(choice)}
-          />
-        ))}
-      </div>
+      <ColorChoices color={color} pick={({ color: choice }) => setColor(choice)} />
       <FolderChips folders={folders} change={({ folders }) => setFolders(folders)} />
       <AccountsSelect
         accounts={registered}
         chosen={accounts}
         change={({ chosen }) => setAccounts(chosen)}
       />
-      <span className="flex justify-end gap-1.5">
+      <span className="flex items-center justify-end gap-1.5">
+        {note && <span role={refusal ? 'alert' : 'status'} className={`mr-auto text-meta ${refusal ? 'text-red' : 'text-muted'}`}>{note}</span>}
         <Button variant="surface" onClick={close}>Cancel</Button>
-        <Button variant="primary" disabled>Make polis</Button>
+        <Button variant="primary" disabled={!!missing || saving} onClick={make}>Make polis</Button>
       </span>
     </div>
   )
