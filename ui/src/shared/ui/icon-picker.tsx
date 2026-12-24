@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Button } from './controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Popover } from './popover.tsx'
@@ -8,12 +9,14 @@ export function IconPicker({
   label,
   size = ICON_SIZE.control,
   pick,
+  footer,
 }: {
   value: string
   choices: string[]
   label: string
   size?: number
   pick({ icon }: { icon: string }): void
+  footer?: ReactNode
 }) {
   return (
     <Popover
@@ -23,21 +26,24 @@ export function IconPicker({
       trigger={<Icon name={value} size={size} />}
     >
       {({ close }) => (
-        <div className="icon-grid grid grid-cols-7 gap-1 [&>.button]:h-9 [&>.button]:min-h-0 [&>.button]:border [&>.button]:border-transparent [&>.button]:p-0 [&>.button[aria-selected=true]]:border-gold-line [&>.button[aria-selected=true]]:bg-gold-wash [&>.button[aria-selected=true]]:text-gold" role="listbox" aria-label={label}>
-          {choices.map(icon => (
-            <Button
-              key={icon}
-              role="option"
-              aria-selected={icon === value}
-              aria-label={icon}
-              title={icon}
-              onClick={() => {
-                pick({ icon }); close()
-              }}
-            ><Icon name={icon} size={ICON_SIZE.brand} />
-            </Button>
-          ))}
-        </div>
+        <>
+          <div className="icon-grid grid grid-cols-7 gap-1 [&>.button]:h-9 [&>.button]:min-h-0 [&>.button]:border [&>.button]:border-transparent [&>.button]:p-0 [&>.button[aria-selected=true]]:border-gold-line [&>.button[aria-selected=true]]:bg-gold-wash [&>.button[aria-selected=true]]:text-gold" role="listbox" aria-label={label}>
+            {choices.map(icon => (
+              <Button
+                key={icon}
+                role="option"
+                aria-selected={icon === value}
+                aria-label={icon}
+                title={icon}
+                onClick={() => {
+                  pick({ icon }); close()
+                }}
+              ><Icon name={icon} size={ICON_SIZE.brand} />
+              </Button>
+            ))}
+          </div>
+          {footer && <div className="mt-3">{footer}</div>}
+        </>
       )}
     </Popover>
   )

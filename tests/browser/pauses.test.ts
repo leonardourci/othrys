@@ -12,7 +12,7 @@ for (const width of [
   390,
 ]) {
   test(
-    `Titan Stop everything asks first and remains available while idle and paused at width ${width}, in the top bar on a phone`,
+    `Titan Stop everything asks first and remains available while idle and paused at width ${width}, in the current Titan's segment of the top bar`,
     async () => {
       const titan = await app.titan()
       const page = await openTitan({
@@ -26,7 +26,7 @@ for (const width of [
         reducedMotion: true,
       })
       const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
-      const controls = width === 390 ? page.locator('header[aria-label="Othrys navigation"]') : chat
+      const controls = page.locator('header[aria-label="Othrys navigation"]')
       const stop = controls.getByRole(
         'button',
         {
@@ -114,8 +114,9 @@ for (const width of [
         },
       ).count()).toBe(0)
 
+      expect(await chat.locator('.titan-head').count()).toBe(0)
+
       if (width === 390) {
-        expect(await chat.locator('.titan-head').count()).toBe(0)
         await stop.click()
         await stopping.getByRole(
           'button',
@@ -174,7 +175,7 @@ test(
       titanId: titan.id,
       reducedMotion: true,
     })
-    const head = page.locator(`[data-titan-workspace="${titan.id}"] .titan-head`)
+    const head = page.locator('header[aria-label="Othrys navigation"]')
     await head.getByRole(
       'button',
       {

@@ -48,7 +48,6 @@ export function PauseControl({
   connected,
   notify,
   tooltip,
-  compact = false,
   cards,
 }: {
   scope: PauseScope | PauseScope[]
@@ -57,7 +56,6 @@ export function PauseControl({
   connected: boolean
   notify({ text }: { text: string }): void
   tooltip?: string
-  compact?: boolean
   cards?: TitanState['cards']
 }) {
   const [
@@ -134,7 +132,7 @@ export function PauseControl({
   return (
     <>
       <Tooltip content={tooltip ?? hint} asChild>
-        {compact || (!titan && !paused) ? (
+        {titan || !paused ? (
           <IconButton
             icon={icon}
             label={label}

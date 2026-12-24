@@ -1,4 +1,3 @@
-import { PauseControl } from '#web-pauses/pause-control.tsx'
 import { liveStatusLabel, observedStatus } from '#web-tasks/observed-status.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
 import { kept } from '#web-shared/stable.ts'
@@ -36,8 +35,6 @@ import { useComposerSources } from './composer-sources.tsx'
 import { Composer } from './composer.tsx'
 import { TitanAgent } from './titan-agent.tsx'
 import { TitanHead } from './titan-head.tsx'
-import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
-import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { type TitanIdentity } from './titan-title.tsx'
 import { TraceTexts, useTraceReader } from './trace-texts.ts'
 import { Messages,type ChatEntry } from './messages.tsx'
@@ -599,7 +596,6 @@ export const TitanChat = memo(function TitanChat({
     ),
   } : { unavailable: QUEUE_UNAVAILABLE }
   const down = titanDown({ status: state.titanStatus })
-  const phone = phoneLayout({ width: useWorkspaceViewport().width })
   const showsTools = traces({
     view,
     card: TITAN_CARD,
@@ -632,7 +628,7 @@ export const TitanChat = memo(function TitanChat({
         flexBasis: width ?? view.titanWidth,
       })}
     >
-      {(!phone || down) && (
+      {down && (
         <TitanHead
           name={identity?.name ?? config.name}
           icon={identity?.icon}
@@ -640,19 +636,7 @@ export const TitanChat = memo(function TitanChat({
           editTitan={editTitan}
           connected={connected}
         >
-          {!phone && (
-            <span className="ml-auto flex items-center gap-2">
-              <PauseControl
-                scope={{ titan: true }}
-                paused={Boolean(state.pause)}
-                command={command}
-                connected={connected}
-                notify={notify}
-                cards={state.cards}
-              />
-            </span>
-          )}
-          {down && <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>}
+          <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>
         </TitanHead>
       )}
       <TraceTexts.Provider value={readTraces}>

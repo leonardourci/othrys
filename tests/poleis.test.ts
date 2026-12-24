@@ -1,13 +1,44 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { readMemory, saveMemory } from '#memory/files.ts'
-import { settingsPath } from '#settings/file.ts'
+import { pickPolis } from '#poleis/looks.ts'
+import { settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
+
+test(
+  'a suggested polis name is unused after the city names are taken',
+  () => {
+    const names = [
+      'athens',
+      'sparta',
+      'delphi',
+      'corinth',
+      'thebes',
+      'rhodes',
+      'piraeus',
+      'epidaurus',
+      'olympia',
+      'syracuse',
+      'knossos',
+      'argos',
+      'lesbos',
+      'mycenae',
+      'miletus',
+      'polis-17',
+    ]
+    const poleis = Object.fromEntries(names.map(name => [
+      name,
+      {},
+    ]))
+
+    expect(pickPolis({ poleis }).name).toBe('polis-18')
+  },
+)
 import { taskStateText } from './setup/task-folder.ts'
 import { git } from './setup/upgrade.ts'
 
@@ -969,5 +1000,196 @@ test(
       && session.env.OTHRYS_ACTOR === 'titan')!
     expect(own.env.OTHRYS_POLIS).toBe('personal')
     expect(JSON.stringify(own.config?.settings)).toContain(`Read(/${work}/**)`)
+  },
+)
+
+test(
+  'othrys polis makes a polis and changes one, a create sent again changes nothing, and what settings.json refuses is refused with nothing saved',
+  async () => {
+    settingsKeptAfter()
+    const make = [
+      'polis',
+      '--new',
+      '--name',
+      'athens',
+      '--accounts',
+      'claude:test',
+      '--icon',
+      'owl',
+      '--color',
+      'rose',
+    ]
+    const made = await titan.owner({ args: make })
+    expect(made).toMatchObject({
+      polis: 'athens',
+      changed: ['poleis.athens'],
+    })
+    expect(savedSettings().poleis!.athens).toEqual({
+      folders: [],
+      accounts: ['claude:test'],
+      icon: 'owl',
+      color: 'rose',
+    })
+    expect((await titan.owner({ args: make })).changed).toEqual([])
+
+    const folder = titan.folder({ name: 'athens' })
+    const changed = await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'athens',
+        '--folders',
+        folder,
+        '--color',
+        'teal',
+      ],
+    })
+    expect(changed.changed).toEqual([
+      'poleis.athens.folders',
+      'poleis.athens.color',
+    ])
+    expect(savedSettings().poleis!.athens).toEqual({
+      folders: [folder],
+      accounts: ['claude:test'],
+      icon: 'owl',
+      color: 'teal',
+    })
+    expect(readFileSync(
+      settingsChangesPath(),
+      'utf8',
+    )).toContain('"key":"poleis.athens.color"')
+
+    const before = savedSettings().poleis
+    const refusals: [string[], string][] = [
+      [
+        [
+          '--new',
+          '--name',
+          'work',
+          '--accounts',
+          'claude:test',
+        ],
+        'polis work already exists',
+      ],
+      [
+        [
+          '--name',
+          'nowhere',
+          '--color',
+          'teal',
+        ],
+        'there is no polis nowhere',
+      ],
+      [
+        [
+          '--new',
+          '--name',
+          'delphi',
+        ],
+        'a new polis needs at least one account',
+      ],
+      [
+        [
+          '--new',
+          '--name',
+          'delphi',
+          '--accounts',
+          'claude:nobody',
+        ],
+        'claude:nobody is not a registered account',
+      ],
+      [
+        [
+          '--name',
+          'athens',
+          '--folders',
+          personal,
+        ],
+        'a folder belongs to one polis',
+      ],
+      [
+        [
+          '--name',
+          'athens',
+          '--icon',
+          'nope',
+        ],
+        '--icon nope is not one of',
+      ],
+      [
+        [
+          '--name',
+          'Athens!',
+          '--color',
+          'teal',
+        ],
+        'polis name Athens! is not valid',
+      ],
+    ]
+
+    for (const [
+      args,
+      error,
+    ] of refusals) {
+      const refused = await titan.ownerRefused({
+        args: [
+          'polis',
+          ...args,
+        ],
+      })
+      expect(refused.error).toContain(error)
+    }
+
+    const stale = await titan.ownerRefused({
+      args: [
+        'polis',
+        '--name',
+        'athens',
+        '--color',
+        'slate',
+        '--if-revision',
+        '1',
+      ],
+    })
+    expect(stale.code).toBe('REVISION_CONFLICT')
+    expect(savedSettings().poleis).toEqual(before)
+  },
+)
+
+test(
+  'a polis change sent again with its event id after a later change leaves the later change',
+  async () => {
+    settingsKeptAfter()
+    const recolor = ({
+      color,
+      eventId,
+    }: {
+      color: string
+      eventId: string
+    }) => titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'work',
+        '--color',
+        color,
+        '--event-id',
+        eventId,
+      ],
+    })
+    await recolor({
+      color: 'rose',
+      eventId: 'recolor-work-rose',
+    })
+    await recolor({
+      color: 'teal',
+      eventId: 'recolor-work-teal',
+    })
+    const retried = await recolor({
+      color: 'rose',
+      eventId: 'recolor-work-rose',
+    })
+    expect(retried.changed).toEqual([])
+    expect(savedSettings().poleis!.work!.color).toBe('teal')
   },
 )
