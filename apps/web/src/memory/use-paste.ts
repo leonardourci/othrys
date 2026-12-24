@@ -5,7 +5,6 @@ import { checkImages, pastedImages, uploadImage } from '#web-titan/image-upload.
 
 const LINK = /^https?:\/\/\S+$/
 
-// Pasted pictures and links go to the caret of the raw text, or to the end while the Markdown shows.
 export function usePaste({
   field,
   shown,
@@ -68,6 +67,10 @@ export function usePaste({
           failures.forEach(failure => notify({ text: failure }))
 
           for (const file of images) {
+            if (signal.aborted) {
+              break
+            }
+
             try {
               insert({
                 added: await uploadImage({
