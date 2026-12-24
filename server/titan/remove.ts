@@ -13,7 +13,7 @@ import { titanRemoval } from '#core/server-state.ts'
 import { TitanError } from '#store/errors.ts'
 import { checkCopy, removeCopy } from '#projects/copy-check.ts'
 import { titanConfig } from './config.ts'
-import { updateSettingsFile } from '#settings/file.ts'
+import { readSettingsFile, updateSettingsFile } from '#settings/file.ts'
 import { titanEvent } from './titan.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
@@ -171,7 +171,7 @@ async function replaceLastTitan({
 
   const freshId = await replace({
     titanId: id,
-    polis: state.config?.polis,
+    polis: readSettingsFile().document.titans[id]?.polis,
   })
   const agent = state.config?.titan.agent
 
