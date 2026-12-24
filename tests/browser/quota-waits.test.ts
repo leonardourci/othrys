@@ -96,21 +96,6 @@ test.each([
     await notice.waitFor({ state: 'visible' })
 
     await chat.getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday 6:00 PM\)$/).waitFor()
-    const time = notice.locator('time')
-    expect(await time.textContent()).toMatch(/^\d{1,2}:\d{2}\s[AP]M$/)
-
-    if (width === 390) {
-      await time.tap()
-      await notice.getByText(FULL_TIME).waitFor()
-    } else {
-      await time.focus()
-      await page.getByRole('tooltip').filter({ hasText: FULL_TIME })
-        .waitFor()
-      await time.hover()
-      await page.getByRole('tooltip').filter({ hasText: FULL_TIME })
-        .waitFor()
-    }
-
     const users = notice.getByText(
       'Titan and 1 worker use it',
       { exact: true },
@@ -125,6 +110,21 @@ test.each([
     } else {
       await users.hover()
       await page.getByRole('tooltip').filter({ hasText: 'Quota worker' })
+        .waitFor()
+    }
+
+    const time = notice.locator('time')
+    expect(await time.textContent()).toMatch(/^\d{1,2}:\d{2}\s[AP]M$/)
+
+    if (width === 390) {
+      await time.tap()
+      await notice.getByText(FULL_TIME).waitFor()
+    } else {
+      await time.focus()
+      await page.getByRole('tooltip').filter({ hasText: FULL_TIME })
+        .waitFor()
+      await time.hover()
+      await page.getByRole('tooltip').filter({ hasText: FULL_TIME })
         .waitFor()
     }
 

@@ -1989,9 +1989,10 @@ test(
     await quiet.owner({
       args: [
         'task',
-        'note',
+        'rename',
         'idle-here',
-        'Written while the account is out',
+        '--title',
+        'Renamed while the account is out',
       ],
     })
     expect(lines({ titan: quiet })).toEqual([])
@@ -2038,7 +2039,7 @@ test(
       {
         task: undefined,
         waiting: true,
-        text: `${out}. Waiting cards: ${idleId} (idle-here).`,
+        text: `${out}. Waiting cards: ${idleId} (Renamed while the account is out).`,
       },
     ])
   },
