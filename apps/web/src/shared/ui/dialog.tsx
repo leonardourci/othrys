@@ -21,6 +21,8 @@ function OpenDialog({
   title,
   className = '',
   presentation = 'modal',
+  divider = true,
+  lead,
   actions,
   layoutId,
   style,
@@ -34,6 +36,8 @@ function OpenDialog({
   layoutId?: string
   style?: CSSProperties
   opener?: HTMLElement
+  divider?: boolean
+  lead?: ReactNode
   // Buttons for the dialog's subject, shown before Close.
   actions?: ReactNode
   close(): void
@@ -164,7 +168,8 @@ function OpenDialog({
       onMouseDown={popover ? undefined : backdropPressed}
       onClick={popover ? undefined : backdropClicked}
     >
-      <header className="dialog-head flex items-start gap-2 border-b border-line px-4 pt-3.5 pb-2.5 [&>h2]:flex-1 [&>h2]:font-brand">
+      <header className={`dialog-head flex items-start gap-2 px-4 pt-3.5 [&>h2]:flex-1 [&>h2]:font-brand ${divider ? 'border-b border-line pb-2.5' : ''}`}>
+        {lead}
         <h2 id={heading}>{title}</h2>
         {actions}
         <IconButton

@@ -1,12 +1,13 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import * as eventLog from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { memoryDir, memoryPath, readMemory, saveMemory } from '#memory/files.ts'
 import { POLIS_ICONS, pickPolis } from '#poleis/looks.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
-import { othrys as runOthrys, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { operation, othrys as runOthrys, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
@@ -828,6 +829,164 @@ test(
 )
 
 test(
+  'a project attached to poleis runs in its Titan\'s polis when that is one of them, else in its own, never refuses, and a started task stays in its polis',
+  async () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.third = {
+          folders: [],
+          accounts: ['claude:work'],
+        }
+      },
+    })
+
+    const startIn = async ({
+      name,
+      poleis,
+    }: {
+      name: string
+      poleis?: string[]
+    }) => {
+      const repo = titan.folder({ name: `work/${name}` })
+
+      for (const args of [
+        [
+          'init',
+          '-b',
+          'main',
+        ],
+        [
+          'commit',
+          '--allow-empty',
+          '-m',
+          'initial',
+        ],
+      ]) {
+        git({
+          cwd: repo,
+          args,
+        })
+      }
+
+      editSettings({
+        change: ({ document }) => {
+          document.projects[name] = {
+            repo,
+            titans: [titan.id],
+            ...poleis ? { poleis } : {},
+          }
+        },
+      })
+      const receipt = await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--title',
+          name,
+          '--key',
+          name,
+          '--project',
+          name,
+          '--level',
+          'medium',
+        ],
+      })
+
+      return {
+        cwd: receipt.agent.folder as string,
+        text: JSON.stringify(receipt),
+        login: await loginOf({ cwd: receipt.agent.folder as string }),
+      }
+    }
+
+    const both = await startIn({
+      name: 'both',
+      poleis: [
+        'work',
+        'personal',
+      ],
+    })
+    expect(both.login).toBe(personalLogin)
+    expect((await startIn({
+      name: 'only-work',
+      poleis: ['work'],
+    })).login).toBe(workLogin)
+    expect((await startIn({ name: 'by-folder' })).login).toBe(workLogin)
+
+    const elsewhere = await startIn({
+      name: 'elsewhere',
+      poleis: [
+        'work',
+        'third',
+      ],
+    })
+    const warning = 'project elsewhere is attached to the poleis work, third and not to personal, this Titan’s polis; the task runs in personal'
+    expect(elsewhere.login).toBe(personalLogin)
+    expect(elsewhere.text).toContain(warning)
+    expect(both.text).not.toContain('is attached to the poleis')
+    const { id } = await titan.task({ key: 'elsewhere' })
+    await until({
+      what: 'the warning on the task',
+      check: () => taskStateText({ task: id }).includes(warning),
+    })
+
+    editSettings({
+      change: ({ document }) => {
+        document.projects.elsewhere!.poleis = [
+          'work',
+          'gone',
+        ]
+      },
+    })
+    const check = parsed(await operation({
+      env: process.env,
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    }))
+    expect(check.missing).toContainEqual(expect.objectContaining({
+      name: 'polis:gone',
+      missing: 'project elsewhere is attached to polis gone, which poleis does not have',
+    }))
+
+    const session = await titan.agent({ cwd: both.cwd })
+    await until({
+      what: 'the first turn to finish',
+      check: () => session.answered === 1,
+    })
+    await othrys.restart({ restored: titan })
+    editSettings({
+      change: ({ document }) => {
+        document.projects.both!.poleis = []
+      },
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'both',
+        '--text',
+        'one more thing',
+      ],
+    })
+    await until({
+      what: 'the started task to go on with its account',
+      check: () => othrys.claude.sessions.some(({
+        cwd,
+        env,
+        received,
+      }) => cwd === both.cwd && env.CLAUDE_CONFIG_DIR === personalLogin
+        && env.OTHRYS_POLIS === 'personal'
+        && received.some(text => text.includes('one more thing'))),
+    })
+  },
+)
+
+test(
   'a worker whose account left its polis does not start again after a restart, while a one-off keeps working',
   async () => {
     const start = async ({
@@ -1267,6 +1426,146 @@ test(
     })
     expect(stale.code).toBe('REVISION_CONFLICT')
     expect(savedSettings().poleis).toEqual(before)
+  },
+)
+
+test(
+  'renaming a polis takes its Titans and its memory along and tells them, and a polis goes only when no Titan is in it',
+  async () => {
+    settingsKeptAfter()
+    const files = [
+      'work',
+      'guests',
+      'earlier',
+    ].map(polis => `poleis/${polis}.md`)
+    onTestFinished(() => files.forEach(file => rmSync(
+      memoryPath({ file }),
+      { force: true },
+    )))
+    const [
+      work,
+      guests,
+      earlier,
+    ] = files as [string, string, string]
+    const accounts = savedSettings().poleis!.work!.accounts
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id]!.polis = 'work'
+        document.titans.gone = {
+          ...document.titans[titan.id]!,
+          name: 'Gone',
+        }
+        document.poleis!.empty = {
+          folders: [],
+          accounts,
+        }
+      },
+    })
+    saveMemory({
+      file: work,
+      text: 'Clients come first.',
+    })
+    saveMemory({
+      file: earlier,
+      text: 'From a polis that is gone.',
+    })
+    const change = ({ args }: { args: string[] }) => [
+      'polis',
+      '--name',
+      ...args,
+    ]
+
+    for (const [
+      args,
+      error,
+    ] of [
+        [
+          [
+            'work',
+            '--rename',
+            'personal',
+          ],
+          'polis personal already exists',
+        ],
+        [
+          [
+            'work',
+            '--rename',
+            'earlier',
+          ],
+          'still holds the memory of an earlier polis',
+        ],
+        [
+          [
+            'work',
+            '--rename',
+            'Clients!',
+          ],
+          'is not valid',
+        ],
+        [
+          [
+            'work',
+            '--rename',
+            'guests',
+            '--color',
+            'teal',
+          ],
+          'each go alone',
+        ],
+        [
+          [
+            'work',
+            '--remove',
+          ],
+          'polis work still has',
+        ],
+      ] as [string[], string][]) {
+      expect((await titan.ownerRefused({ args: change({ args }) })).error).toContain(error)
+    }
+
+    expect(readMemory({ file: work })).toBe('Clients come first.')
+    expect(readMemory({ file: earlier })).toBe('From a polis that is gone.')
+
+    const rename = [
+      ...change({ args: ['work'] }),
+      '--rename',
+      'guests',
+      '--event-id',
+      'rename-work',
+    ]
+    expect(await titan.owner({ args: rename })).toMatchObject({
+      polis: 'guests',
+      accounts,
+    })
+    expect((await titan.owner({ args: rename })).changed).toEqual([])
+    const renamed = savedSettings()
+    expect(Object.keys(renamed.poleis!)).toEqual([
+      'personal',
+      'guests',
+      'empty',
+    ])
+    expect(renamed.titans[titan.id]!.polis).toBe('guests')
+    expect(readMemory({ file: guests })).toBe('Clients come first.')
+    expect(readMemory({ file: work })).toBe('')
+    expect(eventLog.readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    }).filter(event => JSON.stringify(event.data).includes('The polis work is now called guests. Its memory is memory/poleis/guests.md.')))
+      .toHaveLength(1)
+
+    await titan.owner({
+      args: change({
+        args: [
+          'empty',
+          '--remove',
+        ],
+      }),
+    })
+    expect(Object.keys(savedSettings().poleis!)).toEqual([
+      'personal',
+      'guests',
+    ])
   },
 )
 
