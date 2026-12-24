@@ -302,18 +302,29 @@ test(
       composer,
       stop,
     } = await openChat({})
-    const answered = Promise.withResolvers<void>()
+    const reconnected = Promise.withResolvers<void>()
+    let greeted = false
     page.on(
       'websocket',
       socket => socket.on(
         'framereceived',
         ({ payload }) => {
-          if (payload.includes('"build"')) {
-            answered.resolve()
+          greeted ||= payload.includes('"type":"hello"')
+
+          if (greeted && payload.includes('"type":"latest"')) {
+            reconnected.resolve()
           }
         },
       ),
     )
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).click()
+    await stop.waitFor()
     await page.evaluate(() => {
       Reflect.set(
         window,
@@ -325,16 +336,12 @@ test(
         'an-earlier-build',
       )
     })
-    await workspace.getByRole(
-      'button',
-      {
-        name: 'Dictate reply',
-        exact: true,
-      },
-    ).click()
-    await stop.waitFor()
     await othrys.restart()
-    await answered.promise
+    await reconnected.promise
+    expect(await page.evaluate(() => Reflect.has(
+      window,
+      'openedBeforeUpgrade',
+    ))).toBe(true)
     await stop.click()
     await page.waitForFunction(() => !Reflect.has(
       window,
