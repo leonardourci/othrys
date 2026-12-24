@@ -47,29 +47,29 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 
 | Folder | Holds |
 |---|---|
-| `server/cli/` | the `othrys` entry, its help and version, and the commands declared with `defineCommand` in `commands/` |
-| `server/core/` | the app shell that composes the features: native event logs, in-memory state and the writer, the closed event unions and the pure reducer, the CLI registry, and the server and host, with the resumed home socket |
-| `server/store/` | storage primitives: private folders, durable writes, spool files, native log headers, snapshots, event ids and `TitanError` |
-| `server/tasks/` | tasks, cards and columns, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `server/tasks/delivery/` |
-| `server/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, the queue and spend; compaction in `server/workers/compaction/` |
-| `server/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
-| `server/message-queue/` | the owner's queued messages for Titan and for task workers: when they go, holding them after Stop or a failed turn, and the `titan queue` and `task queued` commands |
-| `server/chat/` | Titan chat capture from open pages, startup recovery from events and transcripts, the log writer, pager and `titan chat` command |
-| `server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
-| `server/documents/` | the shared `documents/` folder, its header template and the migration from `research/` |
-| `server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
-| `server/poleis/` | poleis: the folders, accounts, icon and color of each, their settings definition and checks; other features import `poleis.service.ts` |
-| `server/preferences/` | view and layout preferences and their commands |
-| `server/settings/` | `settings.json`, the one file every setting lives in: its JSON Schema (written out as `settings.schema.json`), reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
-| `server/oracle/` | on-demand Oracle search over tasks, events and notes |
-| `server/usage/` | account readings: `usage.service.ts`, the one file other features import, reads each account once through the `AccountReading` interface and its `quota-axi` reader and shares it with dispatch, the composer and the usage window |
-| `server/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
-| `server/runner/` | the runner process and its link: framed TCP link, the hub's runner door, the runner's dial loop and `othrys runner start` |
-| `server/routine-helper/` | the routine helper: its state, leases, runner and commands |
-| `server/setup/` | setup checks, the hook and skill installers, skill names and the login service |
-| `server/upgrade/` | `/upgrade`: the queue, runner and restart |
-| `server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
-| `server/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `server/integrations/cli.ts` |
+| `apps/server/cli/` | the `othrys` entry, its help and version, and the commands declared with `defineCommand` in `commands/` |
+| `apps/server/core/` | the app shell that composes the features: native event logs, in-memory state and the writer, the closed event unions and the pure reducer, the CLI registry, and the server and host, with the resumed home socket |
+| `apps/server/store/` | storage primitives: private folders, durable writes, spool files, native log headers, snapshots, event ids and `TitanError` |
+| `apps/server/tasks/` | tasks, cards and columns, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `apps/server/tasks/delivery/` |
+| `apps/server/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, the queue and spend; compaction in `apps/server/workers/compaction/` |
+| `apps/server/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
+| `apps/server/message-queue/` | the owner's queued messages for Titan and for task workers: when they go, holding them after Stop or a failed turn, and the `titan queue` and `task queued` commands |
+| `apps/server/chat/` | Titan chat capture from open pages, startup recovery from events and transcripts, the log writer, pager and `titan chat` command |
+| `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
+| `apps/server/documents/` | the shared `documents/` folder, its header template and the migration from `research/` |
+| `apps/server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
+| `apps/server/poleis/` | poleis: the folders, accounts, icon and color of each, their settings definition and checks; other features import `poleis.service.ts` |
+| `apps/server/preferences/` | view and layout preferences and their commands |
+| `apps/server/settings/` | `settings.json`, the one file every setting lives in: its JSON Schema (written out as `settings.schema.json`), reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
+| `apps/server/oracle/` | on-demand Oracle search over tasks, events and notes |
+| `apps/server/usage/` | account readings: `usage.service.ts`, the one file other features import, reads each account once through the `AccountReading` interface and its `quota-axi` reader and shares it with dispatch, the composer and the usage window |
+| `apps/server/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
+| `apps/server/runner/` | the runner process and its link: framed TCP link, the hub's runner door, the runner's dial loop and `othrys runner start` |
+| `apps/server/routine-helper/` | the routine helper: its state, leases, runner and commands |
+| `apps/server/setup/` | setup checks, the hook and skill installers, skill names and the login service |
+| `apps/server/upgrade/` | `/upgrade`: the queue, runner and restart |
+| `apps/server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
+| `apps/server/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `apps/server/integrations/cli.ts` |
 | `ui/` | the React + Vite + Tailwind Titan: its page shell in `ui/src/app/`, shared UI primitives in `ui/src/shared/ui/`, and one folder per feature beside them |
 | `shells/` | Electron desktop and Capacitor Android hosts; UI stays in `ui/` |
 | `hook-program/` | the hook Othrys installs in Claude Code and Codex, one small Rust program |
@@ -77,7 +77,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `skills/` | the agent skills shipped with the CLI: `othrys-use-cli`, `othrys-report-progress`, and Titan's `othrys-orchestrate` contract with its detail skills (`othrys-manage-workers`, `othrys-arrange-columns`, `inscribe`, `othrys-set-up`, `othrys-set-up-remote-access`, `othrys-change-settings`) |
 | `scripts/build/` | `pnpm run build`, which builds beside `dist` and replaces it only after the build passed |
 | `scripts/hook-program/` | puts the hook program's copies in a build |
-| `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `server/settings/schema.ts` |
+| `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `apps/server/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
 | `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, `code-fingerprint.ts`, which tells whether the code changed since tests passed, and `name-retried-tests.ts`, which names in CI the tests that passed only when run again |
 | `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes |
@@ -99,7 +99,7 @@ CodeRabbit is the on-request challenger before merge, replacing a separate agent
 - The reducer is pure and deterministic: no I/O, clock or randomness inside it. Applying the same changes to the same starting state gives the same Titan. Restart loads a snapshot and each log tail, then reads each transcript from its last saved turn record.
 - No AI model calls or model tokens anywhere in the Titan's logic. Oracle searches tasks, events and notes with a derived SQLite index, never agent transcripts. Queries catch up only unread events; no index work runs in the background. The server's only token is a local per-install auth token for writes. The browser reads Titan state, shared settings, agent activity, conversation pages and command receipts through one authenticated WebSocket. Reconnect resumes retained home changes by epoch and sequence, with a fresh snapshot when the cursor is unavailable.
 - Hooks are fast and always exit 0, and they never wait on a network call, browser or model. They print nothing, with two exceptions: the session-start hook prints a short summary of the Titan's open work for the session's project, and a rule that blocks a tool call prints the harness's own denial with its reason.
-- GitHub is called only through `githubApi` in `server/integrations/github/api.ts`: `gh api -i` for REST reads, so an unchanged answer costs nothing and a refusal is waited out, and `gh-axi` for GraphQL and writes.
+- GitHub is called only through `githubApi` in `apps/server/integrations/github/api.ts`: `gh api -i` for REST reads, so an unchanged answer costs nothing and a refusal is waited out, and `gh-axi` for GraphQL and writes.
 - The CLI handles immediate actions with plain text output and optional `--json`. Titan and workers read each task's derived `state.md` first. For history, they read `titan.log`, `tasks/<task>/task.log` (a new task's folder is `<YYYY-MM-DD>-<HHMM>--<uuid>`, a sub-task's sits in its parent's `subtasks/`), the relevant `activity.log`, `worker.log` and the optional snapshot. Workers append their assigned `worker.log`.
 
 ## Runtime data

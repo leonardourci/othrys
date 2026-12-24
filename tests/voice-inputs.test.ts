@@ -9,8 +9,8 @@ const inputs = {
   'voice-server/Cargo.toml': '[package]\nname = "voice-test"\n',
   'voice-server/Cargo.lock': 'version = 4\n',
   'scripts/voice/build.ts': 'build()\n',
-  'server/voice/protocol.ts': 'export const VOICE_API_VERSION = 1\n',
-  'server/cli/voice-inputs.ts': 'fingerprint()\n',
+  'apps/server/voice/protocol.ts': 'export const VOICE_API_VERSION = 1\n',
+  'apps/server/cli/voice-inputs.ts': 'fingerprint()\n',
   '.github/workflows/voice-build.yml': 'name: Voice program build\n',
 }
 

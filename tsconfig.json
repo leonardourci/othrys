@@ -22,7 +22,7 @@
     ]
   },
   "include": [
-    "server",
+    "apps/server",
     "scripts",
     "eslint",
     "tests",
