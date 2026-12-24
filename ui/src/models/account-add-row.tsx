@@ -45,6 +45,7 @@ export function AccountAddRow({
     setSignIn,
   ] = useState<string>()
   const signInRequest = useRef(0)
+  const saving = useRef(false)
   const touch = useTouch()
 
   const askSignIn = ({ next }: { next: AccountFields }) => {
@@ -79,6 +80,10 @@ export function AccountAddRow({
   }
 
   const commit = () => {
+    if (saving.current) {
+      return
+    }
+
     const next = {
       ...fields,
       label: fields.label.trim(),
@@ -92,9 +97,12 @@ export function AccountAddRow({
       return
     }
 
+    saving.current = true
     void save({ account: next }).then(
       close,
       (error: unknown) => {
+        saving.current = false
+
         if (!(error instanceof CommandFailure)) {
           throw error
         }
