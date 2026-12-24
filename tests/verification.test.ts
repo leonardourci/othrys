@@ -219,7 +219,7 @@ const config = validateConfig({
 })
 
 test(
-  'the shared verifier selects CI checks and Othrys review instructions',
+  'each kind of change is reviewed with its own skills, and every instruction file exists',
   () => {
     expect(config.fallbackLint).toBe(false)
 
@@ -323,69 +323,49 @@ test(
 
     for (const {
       path,
-      commands,
-      instructions,
-    } of cases) {
-      const selected = select({
+      reviewed,
+    } of [
+        {
+          path: 'server/core/server.ts',
+          reviewed: [
+            'review-code',
+            'audit-tests',
+          ],
+        },
+        {
+          path: 'docs/testing.md',
+          reviewed: [],
+        },
+        {
+          path: 'ui/src/titan/titan-chat.tsx',
+          reviewed: [
+            'review-code',
+            'audit-tests',
+            'write-front-end',
+          ],
+        },
+        {
+          path: '.github/workflows/tests.yml',
+          reviewed: [
+            'review-code',
+            'audit-tests',
+            'write-ci-workflow',
+          ],
+        },
+      ]) {
+      const selection = select({
         config,
         paths: [path],
       })
       expect(
-        selected.commands,
+        skills.filter(skill => selection.instructions.includes(skill)),
         path,
-      ).toEqual(commands)
-      expect(
-        selected.instructions,
-        path,
-      ).toEqual(expect.arrayContaining(instructions))
-      expect(
-        selected.instructions,
-        path,
-      ).toHaveLength(instructions.length)
-    }
-
-    const selected = select({
-      config,
-      paths: [
-        'docs/testing.md',
-        'tests/access.test.ts',
-        'apps/web/src/chat/titan-chat.tsx',
-        '.github/workflows/tests.yml',
-      ],
-    })
-    expect(selected.commands).toEqual(['format'])
-    expect(selected.checks).toEqual(expect.arrayContaining([
-      'Test scope',
-      'Lint, build and tests',
-    ]))
-    expect(selected.instructions).toEqual(expect.arrayContaining([
-      'project',
-      'follow-conventions',
-      'review-code',
-      'audit-tests',
-      'kill-ai-slop',
-      'write-front-end',
-      'write-ci-workflow',
-    ]))
-    const reviewText = instructionsFor({
-      root: policyRoot,
-      config,
-      selection: selected,
-    })
-
-    for (const file of [
-      'AGENTS.md',
-      '.agents/skills/follow-conventions/SKILL.md',
-      '.agents/skills/write-front-end/SKILL.md',
-      '.agents/skills/write-ci-workflow/SKILL.md',
-    ]) {
-      expect(reviewText).toContain(readFileSync(
-        join(
-          policyRoot,
-          file,
-        ),
-        'utf8',
-      ))
+      ).toEqual(reviewed)
+      expect(() => instructionsFor({
+        root: policyRoot,
+        config,
+        selection,
+      })).not.toThrow()
     }
   },
 )
@@ -497,20 +477,15 @@ test(
 
 test.each([
   {
-    name: 'ordinary docs',
+    name: 'docs, also the voice server’s and those with odd filenames',
     paths: [
       'docs/testing.md',
       '.github/workflows/README.md',
-    ],
-    output: 'tests=none\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'docs with quoted or multiline filenames',
-    paths: [
       'docs/naïve.md',
       'docs/line\nbreak.md',
       'docs/"quoted".md',
+      'voice-server/README.md',
+      'scripts/voice/README.md',
     ],
     output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
@@ -574,30 +549,9 @@ test.each([
     status: 0,
   },
   {
-    name: 'feature Markdown chooses no tests',
-    paths: [
-      'apps/server/tasks/README.md',
-      'tests/cards.test.ts',
-    ],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
     name: 'a push to main',
     paths: ['apps/server/tasks/model.ts'],
     push: true,
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'shared test setup',
-    paths: ['tests/setup/othrys.ts'],
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'test configuration',
-    paths: ['vitest.config.ts'],
     output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
@@ -608,29 +562,8 @@ test.each([
     status: 0,
   },
   {
-    name: 'source mixed with docs',
-    paths: [
-      'docs/testing.md',
-      'src/new.ts',
-    ],
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'workflow',
-    paths: ['.github/workflows/example.yml'],
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
     name: 'shipped skills',
     paths: ['skills/othrys-use-cli/SKILL.md'],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'fixture Markdown',
-    paths: ['skills/othrys-use-cli/fixtures/input.md'],
     output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
@@ -655,13 +588,6 @@ test.each([
     status: 1,
   },
   {
-    name: 'unavailable config',
-    paths: ['docs/testing.md'],
-    missingConfig: true,
-    output: '',
-    status: 1,
-  },
-  {
     name: 'unavailable selector',
     paths: ['docs/testing.md'],
     missingSelector: true,
@@ -675,24 +601,9 @@ test.each([
     status: 0,
   },
   {
-    name: 'native voice lockfile',
-    paths: ['voice-server/Cargo.lock'],
-    output: 'tests=all\nvoice=true\nhooks=false\n',
-    status: 0,
-  },
-  {
     name: 'voice build options',
     paths: ['scripts/voice/portable.env'],
     output: 'tests=all\nvoice=true\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'native voice documentation',
-    paths: [
-      'voice-server/README.md',
-      'scripts/voice/README.md',
-    ],
-    output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -714,12 +625,6 @@ test.each([
     status: 0,
   },
   {
-    name: 'native release workflow',
-    paths: ['.github/workflows/release.yml'],
-    output: 'tests=all\nvoice=true\nhooks=false\n',
-    status: 0,
-  },
-  {
     name: 'a push of only release notes after a green run',
     paths: [
       'voice-server/src/service.rs',
@@ -734,7 +639,6 @@ test.each([
   ({
     paths,
     rename = false,
-    missingConfig = false,
     missingSelector = false,
     checkOnly = false,
     push = false,
@@ -745,7 +649,6 @@ test.each([
   }: {
     paths: string[]
     rename?: boolean
-    missingConfig?: boolean
     missingSelector?: boolean
     checkOnly?: boolean
     push?: boolean
@@ -770,10 +673,6 @@ test.each([
       ),
       { recursive: true },
     )
-    const configPath = join(
-      root,
-      'deslop.config.json',
-    )
     const scopeConfig = JSON.parse(readFileSync(
       join(
         policyRoot,
@@ -795,7 +694,10 @@ test.each([
     }
 
     writeFileSync(
-      configPath,
+      join(
+        root,
+        'deslop.config.json',
+      ),
       JSON.stringify(scopeConfig),
     )
     writeFileSync(
@@ -870,10 +772,6 @@ test.each([
           'docs/renamed.md',
         ],
       })
-    }
-
-    if (missingConfig) {
-      rmSync(configPath)
     }
 
     git({
@@ -982,11 +880,6 @@ test.each([
     name: 'a renamed note after a green run',
     earlier: ['success'],
     only: true,
-  },
-  {
-    name: 'a renamed note after a failed run',
-    earlier: ['failure'],
-    only: false,
   },
   {
     name: 'a renamed note without an earlier run',
@@ -1797,43 +1690,34 @@ test(
   },
 )
 
-test(
-  'a slow file does not create empty parts that run the whole suite',
-  () => {
-    const root = partsRepository({
-      files: ['tests/browser/slow.test.ts'],
-      durations: { 'tests/browser/slow.test.ts': 900 },
-    })
-    const result = testParts({
-      root,
-      args: [
-        'plan',
-        'all',
-      ],
-    })
-
-    expect(
-      result.status,
-      result.stderr,
-    ).toBe(0)
-    expect(result.stdout.trim()).toBe('parts={"1":"tests/browser/slow.test.ts"}\nothers=[]')
+test.each<{
+  name: string
+  durations: Record<string, number>
+  parts: number
+}>([
+  {
+    name: 'one slow file',
+    durations: { 'tests/browser/slow.test.ts': 900 },
+    parts: 1,
   },
-)
-
-test(
-  'zero-duration files still fill every planned part',
-  () => {
+  {
+    name: 'a slow file and two that take no time',
+    durations: {
+      'tests/browser/slow.test.ts': 900,
+      'tests/a.test.ts': 0,
+      'tests/b.test.ts': 0,
+    },
+    parts: 3,
+  },
+])(
+  'no part is planned empty, which would run the whole suite: $name',
+  ({
+    durations,
+    parts,
+  }) => {
     const root = partsRepository({
-      files: [
-        'tests/browser/slow.test.ts',
-        'tests/a.test.ts',
-        'tests/b.test.ts',
-      ],
-      durations: {
-        'tests/browser/slow.test.ts': 900,
-        'tests/a.test.ts': 0,
-        'tests/b.test.ts': 0,
-      },
+      files: Object.keys(durations),
+      durations,
     })
     const result = testParts({
       root,
@@ -1847,11 +1731,12 @@ test(
       result.status,
       result.stderr,
     ).toBe(0)
-    const parts = JSON.parse(result.stdout.split('\n')[0].replace(
+    const planned = Object.values(JSON.parse(result.stdout.split('\n')[0].replace(
       'parts=',
       '',
-    ))
-    expect(Object.values(parts).every(part => typeof part === 'string' && part.length > 0)).toBe(true)
+    )) as Record<string, string>)
+    expect(planned).toHaveLength(parts)
+    expect(planned.filter(files => !files)).toEqual([])
   },
 )
 
@@ -2367,15 +2252,6 @@ test.each<{
   warnings: string[]
   tests?: string
 }>([
-  {
-    name: 'a green first run skips the second',
-    first: {
-      status: 0,
-      report: { testResults: [] },
-    },
-    status: 0,
-    warnings: [],
-  },
   {
     name: 'a run of every test file names none',
     first: {

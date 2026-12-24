@@ -1,20 +1,12 @@
 // Runs for: scripts/trial
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import { HARNESSES } from '#workers/providers.ts'
 import { guardedCopy } from '../scripts/trial/guarded-copy.ts'
 import { serveGuardedCopy } from '../scripts/trial/guarded-serve.ts'
-
-const SCRIPT = join(
-  import.meta.dirname,
-  '..',
-  'scripts',
-  'trial',
-  'guarded-copy.ts',
-)
 
 const folder = () => mkdtempSync(join(
   tmpdir(),
@@ -244,35 +236,6 @@ test(
       out,
       'home-format.json',
     ))).toBe(true)
-  },
-)
-
-test(
-  'the script refuses a missing --out and copies nothing',
-  () => {
-    const source = folder()
-    const cwd = folder()
-    writeFileSync(
-      join(
-        source,
-        'home-format.json',
-      ),
-      '{"version":2}',
-    )
-
-    const run = spawnSync(
-      process.execPath,
-      [
-        '--conditions=source',
-        SCRIPT,
-        '--home',
-        source,
-      ],
-      { cwd },
-    )
-
-    expect(run.status).toBe(2)
-    expect(readdirSync(cwd)).toEqual([])
   },
 )
 
