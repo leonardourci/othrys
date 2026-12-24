@@ -253,13 +253,12 @@ impl Service {
             *verified = Some(identity);
         }
         self.phase("loading", None);
-        self.events.emit(Event::LoadStart);
         let started = Instant::now();
         let loaded = self
             .load_engine(&path)
             .await
             .inspect_err(|error| self.failed("load", error))?;
-        self.events.emit(Event::LoadEnd {
+        self.events.emit(Event::Load {
             duration_ms: milliseconds_since(started),
         });
         *engine = Some(loaded);
@@ -529,7 +528,6 @@ async fn download(State(service): State<Arc<Service>>) -> Result<Json<Status>, F
         let app = service.clone();
         let task = tokio::spawn(async move {
             let mut engine = app.engine.lock().await;
-            app.events.emit(Event::DownloadStart);
             let started = Instant::now();
             let outcome = app
                 .cache
@@ -541,7 +539,7 @@ async fn download(State(service): State<Arc<Service>>) -> Result<Json<Status>, F
                 .await;
             match outcome {
                 Ok(path) => {
-                    app.events.emit(Event::DownloadEnd {
+                    app.events.emit(Event::Download {
                         bytes: MODEL_BYTES,
                         duration_ms: milliseconds_since(started),
                     });
@@ -842,7 +840,7 @@ mod tests {
         assert_eq!(running.service.clients.lock().unwrap().connected, 1);
         running.warm(json!({})).await;
         let mut heard = String::new();
-        while !heard.contains("voice.model.load.end") {
+        while !heard.contains("voice.model.load") {
             let chunk = events.chunk().await.unwrap().unwrap();
             heard.push_str(std::str::from_utf8(&chunk).unwrap());
         }
@@ -856,8 +854,7 @@ mod tests {
             [
                 "voice.server.start",
                 "voice.model.verify",
-                "voice.model.load.start",
-                "voice.model.load.end"
+                "voice.model.load"
             ]
         );
         drop(events);

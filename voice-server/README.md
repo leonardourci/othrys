@@ -93,14 +93,14 @@ Downloads use the pinned Hugging Face revision and SHA256, shared cache locks, r
 
 ## Logs
 
-Every start, stop, model download, check, load, unload, transcription and failure is one JSON line, in the form of [Othrys's own logs](../docs/development.md#diagnostic-logs): `v`, `at` (UTC), `level`, `source`, `pid` and `operation`, with `ms` for how long it took. No line holds audio, text, paths or error messages; a failure has the step in `action` and its cause in `code`, such as `TIMEOUT`, `HTTP_503`, `IO_NOTFOUND` or `VOICE_ENGINE_FAILED`.
+Every start, stop, model download, check, load, unload, transcription and failure is one JSON line, in the form [Logging](../docs/logging.md#a-program-of-its-own) sets for every program Othrys works with: `v`, `at` (UTC), `level`, `source`, `pid` and `operation`, with `ms` for how long it took. No line holds audio, text, paths or error messages; a failure has the step in `action` and its cause in `code`, such as `TIMEOUT`, `HTTP_503`, `IO_NOTFOUND` or `VOICE_ENGINE_FAILED`.
 
 | Operation | Says |
 | --- | --- |
 | `voice.server.start` · `voice.server.stop` | The version that started (`name`); why it stopped (`action`: `signal`, `no_clients`) and how long it ran |
-| `voice.model.download.start` · `.end` | The model download, with its size and duration |
+| `voice.model.download` | The model was downloaded, with its size and how long it took |
 | `voice.model.verify` | How long checking the model's checksum took |
-| `voice.model.load.start` · `.end` · `voice.model.unload` | The model entering and leaving memory, and why it left |
+| `voice.model.load` · `voice.model.unload` | The model entering memory, with how long it took, and leaving it, with why |
 | `voice.transcription` | Seconds of audio, decoding and inference time; a `warn` when it took over two seconds and longer than the recording |
 | `voice.error` | A failed `download`, `verify`, `load` or `transcribe` |
 

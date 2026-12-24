@@ -8,11 +8,9 @@ const MAX_CLOCK_LEAD_MS = 60_000
 const OPERATIONS = new Set([
   'voice.server.start',
   'voice.server.stop',
-  'voice.model.download.start',
-  'voice.model.download.end',
+  'voice.model.download',
   'voice.model.verify',
-  'voice.model.load.start',
-  'voice.model.load.end',
+  'voice.model.load',
   'voice.model.unload',
   'voice.transcription',
   'voice.error',
