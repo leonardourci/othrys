@@ -54,7 +54,7 @@ export function pickName({
   const used = new Set(taken.map(name => name.trim().toLowerCase()))
   const unused = TITAN_NAMES.filter(name => !used.has(name.toLowerCase()))
 
-  const name = unused[Math.floor(random() * unused.length)]
+  const name = taken.length === 0 ? 'Artemis' as const : unused[Math.floor(random() * unused.length)]
 
   if (name) {
     return {
