@@ -4,7 +4,7 @@ import type { HelperModels, HelperSetting } from '#settings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { providerFor } from '#web-workers/account-model-picker.tsx'
-import { LevelEffortPicker } from './effort-picker.tsx'
+import { HelperEffortPicker } from './effort-picker.tsx'
 import { AddModelChip } from './level-row.tsx'
 import { shortModel } from './model-chip.tsx'
 import { runOrder } from './run-order.ts'
@@ -82,14 +82,12 @@ export function HelperRow({
   }
 
   return (
-    <div className="helper-row grid grid-cols-level gap-x-3 gap-y-1.5 max-phone:grid-cols-1" data-level="helper">
-      <span className="flex flex-col items-start gap-0.5 max-phone:flex-row max-phone:items-center max-phone:gap-2.5">
-        <span className="inline-flex items-center gap-1.75">
-          <Icon name="helper" size={ICON_SIZE.inline} />
-          <b className="font-mono text-meta tracking-eyebrow uppercase">Routine helper</b>
-        </span>
+    <div className="helper-row flex flex-col gap-1.5" data-level="helper">
+      <span className="inline-flex items-center gap-1.75">
+        <Icon name="helper" size={ICON_SIZE.inline} />
+        <b className="font-mono text-meta tracking-eyebrow uppercase">Routine helper</b>
         {effort && (
-          <LevelEffortPicker
+          <HelperEffortPicker
             command={command}
             connected={connected}
             label="Effort for the routine helper"
@@ -108,7 +106,7 @@ export function HelperRow({
         )}
       </span>
       <span className="text-meta text-muted">Runs Titan’s routine wakes on a cheaper model.</span>
-      <span className="col-span-full flex flex-wrap items-center gap-1.5" aria-label="Routine helper model">
+      <span className="flex flex-wrap items-center gap-1.5" aria-label="Routine helper model">
         {models.length ? models.map((
           model,
           index,

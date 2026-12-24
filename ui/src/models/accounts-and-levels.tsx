@@ -136,7 +136,7 @@ function AccountDropMenu({
   return (
     <div
       ref={menu}
-      className="account-drop col-span-full flex flex-col gap-0.5 rounded-control border border-line bg-surface p-1.5 shadow-menu"
+      className="account-drop flex flex-col gap-0.5 rounded-control border border-line bg-surface p-1.5 shadow-menu"
       role="group"
       aria-label={`Which model on ${drop.account}?`}
     >
