@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useStableActions } from '#web-shared/stable.ts'
-import { checkImages, pastedImages, uploadImage } from '#web-titan/image-upload.ts'
+import { checkImages, pastedImages, uploadImage } from '#web-chat/image-upload.ts'
 
 const LINK = /^https?:\/\/\S+$/
 
