@@ -141,11 +141,21 @@ fn moved(settings: &Settings, agent: &Agent) -> bool {
 
 /// One file for this agent and that polis, so one agent's permission is never another's.
 fn once_file(agent: &Agent, polis: &str) -> PathBuf {
-    let name = format!("{}-{}-{polis}", agent.titan, agent.actor);
-    let name = name.replace(
-        |letter: char| !letter.is_ascii_alphanumeric() && letter != '-',
-        "-",
-    );
+    let name = [&agent.titan, &agent.actor, polis]
+        .iter()
+        .map(|part| {
+            part.bytes()
+                .map(|byte| {
+                    if byte.is_ascii_alphanumeric() {
+                        char::from(byte).to_string()
+                    } else {
+                        format!("%{byte:02X}")
+                    }
+                })
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("-");
     agent.home.join("runtime").join("polis").join(name)
 }
 
@@ -464,6 +474,8 @@ mod tests {
             .set_modified(std::time::SystemTime::now())
             .unwrap();
         agent.actor = "worker:task-2".into();
+        assert!(file(&agent, "~/projects/app/a.txt").is_some());
+        agent.actor = "worker-task-1".into();
         assert!(file(&agent, "~/projects/app/a.txt").is_some());
     }
 
