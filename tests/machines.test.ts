@@ -271,7 +271,8 @@ test(
         points,
       }))
 
-      return inMinutes({ ran: ran as RanRow[] })
+      // The tasks of other tests on this server worked for a moment only.
+      return inMinutes({ ran: ran as RanRow[] }).filter(row => row.minutes > 0)
     }
 
     expect(await read()).toEqual([
