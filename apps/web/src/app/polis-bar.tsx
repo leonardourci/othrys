@@ -547,6 +547,7 @@ function MorePoleis({
 
   return (
     <Button
+      // eslint-disable-next-line no-restricted-syntax -- As high as the poleis it stands beside in the bar.
       className="relative h-7.5 min-h-0 flex-none rounded-full border border-line bg-surface px-2 py-0 text-meta font-bold text-muted"
       aria-label={`${groups.length} more poleis${waitingWords}`}
       aria-haspopup="dialog"

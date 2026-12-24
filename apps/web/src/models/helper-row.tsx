@@ -2,14 +2,12 @@ import type { Command } from '#web-app/connection.ts'
 import type { Candidate, EffectiveDispatch } from '#workers/dispatch-config.ts'
 import type { HelperModels, HelperSetting } from '#settings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { Chip, ChipList } from '#web-shared/ui/chip.tsx'
 import { providerFor } from '#web-workers/account-model-picker.tsx'
 import { HelperEffortPicker } from './effort-picker.tsx'
 import { AddModelChip } from './level-row.tsx'
 import { shortModel } from './model-chip.tsx'
 import { runOrder } from './run-order.ts'
-
-const CHIP = 'inline-flex min-w-0 items-center gap-1 rounded-full border border-line bg-raised py-0.5 pr-0.5 pl-2 text-meta'
 
 const helperModels = ({ helper }: { helper: HelperSetting }): Candidate[] => {
   if (typeof helper !== 'object') {
@@ -34,19 +32,19 @@ function HelperChip({
     candidate: model,
   })[0]
 
+  const name = shortModel({ model: model.model })
+
   return (
-    <span className={CHIP}>
-      <Icon name={provider.icon} size={ICON_SIZE.badge} />
-      <span className="truncate font-mono">{shortModel({ model: model.model })}</span>
+    <Chip
+      icon={provider.icon}
+      remove={{
+        label: `Remove ${name} from the routine helper`,
+        run: remove,
+      }}
+    >
+      <span className="truncate">{name}</span>
       {account && <span className="truncate text-muted">{account}</span>}
-      <IconButton
-        size="compact"
-        icon="close"
-        iconSize={ICON_SIZE.badge}
-        label={`Remove ${shortModel({ model: model.model })} from the routine helper`}
-        onClick={remove}
-      />
-    </span>
+    </Chip>
   )
 }
 
@@ -106,7 +104,7 @@ export function HelperRow({
         )}
       </span>
       <span className="text-meta text-muted">Runs Titan’s routine wakes on a cheaper model.</span>
-      <span className="flex flex-wrap items-center gap-1.5" aria-label="Routine helper model">
+      <ChipList aria-label="Routine helper model">
         {models.length ? models.map((
           model,
           index,
@@ -124,7 +122,7 @@ export function HelperRow({
               }),
             })}
           />
-        )) : <span className={`${CHIP} border-dashed pr-2 text-muted`}>{automatic}</span>}
+        )) : <Chip look="empty">{automatic}</Chip>}
         <AddModelChip
           effective={effective}
           command={command}
@@ -139,7 +137,7 @@ export function HelperRow({
             }),
           })}
         />
-      </span>
+      </ChipList>
     </div>
   )
 }

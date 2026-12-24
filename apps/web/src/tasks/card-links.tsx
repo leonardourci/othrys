@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { failedChecks, type Link } from '#tasks/delivery/model.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
-import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { ChipLink, ChipList } from '#web-shared/ui/chip.tsx'
 import { Tooltip, LINK_TOOLTIP_DELAY } from '#web-shared/ui/tooltip.tsx'
 
 const LINK_TONES: Record<string, string> = {
@@ -79,16 +79,16 @@ export function LinkChip({
 
   return (
     <Tooltip delay={LINK_TOOLTIP_DELAY} content={tooltip}>
-      <a
-        className="card-link inline-flex max-w-full min-w-0 items-center gap-1.25 rounded-full border border-line bg-background px-1.75 py-0.5 text-meta text-ink no-underline [&_svg]:shrink-0 [&>span]:truncate"
+      <ChipLink
+        className="card-link"
+        icon={icon}
         href={link.url}
         target="_blank"
         rel="noreferrer"
       >
-        <Icon name={icon} size={ICON_SIZE.inline} />
         {state && <i className={`link-state size-1.5 shrink-0 rounded-full ${tone} link-${state}`} aria-label={state === 'failing' ? 'checks failed' : state} />}
-        <span>{label}{blocked && ` · ${blocked}`}{pending && ` · ${pending}`}</span>
-      </a>
+        <span className="truncate">{label}{blocked && ` · ${blocked}`}{pending && ` · ${pending}`}</span>
+      </ChipLink>
     </Tooltip>
   )
 }
@@ -115,7 +115,7 @@ export function CardLinks({
   }
 
   return (
-    <div className={`card-links flex shrink-0 flex-wrap items-center gap-1.25 [&_h3]:m-0 [&_h3]:basis-full ${expanded ? 'expanded' : ''}`} aria-label="Task links">
+    <ChipList className={`card-links shrink-0 [&_h3]:m-0 [&_h3]:basis-full ${expanded ? 'expanded' : ''}`} aria-label="Task links">
       {expanded && <h3 className="eyebrow">Links</h3>}
       {shown.map(link => <LinkChip key={link.url} link={link} expanded={expanded} />)}
       {links.length > limit && (
@@ -123,6 +123,6 @@ export function CardLinks({
           {all ? 'Show fewer' : `+${links.length - limit}${expanded ? ' more' : ''}`}
         </Button>
       )}
-    </div>
+    </ChipList>
   )
 }

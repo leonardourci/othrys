@@ -9,6 +9,7 @@ const SIZES = {
   small: 'size-6 min-h-6 flex-none p-0 text-muted',
   copy: 'size-6.5 min-h-6.5 flex-none p-0 text-muted',
   normal: 'size-(--control-h) flex-none p-1.5',
+  chip: 'size-4.5 min-h-0 flex-none rounded-full p-0 text-muted',
   compact: 'size-6.5 min-h-0 flex-none rounded-full p-1 text-meta',
   toggle: 'min-w-3.5 flex-none px-0 py-0.5',
 }

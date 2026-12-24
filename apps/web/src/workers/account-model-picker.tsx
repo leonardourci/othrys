@@ -490,7 +490,6 @@ export function AccountModelPicker({
   label,
   modelLabel,
   disabled,
-  trigger,
   invalid,
   describedBy,
   ...selection
@@ -498,7 +497,6 @@ export function AccountModelPicker({
   label: string
   modelLabel: string
   disabled?: boolean
-  trigger?: ReactNode
   invalid?: boolean
   describedBy?: string
 }) {
@@ -507,18 +505,15 @@ export function AccountModelPicker({
     account: selection.account,
     effective: selection.effective,
   })
-  const defaultTrigger = trigger === undefined || trigger === null
-  const accessible = trigger ? label : `${label}: ${provider.label} · ${name} · ${modelLabel}`
 
   return (
     <ModelPicker
-      label={accessible}
-
-      chevronSize={defaultTrigger ? ICON_SIZE.inline : undefined}
+      label={`${label}: ${provider.label} · ${name} · ${modelLabel}`}
+      chevronSize={ICON_SIZE.inline}
       disabled={disabled}
       invalid={invalid}
       describedBy={describedBy}
-      trigger={trigger ?? (
+      trigger={(
         <>
           <Icon name={provider.icon} size={ICON_SIZE.heading} />
           <span className="account-model-label flex max-w-45 min-w-0 flex-col leading-prose-heading [&>small]:truncate [&>small]:text-meta [&>small]:text-muted [&>span]:truncate [&>span]:text-ui">

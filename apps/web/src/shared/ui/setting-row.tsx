@@ -1,4 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
+import { Chip } from './chip.tsx'
 import { IconButton } from './icon-button.tsx'
 import { ConfirmDialog } from './confirm-dialog.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -68,7 +69,7 @@ export function SettingRow({
       <div className="setting-body min-w-0 [&_mark]:rounded-xs [&_mark]:bg-gold/28 [&_mark]:px-px [&_mark]:py-0 [&_mark]:text-inherit">
         <div className="setting-head flex flex-wrap items-center gap-2 has-[.setting-action]:flex-nowrap [&:has(.setting-action)>.setting-name]:min-w-0 [&:has(.setting-action)>.setting-name]:flex-1 [&:has(.setting-action)>.setting-name]:wrap-anywhere">
           <span className="setting-name text-ui font-bold"><Highlight text={label} terms={terms} /></span>
-          {changed && <span className="setting-changed rounded-full border border-gold-line px-1.5 py-0 text-meta font-medium text-gold">changed</span>}
+          {changed && <Chip className="setting-changed" look="selected">changed</Chip>}
           {hasActions && (
             <span className="setting-action ml-auto inline-flex items-center gap-1">
               {action}
