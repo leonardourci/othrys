@@ -299,7 +299,9 @@ function PolisBadge({
 }) {
   const current = group.titans.some(titan => titan.id === selected)
   const folded = !current && level >= FIT.othersFolded
-  const named = current ? level < FIT.hereNameless : level < FIT.othersNameless
+  const nameless = current ? level >= FIT.hereNameless : level >= FIT.othersNameless
+  // A polis with no icon keeps its name, the only thing that tells it apart.
+  const named = !group.icon || !nameless
   const look = current ? 'border-polis bg-polis/7' : 'border-polis/30 bg-surface'
   const clip = folded ? '' : 'overflow-hidden'
   const alone = current && level >= FIT.hereAlone
