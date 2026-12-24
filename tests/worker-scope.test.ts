@@ -635,7 +635,13 @@ test(
         env,
       })
 
-      return parsed({ stdout: run.stdout || run.stderr }).code ?? 'done'
+      const result = parsed({ stdout: run.stdout || run.stderr })
+
+      if (result.code === 'FORBIDDEN') {
+        expect(result.error).toContain('leave out --actor')
+      }
+
+      return result.code ?? 'done'
     }
 
     for (const env of [
