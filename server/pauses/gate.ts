@@ -41,7 +41,6 @@ export function scopeIncludes({
     && projectFolderName({ name: card.project }) === projectFolderName({ name: scope.project })
 }
 
-// What the end of a pause continues. A finished task has nothing: only a message sent on purpose wakes its worker.
 export const workToResume = ({ card }: { card: Card }) =>
   taskDone({ card }) ? undefined : card.interruptedWork
 
