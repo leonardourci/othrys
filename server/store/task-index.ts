@@ -271,7 +271,10 @@ const isStray = ({ dir }: { dir: string }) => [
 function unusedPath({ path }: { path: string }): string {
   let unused = path
 
-  for (let copy = 2; lstatSync(unused, { throwIfNoEntry: false }); copy += 1) {
+  for (let copy = 2; lstatSync(
+    unused,
+    { throwIfNoEntry: false },
+  ); copy += 1) {
     unused = `${path}.${copy}`
   }
 
