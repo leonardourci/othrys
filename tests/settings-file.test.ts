@@ -637,80 +637,6 @@ test(
 )
 
 test(
-  'a Titan use list takes registered accounts and providers, and an unknown account is refused',
-  async () => {
-    const titan = await othrys.titan()
-    const original = savedSettings()
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.titans[titan.id].dispatch
-        document.accounts = original.accounts
-      },
-    }))
-    const showIssue = async () => (await titan.owner({
-      args: [
-        'settings',
-        'show',
-      ],
-    })).issue as string | undefined
-
-    for (const use of [
-      ['claude:test'],
-      ['codex:test'],
-      ['codex'],
-      [
-        'claude:test',
-        'codex',
-      ],
-    ]) {
-      editSettings({
-        change: ({ document }) => {
-          document.titans[titan.id].dispatch = { use }
-        },
-      })
-      expect(await showIssue()).toBeUndefined()
-    }
-
-    for (const [
-      use,
-      reason,
-    ] of [
-        [
-          ['claude:gone'],
-          'is not a registered account',
-        ],
-        [
-          [],
-          'leave use out for no limit',
-        ],
-        [
-          [
-            'codex',
-            'codex',
-          ],
-          'takes each item once',
-        ],
-      ] as const) {
-      editSettings({
-        change: ({ document }) => {
-          document.titans[titan.id].dispatch = { use: [...use] }
-        },
-      })
-
-      expect(await showIssue()).toContain(reason)
-    }
-
-    editSettings({
-      change: ({ document }) => {
-        document.accounts = {}
-        document.titans[titan.id].dispatch = { use: ['claude:default'] }
-      },
-    })
-    expect(await showIssue()).toContain('claude:default is not a registered account')
-  },
-)
-
-test(
   'a polis takes registered accounts and its own folders, and a wrong entry says what to use instead',
   async () => {
     const titan = await othrys.titan()
@@ -1718,10 +1644,6 @@ test(
       document.dispatch!,
       {
         futureDispatch: future,
-        workers: {
-          ...document.dispatch?.workers,
-          futureHarness: future,
-        },
       },
     )
     Object.assign(
@@ -1762,7 +1684,6 @@ test(
       projects: { future: { futureProject: future } },
       dispatch: {
         futureDispatch: future,
-        workers: { futureHarness: future },
       },
       accounts: { 'claude:test': { futureAccount: future } },
     })

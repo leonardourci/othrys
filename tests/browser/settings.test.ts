@@ -895,7 +895,6 @@ test(
       change: ({ document }) => {
         document.accounts = {}
         document.dispatch.main = undefined
-        document.dispatch.workers = {}
         document.global.agents = {
           settingscli: {
             label: 'Settings-defined CLI',

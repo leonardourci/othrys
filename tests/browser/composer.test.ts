@@ -82,8 +82,6 @@ test(
         document.dispatch = {
           rules: {},
           default: [{ harness: 'claude' }],
-          workers: {},
-          projects: {},
         }
       },
     })

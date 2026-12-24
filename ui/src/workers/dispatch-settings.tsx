@@ -332,7 +332,6 @@ function RuleGroup({
           <AgentPickers
             label={`${name} candidate ${index + 1}`}
             agent={candidate}
-            inherited={{ account: draft.workers[candidate.harness]?.[0] }}
             command={command}
             // Settings shows its rows only while connected.
             connected
