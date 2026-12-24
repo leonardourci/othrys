@@ -72,7 +72,7 @@ function noteAnswer({
 
   log({
     operation: 'machines.answer',
-    level: now ? 'info' : 'warn',
+    level: now ? undefined : 'warn',
     name: machine.reach,
     status: now ? 'back' : 'away',
     error,
