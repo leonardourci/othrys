@@ -217,9 +217,13 @@ function readOpenTimes({
 }
 
 function readTimes({
+  titan,
+  task,
   dir,
   from,
 }: {
+  titan: string
+  task: string
   dir: string
   from?: string
 }): TaskTimes | undefined {
@@ -240,6 +244,8 @@ function readTimes({
       log({
         level: 'warn',
         operation: 'times.read',
+        titanId: titan,
+        taskId: task,
         error,
       })
     }
@@ -392,6 +398,8 @@ export async function taskTimes({
   status(): SavedStatus | undefined
 }): Promise<TaskTimes> {
   const kept = readTimes({
+    titan,
+    task,
     dir,
     from,
   })

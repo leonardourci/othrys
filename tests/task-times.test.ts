@@ -1,6 +1,8 @@
 import { appendFileSync, existsSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { flushLogs } from '#core/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
 import { titanFiles } from '#store/file-home.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { transcriptPath } from '#workers/claude.ts'
@@ -565,6 +567,17 @@ test(
         spans: [expect.objectContaining({ why: 'said only here' })],
       }),
     ])
+
+    await flushLogs()
+    const logLines = logFiles().flatMap(file => logEntries({ path: file.path }))
+    const readLine = logLines.findLast(line => line.operation === 'times.read')
+    expect(readLine).toMatchObject({
+      level: 'info',
+      ms: expect.any(Number),
+    })
+    expect(readLine?.count).toBeGreaterThan(0)
+    expect(readLine?.bytes).toBeGreaterThan(0)
+    expect(logLines.filter(line => line.operation === 'times.build' && line.taskId === id)).toEqual([])
 
     const page = await other.page()
 
