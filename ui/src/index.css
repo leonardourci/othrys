@@ -17,7 +17,6 @@
   --spacing-option-meta: 45%;
   --spacing-control-menu: calc(100% + --spacing(1.25));
   --spacing-field-menu: calc(100% + --spacing(1));
-  --spacing-resize-handle: calc(50% - --spacing(8));
   --spacing-resize-grip: calc(50% - --spacing(5.5));
   --spacing-settings: max(--spacing(5), calc((100% - var(--spacing-settings-content)) / 2));
   --spacing-settings-wide: max(--spacing(5), calc((100% - 1040px) / 2));
