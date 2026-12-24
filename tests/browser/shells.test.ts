@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import type { Page } from 'playwright-core'
 import { join, relative, sep } from 'node:path'
 import { preview, type PreviewServer } from 'vite'
-import { buildShellUi } from '../../scripts/shells/build-ui.ts'
+import { buildShellUi } from '../../scripts/desktop/build-ui.ts'
 import { START_PAGE } from '#desktop/profile.ts'
 import { openTitan } from './page.ts'
 
@@ -65,7 +65,7 @@ test(
   'the page the desktop app opens at start is in what its build copies',
   () => {
     expect(existsSync(join(
-      'shells/.build',
+      'apps/.build',
       START_PAGE,
     ))).toBe(true)
   },

@@ -1,9 +1,9 @@
-use serde::Serialize;
-use std::time::Instant;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Sample {
-    pub taken: Instant,
+    pub at: DateTime<Utc>,
     pub cores: Vec<CoreTimes>,
     pub heat: HeatSample,
     pub battery: Option<Battery>,
@@ -15,7 +15,7 @@ pub struct CoreTimes {
     pub total: u64,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct HeatSample {
     pub celsius: Option<f64>,
     pub limit_celsius: Option<f64>,
@@ -28,7 +28,7 @@ pub enum HeatSignal {
     SlowedMs(u64),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HeatState {
     Normal,
@@ -36,7 +36,7 @@ pub enum HeatState {
     Hot,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Battery {
     pub percent: u8,
