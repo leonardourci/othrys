@@ -3,8 +3,8 @@
   "compilerOptions": {
     "noEmit": false,
     "rewriteRelativeImportExtensions": true,
-    "rootDir": "server",
+    "rootDir": "apps/server",
     "outDir": "dist"
   },
-  "include": ["server"]
+  "include": ["apps/server"]
 }

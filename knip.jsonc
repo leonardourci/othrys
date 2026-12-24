@@ -3,13 +3,13 @@
   "includeEntryExports": true,
   "entry": [
     // Worker URLs select the source or built extension at runtime.
-    "server/oracle/search-worker.ts",
+    "apps/server/oracle/search-worker.ts",
     "shells/desktop/main.ts",
     "shells/mobile/capacitor.config.ts",
     "ui/shell.vite.config.ts",
     "ui/src/shell/main.tsx",
-    "server/setup/hook-context.ts",
-    "server/setup/desktop-entry.ts",
+    "apps/server/setup/hook-context.ts",
+    "apps/server/setup/desktop-entry.ts",
     // The test harness launches these files in child processes.
     "tests/setup/fixtures/**/*.{ts,mjs}"
   ],
