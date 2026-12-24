@@ -8,6 +8,7 @@ import { useFakeClock } from './setup/clock.ts'
 import { legacyQuotaMarks } from './setup/legacy.ts'
 import { appendOldMessages, markEveryOldMessage } from './setup/old-home.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { forgetQuota } from './setup/quota.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { workerLine } from './setup/worker-log.ts'
 
@@ -27,6 +28,7 @@ afterEach(async () => {
         ),
         { force: true },
       )
+      await forgetQuota()
       editSettings({
         change: ({ document }) => {
           document.global.quotaWarningPercent = 10
@@ -2621,5 +2623,241 @@ test(
       expect(heardBy({ key })).toHaveLength(2)
       expect(heardBy({ key })[1]).not.toContain('Resumed after a pause')
     }
+  },
+)
+
+const quotaWindows = ({
+  worker,
+  windows,
+}: {
+  worker: Awaited<ReturnType<Titan['startTask']>>['worker']
+  windows: {
+    label: string
+    percentRemaining: number
+    resetsAt: string
+  }[]
+}) => {
+  const path = join(
+    (worker.env.CLAUDE_CONFIG_DIR ?? worker.env.CODEX_HOME)!,
+    'windows',
+  )
+  writeFileSync(
+    path,
+    JSON.stringify(windows),
+  )
+  onTestFinished(() => rmSync(
+    path,
+    { force: true },
+  ))
+}
+
+async function hitLimitWithoutReset({
+  titan,
+  key,
+  harness,
+  worker,
+}: {
+  titan: Titan
+  key: string
+  harness: 'claude' | 'codex'
+  worker: Awaited<ReturnType<Titan['startTask']>>['worker']
+}) {
+  const plan = {
+    titan: titan.id,
+    match: ({ text }: { text: string }) => text.includes('Reach the limit'),
+  }
+
+  if (harness === 'claude') {
+    app.claude.plan({
+      ...plan,
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'five_hour',
+      },
+    })
+  } else {
+    app.codex.plan({
+      ...plan,
+      refuse: true,
+      codexErrorInfo: 'usageLimitExceeded',
+    })
+  }
+
+  await titan.owner({
+    args: [
+      'task',
+      'send',
+      key,
+      '--harness',
+      harness,
+      '--text',
+      'Reach the limit',
+    ],
+  })
+  await until({
+    what: 'the refused worker to stop',
+    check: () => worker.closed
+      && loadTitan({ titanId: titan.id }).state.accountWaits?.[`${harness}:test`],
+  })
+}
+
+const refreshUsage = ({ titan }: { titan: Titan }) => titan.owner({
+  args: [
+    'usage',
+    '--refresh',
+  ],
+})
+
+const continuedWork = ({
+  harness,
+  folder,
+}: {
+  harness: 'claude' | 'codex'
+  folder: string
+}) => received({
+  harness,
+  folder,
+}).some(text => text.includes('continue the work that was stopped'))
+
+test.each([
+  { harness: 'claude' },
+  { harness: 'codex' },
+] as const)(
+  'othrys usage --refresh that finds quota again ends the wait of a $harness account and continues its worker',
+  async ({ harness }) => {
+    const titan = await app.titan()
+    const key = `refreshed-${harness}`
+    const {
+      worker,
+      folder,
+    } = await titan.startTask({
+      key,
+      harness,
+    })
+    await hitLimitWithoutReset({
+      titan,
+      key,
+      harness,
+      worker,
+    })
+    expect(waits()[`${harness}:test`].until).toBeUndefined()
+    quotaWindows({
+      worker,
+      windows: [
+        {
+          label: 'session',
+          percentRemaining: 100,
+          resetsAt: '2099-01-01T21:00:00Z',
+        },
+        {
+          label: 'week',
+          percentRemaining: 53,
+          resetsAt: '2099-01-07T21:00:00Z',
+        },
+      ],
+    })
+    await refreshUsage({ titan })
+    expect(waits()[`${harness}:test`]).toBeUndefined()
+    await until({
+      what: 'the worker to continue',
+      check: () => continuedWork({
+        harness,
+        folder,
+      }),
+    })
+  },
+)
+
+test.each([
+  {
+    harness: 'claude',
+    read: 'before',
+    weekLeft: 53,
+    reset: '2026-12-24T01:00:01.000Z',
+  },
+  {
+    harness: 'codex',
+    read: 'before',
+    weekLeft: 53,
+    reset: '2026-12-24T01:00:01.000Z',
+  },
+  {
+    harness: 'claude',
+    read: 'after',
+    weekLeft: 53,
+    reset: '2026-12-24T01:00:01.000Z',
+  },
+  {
+    harness: 'codex',
+    read: 'after',
+    weekLeft: 0,
+    reset: '2026-12-24T01:00:02.000Z',
+  },
+] as const)(
+  'a $harness limit without a reset ends at the reset read $read it, with $weekLeft% of the week left',
+  async ({
+    harness,
+    read,
+    weekLeft,
+    reset,
+  }) => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const key = `known-reset-${harness}-${read}`
+    const {
+      worker,
+      folder,
+    } = await titan.startTask({
+      key,
+      harness,
+    })
+    quotaWindows({
+      worker,
+      windows: [
+        {
+          label: 'session',
+          percentRemaining: 0,
+          resetsAt: '2026-12-24T01:00:01.000Z',
+        },
+        {
+          label: 'week',
+          percentRemaining: weekLeft,
+          resetsAt: '2026-12-24T01:00:02.000Z',
+        },
+      ],
+    })
+
+    if (read === 'before') {
+      await refreshUsage({ titan })
+    }
+
+    await hitLimitWithoutReset({
+      titan,
+      key,
+      harness,
+      worker,
+    })
+
+    if (read === 'after') {
+      await refreshUsage({ titan })
+    }
+
+    expect(waits()[`${harness}:test`].until).toBe(reset)
+    expect(continuedWork({
+      harness,
+      folder,
+    })).toBe(false)
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the worker to continue after the reset',
+      check: () => continuedWork({
+        harness,
+        folder,
+      }),
+    })
   },
 )
