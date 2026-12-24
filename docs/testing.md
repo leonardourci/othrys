@@ -26,7 +26,7 @@ pnpm exec vitest run -t "outside hooks"         # tests whose name matches
 
 The tests run the built CLI and serve the built page, so run `pnpm run build` after changing code under `server/` or `ui/` before a focused run. CI builds first.
 
-Set `OTHRYS_KEEP_TEST_FILES=<folder>` to copy each run's scratch homes there before they are deleted; CI does this and uploads the folder when a run fails.
+Set `OTHRYS_KEEP_TEST_FILES=<folder>` to copy each run's scratch files there, without builds and `node_modules`, before they are deleted; CI does this and uploads the folder when a run fails.
 
 Each test file runs in its own process with a scratch `HOME` and `OTHRYS_HOME`, native files, a `PATH` whose `claude`, `codex`, `gh`, `gh-axi`, `paseo`, `firstmate`, `herdr`, `tmux`, `quota-axi`, `launchctl`, `systemctl` and `brew` fail loudly, none of the calling shell's identity or settings, and a 1 GB heap for every Node process it starts. Integration files run on half the cores, longest first, leaving CPU and memory for their child processes. Browser checks run afterward on a quarter of the cores. The tests in each file run in a random order: the run prints its seed, and `--sequence.seed=<seed>` repeats that order. Most files share their server between tests, so each test sets up what it needs and must pass alone and in any order.
 
@@ -47,7 +47,7 @@ When in doubt the run takes everything. A change to shared code (`server/core`, 
 
 ## Test parts
 
-CI shares the test files over parts, one GitHub machine each, so that every part takes about the same time. `Lint, build and tests` is part 1: it also runs lint and the unused-code check, waits for the `Tests part` jobs, fails unless each of them passed, and checks from their reports that every chosen file ran in exactly one part. Its summary lists each part's file count, test count and minutes. A failing part turns red at once while the others finish.
+CI shares the test files over parts, one GitHub machine each, so that every part takes about the same time. `Lint, build and tests` is part 1: it also runs lint and the unused-code check, waits for the `Tests part` jobs, fails unless each of them passed, and checks from their reports that every chosen file ran in exactly one part. Its summary lists each part's file count, test count and minutes. A failing part turns red at once while the others finish. A last job that only needs all parts would spare the minutes part 1 waits, about 6% of the machine time, but deslop gives up on a required check that is missing for three minutes.
 
 `scripts/ci/test-parts.ts` plans one part per 6 minutes of tests, so a small choice stays on one machine. The times come from `tests/durations.json`, in seconds per file; a file missing there counts as average. A stale list only makes the parts uneven. When they drift apart, refresh it from a full green run on `main`:
 
@@ -55,6 +55,8 @@ CI shares the test files over parts, one GitHub machine each, so that every part
 gh run download <run-id> --pattern 'test-report-*' --dir <empty folder>
 node scripts/ci/test-parts.ts durations <that folder>
 ```
+
+A part that passed counts for later runs of the same pull request, even when its run was cancelled, as long as the code and the plan are the same. `scripts/ci/code-fingerprint.ts` compares the TypeScript files a pull request changes through the TypeScript parser, so comments and spacing do not matter, and neither does Markdown outside `skills/`, which chooses no tests. Comments that hold `@` or `#`, which tools may act on, count as code, and so do other file types and any file that does not parse, by their exact text. Lint, types, unused code and the build still run.
 
 ## Tests that pass only when run again
 
@@ -171,7 +173,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `upgrade-install.test.ts`: installs the latest release and a canary with `.claude` linked to `.agents`, then runs their installed upgraders to check that they restart on the tested commit and preserve local files. It also installs the tested commit and checks that an update turning `.claude` into a link over local files changes nothing and names them. These tests need full git history with tags.
 - `changelog.test.ts`: the startup's comparison with the build the home last started, the For agents message it posts once in each Titan's chat, inline or as a pointer, and `othrys changelog` over the build's own changelog with `--since`, `--agents` and `--last-upgrade`.
 - `changelog-notes.test.ts`: `pnpm changelog` on a scratch repository: a new note's sections, every problem the check names, the note a pull request must add, `check --fix` formatting and renaming, and a release's order, folding and version.
-- `verification.test.ts`: which local commands, CI checks and review instructions a change's paths select, how the test files are shared over CI parts, the check that each ran once and the wait for every part, the CI Tests step that runs failed tests once more and names the ones that then pass, and the staged build.
+- `verification.test.ts`: which local commands, CI checks and review instructions a change's paths select, how the test files are shared over CI parts, the check that each ran once and the wait for every part, which edits keep the code fingerprint, the CI Tests step that runs failed tests once more and names the ones that then pass, and the staged build.
 - `worker-scope.test.ts`: workers can change other tasks and settings with scope notices, whichever way they were started, and retain their own reporting and read access.
 - `workers.test.ts`: starting workers and choosing their account, hiding and unhiding a task from the CLI, replies and refused messages, full-access launches without built-in user-input tools, resumed turns and context readings through compactions and restarts, on Claude and Codex.
 - `card-input.test.ts`: sending from a card straight to its worker, interrupting sends and harness or model changes, Stop, retries and restart recovery.

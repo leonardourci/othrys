@@ -5,6 +5,7 @@ import { TitanError } from '#store/errors.ts'
 import { expandHome } from '#store/paths.ts'
 import type { PolisLimit } from '#poleis/poleis.service.ts'
 import type { AgentConfig } from './model.ts'
+import type { HelperModels } from '#settings/model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
@@ -28,6 +29,7 @@ export type AccountOrder = Partial<Record<Harness, string[]>>
 export interface TitanDispatch {
   rules?: Record<string, Rule>
   levels?: Partial<Record<LevelName, Level>>
+  helper?: 'auto' | HelperModels
   default?: Candidate[]
   main?: string
   workers: AccountOrder
