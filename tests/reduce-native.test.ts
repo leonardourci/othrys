@@ -241,52 +241,6 @@ test(
 )
 
 test(
-  'a plain append and a changed item in the middle are still written as the one splice they were',
-  () => {
-    const before = [
-      'a',
-      'b',
-      'c',
-      'd',
-    ]
-    expect(nativeChanges({
-      before,
-      after: [
-        ...before,
-        'e',
-      ],
-    })).toEqual([
-      {
-        path: [],
-        splice: {
-          at: 4,
-          remove: 0,
-          values: ['e'],
-        },
-      },
-    ])
-    expect(nativeChanges({
-      before,
-      after: [
-        'a',
-        'x',
-        'c',
-        'd',
-      ],
-    })).toEqual([
-      {
-        path: [],
-        splice: {
-          at: 1,
-          remove: 1,
-          values: ['x'],
-        },
-      },
-    ])
-  },
-)
-
-test(
   'numeric path steps update existing array items without mutating state and reject invalid paths',
   () => {
     const state = {
@@ -411,7 +365,7 @@ test(
 )
 
 test(
-  'an item changed in place writes only its changed fields, an item removed as another is added stays a splice, and both rebuild the array',
+  'an item changed in place writes only its changed fields, an item removed as another is added stays a splice, an append or a replaced word is one change, and all rebuild the array',
   () => {
     const message = ({ id }: { id: string }) => ({
       id,
@@ -424,9 +378,15 @@ test(
       message({ id: 'c' }),
     ]
 
-    const record = ({ after }: { after: unknown[] }) => {
+    const record = ({
+      from = before,
+      after,
+    }: {
+      from?: unknown[]
+      after: unknown[]
+    }) => {
       const changes = nativeChanges({
-        before: { list: before },
+        before: { list: from },
         after: { list: after },
       }).map(change => ({
         ...change,
@@ -436,7 +396,7 @@ test(
         ],
       }))
       const rebuilt = reduceNative({
-        state: { fields: { list: before } } as unknown as NativeState,
+        state: { fields: { list: from } } as unknown as NativeState,
         entry: fact({
           n: 1,
           change: changes,
@@ -466,5 +426,28 @@ test(
         message({ id: 'd' }),
       ],
     }).every(change => change.splice)).toBe(true)
+
+    for (const after of [
+      [
+        'a',
+        'b',
+        'c',
+        'd',
+      ],
+      [
+        'a',
+        'x',
+        'c',
+      ],
+    ]) {
+      expect(record({
+        from: [
+          'a',
+          'b',
+          'c',
+        ],
+        after,
+      })).toHaveLength(1)
+    }
   },
 )

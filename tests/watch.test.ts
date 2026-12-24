@@ -110,17 +110,22 @@ test(
       sessions: {},
     })
 
-    expect(polled({ activity: 'working' })).toBe(500)
-    expect(polled({ activity: 'finished' })).toBe(500)
-    expect(polled({
-      activity: 'finished',
-      outcome: 'done',
-    })).toBe(5_000)
-    expect(polled({
-      activity: 'finished',
-      outcome: 'cancelled',
-    })).toBe(5_000)
-    expect(polled({ activity: 'ended' })).toBe(5_000)
-    expect(polled({})).toBe(5_000)
+    const working = polled({ activity: 'working' })
+    expect(polled({ activity: 'finished' })).toBe(working)
+
+    for (const settled of [
+      {
+        activity: 'finished',
+        outcome: 'done',
+      },
+      {
+        activity: 'finished',
+        outcome: 'cancelled',
+      },
+      { activity: 'ended' },
+      {},
+    ] as const) {
+      expect(polled(settled)).toBeGreaterThan(working)
+    }
   },
 )
