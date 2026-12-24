@@ -29,6 +29,7 @@ interface HookGroup {
   }[]
 }
 
+// Claude Code starts the program without a shell, which could read a damaged one as a script and stop the agent.
 export function polisHook({ polis }: { polis?: string }): HookGroup[] {
   const poleis = readSettingsFile().document.poleis ?? {}
 
