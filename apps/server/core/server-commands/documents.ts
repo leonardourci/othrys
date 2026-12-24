@@ -19,7 +19,20 @@ export function documentsCommand({
   const offset = Number(after)
   const validOffset = Number.isInteger(offset) && offset >= 0
 
-  if (!counting && !(listing && validOffset)) {
+  if (counting) {
+    send({
+      ws,
+      message: {
+        type: 'receipt',
+        id,
+        counts: countDocuments(),
+      },
+    })
+
+    return
+  }
+
+  if (!listing || !validOffset || polis === undefined) {
     throw new TitanError({
       message: 'documents expects count, or list <polis> <how many it already has>',
       code: 'VALIDATION_ERROR',
@@ -31,8 +44,8 @@ export function documentsCommand({
     message: {
       type: 'receipt',
       id,
-      ...counting ? { counts: countDocuments() } : listDocuments({
-        polis: polis!,
+      ...listDocuments({
+        polis,
         after: offset,
       }),
     },
