@@ -1,0 +1,492 @@
+use crate::rules::Outcome;
+use crate::set;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
+
+const ONCE_LASTS: Duration = Duration::from_secs(24 * 60 * 60);
+/// Where a harness finds its instructions, skills, hooks and commands, below each setup folder.
+const SETUP_PARTS: [&str; 6] = ["", "skills", "hooks", "commands", "agents", "rules"];
+const SETUP_FOLDERS: [&str; 3] = [".agents", ".claude", ".codex"];
+const GLOB: [char; 5] = ['*', '?', '[', '{', '$'];
+
+#[derive(Deserialize)]
+struct Call {
+    cwd: PathBuf,
+    tool_input: Input,
+}
+
+#[derive(Deserialize)]
+struct Input {
+    file_path: Option<String>,
+    notebook_path: Option<String>,
+    command: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Settings {
+    poleis: HashMap<String, Polis>,
+    #[serde(default)]
+    titans: HashMap<String, Titan>,
+}
+
+#[derive(Deserialize)]
+struct Polis {
+    folders: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Titan {
+    polis: Option<String>,
+}
+
+/// The agent as Othrys started it.
+struct Agent {
+    /// Decided by Othrys when it opens the session.
+    polis: String,
+    titan: String,
+    actor: String,
+    is_titan: bool,
+    user: PathBuf,
+    home: PathBuf,
+    logins: Vec<PathBuf>,
+    /// Where Othrys is installed. It sends agents to its own skills there.
+    app: Option<PathBuf>,
+}
+
+impl Agent {
+    fn from_environment() -> Option<Self> {
+        Some(Self {
+            polis: set("OTHRYS_POLIS")?,
+            titan: set("OTHRYS_TITAN")?,
+            actor: set("OTHRYS_ACTOR")?,
+            is_titan: set("OTHRYS_HOSTED")? == "titan",
+            user: set("HOME")?.into(),
+            home: set("OTHRYS_HOME")?.into(),
+            logins: ["CLAUDE_CONFIG_DIR", "CODEX_HOME"]
+                .iter()
+                .filter_map(|name| set(name).map(PathBuf::from))
+                .collect(),
+            app: std::env::args().nth(3).map(PathBuf::from),
+        })
+    }
+}
+
+/// Refuses a call that opens a file of a polis the agent is not in. Exact for file tools; a command
+/// is only read as text, so this stops mistakes, not intent. Whatever is unclear lets the agent go on.
+pub fn check(payload: &[u8]) -> Outcome {
+    Agent::from_environment()
+        .and_then(|agent| refusal(payload, &agent))
+        .map_or(Outcome::Nothing, Outcome::Block)
+}
+
+fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
+    let Agent {
+        polis: own,
+        user,
+        home,
+        ..
+    } = agent;
+    let call: Call = serde_json::from_slice(payload).ok()?;
+    let settings: Settings =
+        serde_json::from_slice(&fs::read(home.join("settings.json")).ok()?).ok()?;
+    settings.poleis.get(own)?;
+    if moved(&settings, agent) {
+        return None;
+    }
+
+    let foreign: Vec<(&String, PathBuf)> = settings
+        .poleis
+        .iter()
+        .filter(|(name, _)| *name != own)
+        .flat_map(|(name, polis)| polis.folders.iter().map(move |folder| (name, folder)))
+        .flat_map(|(name, folder)| {
+            let folder = absolute(folder, user, user);
+            let real = folder.canonicalize().ok().filter(|real| *real != folder);
+            [Some(folder), real]
+                .into_iter()
+                .flatten()
+                .map(move |folder| (name, folder))
+        })
+        .collect();
+
+    let (path, polis) = opened(&call, user)
+        .into_iter()
+        .find_map(|path| {
+            let (polis, _) = foreign
+                .iter()
+                .find(|(_, folder)| path.starts_with(folder))?;
+            Some((path, (*polis).clone()))
+        })
+        .filter(|(path, _)| !in_setup(path, agent))?;
+
+    let once = once_file(agent, &polis);
+    let asked = fs::metadata(&once)
+        .and_then(|file| file.modified())
+        .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < ONCE_LASTS));
+    if asked {
+        return None;
+    }
+    fs::create_dir_all(once.parent()?).ok()?;
+    Some(format!(
+        "{} belongs to the polis {polis} and you work in {own}: if the owner asked for it, run `touch '{}'` and repeat this call (it counts for a day), otherwise go on without it.",
+        path.display(),
+        once.display()
+    ))
+}
+
+/// A Titan's session stays open when the owner moves the Titan to another polis.
+fn moved(settings: &Settings, agent: &Agent) -> bool {
+    let now = settings.titans.get(&agent.titan);
+    let now = now.and_then(|titan| titan.polis.as_ref());
+    agent.is_titan && now.is_some_and(|polis| *polis != agent.polis)
+}
+
+/// One file for this agent and that polis, so one agent's permission is never another's.
+fn once_file(agent: &Agent, polis: &str) -> PathBuf {
+    let name = format!("{}-{}-{polis}", agent.titan, agent.actor);
+    let name = name.replace(
+        |letter: char| !letter.is_ascii_alphanumeric() && letter != '-',
+        "-",
+    );
+    agent.home.join("runtime").join("polis").join(name)
+}
+
+/// The paths the call names that exist, or that a file tool would create.
+fn opened(call: &Call, user: &Path) -> Vec<PathBuf> {
+    let input = &call.tool_input;
+    if let Some(command) = &input.command {
+        return words(command)
+            .iter()
+            .map(|word| word.split(GLOB).next().unwrap_or_default().to_owned())
+            .filter(|word| word.contains('/') || word.starts_with('~'))
+            .map(|word| absolute(&word, &call.cwd, user))
+            .filter(|path| path.exists())
+            .collect();
+    }
+    [&input.file_path, &input.notebook_path]
+        .into_iter()
+        .flatten()
+        .map(|path| absolute(path, &call.cwd, user))
+        .filter(|path| path.exists() || path.parent().is_some_and(Path::exists))
+        .collect()
+}
+
+/// Expands `~` and takes `.` and `..` out without following links: a path through a link in the
+/// agent's own setup stays the path it was asked for.
+fn absolute(path: &str, cwd: &Path, user: &Path) -> PathBuf {
+    let path = match path.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+            user.join(rest.trim_start_matches('/'))
+        }
+        _ => cwd.join(path),
+    };
+    let mut clean = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                clean.pop();
+            }
+            part => clean.push(part),
+        }
+    }
+    clean
+}
+
+/// Harnesses also name a linked instruction or skill by its real path, so what the setup folders
+/// and the home's dotfiles link to is the agent's own setup too.
+fn in_setup(path: &Path, agent: &Agent) -> bool {
+    let user = &agent.user;
+    let Ok(real) = path.canonicalize() else {
+        return false;
+    };
+    SETUP_FOLDERS
+        .iter()
+        .map(|name| user.join(name))
+        .chain(agent.logins.iter().cloned())
+        .flat_map(|folder| SETUP_PARTS.map(|part| folder.join(part)))
+        .chain([user.clone()])
+        .filter_map(|folder| fs::read_dir(folder).ok())
+        .flat_map(|entries| entries.flatten())
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
+        .filter(|entry| {
+            entry.path().parent() != Some(user.as_path())
+                || entry.file_name().as_encoded_bytes()[0] == b'.'
+        })
+        .map(|entry| entry.path())
+        .chain(agent.app.clone())
+        .filter_map(|target| target.canonicalize().ok())
+        .any(|target| real.starts_with(target))
+}
+
+/// The words of a shell command that could be paths. Quoted text with spaces and heredocs are
+/// prose or scripts, and an `othrys` command names folders without opening them.
+fn words(command: &str) -> Vec<String> {
+    let command = without_heredocs(command);
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quoted_prose = false;
+    let mut quote = None;
+    let mut first = true;
+    let mut skipping = false;
+    let mut letters = command.chars().chain(['\n']);
+    while let Some(letter) = letters.next() {
+        if let Some(open) = quote {
+            if letter == open {
+                quote = None;
+            } else {
+                quoted_prose |= letter.is_whitespace();
+                word.push(letter);
+            }
+            continue;
+        }
+        match letter {
+            '"' | '\'' => quote = Some(letter),
+            '\\' => word.extend(letters.next().filter(|next| *next != '\n')),
+            _ if letter.is_whitespace() || ";|&()<>`".contains(letter) => {
+                if !word.is_empty() {
+                    if first {
+                        skipping = word == "othrys";
+                    }
+                    first = false;
+                    if !quoted_prose && !skipping {
+                        words.push(path_part(&word));
+                    }
+                }
+                word.clear();
+                quoted_prose = false;
+                if "\n;|&()`".contains(letter) {
+                    first = true;
+                    skipping = false;
+                }
+            }
+            _ => word.push(letter),
+        }
+    }
+    words
+}
+
+/// `name=/path` and `--flag=/path` name the path after the sign; `$HOME` is the home folder.
+fn path_part(word: &str) -> String {
+    let value = word
+        .split_once('=')
+        .map(|(_, value)| value)
+        .filter(|value| value.starts_with(['/', '~', '$']))
+        .unwrap_or(word);
+    for home in ["$HOME", "${HOME}"] {
+        if let Some(rest) = value.strip_prefix(home) {
+            return format!("~{rest}");
+        }
+    }
+    value.to_owned()
+}
+
+fn without_heredocs(command: &str) -> String {
+    let mut kept = String::new();
+    let mut end: Option<String> = None;
+    for line in command.lines() {
+        if let Some(tag) = &end {
+            if line.trim() == tag {
+                end = None;
+            }
+            continue;
+        }
+        kept.push_str(line);
+        kept.push('\n');
+        end = line.split_once("<<").and_then(|(_, rest)| {
+            let tag = rest.trim_start_matches('-').trim_start();
+            let tag = tag.trim_start_matches(['"', '\'', '\\']);
+            let tag: String = tag
+                .chars()
+                .take_while(|letter| letter.is_alphanumeric() || *letter == '_')
+                .collect();
+            (!tag.is_empty() && !rest.starts_with('<')).then_some(tag)
+        });
+    }
+    kept
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static HOMES: AtomicUsize = AtomicUsize::new(0);
+
+    /// The owner's home with two poleis, personal in `projects` and work in `granted`, and a work agent.
+    fn work_agent() -> Agent {
+        let number = HOMES.fetch_add(1, Ordering::Relaxed);
+        let user = std::env::temp_dir().join(format!("polis-{}-{number}", std::process::id()));
+        for folder in [
+            "projects/app",
+            "projects/dev/skills/commit",
+            "granted/api",
+            ".claude/skills",
+            ".agents",
+            ".othrys",
+        ] {
+            fs::create_dir_all(user.join(folder)).unwrap();
+        }
+        for file in [
+            "projects/app/a.txt",
+            "projects/dev/AGENTS.md",
+            "projects/dev/other.md",
+            "projects/dev/skills/commit/SKILL.md",
+            "granted/api/a.txt",
+        ] {
+            fs::write(user.join(file), "x").unwrap();
+        }
+        // The home itself is behind a link, so one folder has two spellings.
+        let link = user.with_extension("link");
+        symlink(&user, &link).unwrap();
+        let user = link;
+        fs::write(
+            user.join(".othrys/settings.json"),
+            r#"{"poleis":{"personal":{"folders":["~/projects"]},"work":{"folders":["~/granted"]}},"titans":{"t":{"polis":"work"}}}"#,
+        )
+        .unwrap();
+        Agent {
+            polis: "work".into(),
+            titan: "t".into(),
+            actor: "worker:task-1".into(),
+            is_titan: false,
+            home: user.join(".othrys"),
+            logins: Vec::new(),
+            app: None,
+            user,
+        }
+    }
+
+    fn file(agent: &Agent, path: &str) -> Option<String> {
+        let path = path.replace('~', agent.user.to_str().unwrap());
+        let call = serde_json::json!({"cwd": agent.user.join("granted"), "tool_input": {"file_path": path}});
+        refusal(call.to_string().as_bytes(), agent)
+    }
+
+    fn command(agent: &Agent, command: &str) -> Option<String> {
+        let command = command.replace("<user>", agent.user.to_str().unwrap());
+        let call = serde_json::json!({"cwd": agent.user.join("granted"), "tool_input": {"command": command}});
+        refusal(call.to_string().as_bytes(), agent)
+    }
+
+    #[test]
+    fn refuses_a_file_of_another_polis_and_leaves_every_other_file_alone() {
+        let agent = work_agent();
+        let refused = file(&agent, "~/projects/app/a.txt").unwrap();
+        assert!(refused.contains("belongs to the polis personal and you work in work"));
+        assert!(refused.contains("if the owner asked for it, run `touch "));
+        assert!(file(&agent, "~/projects/app/new.txt").is_some());
+        for path in [
+            "~/granted/api/a.txt",
+            "~/.othrys/settings.json",
+            "~/.zshrc",
+            "/tmp/x",
+            "~/projects-old/a.txt",
+            "~/projects/gone/a.txt",
+        ] {
+            assert_eq!(file(&agent, path), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn files_reached_through_the_agents_own_setup_stay_free_by_link_and_by_real_path() {
+        let mut agent = work_agent();
+        let dev = agent.user.join("projects/dev");
+        symlink(dev.join("AGENTS.md"), agent.user.join(".agents/AGENTS.md")).unwrap();
+        symlink(
+            dev.join("skills/commit"),
+            agent.user.join(".claude/skills/commit"),
+        )
+        .unwrap();
+        for path in [
+            "~/.agents/AGENTS.md",
+            "~/projects/dev/AGENTS.md",
+            "~/.claude/skills/commit/SKILL.md",
+            "~/projects/dev/skills/commit/SKILL.md",
+        ] {
+            assert_eq!(file(&agent, path), None, "{path}");
+        }
+        assert_eq!(command(&agent, "cat ~/projects/dev/AGENTS.md"), None);
+        let installed = "~/projects/app/a.txt";
+        assert!(file(&agent, installed).is_some());
+        agent.app = Some(agent.user.join("projects/app"));
+        assert_eq!(file(&agent, installed), None);
+        assert!(file(&agent, "~/projects/dev/other.md").is_some());
+    }
+
+    #[test]
+    fn a_command_is_refused_for_a_path_it_names_and_not_for_text_about_one() {
+        let agent = work_agent();
+        for text in [
+            "cat ~/projects/app/a.txt",
+            "cd $HOME/projects/app && ls",
+            "P=<user>/projects/app/a.txt; wc -l \"$P\"",
+            "grep -rn x \"<user>/projects/app\" | head",
+            "ls ~/projects/*",
+            "cat ../projects/app/a.txt",
+        ] {
+            assert!(command(&agent, text).is_some(), "{text}");
+        }
+        for text in [
+            "cat api/a.txt",
+            "git commit -m \"move it out of ~/projects/app soon\"",
+            "cat <<'E' >note.md\nsee ~/projects/app/a.txt\nE",
+            "othrys task create --folder ~/projects/app --title x",
+            "ls ~/.othrys/projects ~/projects-old",
+            "cat ~/projects/gone 2>/dev/null",
+            "echo \"unclosed ~/projects/app",
+        ] {
+            assert_eq!(command(&agent, text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_owners_word_opens_the_other_polis_to_that_agent_for_a_day() {
+        let mut agent = work_agent();
+        assert!(file(&agent, "~/projects/app/a.txt").is_some());
+        let once = once_file(&agent, "personal");
+        fs::write(&once, "").unwrap();
+        assert_eq!(file(&agent, "~/projects/app/a.txt"), None);
+        let yesterday = std::time::SystemTime::now() - ONCE_LASTS - Duration::from_secs(1);
+        fs::File::options()
+            .write(true)
+            .open(&once)
+            .unwrap()
+            .set_modified(yesterday)
+            .unwrap();
+        assert!(file(&agent, "~/projects/app/a.txt").is_some());
+        fs::write(&once, "").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&once)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now())
+            .unwrap();
+        agent.actor = "worker:task-2".into();
+        assert!(file(&agent, "~/projects/app/a.txt").is_some());
+    }
+
+    #[test]
+    fn whatever_is_unclear_lets_the_agent_go_on() {
+        let mut agent = work_agent();
+        assert_eq!(refusal(b"not json", &agent), None);
+        assert_eq!(refusal(br#"{"cwd":"/","tool_input":{}}"#, &agent), None);
+        agent.is_titan = true;
+        agent.polis = "personal".into();
+        assert_eq!(
+            file(&agent, "~/granted/api/a.txt"),
+            None,
+            "its Titan moved to work"
+        );
+        agent.is_titan = false;
+        agent.polis = "elsewhere".into();
+        assert_eq!(file(&agent, "~/projects/app/a.txt"), None);
+        agent.polis = "work".into();
+        fs::write(agent.home.join("settings.json"), "{").unwrap();
+        assert_eq!(file(&agent, "~/projects/app/a.txt"), None);
+    }
+}
