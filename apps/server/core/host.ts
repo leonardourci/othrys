@@ -72,7 +72,7 @@ import { COMPACTION_DEADLINE_MS, createCompactionControl } from '#workers/compac
 import { createSteeringDelivery } from '#workers/steering-delivery.ts'
 import { applyDecision } from './decision.ts'
 import { sessionCommand } from '#workers/session-seam.ts'
-import { createMessageQueue, handedTitanMessage, holdCardQueue, holdMessageQueue, queuedTitanMessages } from '#message-queue/message-queue.service.ts'
+import { createMessageQueue, holdCardQueue, holdMessageQueue, leftTitanQueue, queuedTitanMessages } from '#message-queue/message-queue.service.ts'
 
 export type { QueryFn } from '#workers/claude.ts'
 
@@ -1581,7 +1581,7 @@ export function createHost({
 
         const current = loadTitan({ titanId }).state
 
-        if (handedTitanMessage({
+        if (leftTitanQueue({
           state: current,
           message: cancel,
         })) {

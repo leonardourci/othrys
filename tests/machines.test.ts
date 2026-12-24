@@ -1,0 +1,414 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { flushLogs } from '#core/diagnostics.ts'
+import { othrysHome } from '#store/paths.ts'
+import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
+import { fakeTailscale } from './setup/tailscale.ts'
+import { fakeVitals } from './setup/vitals.ts'
+
+const NOBODY = 'http://127.0.0.1:9'
+
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+const useMachines = async ({
+  here,
+  others = [],
+}: {
+  here: string
+  others?: string[]
+}) => {
+  const titan = await othrys.titan()
+  editSettings({
+    change: ({ document }) => {
+      document.global.machines = {
+        here,
+        others,
+      }
+    },
+  })
+  await until({
+    what: 'the machines in the page settings',
+    check: () => othrys.home().settings.settings.machines.here === here,
+  })
+
+  return titan
+}
+
+const machineLines = async () => {
+  await flushLogs()
+  const folder = join(
+    othrysHome(),
+    'logs',
+  )
+
+  return readdirSync(folder).flatMap(file => readFileSync(
+    join(
+      folder,
+      file,
+    ),
+    'utf8',
+  ).split('\n'))
+    .filter(line => line.includes('"machines.answer"'))
+    .map(line => JSON.parse(line) as {
+      status: string
+      name: string
+    })
+}
+
+test(
+  'the page and the CLI read every machine, and one that does not answer hides only itself',
+  async () => {
+    const vitals = await fakeVitals()
+    const titan = await useMachines({
+      here: vitals.address,
+      others: [
+        NOBODY,
+        'http://[',
+      ],
+    })
+    const expected = [
+      {
+        address: vitals.address,
+        reach: 'here',
+        reading: {
+          name: 'studio',
+          system: 'macOS 26.6.2 Tahoe',
+          cores: {
+            total: 15,
+            unit: 'cores',
+          },
+          heat: { state: 'warm' },
+          memory: { totalBytes: 51539607552 },
+          disk: { totalBytes: 994610155520 },
+        },
+      },
+      {
+        address: NOBODY,
+        reach: 'address',
+      },
+      {
+        address: 'http://[',
+        reach: 'address',
+      },
+    ]
+    const page = await titan.page()
+
+    expect(await page.send({
+      name: 'machines',
+      args: [],
+    })).toMatchObject({ machines: expected })
+
+    const { machines } = await titan.owner({ args: ['machines'] })
+    expect(machines).toMatchObject(expected)
+    expect(machines[1]).toEqual({
+      address: NOBODY,
+      reach: 'address',
+    })
+  },
+)
+
+test(
+  'a machine that stops answering is logged once, and once more when it is back',
+  async () => {
+    const vitals = await fakeVitals()
+    const titan = await useMachines({ here: vitals.address })
+    const read = () => titan.owner({ args: ['machines'] })
+    const before = (await machineLines()).length
+
+    await read()
+    vitals.sleep()
+    await read()
+    await read()
+    vitals.wake()
+    await read()
+
+    expect((await machineLines()).slice(before).map(line => `${line.name} ${line.status}`)).toEqual([
+      'here away',
+      'here back',
+    ])
+  },
+)
+
+test(
+  'a span of a machine keeps its gaps, its unknown heat and the facts counted from every reading',
+  async () => {
+    const vitals = await fakeVitals()
+    const titan = await useMachines({ here: vitals.address })
+    const { history } = await titan.owner({
+      args: [
+        'machines',
+        '--address',
+        vitals.address,
+        '--from',
+        '2026-12-24T15:00:00Z',
+        '--to',
+        '2026-12-24T17:00:00Z',
+        '--points',
+        '300',
+      ],
+    })
+
+    expect(vitals.asked).toEqual(['GET /v1/history?from=2026-12-24T15%3A00%3A00Z&to=2026-12-24T17%3A00%3A00Z&points=300'])
+    expect(history).toMatchObject({
+      points: [
+        {
+          minutes: 60,
+          cores: { most: 14.6 },
+          heat: {
+            mostCelsius: 96,
+            hotMinutes: 14,
+          },
+        },
+        {
+          minutes: 41,
+          heat: {
+            celsius: null,
+            hotMinutes: null,
+          },
+          memory: null,
+        },
+      ],
+      hottest: {
+        at: '2026-12-24T15:24:00Z',
+        celsius: 96,
+      },
+      hot: {
+        times: 2,
+        minutes: 14,
+      },
+      since: '2026-08-01T03:00:00Z',
+    })
+  },
+)
+
+test(
+  'an othrys-vitals from before paged history says that it is too old',
+  async () => {
+    const vitals = await fakeVitals({ history: 'history-before-pages' })
+    const titan = await useMachines({ here: vitals.address })
+
+    expect(await titan.ownerRefused({
+      args: [
+        'machines',
+        '--address',
+        vitals.address,
+        '--from',
+        '2026-12-24T15:00:00Z',
+      ],
+    })).toMatchObject({ code: 'VITALS_TOO_OLD' })
+  },
+)
+
+test(
+  'a machine is added once by its address, and only while othrys-vitals answers there',
+  async () => {
+    const here = await fakeVitals()
+    const laptop = await fakeVitals()
+    const titan = await useMachines({ here: here.address })
+    const add = [
+      'machine',
+      '--add',
+      '--address',
+    ]
+
+    expect(await titan.ownerRefused({
+      args: [
+        ...add,
+        NOBODY,
+      ],
+    })).toMatchObject({ code: 'MACHINE_UNREACHABLE' })
+    expect(await titan.ownerRefused({
+      args: [
+        ...add,
+        'not an address',
+      ],
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+
+    const typed = laptop.address.replace(
+      'http://',
+      '',
+    )
+    expect(await titan.owner({
+      args: [
+        ...add,
+        typed,
+      ],
+    })).toMatchObject({
+      changed: true,
+      machine: {
+        address: laptop.address,
+        reach: 'address',
+      },
+    })
+    expect(await titan.owner({
+      args: [
+        ...add,
+        `${laptop.address}/v1/now`,
+      ],
+    })).toMatchObject({ changed: false })
+    expect(savedSettings().global.machines).toEqual({
+      here: here.address,
+      others: [laptop.address],
+    })
+  },
+)
+
+test(
+  'a new name is kept by the machine itself, and its refusal keeps its own words',
+  async () => {
+    const vitals = await fakeVitals()
+    const titan = await useMachines({ here: vitals.address })
+    const rename = ({ name }: { name: string }) => [
+      'machine',
+      '--address',
+      vitals.address,
+      '--name',
+      name,
+    ]
+    const shownName = async () => (await titan.owner({ args: ['machines'] })).machines[0].reading.name
+
+    await titan.owner({ args: rename({ name: ' Mac ' }) })
+    expect(await shownName()).toBe('Mac')
+
+    expect(await titan.ownerRefused({ args: rename({ name: 'x'.repeat(61) }) })).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      error: expect.stringContaining('60 characters'),
+    })
+
+    await titan.owner({ args: rename({ name: '' }) })
+    expect(await shownName()).toBe('studio')
+  },
+)
+
+test(
+  'finding machines lists the owner’s own computers on Tailscale and whether othrys-vitals answers there',
+  async () => {
+    const vitals = await fakeVitals()
+    const homelab = 'https://homelab.tail1234.ts.net:4748'
+    const titan = await useMachines({
+      here: vitals.address,
+      others: ['https://old-mac.tail1234.ts.net:4748'],
+    })
+    const peer = ({
+      name,
+      os = 'linux',
+      online = true,
+      user = 1,
+    }: {
+      name: string
+      os?: string
+      online?: boolean
+      user?: number
+    }) => ({
+      DNSName: `${name}.tail1234.ts.net.`,
+      OS: os,
+      Online: online,
+      UserID: user,
+    })
+    fakeTailscale({
+      status: {
+        BackendState: 'Running',
+        Self: {
+          DNSName: 'studio.tail1234.ts.net.',
+          UserID: 1,
+        },
+        Peer: {
+          a: peer({ name: 'homelab' }),
+          b: peer({
+            name: 'old-mac',
+            os: 'macOS',
+            online: false,
+          }),
+          c: peer({
+            name: 'phone',
+            os: 'iOS',
+          }),
+          d: peer({
+            name: 'colleague',
+            user: 2,
+          }),
+          e: peer({ name: 'bare' }),
+        },
+      },
+      serve: {},
+    })
+    const realFetch = fetch
+
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+    const reroutedFetch: typeof fetch = (
+      input,
+      init,
+    ) => {
+      const url = String(input)
+
+      return realFetch(
+        url.startsWith(homelab) ? url.replace(
+          homelab,
+          vitals.address,
+        ) : url.replace(
+          'https://bare.tail1234.ts.net:4748',
+          NOBODY,
+        ),
+        init,
+      )
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      reroutedFetch,
+    )
+    onTestFinished(() => void vi.unstubAllGlobals())
+
+    const {
+      tailscale,
+      found,
+    } = await titan.owner({
+      args: [
+        'machines',
+        '--find',
+      ],
+    })
+
+    expect(tailscale).toBe('running')
+    expect(found.map((machine: {
+      name: string
+      online: boolean
+      added: boolean
+      reading?: unknown
+    }) => ({
+      name: machine.name,
+      online: machine.online,
+      added: machine.added,
+      answers: machine.reading !== undefined,
+    }))).toEqual([
+      {
+        name: 'homelab',
+        online: true,
+        added: false,
+        answers: true,
+      },
+      {
+        name: 'old-mac',
+        online: false,
+        added: true,
+        answers: false,
+      },
+      {
+        name: 'bare',
+        online: true,
+        added: false,
+        answers: false,
+      },
+    ])
+    expect(found[0]).toMatchObject({
+      address: homelab,
+      system: 'Linux',
+    })
+  },
+)

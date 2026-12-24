@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { lineBoxes, nearestWord, relocate, wordSpans, type Word } from '../ui/src/titan/touch-words.ts'
+import { lineBoxes, nearestWord, relocate, wordSpans, type Word } from '../apps/web/src/titan/touch-words.ts'
 
 const word = ({
   at,

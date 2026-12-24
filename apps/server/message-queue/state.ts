@@ -147,6 +147,7 @@ function applyCardQueue({
     reply.text = change.text
   } else if (change.change === 'now') {
     delete reply.worker.afterTurn
+    reply.sentAt = at
     delete card.messageQueue.held
   } else {
     const ids = queuedCardReplies({ card }).map(item => item.id)
@@ -191,6 +192,27 @@ export function queuedTitanMessages({ state }: { state: TitanState }): TitanMess
     ) => rank({ message: a.message }) - rank({ message: b.message }) || a.index - b.index)
     .map(({ message }) => message)
 }
+
+export function leftTitanQueue({
+  state,
+  message,
+}: {
+  state: TitanState
+  message: string
+}) {
+  const {
+    handed = [],
+    now = [],
+  } = state.messageQueue ?? {}
+
+  return handed.includes(message) || now.includes(message)
+}
+
+export const waitingTitanMessages = ({ state }: { state: TitanState }) =>
+  queuedTitanMessages({ state }).filter(message => !leftTitanQueue({
+    state,
+    message: message.id,
+  }))
 
 function titanQueueHeld({ state }: { state: TitanState }) {
   return state.messageQueue?.held
@@ -254,20 +276,27 @@ export function holdMessageQueue({
   })
 }
 
+function sentFromQueue({
+  state,
+  message,
+  at,
+}: {
+  state: TitanState
+  message: string
+  at: string
+}) {
+  const sent = state.titanMessages?.find(item => item.id === message)
+
+  if (sent) {
+    sent.at = at
+    delete sent.failure
+  }
+}
+
 const release = ({ state }: { state: TitanState }) => {
   if (state.messageQueue?.held) {
     delete state.messageQueue.held
   }
-}
-
-export function handedTitanMessage({
-  state,
-  message,
-}: {
-  state: TitanState
-  message: string
-}) {
-  return state.messageQueue?.handed?.includes(message) ?? false
 }
 
 export function handOver({
@@ -382,6 +411,11 @@ export function applyMessageQueue({
           ...(state.messageQueue.handed ?? []).filter(id => id !== message),
           message,
         ]
+        sentFromQueue({
+          state,
+          message,
+          at: event.at,
+        })
       }
     } else if (event.data.state === 'failed') {
       delete state.messageQueue?.handed
@@ -475,6 +509,11 @@ export function applyMessageQueue({
       ...(state.messageQueue.now ?? []).filter(id => id !== message.id),
       message.id,
     ]
+    sentFromQueue({
+      state,
+      message: message.id,
+      at: event.at,
+    })
     release({ state })
   } else {
     const ids = queuedTitanMessages({ state }).map(item => item.id)

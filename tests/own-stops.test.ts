@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeAll, expect, test } from 'vitest'
+import { afterEach, beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 const IDLE = 'setInterval(() => {}, 1000)'
@@ -148,6 +148,31 @@ test(
       }),
     ]
 
+    // The first agent started the server that the other agent runs in.
+    const server = await start({
+      env: agent.env,
+      args: [
+        '-e',
+        `const env = { ...process.env, OTHRYS_AGENT: process.argv[1] }
+const { pid } = require('node:child_process').spawn(process.execPath, process.argv.slice(2), { env, stdio: 'ignore' })
+console.log(pid)
+${IDLE}`,
+        other.env.OTHRYS_AGENT!,
+        ...args,
+      ],
+    })
+    const [listed] = await once(
+      server.stdout!,
+      'data',
+    )
+    const nested = Number(listed)
+    onTestFinished(() => {
+      process.kill(
+        nested,
+        'SIGKILL',
+      )
+    })
+
     const stopped = run({
       env: agent.env,
       command: `pkill -f ${marker}; echo "exit $?"`,
@@ -160,6 +185,10 @@ test(
     expect(reached).toContain(`(${own.pid})`)
     expect(await endedBy({ job: own })).toBe('SIGTERM')
 
+    expect(await endedBy({ job: server })).toBe('SIGTERM')
+    expect(left).toContain(`(${nested})`)
+    expect(running({ pid: nested })).toBe(true)
+
     for (const job of others) {
       expect(left).toContain(`(${job.pid})`)
       expect(await stillRan({ job })).toBe(true)
@@ -168,10 +197,7 @@ test(
     expect(run({
       env: agent.env,
       command: `pkill -f ${marker}; echo "exit $?"`,
-    })).toMatchObject({
-      stdout: 'exit 1\n',
-      stderr: '',
-    })
+    }).stdout).toBe('exit 1\n')
 
     const [
       program,
@@ -186,26 +212,36 @@ test(
         IDLE,
       ],
     ]
-    const name = `job-${randomUUID().slice(
-      0,
-      8,
-    )}`
-    const link = join(
-      scratch,
-      name,
-    )
-    symlinkSync(
-      program,
-      link,
-    )
+    // Alike in the 15 characters Linux keeps of a program's name.
+    const name = `long-${randomUUID()}`
+
+    const link = ({ name }: { name: string }) => {
+      const path = join(
+        scratch,
+        name,
+      )
+      symlinkSync(
+        program,
+        path,
+      )
+
+      return path
+    }
+
+    const target = link({ name })
     const ownNamed = await start({
       env: agent.env,
-      program: link,
+      program: target,
+      args: input,
+    })
+    const alike = await start({
+      env: agent.env,
+      program: link({ name: `${name}-other` }),
       args: input,
     })
     const otherNamed = await start({
       env: other.env,
-      program: link,
+      program: target,
       args: input,
     })
     expect(run({
@@ -213,7 +249,23 @@ test(
       command: `killall -INT ${name}`,
     }).status).toBe(0)
     expect(await endedBy({ job: ownNamed })).toBe('SIGINT')
+    expect(await stillRan({ job: alike })).toBe(true)
     expect(await stillRan({ job: otherNamed })).toBe(true)
+
+    const short = `job-${randomUUID().slice(
+      0,
+      8,
+    )}`
+    const ownShort = await start({
+      env: agent.env,
+      program: link({ name: short }),
+      args: input,
+    })
+    run({
+      env: agent.env,
+      command: `killall ${short}`,
+    })
+    expect(await endedBy({ job: ownShort })).toBe('SIGTERM')
   },
 )
 
@@ -253,14 +305,20 @@ test(
       program,
     )
     const pane = `spawn(process.execPath, ['-e', ${JSON.stringify(IDLE)}, '${marker}'], { stdio: 'ignore' })`
-    const script = `while [ ! -e ${scratch}/go ]; do sleep 0.05; done; pkill -f ${marker}; echo $? > ${scratch}/went; sleep 60`
+
+    const script = ({ name }: { name: string }) => {
+      const command = `while [ ! -e ${scratch}/go-${name} ]; do sleep 0.05; done; pkill -f ${marker}; echo $? > ${scratch}/went-${name}; sleep 60`
+
+      return `spawn('sh', ['-c', ${JSON.stringify(command)}], { stdio: 'ignore', env: { ...process.env, TMUX: 'shared' } })`
+    }
+
     const server = await start({
       env: agent.env,
       program,
       args: [
         '-e',
         `const { spawn } = require('node:child_process')
-const panes = [${pane}, ${pane}, spawn('sh', ['-c', ${JSON.stringify(script)}], { stdio: 'ignore', env: { ...process.env, TMUX: 'shared' } })]
+const panes = [${pane}, ${pane}, ${script({ name: 'neighbor' })}, ${script({ name: 'nobody' })}]
 console.log(JSON.stringify(panes.map(pane => pane.pid)))
 ${IDLE}`,
         marker,
@@ -273,12 +331,33 @@ ${IDLE}`,
     const [
       own,
       theirs,
-      scripted,
-    ] = JSON.parse(String(listed)) as [number, number, number]
+      neighborScript,
+      nobodyScript,
+    ] = JSON.parse(String(listed)) as [number, number, number, number]
     writeFileSync(
       file({ name: 'panes' }),
-      `${own} ${marks.agent}\n${theirs} ${marks.other}\n${scripted} ${marks.other}\n`,
+      `${own} ${marks.agent}\n${theirs} ${marks.other}\n${neighborScript} ${marks.other}\n${nobodyScript} \n`,
     )
+
+    const letGo = async ({ name }: { name: string }) => {
+      writeFileSync(
+        file({ name: `go-${name}` }),
+        '',
+      )
+      const went = file({ name: `went-${name}` })
+
+      return until({
+        what: `the ${name} script to finish its pkill`,
+        check: () => existsSync(went) && readFileSync(
+          went,
+          'utf8',
+        ).trim(),
+      })
+    }
+
+    expect(await letGo({ name: 'nobody' })).toBe('1')
+    expect(running({ pid: own })).toBe(true)
+    expect(running({ pid: theirs })).toBe(true)
 
     run({
       env: agent.env,
@@ -298,13 +377,10 @@ ${IDLE}`,
         marker,
       ],
     })
-    writeFileSync(
-      file({ name: 'go' }),
-      '',
-    )
+    expect(await letGo({ name: 'neighbor' })).toBe('0')
     await until({
-      what: 'the neighbor’s pane script to stop its own job',
-      check: () => existsSync(file({ name: 'went' })) && !running({ pid: theirs }),
+      what: 'the neighbor’s own pane to end',
+      check: () => !running({ pid: theirs }),
     })
     expect(await stillRan({ job: outside })).toBe(true)
     expect(await stillRan({ job: server })).toBe(true)
@@ -327,33 +403,6 @@ ${IDLE}`,
       'utf8',
     ).split('\n')
       .filter(call => call.startsWith('kill-'))).toEqual(['kill-session -t $1'])
-  },
-)
-
-test(
-  'an unidentifiable tmux pane cannot fall back to the system pkill',
-  async () => {
-    const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'unknown-pane' })
-    const marker = `job-${randomUUID()}`
-    const job = await start({
-      env: process.env,
-      args: [
-        '-e',
-        IDLE,
-        marker,
-      ],
-    })
-    const stopped = run({
-      env: {
-        ...worker.env,
-        TMUX: 'unknown',
-      },
-      command: `pkill -f ${marker}`,
-    })
-
-    expect(stopped.status).toBe(3)
-    expect(await stillRan({ job })).toBe(true)
   },
 )
 

@@ -25,7 +25,7 @@ const {
   stallNow,
   observeStallChecks,
 } = stallClock({
-  // eslint-disable-next-line othrys/test-determinism -- the server stamps work with the real time, so its stall clock is that time plus an offset.
+
   now: () => Date.now() + stallClockOffsetMs,
 })
 let github: string
@@ -46,7 +46,7 @@ beforeAll(async () => {
   process.env.OTHRYS_FAKE_GITHUB = github
   Object.assign(
     process.env,
-    fakeGithubTools({ ghAxi: 'gh-axi.mjs' }),
+    fakeGithubTools({ answers: 'gh-answers.mjs' }),
   )
   othrys = await startOthrys({
     stallDelay: STALL_MS,

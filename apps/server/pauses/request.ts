@@ -19,6 +19,7 @@ async function requestPauseUnlocked({
   meta,
   ask,
   message,
+  ifPaused,
 }: {
   titanId: string
   scope: PauseScope
@@ -26,6 +27,7 @@ async function requestPauseUnlocked({
   meta: Meta
   ask?: string
   message?: string
+  ifPaused?: string
 }): Promise<Record<string, unknown>> {
   const sourceState = loadTitan({ titanId }).state
   requirePauseAuthority({
@@ -82,6 +84,7 @@ async function requestPauseUnlocked({
           meta: actionMeta,
           ask,
           message,
+          ifPaused,
           sourceTitan: titanId,
         },
       }))

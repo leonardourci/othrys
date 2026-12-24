@@ -51,7 +51,7 @@ export default {
   meta: {
     type: 'problem',
     schema: [],
-    messages: { shortcut: 'Declare app shortcuts in ui/src/shared/shortcuts.ts and match them with matchesShortcut or useShortcut.' },
+    messages: { shortcut: 'Declare app shortcuts in apps/web/src/shared/shortcuts.ts and match them with matchesShortcut or useShortcut.' },
   },
   create(context) {
     return {

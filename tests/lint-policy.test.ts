@@ -101,7 +101,7 @@ test(
     } of cases) {
       const results = await eslint.lintText(
         source,
-        { filePath: 'ui/src/shell/policy.tsx' },
+        { filePath: 'apps/web/src/shell/policy.tsx' },
       )
       expect(results.map(result => result.fatalErrorCount)).toEqual([0])
       const rejected = results.flatMap(result => result.messages)
@@ -159,42 +159,42 @@ test(
     const cases = [
       {
         source: settings,
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 1,
       },
       {
         source: "const dictate = (event: KeyboardEvent) => event.code === 'KeyT' && (event.altKey || event.ctrlKey)",
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 1,
       },
       {
         source: "const open = (event: KeyboardEvent) => event.ctrlKey && event.key.toLowerCase() === 'a'",
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 1,
       },
       {
         source: "const send = (event: KeyboardEvent) => (event.metaKey || event.ctrlKey) && event.key === 'Enter'",
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 0,
       },
       {
         source: "const undo = (event: KeyboardEvent) => (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z'",
-        filePath: 'ui/src/titan/editor.ts',
+        filePath: 'apps/web/src/titan/editor.ts',
         errors: 0,
       },
       {
         source: "const typed = (event: KeyboardEvent) => !event.metaKey && !event.ctrlKey && event.key === 'a'",
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 0,
       },
       {
         source: "const selected = (event: KeyboardEvent, mode: string) => event.ctrlKey && mode === 'a'",
-        filePath: 'ui/src/app/policy.ts',
+        filePath: 'apps/web/src/app/policy.ts',
         errors: 0,
       },
       {
         source: settings,
-        filePath: 'ui/src/shared/shortcuts.ts',
+        filePath: 'apps/web/src/shared/shortcuts.ts',
         errors: 0,
       },
     ]

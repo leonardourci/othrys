@@ -13,6 +13,7 @@ const program = join(
 
 const ownStop = ({ real }: { real: string }) => `exec ${quote({ value: process.execPath })} ${quote({ value: program })} ${quote({ value: real })} "$@"`
 
+// In a pane the environment may name another agent, so a session started there takes its session's mark.
 const markSessions = ({ real }: { real: string }) => `case "\${1-}" in
   new|new-session)
     agent=\${OTHRYS_AGENT-}
@@ -29,6 +30,7 @@ const COMMANDS = {
   tmux: markSessions,
 }
 
+// Agents have this folder first in PATH.
 export function ownStopsFolder(): string {
   const folder = join(
     othrysHome(),

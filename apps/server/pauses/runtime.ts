@@ -245,17 +245,19 @@ export function createPauseControl({
   }): ReturnType<Host['pause']> => {
     const state = loadTitan({ titanId }).state
 
-    if (ifPaused !== undefined && state.pause?.id !== ifPaused) {
-      return { event: 'none: pause changed' }
-    }
+    let currentPause = state.pause
 
     if ('task' in scope) {
-      scope = {
-        task: findCard({
-          state,
-          ref: scope.task,
-        }).id,
-      }
+      const card = findCard({
+        state,
+        ref: scope.task,
+      })
+      scope = { task: card.id }
+      currentPause = card.pause
+    }
+
+    if (ifPaused !== undefined && currentPause?.id !== ifPaused) {
+      return { event: 'none: pause changed' }
     }
 
     if (meta.id && state.eventIds[meta.id] !== undefined) {

@@ -1,9 +1,11 @@
+// Runs as `pkill`, `killall` and `tmux kill-server` for the agents Othrys starts; folder.ts writes the commands that call it.
 import { spawnSync } from 'node:child_process'
 import { constants } from 'node:os'
 import { basename } from 'node:path'
 
 const LISTING_BYTES = 64 * 1024 * 1024
 const SHOWN = 5
+// Linux keeps only this much of a program's name.
 const LINUX_NAME_LENGTH = 15
 const NO_MATCH = 1
 const FAILED = 3
@@ -78,6 +80,7 @@ function listing({ options }: { options: string }): Map<number, {
 
 function processes(): Map<number, Row> {
   const plain = listing({ options: 'axww' })
+  // `e` adds the environment after the command. A command can mention an agent too, so only what follows it counts.
   const full = listing({ options: 'axeww' })
 
   return new Map([...plain].map(([
@@ -142,15 +145,17 @@ function ancestry({
   return line
 }
 
+// The nearest agent above a process, whose id is in the environment of all it starts. An agent further up does not count:
+// one that started the Othrys server would own every other agent's programs.
 function startedBy({
   rows,
   pid,
 }: {
   rows: Map<number, Row>
   pid: number
-}): string[] {
-  const agents: string[] = []
+}): string | undefined {
   let child = pid
+  const agents: string[] = []
 
   for (const at of ancestry({
     rows,
@@ -160,12 +165,8 @@ function startedBy({
     const agent = agentIn(row)
 
     if (isTmux(row)) {
-      const session = paneAgent({ pane: child })
-
-      return [
-        ...agents.filter(id => id !== agent),
-        ...session ? [session] : [],
-      ]
+      // Panes inherit the environment of whoever happened to start the shared tmux server, so there the session's mark counts.
+      return agents.find(id => id !== agent) ?? paneAgent({ pane: child })
     }
 
     if (agent) {
@@ -175,7 +176,7 @@ function startedBy({
     child = at
   }
 
-  return agents
+  return agents[0]
 }
 
 function signalNumber({ text }: { text: string }): number | undefined {
@@ -232,44 +233,59 @@ function takeSignal({ options }: { options: string[] }): {
   }
 }
 
-function killallSearch({ rest }: { rest: string[] }): string[] {
+function killallSearches({ rest }: { rest: string[] }): string[][] {
   const linux = process.platform === 'linux'
   const names: string[] = []
-  const search: string[] = []
+  const options: string[] = []
   let exact = true
 
   for (let index = 0; index < rest.length; index++) {
     const arg = rest[index]!
 
     if (arg === '-u' || arg === '--user') {
-      search.push(
+      options.push(
         '-u',
         rest[++index] ?? '',
       )
     } else if (arg === '-r' || arg === '--regexp' || arg === '-m') {
       exact = false
     } else if (linux && (arg === '-I' || arg === '--ignore-case')) {
-      search.push('-i')
+      options.push('-i')
     } else if (!arg.startsWith('-')) {
       names.push(arg)
     }
   }
 
-  const patterns = exact ? names.map(text => (linux ? text.slice(
-    0,
-    LINUX_NAME_LENGTH,
-  ) : text).replace(
-    /[.*+?^${}()|[\]\\]/g,
-    '\\$&',
-  )) : names
+  if (!names.length) {
+    return [options]
+  }
 
-  return [
-    ...exact ? ['-x'] : [],
-    ...search,
-    ...patterns.length ? [patterns.join('|')] : [],
-  ]
+  return names.map(name => {
+    const pattern = name.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      '\\$&',
+    )
+
+    if (!exact) {
+      return [
+        ...options,
+        name,
+      ]
+    }
+
+    return linux && name.length > LINUX_NAME_LENGTH ? [
+      ...options,
+      '-f',
+      `^([^ ]*/)?${pattern}( |$)`,
+    ] : [
+      ...options,
+      '-x',
+      pattern,
+    ]
+  })
 }
 
+// `pgrep` takes the same search as `pkill` and never sends a signal.
 function find({ search }: { search: string[] }): number[] {
   const {
     status,
@@ -337,7 +353,7 @@ function report({
   }
 }
 
-function stopProcesses({ agent }: { agent: string }): number {
+function stopProcesses({ agent }: { agent?: string }): number {
   const {
     signal,
     rest,
@@ -347,19 +363,20 @@ function stopProcesses({ agent }: { agent: string }): number {
       '--signal',
     ] : ['--signal'],
   })
-  const found = find({
-    search: name === 'killall' ? killallSearch({ rest }) : rest.filter(arg => arg !== '-e' && arg !== '--echo'),
-  })
+  const searches = name === 'killall' ? killallSearches({ rest })
+    : [rest.filter(arg => arg !== '-e' && arg !== '--echo')]
+  const found = [...new Set(searches.flatMap(search => find({ search })))]
   const rows = processes()
+  // Stopping what runs this command would cut the agent's own turn.
   const callers = new Set(ancestry({
     rows,
     pid: process.pid,
   }))
   const matched = found.filter(pid => rows.has(pid) && !callers.has(pid))
-  const own = matched.filter(pid => startedBy({
+  const own = agent === undefined ? [] : matched.filter(pid => startedBy({
     rows,
     pid,
-  }).includes(agent))
+  }) === agent)
   const others = matched.filter(pid => !own.includes(pid))
   const ownNames = own.length ? named({ pids: own }) : []
 
@@ -385,7 +402,7 @@ function stopProcesses({ agent }: { agent: string }): number {
   return own.length ? 0 : NO_MATCH
 }
 
-function stopSessions({ agent }: { agent: string }): number {
+function stopSessions({ agent }: { agent?: string }): number {
   const listed = read({
     command: real,
     args: [
@@ -437,22 +454,19 @@ function stopSessions({ agent }: { agent: string }): number {
 }
 
 function run(): number {
-  const [agent] = process.env.TMUX ? startedBy({
-    rows: processes(),
-    pid: process.pid,
-  }) : [process.env.OTHRYS_AGENT]
-
-  if (!agent) {
-    if (process.env.TMUX) {
-      throw new Refused('could not identify the tmux session, so nothing was stopped')
-    }
-
+  if (!process.env.OTHRYS_AGENT) {
     return spawnSync(
       real,
       args,
       { stdio: 'inherit' },
     ).status ?? FAILED
   }
+
+  // A pane that no agent's session holds has started nothing, so nothing is stopped from there.
+  const agent = process.env.TMUX ? startedBy({
+    rows: processes(),
+    pid: process.pid,
+  }) : process.env.OTHRYS_AGENT
 
   return name === 'tmux' ? stopSessions({ agent }) : stopProcesses({ agent })
 }

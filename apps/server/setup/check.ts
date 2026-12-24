@@ -5,7 +5,7 @@ import { projectsFor } from '#projects/read.ts'
 import { SET_UP_SKILL } from './skill-names.ts'
 import { existsSync } from 'node:fs'
 import { findProgram } from '#core/find-program.ts'
-import { ghAxi } from '#integrations/github/api.ts'
+import { gh } from '#integrations/github/api.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Account, type Harness } from '#workers/dispatch-config.ts'
@@ -29,8 +29,8 @@ export interface SetupItem {
   fix: string
 }
 
-export function ghAxiInstalled(): boolean {
-  return findProgram({ command: ghAxi() }) !== undefined
+export function ghInstalled(): boolean {
+  return findProgram({ command: gh() }) !== undefined
 }
 
 const SIGN_IN: Record<Harness, string> = {
@@ -68,12 +68,13 @@ export function setupCheck({
   } of document.poleis ? poleisWarnings({
       poleis: document.poleis,
       titans: document.titans,
+      projects: document.projects,
     }) : []) {
     items.push({
       name: `polis:${polis}`,
       missing: problem,
       by: 'titan',
-      fix: `correct poleis.${polis}, or the Titan's polis, in settings.json`,
+      fix: `correct poleis.${polis}, or the polis of the Titan or project, in settings.json`,
     })
   }
 
@@ -178,15 +179,6 @@ export function setupCheck({
       missing: 'quota-axi not on PATH, so dispatch cannot rank accounts by quota',
       by: 'owner',
       fix: 'install quota-axi (https://axi.md)',
-    })
-  }
-
-  if (!ghAxiInstalled()) {
-    items.push({
-      name: 'gh-axi',
-      missing: 'gh-axi executable not found, so Othrys cannot follow or merge pull requests',
-      by: 'owner',
-      fix: 'install gh-axi (https://axi.md) and sign in with `gh auth login`',
     })
   }
 
@@ -354,26 +346,29 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const tools = [
     [
       'git',
+      'git',
       ['--version'],
       process.platform === 'darwin' ? 'install Git (xcode-select --install)' : 'install Git with your Linux package manager',
     ],
     [
       'gh',
+      gh(),
       [
         'auth',
         'status',
       ],
-      'install GitHub CLI and run `gh auth login`',
+      'install GitHub CLI (https://cli.github.com) and run `gh auth login`',
     ],
   ] as const
 
   const toolChecks = tools.map(async ([
     name,
+    command,
     args,
     fix,
   ]) => {
     if (!await probeTool({
-      name,
+      name: command,
       args,
     })) {
       return {

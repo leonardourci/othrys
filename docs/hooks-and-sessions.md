@@ -39,9 +39,11 @@ An agent does not open files of another [polis](data.md#where-data-lives). Othry
 
 The agent's polis is the one that decides its accounts; Othrys passes it to the session as `OTHRYS_POLIS`. `Read`, `Edit`, `Write` and `NotebookEdit` are checked by their path, also when its folder does not exist yet. `Grep` and `Glob` are checked by the folder they search; a search from a folder above a polis goes on. A command is only read as text, so this stops a mistake, not an intent: it finds a path written in the command, also in quotes, with spaces or after a `cd`, and leaves alone quoted sentences, heredocs, `othrys` commands and paths that do not exist.
 
-These stay free: every file outside the polis folders; the agent's own setup, by its link and by its real path (what `~/.agents`, `~/.claude`, `~/.codex`, the login folder and the home's dotfiles link to); and the folder Othrys is installed in, since Othrys sends agents to its skills there. When the settings cannot be read or the agent's Titan has moved to another polis, the agent goes on.
+These stay free: every file outside the polis folders; the folder of a project attached to the agent's polis with `projects.<name>.poleis`; the agent's own setup, by its link and by its real path (what `~/.agents`, `~/.claude`, `~/.codex`, the login folder and the home's dotfiles link to); and the folder Othrys is installed in, since Othrys sends agents to its skills there. When the settings cannot be read or the agent's Titan has moved to another polis, the agent goes on.
 
 A refusal names the polis and the agent's own folders. When a file of the same name and content lies in those folders, at most two folders down, it says to use that one, so a script copied into the agent's polis is found from its old path. It also gives the command to run when the owner asked for that file: `touch` on one file under `runtime/polis/` in the Othrys home. It opens that polis to that one agent for a day, as `--once` lets one task use another account, and changes no setting.
+
+A memory of another polis is only a warning: the hook stops the first call, names the memory of the agent's own polis, and lets the same call through when the agent repeats it. It notes under `runtime/polis/` that the agent was told, so an agent hears about each memory once a day. A memory belongs to a polis when it is the polis's own file or archive, the memory of a Titan in that polis, or the memory of a project whose folder or Titan is in it or that is attached to it. No warning comes for a project that both poleis have, or for `owner.md`, `workers.md` and `archive.md`, which every polis shares.
 
 Not covered: Codex, where a hook would run on every command in your own terminals too; Pi, which has no hooks; and the routine helper, which runs with hooks switched off.
 
@@ -53,7 +55,9 @@ On a Mac, `pkill` reads every word after the first pattern as one more pattern, 
 - `tmux new-session` marks the session with the agent that started it. `tmux kill-server` ends the sessions carrying the agent's mark instead of the server everybody shares. Every other tmux command goes straight to tmux.
 - One line on stderr names what was signalled and what was left alone. The exit code is 0 when something was signalled and 1 when nothing was.
 
-An agent that means to stop something else uses `kill <pid>`, or the real program by its full path. Your own terminals keep the real programs.
+Only the nearest agent counts, so an agent that started the Othrys server does not own the programs of the agents in it. From a tmux pane whose session no agent marked, the commands stop nothing and name what they found.
+
+An agent that means to stop something else uses `kill <pid>`, or the real program by its full path. Your own terminals keep the real programs, except in a tmux server that an agent started: tmux hands its environment to every pane.
 
 Othrys knows an agent's programs by `OTHRYS_AGENT` in their environment. macOS hides the environment of its own programs, such as `/bin/sleep`, so one of those that outlived its shell is left alone, and so is a tmux session started before this or on another tmux socket. The commands do not cover an agent that runs `kill` with the wrong process ID, a login shell the agent starts itself, or Codex with its `shell_snapshot` feature off: those shells put the system's folders first.
 
