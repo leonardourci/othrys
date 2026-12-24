@@ -1,0 +1,123 @@
+import { useState } from 'react'
+import type { Command } from '#web-app/connection.ts'
+import { MachinesTab } from '#web-machines/machines-tab.tsx'
+import type { RangeId } from '#web-machines/ranges.ts'
+import { isHot } from '#web-machines/readings.ts'
+import { useMachines } from '#web-machines/use-machines.ts'
+import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { Dialog } from '#web-shared/ui/dialog.tsx'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { panelId, tabId, Tabs } from '#web-shared/ui/tabs.tsx'
+import { AccountsActions, AccountsTab, useAccounts } from './accounts-tab.tsx'
+import { closeUsage, useUsageOpen } from './usage-open.ts'
+
+const PREFIX = 'usage'
+const ACCOUNTS = 'accounts'
+const MACHINES = 'machines'
+
+function MachinesLabel({ hot }: { hot: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      Machines
+      {hot && <span className="text-red" role="img" aria-label="A machine is slowing down because of heat"><Icon name="temperature" size={ICON_SIZE.toolbar} /></span>}
+    </span>
+  )
+}
+
+export function UsageWindow({ command }: { command: Command }) {
+  const open = useUsageOpen()
+  const [
+    tab,
+    setTab,
+  ] = useState(ACCOUNTS)
+  const [
+    range,
+    setRange,
+  ] = useState<RangeId>('hour')
+  const [
+    opened,
+    setOpened,
+  ] = useState<string>()
+  const machines = useMachines({
+    command,
+    active: open,
+  })
+
+  const accounts = useAccounts({
+    command,
+    active: open,
+  })
+
+  if (!open) {
+    return null
+  }
+
+  const showsMachines = tab === MACHINES
+  const back = (
+    <IconButton
+      size="small"
+      icon="arrow_left"
+      iconSize={ICON_SIZE.inline}
+      label="All machines"
+      onClick={() => setOpened(undefined)}
+    />
+  )
+
+  return (
+    <Dialog
+      title="Usage"
+      className="usage-window h-usage-window-height! max-h-none! w-usage-window! max-phone:m-0 max-phone:h-dvh! max-phone:w-screen! max-phone:max-w-none! max-phone:rounded-none [&>.dialog-head]:min-h-12"
+      lead={showsMachines && opened !== undefined ? back : undefined}
+      actions={showsMachines ? undefined : <AccountsActions accounts={accounts} />}
+      divider={false}
+      close={closeUsage}
+    >
+      <div className="border-b border-line px-4 pt-1.5 text-ui">
+        <Tabs
+          tabs={[
+            {
+              id: ACCOUNTS,
+              label: 'Accounts',
+            },
+            {
+              id: MACHINES,
+              label: <MachinesLabel hot={machines.machines.some(isHot)} />,
+            },
+          ]}
+          selected={tab}
+          select={({ id }) => {
+            setTab(id)
+            setOpened(undefined)
+          }}
+          prefix={PREFIX}
+          label="Usage"
+          divider={false}
+        />
+      </div>
+      <div
+        className="usage-body flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 pt-3 pb-4"
+        role="tabpanel"
+        id={panelId({
+          prefix: PREFIX,
+          id: tab,
+        })}
+        aria-labelledby={tabId({
+          prefix: PREFIX,
+          id: tab,
+        })}
+        data-ui-surface={showsMachines ? 'machines' : 'usage'}
+      >
+        {showsMachines ? (
+          <MachinesTab
+            command={command}
+            machines={machines}
+            range={range}
+            setRange={({ range: next }) => setRange(next)}
+            opened={opened}
+            open={({ address }) => setOpened(address)}
+          />
+        ) : <AccountsTab command={command} accounts={accounts} />}
+      </div>
+    </Dialog>
+  )
+}

@@ -3,7 +3,7 @@ import type { Card } from '#tasks/model.ts'
 import { refreshTasks } from '#tasks/refresh.ts'
 import { touch } from '#tasks/touch.ts'
 import { applyAttachment } from './session-attachments.ts'
-import type { Reply } from './model.ts'
+import type { CardWorkerInput, Reply } from './model.ts'
 
 export function applyDispatchProposal({
   state,
@@ -132,6 +132,26 @@ export function applySessionMove({
   return false
 }
 
+function leftQueueAt({
+  worker,
+  previous,
+  at,
+}: {
+  worker?: CardWorkerInput
+  previous?: Reply
+  at: string
+}) {
+  if (!worker?.afterTurn) {
+    return previous?.sentAt
+  }
+
+  if (!worker.session) {
+    return undefined
+  }
+
+  return previous?.worker?.session ? previous.sentAt : at
+}
+
 export function applyReplyReceipt({
   card,
   event,
@@ -175,7 +195,36 @@ export function applyReplyReceipt({
     reply.context = event.data.context ?? previous?.context
   }
 
-  const kept = reply
+  const sentAt = leftQueueAt({
+    worker,
+    previous,
+    at: event.at,
+  })
+
+  if (sentAt) {
+    reply.sentAt = sentAt
+  }
+
+  const returnsToQueue = reply.state === 'failed' && !reply.received && worker && sentAt
+  const kept = returnsToQueue ? {
+    id: reply.id,
+    state: 'queued' as const,
+    updatedSeq: event.seq,
+    turnStartedAt: reply.turnStartedAt,
+    text: reply.text,
+    worker: {
+      agent: worker.agent,
+      afterTurn: true,
+    },
+  } : reply
+
+  if (returnsToQueue) {
+    card.messageQueue ??= {}
+    card.messageQueue.held ??= {
+      reason: event.data.detail === 'stopped' ? 'stopped' : 'failed',
+      at: event.at,
+    }
+  }
 
   if (event.data.state === 'queued' && event.data.text && !event.data.control
     && card.needsYou?.audience !== 'owner') {

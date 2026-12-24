@@ -1,0 +1,198 @@
+import { useEffect, useRef, useState } from 'react'
+import type { MemoryFile } from '#memory/files.ts'
+import type { Command } from '#web-app/connection.ts'
+
+const AUTOSAVE_MS = 800
+
+interface Draft {
+  text: string
+  base: string
+}
+
+const unsavedDrafts = new Map<string, Draft>()
+
+export function useMemoryText({
+  file,
+  entry,
+  command,
+  connected,
+  notify,
+}: {
+  file: string
+  entry?: MemoryFile
+  command: Command
+  connected: boolean
+  notify({ text }: { text: string }): void
+}) {
+  const [
+    loaded,
+    setLoaded,
+  ] = useState<string>()
+  const [
+    draft,
+    setDraft,
+  ] = useState(() => unsavedDrafts.get(file))
+  const [
+    saving,
+    setSaving,
+  ] = useState(false)
+  const [
+    error,
+    setError,
+  ] = useState('')
+
+  useEffect(
+    () => {
+      if (!connected || saving) {
+        return
+      }
+
+      let current = true
+      command({
+        name: 'memory',
+        args: [
+          'read',
+          file,
+        ],
+      }).then(
+        receipt => {
+          if (current) {
+            setLoaded(String(receipt.text ?? ''))
+          }
+        },
+        (failure: Error) => {
+          if (current) {
+            setError(failure.message)
+          }
+        },
+      )
+
+      return () => {
+        current = false
+      }
+    },
+    [
+      file,
+      entry?.revision,
+      connected,
+      command,
+      saving,
+    ],
+  )
+
+  const draftAtClose = useRef<Draft>(undefined)
+  const changedUnderEdits = !!draft && loaded !== undefined && loaded !== draft.base
+
+  const save = async ({
+    text,
+    base,
+  }: Draft) => {
+    setSaving(true)
+    setError('')
+
+    try {
+      await command({
+        name: 'memory',
+        args: [
+          'save',
+          file,
+          text,
+          base,
+        ],
+      })
+      unsavedDrafts.delete(file)
+      setLoaded(text)
+      setDraft(current => !current || current.text === text ? undefined : {
+        ...current,
+        base: text,
+      })
+      const typedDuringSave = draftAtClose.current
+
+      if (typedDuringSave && typedDuringSave.text !== text) {
+        await save({
+          text: typedDuringSave.text,
+          base: text,
+        })
+      }
+    } catch (failure) {
+      const {
+        message,
+        code,
+      } = failure as Error & { code?: string }
+      unsavedDrafts.set(
+        file,
+        {
+          text: draftAtClose.current?.text ?? text,
+          base,
+        },
+      )
+
+      if (draftAtClose.current) {
+        notify({ text: `${message}. Open it again to find your text.` })
+      } else if (code !== 'REVISION_CONFLICT') {
+        setError(message)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const canSave = !changedUnderEdits && !saving && !error && connected
+  useEffect(
+    () => {
+      if (!draft || !canSave) {
+        return
+      }
+
+      const timer = setTimeout(
+        () => void save(draft),
+        AUTOSAVE_MS,
+      )
+
+      return () => clearTimeout(timer)
+    },
+    [
+      canSave,
+      draft,
+    ],
+  )
+
+  return {
+    text: draft?.text ?? loaded,
+    error,
+    changedUnderEdits,
+    keepMine: () => draft && !saving && save({
+      text: draft.text,
+      base: loaded ?? '',
+    }),
+    edit({ text }: { text: string }) {
+      setError('')
+      setDraft(current => text === loaded && !saving ? undefined : {
+        text,
+        base: current?.base ?? loaded ?? '',
+      })
+    },
+    takeFile() {
+      unsavedDrafts.delete(file)
+      setDraft(undefined)
+    },
+    finish() {
+      if (!draft) {
+        unsavedDrafts.delete(file)
+
+        return
+      }
+
+      draftAtClose.current = draft
+
+      if (changedUnderEdits) {
+        unsavedDrafts.set(
+          file,
+          draft,
+        )
+      } else if (!saving) {
+        void save(draft)
+      }
+    },
+  }
+}

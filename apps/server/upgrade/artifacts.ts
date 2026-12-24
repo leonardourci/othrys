@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runFile } from '#core/run-process.ts'
-import { ghAxi, githubErrorCode, githubApi } from '#integrations/github/api.ts'
+import { gh, githubErrorCode, githubApi } from '#integrations/github/api.ts'
 import { readBuildVersion } from '#cli/version.ts'
 import { installBuild } from './staged-build.ts'
 import type { UpgradeChannel } from './model.ts'
@@ -87,13 +87,13 @@ export async function downloadCanaryArtifact({
   } catch (error) {
     signal?.throwIfAborted()
     const code = githubErrorCode({ error })
-    const failed = error as NodeJS.ErrnoException & {
+    const failed = error as {
       stdout?: string
       stderr?: string
     }
     const output = `${failed.stdout ?? ''}\n${failed.stderr ?? ''}`
 
-    if (failed.code === 'ENOENT' || code === 'GH_NOT_INSTALLED') {
+    if (code === 'GH_NOT_INSTALLED') {
       return 'GitHub CLI is unavailable.'
     }
 
@@ -311,7 +311,7 @@ async function fetchCanary({
 
   try {
     await command({
-      command: ghAxi(),
+      command: gh(),
       args: [
         'run',
         'download',

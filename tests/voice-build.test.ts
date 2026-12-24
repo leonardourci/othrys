@@ -169,21 +169,21 @@ test(
     mkdirSync(
       join(
         root,
-        'ui',
+        'apps/web',
       ),
       { recursive: true },
     )
     writeFileSync(
       join(
         root,
-        'ui/index.html',
+        'apps/web/index.html',
       ),
       '<html><body>Build fixture</body></html>',
     )
     writeFileSync(
       join(
         root,
-        'ui/vite.config.ts',
+        'apps/web/vite.config.ts',
       ),
       'export default { root: import.meta.dirname }\n',
     )

@@ -159,7 +159,7 @@ beforeEach(() => {
   })
   Object.assign(
     process.env,
-    fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
+    fakeGithubTools({ answers: 'upgrade-gh-answers.mjs' }),
   )
   process.env.OTHRYS_FAKE_UPGRADE_ARTIFACT = configFile
   configure()
@@ -370,11 +370,10 @@ test.each([
     configure({ changes })
 
     if (missing) {
-      process.env.OTHRYS_GH_AXI = join(
+      process.env.OTHRYS_GH = join(
         root,
-        'missing-gh-axi',
+        'missing-gh',
       )
-      process.env.OTHRYS_GH = process.env.OTHRYS_GH_AXI
     }
 
     const operation = await upgrade({ state: 'upgraded' })
