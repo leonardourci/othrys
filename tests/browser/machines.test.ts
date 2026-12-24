@@ -1,0 +1,446 @@
+import type { Locator, Page } from 'playwright-core'
+import { beforeAll, expect, test } from 'vitest'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { editSettings } from '../setup/settings-file.ts'
+import { fakeVitals } from '../setup/vitals.ts'
+import { nextFrames, openTitan } from './page.ts'
+
+let app: Othrys
+
+beforeAll(async () => {
+  app = await startOthrys()
+})
+
+type Vitals = Awaited<ReturnType<typeof fakeVitals>>
+
+async function openMachines({
+  here,
+  others = [],
+  phone = false,
+}: {
+  here: Vitals
+  others?: Vitals[]
+  phone?: boolean
+}) {
+  editSettings({
+    change: ({ document }) => {
+      document.global.machines = {
+        here: here.address,
+        others: others.map(vitals => vitals.address),
+      }
+    },
+  })
+  await until({
+    what: 'the machines in the page settings',
+    check: () => app.home().settings.settings.machines.here === here.address,
+  })
+  const titan = await app.titan()
+  const page = await openTitan({
+    port: app.port(),
+    titanId: titan.id,
+    viewport: phone ? {
+      width: 390,
+      height: 844,
+    } : {
+      width: 1280,
+      height: 900,
+    },
+    touch: phone,
+    engine: 'chromium',
+    reducedMotion: true,
+  })
+  await page.getByRole(
+    'button',
+    { name: 'Usage' },
+  ).click()
+  const usage = page.getByRole(
+    'dialog',
+    { name: 'Usage' },
+  )
+  const accounts = await usage.boundingBox()
+  await usage.getByRole(
+    'tab',
+    { name: 'Machines' },
+  ).click()
+
+  return {
+    page,
+    usage,
+    accounts,
+  }
+}
+
+const openMachine = ({
+  usage,
+  at = 0,
+}: {
+  usage: Locator
+  at?: number
+}) => usage.getByRole(
+  'button',
+  { name: 'Open studio' },
+).nth(at)
+  .click()
+
+const chooseTime = ({
+  usage,
+  name,
+}: {
+  usage: Locator
+  name: string
+}) => usage.getByRole(
+  'radio',
+  {
+    name,
+    exact: true,
+  },
+).click()
+
+const chosenTime = ({ usage }: { usage: Locator }) => usage.locator('[role=radio][aria-checked=true]').innerText()
+
+const plotOf = async ({ usage }: { usage: Locator }) => (await usage.locator('[data-plot]').first()
+  .boundingBox())!
+
+const historiesAsked = ({ vitals }: { vitals: Vitals }) => vitals.asked.filter(url => url.startsWith('GET /v1/history')).length
+
+for (const phone of [
+  false,
+  true,
+]) {
+  test(
+    `the usage window keeps its size and the chosen time from the list into a machine${phone ? ' on a phone' : ''}`,
+    async () => {
+      const here = await fakeVitals({ history: 'filled' })
+      const {
+        usage,
+        accounts,
+      } = await openMachines({
+        here,
+        phone,
+      })
+      await usage.getByRole(
+        'button',
+        { name: 'Open studio' },
+      ).waitFor()
+      const list = await usage.boundingBox()
+      await chooseTime({
+        usage,
+        name: '6 hours',
+      })
+      await openMachine({ usage })
+      await usage.getByRole(
+        'img',
+        { name: 'Heat' },
+      ).waitFor()
+
+      expect(await chosenTime({ usage })).toBe('6 hours')
+      expect(list).toEqual(accounts)
+      expect(await usage.boundingBox()).toEqual(accounts)
+      const overflow = await usage.locator('.usage-body').evaluate(body => body.scrollWidth - body.clientWidth)
+      expect(overflow).toBeLessThanOrEqual(0)
+
+      await usage.getByRole(
+        'button',
+        { name: 'All machines' },
+      ).click()
+      expect(await chosenTime({ usage })).toBe('6 hours')
+    },
+  )
+}
+
+test(
+  'moving over 30 days updates once a frame, without measuring the page or drawing the charts again',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await openMachine({ usage })
+    await chooseTime({
+      usage,
+      name: '30 days',
+    })
+    await until({
+      what: '30 days of readings',
+      check: () => historiesAsked({ vitals: here }) >= 3,
+    })
+    await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
+    const plot = await plotOf({ usage })
+    await page.mouse.move(
+      plot.x + 4,
+      plot.y + 20,
+    )
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    const before = await usage.locator('.machine-value').first()
+      .innerText()
+
+    const counted = await page.evaluate(
+      async ({
+        left,
+        top,
+        width,
+      }) => {
+        const charts = document.querySelector('.machine-charts')!
+        const target = charts.querySelector('[data-plot] svg')!
+        const moment = charts.querySelector('.machine-moment')!
+        const count = {
+          measured: 0,
+          redrawn: 0,
+          moved: 0,
+        }
+        const measure = Element.prototype.getBoundingClientRect
+
+        Element.prototype.getBoundingClientRect = function counting() {
+          count.measured++
+
+          return measure.call(this)
+        }
+
+        const drawing = new MutationObserver(changes => {
+          count.redrawn += changes.length
+        })
+        drawing.observe(
+          target,
+          {
+            subtree: true,
+            childList: true,
+            attributes: true,
+          },
+        )
+        const moving = new MutationObserver(changes => {
+          count.moved += changes.length
+        })
+        moving.observe(
+          moment,
+          { attributes: true },
+        )
+        const frames = 20
+        const movesPerFrame = 10
+        const moves = frames * movesPerFrame + 1
+
+        for (let frame = 0; frame < frames; frame++) {
+          for (let move = 1; move <= movesPerFrame; move++) {
+            target.dispatchEvent(new PointerEvent(
+              'pointermove',
+              {
+                bubbles: true,
+                clientX: left + width * (frame * movesPerFrame + move) / moves,
+                clientY: top + 20,
+              },
+            ))
+          }
+
+          await new Promise(requestAnimationFrame)
+        }
+
+        await new Promise(requestAnimationFrame)
+        Element.prototype.getBoundingClientRect = measure
+        drawing.disconnect()
+        moving.disconnect()
+
+        return {
+          ...count,
+          frames,
+        }
+      },
+      {
+        left: plot.x,
+        top: plot.y,
+        width: plot.width,
+      },
+    )
+
+    expect(counted.measured).toBe(0)
+    expect(counted.redrawn).toBe(0)
+    expect(counted.moved).toBeGreaterThan(1)
+    expect(counted.moved).toBeLessThanOrEqual(counted.frames + 1)
+    expect(await usage.locator('.machine-value').first()
+      .innerText()).not.toBe(before)
+  },
+)
+
+test(
+  'the last chart stays, pale, until the readings of another time are there',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const { usage } = await openMachines({ here })
+    await openMachine({ usage })
+    const charts = usage.locator('.machine-charts')
+    await charts.waitFor()
+    const opacity = () => charts.evaluate(element => Number(getComputedStyle(element).opacity))
+    const line = () => usage.locator('.machine-line').first()
+      .getAttribute('d')
+    const hour = await line()
+    const release = here.holdHistory()
+    await chooseTime({
+      usage,
+      name: 'Day',
+    })
+    await until({
+      what: 'the pale chart',
+      check: async () => await opacity() < 1,
+    })
+    expect(await line()).toBe(hour)
+
+    release()
+    await until({
+      what: 'the chart of the day',
+      check: async () => await opacity() === 1 && await line() !== hour,
+    })
+  },
+)
+
+test(
+  'All time asks for older days only when they come into view',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await openMachine({ usage })
+    await usage.locator('.machine-charts').waitFor()
+    const beforeAllTime = historiesAsked({ vitals: here })
+    await chooseTime({
+      usage,
+      name: 'All time',
+    })
+    const later = usage.getByRole(
+      'button',
+      { name: '30 days later' },
+    )
+    await later.waitFor()
+    await until({
+      what: 'the newest 30 days',
+      check: () => historiesAsked({ vitals: here }) === beforeAllTime + 1,
+    })
+    await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
+    expect(await later.isDisabled()).toBe(true)
+
+    const plot = await plotOf({ usage })
+    await page.mouse.move(
+      plot.x + 50,
+      plot.y + 20,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      plot.x + 250,
+      plot.y + 20,
+      { steps: 5 },
+    )
+    await page.mouse.up()
+    await until({
+      what: 'the 30 days before',
+      check: () => historiesAsked({ vitals: here }) === beforeAllTime + 2,
+    })
+    expect(await later.isDisabled()).toBe(false)
+  },
+)
+
+const nameField = ({ usage }: { usage: Locator }) => usage.getByLabel('Machine name')
+
+const rename = async ({
+  usage,
+  from,
+  to,
+  key,
+  page,
+}: {
+  usage: Locator
+  from: string
+  to: string
+  key: string
+  page: Page
+}) => {
+  await usage.getByRole(
+    'button',
+    { name: `Rename ${from}` },
+  ).click()
+  await nameField({ usage }).fill(to)
+  await page.keyboard.press(key)
+}
+
+test(
+  'a machine is named where its name stands: Enter keeps it, Escape does not, and a refusal says why',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await openMachine({ usage })
+    await rename({
+      usage,
+      page,
+      from: 'studio',
+      to: 'Mac',
+      key: 'Enter',
+    })
+    await usage.getByRole(
+      'button',
+      { name: 'Rename Mac' },
+    ).waitFor()
+
+    await rename({
+      usage,
+      page,
+      from: 'Mac',
+      to: 'Other',
+      key: 'Escape',
+    })
+    await usage.getByRole(
+      'button',
+      { name: 'Rename Mac' },
+    ).waitFor()
+
+    await rename({
+      usage,
+      page,
+      from: 'Mac',
+      to: 'x'.repeat(61),
+      key: 'Enter',
+    })
+    await usage.getByText('A name has at most 60 characters.').waitFor()
+    expect(here.asked.filter(url => url.startsWith('PUT'))).toHaveLength(2)
+  },
+)
+
+test(
+  'a machine added by its address joins the list, and one that goes away keeps its last readings',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const laptop = await fakeVitals({ history: 'filled' })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await usage.getByRole(
+      'button',
+      { name: 'Add a machine' },
+    ).click()
+    const address = usage.getByLabel('Address of a machine')
+    await address.fill('127.0.0.1:9')
+    await page.keyboard.press('Enter')
+    await usage.getByRole('alert').getByText('does not answer')
+      .waitFor()
+
+    await address.fill(laptop.address)
+    await page.keyboard.press('Enter')
+    const rows = usage.getByRole(
+      'button',
+      { name: 'Open studio' },
+    )
+    await rows.nth(1).getByText('of 15 cores')
+      .waitFor()
+
+    laptop.sleep()
+    await rows.nth(1).getByText('does not answer')
+      .waitFor()
+    expect(await rows.nth(1).innerText()).toContain('of 15 cores')
+    expect(await rows.nth(0).innerText()).not.toContain('does not answer')
+  },
+)
