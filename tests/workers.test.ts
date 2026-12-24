@@ -4673,6 +4673,115 @@ test(
 )
 
 test(
+  'attaching another session to a task frees the one it had, and attaching one to a queued task takes the task out of the queue',
+  async () => {
+    const titan = await othrys.titan()
+    const project = titan.folder({ name: 'attached-sessions' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        project,
+      ],
+    })
+
+    for (const key of [
+      'first',
+      'queued',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          key,
+          '--title',
+          `The ${key} task`,
+          '--project',
+          project,
+        ],
+      })
+    }
+
+    const attach = ({
+      task,
+      session,
+    }: {
+      task: string
+      session: string
+    }) => titan.owner({
+      args: [
+        'task',
+        'attach',
+        task,
+        '--session',
+        `codex:${session}`,
+      ],
+    })
+
+    for (const [
+      index,
+      session,
+    ] of [
+        'earlier',
+        'later',
+      ].entries()) {
+      await titan.owner({
+        args: [
+          'push',
+          '--key',
+          session,
+          '--file',
+          '-',
+        ],
+        input: JSON.stringify({
+          agent: {
+            provider: 'codex',
+            sessionId: session,
+            cwd: project,
+          },
+          terminal: { tty: `/dev/ttys9999${index}` },
+        }),
+      })
+      await attach({
+        task: 'first',
+        session,
+      })
+      expect((await titan.task({ key: 'first' })).worker).toBe(`codex:${session}`)
+    }
+
+    expect((await titan.owner({
+      args: [
+        'task',
+        'sessions',
+      ],
+    })).sessions).toContainEqual(expect.objectContaining({
+      id: 'codex:earlier',
+      task: 'none',
+    }))
+
+    await titan.owner({
+      args: [
+        'task',
+        'queue',
+        'queued',
+        '--behind',
+        'first',
+      ],
+    })
+    expect((await titan.task({ key: 'queued' })).queue).toBeDefined()
+    await attach({
+      task: 'queued',
+      session: 'later',
+    })
+    const queued = await titan.task({ key: 'queued' })
+    expect(queued.queue).toBeUndefined()
+    expect(queued.worker).toBe('codex:later')
+  },
+)
+
+test(
   'a Titan command refuses a stale revision, runs in the selected folder and replays after the folder disappears',
   async () => {
     const titan = await othrys.titan()

@@ -26,6 +26,85 @@ const artifacts = [
   },
 ]
 
+function prepare({
+  operation,
+  runs,
+  artifacts,
+}: {
+  operation: string
+  runs: (typeof run)[]
+  artifacts: {
+    name: string
+    expired: boolean
+    workflow_run?: { id: number }
+  }[]
+}) {
+  const directory = mkdtempSync(join(
+    process.env.OTHRYS_HOME!,
+    'voice-reuse-',
+  ))
+  writeBuildVersion({
+    out: directory,
+    version: {
+      label: 'v0.3.1-canary.1',
+      commit: 'b'.repeat(40),
+      voiceProgram: fingerprint,
+    },
+  })
+  const calls = join(
+    directory,
+    'calls.jsonl',
+  )
+  const output = join(
+    directory,
+    'output',
+  )
+  const config = join(
+    directory,
+    'github.json',
+  )
+  writeFileSync(
+    calls,
+    '',
+  )
+  writeFileSync(
+    config,
+    JSON.stringify({
+      calls,
+      runs,
+      artifacts,
+    }),
+  )
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--conditions=source',
+      'scripts/voice/prepare.ts',
+      operation,
+      directory,
+    ],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        GITHUB_OUTPUT: output,
+        ...fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
+        OTHRYS_FAKE_UPGRADE_ARTIFACT: config,
+      },
+    },
+  )
+  expect(result.stderr).toBe('')
+  expect(result.status).toBe(0)
+
+  return {
+    calls,
+    output: readFileSync(
+      output,
+      'utf8',
+    ),
+  }
+}
+
 test.each([
   {
     scenario: 'complete trusted pair',
@@ -91,66 +170,15 @@ test.each([
     run,
     available,
   }) => {
-    const directory = mkdtempSync(join(
-      process.env.OTHRYS_HOME!,
-      'voice-reuse-',
-    ))
-    writeBuildVersion({
-      out: directory,
-      version: {
-        label: 'v0.3.1-canary.1',
-        commit: 'b'.repeat(40),
-        voiceProgram: fingerprint,
-      },
-    })
-    const calls = join(
-      directory,
-      'calls.jsonl',
-    )
-    const output = join(
-      directory,
-      'output',
-    )
-    const config = join(
-      directory,
-      'github.json',
-    )
-    writeFileSync(
+    const {
       calls,
-      '',
-    )
-    writeFileSync(
-      config,
-      JSON.stringify({
-        calls,
-        runs: [run],
-        artifacts,
-      }),
-    )
-    const result = spawnSync(
-      process.execPath,
-      [
-        '--conditions=source',
-        'scripts/voice/prepare.ts',
-        'reuse',
-        directory,
-      ],
-      {
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          GITHUB_OUTPUT: output,
-          ...fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
-          OTHRYS_FAKE_UPGRADE_ARTIFACT: config,
-        },
-      },
-    )
-    expect(result.stderr).toBe('')
-    expect(result.status).toBe(0)
-    expect(readFileSync(
       output,
-      'utf8',
-    )).toContain(`available=${available}\n`)
+    } = prepare({
+      operation: 'reuse',
+      runs: [run],
+      artifacts,
+    })
+    expect(output).toContain(`available=${available}\n`)
     const commands = readFileSync(
       calls,
       'utf8',
@@ -160,5 +188,66 @@ test.each([
       .map(line => JSON.parse(line) as string[])
     expect(commands.every(args => args[0] === 'api')).toBe(true)
     expect(commands.some(args => args[1].includes('/actions/artifacts?name='))).toBe(true)
+  },
+)
+
+test(
+  'a commit on main builds only the voice programs that no successful main build has',
+  () => {
+    const failed = {
+      ...run,
+      id: 456,
+      conclusion: 'failure',
+    }
+    const program = ({
+      target,
+      producer = run.id,
+      expired = false,
+    }: {
+      target: string
+      producer?: number
+      expired?: boolean
+    }) => [
+      `othrys-voice-${fingerprint}-${target}`,
+      `othrys-voice-${fingerprint}-${target}-manifest`,
+    ].map(name => ({
+      name,
+      expired,
+      workflow_run: { id: producer },
+    }))
+    const built = [
+      ...program({ target: 'linux-x64' }),
+      ...program({ target: 'win32-x64' }),
+    ]
+    const some = prepare({
+      operation: 'missing',
+      runs: [
+        run,
+        failed,
+      ],
+      artifacts: [
+        ...built,
+        ...program({
+          target: 'darwin-x64',
+          expired: true,
+        }),
+        ...program({
+          target: 'linux-arm64',
+          producer: failed.id,
+        }),
+      ],
+    })
+    expect(some.output).toBe(`fingerprint=${fingerprint}\nrunners=["macos-15","macos-15-intel","ubuntu-24.04-arm"]\n`)
+    const all = prepare({
+      operation: 'missing',
+      runs: [run],
+      artifacts: [
+        ...built,
+        ...program({ target: 'darwin-arm64' }),
+        ...program({ target: 'darwin-x64' }),
+        ...program({ target: 'linux-arm64' }),
+      ],
+    })
+    expect(all.output).toBe(`fingerprint=${fingerprint}\nrunners=[]\n`)
   },
 )
