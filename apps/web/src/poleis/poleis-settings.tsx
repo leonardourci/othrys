@@ -14,6 +14,7 @@ import { MemoryDialog, type OpenMemory } from '#web-memory/memory-dialog.tsx'
 import { RepositoryOwnership } from '#web-projects/ownership.tsx'
 import { RemoveTitanDialog } from '#web-settings/remove-titan-dialog.tsx'
 import type { Save } from '#web-settings/titan-settings.tsx'
+import { useCachedList } from '#web-shared/cached-list.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -60,10 +61,10 @@ type Opened = {
 } | {
   kind: 'memory'
   memory: OpenMemory
-  from?: string
+  list?: string
 } | {
   kind: 'documents'
-  polis: string
+  list: string
 }
 
 function polisMemories({
@@ -204,50 +205,50 @@ export function PoleisSettings({
     kind: 'memory',
     memory,
   })
-  const [
-    counts,
-    setCounts,
-  ] = useState<Record<string, number>>({})
+  const counts = useCachedList<Record<string, number>>({
+    key: 'document-counts',
+    connected,
+    open: true,
+    fetch: async () => (await command({
+      name: 'documents',
+      args: ['count'],
+    })).counts as Record<string, number>,
+  })
   useEffect(
     () => {
-      if (connected) {
-        command({
-          name: 'documents',
-          args: ['count'],
-        }).then(
-          receipt => setCounts(receipt.counts as Record<string, number>),
-          (error: Error) => notify({ text: error.message }),
-        )
+      if (counts.error) {
+        notify({ text: counts.error })
       }
     },
-    [connected],
+    [counts.error],
   )
   useEffect(
     () => {
-      const cards = [...document.querySelectorAll('section[id]')]
-      const card = cards.find(({ id }) => new URL(
-        `#${id}`,
-        location.href,
-      ).hash === location.hash)
+      const card = document.getElementById(location.hash.slice(1))
       card?.scrollIntoView()
     },
     [location.hash],
   )
-  const documentsOf = ({ polis }: { polis: string }) => counts[polis] ? {
-    count: counts[polis],
-    open: () => setOpened({
-      kind: 'documents',
-      polis,
-    }),
-  } : undefined
+
+  const documentsOf = ({ polis }: { polis: string }) => {
+    const count = counts.value?.[polis]
+
+    return count ? {
+      count,
+      open: () => setOpened({
+        kind: 'documents',
+        list: polis,
+      }),
+    } : undefined
+  }
+
+  const list = opened && 'list' in opened ? opened.list : undefined
   const openDocument = ({
     file,
     title,
-    from,
   }: {
     file: string
     title?: string
-    from: string
   }) => setOpened({
     kind: 'memory',
     memory: {
@@ -255,7 +256,7 @@ export function PoleisSettings({
       name: title ?? file.slice(file.lastIndexOf('/') + 1),
       icon: 'file',
     },
-    from,
+    list,
   })
   const groups = polisGroups({
     titans,
@@ -290,13 +291,11 @@ export function PoleisSettings({
   }))
 
   const windowFor = (): ReactNode => {
-    if (opened?.kind === 'memory') {
-      const { from } = opened
-      const backToList = from === undefined ? close : () => setOpened({
-        kind: 'documents',
-        polis: from,
-      })
+    if (opened?.kind === 'documents') {
+      return null
+    }
 
+    if (opened?.kind === 'memory') {
       return (
         <MemoryDialog
           key={opened.memory.file}
@@ -305,26 +304,11 @@ export function PoleisSettings({
           command={command}
           connected={connected}
           notify={notify}
-          openDocument={({ file }) => openDocument({
-            file,
-            from: from ?? '',
+          openDocument={openDocument}
+          close={list === undefined ? close : () => setOpened({
+            kind: 'documents',
+            list,
           })}
-          close={backToList}
-        />
-      )
-    }
-
-    if (opened?.kind === 'documents') {
-      return (
-        <DocumentsDialog
-          polis={opened.polis}
-          titanName={({ id }) => titans.find(titan => titan.id === id)?.name ?? id}
-          command={command}
-          open={({ document }) => openDocument({
-            ...document,
-            from: opened.polis,
-          })}
-          close={close}
         />
       )
     }
@@ -563,6 +547,16 @@ export function PoleisSettings({
         commandFor={commandFor}
         connected={connected}
       />
+      {list !== undefined && (
+        <DocumentsDialog
+          key={list}
+          polis={list}
+          titanName={({ id }) => titans.find(titan => titan.id === id)?.name ?? id}
+          command={command}
+          open={({ document }) => openDocument(document)}
+          close={close}
+        />
+      )}
       {windowFor()}
     </div>
   )

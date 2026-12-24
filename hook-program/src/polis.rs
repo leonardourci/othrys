@@ -207,6 +207,10 @@ fn foreign_memories<'a>(settings: &'a Settings, agent: &Agent) -> Vec<(&'a Strin
         .poleis
         .keys()
         .map(|polis| (polis, polis_memory(polis)));
+    let archives = settings
+        .poleis
+        .keys()
+        .map(|polis| (polis, format!("memory/archive/{polis}.md")));
     let of_titans = settings.titans.iter().filter_map(|(id, titan)| {
         let polis = titan.polis.as_ref()?;
         Some((polis, format!("titans/{id}/memory.md")))
@@ -219,6 +223,7 @@ fn foreign_memories<'a>(settings: &'a Settings, agent: &Agent) -> Vec<(&'a Strin
         Some((polis, format!("projects/{folder}/memory.md")))
     });
     of_poleis
+        .chain(archives)
         .chain(of_titans)
         .chain(of_projects)
         .filter(|(polis, _)| *polis != own)
@@ -803,6 +808,7 @@ mod tests {
         .unwrap();
         let theirs = [
             "memory/poleis/personal.md",
+            "memory/archive/personal.md",
             "titans/p/memory.md",
             "projects/my-app/memory.md",
         ];
@@ -810,6 +816,8 @@ mod tests {
             "memory/owner.md",
             "memory/workers.md",
             "memory/poleis/work.md",
+            "memory/archive.md",
+            "memory/archive/work.md",
             "titans/t/memory.md",
             "titans/free/memory.md",
             "projects/api/memory.md",

@@ -1,4 +1,5 @@
-import { DOCUMENTS, readDocument, saveDocument } from '#documents/list.ts'
+import { DOCUMENTS } from '#documents/files.ts'
+import { readDocument, saveDocument } from '#documents/list.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { TitanError } from '#store/errors.ts'
 import type { CommandRequest } from './dispatch.ts'
