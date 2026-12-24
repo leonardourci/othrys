@@ -2,7 +2,7 @@ import { appendFileSync, closeSync, existsSync, fstatSync, openSync } from 'node
 import { join } from 'node:path'
 import { chatFileLines, readAt, type ChatLine } from '#chat/log.ts'
 import { log } from '#core/diagnostics.ts'
-import type { NativeFact } from '#core/native-state.ts'
+import type { TitanEvent } from '#core/model.ts'
 import type { LogEntry } from '#store/log.ts'
 import { replaceFile } from '#store/storage.ts'
 import { firstLine } from '#titan/calls.ts'
@@ -14,6 +14,11 @@ const TIMES_VERSION = 1
 const TAIL_BYTES = 16 * 1024
 const TAIL_GROWTH = 4
 export const LONG_COMMAND_MS = 10_000
+
+const EVENTS_USED = new Set<string | undefined>([
+  'card.outcome',
+  'session.observed',
+])
 
 const TURN_STATES: Record<string, string> = {
   working: RUNNING,
@@ -250,13 +255,15 @@ function readTimes({
   }
 }
 
+const eventOf = ({ entry }: { entry: LogEntry }) => entry.event as TitanEvent | undefined
+
 // What logs without state lines still say: when the task was created, each turn's start and end, and the outcome.
 function derivedChanges({ entries }: { entries: LogEntry[] }): TimeChange[] {
   let outcome: string | undefined
 
   return entries.flatMap(entry => {
     const { at } = entry
-    const event = (entry as NativeFact).event
+    const event = eventOf({ entry })
 
     if (entry.t === 'created') {
       return [
@@ -301,7 +308,7 @@ function derivedChanges({ entries }: { entries: LogEntry[] }): TimeChange[] {
 }
 
 const usedByTimes = ({ entry }: { entry: LogEntry }) => entry.t === 'created' || entry.t === STATE_LINE
-  || (entry as NativeFact).event?.type === 'card.outcome' || (entry as NativeFact).event?.type === 'session.observed'
+  || EVENTS_USED.has(eventOf({ entry })?.type)
 
 async function buildTimes({
   dir,
