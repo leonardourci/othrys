@@ -11,6 +11,7 @@ import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { workerLine } from './setup/worker-log.ts'
+import { observedStatus } from '#web-tasks/observed-status.ts'
 
 let app: Othrys
 beforeAll(async () => {
@@ -1801,6 +1802,236 @@ test(
     expect(told()[0]).toContain('First note for late')
     const pending = loadTitan({ titanId: titan.id }).state.contextNotes ?? []
     expect(pending.filter(note => note.text.includes('% left of its '))).toEqual([])
+  },
+)
+
+test(
+  'a limit shows only in the Titan whose agent or workers use the account now, and says which',
+  async () => {
+    const quiet = await app.titan()
+    const busy = await app.titan()
+    editSettings({
+      change: ({ document }) => {
+        document.poleis = {
+          personal: {
+            folders: [],
+            accounts: [
+              'codex:test',
+              'claude:test',
+            ],
+          },
+          work: {
+            folders: [],
+            accounts: ['claude:test'],
+          },
+        }
+        document.titans[quiet.id]!.polis = 'personal'
+        document.titans[busy.id]!.polis = 'work'
+      },
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.poleis
+        delete document.titans[quiet.id]!.polis
+        delete document.titans[busy.id]!.polis
+      },
+    }))
+    const page = await quiet.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'codex',
+          account: 'codex:test',
+        }),
+      ],
+    })
+    page.close()
+    const { worker: idle } = await startWorker({
+      titan: quiet,
+      key: 'idle-here',
+    })
+    await until({
+      what: 'the worker of the quiet Titan to finish its turn',
+      check: () => idle.answered === 1,
+    })
+    const lines = ({ titan }: { titan: Titan }) => readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    }).flatMap(event => event.type === 'titan.message' && event.data.text.includes('% left of its ') ? [
+      {
+        task: event.data.task,
+        waiting: event.data.quotaAccount !== undefined,
+        text: event.data.text,
+      },
+    ] : [])
+    const windows = join(
+      idle.env.CLAUDE_CONFIG_DIR!,
+      'windows',
+    )
+    writeFileSync(
+      windows,
+      JSON.stringify([
+        {
+          label: 'session',
+          percentRemaining: 9,
+          resetsAt: '2099-01-01T21:00:00Z',
+        },
+      ]),
+    )
+    onTestFinished(() => rmSync(
+      windows,
+      { force: true },
+    ))
+    const refresh = ({
+      titan,
+      key,
+    }: {
+      titan: Titan
+      key: string
+    }) => titan.owner({
+      args: [
+        'titan',
+        'usage',
+        'refresh',
+        '--task',
+        key,
+        '--force',
+      ],
+    })
+    await refresh({
+      titan: quiet,
+      key: 'idle-here',
+    })
+    expect(lines({ titan: quiet })).toEqual([])
+
+    for (const key of [
+      'busy-one',
+      'busy-two',
+    ]) {
+      app.claude.plan({
+        titan: busy.id,
+        match: ({ text }) => text.includes(`Brief for ${key}`),
+        hold: true,
+      })
+      await startWorker({
+        titan: busy,
+        key,
+      })
+    }
+
+    const one = await busy.task({ key: 'busy-one' })
+    const two = await busy.task({ key: 'busy-two' })
+    const low = 'claude:test has 9% left of its 5-hour limit (resets 2099-01-01T21:00Z)'
+    const users = `2 workers use it: [@busy-one](othrys-task:${one.id}), [@busy-two](othrys-task:${two.id})`
+    await refresh({
+      titan: busy,
+      key: 'busy-one',
+    })
+    expect(lines({ titan: busy })).toEqual([
+      {
+        task: undefined,
+        waiting: false,
+        text: `${low} · ${users}`,
+      },
+      ...[
+        one.id,
+        two.id,
+      ].map(task => ({
+        task,
+        waiting: false,
+        text: low,
+      })),
+    ])
+
+    app.claude.plan({
+      titan: busy.id,
+      match: ({ text }) => text.includes('Reach the end of the account'),
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'five_hour',
+        resetsAt: Date.parse('2099-01-01T21:00:00Z') / 1000,
+      },
+    })
+    await busy.owner({
+      args: [
+        'send',
+        '--text',
+        'Reach the end of the account',
+      ],
+    })
+    const out = 'claude:test has 0% left of its 5-hour limit (resets 2099-01-01T21:00Z)'
+    const outLines = ({ titan }: { titan: Titan }) => lines({ titan })
+      .filter(line => line.text.startsWith(out))
+    await until({
+      what: 'both lines about the account that ran out',
+      check: () => outLines({ titan: busy }).length === 2,
+    })
+    expect(outLines({ titan: busy })).toEqual([
+      {
+        task: undefined,
+        waiting: false,
+        text: `${out} · Titan and ${users}. I'll resume then. To continue now, switch my agent below.`,
+      },
+      {
+        task: undefined,
+        waiting: true,
+        text: `${out}. Waiting cards: ${one.id} (busy-one), ${two.id} (busy-two).`,
+      },
+    ])
+    await quiet.owner({
+      args: [
+        'task',
+        'note',
+        'idle-here',
+        'Written while the account is out',
+      ],
+    })
+    expect(lines({ titan: quiet })).toEqual([])
+
+    const idleId = (await quiet.task({ key: 'idle-here' })).id
+
+    const status = () => {
+      const { state } = app.home().scopes[quiet.id]!
+
+      return observedStatus({
+        card: state.cards[idleId],
+        state,
+      }).text
+    }
+
+    await until({
+      what: 'the page of the quiet Titan to know the account is out',
+      check: () => app.home().scopes[quiet.id]?.state.accountWaits?.['claude:test'],
+    })
+    expect(status()).toBe('idle')
+    await quiet.owner({
+      args: [
+        'task',
+        'send',
+        'idle-here',
+        '--harness',
+        'claude',
+        '--text',
+        'Work that has to wait',
+      ],
+    })
+    await until({
+      what: 'the card to wait once it has work for the account',
+      check: () => status().startsWith('Waiting · claude:test has 0% left of its 5-hour limit'),
+    })
+    await until({
+      what: 'the item naming the card that waits now',
+      check: () => lines({ titan: quiet }).length === 1,
+    })
+    expect(lines({ titan: quiet })).toEqual([
+      {
+        task: undefined,
+        waiting: true,
+        text: `${out}. Waiting cards: ${idleId} (idle-here).`,
+      },
+    ])
   },
 )
 
