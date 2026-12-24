@@ -586,7 +586,8 @@ mod tests {
         ] {
             assert_eq!(search(&agent, tool, input.clone()), None, "{input}");
         }
-        let call = serde_json::json!({"cwd": theirs, "tool_name": "Grep", "tool_input": {"pattern": "x"}});
+        let call =
+            serde_json::json!({"cwd": theirs, "tool_name": "Grep", "tool_input": {"pattern": "x"}});
         assert!(refusal(call.to_string().as_bytes(), &agent).is_some());
     }
 
