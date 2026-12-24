@@ -58,7 +58,6 @@ export function polisHook({ polis }: { polis?: string }): HookGroup[] {
   }
   const rules = folders.flatMap(folder => [
     ...FILE_TOOLS.map(tool => `${tool}(/${folder}/**)`),
-    // A space in the name can stand in a command as it is, in quotes or after a backslash.
     `Bash(*${basename(folder).replaceAll(
       /\s+/g,
       '*',
