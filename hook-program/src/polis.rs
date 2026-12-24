@@ -7,7 +7,6 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 const ONCE_LASTS: Duration = Duration::from_secs(24 * 60 * 60);
-/// Where a harness finds its instructions, skills, hooks and commands, below each setup folder.
 const SETUP_PARTS: [&str; 6] = ["", "skills", "hooks", "commands", "agents", "rules"];
 const SETUP_FOLDERS: [&str; 3] = [".agents", ".claude", ".codex"];
 const SAME_FILE_LEVELS: usize = 2;
@@ -74,8 +73,6 @@ impl Agent {
     }
 }
 
-/// Refuses a call that opens a file of a polis the agent is not in. Exact for file tools; a command
-/// is only read as text, so this stops mistakes, not intent. Whatever is unclear lets the agent go on.
 pub fn check(payload: &[u8]) -> Outcome {
     Agent::from_environment()
         .and_then(|agent| refusal(payload, &agent))
@@ -93,7 +90,7 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
     let settings: Settings =
         serde_json::from_slice(&fs::read(home.join("settings.json")).ok()?).ok()?;
     let own_folders = &settings.poleis.get(own)?.folders;
-    if moved(&settings, agent) {
+    if titan_moved_to_another_polis(&settings, agent) {
         return None;
     }
 
@@ -116,16 +113,14 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
         let (polis, _) = foreign
             .iter()
             .find(|(_, folder)| path.starts_with(folder))?;
-        (!in_setup(&path, agent)).then(|| (path, (*polis).clone()))
+        let once = once_file(agent, polis);
+        let asked = fs::metadata(&once)
+            .and_then(|file| file.modified())
+            .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < ONCE_LASTS));
+        (!asked && !in_setup(&path, agent)).then(|| (path, (*polis).clone()))
     })?;
 
     let once = once_file(agent, &polis);
-    let asked = fs::metadata(&once)
-        .and_then(|file| file.modified())
-        .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < ONCE_LASTS));
-    if asked {
-        return None;
-    }
     fs::create_dir_all(once.parent()?).ok()?;
     let same = same_file(&named_files(&call, &path, user), own_folders, user)
         .map(|file| format!("use the same file at {}, or ", file.display()))
@@ -138,7 +133,6 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
     ))
 }
 
-/// The refused file, or the files a command names inside the refused folder, as `cd there; ./run.sh`.
 fn named_files(call: &Call, refused: &Path, user: &Path) -> Vec<PathBuf> {
     if refused.is_file() {
         return vec![refused.to_owned()];
@@ -150,7 +144,6 @@ fn named_files(call: &Call, refused: &Path, user: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Finds one of the files, by name and content, near the top of the agent's own folders.
 fn same_file(files: &[PathBuf], own_folders: &[String], user: &Path) -> Option<PathBuf> {
     if files.is_empty() {
         return None;
@@ -181,19 +174,16 @@ fn same_file(files: &[PathBuf], own_folders: &[String], user: &Path) -> Option<P
 
 fn small_content(file: &Path) -> Option<Vec<u8>> {
     let size = fs::metadata(file).ok().filter(|file| file.is_file())?.len();
-    (1..=SAME_FILE_MAX_BYTES)
-        .contains(&size)
+    (size <= SAME_FILE_MAX_BYTES)
         .then(|| fs::read(file).ok())?
 }
 
-/// A Titan's session stays open when the owner moves the Titan to another polis.
-fn moved(settings: &Settings, agent: &Agent) -> bool {
+fn titan_moved_to_another_polis(settings: &Settings, agent: &Agent) -> bool {
     let now = settings.titans.get(&agent.titan);
     let now = now.and_then(|titan| titan.polis.as_ref());
     agent.is_titan && now.is_some_and(|polis| *polis != agent.polis)
 }
 
-/// One file for this agent and that polis, so one agent's permission is never another's.
 fn once_file(agent: &Agent, polis: &str) -> PathBuf {
     let name = [&agent.titan, &agent.actor, polis]
         .iter()
@@ -213,7 +203,6 @@ fn once_file(agent: &Agent, polis: &str) -> PathBuf {
     agent.home.join("runtime").join("polis").join(name)
 }
 
-/// The paths the call names that exist, or that a file tool would create.
 fn opened(call: &Call, user: &Path) -> Vec<PathBuf> {
     let input = &call.tool_input;
     if let Some(command) = &input.command {
@@ -328,7 +317,6 @@ fn words(command: &str) -> Vec<String> {
     words
 }
 
-/// `name=/path` and `--flag=/path` name the path after the sign; `$HOME` is the home folder.
 fn path_part(word: &str) -> String {
     let value = word
         .split_once('=')
@@ -398,7 +386,6 @@ mod tests {
         ] {
             fs::write(user.join(file), "x").unwrap();
         }
-        // The home itself is behind a link, so one folder has two spellings.
         let link = user.with_extension("link");
         symlink(&user, &link).unwrap();
         let user = link;
@@ -534,6 +521,12 @@ mod tests {
         assert!(!file(&agent, "~/projects/app/run.sh")
             .unwrap()
             .contains("same file"));
+
+        fs::write(&theirs, "").unwrap();
+        fs::write(&ours, "").unwrap();
+        assert!(file(&agent, "~/projects/app/run.sh")
+            .unwrap()
+            .contains(&hint));
     }
 
     #[test]
@@ -562,6 +555,22 @@ mod tests {
         assert!(file(&agent, "~/projects/app/a.txt").is_some());
         agent.actor = "worker-task-1".into();
         assert!(file(&agent, "~/projects/app/a.txt").is_some());
+    }
+
+    #[test]
+    fn permission_for_one_polis_does_not_allow_another_in_the_same_command() {
+        let agent = work_agent();
+        fs::create_dir_all(agent.user.join("third")).unwrap();
+        fs::write(agent.user.join("third/file"), "third").unwrap();
+        fs::write(
+            agent.home.join("settings.json"),
+            r#"{"poleis":{"personal":{"folders":["~/projects"]},"work":{"folders":["~/granted"]},"third":{"folders":["~/third"]}}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(agent.home.join("runtime/polis")).unwrap();
+        fs::write(once_file(&agent, "personal"), "").unwrap();
+        let refused = command(&agent, "cat ~/projects/app/a.txt ~/third/file").unwrap();
+        assert!(refused.contains("belongs to the polis third"));
     }
 
     #[test]
