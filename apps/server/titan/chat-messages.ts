@@ -186,7 +186,6 @@ export function messageEntry({
       && (message.actor === 'othrys' || message.id.endsWith(':line')),
     task: message.task || undefined,
     commit: message.commit,
-    queued: message.queued,
   }
 }
 
@@ -409,10 +408,6 @@ export function titanMessages({
 
         if (message.task) {
           copy.task = message.task
-        }
-
-        if (message.queued) {
-          copy.queued = true
         }
 
         if (ownerActor({ actor: message.actor })) {
