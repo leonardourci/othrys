@@ -24,7 +24,6 @@ import java.util.UUID;
 
 public class MainActivity extends BridgeActivity {
     private static final String LOCAL_ORIGIN = "https://localhost";
-    // A full-screen task card owns the page's top history entry; Back closes it there instead of leaving the server.
     private static final String CLOSE_OPEN_CARD = "(function(){if(history.state&&history.state.floatingCard){history.back();return true}return false})()";
     private SharedPreferences preferences;
     private String server;

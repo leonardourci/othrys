@@ -9,7 +9,6 @@ export function FoldContent({
   ...props
 }: Omit<ComponentProps<'div'>, 'hidden'> & {
   open: boolean
-  // Keeps the folded content mounted, hidden, for something inside that must outlive the fold.
   keep?: boolean
   as?: 'div' | 'main'
 }) {

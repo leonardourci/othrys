@@ -7,7 +7,6 @@ const THREE_PLACES_FROM = 2400
 const FLOATING_CARD = '[data-floating-card]'
 const MESSAGE_BOX = '.composer-text'
 const OWN_ESCAPE = 'dialog, [popover], [role=menu], [role=listbox]'
-// The history entry a full-screen card owns, so Back closes it; the Android app's Back checks for it too.
 const CARD_ENTRY = 'floatingCard'
 
 const Layer = createContext<HTMLElement | null>(null)
@@ -189,13 +188,10 @@ export function FloatingCard({
   )
 }
 
-// On a phone the open card fills the screen, so Back closes it: while it is open it owns the top history entry.
-// Closing it any other way gives the entry back, so Back afterwards does what it did before the card opened.
 export function useBackClosesCard({
   id,
   close,
 }: {
-  // The full-screen card, or null when none is open or the window is wider than a phone.
   id: string | null
   close({ id }: { id: string }): void
 }) {

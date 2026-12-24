@@ -1440,7 +1440,6 @@ export function createTitanConnection() {
     })
 
     if (replace) {
-      // Back reaches here; the entry keeps its state, such as the open card that owns it.
       history.replaceState(
         history.state,
         '',

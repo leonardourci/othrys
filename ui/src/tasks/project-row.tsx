@@ -64,7 +64,6 @@ export function ProjectRow({
   holdsOpenCard = false,
 }: {
   pause?: ReactNode
-  // An open card of this row floats on while the row is folded, so its cards stay mounted, hidden.
   holdsOpenCard?: boolean
   column: ProjectColumnData
   titanId: string
