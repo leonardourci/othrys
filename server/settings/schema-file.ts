@@ -1,10 +1,9 @@
 import { join } from 'node:path'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { SETTINGS_SCHEMA } from './schema.ts'
 
 export const schemaFile = () => join(
-  import.meta.dirname,
-  '..',
-  '..',
+  OTHRYS_ROOT,
   'settings.schema.json',
 )
 

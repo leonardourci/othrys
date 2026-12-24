@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { recoverPendingBuild, selectActiveBuild, startupBuildDirectory } from '#upgrade/pending.ts'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { ensureHomeFormat, readFormatVersion } from '#store/home-format.ts'
 import { TitanError } from '#store/errors.ts'
 
@@ -21,14 +22,8 @@ try {
 }
 
 const command = argumentsToRun.argv[0]
-const root = join(
-  import.meta.dirname,
-  '..',
-  '..',
-)
-
 const isLauncher = import.meta.dirname === join(
-  root,
+  OTHRYS_ROOT,
   'dist/cli',
 )
 
