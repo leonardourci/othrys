@@ -1,11 +1,42 @@
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
-export const othrysHome = (): string => process.env.OTHRYS_HOME || resolve(
+// The home by the name the person gave it, for what Othrys installs outside it: its login service, hooks and command.
+export const configuredHome = (): string => process.env.OTHRYS_HOME || resolve(
   homedir(),
   '.othrys',
 )
+
+const realFolders = new Map<string, string>()
+
+function realFolder({ path }: { path: string }): string {
+  const known = realFolders.get(path)
+
+  if (known) {
+    return known
+  }
+
+  try {
+    const real = realpathSync(path)
+    realFolders.set(
+      path,
+      real,
+    )
+
+    return real
+  } catch {
+    const parent = dirname(path)
+
+    return parent === path ? path : join(
+      realFolder({ path: parent }),
+      basename(path),
+    )
+  }
+}
+
+// One path for one home, whatever symlinks lead to it, so nothing keyed by a path inside it is kept twice.
+export const othrysHome = (): string => realFolder({ path: resolve(configuredHome()) })
 
 export const taskRuntimeDir = ({ task }: { task: string }) => resolve(
   othrysHome(),
