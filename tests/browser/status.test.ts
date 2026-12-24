@@ -158,9 +158,8 @@ const sendToTitan = ({
 })
 
 type BadgeFrame = Record<string, string | undefined>
-type BadgeWindow = Window & { badgeFrames: BadgeFrame[] }
+type BadgeWindow = Window & { badgeFrames: BadgeFrame[], badgeFrameRequest?: number }
 
-// Every frame from the next click on a send button on, starting with the first one drawn after it.
 const recordBadges = ({
   page,
   badges,
@@ -169,6 +168,10 @@ const recordBadges = ({
   badges: Record<string, string>
 }) => page.evaluate(
   selectors => {
+    const badgeWindow = window as unknown as BadgeWindow
+    if (badgeWindow.badgeFrameRequest !== undefined) {
+      cancelAnimationFrame(badgeWindow.badgeFrameRequest)
+    }
     const frames: BadgeFrame[] = []
     Object.assign(
       window,
@@ -183,12 +186,14 @@ const recordBadges = ({
         name,
         document.querySelector(selector)?.textContent ?? undefined,
       ])))
-      requestAnimationFrame(sample)
+      badgeWindow.badgeFrameRequest = requestAnimationFrame(sample)
     }
 
     document.addEventListener(
       'click',
-      () => requestAnimationFrame(sample),
+      () => {
+        badgeWindow.badgeFrameRequest = requestAnimationFrame(sample)
+      },
       {
         capture: true,
         once: true,
@@ -198,8 +203,11 @@ const recordBadges = ({
   badges,
 )
 
-const badgeFrames = ({ page }: { page: Page }) =>
-  page.evaluate(() => (window as unknown as BadgeWindow).badgeFrames)
+const badgeFrames = async ({ page }: { page: Page }) => {
+  await expect.poll(() => page.evaluate(() => (window as unknown as BadgeWindow).badgeFrames.length)).toBeGreaterThan(0)
+
+  return page.evaluate(() => (window as unknown as BadgeWindow).badgeFrames)
+}
 
 const cardBadges = ({ taskId }: { taskId: string }) => ({
   pill: `[data-task="${taskId}"] .activity-text`,
@@ -390,6 +398,7 @@ test(
       try {
         sends.release()
         await expect.poll(() => badge.textContent()).toBe(label)
+        await expect.poll(async () => (await badgeFrames({ page })).some(frame => frame.titan === label)).toBe(true)
         const frames = await badgeFrames({ page })
         expect(frames.filter(frame => ![
           pendingLabel,
@@ -633,6 +642,7 @@ test(
           card,
           label,
         })
+        await expect.poll(async () => (await badgeFrames({ page })).some(frame => frame.pill === label && frame.task === label)).toBe(true)
         const frames = await badgeFrames({ page })
         const active = [
           'Waiting for Claude…',
