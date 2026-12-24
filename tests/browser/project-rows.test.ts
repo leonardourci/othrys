@@ -173,7 +173,7 @@ const dragOnto = async ({
 }
 
 test(
-  'a closed project row is one line with only its counts, and its header opens and closes it by keyboard without losing focus',
+  'a closed project row is one line with only its counts, its header opens and closes it by click and Enter without losing focus, and Space does it on Ideas',
   async () => {
     const {
       titan,
@@ -214,12 +214,22 @@ test(
     expect(closed.text).not.toContain('Which option?')
     expect(await row.locator('[aria-label="1 waiting for you"]').isVisible()).toBe(true)
 
-    await page.keyboard.press('Space')
+    await page.keyboard.press('Enter')
     await until({
-      what: 'Space to open the row',
+      what: 'Enter to open the row',
       check: async () => await toggle.getAttribute('aria-expanded') === 'true',
     })
     expect(await focusedIn({ target: toggle })).toBe(true)
+    await toggle.click()
+    await until({
+      what: 'a click to close the row',
+      check: async () => await toggle.getAttribute('aria-expanded') === 'false',
+    })
+    await toggle.click()
+    await until({
+      what: 'a click to open the row',
+      check: async () => await toggle.getAttribute('aria-expanded') === 'true',
+    })
     await row.getByText(
       'Alpha question',
       { exact: true },
@@ -232,6 +242,14 @@ test(
     }
 
     expect(await focusedIn({ target: firstCard })).toBe(true)
+
+    const ideas = page.locator(`[data-titan-workspace="${titan.id}"] [data-column="ideas"] [data-column-heading]`)
+    await ideas.focus()
+    await page.keyboard.press('Space')
+    await until({
+      what: 'Space to close Ideas, which never moves',
+      check: async () => await ideas.getAttribute('aria-expanded') === 'false',
+    })
   },
 )
 
@@ -306,7 +324,7 @@ test(
 )
 
 test(
-  'dragging a project row reorders the rows and the order survives a reload; Ideas stays first and the keyboard reorders from the grip without losing focus',
+  'dragging a project row by its header reorders the rows and the order survives a reload; Ideas stays first and the keyboard reorders from the header without losing focus or toggling the row',
   async () => {
     const {
       titan,
@@ -330,8 +348,6 @@ test(
         beta,
       ]),
     })
-    expect(await workspace.locator('[data-column="ideas"] [data-drag-handle]').count()).toBe(0)
-
     const moved = JSON.stringify([
       'ideas',
       beta,
@@ -368,13 +384,14 @@ test(
       check: async () => await shownOrder() === moved,
     })
 
-    const grip = workspace.locator(`[data-column="${beta}"] [data-drag-handle]`)
+    const header = workspace.locator(`[data-column="${beta}"] [data-column-heading]`)
     const back = JSON.stringify([
       'ideas',
       alpha,
       beta,
     ])
-    await grip.focus()
+    const openBefore = await header.getAttribute('aria-expanded')
+    await header.focus()
     await page.keyboard.press('Space')
     await page.locator('[data-drag-preview]').waitFor()
     // dnd-kit starts listening for arrow keys just after it shows the preview.
@@ -391,8 +408,9 @@ test(
     await page.locator('[data-drag-preview]').waitFor({ state: 'detached' })
     expect(await shownOrder()).toBe(back)
     await until({
-      what: 'focus to stay on the moved row’s grip',
-      check: () => focusedIn({ target: grip }),
+      what: 'focus to stay on the moved row’s header',
+      check: () => focusedIn({ target: header }),
     })
+    expect(await header.getAttribute('aria-expanded')).toBe(openBefore)
   },
 )
