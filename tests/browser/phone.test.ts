@@ -1,10 +1,12 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { columnOf } from '../setup/settings-file.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { workerLine } from '../setup/worker-log.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 const PHONE = {
   width: 390,
@@ -15,6 +17,26 @@ const PHONE_WIDTHS = [
   375,
   390,
 ]
+const CHAT_WIDTHS = [
+  360,
+  390,
+]
+const COMPUTER_WIDTHS = [
+  880,
+  1440,
+]
+const LONG_WORD = 'unbroken'.repeat(12)
+const WIDE_ROW = `| ${`${LONG_WORD} | `.repeat(4)}`
+const WIDE_TEXT = `${LONG_WORD}\n\n\`\`\`text\n${LONG_WORD}\n\`\`\`\n\n${WIDE_ROW}\n|${' --- |'.repeat(4)}\n${WIDE_ROW}`.trim()
+const OWN_SCROLL = '.code-block pre, .markdown-table'
+const SWIPE_XS = [
+  300,
+  260,
+  220,
+  180,
+  140,
+]
+const HOLD_FRAMES = 10
 const WIDE_SCREEN_WIDTH = 1440
 const ONE_LINE_HEIGHT = 24
 const SUBPIXEL = 1
@@ -28,7 +50,12 @@ const ENGINES = [
 let othrys: Othrys
 
 beforeAll(async () => {
-  othrys = await startOthrys()
+  othrys = await startOthrys({
+    upgradeRoot: join(
+      tmpdir(),
+      LONG_WORD,
+    ),
+  })
 })
 
 async function titanWithTasks({ project }: { project: string }) {
@@ -54,7 +81,9 @@ async function titanWithTasks({ project }: { project: string }) {
         '--key',
         key,
         '--title',
-        key,
+        `${key} ${LONG_WORD}`,
+        '--brief',
+        WIDE_TEXT,
         '--project',
         folder,
       ],
@@ -83,14 +112,145 @@ const box = ({ target }: { target: Locator }) => target.evaluate(element => {
   }
 })
 
-const sideways = ({ page }: { page: Page }) => page.evaluate(() => ({
-  page: document.documentElement.scrollWidth - innerWidth,
-  scrollers: [...document.querySelectorAll('*')].filter(element => {
-    const overflow = getComputedStyle(element).overflowX
+const sideways = ({ page }: { page: Page }) => page.evaluate(
+  ownScroll => ({
+    page: document.documentElement.scrollWidth - innerWidth,
+    scrollers: [...document.querySelectorAll('*')].filter(element => {
+      const overflow = getComputedStyle(element).overflowX
 
-    return (overflow === 'auto' || overflow === 'scroll') && element.scrollWidth > element.clientWidth + 1
-  }).length,
-}))
+      return !element.matches(ownScroll) && (overflow === 'auto' || overflow === 'scroll') && element.scrollWidth > element.clientWidth + 1
+    }).length,
+  }),
+  OWN_SCROLL,
+)
+
+const scrolledSideways = ({ page }: { page: Page }) => page.evaluate(
+  ownScroll => [...document.querySelectorAll('*')]
+    .filter(element => element.scrollLeft && !element.matches(ownScroll))
+    .map(element => `${element.className} ${element.scrollLeft}`),
+  OWN_SCROLL,
+)
+
+async function swipeSideways({
+  page,
+  target,
+}: {
+  page: Page
+  target: Locator
+}) {
+  await target.evaluate(element => element.scrollIntoView({ block: 'center' }))
+  await nextFrames({
+    page,
+    count: 2,
+  })
+  const bounds = (await target.boundingBox())!
+  const session = await page.context().newCDPSession(page)
+  const y = bounds.y + bounds.height / 2
+  const touch = ({
+    type,
+    x,
+  }: {
+    type: 'touchStart' | 'touchMove' | 'touchEnd'
+    x?: number
+  }) => session.send(
+    'Input.dispatchTouchEvent',
+    {
+      type,
+      touchPoints: x === undefined ? [] : [
+        {
+          x,
+          y,
+        },
+      ],
+    },
+  )
+  await touch({
+    type: 'touchStart',
+    x: SWIPE_XS[0],
+  })
+
+  for (const x of SWIPE_XS.slice(1)) {
+    await touch({
+      type: 'touchMove',
+      x,
+    })
+    await nextFrames({
+      page,
+      count: 1,
+    })
+  }
+
+  // A finger lifted while moving starts a fling, and the next tap would only stop it.
+  await nextFrames({
+    page,
+    count: HOLD_FRAMES,
+  })
+  await touch({ type: 'touchEnd' })
+  await session.detach()
+}
+
+async function onlyWideBoxesMove({
+  page,
+  text,
+  within,
+}: {
+  page: Page
+  text: Locator
+  within: Locator
+}) {
+  for (const width of CHAT_WIDTHS) {
+    await page.setViewportSize({
+      width,
+      height: PHONE.height,
+    })
+    await expect(sideways({ page })).resolves.toEqual({
+      page: 0,
+      scrollers: 0,
+    })
+
+    for (const selector of OWN_SCROLL.split(', ')) {
+      const own = within.locator(selector).first()
+      await expect.poll(() => own.evaluate(element => {
+        element.scrollLeft = 100
+        const moved = element.scrollLeft > 0
+        element.scrollLeft = 0
+
+        return moved
+      })).toBe(true)
+    }
+
+    // Playwright can send a real swipe only to Chromium.
+    if (page.context().browser()!.browserType()
+      .name() !== 'chromium') {
+      continue
+    }
+
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    const before = await scrolledSideways({ page })
+    await swipeSideways({
+      page,
+      target: text,
+    })
+
+    for (const selector of OWN_SCROLL.split(', ')) {
+      const own = within.locator(selector).first()
+      await own.evaluate(element => element.scrollLeft = 0)
+      await swipeSideways({
+        page,
+        target: own,
+      })
+      await until({
+        what: `${selector} to scroll inside its own box at ${width}px`,
+        check: () => own.evaluate(element => element.scrollLeft > 0),
+      })
+    }
+
+    expect(await scrolledSideways({ page })).toEqual(before)
+  }
+}
 
 const titanShowingTools = async () => {
   const titan = await othrys.titan()
@@ -138,7 +298,7 @@ const fitsOneLine = async ({ bar }: { bar: Locator }) => {
 
 for (const engine of ENGINES) {
   test(
-    `${engine} phone: the chat fills the screen under the top bar, nothing scrolls sideways, and the sheet opens each project's row in the rows screen, even when the row was closed`,
+    `${engine} phone: the chat fills the screen under the top bar, only wide code and tables scroll sideways, on a computer too, and the sheet opens each project's row in the rows screen, even when the row was closed`,
     async () => {
       const {
         titan,
@@ -156,6 +316,29 @@ for (const engine of ENGINES) {
               foldedProjects: { [columnOf({ path: folder })!]: true },
             },
           }),
+        ],
+      })
+      await titan.owner({
+        args: [
+          'titan',
+          'send',
+          '--text',
+          '/upgrade',
+        ],
+      })
+      const turn = othrys.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes(LONG_WORD),
+        hold: true,
+      })
+      onTestFinished(() => turn.release())
+      await titan.chat({ text: WIDE_TEXT })
+      await titan.owner({
+        args: [
+          'send',
+          '--queue',
+          '--text',
+          LONG_WORD,
         ],
       })
       const page = await openTitan({
@@ -188,9 +371,16 @@ for (const engine of ENGINES) {
         { name: 'Stop everything' },
       )
         .count()).resolves.toBe(1)
-      await expect(sideways({ page })).resolves.toEqual({
-        page: 0,
-        scrollers: 0,
+      await workspace.getByRole(
+        'list',
+        { name: 'Queued messages' },
+      ).waitFor()
+      const upgrade = messages.locator('.upgrade-row').filter({ hasText: LONG_WORD })
+      await upgrade.waitFor()
+      await onlyWideBoxesMove({
+        page,
+        text: upgrade,
+        within: messages,
       })
 
       await header.getByRole(
@@ -221,6 +411,46 @@ for (const engine of ENGINES) {
         page: 0,
         scrollers: 0,
       })
+      await column.locator('.card-open').first()
+        .tap()
+      const card = page.locator('[data-floating-card]')
+      const title = card.locator('.card-open')
+      await title.waitFor()
+      await onlyWideBoxesMove({
+        page,
+        text: title,
+        within: card,
+      })
+
+      for (const width of CHAT_WIDTHS) {
+        await page.setViewportSize({
+          width,
+          height: PHONE.height,
+        })
+        expect(await title.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+      }
+
+      for (const width of COMPUTER_WIDTHS) {
+        await page.setViewportSize({
+          width,
+          height: PHONE.height,
+        })
+        await until({
+          what: `the card title to fit at ${width}px`,
+          check: () => title.evaluate(({
+            clientWidth,
+            scrollWidth,
+          }) => clientWidth > 0 && scrollWidth === clientWidth),
+        })
+      }
+
+      await page.setViewportSize(PHONE)
+
+      await card.getByRole(
+        'button',
+        { name: 'Close' },
+      ).tap()
+      await card.waitFor({ state: 'hidden' })
       await expect(column.getByRole(
         'button',
         {
@@ -241,6 +471,20 @@ for (const engine of ENGINES) {
         what: 'the chat to come back',
         check: async () => (await box({ target: messages })).left === 0,
       })
+
+      for (const width of COMPUTER_WIDTHS) {
+        await page.setViewportSize({
+          width,
+          height: PHONE.height,
+        })
+        await until({
+          what: `the chat to be as wide as its box at ${width}px`,
+          check: () => messages.evaluate(({
+            clientWidth,
+            scrollWidth,
+          }) => clientWidth > 0 && scrollWidth === clientWidth),
+        })
+      }
     },
   )
 }
