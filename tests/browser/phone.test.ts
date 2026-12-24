@@ -355,6 +355,7 @@ for (const engine of ENGINES) {
         text: title,
         within: card,
       })
+
       for (const width of CHAT_WIDTHS) {
         await page.setViewportSize({
           width,
@@ -362,6 +363,7 @@ for (const engine of ENGINES) {
         })
         expect(await title.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
       }
+
       await card.getByRole(
         'button',
         { name: 'Close' },
