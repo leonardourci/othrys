@@ -370,14 +370,20 @@ test(
 test(
   'an open Titan stays whole when its rows grow near the right edge',
   async () => {
-    const { first, second } = await neighbours()
+    const {
+      first,
+      second,
+    } = await neighbours()
     const page = await openTitan({
       port: othrys.port(),
       titanId: first.id,
       viewport: ROOM_FOR_TWO,
       reducedMotion: true,
     })
-    const next = workspaceOf({ page, titan: second })
+    const next = workspaceOf({
+      page,
+      titan: second,
+    })
     const grip = rowsGrip({ workspace: next })
     await grip.waitFor()
     const rows = next.locator('.titan-main')
@@ -388,7 +394,10 @@ test(
       what: 'the grown Titan to remain whole',
       check: async () => openPath({ page }) === `/titan/${second.id}/`
         && (await edges({ panel: rows })).width > startingWidth
-        && await wholeInWindow({ page, workspace: next }),
+        && await wholeInWindow({
+          page,
+          workspace: next,
+        }),
     })
   },
 )
