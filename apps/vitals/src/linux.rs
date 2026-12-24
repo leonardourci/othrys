@@ -1,5 +1,3 @@
-//! Reads the files the Linux kernel offers. Nothing here needs admin rights.
-
 use crate::sample::{Battery, CoreTimes, HeatSample, HeatSignal, HeatState, Sample};
 use std::{
     cmp::Ordering,
@@ -23,7 +21,6 @@ impl Sensors {
         Self::under("/")
     }
 
-    /// Reads a copy of the kernel's files kept in another folder.
     pub fn under(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
     }
@@ -72,7 +69,6 @@ impl Sensors {
         })
     }
 
-    /// ARM computers name a thermal zone after the processor.
     fn thermal_zone(&self) -> Option<HeatSample> {
         let zones = self.thermal("thermal_zone", |name| {
             name.to_lowercase().starts_with("cpu")
@@ -109,13 +105,11 @@ impl Sensors {
             .max_by(Sensor::compare)
     }
 
-    /// Intel's setting that makes the processor slow down this many degrees earlier.
     fn tcc_offset(&self) -> Option<f64> {
         let devices = self.thermal("cooling_device", |name| name == "TCC Offset");
         number(&devices.first()?.join("cur_state")).map(|offset| offset as f64)
     }
 
-    /// Every core repeats its processor's count, so each processor is read once.
     fn slowed_ms(&self) -> Option<u64> {
         let mut by_processor = BTreeMap::new();
         for cpu in entries(&self.root.join(CPUS)) {
@@ -130,7 +124,6 @@ impl Sensors {
         (!by_processor.is_empty()).then(|| by_processor.values().sum())
     }
 
-    /// Hot while the system holds the processor back to cool it.
     fn cooling(&self) -> Option<HeatState> {
         let devices = self.thermal("cooling_device", |name| name.contains("cpufreq"));
         let held_back = devices
@@ -160,14 +153,18 @@ impl Sensors {
         entries(&self.root.join(POWER))
             .into_iter()
             .filter(|supply| text(&supply.join("type")).as_deref() == Some("Battery"))
-            // A mouse or a headset says "Device" here.
             .filter(|supply| text(&supply.join("scope")).as_deref() != Some("Device"))
             .find_map(|supply| {
                 let percent = number(&supply.join("capacity"))?;
                 let status = text(&supply.join("status"))?;
+                let plugged_in = match status.as_str() {
+                    "Charging" | "Full" | "Not charging" => true,
+                    "Discharging" => false,
+                    _ => return None,
+                };
                 Some(Battery {
                     percent: percent.clamp(0, 100) as u8,
-                    plugged_in: status != "Discharging",
+                    plugged_in,
                 })
             })
     }
@@ -184,7 +181,6 @@ impl Sensor {
     }
 }
 
-/// user nice system idle iowait irq softirq steal; the rest is already in user.
 fn core_times(line: &str) -> CoreTimes {
     let times: Vec<u64> = line
         .split_whitespace()
@@ -200,7 +196,6 @@ fn core_times(line: &str) -> CoreTimes {
     }
 }
 
-/// The lowest passive trip is where the system starts slowing the processor.
 fn passive_trip(zone: &Path) -> Option<f64> {
     entries(zone)
         .into_iter()
@@ -214,7 +209,6 @@ fn passive_trip(zone: &Path) -> Option<f64> {
         .min_by(f64::total_cmp)
 }
 
-/// Unused sensors and limits say zero or less.
 fn degrees(file: &Path) -> Option<f64> {
     number(file)
         .filter(|thousandths| *thousandths > 0)

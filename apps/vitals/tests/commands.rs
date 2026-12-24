@@ -1,5 +1,3 @@
-//! Runs the built program on the computer the tests run on.
-
 use std::process::{Command, Output};
 
 fn vitals(args: &[&str]) -> Output {
@@ -19,7 +17,6 @@ fn now_answers_with_json() {
     assert!(output.status.success());
     let reading: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let each = reading["cores"]["each"].as_array().unwrap();
-    // A container's processor limit can make this fewer than the computer has.
     let usable = std::thread::available_parallelism().unwrap().get();
     assert_eq!(reading["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(reading["cores"]["total"], each.len());

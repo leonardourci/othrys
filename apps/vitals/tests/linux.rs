@@ -1,6 +1,3 @@
-//! Runs the Linux reader on copies of the kernel's files. The laptop's were recorded
-//! from a real computer; AMD and ARM follow the kernel's documentation.
-
 use othrys_vitals::{
     linux::Sensors,
     reading::{cores, heat, Heat, Unit},
@@ -12,7 +9,6 @@ const LAPTOP_BEFORE: &str = include_str!("recorded/laptop-before.txt");
 const LAPTOP_AFTER: &str = include_str!("recorded/laptop-after.txt");
 const BETWEEN: Duration = Duration::from_secs(10);
 
-/// Lines of `path:content`, as `grep -H .` prints them.
 fn write(root: &Path, files: &str) {
     let mut whole: Vec<(&str, String)> = Vec::new();
     for line in files.lines() {
@@ -40,7 +36,6 @@ fn samples(before: &str, after: &str) -> [Sample; 2] {
     [first, last]
 }
 
-/// Every core repeats how long its processor was slowed down.
 fn slowed_for(ms: u32) -> [Sample; 2] {
     let after: Vec<String> = LAPTOP_AFTER
         .lines()
@@ -162,4 +157,23 @@ sys/class/power_supply/BAT1/capacity:64
 sys/class/power_supply/BAT1/status:Discharging";
     let battery = samples(supplies, supplies)[1].battery.unwrap();
     assert_eq!(battery.to_string(), "64%, on battery");
+}
+
+#[test]
+fn an_unknown_battery_status_is_not_reported_as_plugged_in() {
+    let supply = "sys/class/power_supply/BAT0/type:Battery
+sys/class/power_supply/BAT0/capacity:64
+sys/class/power_supply/BAT0/status:Unknown";
+    assert_eq!(samples(supply, supply)[1].battery, None);
+}
+
+#[test]
+fn the_current_thermal_state_does_not_require_an_earlier_state() {
+    let before = "sys/class/thermal/thermal_zone0/type:cpu-thermal
+sys/class/thermal/thermal_zone0/temp:79000";
+    let after = "sys/class/thermal/thermal_zone0/type:cpu-thermal
+sys/class/thermal/thermal_zone0/temp:79000
+sys/class/thermal/cooling_device0/type:cpufreq-cpu0
+sys/class/thermal/cooling_device0/cur_state:2";
+    assert_eq!(heat(&samples(before, after)).state, Some(HeatState::Hot));
 }

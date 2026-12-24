@@ -13,12 +13,11 @@ use macos::Sensors;
 use reading::Reading;
 use std::{thread, time::Duration};
 
-/// Core use is measured between two moments, so one reading takes this long.
-const WINDOW: Duration = Duration::from_secs(1);
+const CORE_SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
 
 pub fn now() -> Reading {
     let sensors = Sensors::open();
     let before = sensors.sample();
-    thread::sleep(WINDOW);
+    thread::sleep(CORE_SAMPLE_INTERVAL);
     Reading::of(&[before, sensors.sample()])
 }

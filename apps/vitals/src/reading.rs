@@ -3,7 +3,6 @@ use serde::Serialize;
 use std::fmt;
 use sysinfo::{Disks, System};
 
-/// The computer is hot when heat slowed it down for this share of the time.
 const HOT_SHARE: f64 = 0.1;
 
 #[derive(Debug, Serialize)]
@@ -29,7 +28,6 @@ pub struct Cores {
     pub each: Vec<f64>,
 }
 
-/// With hyper-threading the system counts threads, not cores.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Unit {
@@ -53,7 +51,6 @@ pub struct Space {
 }
 
 impl Reading {
-    /// Reads what happened over `samples`, oldest first.
     pub fn of(samples: &[Sample]) -> Self {
         Self {
             version: env!("CARGO_PKG_VERSION"),
@@ -75,7 +72,6 @@ impl Reading {
     }
 }
 
-/// How much of each core was used between the last two samples.
 pub fn cores(samples: &[Sample], unit: Unit) -> Cores {
     let each: Vec<f64> = match samples {
         [.., before, after] => before
@@ -110,14 +106,15 @@ pub fn heat(samples: &[Sample]) -> Heat {
 
 fn state(samples: &[Sample], celsius: Option<f64>, limit: Option<f64>) -> Option<HeatState> {
     let (first, last) = (samples.first()?, samples.last()?);
+    if let Some(HeatSignal::State(state)) = last.heat.signal {
+        return Some(state);
+    }
     let (before, after) = match (first.heat.signal?, last.heat.signal?) {
-        (_, HeatSignal::State(state)) => return Some(state),
         (HeatSignal::SlowedMs(before), HeatSignal::SlowedMs(after)) => (before, after),
-        (HeatSignal::State(_), HeatSignal::SlowedMs(_)) => return None,
+        _ => return None,
     };
     let window = (last.taken - first.taken).as_secs_f64() * 1000.0;
     let slowed = after.saturating_sub(before) as f64;
-    // Linux counts a slowdown only when it ends; one that goes on stays at the limit.
     let at_limit = celsius
         .zip(limit)
         .is_some_and(|(celsius, limit)| celsius >= limit);
@@ -154,7 +151,6 @@ fn memory() -> Option<Space> {
     })
 }
 
-/// The disk that holds the home folder.
 fn home_disk() -> Option<Space> {
     let home = std::env::home_dir()?.canonicalize().ok()?;
     let disks = Disks::new_with_refreshed_list().ok()?;
@@ -185,7 +181,6 @@ impl fmt::Display for Reading {
         let Cores { in_use, total, .. } = self.cores;
         writeln!(out, "{unit:<8} {in_use:.0} of {total} in use")?;
         writeln!(out, "Heat     {}", self.heat)?;
-        // Memory is sold in units of 1024, disks in units of 1000.
         if let Some(memory) = &self.memory {
             writeln!(out, "Memory   {}", memory.in_use(1024))?;
         }

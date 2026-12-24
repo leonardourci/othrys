@@ -1,5 +1,3 @@
-//! Asks macOS. Nothing here needs admin rights.
-
 use crate::{
     sample::{Battery, CoreTimes, HeatSample, HeatSignal, HeatState, Sample},
     smc::Smc,
@@ -14,7 +12,6 @@ use std::{
     time::Instant,
 };
 
-/// `kOSThermalNotificationPressureLevelName` in libkern/OSThermalNotification.h.
 const THERMAL_PRESSURE: &std::ffi::CStr = c"com.apple.system.thermalpressurelevel";
 
 const STATES: usize = libc::CPU_STATE_MAX as usize;
@@ -88,7 +85,6 @@ impl Sensors {
         times
     }
 
-    /// The level behind `ProcessInfo.thermalState`, with that state's names in brackets.
     fn heat_state(&self) -> Option<HeatState> {
         let mut level = 0;
         let answer = unsafe { notify_get_state(self.thermal_pressure?, &mut level) };
@@ -96,17 +92,13 @@ impl Sensors {
             return None;
         }
         Some(match level {
-            // Nominal.
             0 => HeatState::Normal,
-            // Moderate (fair): fans may be heard, nothing is slower.
             1 => HeatState::Warm,
-            // Heavy (serious), trapping and sleeping (critical).
             _ => HeatState::Hot,
         })
     }
 }
 
-/// The counters are unsigned 32-bit numbers handed over as signed ones.
 fn core_times(ticks: &[libc::integer_t; STATES]) -> CoreTimes {
     let tick = |state: c_int| u64::from(ticks[state as usize] as u32);
     let busy =

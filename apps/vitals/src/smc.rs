@@ -13,14 +13,12 @@ const READ_NAME: u8 = 8;
 const READ_KIND: u8 = 9;
 const KEY_COUNT: u32 = u32::from_be_bytes(*b"#KEY");
 
-/// Outside this range a sensor is off or broken.
 const BELIEVABLE: std::ops::RangeInclusive<f64> = 10.0..=150.0;
 
 unsafe extern "C" {
     static mach_task_self_: libc::mach_port_t;
 }
 
-/// One question to the chip, and its answer.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct Message {
@@ -169,8 +167,6 @@ fn connect() -> Option<io_connect_t> {
     (result == 0).then_some(connection)
 }
 
-/// Apple chips name their processor sensors Tp, Te and Ts, except Ts?P, which is the
-/// case under the palms. Intel Macs use TC0P, TC0D and one TC?C for each core.
 fn is_processor_sensor(name: [u8; 4]) -> bool {
     match name {
         [b'T', b's', _, b'P'] => false,
@@ -193,7 +189,6 @@ fn degrees(kind: [u8; 4], bytes: &[u8]) -> Option<f64> {
 mod tests {
     use super::*;
 
-    /// Every temperature key of a MacBook Pro with an M5 Pro, as the chip answered.
     const RECORDED: &str = include_str!("../tests/recorded/mac-m5-pro.txt");
 
     fn recorded() -> impl Iterator<Item = (&'static str, f64)> {
