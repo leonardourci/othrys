@@ -40,8 +40,6 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-// A crowded polis folds its other Titans out of the bar, so a test that switches Titans there
-// names them and gives them a polis of their own.
 async function nameInPolis({
   titan,
   name,
@@ -54,7 +52,6 @@ async function nameInPolis({
   editSettings({
     change: ({ document }) => {
       document.poleis = {
-        // Titans left without a polis start only on the default polis's accounts.
         [DEFAULT_POLIS]: {
           folders: [],
           accounts: Object.keys(document.accounts),
