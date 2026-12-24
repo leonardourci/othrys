@@ -11,7 +11,20 @@ Files keep their name when a folder moves, so take the old path and change its s
 | `shells/desktop/` | `apps/desktop/` |
 | `shells/mobile/` | `apps/mobile/` |
 | `scripts/shells/` | `scripts/desktop/`, and for Android `scripts/mobile/` |
+| `hook-program/` | `apps/hook/` |
+| `scripts/hook-program/` | `scripts/hook/` |
+| `eslint/` | `scripts/eslint/` |
 
-In imports nothing changed: `#tasks/model.ts` is `apps/server/tasks/model.ts` and `#web-tasks/card.tsx` is `apps/web/src/tasks/card.tsx`.
+In imports these moves changed nothing: `#tasks/model.ts` is `apps/server/tasks/model.ts` and `#web-tasks/card.tsx` is `apps/web/src/tasks/card.tsx`.
+
+## Folders taken apart
+
+Here the files of one folder went to several, and the imports with them: `#web-titan/composer.tsx` is now `#web-chat/composer.tsx`. A file keeps its name, so `git ls-files '*/composer.tsx'` finds it.
+
+| Old | New |
+|---|---|
+| `apps/web/src/titan/` | `apps/web/src/chat/`, except `titan-agent.tsx`, `titan-head.tsx` and `titan-title.tsx`, which stay |
+
+## Open branches
 
 An open branch takes a move in with `git -c merge.directoryRenames=true merge origin/main`, which also moves the files the branch added.

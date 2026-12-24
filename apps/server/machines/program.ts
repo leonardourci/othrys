@@ -1,0 +1,166 @@
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { runProcess } from '#core/run-process.ts'
+import { compareVersions } from '#changelog/seen.ts'
+import { readSettings } from '#settings/store.ts'
+import { TitanError } from '#store/errors.ts'
+import { builtFile } from '#store/installation.ts'
+import type { MachineProgram } from './model.ts'
+
+const PROGRAM = process.platform === 'win32' ? 'othrys-vitals.exe' : 'othrys-vitals'
+const PROGRAM_TIMEOUT_MS = 45_000
+const REFUSAL_LENGTH = 200
+
+const installedProgram = () => join(
+  process.env.OTHRYS_VITALS_HOME ?? join(
+    homedir(),
+    '.othrys-vitals',
+  ),
+  'bin',
+  PROGRAM,
+)
+
+function ownProgram(): string | undefined {
+  const chosen = process.env.OTHRYS_VITALS_PROGRAM
+
+  if (chosen !== undefined) {
+    return existsSync(chosen) ? chosen : undefined
+  }
+
+  return builtFile({
+    path: [
+      'vitals',
+      `${process.platform}-${process.arch}`,
+      PROGRAM,
+    ],
+  })
+}
+
+const managed = () => readSettings().settings.machines.here === ''
+
+export function machineProgram(): MachineProgram | undefined {
+  return managed() ? {
+    installed: existsSync(installedProgram()),
+    offered: ownProgram() !== undefined,
+  } : undefined
+}
+
+let running: Promise<void> | undefined
+
+async function run({
+  program,
+  action,
+}: {
+  program: string
+  action: 'install' | 'uninstall'
+}): Promise<void> {
+  const previous = running
+  const current = (async () => {
+    await previous?.catch(() => undefined)
+    const {
+      status,
+      stderr,
+    } = await runProcess({
+      command: program,
+      args: [action],
+      timeout: PROGRAM_TIMEOUT_MS,
+    })
+
+    if (status !== 0) {
+      throw new TitanError({
+        message: stderr.trim().slice(
+          0,
+          REFUSAL_LENGTH,
+        ) || `othrys-vitals did not finish its ${action}`,
+        code: 'VITALS_FAILED',
+        help: ['`othrys-vitals logs` shows what the program itself did'],
+      })
+    }
+  })()
+  running = current
+
+  await current
+}
+
+const refuseUnmanaged = () => {
+  if (!managed()) {
+    throw new TitanError({
+      message: 'machines.here in settings.json names another othrys-vitals',
+      code: 'VALIDATION_ERROR',
+      help: ['Empty machines.here to let Othrys manage its own'],
+    })
+  }
+}
+
+export async function installProgram(): Promise<void> {
+  const program = ownProgram()
+
+  refuseUnmanaged()
+
+  if (!program) {
+    throw new TitanError({
+      message: `this build has no othrys-vitals for ${process.platform} ${process.arch}`,
+      code: 'NOT_FOUND',
+    })
+  }
+
+  await run({
+    program,
+    action: 'install',
+  })
+}
+
+export async function removeProgram(): Promise<void> {
+  refuseUnmanaged()
+
+  const installed = installedProgram()
+
+  if (!existsSync(installed)) {
+    return
+  }
+
+  await run({
+    program: ownProgram() ?? installed,
+    action: 'uninstall',
+  })
+}
+
+const hashOf = async ({ file }: { file: string }) => createHash('sha256').update(await readFile(file))
+  .digest('hex')
+
+const versionOf = async ({ program }: { program: string }) => {
+  const { stdout } = await runProcess({
+    command: program,
+    args: ['--version'],
+    timeout: PROGRAM_TIMEOUT_MS,
+    cacheMs: 0,
+  })
+
+  return stdout.trim().split(' ')
+    .at(-1) ?? ''
+}
+
+export async function updateProgram(): Promise<void> {
+  const own = ownProgram()
+  const installed = installedProgram()
+
+  if (!own || !managed() || !existsSync(installed)) {
+    return
+  }
+
+  if (await hashOf({ file: own }) === await hashOf({ file: installed })) {
+    return
+  }
+
+  const installedIsNewer = compareVersions({
+    first: await versionOf({ program: installed }),
+    second: await versionOf({ program: own }),
+  }) > 0
+
+  if (!installedIsNewer) {
+    await installProgram()
+  }
+}

@@ -513,6 +513,32 @@ test(
 )
 
 test(
+  'a GitHub answer over 1 MB arrives whole',
+  async () => {
+    const answer = { text: 'x'.repeat(1_500_000) }
+    const fake = fakeTool({
+      name: 'large-answer',
+      tool: 'gh',
+      output: `HTTP/2.0 200 OK\r\n\r\n${JSON.stringify(answer)}`,
+    })
+    writeFileSync(
+      fake.release,
+      '',
+    )
+    vi.stubEnv(
+      'OTHRYS_GH',
+      fake.command,
+    )
+
+    try {
+      expect(await githubApi({ args: ['/repos/large-answer/actions/runs'] })).toEqual(answer)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  },
+)
+
+test(
   'failed reads retry and timed-out children release all slots even when they ignore SIGTERM',
   async () => {
     const fake = fakeTool({ name: 'timeout' })
