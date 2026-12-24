@@ -188,6 +188,7 @@ export function SuggestionPicker<T extends PickerItem>({
   footer,
   className = '',
   inline = false,
+  hint = 'Tab or Enter picks',
 }: {
   id: string
   anchor: RefObject<HTMLElement | null>
@@ -200,6 +201,8 @@ export function SuggestionPicker<T extends PickerItem>({
   footer?: ReactNode
   className?: string
   inline?: boolean
+  // What the keys do, beside the label.
+  hint?: string
 }) {
   const [
     rendered,
@@ -394,7 +397,7 @@ export function SuggestionPicker<T extends PickerItem>({
       // eslint-disable-next-line othrys/object-params -- React owns the pointer event signature.
       onMouseDown={event => event.preventDefault()}
     >
-      <span className="eyebrow">{label} · Tab or Enter picks</span>
+      <span className="eyebrow">{label} · {hint}</span>
       <div id={id} role="listbox" aria-label={label}>
         {matches.slice(
           0,
