@@ -829,7 +829,7 @@ test(
 )
 
 test(
-  'a project attached to poleis runs in its Titan\'s polis when that is one of them, else in its own, never refuses, and a started task stays in its polis',
+  'a project attached to poleis runs in its Titan\'s polis when that is one of them, else in its own, never refuses, and a started task stays in its polis when the project is taken off or its folder moves',
   async () => {
     settingsKeptAfter()
     editSettings({
@@ -920,7 +920,8 @@ test(
       name: 'only-work',
       poleis: ['work'],
     })).login).toBe(workLogin)
-    expect((await startIn({ name: 'by-folder' })).login).toBe(workLogin)
+    const byFolder = await startIn({ name: 'by-folder' })
+    expect(byFolder.login).toBe(workLogin)
 
     const elsewhere = await startIn({
       name: 'elsewhere',
@@ -970,6 +971,10 @@ test(
         key: 'released',
         cwd: released.cwd,
       },
+      {
+        key: 'by-folder',
+        cwd: byFolder.cwd,
+      },
     ]
 
     for (const {
@@ -991,10 +996,17 @@ test(
       },
     })
 
-    for (const {
+    const goesOn = async ({
       key,
       cwd,
-    } of started) {
+      polis,
+      login,
+    }: {
+      key: string
+      cwd: string
+      polis: string
+      login: string
+    }) => {
       await titan.owner({
         args: [
           'send',
@@ -1005,16 +1017,29 @@ test(
         ],
       })
       await until({
-        what: `${key} to go on with its account`,
+        what: `${key} to go on in ${polis}`,
         check: () => othrys.claude.sessions.some(({
           cwd: folder,
           env,
           received,
-        }) => folder === cwd && env.CLAUDE_CONFIG_DIR === personalLogin
-          && env.OTHRYS_POLIS === 'personal'
+        }) => folder === cwd && env.CLAUDE_CONFIG_DIR === login
+          && env.OTHRYS_POLIS === polis
           && received.some(text => text.includes('one more thing'))),
       })
     }
+
+    await goesOn({
+      key: 'both',
+      cwd: both.cwd,
+      polis: 'personal',
+      login: personalLogin,
+    })
+    await goesOn({
+      key: 'released',
+      cwd: released.cwd,
+      polis: 'personal',
+      login: personalLogin,
+    })
 
     const later = await titan.owner({
       args: [
@@ -1031,6 +1056,19 @@ test(
       ],
     })
     expect(await loginOf({ cwd: later.agent.folder as string })).toBe(workLogin)
+
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.work!.folders = []
+        document.poleis!.personal!.folders.push(work)
+      },
+    })
+    await goesOn({
+      key: 'by-folder',
+      cwd: byFolder.cwd,
+      polis: 'work',
+      login: workLogin,
+    })
   },
 )
 
