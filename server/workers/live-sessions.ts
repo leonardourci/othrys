@@ -2,7 +2,7 @@ import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
 import { requireMayRun, runBlocker, workToResume } from '#pauses/gate.ts'
 import { markQuotaWaiting, recordQuotaObservation } from './quota-observation.ts'
 import { finishQuotaProbe } from './account-waits.ts'
-import { recordQuotaWarnings, untoldLimits } from './quota-warning.ts'
+import { recordQuotaWarnings, unreadActiveQuotaWarnings } from './quota-warning.ts'
 import { REFUSED_TURN } from './activity.ts'
 import { titansDir } from '#core/home-migration.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
@@ -634,7 +634,7 @@ export function createLiveSessions({
           }
 
           const telling = new Set([...limitInputs.values()].flat())
-          const limits = item.text.startsWith('/') ? [] : untoldLimits({
+          const limits = item.text.startsWith('/') ? [] : unreadActiveQuotaWarnings({
             state,
             task: card.id,
             account: card.agent.account,

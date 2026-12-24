@@ -12,10 +12,9 @@ import type { PlanWindow } from './provider.ts'
 
 const warningPrefix = ({ account }: { account: string }) => `quota-warning:${account}:`
 
-const RESET_IN_TEXT = /\(resets ([^)]+)\)$/
+const RESET_IN_ID = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/
 
-// The lines in a worker's chat that its agent has not read yet, for windows still open.
-export function untoldLimits({
+export function unreadActiveQuotaWarnings({
   state,
   task,
   account,
@@ -30,7 +29,7 @@ export function untoldLimits({
 
   return (state.titanMessages ?? []).filter(message => {
     const warning = message.task === task && message.id.startsWith(warningPrefix({ account }))
-    const reset = RESET_IN_TEXT.exec(message.text)?.[1]
+    const reset = RESET_IN_ID.exec(message.id)?.[0]
     const over = reset !== undefined && Date.parse(reset) <= Date.now()
 
     return warning && !message.received && !over
@@ -121,17 +120,17 @@ export async function recordQuotaWarnings({
       continue
     }
 
-    const shown = state.titanMessages?.find(message => message.id === id)?.text
-    const text = shown ?? quotaLeft({
-      account,
-      labels: state.accountLabels,
-      limit: limit.label,
-      left: remaining,
-      resetsAt: reset?.toISOString(),
-    })
     await withWriter({
       titanId,
       fn: ({ writer }) => {
+        const shown = writer.state.titanMessages?.find(message => message.id === id)?.text
+        const text = shown ?? quotaLeft({
+          account,
+          labels: writer.state.accountLabels,
+          limit: limit.label,
+          left: remaining,
+          resetsAt: reset?.toISOString(),
+        })
         for (const line of lines) {
           if (writer.state.eventIds[line.id] !== undefined) {
             continue
