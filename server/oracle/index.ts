@@ -57,7 +57,6 @@ export const damagedIndex = ({ error }: { error: unknown }) => error instanceof 
     SQLITE_NOTADB,
   ].includes(Number(error.errcode) & SQLITE_PRIMARY_CODE)
 
-// Everything in the index comes from the logs, so the next search builds it again.
 export function removeIndex({ titanId }: { titanId: string }): void {
   for (const suffix of [
     '',

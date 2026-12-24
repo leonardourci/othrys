@@ -328,11 +328,18 @@ test(
         '--no-start',
         '--title',
         'Renew the passport',
+        '--key',
+        'passport',
       ],
+    })
+    await workerLine({
+      titan,
+      key: 'passport',
+      line: 'note: consulate appointment evidence',
     })
     const found = async () => (await search({
       titan,
-      text: 'passport',
+      text: 'consulate',
     })).map(result => result.title)
     expect(await found()).toEqual(['Renew the passport'])
     const index = join(
