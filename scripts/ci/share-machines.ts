@@ -6,6 +6,7 @@ import { githubApi, githubRefused } from '#integrations/github/api.ts'
 const REPOSITORY = 'leonardourci/othrys'
 const ENVIRONMENT = 'ci'
 const GITHUB_FREE_CONCURRENT_JOBS = 20
+const MS_PER_SECOND = 1000
 const CHECK_EVERY_MS = 60_000
 const REFUSED_WAIT_MS = 5 * 60_000
 const MAIN_FIRST_LIMIT_MS = 4 * 60_000
@@ -316,6 +317,8 @@ async function check({
       throw error
     }
 
+    say({ text: `could not read the jobs, treating machines as unclear: ${(error as Error).message}` })
+
     return new Map() as Jobs
   })
   const heldFrom = mainWaits({
@@ -378,7 +381,7 @@ async function main({ args }: { args: string[] }): Promise<void> {
       }
 
       wait = githubRefused({ error }) ? REFUSED_WAIT_MS : CHECK_EVERY_MS
-      say({ text: `could not check: ${(error as Error).message}; next try in ${wait / 1000} seconds` })
+      say({ text: `could not check: ${(error as Error).message}; next try in ${wait / MS_PER_SECOND} seconds` })
     }
 
     if (apply) {
