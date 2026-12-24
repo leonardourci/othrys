@@ -18,6 +18,7 @@ const AUTHORS = new Set([
   'worker',
   'daemon',
 ])
+const NEWLINE = 0x0a
 const UTF8 = new TextDecoder(
   'utf-8',
   { fatal: true },
@@ -152,6 +153,33 @@ function entryOf({
   }
 
   return entry as LogEntry
+}
+
+// A log up to the last line reading it for writing keeps: a crash can leave one half-written line at its end.
+export function withoutTornLine({ log }: { log: Buffer }): Buffer {
+  const terminated = log.subarray(
+    0,
+    log.lastIndexOf(NEWLINE) + 1,
+  )
+  const lastLine = terminated.subarray(
+    0,
+    -1,
+  ).lastIndexOf(NEWLINE) + 1
+
+  try {
+    JSON.parse(UTF8.decode(terminated.subarray(lastLine)))
+
+    return terminated
+  } catch (error) {
+    if (!(error instanceof SyntaxError) && !(error instanceof TypeError)) {
+      throw error
+    }
+
+    return terminated.subarray(
+      0,
+      lastLine,
+    )
+  }
 }
 
 function truncateTail({

@@ -2,15 +2,18 @@ import { closeSync, cpSync, existsSync, fsyncSync, linkSync, lstatSync, mkdtempS
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { readFormatVersion } from './home-format.ts'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { TITAN_ID } from '#titan/identity.ts'
 import { TitanError } from './errors.ts'
 import { readHomeFiles } from './file-home.ts'
+import { withoutTornLine } from './log.ts'
 import { COMPONENT, legacyIdeasDir, projectTasksDir, requireLayoutDirectories } from './task-index.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 
 const NEW_LAYOUT_FORMAT = 2
 const SAVE_EVERY = 25
+// Where a copy goes: a project's tasks, a Titan's ideas, or a memory file.
+const COPY_PLACE = /^(?:projects\/[^/]+\/tasks\/[^/]+|titans\/[^/]+\/ideas\/[^/]+|(?:projects|titans)\/[^/]+\/memory\.md)$/
 const DERIVED_FILES = new Set([
   'state.md',
   'state.json',
@@ -129,10 +132,8 @@ function requireRegularFile({ path }: { path: string }): void {
 
 function finalProject({ log }: { log: string }): string | undefined {
   requireRegularFile({ path: log })
-  const lines = readFileSync(
-    log,
-    'utf8',
-  ).split('\n')
+  const lines = withoutTornLine({ log: readFileSync(log) }).toString('utf8')
+    .split('\n')
   const first = JSON.parse(lines[0] ?? '{}')
   let project: unknown = first.event?.data?.project ?? first.project
 
@@ -149,10 +150,14 @@ function finalProject({ log }: { log: string }): string | undefined {
   return typeof project === 'string' && project ? project : undefined
 }
 
-function sha({ path }: { path: string }): string {
-  return createHash('sha256').update(readFileSync(path))
-    .digest('hex')
-}
+const hash = ({ contents }: { contents: Buffer }) => createHash('sha256').update(contents)
+  .digest('hex')
+
+const sha = ({ path }: { path: string }) => hash({ contents: readFileSync(path) })
+
+// Loading a copy drops a half-written last line that its original keeps, so neither counts it.
+const logSha = ({ path }: { path: string }) =>
+  hash({ contents: withoutTornLine({ log: readFileSync(path) }) })
 
 function plan({ home }: { home: string }): Manifest {
   const root = resolve(home)
@@ -227,7 +232,7 @@ function plan({ home }: { home: string }): Manifest {
           }),
           task,
         ),
-        sha: sha({
+        sha: logSha({
           path: join(
             from,
             'task.log',
@@ -320,10 +325,12 @@ function matchesCopy({
   home,
   path,
   expected,
+  shaOf = sha,
 }: {
   home: string
   path: string
   expected: string
+  shaOf?: typeof sha
 }): boolean {
   requireLayoutDirectories({
     home,
@@ -333,7 +340,7 @@ function matchesCopy({
   return lstatSync(
     path,
     { throwIfNoEntry: false },
-  )?.isFile() === true && sha({ path }) === expected
+  )?.isFile() === true && shaOf({ path }) === expected
 }
 
 const sameLog = ({
@@ -351,6 +358,7 @@ const sameLog = ({
     'task.log',
   ),
   expected: item.sha,
+  shaOf: logSha,
 })
 
 export function readManifest({ home }: { home: string }): Manifest | undefined {
@@ -628,10 +636,13 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
   })
 
   for (const item of manifest.items) {
-    const titan = loaded.get(item.titan)
-    const task = titan?.tasks[item.task]
+    // Loading finishes a move to another Titan that was cut half-way.
+    const titan = [...loaded.values()].find(files => Object.hasOwn(
+      files.tasks,
+      item.task,
+    ))
 
-    if (titan?.titan.issue || !task || task.issue) {
+    if (!titan || titan.titan.issue || titan.tasks[item.task]?.issue) {
       problems.push(`${item.task}: not loaded under Titan ${item.titan}`)
     } else if (!sameLog({
       home,
@@ -809,9 +820,11 @@ function auditCleanup({ home }: { home: string }): {
         item,
         name,
       })) {
+        const contents = readFileSync(original)
+
         if (!startsWith({
           whole: readFileSync(copy),
-          beginning: readFileSync(original),
+          beginning: name === 'task.log' ? withoutTornLine({ log: contents }) : contents,
         })) {
           problems.push(`${item.task}: ${name} differs from its copy`)
         }
@@ -850,7 +863,8 @@ function auditCleanup({ home }: { home: string }): {
         continue
       }
 
-      const live = readFileSync(runtime)
+      const contents = readFileSync(runtime)
+      const live = name === 'task.log' ? withoutTornLine({ log: contents }) : contents
       const current = lstatSync(
         copy,
         { throwIfNoEntry: false },
@@ -1066,6 +1080,70 @@ export function switchHomeFormat({ home }: { home: string }): void {
   })
 }
 
+// The home reads its originals until its format switches, so nobody has worked in the copies of a try that never did.
+function setAsideEarlierTry({ home }: { home: string }): void {
+  const path = manifestPath({ home })
+  const {
+    items,
+    memory,
+  } = readManifest({ home })!
+  // A memory file that is no copy was there before, and copying refuses to replace it.
+  const copiedMemory = memory.filter(({
+    to,
+    sha: expected,
+  }) => matchesCopy({
+    home,
+    path: to,
+    expected,
+  }))
+  const aside = mkdtempSync(join(
+    dirname(path),
+    'earlier-try-',
+  ))
+
+  for (const [
+    index,
+    { to },
+  ] of [
+      ...items,
+      ...copiedMemory,
+    ].entries()) {
+    requireLayoutDirectories({
+      home,
+      dir: dirname(to),
+    })
+    const place = relative(
+      resolve(home),
+      to,
+    )
+
+    if (!COPY_PLACE.test(place)) {
+      throw new TitanError({
+        code: 'LOG_CORRUPT',
+        message: `${path} names ${to}, where no copy goes`,
+      })
+    }
+
+    if (existsSync(to)) {
+      renameSync(
+        to,
+        join(
+          aside,
+          `${index}-${basename(to)}`,
+        ),
+      )
+    }
+  }
+
+  renameSync(
+    path,
+    join(
+      aside,
+      'manifest.json',
+    ),
+  )
+}
+
 export function migrateOldLayout({ home }: { home: string }): boolean {
   const version = homeVersion({ home })
 
@@ -1086,8 +1164,20 @@ export function migrateOldLayout({ home }: { home: string }): boolean {
     return false
   }
 
-  copyIntoNewLayout({ home })
-  switchHomeFormat({ home })
+  const triedBefore = existsSync(manifestPath({ home }))
+
+  try {
+    copyIntoNewLayout({ home })
+    switchHomeFormat({ home })
+  } catch (error) {
+    if (!triedBefore) {
+      throw error
+    }
+
+    setAsideEarlierTry({ home })
+    copyIntoNewLayout({ home })
+    switchHomeFormat({ home })
+  }
 
   return true
 }

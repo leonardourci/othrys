@@ -1,9 +1,13 @@
 import { appendFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { createHash } from 'node:crypto'
+import { expect, onTestFinished, test } from 'vitest'
 import { copyIntoNewLayout, hasOldTaskFolders, migrateOldLayout, readManifest, removeOldLayout, switchHomeFormat, verifyNewLayout } from '#store/layout-migration.ts'
-import { createTitanFiles } from '#store/file-home.ts'
+import { createTitanFiles, readHomeFiles } from '#store/file-home.ts'
+import { closeNativeHomes } from '#core/native-home.ts'
+import { startOthrys } from './setup/othrys.ts'
+import { taskFolder } from './setup/task-folder.ts'
 import { writeSnapshot } from '#store/snapshot.ts'
 
 const AT = '2026-11-21T03:00:00.000Z'
@@ -1198,5 +1202,300 @@ test(
 
     expect(() => removeOldLayout({ home })).toThrow(/worker\.log differs from its copy/)
     expect(existsSync(old)).toBe(true)
+  },
+)
+
+const CUT_LINE = '{"n":3,"at":"2026-11-21T03:00:01.000Z","by":"own'
+
+test(
+  'a move to another Titan cut half-way is finished instead of blocking the switch',
+  () => {
+    const home = oldHome()
+    const log = join(
+      home,
+      'titans/a/tasks/in-project/task.log',
+    )
+    appendFileSync(
+      log,
+      `${JSON.stringify({
+        n: 2,
+        at: AT,
+        by: 'owner',
+        t: 'moved',
+        id: 'move-to-b',
+        from: 'a',
+        to: 'b',
+      })}\n`,
+    )
+
+    expect(migrateOldLayout({ home })).toBe(true)
+    expect(readHomeFiles({ home }).get('b')?.tasks['in-project']?.issue).toBeUndefined()
+    expect(readHomeFiles({ home }).get('b')?.tasks).toHaveProperty('in-project')
+  },
+)
+
+test(
+  'cleanup removes an original whose half-written last line its copy left out, once the copy has grown',
+  () => {
+    const home = oldHome()
+    const from = join(
+      home,
+      'titans/a/tasks/in-project',
+    )
+    appendFileSync(
+      join(
+        from,
+        'task.log',
+      ),
+      CUT_LINE,
+    )
+    migrateOldLayout({ home })
+    const copy = readManifest({ home })?.items.find(item => item.task === 'in-project')
+
+    if (!copy) {
+      throw new Error('Expected the task in the migration plan')
+    }
+
+    appendFileSync(
+      join(
+        copy.to,
+        'task.log',
+      ),
+      line({
+        n: 2,
+        id: 'after-the-move',
+        event: { type: 'task.note' },
+      }),
+    )
+    expect(removeOldLayout({ home })).toBe(4)
+    expect(existsSync(from)).toBe(false)
+  },
+)
+
+test(
+  'a memory file that was there before is never replaced, however often the server starts',
+  () => {
+    const home = oldHome()
+    const memory = join(
+      home,
+      'projects/off-finance/memory.md',
+    )
+    mkdirSync(
+      join(
+        memory,
+        '..',
+      ),
+      { recursive: true },
+    )
+    writeFileSync(
+      memory,
+      'written by hand\n',
+    )
+
+    for (const start of [
+      'first',
+      'second',
+    ]) {
+      expect(
+        () => migrateOldLayout({ home }),
+        start,
+      ).toThrow(/differs/)
+    }
+
+    expect(readFileSync(
+      memory,
+      'utf8',
+    )).toBe('written by hand\n')
+  },
+)
+
+// Serves a home as v0.5.0 left it: format 1, with its task in the Titan's own tasks folder.
+const serveOldHome = async ({ beforeStart }: {
+  beforeStart({
+    home,
+    original,
+  }: {
+    home: string
+    original: string
+  }): void
+}) => {
+  const previousHome = process.env.OTHRYS_HOME
+  const home = mkdtempSync(join(
+    tmpdir(),
+    'old-',
+  ))
+  process.env.OTHRYS_HOME = home
+  onTestFinished(() => {
+    process.env.OTHRYS_HOME = previousHome
+  })
+  const othrys = await startOthrys()
+  onTestFinished(() => othrys.stop())
+  const titan = await othrys.titan()
+  const { card } = await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--title',
+      'Drafted',
+    ],
+  })
+  await titan.owner({
+    args: [
+      'task',
+      'rename',
+      card.id,
+      '--title',
+      'Written on v0.5.0',
+    ],
+  })
+  const old = join(
+    home,
+    'titans',
+    titan.id,
+    'tasks',
+    card.id,
+  )
+  const original = join(
+    old,
+    'task.log',
+  )
+  await othrys.restart({
+    whileStopped: async () => {
+      await closeNativeHomes()
+      const copy = taskFolder({
+        home,
+        task: card.id,
+      })
+      mkdirSync(
+        join(
+          old,
+          '..',
+        ),
+        { recursive: true },
+      )
+      renameSync(
+        copy,
+        old,
+      )
+      rmSync(
+        join(
+          old,
+          'owner',
+        ),
+        { force: true },
+      )
+      writeFileSync(
+        join(
+          home,
+          'home-format.json',
+        ),
+        JSON.stringify({ version: 1 }),
+      )
+      beforeStart({
+        home,
+        original,
+      })
+    },
+    restored: titan,
+  })
+
+  return {
+    title: async () => (await titan.task({ key: card.id })).title as string,
+    original,
+  }
+}
+
+test(
+  'the server starts on a v0.5.0 home whose task log ends in a half-written line, which stays in the original',
+  async () => {
+    const {
+      title,
+      original,
+    } = await serveOldHome({
+      beforeStart: ({ original: log }) => appendFileSync(
+        log,
+        CUT_LINE,
+      ),
+    })
+
+    expect(await title()).toBe('Written on v0.5.0')
+    expect(readFileSync(
+      original,
+      'utf8',
+    ).endsWith(CUT_LINE)).toBe(true)
+  },
+)
+
+test(
+  'the server starts on a v0.5.0 home an earlier try left stuck',
+  async () => {
+    const {
+      title,
+      original,
+    } = await serveOldHome({
+      beforeStart: ({
+        home,
+        original: log,
+      }) => {
+        const whole = readFileSync(
+          log,
+          'utf8',
+        )
+        const manifest = copyIntoNewLayout({ home })
+        appendFileSync(
+          log,
+          CUT_LINE,
+        )
+        // The try that failed saved the original's sum with the half-written line, and its copy without it.
+        manifest.items[0]!.sha = createHash('sha256').update(whole + CUT_LINE)
+          .digest('hex')
+        writeFileSync(
+          join(
+            home,
+            'migrations/projects-as-folders/manifest.json',
+          ),
+          JSON.stringify(manifest),
+        )
+      },
+    })
+
+    expect(await title()).toBe('Written on v0.5.0')
+    expect(readFileSync(
+      original,
+      'utf8',
+    ).endsWith(CUT_LINE)).toBe(true)
+  },
+)
+
+test(
+  'the server starts on a v0.5.0 home that was used again after a failed try',
+  async () => {
+    const { title } = await serveOldHome({
+      beforeStart: ({
+        home,
+        original,
+      }) => {
+        const whole = readFileSync(
+          original,
+          'utf8',
+        )
+        const lastLine = whole.trimEnd().lastIndexOf('\n') + 1
+        writeFileSync(
+          original,
+          whole.slice(
+            0,
+            lastLine,
+          ),
+        )
+        copyIntoNewLayout({ home })
+        writeFileSync(
+          original,
+          whole,
+        )
+      },
+    })
+
+    expect(await title()).toBe('Written on v0.5.0')
   },
 )
