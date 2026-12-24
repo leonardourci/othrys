@@ -16,7 +16,10 @@ export function documentsCommand({
   const counting = action === 'count' && args.length === 1
   const listing = action === 'list' && args.length === 3
 
-  if (!counting && !listing) {
+  const offset = Number(after)
+  const validOffset = Number.isInteger(offset) && offset >= 0
+
+  if (!counting && !(listing && validOffset)) {
     throw new TitanError({
       message: 'documents expects count, or list <polis> <how many it already has>',
       code: 'VALIDATION_ERROR',
@@ -30,7 +33,7 @@ export function documentsCommand({
       id,
       ...counting ? { counts: countDocuments() } : listDocuments({
         polis: polis!,
-        after: Number(after),
+        after: offset,
       }),
     },
   })

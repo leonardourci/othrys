@@ -406,6 +406,9 @@ test(
         answers: false,
       },
     ])
-    expect(found[0].address).toBe(homelab)
+    expect(found[0]).toMatchObject({
+      address: homelab,
+      system: 'Linux',
+    })
   },
 )

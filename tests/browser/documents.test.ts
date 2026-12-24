@@ -96,6 +96,25 @@ test(
       mine,
       theirs,
     } = await inPoleis()
+    rmSync(
+      join(
+        othrysHome(),
+        'documents',
+      ),
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+    const page = await mine.page()
+    const documents = ({ args }: { args: string[] }) => page.send({
+      name: 'documents',
+      args,
+    })
+    expect(await documents({ args: ['count'] })).toMatchObject({
+      type: 'receipt',
+      counts: {},
+    })
     write({
       file: 'belongs/headed.md',
       content: headed({
@@ -132,9 +151,7 @@ test(
         `Written down in ${named}`,
       ],
     })
-    const page = await mine.page()
-    const titles = async ({ polis }: { polis: string }) => (await page.send({
-      name: 'documents',
+    const titles = async ({ polis }: { polis: string }) => (await documents({
       args: [
         'list',
         polis,
@@ -144,6 +161,13 @@ test(
     expect(await titles({ polis: 'mine' })).toEqual(['Headed'])
     expect(await titles({ polis: 'theirs' })).toEqual(['Named by a task'])
     expect(await titles({ polis: '' })).toContain('Loose')
+    expect(await documents({
+      args: [
+        'list',
+        'mine',
+        '-1',
+      ],
+    })).toMatchObject({ type: 'error' })
 
     for (const file of [
       'documents/../settings.json',
@@ -198,7 +222,7 @@ test(
         title: 'The newest',
         titan: mine.id,
         date: '2026-12-01',
-        text: '![A screen](shot.png)\n\nSee [the other one](other.md).',
+        text: '![A screen](shot.png)\n\nSee [the other one](other.md) and [a broken address](%E0%A4.md).',
       }),
     })
     const archive = 'archive/mine.md'
@@ -255,6 +279,7 @@ test(
       check: () => picture.evaluate(image => (image as HTMLImageElement).naturalWidth === 1),
     })
     expect(await document.getByText('kind: notes').count()).toBe(0)
+    await document.getByText('a broken address').waitFor()
     await document.getByRole(
       'button',
       { name: 'the other one' },
