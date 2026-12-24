@@ -41,7 +41,7 @@ import { steeringMessages } from './inbox-notice.ts'
 import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from './native-session.ts'
 import type { HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
-import { mainAnswers, sessionCommand, withCursors } from './session-seam.ts'
+import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { logMessageHops, ownerMessageHops, type MessageHop } from './message-hops.ts'
 import { harnessOf, providerLabel } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
@@ -729,9 +729,7 @@ export function createLiveSessions({
       let givenBeforeTurn: string[] = []
       const pendingHops = new Map<string, MessageHop>()
 
-      for await (const { event: received } of withCursors({
-        events: entry.session.run({ input: input() }),
-      })) {
+      for await (const received of entry.session.run({ input: input() })) {
         const activity = typeof received === 'object' && received.type === 'turn-ended' ? 'finished' : received
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
