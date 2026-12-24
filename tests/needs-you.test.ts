@@ -545,8 +545,7 @@ test(
   },
 )
 
-// Flaky in CI (7 failures from 12-16 to 12-22, 6 of them on PRs that did not touch it): the test's in-process restart keeps the same open home, so the line it appends to titan.log shows only if the file watcher sees it in time.
-test.skip(
+test(
   'a migrated Titan decision clears through ordinary chat and stays cleared after restart',
   async () => {
     const titan = await app.titan()

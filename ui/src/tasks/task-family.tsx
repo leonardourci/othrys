@@ -152,8 +152,8 @@ export function TaskFamily({
   )
   const childSelected = children.some(child => selected.includes(child.id))
   const childrenOpen = expanded || childSelected || children.length > previousCount.current
-  const familyOpen = selected.includes(card.id) || childrenOpen && children.length > 0
-  const className = `task-family min-w-0 flex-task task-family-sizing ${familyOpen ? 'family-open basis-full' : ''}`
+  const showsSubtasks = childrenOpen && children.length > 0
+  const className = `task-family min-w-0 task-family-sizing ${showsSubtasks ? 'col-span-full' : ''}`
 
   return (
     <DraggableFamily

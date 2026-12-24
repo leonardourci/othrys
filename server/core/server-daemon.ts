@@ -35,6 +35,7 @@ import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
 import { createTitan, listTitans, nameUnnamedTitans } from './server-titans.ts'
+import { BACKGROUND_STOP_MS, waitForWork } from './stop-wait.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from './server-http.ts'
 import { titanIds, titansDir } from './home-migration.ts'
 import { titanRemoval, upgradeCheck, localToken, titanIdentity, claimServer, infoPath, type ServerInfo } from './server-state.ts'
@@ -58,6 +59,7 @@ import { logPageLines } from '#diagnostics/page-lines.ts'
 import { startServerLogs } from '#diagnostics/server-logs.ts'
 import { flushLogs, log } from './diagnostics.ts'
 import { titanExists, loadTitan } from './store.ts'
+import { setProbeTimeout } from '#setup/check.ts'
 import { setMergeChecksTiming } from '#tasks/delivery/merge.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
@@ -111,6 +113,7 @@ export async function startServer({
     delay: number
     limit: number
   }
+  probeTimeout?: number
   taskFilesRecheckMs?: number
   voice?: VoiceProgramOptions
   build?: string
@@ -119,6 +122,10 @@ export async function startServer({
 
   if (options.mergeChecks) {
     setMergeChecksTiming(options.mergeChecks)
+  }
+
+  if (options.probeTimeout !== undefined) {
+    setProbeTimeout({ timeout: options.probeTimeout })
   }
 
   ensureHomeFormat()
@@ -1514,9 +1521,19 @@ export async function startServer({
   const close = async () => {
     const stopping = performance.now()
     closed = true
+    log({
+      operation: 'server.stop',
+      status: 'started',
+    })
     startup.finish({ status: 'cancelled' })
-    await voice.close()
-    await runnerHub?.close()
+    const deadline = Date.now() + BACKGROUND_STOP_MS
+    await waitForWork({
+      work: {
+        'voice server': voice.close(),
+        'runner connections': runnerHub?.close(),
+      },
+      deadline,
+    })
     titanRemoval.replace = undefined
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
@@ -1547,7 +1564,7 @@ export async function startServer({
         mounted,
       }) => {
         try {
-          await mounted.close()
+          await mounted.close({ deadline })
         } catch (error) {
           log({
             level: 'error',
@@ -1571,6 +1588,7 @@ export async function startServer({
       )
       log({
         operation: 'server.stop',
+        status: 'finished',
         ms: performance.now() - stopping,
       })
       await flushLogs()

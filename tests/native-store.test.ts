@@ -19,6 +19,7 @@ import { COPY_LEASE_PREFIX, dropCopyLeases, taskLease, taskLeasePresent } from '
 import { appendRecords } from './setup/transcripts.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import { othrys as runOthrys, parsed, startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 let othrys: Othrys
 
@@ -574,13 +575,7 @@ test(
     try {
       await othrys.restart({
         whileStopped: () => {
-          rmSync(
-            spool,
-            {
-              recursive: true,
-              force: true,
-            },
-          )
+          removeScratch({ path: spool })
           writeFileSync(
             spool,
             'not a spool directory',

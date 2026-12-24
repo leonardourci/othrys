@@ -264,6 +264,7 @@ export function pageSettings(): PageSettings {
         reviewMinutes: titan.reviewMinutes,
       },
     ])),
+    poleis: structuredClone(document.poleis ?? {}),
   }
 }
 

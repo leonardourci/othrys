@@ -12,6 +12,7 @@ import {
   KeyboardSensor,
   MeasuringStrategy,
   PointerSensor,
+  TouchSensor,
   closestCenter,
   pointerWithin,
   defaultDropAnimationSideEffects,
@@ -32,8 +33,11 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable } 
 import { motion, useAnimationControls, useReducedMotion } from 'motion/react'
 import { DragPreview, dragSnapshot } from './drag-preview.tsx'
 import { HOVER_CLAIM } from './tooltip.tsx'
+import { HOLD_MS } from './controls.tsx'
 
 const ACTIVATION_DISTANCE = 6
+const TOUCH_TOLERANCE = 8
+const CONTROLS = 'button,input,textarea,[contenteditable],select,a,[popover]'
 const DRAG_EDGE_THRESHOLD = {
   x: 0.02,
   y: 0.08,
@@ -428,7 +432,7 @@ class WorkspacePointerSensor extends PointerSensor {
         }
 
         const target = event.target
-        const control = target instanceof Element ? target.closest('button,input,textarea,[contenteditable],select,a,.resize,[popover]') : null
+        const control = target instanceof Element ? target.closest(CONTROLS) : null
 
         if (control && !control.matches('[data-drag-handle],[data-column-heading],[data-sort-id]')) {
           return false
@@ -438,6 +442,25 @@ class WorkspacePointerSensor extends PointerSensor {
           event,
           options,
         )
+      },
+    },
+  ]
+}
+
+class LongPressTouchSensor extends TouchSensor {
+  static activators: typeof TouchSensor.activators = [
+    {
+      eventName: 'onTouchStart',
+      handler: ({ nativeEvent }) => {
+        const target = nativeEvent.target
+        const opted = target instanceof Element && target.closest('[data-touch-drag]')
+        const control = target instanceof Element ? target.closest(CONTROLS) : null
+
+        if (!opted || (control && !control.matches('[data-column-heading]'))) {
+          return false
+        }
+
+        return nativeEvent.touches.length === 1
       },
     },
   ]
@@ -624,6 +647,12 @@ function landingAnchor({
 }
 
 const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: ACTIVATION_DISTANCE } }
+const TOUCH_SENSOR_OPTIONS = {
+  activationConstraint: {
+    delay: HOLD_MS,
+    tolerance: TOUCH_TOLERANCE,
+  },
+}
 const KEYBOARD_SENSOR_OPTIONS = {
   coordinateGetter: keyboardCoordinates,
   keyboardCodes: {
@@ -741,6 +770,10 @@ export function SortableWorkspace({
     useSensor(
       WorkspacePointerSensor,
       POINTER_SENSOR_OPTIONS,
+    ),
+    useSensor(
+      LongPressTouchSensor,
+      TOUCH_SENSOR_OPTIONS,
     ),
     useSensor(
       KeyboardSensor,

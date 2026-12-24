@@ -239,6 +239,7 @@ export interface Live {
   delivered: Map<string, string[]>
   // Titan inputs that list the owner's messages, by input id; Titan taking one receives those messages.
   carried: Map<string, string[]>
+  untaken: Set<string>
   // Direct inputs whose reply waits for the provider's confirmation, by input id, and whether the agent took them.
   pendingDirect: Map<string, {
     card: string

@@ -26,6 +26,7 @@ import { clearTitanRestartNotice, restartNoticeForTitan, restartNoticeText } fro
 import type { trackChildren } from '#workers/children.ts'
 import type { createCompactionControl } from '#workers/compaction/control.ts'
 import { recordCompaction } from '#workers/compaction/record.ts'
+import { keepProvenQuotaWaits } from '#workers/quota-observation.ts'
 import { WORKER_RESUME, findWorkerTurnToResume, closedTask, toolApplicationReady } from '#workers/host.ts'
 import type { createHostedDelivery } from '#workers/hosted-delivery.ts'
 import { waitingCardInput, type AgentRef } from '#workers/model.ts'
@@ -190,6 +191,8 @@ export function createHostRecovery({
   const recover: Host['recover'] = async () => {
     await write({
       fn: ({ writer }) => {
+        keepProvenQuotaWaits({ writer })
+
         if (writer.state.wakeItemsVersion === 1) {
           return
         }

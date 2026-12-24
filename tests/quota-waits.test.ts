@@ -5,7 +5,10 @@ import { readEvents } from '#core/event-log.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
 import { useFakeClock } from './setup/clock.ts'
-import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { legacyQuotaMarks } from './setup/legacy.ts'
+import { appendOldMessages, markEveryOldMessage } from './setup/old-home.ts'
+import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { forgetQuota } from './setup/quota.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { workerLine } from './setup/worker-log.ts'
 
@@ -25,6 +28,7 @@ afterEach(async () => {
         ),
         { force: true },
       )
+      await forgetQuota()
       editSettings({
         change: ({ document }) => {
           document.global.quotaWarningPercent = 10
@@ -111,6 +115,12 @@ const received = ({
 }) =>
   app[harness].sessions.filter(session => (!titan || session.env.OTHRYS_TITAN === titan)
     && (!folder || session.cwd === folder)).flatMap(session => session.received)
+
+const quotaNotice = ({ titanId }: { titanId: string }) => readEvents({
+  titanId,
+  types: ['titan.message'],
+}).flatMap(event => event.type === 'titan.message' && event.data.quotaAccount ? [event.data.text] : [])
+  .at(-1)
 
 const waits = () => JSON.parse(readFileSync(
   join(
@@ -236,14 +246,14 @@ test(
     expect(reports).toHaveLength(1)
     expect(reports[0].text).toContain('(limited)')
     expect(reports[0].text).toContain('(same-account)')
-    expect(reports[0].text).toContain('Claude is out until Thursday 21:00')
+    expect(reports[0].text).toContain('claude:test has 0% left of its week (resets Thursday 21:00)')
     expect(reports[0].text).not.toContain('(finished-before-limit)')
     expect(reports[0].text).not.toContain('(another-login)')
     const notices = readEvents({
       titanId: titan.id,
       types: ['titan.message'],
     })
-      .filter(event => event.type === 'titan.message' && event.data.text.startsWith('Claude is out') && !event.data.quotaAccount)
+      .filter(event => event.type === 'titan.message' && event.data.text.startsWith('claude:test has 0% left') && !event.data.quotaAccount)
     expect(notices).toHaveLength(1)
     expect(other.closed).toBe(false)
     expect(sameProvider.closed).toBe(false)
@@ -390,6 +400,10 @@ test(
       check:()=>haiku.answered===1,
     })
     expect(waits()['claude:test'].limit).toBe('Opus week')
+    await until({
+      what: 'the notice to name the Opus week',
+      check: () => quotaNotice({ titanId: titan.id })?.startsWith('claude:test has 0% left of its Opus week (resets '),
+    })
     app.claude.plan({
       titan:titan.id,
       match:({text})=>text.includes('Reach the separate Sonnet limit'),
@@ -658,6 +672,10 @@ test(
     await until({
       what: 'the usage limit before the owner messages',
       check: () => app.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
+    })
+    await until({
+      what: 'the notice to give only the time of a reset today',
+      check: () => /^claude:test has 0% left of its 5-hour limit \(resets \d\d:\d\d\)/.test(quotaNotice({ titanId: titan.id }) ?? ''),
     })
     const texts = [
       'handover-first',
@@ -1038,7 +1056,7 @@ test(
       titanId: titan.id,
       types: ['titan.message'],
     })
-      .filter(event => event.type === 'titan.message' && event.data.text.startsWith('Codex is out') && !event.data.quotaAccount)).toHaveLength(1)
+      .filter(event => event.type === 'titan.message' && event.data.text.startsWith('codex:test has 0% left of its quota') && !event.data.quotaAccount)).toHaveLength(1)
     const credited = app.codex.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Quota is available on this attempt'),
@@ -1435,11 +1453,11 @@ test(
     await held
     await refresh
     await until({
-      what: 'the refused brief to be sent again',
+      what: 'the worker to be told to continue the refused work',
       check: () => received({
         harness: 'codex',
         folder: codex.cwd,
-      }).length === 2,
+      }).some(text => text.includes('continue the work that was stopped')),
     })
   },
 )
@@ -1522,7 +1540,7 @@ test(
       titanId: titan.id,
       types: ['titan.message'],
     })
-      .flatMap(event => event.type === 'titan.message' && event.data.text.startsWith('Claude has ')
+      .flatMap(event => event.type === 'titan.message' && event.data.text.includes('% left of its ')
         ? [event.data.text] : [])
     const warningCount = () => warnings().length
     app.claude.plan({
@@ -1560,7 +1578,7 @@ test(
       what: 'the second usage turn to finish',
       check: () => next.answered === 1,
     })
-    expect(warnings()).toEqual(['Claude has 10% left this week (resets Thursday 21:00)'])
+    expect(warnings()).toEqual(['claude:test has 10% left of its week (resets Thursday 21:00)'])
     app.claude.plan({
       titan: titan.id,
       text: 'Read the next enabled window',
@@ -1581,6 +1599,7 @@ test(
         document.accounts['warning-login'] = {
           provider: 'claude',
           folder: titan.folder({ name: 'warning-login' }),
+          label: 'Second login',
         }
       },
     })
@@ -1610,9 +1629,9 @@ test(
       check: () => warningCount() === 3,
     })
     expect(warnings()).toEqual([
-      'Claude has 10% left this week (resets Thursday 21:00)',
-      'Claude has 5% left this week (resets Sunday 21:00)',
-      'Claude has 5% left this week (resets Sunday 21:00)',
+      'claude:test has 10% left of its week (resets Thursday 21:00)',
+      'claude:test has 5% left of its week (resets Sunday 21:00)',
+      'Second login has 5% left of its week (resets Sunday 21:00)',
     ])
     app.claude.plan({
       titan: titan.id,
@@ -1629,7 +1648,7 @@ test(
       what:'the session window warning',
       check:()=> warningCount() === 4,
     })
-    expect(warnings().at(-1)).toBe('Claude has 10% left in this session (resets Sunday 21:00)')
+    expect(warnings().at(-1)).toBe('Second login has 10% left of its 5-hour limit (resets Sunday 21:00)')
     await page.send({
       name: 'settings',
       args: [
@@ -2059,5 +2078,806 @@ test(
     mark({ name: 'unreadable' })
     expect(await readsAt({ at: '2020-01-01T10:50:00Z' })).toBe(5)
     expect(await readsAt({ at: '2020-01-01T10:54:59Z' })).toBe(5)
+  },
+)
+
+const OLD_MESSAGES = [
+  'old go-ahead to merge',
+  '/synthetic-old-command',
+  'old go-ahead to deploy',
+]
+
+const titanSessions = ({ titan }: { titan: Titan }) => app.claude.sessions
+  .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+
+const titanSettled = ({ titan }: { titan: Titan }) => until({
+  what: 'Titan to finish its turns',
+  check: () => {
+    const queue = app.home().scopes[titan.id]?.queue?.chat
+
+    return queue !== undefined && !queue.working && !queue.holding && titanSessions({ titan })
+      .every(session => session.closed || session.answered === session.received.length)
+  },
+})
+
+const send = ({
+  titan,
+  text,
+}: {
+  titan: Titan
+  text: string
+}) => titan.owner({
+  args: [
+    'send',
+    '--text',
+    text,
+  ],
+})
+
+const heard = ({
+  titan,
+  texts,
+}: {
+  titan: Titan
+  texts: string[]
+}) => titanSessions({ titan }).flatMap(session => session.received)
+  .flatMap(input => texts.filter(text => input.includes(text)))
+
+async function titanWithOldMessages() {
+  const titan = await app.titan()
+  await appendOldMessages({
+    titanId: titan.id,
+    texts: OLD_MESSAGES,
+  })
+  await send({
+    titan,
+    text: 'A later turn that finished',
+  })
+  await until({
+    what: 'the turn after the old messages',
+    check: () => heard({
+      titan,
+      texts: ['A later turn that finished'],
+    }).length === 1,
+  })
+  await titanSettled({ titan })
+
+  return titan
+}
+
+async function runOutOfQuota({
+  titan,
+  key,
+  resetsAt,
+}: {
+  titan: Titan
+  key: string
+  resetsAt?: string
+}) {
+  app.claude.plan({
+    titan: titan.id,
+    match: ({ text }) => text.includes(`Brief for ${key}`),
+    hold: true,
+    quota: {
+      status: 'rejected',
+      rateLimitType: 'five_hour',
+      resetsAt: resetsAt === undefined ? undefined : Date.parse(resetsAt) / 1000,
+    },
+  })
+  await startWorker({
+    titan,
+    key,
+  })
+  await until({
+    what: 'the account to run out',
+    check: () => app.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
+  })
+}
+
+test(
+  'one message sent while the account is out arrives alone after the reset, whatever older messages have no receipt',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await titanWithOldMessages()
+    await runOutOfQuota({
+      titan,
+      key: 'old-messages',
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    await send({
+      titan,
+      text: 'How are things?',
+    })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the waiting message after the reset',
+      check: () => heard({
+        titan,
+        texts: ['How are things?'],
+      }).length > 0,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts: [
+        ...OLD_MESSAGES,
+        'How are things?',
+      ],
+    })).toEqual(['How are things?'])
+  },
+)
+
+test(
+  'a message that tries an account with no known reset again goes without older messages that have no receipt',
+  async () => {
+    const titan = await titanWithOldMessages()
+    await runOutOfQuota({
+      titan,
+      key: 'unknown-reset',
+    })
+    await send({
+      titan,
+      text: 'Try the account again',
+    })
+    await until({
+      what: 'the attempt to clear the wait',
+      check: () => !waits()['claude:test'],
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts: [
+        ...OLD_MESSAGES,
+        'Try the account again',
+      ],
+    })).toEqual(['Try the account again'])
+  },
+)
+
+test(
+  'marks an older version put on every old message never send them, while a message it really kept waiting arrives once',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await titanWithOldMessages()
+    await runOutOfQuota({
+      titan,
+      key: 'older-marks',
+      resetsAt: '2026-12-24T02:00:00Z',
+    })
+    await send({
+      titan,
+      text: 'Sent during the limit',
+    })
+    await markEveryOldMessage({ titanId: titan.id })
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: () => legacyQuotaMarks({ titan: titan.id }),
+    })
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages
+      ?.filter(message => message.quotaWaiting).map(message => message.text)).toEqual([
+      ...OLD_MESSAGES,
+      'Sent during the limit',
+    ])
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: () => {
+        clock.set({ at: '2026-12-24T03:00:00Z' })
+      },
+    })
+    await until({
+      what: 'the message sent during the limit',
+      check: () => heard({
+        titan,
+        texts: ['Sent during the limit'],
+      }).length > 0,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts: [
+        ...OLD_MESSAGES,
+        'Sent during the limit',
+      ],
+    })).toEqual(['Sent during the limit'])
+  },
+)
+
+test(
+  'messages held together behind a compaction after a reset arrive once and each get their receipt',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    await send({
+      titan,
+      text: 'Open the session',
+    })
+    await titanSettled({ titan })
+    await runOutOfQuota({
+      titan,
+      key: 'held-block',
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    const texts = [
+      '/compact',
+      'first behind the compaction',
+      'second behind the compaction',
+    ]
+
+    for (const text of texts) {
+      await send({
+        titan,
+        text,
+      })
+    }
+
+    const compacting = app.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      hold: true,
+    })
+    onTestFinished(() => compacting.release())
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the block to wait behind the compaction',
+      check: () => app.home().scopes[titan.id]?.queue?.chat?.compactInputs
+        .some(input => input.text.includes('second behind the compaction')),
+    })
+    compacting.release()
+    await until({
+      what: 'a receipt for every message of the block',
+      check: () => (loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
+        .filter(message => message.text.endsWith('behind the compaction') && message.received).length === 2,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts,
+    })).toEqual(texts)
+  },
+)
+
+test(
+  'a message whose turn finished without a receipt is not sent again when the account runs out later',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const texts = [
+      'Answered without a receipt',
+      'Sent during the later limit',
+    ]
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Answered without a receipt'),
+      withoutReceipt: true,
+    })
+    await send({
+      titan,
+      text: 'Answered without a receipt',
+    })
+    await until({
+      what: 'the turn to run',
+      check: () => heard({
+        titan,
+        texts,
+      }).length === 1,
+    })
+    await titanSettled({ titan })
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages
+      ?.find(message => message.text === 'Answered without a receipt')?.received).toBeUndefined()
+    await runOutOfQuota({
+      titan,
+      key: 'later-limit',
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    await send({
+      titan,
+      text: 'Sent during the later limit',
+    })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the message sent during the later limit',
+      check: () => heard({
+        titan,
+        texts: ['Sent during the later limit'],
+      }).length > 0,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts,
+    })).toEqual(texts)
+  },
+)
+
+test(
+  'a message Titan has not taken yet when another agent uses up its account arrives once after the reset',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const running = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('A long turn'),
+      hold: true,
+    })
+    onTestFinished(() => running.release())
+    await send({
+      titan,
+      text: 'A long turn',
+    })
+    await until({
+      what: 'the long turn to run',
+      check: () => heard({
+        titan,
+        texts: ['A long turn'],
+      }).length === 1,
+    })
+    await send({
+      titan,
+      text: 'Sent into the long turn',
+    })
+    await until({
+      what: 'the later message to reach the agent',
+      check: () => titanSessions({ titan }).some(session =>
+        session.arrivedPrompts?.some(text => text.includes('Sent into the long turn'))),
+    })
+    await runOutOfQuota({
+      titan,
+      key: 'shared-account',
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    await until({
+      what: 'Titan to stop with the account',
+      check: () => titanSessions({ titan }).every(session => session.closed),
+    })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the message after the reset',
+      check: () => heard({
+        titan,
+        texts: ['Sent into the long turn'],
+      }).length > 0,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts: ['Sent into the long turn'],
+    })).toHaveLength(1)
+  },
+)
+
+test(
+  'a queued message and a sent one each arrive once after the reset, and the queue writes no loop while the account is out',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    await runOutOfQuota({
+      titan,
+      key: 'queued-message',
+      resetsAt: '2026-12-24T02:00:00Z',
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Queued during the limit',
+        '--queue',
+      ],
+    })
+    await send({
+      titan,
+      text: 'Sent after the queued one',
+    })
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: () => {
+        clock.set({ at: '2026-12-24T03:00:00Z' })
+      },
+    })
+    const texts = [
+      'Queued during the limit',
+      'Sent after the queued one',
+    ]
+    await until({
+      what: 'both messages after the reset',
+      check: () => heard({
+        titan,
+        texts,
+      }).length > 1,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts,
+    }).toSorted()).toEqual(texts)
+    expect(readEvents({
+      titanId: titan.id,
+      types: ['message.queue'],
+    }).length).toBeLessThan(5)
+  },
+)
+
+test(
+  'the end of a usage limit leaves done and cancelled tasks asleep, also once reopened, and continues the one reopened before it',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const keys = [
+      'done',
+      'cancelled',
+      'reopened',
+    ]
+    const folders = new Map<string, string>()
+
+    for (const key of keys) {
+      const held = app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes(`Brief for ${key}`),
+        hold: true,
+      })
+      onTestFinished(() => held.release())
+      folders.set(
+        key,
+        (await startWorker({
+          titan,
+          key,
+        })).folder,
+      )
+    }
+
+    const heardBy = ({ key }: { key: string }) => received({
+      harness: 'claude',
+      folder: folders.get(key),
+    })
+    const tasks = new Map(await Promise.all(keys.map(async key => [
+      key,
+      (await titan.task({ key })).id as string,
+    ] as const)))
+
+    const interrupted = () => {
+      const { cards } = loadTitan({ titanId: titan.id }).state
+
+      return keys.filter(key => cards[tasks.get(key)!]?.interruptedWork)
+    }
+
+    await runOutOfQuota({
+      titan,
+      key: 'last-turn',
+      resetsAt: '2026-12-24T02:00:00Z',
+    })
+    await until({
+      what: 'every worker to stop for the limit',
+      check: () => interrupted().length === keys.length
+        && app.claude.sessions.filter(session => [...folders.values()].includes(session.cwd))
+          .every(session => session.closed),
+    })
+
+    for (const key of keys) {
+      await titan.owner({
+        args: [
+          'outcome',
+          key,
+          key === 'done' ? 'done' : 'cancelled',
+        ],
+      })
+    }
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'reopened',
+        '--clear',
+      ],
+    })
+    expect(interrupted()).toEqual(keys)
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: () => {
+        clock.set({ at: '2026-12-24T03:00:00Z' })
+      },
+    })
+    await until({
+      what: 'the reopened task to continue after the reset',
+      check: () => heardBy({ key: 'reopened' }).some(text => text.includes('Read the current task state and continue')),
+    })
+    await until({
+      what: 'the reset to settle what the limit stopped',
+      check: () => interrupted().length === 0,
+    })
+    expect(heardBy({ key: 'done' })).toHaveLength(1)
+    expect(heardBy({ key: 'cancelled' })).toHaveLength(1)
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'cancelled',
+        '--clear',
+      ],
+    })
+
+    for (const key of [
+      'done',
+      'cancelled',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'send',
+          key,
+          '--harness',
+          'claude',
+          '--text',
+          `Explain the ${key} result`,
+        ],
+      })
+      await until({
+        what: 'a message sent on purpose to arrive',
+        check: () => heardBy({ key }).some(text => text.includes(`Explain the ${key} result`)),
+      })
+      expect(heardBy({ key })).toHaveLength(2)
+      expect(heardBy({ key })[1]).not.toContain('Resumed after a pause')
+    }
+  },
+)
+
+const quotaWindows = ({
+  worker,
+  windows,
+}: {
+  worker: Awaited<ReturnType<Titan['startTask']>>['worker']
+  windows: {
+    label: string
+    percentRemaining: number
+    resetsAt: string
+  }[]
+}) => {
+  const path = join(
+    (worker.env.CLAUDE_CONFIG_DIR ?? worker.env.CODEX_HOME)!,
+    'windows',
+  )
+  writeFileSync(
+    path,
+    JSON.stringify(windows),
+  )
+  onTestFinished(() => rmSync(
+    path,
+    { force: true },
+  ))
+}
+
+async function hitLimitWithoutReset({
+  titan,
+  key,
+  harness,
+  worker,
+}: {
+  titan: Titan
+  key: string
+  harness: 'claude' | 'codex'
+  worker: Awaited<ReturnType<Titan['startTask']>>['worker']
+}) {
+  const plan = {
+    titan: titan.id,
+    match: ({ text }: { text: string }) => text.includes('Reach the limit'),
+  }
+
+  if (harness === 'claude') {
+    app.claude.plan({
+      ...plan,
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'five_hour',
+      },
+    })
+  } else {
+    app.codex.plan({
+      ...plan,
+      refuse: true,
+      codexErrorInfo: 'usageLimitExceeded',
+    })
+  }
+
+  await titan.owner({
+    args: [
+      'task',
+      'send',
+      key,
+      '--harness',
+      harness,
+      '--text',
+      'Reach the limit',
+    ],
+  })
+  await until({
+    what: 'the refused worker to stop',
+    check: () => worker.closed
+      && loadTitan({ titanId: titan.id }).state.accountWaits?.[`${harness}:test`],
+  })
+}
+
+const refreshUsage = ({ titan }: { titan: Titan }) => titan.owner({
+  args: [
+    'usage',
+    '--refresh',
+  ],
+})
+
+const continuedWork = ({
+  harness,
+  folder,
+}: {
+  harness: 'claude' | 'codex'
+  folder: string
+}) => {
+  const texts = received({
+    harness,
+    folder,
+  })
+  const limited = texts.findIndex(text => text.includes('Reach the limit'))
+
+  return limited >= 0 && texts.length > limited + 1
+}
+
+test.each([
+  { harness: 'claude' },
+  { harness: 'codex' },
+] as const)(
+  'othrys usage --refresh that finds quota again ends the wait of a $harness account and continues its worker',
+  async ({ harness }) => {
+    const titan = await app.titan()
+    const key = `refreshed-${harness}`
+    const {
+      worker,
+      folder,
+    } = await titan.startTask({
+      key,
+      harness,
+    })
+    await hitLimitWithoutReset({
+      titan,
+      key,
+      harness,
+      worker,
+    })
+    expect(waits()[`${harness}:test`].until).toBeUndefined()
+    quotaWindows({
+      worker,
+      windows: [
+        {
+          label: 'session',
+          percentRemaining: 100,
+          resetsAt: '2099-01-01T21:00:00Z',
+        },
+        {
+          label: 'week',
+          percentRemaining: 53,
+          resetsAt: '2099-01-07T21:00:00Z',
+        },
+      ],
+    })
+    await refreshUsage({ titan })
+    expect(waits()[`${harness}:test`]).toBeUndefined()
+    await until({
+      what: 'the worker to continue',
+      check: () => continuedWork({
+        harness,
+        folder,
+      }),
+    })
+  },
+)
+
+test.each([
+  {
+    harness: 'claude',
+    read: 'before',
+    weekLeft: 53,
+    reset: '2026-12-24T01:00:01.000Z',
+  },
+  {
+    harness: 'codex',
+    read: 'before',
+    weekLeft: 53,
+    reset: '2026-12-24T01:00:01.000Z',
+  },
+  {
+    harness: 'claude',
+    read: 'after',
+    weekLeft: 53,
+    reset: '2026-12-24T01:00:01.000Z',
+  },
+  {
+    harness: 'codex',
+    read: 'after',
+    weekLeft: 0,
+    reset: '2026-12-24T01:00:02.000Z',
+  },
+] as const)(
+  'a $harness limit without a reset ends at the reset read $read it, with $weekLeft% of the week left',
+  async ({
+    harness,
+    read,
+    weekLeft,
+    reset,
+  }) => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const key = `known-reset-${harness}-${read}`
+    const {
+      worker,
+      folder,
+    } = await titan.startTask({
+      key,
+      harness,
+    })
+    quotaWindows({
+      worker,
+      windows: [
+        {
+          label: 'session',
+          percentRemaining: 0,
+          resetsAt: '2026-12-24T01:00:01.000Z',
+        },
+        {
+          label: 'week',
+          percentRemaining: weekLeft,
+          resetsAt: '2026-12-24T01:00:02.000Z',
+        },
+      ],
+    })
+
+    if (read === 'before') {
+      await refreshUsage({ titan })
+    }
+
+    await hitLimitWithoutReset({
+      titan,
+      key,
+      harness,
+      worker,
+    })
+
+    if (read === 'after') {
+      await refreshUsage({ titan })
+    }
+
+    expect(waits()[`${harness}:test`].until).toBe(reset)
+    expect(continuedWork({
+      harness,
+      folder,
+    })).toBe(false)
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the worker to continue after the reset',
+      check: () => continuedWork({
+        harness,
+        folder,
+      }),
+    })
   },
 )

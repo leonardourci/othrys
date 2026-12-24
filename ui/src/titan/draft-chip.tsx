@@ -8,7 +8,7 @@ export function DraftChip({
 }: ComponentProps<'span'>) {
   const tone = '-mx-(--spacing-chip-inline) cursor-pointer bg-gold-wash px-(--spacing-chip-inline) py-(--chip-pad) text-gold shadow-chip-reference data-[kind=column]:cursor-default data-[kind=file]:cursor-default data-[kind=slot]:bg-transparent data-[kind=slot]:text-muted data-[kind=slot]:italic [&:is([data-kind=column],[data-kind=task])]:bg-chip-column-fill [&:is([data-kind=column],[data-kind=task])]:text-chip-column [&:is([data-kind=column],[data-kind=task])]:shadow-chip-column'
 
-  return <span {...props} className={`draft-chip reference rounded-compact box-decoration-clone [:where(.markdown,.message_.message-lead)_&:not(.composer-field_*)]:inline-block [:where(.markdown,.message_.message-lead)_&:not(.composer-field_*)]:max-w-full [:where(.markdown,.message_.message-lead)_&:not(.composer-field_*)]:leading-(--chip-text) ${tone} ${className}`} />
+  return <span {...props} className={`draft-chip reference rounded-compact box-decoration-clone ${tone} ${className}`} />
 }
 
 export function ChipIcon({

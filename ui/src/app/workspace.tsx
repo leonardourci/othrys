@@ -1,5 +1,5 @@
-import { ProjectPauseControl } from '#web-pauses/pause-control.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
+import { showTitan } from './titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
 import { afterTaskLayout, afterSteadyLayout } from '#web-tasks/scroll-task.ts'
@@ -10,7 +10,7 @@ import { FoldContent } from '#web-shared/ui/fold-content.tsx'
 import { StatusNotice, StatusMessage, ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { createPortal } from 'react-dom'
-import { TITAN_MARK, pickName } from '#titan/titan-names.ts'
+import { TITAN_MARK } from '#titan/titan-names.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { taskMention } from '#titan/mentions.ts'
 import { patchView, viewFor } from '#preferences/view.ts'
@@ -24,7 +24,7 @@ import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { storageKey } from '#web-titan/outbox.ts'
 import { Oracle } from '#web-oracle/oracle.tsx'
 import { helperForEveryTitan } from '#web-models/save-helper.ts'
-import { PauseControl } from '#web-pauses/pause-control.tsx'
+import { ProjectPauseControl, StopEverythingButton, StopEverythingRow, useStopEverything } from '#web-pauses/pause-control.tsx'
 import { workspaceSearch } from '#web-oracle/workspaces.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
 import { useSaveView } from '#web-preferences/save-view.ts'
@@ -32,7 +32,7 @@ import { useViewTheme } from '#web-preferences/view-theme.ts'
 import { useProjectIntents } from '#web-projects/project-resource.ts'
 import type { useSettingsPage } from '#web-settings/app-settings.tsx'
 import { MemoryPage } from '#web-memory/memory-page.tsx'
-import { useSharedSettings } from '#web-settings/shared-settings.ts'
+import { usePoleis, useSharedSettings } from '#web-settings/shared-settings.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
@@ -42,17 +42,17 @@ import { useScrollingClass } from '#web-shared/use-scrolling-class.ts'
 import { timeUIFlow, finishAfterPaint } from './ui-metrics.ts'
 import { TitanCard } from '#web-tasks/card.tsx'
 import { ProjectCounts, ProjectRowLabel } from '#web-tasks/project-counts.tsx'
+import { RowsPanel } from '#web-tasks/rows-panel.tsx'
 import { ProjectRow, ProjectRows } from '#web-tasks/project-row.tsx'
 import { TaskChat } from '#web-tasks/task-chat.tsx'
 import { TaskFamily, type FamilyCard } from '#web-tasks/task-family.tsx'
-import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
 import { projectColumns, ideasDestination, taskSortScope, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { Detail } from '#web-tasks/detail.tsx'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 import { TaskCreate } from '#web-tasks/task-create.tsx'
 import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
-import { FloatingCards, floatingPlaces, useBackClosesCard } from '#web-tasks/floating-cards.tsx'
+import { FloatingCards, useBackClosesCard, useFloatingPlaces } from '#web-tasks/floating-cards.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { useInstallationPending } from '#web-workers/dispatch-resource.ts'
@@ -60,10 +60,15 @@ import { useCallback,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,u
 import { useTitan } from './connection.ts'
 import { useTitanEdits } from './titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
-import { TitanChips, MenuTitle, titanWaiting } from './titan-chips.tsx'
+import { PolisBar, titanWaiting } from './polis-bar.tsx'
+import { OtherTitanMenu } from './titan-menu.tsx'
+import { shortcutLabel } from '#web-shared/shortcuts.ts'
+import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
+import { useTouch } from '#web-shared/screen.ts'
+import { NewMenu } from './new-menu.tsx'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { useNavHidden } from './nav-visibility.ts'
 import { onWorkspaceTarget, openWorkspaceTarget, type WorkspaceTarget } from './workspace-target.ts'
-import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { Chip } from '#web-shared/ui/chip.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
@@ -228,6 +233,10 @@ export function TitanView({
   const viewport = useWorkspaceViewport()
   const phone = phoneLayout({ width: viewport.width })
   const [
+    rowList,
+    setRowList,
+  ] = useState<HTMLDivElement | null>(null)
+  const [
     columnRequest,
     setColumnRequest,
   ] = useState<{
@@ -268,7 +277,8 @@ export function TitanView({
       page: 'titan',
     },
     setView: setPageView,
-    places: floatingPlaces({
+    places: useFloatingPlaces({
+      rows: rowList,
       width: viewport.width,
       phone,
     }),
@@ -285,6 +295,8 @@ export function TitanView({
     seq: state.seq,
   })
   const shared = useSharedSettings()
+  const touch = useTouch()
+  const poleis = usePoleis()
   const [
     startingView,
     setStartingView,
@@ -403,10 +415,6 @@ export function TitanView({
         key: ({ item }) => item.id,
       }),
     })) : orderedColumns
-  const [
-    rowList,
-    setRowList,
-  ] = useState<HTMLDivElement | null>(null)
   const titanFolded = view.workspace.collapsed && !phone
   const chatFolded = view.workspace.chatCollapsed && !phone
   const requestedProject = columnRequest
@@ -744,10 +752,7 @@ export function TitanView({
 
   const toggleTitan = () => {
     save({ patch: { workspace: { collapsed: !view.workspace.collapsed } } })
-    requestAnimationFrame(() => layer?.scrollIntoView({
-      inline: 'start',
-      block: 'nearest',
-    }))
+    requestAnimationFrame(() => layer && showTitan({ titan: layer }))
   }
 
   const nav = useNavHidden({
@@ -803,7 +808,6 @@ export function TitanView({
         className="w-full flex-none"
         onClick={() => revealProject({ id: column.id })}
       >
-        <span aria-hidden className="inline-flex w-3.5 flex-none! text-muted">{!pinned && <Icon name="grip" size={ICON_SIZE.inline} />}</span>
         <ProjectRowLabel
           title={column.title}
           needsYou={column.needsYou}
@@ -824,11 +828,13 @@ export function TitanView({
       }),
     ] : []
   }))
+
+  const hideLabel = touch ? 'Hide the nav' : `Hide the nav (${NAV_SHORTCUT_LABEL})`
+  const hideText = touch ? 'Hide' : `Hide ${NAV_SHORTCUT_LABEL}`
   const pinnedColumns = columns.filter(column => column.id === IDEAS_COLUMN)
   const sortableColumns = columns.filter(column => column.id !== IDEAS_COLUMN)
   const titanMenu = (
     <>
-      {shownTitan && <MenuTitle titan={shownTitan} />}
       <SortGroup id={`project-menu:${navigation.titanId}`} items={columns.map(column => column.id)}>
         {pinnedColumns.map(column => projectItem({ column }))}
         <div
@@ -859,15 +865,43 @@ export function TitanView({
         <Button
           role="menuitem"
           tabIndex={-1}
-          aria-label={`Hide the nav (${NAV_SHORTCUT_LABEL})`}
+          aria-label={hideLabel}
           onClick={nav.toggle}
         >
           <Icon name="chevron_up" />
-          Hide {NAV_SHORTCUT_LABEL}
+          {hideText}
         </Button>
       </div>
     </>
   )
+
+  const openProject = async ({
+    titan: id,
+    path,
+  }: {
+    titan: string
+    path: string
+  }) => {
+    try {
+      await oracleTarget({
+        titan: id,
+        path,
+      })
+    } catch (error) {
+      notify({ text: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  const addProjectTo = async ({ titan: id }: { titan: string }) => {
+    try {
+      await oracleTarget({
+        titan: id,
+        addProject: true,
+      })
+    } catch (error) {
+      notify({ text: error instanceof Error ? error.message : String(error) })
+    }
+  }
 
   const navSheet = ({ close }: { close(): void }) => {
     const choose = ({ action }: { action(): void }) => {
@@ -926,6 +960,15 @@ export function TitanView({
             Memory
           </Button>
         </div>
+        {phone && canStop && (
+          <div className="flex flex-none border-t border-line pt-2">
+            <StopEverythingRow
+              {...stopEverything}
+              ask={() => choose({ action: stopEverything.ask })}
+              connected={connected}
+            />
+          </div>
+        )}
       </div>
     )
   }
@@ -1020,6 +1063,18 @@ export function TitanView({
     false,
   )
   const workspaceReady = ready && (!covered || preparedBehindPage)
+  const paused = Boolean(state.pause)
+  const canStop = active && ready && !covered
+  const {
+    question: stopQuestion,
+    ...stopEverything
+  } = useStopEverything({
+    paused,
+    cards: state.cards,
+    command,
+    available: canStop && connected,
+    notify,
+  })
   const fontSizes = {
     uiFont: `${view.fontSize}px`,
     chatFont: `${view.chatFontSize}px`,
@@ -1062,7 +1117,7 @@ export function TitanView({
     >
       <div
         ref={setLayer}
-        className="app titan-workspace group/workspace flex h-full w-workspace-frame flex-none snap-start flex-col overflow-clip rounded-workspace border border-line p-2 text-ui leading-normal data-[collapsed=true]:w-14.5 data-[collapsed=true]:min-w-0 max-phone:w-max max-phone:min-w-screen max-phone:rounded-none max-phone:border-0 max-phone:p-0"
+        className={`app titan-workspace group/workspace flex h-full flex-none snap-start flex-col overflow-clip border-line text-ui leading-normal data-[collapsed=true]:w-10 data-[collapsed=true]:min-w-0 data-[collapsed=true]:border-r max-phone:w-max max-phone:max-w-none max-phone:min-w-screen max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0 ${workspaceReady ? 'w-max max-w-screen' : 'w-screen'}`}
         data-ui-surface="workspace"
         data-titan-workspace={navigation.titanId}
         data-active={active}
@@ -1094,17 +1149,6 @@ export function TitanView({
           )}
           page={page}
           navigate={openPage}
-          stop={workspaceReady && !covered && (
-            <PauseControl
-              scope={{ titan: true }}
-              paused={Boolean(state.pause)}
-              command={command}
-              connected={connected}
-              notify={notify}
-              compact
-              cards={state.cards}
-            />
-          )}
           oracle={(
             <ProfileSurface name="oracle" titanId={navigation.titanId}>
               <Oracle
@@ -1153,48 +1197,82 @@ export function TitanView({
               />
             </ProfileSurface>
           )}
-        >
-          <TitanChips
-            titans={edits.titans}
-            surface={navigation.titanId}
-            selected={page === 'settings' ? undefined : navigation.titanId}
-            connected={connected}
-            navigate={navigate}
-            menu={titanMenu}
-            openProject={async ({
-              titan,
-              path,
-            }) => {
-              try {
-                await oracleTarget({
-                  titan,
-                  path,
-                })
-              } catch (error) {
-                notify({ text: error instanceof Error ? error.message : String(error) })
-              }
-            }}
-            addProject={async ({ titan }) => {
-              try {
-                await oracleTarget({
-                  titan,
-                  addProject: true,
-                })
-              } catch (error) {
-                notify({ text: error instanceof Error ? error.message : String(error) })
-              }
-            }}
-            createTitan={async () => {
-              try {
-                await titan.createTitan(pickName({
-                  taken: edits.titans.map(item => item.name),
-                }))
-              } catch (error) {
-                notify({ text: error instanceof Error ? error.message : String(error) })
-              }
-            }}
-          />
-        </Panel>
+          bar={({ navigation: navigationSheet }) => (
+            <PolisBar
+              surface={navigation.titanId}
+              menu={({ titan: item }) => item.id === navigation.titanId ? titanMenu : (
+                <OtherTitanMenu
+                  titan={item}
+                  connected={connected}
+                  openProject={openProject}
+                  addProject={addProjectTo}
+                />
+              )}
+              rename={({
+                titan: id,
+                name,
+                icon,
+              }) => edits.edit({
+                id,
+                name,
+                icon,
+              })}
+              titans={edits.titans}
+              poleis={poleis}
+              selected={page === 'settings' ? undefined : navigation.titanId}
+              navigation={navigationSheet}
+              open={({ titan: id }) => {
+                navigate({ url: `/titan/${encodeURIComponent(id)}/` })
+                  .catch((error: Error) => notify({ text: error.message }))
+              }}
+              stop={!phone && canStop && (
+                <StopEverythingButton {...stopEverything} paused={paused} connected={connected} />
+              )}
+              stopped={phone && paused}
+              changeLooks={({
+                polis,
+                icon,
+                color,
+              }) => {
+                const looks = icon ? [
+                  '--icon',
+                  icon,
+                ] : [
+                  '--color',
+                  color ?? '',
+                ]
+
+                command({
+                  name: 'polis',
+                  args: [
+                    '--name',
+                    polis,
+                    ...looks,
+                    '--event-id',
+                    crypto.randomUUID(),
+                  ],
+                }).catch((error: Error) => notify({ text: error.message }))
+              }}
+              create={(
+                <NewMenu
+                  titans={edits.titans}
+                  poleis={poleis}
+                  polis={shownTitan?.polis ?? DEFAULT_POLIS}
+                  connected={connected}
+                  command={command}
+                  create={async ({ titan: created }) => {
+                    try {
+                      await titan.createTitan(created)
+                    } catch (error) {
+                      notify({ text: error instanceof Error ? error.message : String(error) })
+                    }
+                  }}
+                />
+              )}
+            />
+          )}
+        />
+        {stopQuestion}
         {titanFolded && (
           <Button
             className="titan-fold-strip flex h-full w-full items-center justify-start gap-1.5 px-0 py-2 font-brand text-workspace font-bold writing-vertical [&_.titan-label]:max-w-workspace-label"
@@ -1208,7 +1286,7 @@ export function TitanView({
         <FoldContent
           as="main"
           open={!titanFolded}
-          className="shell flex min-h-0 flex-1 flex-col gap-2 overflow-visible p-0"
+          className="shell flex min-h-0 flex-1 flex-col gap-2 overflow-visible p-0 [&>.error-banner]:mx-2 [&>.error-banner]:mt-2 max-phone:[&>.error-banner]:m-0"
           aria-busy={!!loading || !loaded}
           data-titan={navigation.titanId}
           data-provisional={titan.creating || undefined}
@@ -1219,21 +1297,23 @@ export function TitanView({
             </StatusMessage>,
             document.body,
           )}
-          {!starting && (loading || !loaded || titan.offline) && (
-            <StatusMessage role="status">
-              {titan.offline && 'Connection lost. Reconnecting automatically.'}
-              {!titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
-            </StatusMessage>
-          )}
-          {error && <ErrorBanner role="alert">{error} <Button onClick={titan.dismissError}>Dismiss</Button></ErrorBanner>}
-          {titan.recovery && (
-            <ErrorBanner role="alert">
-              {titan.recovery.message}
-              {titan.recovery.action === 'retry' && <Button onClick={titan.retryTitan}>{retryLabel}</Button>}
-              {titan.recovery.action === 'reload' && <Button onClick={() => location.reload()}>Reload page</Button>}
-            </ErrorBanner>
-          )}
-          {checking && <StatusMessage className="save-checking" role="status">Checking whether your changes were saved. Retrying automatically.</StatusMessage>}
+          <div className="contents max-phone:sticky max-phone:left-0 max-phone:flex max-phone:w-screen max-phone:flex-col max-phone:gap-2 max-phone:empty:hidden">
+            {!starting && (loading || !loaded || titan.offline) && (
+              <StatusMessage role="status">
+                {titan.offline && 'Connection lost. Reconnecting automatically.'}
+                {!titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
+              </StatusMessage>
+            )}
+            {error && <ErrorBanner role="alert">{error}<Button onClick={titan.dismissError}>Dismiss</Button></ErrorBanner>}
+            {titan.recovery && (
+              <ErrorBanner role="alert">
+                {titan.recovery.message}
+                {titan.recovery.action === 'retry' && <Button onClick={titan.retryTitan}>{retryLabel}</Button>}
+                {titan.recovery.action === 'reload' && <Button onClick={() => location.reload()}>Reload page</Button>}
+              </ErrorBanner>
+            )}
+            {checking && <StatusMessage className="save-checking" role="status">Checking whether your changes were saved. Retrying automatically.</StatusMessage>}
+          </div>
           <PendingStatus
             intents={[
               ...titan.intents,
@@ -1243,15 +1323,15 @@ export function TitanView({
           />
           {workspaceReady && (
             <KeepWhileCovered covered={covered}>
-              <div className="titan-page flex h-full min-h-0 flex-row gap-2.5 overflow-visible max-phone:gap-0">
-                <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full ${chatFolded ? 'collapsed w-10 flex-none rounded-card border border-line [&>.chat-fold]:inset-x-1.25' : 'flex flex-none'}`}>
+              <div className="titan-page flex h-full min-h-0 flex-row overflow-visible">
+                <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full border-r border-line max-phone:border-r-0 ${chatFolded ? 'collapsed w-10 flex-none [&>.chat-fold]:inset-x-1.25' : 'flex min-w-0 max-phone:flex-none'}`}>
                   <IconButton
                     className="chat-fold absolute top-3 right-1.75 z-4 p-1 max-phone:hidden"
                     label={chatFolded ? 'Unfold chat' : 'Fold chat'}
                     onClick={toggleChat}
                     icon={chatFolded ? 'chevron_right' : 'chevron_left'}
                   />
-                  <FoldContent open={!chatFolded} className="chat-content flex h-full grow [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 [&>.titan-chat]:shrink-0 [&>.titan-chat]:rounded-xl [&>.titan-chat]:border [&>.titan-chat]:border-line max-phone:[&>.titan-chat]:min-w-0 max-phone:[&>.titan-chat]:rounded-none max-phone:[&>.titan-chat]:border-0">
+                  <FoldContent open={!chatFolded} className="chat-content flex h-full min-w-0 grow [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 max-phone:[&>.titan-chat]:min-w-0">
                     <ProfileSurface name="chat" titanId={navigation.titanId}>
                       <TitanChat
                         titanId={navigation.titanId}
@@ -1279,7 +1359,7 @@ export function TitanView({
                 </div>
 
                 <TaskReferencesProvider references={references} openTask={revealTask}>
-                  <div className="titan-main relative flex min-h-0 min-w-0 flex-1 flex-col max-phone:w-screen max-phone:flex-none">
+                  <RowsPanel view={view} save={save}>
                     <FloatingCards
                       shown={active || !phone}
                       active={active}
@@ -1394,7 +1474,7 @@ export function TitanView({
                         </SortGroup>
                       </ProjectRows>
                     </FloatingCards>
-                  </div>
+                  </RowsPanel>
                 </TaskReferencesProvider>
               </div>
             </KeepWhileCovered>

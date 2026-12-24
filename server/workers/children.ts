@@ -16,7 +16,13 @@ const SWEEP_POLL_MS = 50
 const STOP_GRACE_MS = 2000
 const CHILD_CLOSE_GRACE_MS = 5000
 
-export function stopChild({ child }: { child: ChildProcess }): void {
+export function stopChild({
+  child,
+  grace = CHILD_CLOSE_GRACE_MS,
+}: {
+  child: ChildProcess
+  grace?: number
+}): void {
   const send = ({ signal }: { signal: NodeJS.Signals }) => {
     if (child.pid) {
       signalTree({
@@ -32,7 +38,7 @@ export function stopChild({ child }: { child: ChildProcess }): void {
   send({ signal: 'SIGTERM' })
   const timer = setTimeout(
     () => send({ signal: 'SIGKILL' }),
-    CHILD_CLOSE_GRACE_MS,
+    grace,
   )
   timer.unref()
   child.once(

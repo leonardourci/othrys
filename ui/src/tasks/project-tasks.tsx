@@ -10,7 +10,7 @@ export function ProjectTasks({
   singleColumn?: boolean
   render({ card }: { card: Card }): ReactNode
 }) {
-  const className = singleColumn ? 'flex w-full flex-col gap-2' : 'flex w-full flex-wrap items-start gap-2'
+  const className = singleColumn ? 'flex w-full flex-col gap-2' : 'grid w-full grid-cols-cards items-start gap-2'
 
   return (
     <div data-scroll-content className={className}>

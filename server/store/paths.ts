@@ -1,11 +1,30 @@
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
-export const othrysHome = (): string => process.env.OTHRYS_HOME || resolve(
+export const configuredHome = (): string => process.env.OTHRYS_HOME || resolve(
   homedir(),
   '.othrys',
 )
+
+function realFolder({ path }: { path: string }): string {
+  try {
+    return realpathSync(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+
+    const parent = dirname(path)
+
+    return parent === path ? path : join(
+      realFolder({ path: parent }),
+      basename(path),
+    )
+  }
+}
+
+export const othrysHome = (): string => realFolder({ path: resolve(configuredHome()) })
 
 export const taskRuntimeDir = ({ task }: { task: string }) => resolve(
   othrysHome(),

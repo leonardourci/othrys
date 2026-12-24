@@ -75,7 +75,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'layout',
     icon: 'reset',
     widget: 'reset-widths',
-    widgetDescription: 'Restore the default chat width in every Titan.',
+    widgetDescription: 'Restore the default widths of the chat and the project rows in every Titan.',
     keywords: 'restore default size',
   },
   lastMessageOnCards: {

@@ -2,6 +2,7 @@ reviews:
   profile: assertive
   high_level_summary_in_walkthrough: true
   poem: false
+  review_status: false
   auto_review:
     enabled: false
     auto_incremental_review: false

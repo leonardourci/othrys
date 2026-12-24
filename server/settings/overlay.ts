@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { TitanState } from '#core/model.ts'
 import type { TitanProject } from '#projects/model.ts'
+import { accountLabel } from '#workers/account-choice.ts'
 import { readSettingsFile, TITAN_IDENTITY_FIELDS, type SettingsDocument } from './file.ts'
 
 export function titanProjects({
@@ -79,13 +80,16 @@ export function withSettings({
   })
   const next: TitanState = {
     ...state,
-    accountProviders: Object.fromEntries(Object.entries(document.accounts ?? {})
+    accountLabels: Object.fromEntries(Object.entries(document.accounts ?? {})
       .map(([
         name,
         account,
       ]) => [
         name,
-        account.provider,
+        accountLabel({
+          name,
+          account,
+        }),
       ])),
     projects,
     projectsRevision: read.revision,
@@ -114,8 +118,8 @@ export function withSettings({
 
   if (next.projectsRevision === state.projectsRevision
     && isDeepStrictEqual(
-      next.accountProviders,
-      state.accountProviders,
+      next.accountLabels,
+      state.accountLabels,
     )
     && isDeepStrictEqual(
       next.projects,

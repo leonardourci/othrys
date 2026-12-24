@@ -14,6 +14,7 @@ import { fireReminders } from '#tasks/fire-reminders.ts'
 import { resumeWaits, waitResumesPending, notifyWaitResumes } from '#tasks/resume-waits.ts'
 import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { reminderDeadline } from '#tasks/reminders.ts'
+import { createTaskCleanup } from '#tasks/cleanup.ts'
 import { hideDone } from '#tasks/retention.ts'
 import { doneDeadline } from '#tasks/retention-rules.ts'
 import { advanceQueues } from '#workers/advance-queue.ts'
@@ -26,6 +27,7 @@ import { log } from './diagnostics.ts'
 import type { createHost } from './host.ts'
 import type { TitanState } from './model.ts'
 import type { createServerWorkers } from './server-workers.ts'
+import type { BackgroundWork } from './stop-wait.ts'
 
 // How often replies a route could not confirm are checked for a resend.
 const REPLY_POLL_MS = 30_000
@@ -40,9 +42,11 @@ export function createServerTick({
   titanId,
   state,
   closed,
+  closing,
   pump,
   followDelay,
   queueDelay,
+  spoolDelay = SPOOL_BATCH_MS,
   reminderScheduler,
   runWorker,
   triedResends,
@@ -54,9 +58,11 @@ export function createServerTick({
   titanId: string
   state(): TitanState
   closed(): boolean
+  closing: AbortSignal
   pump(): void
   followDelay: number
   queueDelay: number
+  spoolDelay?: number
   reminderScheduler: ReminderScheduler
   runWorker: ServerWorkers['runWorker']
   triedResends: ServerWorkers['triedResends']
@@ -65,6 +71,7 @@ export function createServerTick({
   sources(): ReturnType<typeof createSourceRunner>
   recover(): void | Promise<void>
 }) {
+  const active = () => !closed()
   const initialSpool = Promise.withResolvers<void>()
   background({
     name: 'chat log backfill',
@@ -118,6 +125,7 @@ export function createServerTick({
   let replyCheckedAt = 0
   const waitResumeRetryAfter = new Map<string, number>()
   let scheduled = false
+  let pass: Promise<void> | undefined
   let spoolDirty = true
   let spoolDrainDueAt = 0
   let spoolDrainRunning = false
@@ -132,7 +140,8 @@ export function createServerTick({
     }
 
     scheduled = true
-    setImmediate(async () => {
+
+    const runDue = async () => {
       scheduled = false
 
       if (closed()) {
@@ -147,12 +156,12 @@ export function createServerTick({
           spoolTimer = undefined
           spoolDirty = false
           spoolDrainRunning = true
-          spoolDrainDueAt = Date.now() + SPOOL_BATCH_MS
+          spoolDrainDueAt = Date.now() + spoolDelay
 
           try {
             await ingestSpool({
               titanId,
-              active: () => !closed(),
+              active,
             })
             initialSpool.resolve()
           } catch (error) {
@@ -177,7 +186,7 @@ export function createServerTick({
             try {
               queueNeedsRetry = await advanceQueues({
                 titanId,
-                active: () => !closed(),
+                active,
                 state: state(),
               })
             } catch (error) {
@@ -206,7 +215,7 @@ export function createServerTick({
                 titanId,
                 interval: DISCOVERY_POLL_MS,
                 checked: discoveredAt,
-                active: () => !closed(),
+                active,
               })
             } catch (error) {
               log({
@@ -249,7 +258,7 @@ export function createServerTick({
             try {
               await followPullRequests({
                 titanId,
-                active: () => !closed(),
+                active,
                 schedule: followChecks,
               })
 
@@ -376,6 +385,7 @@ export function createServerTick({
               await settleDone({
                 titanId,
                 recheckKeptCopies,
+                active,
               })
             } catch (error) {
               log({
@@ -403,6 +413,8 @@ export function createServerTick({
           settling = settle()
         }
 
+        cleanup.start()
+
         lastSuccessAt = new Date().toISOString()
         lastSuccessSeq = state().seq
       } catch (error) {
@@ -429,6 +441,7 @@ export function createServerTick({
         const deadlines = [
           sourceDeadline({ state: state() }),
           sources().deadline(),
+          cleanup.deadline(),
           doneDeadline({
             state: state(),
             hours: readSettings().settings.doneAfterHours,
@@ -477,8 +490,19 @@ export function createServerTick({
           )
         }
       }
+    }
+
+    setImmediate(() => {
+      pass = runDue()
     })
   }
+
+  const cleanup = createTaskCleanup({
+    titanId,
+    state,
+    changed: kick,
+    closing,
+  })
 
   return {
     spooled() {
@@ -530,21 +554,16 @@ export function createServerTick({
       lastFailureAt,
     }),
     kick,
-    get queueRun() {
-      return queueRun
-    },
-    get replyRun() {
-      return replyRun
-    },
-    get discoveryRun() {
-      return discoveryRun
-    },
-    get followRun() {
-      return followRun
-    },
-    get settling() {
-      return settling
-    },
+    running: (): BackgroundWork => ({
+      scheduler: pass,
+      'work queue': queueRun,
+      'reply checks': replyRun,
+      'pull request checks': followRun,
+      'pull request discovery': discoveryRun,
+      'repository refresh': repoStateRun,
+      'copy cleanup': settling,
+      'task folder cleanup': cleanup.current(),
+    }),
     get expiryTimer() {
       return expiryTimer
     },

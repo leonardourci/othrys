@@ -20,6 +20,7 @@ export interface CompactInput {
   actor: string
   route: 'titan' | 'steering' | 'direct'
   accepted?: boolean
+  carried?: string[]
   agent?: AgentConfig
   at: string
 }

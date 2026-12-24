@@ -331,7 +331,11 @@ export const setupDigest = ({ items }: { items: SetupItem[] }) => items.length ?
   ...items.map(item => `- ${item.name}: ${item.missing} · ${item.by === 'titan' ? 'you' : 'owner'}: ${item.fix}`),
 ] : []
 
-const PROBE_TIMEOUT_MS = 5000
+let probeTimeout = 5000
+
+export function setProbeTimeout({ timeout }: { timeout: number }): void {
+  probeTimeout = timeout
+}
 
 async function probeTool({
   name,
@@ -347,7 +351,7 @@ async function probeTool({
       command: name,
       args: [...args],
       options: {
-        timeout: PROBE_TIMEOUT_MS,
+        timeout: probeTimeout,
         env,
       },
       cacheMs: 0,

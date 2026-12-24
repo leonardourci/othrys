@@ -12,6 +12,7 @@ import { motion, MotionConfig } from 'motion/react'
 import { afterSteadyLayout } from '#web-tasks/scroll-task.ts'
 import { ideasDestination, projectColumns } from '#web-tasks/project-view.ts'
 import { finishAfterPaint, timeUIFlow } from './ui-metrics.ts'
+import { showTitan, titanInView } from './titan-in-view.ts'
 import { compareTasks, taskProjectGroup } from '#tasks/order.ts'
 import { useTitan } from './connection.ts'
 import { AppSettings, useSettingsPage } from '#web-settings/app-settings.tsx'
@@ -85,6 +86,10 @@ export function App() {
   const anchor = useRef<() => void>(undefined)
   const alignment = useRef<AbortController | null>(null)
   const ownerAxisScroll = useRef(false)
+  const press = useRef<{
+    x: number
+    y: number
+  } | null>(null)
   useEffect(
     () => () => alignment.current?.abort(),
     [],
@@ -371,11 +376,34 @@ export function App() {
         available: number
         scroll: number
       } | undefined
-      let clamped = false
+      let whole = true
+      let phonePage: {
+        width: number
+        index: number
+      } | undefined
+
+      const pageShown = () => Math.round(surface.scrollLeft / surface.clientWidth)
+
+      const pageToFill = () => {
+        if (!phonePage) {
+          return 0
+        }
+
+        return phonePage.width === surface.clientWidth ? pageShown() : phonePage.index
+      }
+
+      const fillPhone = () => {
+        const width = surface.clientWidth
+        const index = pageToFill()
+        surface.scrollTo({ left: index * width })
+        phonePage = {
+          width,
+          index,
+        }
+      }
 
       const position = () => {
-        const padding = parseFloat(getComputedStyle(surface).scrollPaddingLeft) || 0
-        const left = group.offsetLeft + inner.offsetLeft - surface.offsetLeft - padding
+        const left = group.offsetLeft + inner.offsetLeft - surface.offsetLeft
 
         const range = Math.max(
           0,
@@ -390,6 +418,10 @@ export function App() {
       }
 
       const rememberScroll = () => {
+        if (phonePage?.width === surface.clientWidth) {
+          phonePage.index = pageShown()
+        }
+
         if (!previous) {
           return
         }
@@ -401,6 +433,10 @@ export function App() {
 
         if (left === previous.left && available === previous.available) {
           previous.scroll = surface.scrollLeft
+
+          if (!press.current) {
+            whole = titanInView({ titan: group })
+          }
         }
       }
 
@@ -412,25 +448,43 @@ export function App() {
         } = position()
         group.dataset.axisOffset = String(left)
         group.dataset.axisRange = String(range)
+
+        if (phoneLayout({ width: innerWidth })) {
+          fillPhone()
+          previous = undefined
+
+          return
+        }
+
+        phonePage = undefined
         const actualScroll = surface.scrollLeft
         const lastPosition = previous
         const layoutChanged = lastPosition !== undefined
           && (left !== lastPosition.left || available !== lastPosition.available)
         const scroll = layoutChanged ? lastPosition.scroll : actualScroll
-        const restore = clamped && available >= left
-        const shift = previous === undefined || restore
-          ? left - scroll : left - previous.left
-        clamped = available < left
+        const kept = previous ? scroll + left - previous.left : actualScroll
+        const start = left - Math.max(
+          0,
+          Math.min(
+            available,
+            kept,
+          ),
+        )
+        const leavesView = start < 0 || start + group.offsetWidth > surface.clientWidth
+        const settles = whole && leavesView
+        whole ||= !leavesView
 
-        const shrinking = previous !== undefined && range < previous.range
+        if (settles && press.current) {
+          addEventListener(
+            'pointerup',
+            align,
+            { once: true },
+          )
+        }
 
-        const desired = scroll + shift
-        const destination = shrinking ? Math.min(
-          desired,
-          left + range,
-        ) : desired
+        const destination = settles && !press.current ? left : kept
 
-        if (destination !== actualScroll || shrinking) {
+        if (destination !== actualScroll) {
           surface.scrollTo({ left: destination })
         }
 
@@ -459,6 +513,10 @@ export function App() {
           'scroll',
           rememberScroll,
         )
+        removeEventListener(
+          'pointerup',
+          align,
+        )
         anchor.current = undefined
         observer.disconnect()
       }
@@ -485,26 +543,38 @@ export function App() {
           return
         }
 
-        const padding = parseFloat(getComputedStyle(surface).scrollPaddingLeft) || 0
-        const left = surface.getBoundingClientRect().left + padding
-        const destination = [...surface.querySelectorAll<HTMLElement>('[data-titan-workspace]')]
-          .find(element => Math.abs(element.getBoundingClientRect().left - left) < 2)
-          ?.dataset.titanWorkspace
+        const inView = [...surface.querySelectorAll<HTMLElement>('[data-titan-workspace]:not([data-collapsed=true])')]
+          .filter(element => titanInView({ titan: element }))
+          .map(element => element.dataset.titanWorkspace!)
+        const [destination] = inView
 
         if (destination) {
           ownerAxisScroll.current = false
         }
 
-        if (destination && destination !== current) {
+        if (destination && !inView.includes(current)) {
           titan.navigate({ url: `/titan/${encodeURIComponent(destination)}/` })
             .catch((error: Error) => setRootError(error.message))
         }
       }
 
-      let pressed: {
-        x: number
-        y: number
-      } | null = null
+      // Opening a Titan can scroll it, so a press opens it only once released.
+      const use = (event: Event) => {
+        const used = (event.target as Element).closest<HTMLElement>('[data-titan-workspace]')?.dataset.titanWorkspace
+
+        if (press.current || !used || used === current || titan.navigation.page !== 'titan') {
+          return
+        }
+
+        const url = `/titan/${encodeURIComponent(used)}/`
+
+        if (location.pathname !== url) {
+          titan.navigate({
+            url,
+            replace: true,
+          }).catch((error: Error) => setRootError(error.message))
+        }
+      }
 
       const wheel = (event: WheelEvent) => {
         if (Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey) {
@@ -513,7 +583,7 @@ export function App() {
       }
 
       const down = (event: PointerEvent) => {
-        pressed = {
+        press.current = {
           x: event.clientX,
           y: event.clientY,
         }
@@ -524,14 +594,17 @@ export function App() {
       }
 
       const move = (event: PointerEvent) => {
-        if (pressed && !surface.dataset.dragging
-          && Math.abs(event.clientX - pressed.x) > Math.abs(event.clientY - pressed.y)) {
+        const from = press.current
+        const sideways = from !== null
+          && Math.abs(event.clientX - from.x) > Math.abs(event.clientY - from.y)
+
+        if (sideways && !surface.dataset.dragging) {
           ownerAxisScroll.current = true
         }
       }
 
       const up = () => {
-        pressed = null
+        press.current = null
       }
 
       const controller = new AbortController()
@@ -539,6 +612,19 @@ export function App() {
         passive: true,
         signal: controller.signal,
       }
+      surface.addEventListener(
+        'click',
+        use,
+        {
+          ...options,
+          capture: true,
+        },
+      )
+      surface.addEventListener(
+        'focusin',
+        use,
+        options,
+      )
       surface.addEventListener(
         'wheel',
         wheel,
@@ -622,10 +708,10 @@ export function App() {
         replace,
       })
       const group = document.querySelector<HTMLElement>(`[data-titan-workspace="${CSS.escape(destination)}"]`)
-      group?.scrollIntoView({
-        inline: 'start',
-        block: 'nearest',
-      })
+
+      if (group) {
+        showTitan({ titan: group })
+      }
 
       if (!phoneLayout({ width: innerWidth })) {
         group?.querySelector<HTMLElement>('.titan-chat .composer-text')?.focus({ preventScroll: true })
@@ -639,10 +725,7 @@ export function App() {
         element: group,
         signal: controller.signal,
       })) {
-        group.scrollIntoView({
-          inline: 'start',
-          block: 'nearest',
-        })
+        showTitan({ titan: group })
       }
     },
     [
@@ -670,11 +753,11 @@ export function App() {
             <motion.div
               onBeforeLayoutMeasure={() => anchor.current?.()}
               ref={axis}
-              className="workspace-axis flex h-dvh snap-x snap-proximity scroll-px-3 items-stretch gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 pt-workspace-axis-top pb-3 data-[dragging]:cursor-grabbing data-[page=memory]:overflow-hidden data-[page=settings]:overflow-hidden max-phone:snap-none! max-phone:scroll-px-0 max-phone:gap-0 max-phone:overflow-x-hidden max-phone:px-0 max-phone:pt-topbar-height max-phone:pb-safe-bottom [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none!"
+              className="workspace-axis flex h-dvh snap-x snap-proximity items-stretch overflow-x-auto overflow-y-hidden overscroll-x-contain pt-topbar-height pb-safe-bottom has-[[data-resizing=true]]:snap-none data-[dragging]:cursor-grabbing data-[page=memory]:overflow-hidden data-[page=settings]:overflow-hidden max-phone:snap-none! max-phone:overflow-x-hidden [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none!"
               data-page={titan.navigation.page}
               aria-label="Titans"
             >
-              <div ref={track} data-sort-surface="titan-axis" className={`workspace-track relative flex h-full w-max shrink-0 items-stretch gap-3 keep-last-size ${covered ? 'content-kept' : ''}`}>
+              <div ref={track} data-sort-surface="titan-axis" className={`workspace-track relative flex h-full w-max shrink-0 items-stretch keep-last-size ${covered ? 'content-kept' : ''}`}>
                 <SortGroup id="titan-axis" items={visibleWorkspaceIds}>
                   {workspaces.map(workspace => (
                     <ProfileSurface key={workspace.viewKey} name="workspace" titanId={workspace.navigation.titanId}>

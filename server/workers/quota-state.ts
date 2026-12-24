@@ -1,4 +1,6 @@
-import { knownHarness, PROVIDERS } from './providers.ts'
+import type { TitanState } from '#core/model.ts'
+
+const SESSION_HOURS = 5
 
 export interface QuotaLimitWait {
   seenAt: string
@@ -78,15 +80,11 @@ export function accountWait({
 
 export function quotaResetTime({
   at,
-  now=Date.now(),
-  weekday=false,
 }: {
   at:string
-  now?:number
-  weekday?:boolean
 }): string {
   const reset = new Date(at)
-  const includeDay = weekday || reset.toDateString() !== new Date(now).toDateString()
+  const includeDay = reset.toDateString() !== new Date().toDateString()
 
   return reset.toLocaleString(
     [],
@@ -108,18 +106,51 @@ export const quotaWaitId = ({
 }) =>
   `quota:${account}:${wait.seenAt}:${encodeURIComponent(wait.limit)}`
 
-export function quotaReason({
+function limitName({ limit }: { limit: string }): string {
+  if (limit === 'session') {
+    return `${SESSION_HOURS}-hour limit`
+  }
+
+  if (limit === 'account') {
+    return 'quota'
+  }
+
+  const hours = /^(\d+)h$/.exec(limit)?.[1]
+
+  return hours ? `${hours}-hour limit` : limit
+}
+
+export function quotaLeft({
   account,
-  wait,
-  provider,
+  labels,
+  limit,
+  left,
+  resetsAt,
 }: {
   account: string
-  wait: AccountWait
-  provider?: string
+  labels: TitanState['accountLabels']
+  limit: string
+  left: number
+  resetsAt?: string
 }): string {
-  const harness = knownHarness({ name: provider ?? account.split(':')[0] })
-  const name = harness ? PROVIDERS[harness].usageName : account
-  const time = wait.until && quotaResetTime({at:wait.until})
+  const label = labels?.[account] ?? account
+  const resets = resetsAt ? ` (resets ${quotaResetTime({ at: resetsAt })})` : ''
 
-  return time ? `${name} is out until ${time}` : `${name} is out of quota`
+  return `${label} has ${left}% left of its ${limitName({ limit })}${resets}`
 }
+
+export const quotaReason = ({
+  account,
+  labels,
+  wait,
+}: {
+  account: string
+  labels: TitanState['accountLabels']
+  wait: AccountWait
+}): string => quotaLeft({
+  account,
+  labels,
+  limit: wait.limit,
+  left: 0,
+  resetsAt: wait.until,
+})

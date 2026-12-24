@@ -1,5 +1,5 @@
 import type { Live } from '#core/host-types.ts'
-import type { HostedEvent, HostedSession } from './provider.ts'
+import type { HostedSession } from './provider.ts'
 
 type ContextRequest = {
   kind: 'context'
@@ -61,28 +61,6 @@ export type SessionCommand =
     value: string
   }
   | { kind: 'close' }
-
-export interface SessionEvent {
-  cursor: number
-  event: HostedEvent
-}
-
-export async function* withCursors({
-  events,
-}: {
-  events: AsyncIterable<HostedEvent>
-}): AsyncGenerator<SessionEvent> {
-  let cursor = 0
-
-  for await (const event of events) {
-    cursor += 1
-
-    yield {
-      cursor,
-      event,
-    }
-  }
-}
 
 export function sessionCommand({
   entry,

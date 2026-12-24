@@ -19,7 +19,6 @@ const EVEN_ODD = 'fill-rule="evenodd"'
 const BOLD_STROKE = 16
 // Line icons draw this many screen pixels wide at every size, so a 14 px and a 24 px icon match in weight.
 const ICON_STROKE = 1.5
-// Identity files draw in a 512-unit box.
 const ICON_BOX = 512
 // Tabler draws in a 24-unit box.
 const TABLER_BOX = 24
@@ -42,8 +41,9 @@ const identityGlyph = ({ name }: { name: string }) => {
     return undefined
   }
 
-  const span = ICON_BOX / (icon.scale ?? 1)
-  const inset = (ICON_BOX - span) / 2
+  const box = icon.box ?? ICON_BOX
+  const span = box / (icon.scale ?? 1)
+  const inset = (box - span) / 2
 
   return {
     path,

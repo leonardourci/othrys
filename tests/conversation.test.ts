@@ -26,7 +26,6 @@ describe(
     const {
       entries,
       context,
-      unpaired,
     } = read({ name: 'claude' })
 
     test(
@@ -234,16 +233,6 @@ describe(
         expect(context).toHaveLength(4)
         expect(context[1]).toMatchObject({ meta: true })
         expect(JSON.stringify(context)).not.toContain('toolu_1')
-      },
-    )
-
-    test(
-      'reports a result whose call the compaction cut off',
-      () => {
-        expect(unpaired).toEqual({
-          calls: [],
-          results: ['toolu_2'],
-        })
       },
     )
   },
@@ -754,9 +743,26 @@ describe(
     }
 
     test(
-      'reads back as the same context, with the summary first and calls paired to results',
+      'reads back as the same context in one chain Claude Code can resume, with the summary first and only paired calls and results',
       () => {
-        const { back } = written({ budget: 100_000 })
+        const {
+          back,
+          session,
+          transcript,
+        } = written({ budget: 100_000 })
+
+        expect(transcript.length).toBeGreaterThan(2)
+        expect(transcript.every(record => typeof record.uuid === 'string' && record.uuid.length > 0)).toBe(true)
+        expect(new Set(transcript.map(record => record.uuid)).size).toBe(transcript.length)
+        expect(transcript.map(record => record.parentUuid)).toEqual([
+          null,
+          ...transcript.slice(
+            0,
+            -1,
+          ).map(record => record.uuid),
+        ])
+        expect(new Set(transcript.map(record => record.sessionId))).toEqual(new Set([session]))
+        expect(JSON.stringify(back.entries)).not.toContain('call_gone')
 
         expect(back.context[0]).toMatchObject({
           kind: 'compaction',
@@ -906,15 +912,6 @@ describe(
 
         expect(transferable.back.context).toMatchObject([{ blocks: [{ text: 'keep the question' }] }])
         expect(transferable.skipped).toEqual(['input_file'])
-      },
-    )
-
-    test(
-      'drops a result whose call the context cut off',
-      () => {
-        const { back } = written({ budget: 100_000 })
-
-        expect(JSON.stringify(back.entries)).not.toContain('call_gone')
       },
     )
 

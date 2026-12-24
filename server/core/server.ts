@@ -29,6 +29,8 @@ import { watchPath, type PathWatch } from './watch.ts'
 import { reduce } from './reducer.ts'
 import { titanDir } from './home-migration.ts'
 import { heldTitan, holdTitan, loadTitan } from './store.ts'
+import { keepNativeHomeClosed } from './native-home.ts'
+import { waitForWork } from './stop-wait.ts'
 import { catchUpSpend } from '#usage/usage.service.ts'
 import { readChanges } from './event-log.ts'
 import { createDiagnosticRecovery } from '#diagnostics/recovery.ts'
@@ -70,9 +72,12 @@ export interface TitanMountOptions {
   retryDelays?: number[]
   followDelay?: number
   queueDelay?: number
+  spoolDelay?: number
+  quietLogDelay?: number
+  stopGrace?: number
   recoveryPause?: number
   reminderScheduler?: ReminderScheduler
-  stallNow?(): number
+  stallNow?({ titanId }: { titanId: string }): number
   upgradeRoot?: string
   restart?(): void | Promise<void>
   keepHelperOff?: boolean
@@ -104,6 +109,9 @@ export async function mountOwnedTitan({
     retryDelays,
     followDelay = FOLLOW_POLL_MS,
     queueDelay = QUEUE_POLL_MS,
+    spoolDelay,
+    quietLogDelay,
+    stopGrace,
     recoveryPause,
     stallNow,
     reminderScheduler = systemReminderScheduler,
@@ -115,7 +123,8 @@ export async function mountOwnedTitan({
 
   try {
     let permanentClose: Promise<void> | undefined
-    let closed = false
+    const closing = new AbortController()
+    const closed = () => closing.signal.aborted
     let recovered = false
     let notifyChange = (): void => {}
 
@@ -162,7 +171,7 @@ export async function mountOwnedTitan({
     } = createThreadSubscriptions({
       titanId,
       state: () => loadTitan({ titanId }).state,
-      closed: () => closed,
+      closed,
       send: ({
         ws,
         message,
@@ -201,7 +210,7 @@ export async function mountOwnedTitan({
       let pending = false
 
       const schedule = () => {
-        if (closed || pending) {
+        if (closed() || pending) {
           return
         }
 
@@ -212,7 +221,7 @@ export async function mountOwnedTitan({
             const observed = state
 
             try {
-              if (!closed) {
+              if (!closed()) {
                 await run({ state: observed })
               }
             } finally {
@@ -264,7 +273,7 @@ export async function mountOwnedTitan({
 
     const feed = createLatestFeed({
       state: () => state,
-      closed: () => closed,
+      closed,
       clients,
       send,
       threadSubscriptions,
@@ -385,15 +394,17 @@ export async function mountOwnedTitan({
       resendReply,
     } = createServerWorkers({
       titanId,
-      closed: () => closed,
+      closed,
     })
     const tick = createServerTick({
       titanId,
       state: () => state,
-      closed: () => closed || !recovered,
+      closed: () => closed() || !recovered,
+      closing: closing.signal,
       pump,
       followDelay,
       queueDelay,
+      spoolDelay,
       reminderScheduler,
       runWorker,
       triedResends,
@@ -405,6 +416,7 @@ export async function mountOwnedTitan({
     const workerLogs = followWorkerLogs({
       titanId,
       changed: tick.kick,
+      quietDelay: quietLogDelay,
     })
     const gitFollow = followGit({ changed: tick.refreshLinks })
     const { kick } = tick
@@ -420,6 +432,7 @@ export async function mountOwnedTitan({
       stallDelay,
       busyDelay,
       idleDelay,
+      stopGrace,
       stallNow,
       compactionDelay,
       retryDelays,
@@ -444,7 +457,6 @@ export async function mountOwnedTitan({
       pause: recoveryPause,
     })
 
-    const profileAbort = new AbortController()
     const withdrawHost = offerHost({
       titanId,
       ask: async ({ body }) => {
@@ -459,7 +471,7 @@ export async function mountOwnedTitan({
           return captureCpuProfile({
             seconds: body.seconds,
             path: body.path,
-            signal: profileAbort.signal,
+            signal: closing.signal,
           })
         }
 
@@ -565,7 +577,7 @@ export async function mountOwnedTitan({
     })
 
     setImmediate(() => {
-      if (!closed) {
+      if (!closed()) {
         background({
           name: 'catalog warmup',
           context: { titanId },
@@ -582,7 +594,7 @@ export async function mountOwnedTitan({
       url,
       open,
       state: () => state,
-      closed: () => closed,
+      closed,
       send,
       kick,
       publishDraft: titansChanged,
@@ -718,24 +730,36 @@ export async function mountOwnedTitan({
     let ingest: Awaited<ReturnType<typeof listenIngest>> | undefined
     const watchers: PathWatch[] = []
 
-    const stop = async () => {
-      closed = true
+    const stop = async ({ deadline }: { deadline?: number } = {}) => {
+      closing.abort()
       reminders.close()
-      profileAbort.abort()
       workerLogs.close()
       gitFollow.close()
-      await recovery.close()
+      const recovered = await waitForWork({
+        titanId,
+        work: { 'message recovery': recovery.close() },
+        deadline,
+      })
       withdrawHost()
 
-      await Promise.all([
-        tick.queueRun,
-        tick.replyRun,
-        tick.followRun,
-        tick.discoveryRun,
-        tick.settling,
-        joinWorkers(),
-      ])
-      await sources.close()
+      const ran = await waitForWork({
+        titanId,
+        work: {
+          ...tick.running(),
+          commands: joinWorkers(),
+        },
+        deadline,
+      })
+      const sourced = await waitForWork({
+        titanId,
+        work: { 'task sources': sources.close() },
+        deadline,
+      })
+
+      if (recovered.gaveUp || ran.gaveUp || sourced.gaveUp) {
+        keepNativeHomeClosed()
+      }
+
       catalogIndex.close()
       fileIndex.close()
       agents.close()
@@ -915,7 +939,10 @@ export async function mountOwnedTitan({
         agents.settingsChanged()
         kick()
       },
-      async close({ permanent = false } = {}) {
+      async close({
+        permanent = false,
+        deadline,
+      } = {}) {
         if (permanentClose) {
           return permanentClose
         }
@@ -926,7 +953,7 @@ export async function mountOwnedTitan({
               agents.close()
               await agents.stopTools()
             } finally {
-              if (!closed) {
+              if (!closed()) {
                 await stop()
               }
             }
@@ -941,11 +968,11 @@ export async function mountOwnedTitan({
           return
         }
 
-        if (closed) {
+        if (closed()) {
           return
         }
 
-        await stop()
+        await stop({ deadline })
       },
     }
   } catch (error) {

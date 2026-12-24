@@ -1,7 +1,7 @@
 import { POLIS_NAME } from '#memory/owner-polis.ts'
 import type { SettingSchema } from '#settings/schema.ts'
 import { NAME } from '#workers/dispatch-check.ts'
-import { POLIS_COLORS } from './looks.ts'
+import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
 
 type FromSchema<S> = S extends {
   type: 'object'
@@ -15,8 +15,6 @@ type FromSchema<S> = S extends {
   } ? FromSchema<I>[]
     : S extends { type: 'string' } ? string
       : never
-
-export const DEFAULT_POLIS = 'shared'
 
 const HOME_OR_ABSOLUTE = /^(\/|~$|~\/)/
 
@@ -50,7 +48,7 @@ const POLIS_SCHEMA = {
     },
     icon: {
       type: 'string',
-      description: 'The icon the page shows for the polis; leave it out for none.',
+      description: `The icon the page shows for the polis: ${POLIS_ICONS.join(', ')}. Leave it out for none.`,
       minLength: 1,
     },
     color: {

@@ -8,6 +8,7 @@ import type { VoiceStatus } from '#voice/model.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { VOICE_CANARY_MANIFEST, voiceAssetFilename, voiceCanaryArtifactName } from '#voice/asset-source.ts'
 import { until } from './setup/othrys.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 const commit = 'a'.repeat(40)
 const fingerprint = 'f'.repeat(64)
@@ -138,16 +139,12 @@ beforeEach(() => {
       force: true,
     },
   )
-  rmSync(
-    join(
+  removeScratch({
+    path: join(
       process.env.OTHRYS_HOME!,
       'voice',
     ),
-    {
-      recursive: true,
-      force: true,
-    },
-  )
+  })
   rmSync(
     join(
       process.env.OTHRYS_HOME!,

@@ -3,6 +3,7 @@ import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
+import { nameInPolis } from './titans.ts'
 
 type MicrophoneTestWindow = Window & {
   voiceGain?: GainNode
@@ -226,84 +227,71 @@ test(
   },
 )
 
-for (const touch of [
-  false,
-  true,
-]) {
-  // The pointer case is flaky in CI (12-16, 12-19): the saved draft must reach the composer within expect.poll's one second after the page opens, before any dictation.
-  (touch ? test : test.skip)(
-    `${touch ? 'touch' : 'pointer'}: a composer mic uses its own remembered caret when focus is elsewhere`,
-    async () => {
-      const sentence = 'Selected outside the composer.'
-      const {
-        workspace,
-        composer,
-        stop,
-      } = await openChat({
-        reply: sentence,
-        draft: 'Existing draft.',
-        touch,
-        viewport: touch ? PHONE : WIDE,
+test(
+  'on a phone, a composer mic uses its own remembered caret when focus is elsewhere',
+  async () => {
+    const sentence = 'Selected outside the composer.'
+    const {
+      workspace,
+      composer,
+      stop,
+    } = await openChat({
+      reply: sentence,
+      draft: 'Existing draft.',
+      touch: true,
+      viewport: PHONE,
+    })
+    await until({
+      what: 'the saved draft to reach the composer',
+      check: async () => await composer.textContent() === 'Existing draft.',
+    })
+    await composer.click()
+    await composer.press('Home')
+    await composer.blur()
+    await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .evaluate(element => {
+        const text = element.firstChild!
+        getSelection()!.setBaseAndExtent(
+          text,
+          0,
+          text,
+          text.textContent!.length,
+        )
       })
-      await expect.poll(() => composer.textContent()).toBe('Existing draft.')
-      await composer.click()
-      await composer.press('Home')
-      await composer.blur()
-      await workspace.getByText(
-        sentence,
-        { exact: true },
-      ).last()
-        .evaluate(element => {
-          const text = element.firstChild!
-          getSelection()!.setBaseAndExtent(
-            text,
-            0,
-            text,
-            text.textContent!.length,
-          )
-        })
-      await workspace.getByRole(
-        'button',
-        {
-          name: touch ? 'Comment' : 'Comment on selection',
-          exact: true,
-        },
-      ).click()
-      const comment = workspace.getByRole(
-        'textbox',
-        {
-          name: 'Comment on selected text',
-          exact: true,
-        },
-      )
-      await comment.fill('Other field stays here.')
-      const mic = workspace.getByRole(
-        'button',
-        {
-          name: 'Dictate reply',
-          exact: true,
-        },
-      )
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Comment',
+        exact: true,
+      },
+    ).click()
+    const comment = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Comment on selected text',
+        exact: true,
+      },
+    )
+    await comment.fill('Other field stays here.')
+    const mic = workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    )
 
-      if (touch) {
-        await mic.tap()
-      } else {
-        await mic.click()
-      }
+    await mic.tap()
+    await stop.waitFor()
+    await stop.tap()
 
-      await stop.waitFor()
-
-      if (touch) {
-        await stop.tap()
-      } else {
-        await stop.click()
-      }
-
-      await expect.poll(() => composer.textContent()).toBe(`${MOCKED} Existing draft.`)
-      expect(await comment.textContent()).toBe('Other field stays here.')
-    },
-  )
-}
+    await expect.poll(() => composer.textContent()).toBe(`${MOCKED} Existing draft.`)
+    expect(await comment.textContent()).toBe('Other field stays here.')
+  },
+)
 
 test(
   'the shortcut with no focused field uses the Titan composer and its remembered caret',
@@ -314,6 +302,11 @@ test(
       composer,
       stop,
     } = await openChat({ draft: 'hello world' })
+    await nameInPolis({
+      titan,
+      name: 'Dictation start',
+      polis: 'dictation',
+    })
     await composer.waitFor()
     await composer.evaluate(field => field.blur())
     await page.keyboard.press('Alt+KeyT')
@@ -342,13 +335,10 @@ test(
       },
     )
     const other = await othrys.titan()
-    await other.owner({
-      args: [
-        'titan',
-        'set',
-        '--name',
-        'Dictation destination',
-      ],
+    await nameInPolis({
+      titan: other,
+      name: 'Dictation destination',
+      polis: 'dictation',
     })
     await page.getByRole(
       'navigation',

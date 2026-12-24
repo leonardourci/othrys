@@ -1,11 +1,7 @@
 import { loadTitan } from '#core/store.ts'
-import { withWriter } from '#core/writer.ts'
 import { log } from '#core/diagnostics.ts'
 import { OTHRYS_ACTOR } from '#core/actors.ts'
 import { pullRequestMergeEvidence } from '#integrations/github/merge-evidence.ts'
-import { titanConfig } from '#titan/config.ts'
-import { TITAN_CARD } from '#titan/identity.ts'
-import { titanEvent } from '#titan/titan.ts'
 import { mergeCommand } from './merge.ts'
 import { completedOutcome, failedChecks, pendingChecks, ranChecks, type Link } from './model.ts'
 import { taskLanding } from './rule.ts'
@@ -55,40 +51,7 @@ export async function mergeGreenPullRequests({ titanId }: { titanId: string }): 
           taskId: card.id,
           error,
         })
-        continue
       }
-
-      await withWriter({
-        titanId,
-        fn: ({ writer }) => {
-          const decision = titanEvent({
-            state: writer.state,
-            cardId: TITAN_CARD,
-            meta: {
-              id: `auto-merged:${link.url}:${evidence.head}`,
-              at: new Date().toISOString(),
-              actor: OTHRYS_ACTOR,
-            },
-            change: {
-              type: 'titan.message',
-              data: {
-                action: 'send',
-                kind: 'routine',
-                task: card.id,
-                titan: titanConfig({
-                  state: writer.state,
-                  id: titanId,
-                }).titan.id,
-                text: `Merged ${link.url} by itself: every check was green and the project merges automatically.`,
-              },
-            },
-          })
-
-          if ('event' in decision) {
-            writer.append({ event: decision.event })
-          }
-        },
-      })
     }
   }
 }

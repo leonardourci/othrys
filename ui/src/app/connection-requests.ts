@@ -291,11 +291,7 @@ export function createConnectionRequests({
           'refused',
           'confirmed',
         ].includes(intent.stage)
-        const isCreation = [
-          'column',
-          'task',
-        ].includes(intent.patch.name)
-          && intent.patch.args[0] === 'create'
+        const isCreation = intent.patch.name === 'task' && intent.patch.args[0] === 'create'
         const targetsArgument = args.some(arg => intent.targets.includes(arg))
 
         return isPending && isCreation && targetsArgument

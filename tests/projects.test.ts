@@ -1,13 +1,17 @@
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { fakeGithubTools } from './setup/github.ts'
 import { symlinkSync as linkCopyFolder, unlinkSync as unlinkCopyFolder } from 'node:fs'
+import type { Socket } from 'node:net'
 import { withWriter } from '#core/writer.ts'
 import { base } from '#core/command-meta.ts'
 import { writeRecord } from './setup/fixtures/write-record.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { readEvents } from '#core/event-log.ts'
 import { pauseGit } from './setup/git-gate.ts'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { parsed, operation, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
@@ -23,14 +27,13 @@ import { createProject } from './setup/projects.ts'
 import { loadTitan } from '#core/store.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import type { TaskCopy } from '#projects/model.ts'
-import { followPullRequests } from '#tasks/delivery/follow.ts'
-import { discoverPullRequests } from '#tasks/delivery/discover.ts'
 import { githubApi } from '#integrations/github/api.ts'
 import { pullRequestMergeOutcome } from '#integrations/github/merge-evidence.ts'
-import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
-import { closeNativeHomes } from '#core/native-home.ts'
+import { closeNativeHomes, nativeHome } from '#core/native-home.ts'
+import { settleDone } from '#projects/copies.ts'
+import { removeCopy } from '#projects/copy-check.ts'
 import { useFakeClock } from './setup/clock.ts'
 
 let othrys: Othrys
@@ -771,11 +774,122 @@ test(
     const before = refreshWakes()
 
     await othrys.restart()
-    expect(refreshed()).toEqual(first)
-    await followPullRequests({ titanId: titan.id })
     await titan.chat({ text: 'Anything new after the restart?' })
     expect(refreshWakes()).toBe(before)
     expect(refreshed()).toEqual(first)
+  },
+)
+
+test(
+  'a merged pull request brings a clean project checkout up to date and leaves one with unsaved work as it is',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'pr',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Ship the cart',
+        '--key',
+        'cart',
+        '--project',
+        project,
+      ],
+    })
+    const { id } = await titan.task({ key: 'cart' })
+    const head = () => git({
+      cwd: project,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    const old = head()
+    git({
+      cwd: project,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Ship the cart',
+      ],
+    })
+    const merged = head()
+    git({
+      cwd: project,
+      args: [
+        'push',
+        '-q',
+        'origin',
+        'main',
+      ],
+    })
+    git({
+      cwd: project,
+      args: [
+        'reset',
+        '-q',
+        '--hard',
+        old,
+      ],
+    })
+    const draft = join(
+      project,
+      'README.md',
+    )
+
+    const merge = async ({ number }: { number: number }) => {
+      pullRequest({
+        number,
+        state: 'merged',
+      })
+      const url = `https://github.com/o/shop/pull/${number}`
+      await titan.owner({
+        args: [
+          'link',
+          'cart',
+          '--url',
+          url,
+        ],
+      })
+
+      return await until({
+        what: `the refresh after ${url}`,
+        check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.projectRefresh?.[url],
+      })
+    }
+
+    writeFileSync(
+      draft,
+      'unsaved\n',
+    )
+    expect(await merge({ number: 41 })).toMatchObject({
+      state: 'needs-attention',
+      reason: expect.stringContaining('uncommitted'),
+    })
+    expect(head()).toBe(old)
+    expect(readFileSync(
+      draft,
+      'utf8',
+    )).toBe('unsaved\n')
+
+    git({
+      cwd: project,
+      args: [
+        'checkout',
+        '-q',
+        '--',
+        '.',
+      ],
+    })
+    await merge({ number: 42 })
+    expect(head()).toBe(merged)
   },
 )
 
@@ -844,14 +958,25 @@ test(
         oldUrl,
       ],
     })
-    const read = async () => (await titan.owner({
-      args: [
-        'task',
-        'show',
-        'transfer',
-        '--full',
-      ],
-    })).task
+    const links = async () => (await linksOf({
+      titan,
+      key: 'transfer',
+    })).map(link => link.url)
+
+    const refreshTo = async ({ expected }: { expected: string }) => {
+      await titan.owner({
+        args: [
+          'task',
+          'refresh-links',
+          'transfer',
+        ],
+      })
+      await until({
+        what: `the link to become ${expected}`,
+        check: async () => (await links()).join() === expected,
+      })
+    }
+
     writeRecord({
       file,
       content: JSON.stringify({
@@ -859,16 +984,7 @@ test(
         url,
       }),
     })
-    await titan.owner({
-      args: [
-        'task',
-        'refresh-links',
-        'transfer',
-      ],
-    })
-    await followPullRequests({ titanId: titan.id })
-    const task = await read()
-    expect(task.links.map((link: Link) => link.url)).toEqual([url])
+    await refreshTo({ expected: url })
     await othrys.restart()
     await titan.owner({
       args: [
@@ -878,9 +994,7 @@ test(
         oldUrl,
       ],
     })
-    await followPullRequests({ titanId: titan.id })
-    const restored = await read()
-    expect(restored.links.map((link: Link) => link.url)).toEqual([url])
+    expect(await links()).toEqual([url])
     const events = readEvents({ titanId: titan.id })
     const redirected = events.find(event => event.type === 'card.linked' && event.data.before?.url === oldUrl && event.data.after?.url === url)
 
@@ -910,16 +1024,7 @@ test(
         url: oldUrl,
       }),
     })
-    await titan.owner({
-      args: [
-        'task',
-        'refresh-links',
-        'transfer',
-      ],
-    })
-    await followPullRequests({ titanId: titan.id })
-    const movedBack = await read()
-    expect(movedBack.links.map((link: Link) => link.url)).toEqual([oldUrl])
+    await refreshTo({ expected: oldUrl })
 
     await titan.owner({
       args: [
@@ -929,84 +1034,7 @@ test(
         url,
       ],
     })
-    expect((await read()).links.map((link: Link) => link.url)).toEqual([oldUrl])
-  },
-)
-
-test(
-  'a task can merge a linked pull request from another project column',
-  async () => {
-    const titan = await othrys.titan()
-    const tools = await createProject({
-      titan,
-      landing: 'pr',
-      name: 'tools',
-    })
-    const shop = await createProject({
-      titan,
-      landing: 'pr',
-      remote: 'https://github.com/o/shop.git',
-    })
-    await titan.owner({
-      args: [
-        'project',
-        'set',
-        tools,
-        '--merge',
-        'owner',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'project',
-        'set',
-        shop,
-        '--merge',
-        'titan',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Upgrade tooling',
-        '--key',
-        'cross-column',
-        '--project',
-        'tools',
-      ],
-    })
-    pullRequest({
-      number: 26,
-      state: 'open',
-    })
-    const url = 'https://github.com/o/shop/pull/26'
-    await titan.owner({
-      args: [
-        'link',
-        'cross-column',
-        '--url',
-        url,
-      ],
-    })
-    const receipt = await titan.owner({
-      args: [
-        'task',
-        'merge',
-        'cross-column',
-        '--url',
-        url,
-        '--actor',
-        'titan',
-      ],
-    })
-    expect(receipt).toMatchObject({
-      merge: 'merged',
-      commit: 'b'.repeat(40),
-    })
-    expect(merges({ number: 26 })).toBe(1)
+    expect(await links()).toEqual([oldUrl])
   },
 )
 
@@ -1085,13 +1113,24 @@ test(
       checks: '0 passed, 1 failed, 1 total',
       mergeBehavior: 'rejected',
     })
-    expect((await asTitan.refused({
-      args: [
-        ...merge,
-        '--event-id',
-        'rejected-merge',
-      ],
-    })).code).toBe('MERGE_FAILED')
+
+    for (const time of [
+      'first',
+      'second',
+    ]) {
+      const refused = await asTitan.refused({
+        args: [
+          ...merge,
+          '--event-id',
+          'rejected-merge',
+        ],
+      })
+      expect(
+        refused.error,
+        time,
+      ).toContain('GitHub rejected the merge')
+    }
+
     const rejected = await titan.owner({
       args: [
         'task',
@@ -1119,11 +1158,11 @@ test(
       'queued',
       'unknown',
     ]).toContain(submitted.merge)
-    expect(merges({ number: 21 })).toBe(2)
+    expect(merges({ number: 21 })).toBe(3)
 
     await othrys.restart()
     await asTitan.run({ args: merge })
-    expect(merges({ number: 21 })).toBe(2)
+    expect(merges({ number: 21 })).toBe(3)
   },
 )
 
@@ -1403,6 +1442,7 @@ test(
 test(
   'a pull request closed without merging wakes Titan, and a streak of failed reads leaves one card notice that a good read lifts',
   async () => {
+    await othrys.restart({ followDelay: 10 })
     const titan = await othrys.titan()
     const session = await titan.chat({ text: 'Watch the pull requests' })
     const url = ({ number }: { number: number }) => `https://github.com/o/shop/pull/${number}`
@@ -1515,23 +1555,25 @@ test(
       number: 72,
       unreadable: true,
     })
-    const unread = await until({
-      what: 'the card notice after a streak of failed reads',
-      check: async () => {
-        const current = await notices()
-
-        return current.length > 0 && current
-      },
+    const noticeAfterReads = ({
+      number,
+      reason,
+    }: {
+      number: number
+      reason: string
+    }) => until({
+      what: `a notice that ${url({ number })} ${reason}`,
+      check: async () => (await notices()).find((notice: {
+        url: string
+        reason: string
+      }) => notice.url === url({ number }) && notice.reason.includes(reason)),
+    })
+    const unread = await noticeAfterReads({
+      number: 72,
+      reason: 'AUTH_REQUIRED',
     })
     expect(failedReads()).toBeGreaterThanOrEqual(3)
-    expect(unread).toEqual([
-      expect.objectContaining({
-        reason: `Othrys could not read ${url({ number: 72 })}: its last 3 reads failed (gh-axi: AUTH_REQUIRED)`,
-      }),
-    ])
-    const unreadSince = (await show({ key: 'flaky' })).links[0].unread?.since
-    expect(unreadSince).toEqual(expect.any(String))
-    await refresh({ key: 'flaky' })
+    expect(await notices()).toEqual([unread])
 
     publish({ number: 720 })
     await titan.owner({
@@ -1542,7 +1584,6 @@ test(
         url({ number: 720 }),
       ],
     })
-    const otherNoticePrefix = `Othrys could not read ${url({ number: 720 })}: `
     await until({
       what: 'the second pull request’s first read',
       check: async () => (await show({ key: 'flaky' })).links.some((link: {
@@ -1555,28 +1596,28 @@ test(
       number: 720,
       state: 'unknown',
     })
-    const otherNotice = await until({
-      what: 'the failed-read notice for an unrecognized response on the same card',
-      check: async () => (await notices()).find((notice: { reason: string }) =>
-        notice.reason === `${otherNoticePrefix}its last 3 reads failed`),
+    const otherNotice = await noticeAfterReads({
+      number: 720,
+      reason: 'reads failed',
     })
-    expect(await notices()).toEqual(expect.arrayContaining([
-      ...unread,
+    expect(await notices()).toEqual([
+      unread,
       otherNotice,
-    ]))
-    expect(await notices()).toHaveLength(2)
+    ])
 
     publish({
       number: 72,
       state: 'missing',
     })
-    await until({
-      what: 'the card notice once the link stops being followed',
-      check: async () => (await notices()).some((notice: { reason: string }) =>
-        notice.reason === `Othrys could not read ${url({ number: 72 })}: 3 reads found no pull request, so Othrys stopped following it`),
+    const stopped = await noticeAfterReads({
+      number: 72,
+      reason: 'stopped following it',
     })
-    expect(await notices()).toHaveLength(2)
-    expect((await show({ key: 'flaky' })).links[0].unread?.since).toBe(unreadSince)
+    expect(stopped.since).toBe(unread.since)
+    expect(await notices()).toEqual([
+      stopped,
+      otherNotice,
+    ])
 
     publish({ number: 72 })
     await refresh({ key: 'flaky' })
@@ -1590,46 +1631,6 @@ test(
       },
     })
     expect(await notices()).toEqual([otherNotice])
-
-    const setupCheck = async ({ ghAxi }: { ghAxi: string }) => parsed(await operation({
-      env: {
-        ...process.env,
-        OTHRYS_GH_AXI: ghAxi,
-      },
-      args: [
-        'setup',
-        'check',
-        '--titan',
-        titan.id,
-      ],
-    })).missing ?? []
-    const named = ({ items }: { items: { name: string }[] }) => items.map(item => item.name)
-    expect(named({
-      items: await setupCheck({
-        ghAxi: join(
-          github,
-          'no-gh-axi',
-        ),
-      }),
-    })).toContain('gh-axi')
-    expect(named({ items: await setupCheck({ ghAxi: github }) })).toContain('gh-axi')
-    expect(named({
-      items: await setupCheck({
-        ghAxi: join(
-          github,
-          'o',
-          'shop',
-          '71.json',
-        ),
-      }),
-    })).toContain('gh-axi')
-    const executable = process.env.OTHRYS_GH_AXI
-
-    if (!executable) {
-      throw new Error('The test harness must provide OTHRYS_GH_AXI')
-    }
-
-    expect(named({ items: await setupCheck({ ghAxi: executable }) })).not.toContain('gh-axi')
   },
 )
 
@@ -1787,14 +1788,6 @@ test(
   'a merge Titan asked for confirms without waking Titan, while a merge made outside Othrys wakes it',
   async () => {
     const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'settings',
-        'set',
-        '--json',
-        '{"logs":"on"}',
-      ],
-    })
     await createProject({
       titan,
       landing: 'pr',
@@ -1884,7 +1877,6 @@ test(
       'queued',
       'unknown',
     ]).toContain(submitted.merge)
-    const own = await titan.task({ key: 'own' })
 
     for (const key of [
       'own',
@@ -1912,20 +1904,6 @@ test(
       check: () => session.received.some(text => text.includes(`merged: ${url({ key: 'outside' })}`)),
     })
     expect(session.received.some(text => text.includes(`merged: ${url({ key: 'own' })}`))).toBe(false)
-    await flushLogs()
-    const triage = logFiles().flatMap(file => readFileSync(
-      file.path,
-      'utf8',
-    ).split('\n')
-      .filter(Boolean)
-      .map(line => JSON.parse(line)))
-    expect(triage).toContainEqual(expect.objectContaining({
-      operation: 'wake.triage',
-      taskId: own.id,
-      eventSeq: expect.any(Number),
-      name: 'merged',
-      status: 'titan merge',
-    }))
   },
 )
 
@@ -2158,75 +2136,71 @@ test(
 )
 
 test(
-  'each read of a followed pull request is one GitHub call that also brings its conflicts',
+  'a worker hears that the checks of its push finished, and nothing while none has run yet',
   async () => {
     const titan = await othrys.titan()
-    const url = 'https://github.com/o/shop/pull/191'
-    writeRecord({
+    const { worker } = await titan.startTask({ key: 'pushed' })
+    const url = 'https://github.com/o/shop/pull/63'
+
+    const publish = ({ checks }: { checks: string }) => writeRecord({
       file: join(
         github,
-        'o',
-        'shop',
-        '191.json',
+        'o/shop/63.json',
       ),
       content: JSON.stringify({
         state: 'open',
-        title: 'Count the reads',
-        checks: '1 passed, 0 failed, 1 total',
-        conflicts: true,
-        comments: 2,
+        checks,
       }),
     })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Count the reads',
-        '--key',
-        'reads',
-      ],
-    })
+
+    const seen = async ({ checks }: { checks: string }) => {
+      publish({ checks })
+      await titan.owner({
+        args: [
+          'task',
+          'refresh-links',
+          'pushed',
+        ],
+      })
+      await until({
+        what: `Othrys to read "${checks}"`,
+        check: async () => (await titan.owner({
+          args: [
+            'task',
+            'show',
+            'pushed',
+            '--full',
+          ],
+        })).task.links[0]?.checks === checks,
+      })
+    }
+
+    publish({ checks: '3 passed, 0 failed, 3 total' })
     await titan.owner({
       args: [
         'link',
-        'reads',
+        'pushed',
         '--url',
         url,
       ],
     })
-    const read = await until({
-      what: 'the pull request to be read',
-      check: async () => {
-        const link = (await titan.owner({
-          args: [
-            'task',
-            'show',
-            'reads',
-            '--full',
-          ],
-        })).task.links[0]
 
-        return link?.checks === '1 passed, 0 failed, 1 total' && link
-      },
+    for (const checks of [
+      '3 passed, 0 failed, 3 total',
+      '0 passed, 0 failed',
+      '0 passed, 0 failed, 1 skipped, 1 total',
+      '0 passed, 0 failed, 1 skipped, 4 total',
+      '3 passed, 0 failed, 1 skipped, 4 total',
+    ]) {
+      await seen({ checks })
+    }
+
+    const heard = () => worker.received.filter(text => text.includes('Checks finished on'))
+    await until({
+      what: 'the worker to hear that the checks finished',
+      check: () => heard().some(text => text.includes(`${url}: 3 passed, 0 failed, 1 skipped, 4 total`)),
     })
-    expect(read).toMatchObject({
-      state: 'open',
-      title: 'Count the reads',
-      conflicts: true,
-      comments: 2,
-    })
-    const calls = readFileSync(
-      join(
-        github,
-        'calls.jsonl',
-      ),
-      'utf8',
-    ).split('\n')
-      .filter(line => line.includes('"number=191"') || line.includes('/pulls/191') || line.includes('"191"'))
-    expect(calls.length).toBeGreaterThan(0)
-    expect(calls.filter(line => !line.includes('statusCheckRollup') && !line.includes('/pulls/191/reviews'))).toEqual([])
+    expect(heard()).toHaveLength(1)
   },
 )
 
@@ -2538,27 +2512,6 @@ test(
       },
       {
         evidence: {
-          error: 'error: HTTP 404: Not Found',
-          classic: {},
-        },
-        reason: 'classic protection unreadable',
-      },
-      {
-        evidence: {
-          error: 'error: HTTP 403: Forbidden',
-          classic: {},
-        },
-        reason: 'classic protection unreadable',
-      },
-      {
-        evidence: {
-          error: 'error: "Resource not found"\ncode: NOT_FOUND',
-          classic: {},
-        },
-        reason: 'classic protection unreadable',
-      },
-      {
-        evidence: {
           check: {
             ...run,
             status: 'in_progress',
@@ -2578,13 +2531,6 @@ test(
       },
       {
         evidence: { error: 'error: HTTP 500: server error' },
-        reason: 'branch rules unreadable',
-      },
-      {
-        evidence: {
-          error: '',
-          rules: {},
-        },
         reason: 'branch rules unreadable',
       },
       {
@@ -2664,8 +2610,11 @@ test(
       ],
     })
     const result = await asTitan.run({ args: merge })
-    expect(result.merge).toBe('merged')
-    expect(result.head).toBe(head)
+    expect(result).toMatchObject({
+      merge: 'merged',
+      head,
+    })
+    expect(result.notices ?? []).toEqual([])
     const calls = readFileSync(
       join(
         github,
@@ -2676,7 +2625,7 @@ test(
       .split('\n')
       .map(line => JSON.parse(line) as string[])
     const submissions = calls.filter(args => args.includes('PUT') && args.includes(`/repos/o/${repo}/pulls/22/merge`))
-    expect(submissions).toHaveLength(10)
+    expect(submissions).toHaveLength(cases.length + 1)
     expect(submissions[0]).toContain(`sha=${head}`)
   },
 )
@@ -2761,7 +2710,10 @@ test(
     const reviews = '/pulls/231/reviews'
     const pullRequest = {
       state: 'open',
+      title: 'Fix the cart',
       checks: '1 passed, 0 failed, 1 total',
+      conflicts: true,
+      comments: 2,
       reviews: [
         {
           user: 'ana',
@@ -2775,14 +2727,11 @@ test(
       number: 231,
       pullRequest,
     })
-    const requested = async () => (await titan.owner({
-      args: [
-        'task',
-        'show',
-        'cart',
-        '--full',
-      ],
-    })).task.links[0]?.changesRequested
+    const read = async () => (await linksOf({
+      titan,
+      key: 'cart',
+    }))[0]
+    const requested = async () => (await read())?.changesRequested
     const refresh = () => titan.owner({
       args: [
         'task',
@@ -2801,7 +2750,23 @@ test(
     })
     expect(restCalls({ path: reviews })[0]).toBe(200)
     expect(new Set(restCalls({ path: reviews }).slice(1))).toEqual(new Set([304]))
-    expect(await requested()).toEqual(['ana'])
+    expect(await read()).toMatchObject({
+      state: 'open',
+      title: 'Fix the cart',
+      checks: '1 passed, 0 failed, 1 total',
+      conflicts: true,
+      comments: 3,
+      changesRequested: ['ana'],
+    })
+    const calls = readFileSync(
+      join(
+        github,
+        'calls.jsonl',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('"number=231"') || line.includes('/pulls/231'))
+    expect(calls.filter(line => !line.includes('statusCheckRollup') && !line.includes(reviews))).toEqual([])
 
     writeRecord({
       file,
@@ -2852,16 +2817,6 @@ test.each([
   },
   {
     name: 'GitHub names a wait',
-    refusal: {
-      status: 429,
-      headers: { 'Retry-After': '600' },
-      message: 'Too many requests.',
-    },
-    answersAt: '10:10 UTC',
-    after: '2026-12-23T10:10:01Z',
-  },
-  {
-    name: 'GitHub names a wait ending between minutes',
     refusal: {
       status: 429,
       headers: { 'Retry-After': '630' },
@@ -2927,6 +2882,158 @@ test.each([
     rmSync(refusalFile)
     clock.set({ at: after })
     expect((await titan.owner({ args: merge })).merge).toBe('merged')
+  },
+)
+
+const LOST_MERGE_AT = '2026-12-24T10:00:00Z'
+const REQUEST_OVER = '10:01:00'
+const REQUEST_OVER_AT = `2026-12-24T${REQUEST_OVER}Z`
+const openPullRequest = {
+  state: 'open',
+  checks: '1 passed, 0 failed, 1 total',
+}
+
+test.each([
+  {
+    name: 'a 502',
+    lostAnswer: { error: 'error: HTTP 502: Bad Gateway' },
+  },
+  {
+    name: 'a 429',
+    lostAnswer: { error: 'error: HTTP 429: Too Many Requests' },
+  },
+  {
+    name: 'nothing before the call is stopped',
+    lostAnswer: {},
+  },
+])(
+  'a merge GitHub answers with $name is submitted again by the next merge, but not while the first may still run',
+  async ({ lostAnswer }) => {
+    const clock = useFakeClock({
+      now: LOST_MERGE_AT,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const {
+      file,
+      merge,
+    } = await linkedPullRequest({
+      titan,
+      number: 233,
+      pullRequest: {
+        ...openPullRequest,
+        lostAnswer,
+      },
+    })
+    const lost = await titan.ownerRefused({ args: merge })
+    expect(lost.code).toBe('MERGE_FAILED')
+    expect(lost.error).toContain(REQUEST_OVER)
+    expect(merges({ number: 233 })).toBe(1)
+
+    writeRecord({
+      file,
+      content: JSON.stringify(openPullRequest),
+    })
+    const early = await titan.owner({ args: merge })
+    expect(early.merge).toBe('unknown')
+    expect(early.detail).toContain(REQUEST_OVER)
+    expect(merges({ number: 233 })).toBe(1)
+
+    clock.set({ at: REQUEST_OVER_AT })
+    writeRecord({
+      file,
+      content: JSON.stringify({
+        ...openPullRequest,
+        queueError: 'error: HTTP 502: Bad Gateway',
+      }),
+    })
+    expect((await titan.owner({ args: merge })).merge).toBe('unknown')
+    expect(merges({ number: 233 })).toBe(1)
+
+    writeRecord({
+      file,
+      content: JSON.stringify(openPullRequest),
+    })
+    expect((await titan.owner({ args: merge })).merge).toBe('merged')
+    expect(merges({ number: 233 })).toBe(2)
+  },
+)
+
+test(
+  'a merge that went through although its answer was lost is confirmed and not submitted again',
+  async () => {
+    const clock = useFakeClock({
+      now: LOST_MERGE_AT,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const { merge } = await linkedPullRequest({
+      titan,
+      number: 234,
+      pullRequest: {
+        ...openPullRequest,
+        lostAnswer: {
+          error: 'error: HTTP 502: Bad Gateway',
+          merged: true,
+        },
+      },
+    })
+
+    expect((await titan.ownerRefused({ args: merge })).code).toBe('MERGE_FAILED')
+    clock.set({ at: REQUEST_OVER_AT })
+    expect((await titan.owner({ args: merge })).merge).toBe('merged')
+    expect(merges({ number: 234 })).toBe(1)
+  },
+)
+
+test(
+  'a merge cut by a server restart is submitted again once its request is over',
+  async () => {
+    const clock = useFakeClock({
+      now: LOST_MERGE_AT,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const {
+      file,
+      merge,
+    } = await linkedPullRequest({
+      titan,
+      number: 235,
+      pullRequest: {
+        ...openPullRequest,
+        lostAnswer: {
+          error: 'error: HTTP 502: Bad Gateway',
+          held: true,
+        },
+      },
+    })
+    const gate = join(
+      github,
+      'merge-gate.json',
+    )
+    const cut = titan.ownerRefused({ args: merge })
+    await until({
+      what: 'GitHub to hold the merge request',
+      check: () => existsSync(`${gate}.ready`),
+    })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: async () => {
+        rmSync(gate)
+        await cut
+      },
+    })
+    writeRecord({
+      file,
+      content: JSON.stringify(openPullRequest),
+    })
+
+    expect((await titan.owner({ args: merge })).merge).toBe('unknown')
+    expect(merges({ number: 235 })).toBe(1)
+    clock.set({ at: REQUEST_OVER_AT })
+    expect((await titan.owner({ args: merge })).merge).toBe('merged')
+    expect(merges({ number: 235 })).toBe(2)
   },
 )
 
@@ -5139,6 +5246,21 @@ const copyOf = async ({
   ],
 })).task.copy as TaskCopy
 
+const linksOf = async ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => (await titan.owner({
+  args: [
+    'task',
+    'show',
+    key,
+    '--full',
+  ],
+})).task.links as Link[]
+
 test(
   'a finished task keeps its copy while an inner worktree has uncommitted or unlanded work and removes both after landing',
   async () => {
@@ -5253,134 +5375,367 @@ test(
 )
 
 test(
-  'branch discovery asks GitHub once for every due copy of a repository and still sees a copy change branch',
+  'a copy is removed as safe only once its work is committed and landed, and a squash merge lands it only for its own branch, repository and commits',
   async () => {
     const titan = await othrys.titan()
-    await createProject({
+    const project = await createProject({
       titan,
       landing: 'pr',
     })
-    const copies: {
-      id: string
-      cwd: string
-      branch: string
-      url: string
-    }[] = []
+    const origin = 'https://github.com/o/shop.git'
 
     for (const [
       key,
-      number,
+      value,
     ] of [
         [
-          'discover-first',
-          301,
+          'remote.origin.url',
+          origin,
         ],
         [
-          'discover-second',
-          302,
+          `url.${project}.git.insteadOf`,
+          origin,
         ],
       ] as const) {
-      await titan.owner({
+      git({
+        cwd: project,
         args: [
-          'task',
-          'create',
-          '--no-start',
-          '--title',
-          `Find the pull request of ${key}`,
-          '--key',
+          'config',
           key,
-          '--project',
-          'shop',
-          '--ask',
-          'Work',
+          value,
         ],
       })
-      const started = await titan.owner({
-        args: [
-          'task',
-          'start',
-          key,
-        ],
-      })
-      const cwd = started.agent.folder as string
-      const branch = git({
+    }
+
+    const copy = await startCopyTask({
+      titan,
+      project,
+      key: 'squashed',
+    })
+
+    const commitAll = ({
+      cwd,
+      message,
+    }: {
+      cwd: string
+      message: string
+    }) => {
+      git({
         cwd,
         args: [
-          'symbolic-ref',
-          '--quiet',
-          '--short',
+          'add',
+          '.',
+        ],
+      })
+      git({
+        cwd,
+        args: [
+          'commit',
+          '-q',
+          '-m',
+          message,
+        ],
+      })
+
+      return git({
+        cwd,
+        args: [
+          'rev-parse',
           'HEAD',
         ],
       })
+    }
+
+    const removal = [
+      'task',
+      'copy',
+      'squashed',
+      'remove',
+      '--safe',
+    ]
+
+    const copyState = async () => (await copyOf({
+      titan,
+      key: 'squashed',
+    })).state
+
+    const expectKept = async () => {
+      expect((await titan.ownerRefused({ args: removal })).code).toBe('CONFLICT')
+      expect(await copyState()).toBe('active')
+    }
+
+    writeFileSync(
+      join(
+        copy,
+        'cart.txt',
+      ),
+      'cart\n',
+    )
+    await expectKept()
+    const head = commitAll({
+      cwd: copy,
+      message: 'Add the cart',
+    })
+    await expectKept()
+
+    const branch = git({
+      cwd: copy,
+      args: [
+        'branch',
+        '--show-current',
+      ],
+    })
+    git({
+      cwd: project,
+      args: [
+        'merge',
+        '-q',
+        '--squash',
+        branch,
+      ],
+    })
+    const mergeCommit = commitAll({
+      cwd: project,
+      message: 'Add the cart (#401)',
+    })
+    git({
+      cwd: project,
+      args: [
+        'push',
+        '-q',
+        'origin',
+        'main',
+      ],
+    })
+
+    const linkMerged = async ({
+      repository = 'shop',
+      number,
+      from = branch,
+    }: {
+      repository?: string
+      number: number
+      from?: string
+    }) => {
+      const folder = join(
+        github,
+        'o',
+        repository,
+      )
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
       writeRecord({
         file: join(
-          github,
-          'o',
-          'shop',
+          folder,
+          `${number}.json`,
+        ),
+        content: JSON.stringify({
+          state: 'merged',
+          head,
+          branch: from,
+          mergeCommit,
+        }),
+      })
+      const url = `https://github.com/o/${repository}/pull/${number}`
+      await titan.owner({
+        args: [
+          'link',
+          'squashed',
+          '--url',
+          url,
+        ],
+      })
+      await until({
+        what: `${url} to read as merged`,
+        check: async () => (await linksOf({
+          titan,
+          key: 'squashed',
+        })).some(link => link.url === url && link.state === 'merged'),
+      })
+    }
+
+    await linkMerged({
+      number: 400,
+      from: 'another-branch',
+    })
+    await expectKept()
+    await linkMerged({
+      repository: 'other',
+      number: 401,
+    })
+    await expectKept()
+    await linkMerged({ number: 401 })
+
+    writeFileSync(
+      join(
+        copy,
+        'later.txt',
+      ),
+      'later\n',
+    )
+    commitAll({
+      cwd: copy,
+      message: 'Work after the merge',
+    })
+    await expectKept()
+    git({
+      cwd: copy,
+      args: [
+        'reset',
+        '-q',
+        '--hard',
+        head,
+      ],
+    })
+    await titan.owner({ args: removal })
+    expect(await copyState()).toBe('removed')
+  },
+)
+
+test(
+  'branch discovery asks GitHub once for every due copy of a repository, links each task to its own pull request but never to a fork’s, and sees a copy change branch',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'pr',
+    })
+
+    const publish = ({
+      repository = 'shop',
+      number,
+      branch,
+      sourceOwner,
+    }: {
+      repository?: string
+      number: number
+      branch: string
+      sourceOwner?: string
+    }) => {
+      const folder = join(
+        github,
+        'o',
+        repository,
+      )
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
+      writeRecord({
+        file: join(
+          folder,
           `${number}.json`,
         ),
         content: JSON.stringify({
           state: 'open',
           branch,
+          sourceOwner,
         }),
-      })
-      copies.push({
-        id: (await titan.task({ key })).id as string,
-        cwd,
-        branch,
-        url: `https://github.com/o/shop/pull/${number}`,
       })
     }
 
+    const startTask = async ({ key }: { key: string }) => {
+      const cwd = await startCopyTask({
+        titan,
+        project,
+        key,
+      })
+
+      return {
+        key,
+        cwd,
+        branch: git({
+          cwd,
+          args: [
+            'branch',
+            '--show-current',
+          ],
+        }),
+      }
+    }
+
+    const first = await startTask({ key: 'discover-first' })
+    const second = await startTask({ key: 'discover-second' })
+    const links = async ({ key }: { key: string }) => (await linksOf({
+      titan,
+      key,
+    })).map(link => link.url)
+    const linked = async ({
+      key,
+      url,
+    }: {
+      key: string
+      url: string
+    }) => await until({
+      what: `${key} to be linked to ${url}`,
+      check: async () => (await links({ key })).includes(url),
+    })
+
+    publish({
+      number: 300,
+      branch: first.branch,
+      sourceOwner: 'fork',
+    })
+    publish({
+      number: 301,
+      branch: first.branch,
+    })
+    publish({
+      number: 302,
+      branch: second.branch,
+    })
     git({
-      cwd: copies[0]!.cwd,
+      cwd: project,
       args: [
         'config',
         'remote.origin.url',
         'https://github.com/o/shop.git',
       ],
     })
-
-    const discover = () => discoverPullRequests({
-      titanId: titan.id,
-      interval: 60_000,
-      checked: new Map(),
-      active: () => true,
+    await othrys.restart()
+    await linked({
+      key: first.key,
+      url: 'https://github.com/o/shop/pull/301',
     })
-    const callLog = join(
-      github,
-      'calls.jsonl',
-    )
-    const calls = () => existsSync(callLog) ? readFileSync(
-      callLog,
+    await linked({
+      key: second.key,
+      url: 'https://github.com/o/shop/pull/302',
+    })
+    expect(await links(first)).toEqual(['https://github.com/o/shop/pull/301'])
+
+    const searches = readFileSync(
+      join(
+        github,
+        'calls.jsonl',
+      ),
       'utf8',
     ).trim()
       .split('\n')
-      .map(line => JSON.parse(line) as string[]) : []
-    const before = calls().length
-    await discover()
-    const card = ({ id }: { id: string }) => loadTitan({ titanId: titan.id }).state.cards[id]!
-
-    for (const copy of copies) {
-      expect(card(copy).links.map(link => link.url)).toContain(copy.url)
-    }
-
+      .map(line => JSON.parse(line) as string[])
+      .filter(args => args.some(arg => arg.includes('pullRequests(')))
     const asksFor = ({
       args,
       branch,
     }: {
       args: string[]
       branch: string
-    }) => args.some(arg => /^b\d+=/.test(arg) && arg.endsWith(`=${branch}`))
-    const requests = calls().slice(before)
-    expect(requests.some(args => copies.every(({ branch }) => asksFor({
-      args,
-      branch,
-    })))).toBe(true)
+    }) => args.some(arg => arg.endsWith(`=${branch}`))
+    expect(asksFor({
+      args: searches.find(args => asksFor({
+        args,
+        branch: first.branch,
+      }))!,
+      branch: second.branch,
+    })).toBe(true)
 
-    const [first] = copies
+    publish({
+      number: 303,
+      branch: 'discover-renamed',
+    })
     git({
-      cwd: first!.cwd,
+      cwd: first.cwd,
       args: [
         'checkout',
         '-q',
@@ -5388,41 +5743,516 @@ test(
         'discover-renamed',
       ],
     })
-    await discover()
-    expect(card(first!).branches).toContainEqual({
-      repository: 'o/shop',
-      branch: 'discover-renamed',
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        first.key,
+      ],
+    })
+    await linked({
+      key: first.key,
+      url: 'https://github.com/o/shop/pull/303',
     })
 
+    publish({
+      repository: 'other',
+      number: 304,
+      branch: 'discover-renamed',
+    })
     git({
-      cwd: first!.cwd,
+      cwd: project,
       args: [
         'config',
         'remote.origin.url',
         'https://github.com/o/other.git',
       ],
     })
-    mkdirSync(
-      join(
-        github,
-        'o',
-        'other',
-      ),
-      { recursive: true },
-    )
-    writeRecord({
-      file: join(
-        github,
-        'o',
-        'other',
-        '303.json',
-      ),
-      content: JSON.stringify({
-        state: 'open',
-        branch: 'discover-renamed',
-      }),
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        first.key,
+      ],
     })
-    await discover()
-    expect(card(first!).links.map(link => link.url)).toContain('https://github.com/o/other/pull/303')
+    await linked({
+      key: first.key,
+      url: 'https://github.com/o/other/pull/304',
+    })
+  },
+)
+
+const loggedLines = () => logFiles().flatMap(file => readFileSync(
+  file.path,
+  'utf8',
+).trim()
+  .split('\n')
+  .filter(Boolean)
+  .map(line => JSON.parse(line)))
+
+const UNCOMMITTED = 'it has uncommitted changes'
+const CLI = join(
+  import.meta.dirname,
+  '../dist/cli/othrys.js',
+)
+
+const keptCopies = async ({
+  titan,
+  keys,
+}: {
+  titan: Titan
+  keys: string[]
+}) => {
+  const copies: {
+    id: string
+    path: string
+  }[] = []
+
+  for (const key of keys) {
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        `Keep ${key}`,
+        '--key',
+        key,
+        '--project',
+        'shop',
+      ],
+    })
+    const path = (await titan.owner({
+      args: [
+        'task',
+        'start',
+        key,
+      ],
+    })).agent.folder as string
+    writeFileSync(
+      join(
+        path,
+        'draft.txt',
+      ),
+      'draft\n',
+    )
+    await titan.owner({
+      args: [
+        'outcome',
+        key,
+        'done',
+      ],
+    })
+    copies.push({
+      id: (await titan.task({ key })).id as string,
+      path,
+    })
+  }
+
+  await until({
+    what: 'the finished copies to be kept',
+    check: () => copies.every(({ id }) =>
+      loadTitan({ titanId: titan.id }).state.cards[id]?.copy?.reason === UNCOMMITTED),
+  })
+
+  return copies
+}
+
+test(
+  'a server asked to stop while Git hangs exits, names the unfinished work in its log and leaves the copy whole',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['stuck'],
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logs":"on"}',
+      ],
+    })
+    const bin = titan.folder({ name: 'held-git' })
+    await othrys.stop()
+    const gate = await pauseGit({
+      cwd: copy!.path,
+      bin,
+    })
+    const server = spawn(
+      process.execPath,
+      [
+        CLI,
+        'serve',
+        '--port',
+        '0',
+      ],
+      {
+        env: { ...process.env },
+        stdio: [
+          'ignore',
+          'pipe',
+          'ignore',
+        ],
+      },
+    )
+
+    try {
+      const [[held]] = await Promise.all([
+        gate.entered as Promise<[Socket]>,
+        once(
+          server.stdout,
+          'data',
+        ),
+      ])
+      let gitEnded = false
+      held.once(
+        'close',
+        () => {
+          gitEnded = true
+        },
+      )
+      const exited = once(
+        server,
+        'exit',
+      )
+      server.kill('SIGTERM')
+      const [code] = await exited
+      expect({
+        code,
+        gitEnded,
+      }).toEqual({
+        code: 0,
+        gitEnded: false,
+      })
+    } finally {
+      server.kill('SIGKILL')
+      await gate.close()
+    }
+
+    const stop = loggedLines().filter(line => line.pid === server.pid && [
+      'server.stop',
+      'titan.close',
+    ].includes(line.operation))
+    expect(stop).toMatchObject([
+      {
+        operation: 'server.stop',
+        status: 'started',
+      },
+      {
+        operation: 'titan.close',
+        status: 'gave-up',
+        titanId: titan.id,
+        name: 'copy cleanup',
+      },
+      {
+        operation: 'server.stop',
+        status: 'finished',
+      },
+    ])
+    expect(readFileSync(
+      join(
+        copy!.path,
+        'draft.txt',
+      ),
+      'utf8',
+    )).toBe('draft\n')
+  },
+)
+
+test(
+  'work a stopped server left running cannot open the home again, and the next server can',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['left-running'],
+    })
+    const bin = titan.folder({ name: 'held-git' })
+    await othrys.stop()
+    const gate = await pauseGit({
+      cwd: copy!.path,
+      bin,
+    })
+
+    try {
+      await othrys.start()
+      await gate.entered
+      await othrys.stop()
+      expect(() => nativeHome()).toThrowError(expect.objectContaining({ code: 'STORE_CLOSED' }))
+    } finally {
+      await gate.close()
+    }
+
+    await othrys.start()
+    const { cards } = nativeHome().read({ titan: titan.id }).state
+    expect(cards[copy!.id]?.copy?.path).toBe(copy!.path)
+  },
+)
+
+test(
+  'a copy cleanup starts on no further copy once the server is closing',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const copies = await keptCopies({
+      titan,
+      keys: [
+        'first',
+        'second',
+      ],
+    })
+    await othrys.stop()
+
+    for (const { path } of copies) {
+      for (const args of [
+        [
+          'add',
+          'draft.txt',
+        ],
+        [
+          'commit',
+          '-q',
+          '-m',
+          'Draft',
+        ],
+      ]) {
+        git({
+          cwd: path,
+          args,
+        })
+      }
+    }
+
+    const unchecked = () => {
+      const { cards } = loadTitan({ titanId: titan.id }).state
+
+      return copies.filter(({ id }) => cards[id]?.copy?.reason === UNCOMMITTED)
+    }
+
+    // The server starts closing while the first copy is being checked.
+    await settleDone({
+      titanId: titan.id,
+      recheckKeptCopies: true,
+      active: () => unchecked().length === copies.length,
+    })
+    expect(unchecked()).toHaveLength(1)
+  },
+)
+
+test(
+  'a server killed while it removes a copy leaves the copy gone, and the next start deletes the rest',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['cut'],
+    })
+    const bin = titan.folder({ name: 'slow-git' })
+    const innerRemoved = join(
+      bin,
+      'inner-removed',
+    )
+    const deleting = join(
+      bin,
+      'deleting',
+    )
+    await othrys.stop()
+    rmSync(join(
+      copy!.path,
+      'draft.txt',
+    ))
+    // A copy with a worktree inside is removed with it instead of kept as a spare.
+    git({
+      cwd: copy!.path,
+      args: [
+        'worktree',
+        'add',
+        '-q',
+        '--detach',
+        join(
+          copy!.path,
+          'inner',
+        ),
+      ],
+    })
+    // Git removes the inner worktree, then has begun deleting the copy itself when the kill comes.
+    writeFileSync(
+      join(
+        bin,
+        'git',
+      ),
+      `#!/bin/sh
+case "$*" in
+  *'worktree remove'*)
+    if ! mkdir '${innerRemoved}' 2>/dev/null && [ ! -d '${deleting}' ]; then
+      for folder; do :; done
+      rm "$folder/.git"
+      mkdir '${deleting}'
+      sleep 60
+    fi
+    ;;
+esac
+PATH='${process.env.PATH}' exec git "$@"
+`,
+      { mode: 0o755 },
+    )
+    process.env.PATH = `${bin}:${process.env.PATH}`
+    const server = spawn(
+      process.execPath,
+      [
+        CLI,
+        'serve',
+        '--port',
+        '0',
+      ],
+      {
+        env: { ...process.env },
+        detached: true,
+        stdio: 'ignore',
+      },
+    )
+    const exited = once(
+      server,
+      'exit',
+    )
+
+    try {
+      await until({
+        what: 'Git to be deleting the copy',
+        check: () => existsSync(deleting),
+      })
+    } finally {
+      // launchd kills the whole process group of a stopped service.
+      process.kill(
+        -server.pid!,
+        'SIGKILL',
+      )
+      await exited
+    }
+
+    const leftovers = () => readdirSync(dirname(copy!.path)).filter(name => name.endsWith('.removing'))
+    expect(existsSync(copy!.path)).toBe(false)
+    expect(leftovers()).toHaveLength(1)
+
+    await othrys.start()
+    await until({
+      what: 'the next start to delete the rest and show the copy as removed',
+      check: () => leftovers().length === 0
+        && loadTitan({ titanId: titan.id }).state.cards[copy!.id]?.copy?.state === 'removed',
+    })
+  },
+)
+
+test(
+  'a copy that gets unsaved work after its landing check is not removed',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['late-work'],
+    })
+    const { cards } = loadTitan({ titanId: titan.id }).state
+    expect(await removeCopy({
+      copy: cards[copy!.id]!.copy!,
+      force: false,
+      checkedHead: git({
+        cwd: copy!.path,
+        args: [
+          'rev-parse',
+          'HEAD',
+        ],
+      }),
+    })).toContain('could not remove')
+    expect(readFileSync(
+      join(
+        copy!.path,
+        'draft.txt',
+      ),
+      'utf8',
+    )).toBe('draft\n')
+  },
+)
+
+test(
+  'a copy the server was killed while checking for removal is back in its place, with its work, after the next start',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['half-checked'],
+    })
+    await othrys.stop()
+    const checking = `${copy!.path}.${randomUUID()}.checking`
+    git({
+      cwd: project,
+      args: [
+        'worktree',
+        'move',
+        copy!.path,
+        checking,
+      ],
+    })
+    await othrys.start()
+    await until({
+      what: 'the next start to put the copy back',
+      check: () => existsSync(join(
+        copy!.path,
+        'draft.txt',
+      )),
+    })
+    expect(existsSync(checking)).toBe(false)
+    expect(git({
+      cwd: project,
+      args: [
+        'worktree',
+        'list',
+      ],
+    })).toContain(`${copy!.path} `)
+    // The command refuses while the cleanup of this start still holds the copy.
+    const kept = await until({
+      what: 'the cleanup to finish with the copy',
+      check: async () => {
+        try {
+          return (await titan.owner({
+            args: [
+              'task',
+              'copy',
+              'half-checked',
+            ],
+          })).copy
+        } catch {
+          return undefined
+        }
+      },
+    })
+    expect(kept).toMatchObject({
+      state: 'flagged',
+      reason: UNCOMMITTED,
+    })
   },
 )

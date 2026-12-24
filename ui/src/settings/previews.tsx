@@ -2,6 +2,7 @@ import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import type { ComponentProps, ReactNode } from 'react'
 import type { TitanState } from '#core/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
+import { DEFAULT_VIEW } from '#preferences/view.ts'
 import { logDay, logged, type LogLine, type LogMode } from '#core/log-line.ts'
 import { keptDays } from '#diagnostics/retention.ts'
 import { type DoneAfterHours, type SendWay } from '#settings/model.ts'
@@ -12,7 +13,6 @@ import { SendWayItem, sendKey, sendWays } from '#web-titan/composer-queue.tsx'
 // The Titan preview draws a 1440 px screen this many times smaller.
 const TITAN_SCALE = 0.175
 const SCREEN = 1440
-const CHAT_GAP = 20
 const PREVIEW_ROWS = 5
 
 function PreviewCard({
@@ -72,7 +72,7 @@ function MiniPanel({
   ...props
 }: ComponentProps<'div'> & { rows?: boolean }) {
   const appearance = rows
-    ? 'preview-titan-rows flex min-w-0 flex-1 flex-col gap-0.75 border-subtle bg-background p-0.75 [&>i]:block [&>i]:h-2 [&>i]:rounded-xs [&>i]:border [&>i]:border-line [&>i]:bg-surface'
+    ? 'preview-titan-rows flex min-w-0 flex-col gap-0.75 border-subtle bg-background p-0.75 [&>i]:block [&>i]:h-2 [&>i]:rounded-xs [&>i]:border [&>i]:border-line [&>i]:bg-surface'
     : 'preview-titan-chat shrink-0 border-line bg-surface'
 
   return <div {...props} className={`relative rounded-preview border transition-width duration-base ease-ui ${appearance}`} />
@@ -214,10 +214,12 @@ export function CodeTextPreview({ view }: { view: ViewPreferences }) {
 function MiniTitan({
   state,
   chat,
+  rowsWidth,
   mark,
 }: {
   state: TitanState
   chat: number
+  rowsWidth: number
   mark: 'rows' | 'chat' | 'none'
 }) {
   const rows = columnsFor({ state }).slice(
@@ -228,7 +230,7 @@ function MiniTitan({
   return (
     <div className="preview-titan relative flex h-23 gap-0.75 overflow-hidden rounded-compact bg-raised p-0.75 [&_[data-marked]]:outline-2 [&_[data-marked]]:-outline-offset-1 [&_[data-marked]]:outline-gold" style={runtimeStyle({ width: SCREEN * TITAN_SCALE })}>
       <MiniPanel data-marked={mark === 'chat' || undefined} style={runtimeStyle({ width: chat * TITAN_SCALE })} />
-      <MiniPanel rows data-marked={mark === 'rows' || undefined}>
+      <MiniPanel rows data-marked={mark === 'rows' || undefined} style={runtimeStyle({ width: rowsWidth * TITAN_SCALE })}>
         {rows.map(row => <i key={row.id} />)}
       </MiniPanel>
     </div>
@@ -245,12 +247,20 @@ export function TitanPreview({
   const chat = view.defaultTitanWidth
   const rows = Math.max(
     0,
-    SCREEN - chat - CHAT_GAP,
+    Math.min(
+      view.rowsWidth,
+      SCREEN - chat,
+    ),
   )
 
   return (
-    <Preview caption={`On a 1440 px screen, a ${chat} px chat leaves ${rows} px for the project rows.`}>
-      <MiniTitan state={state} chat={chat} mark="chat" />
+    <Preview caption={`On a ${SCREEN} px screen, a ${chat} px chat has ${rows} px of project rows beside it.`}>
+      <MiniTitan
+        state={state}
+        chat={chat}
+        rowsWidth={rows}
+        mark="chat"
+      />
     </Preview>
   )
 }
@@ -578,15 +588,22 @@ export function ResetPreview({
 }) {
   const now = view.titanWidth
   const after = view.defaultTitanWidth
+  const rowsAfter = DEFAULT_VIEW.rowsWidth
   const outline = {
     left: 3,
     width: after * TITAN_SCALE,
   }
+  const resets = now !== after || view.rowsWidth !== rowsAfter
 
   return (
-    <Preview caption={now === after ? 'The chat width matches the saved settings.' : 'Dashed outline: where Reset puts the chat edge.'}>
+    <Preview caption={resets ? `Reset makes the chat ${after} px wide and the project rows ${rowsAfter} px.` : 'The chat and the project rows have their default widths.'}>
       <div className="preview-titan-frame relative">
-        <MiniTitan state={state} chat={now} mark="none" />
+        <MiniTitan
+          state={state}
+          chat={now}
+          rowsWidth={view.rowsWidth}
+          mark="none"
+        />
         {now !== after && <span className="preview-titan-ghost pointer-events-none absolute top-0.75 bottom-0.75 rounded-preview border border-dashed border-gold" style={runtimeStyle(outline)} />}
       </div>
     </Preview>

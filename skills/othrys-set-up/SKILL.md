@@ -8,7 +8,7 @@ metadata:
 
 # Othrys setup
 
-`othrys setup check --titan <id>` lists missing setup and exits nonzero while anything is missing. Configure Titans, columns, dispatch and poleis in `settings.json` with `othrys-change-settings`. When the owner has more than one login, such as a work one and a personal one, ask which folders belong to each and write one polis per answer, with the Titans' `polis`; without poleis every login may be used anywhere. Ask the owner to sign in when a harness or account needs login.
+`othrys setup check --titan <id>` lists missing setup and exits nonzero while anything is missing. Configure Titans, projects, dispatch and poleis in `settings.json` with `othrys-change-settings`. When the owner has more than one login, such as a work one and a personal one, ask which folders belong to each and write one polis per answer, with the Titans' `polis`; without poleis every login may be used anywhere. Ask the owner to sign in when a harness or account needs login.
 
 `othrys setup --preview` inspects the login service. `othrys setup hooks --preview` and `othrys setup skills --preview` inspect hook and skill installation. Setup writes user-wide configuration, even under a custom `OTHRYS_HOME`; keep the selected home and follow the owner's authority before applying it.
 
