@@ -21,6 +21,10 @@ const SHORTCUTS = {
     key: ',',
     modifier: 'command',
   },
+  'save-settings': {
+    key: 's',
+    modifier: 'command-or-control',
+  },
   'voice': {
     key: 't',
     modifier: 'option',
@@ -31,6 +35,10 @@ const SHORTCUTS = {
     label: '⏎',
   },
 } satisfies Record<string, Shortcut>
+
+// A text field undoes and redoes by itself; these only name its keys.
+export const UNDO_LABEL = APPLE_PLATFORM ? '⌘Z' : 'Ctrl+Z'
+export const REDO_LABEL = APPLE_PLATFORM ? '⌘⇧Z' : 'Ctrl+Shift+Z'
 
 type ShortcutId = keyof typeof SHORTCUTS
 
