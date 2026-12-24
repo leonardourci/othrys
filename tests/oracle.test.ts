@@ -4,7 +4,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { loadTitan } from '#core/store.ts'
 import type { CurrentAction } from '#titan/calls.ts'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { transcriptPath } from '#workers/claude.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { WorkerOptions } from 'node:worker_threads'
@@ -12,6 +13,8 @@ import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { git } from './setup/upgrade.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { createProject } from './setup/projects.ts'
+
+const SQLITE_PAGE_BYTES = 4096
 
 let othrys: Othrys
 
@@ -311,6 +314,53 @@ test(
       titan,
       text: 'zebracorn',
     })).toEqual([])
+  },
+)
+
+test(
+  'a damaged search index is built again by the next search',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Renew the passport',
+      ],
+    })
+    const found = async () => (await search({
+      titan,
+      text: 'passport',
+    })).map(result => result.title)
+    expect(await found()).toEqual(['Renew the passport'])
+    const index = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+      'oracle.db',
+    )
+
+    const pages = readFileSync(index).fill(
+      0xff,
+      SQLITE_PAGE_BYTES,
+    )
+
+    for (const damage of [
+      'Not a database',
+      pages,
+    ]) {
+      rmSync(
+        `${index}-wal`,
+        { force: true },
+      )
+      writeFileSync(
+        index,
+        damage,
+      )
+      expect(await found()).toEqual(['Renew the passport'])
+    }
   },
 )
 
