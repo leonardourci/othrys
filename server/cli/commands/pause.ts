@@ -21,7 +21,7 @@ function pauseCommand({ resume }: { resume: boolean }) {
       },
       project: {
         type: 'string',
-        description: 'A project column, for every Titan that uses it.',
+        description: 'A project, for every Titan that uses it.',
       },
       ask: {
         type: 'string',
