@@ -1,4 +1,4 @@
-import { closeSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { TitanError } from './errors.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
@@ -10,6 +10,8 @@ export { projectFolderName } from '#projects/folder-name.ts'
 export const COMPONENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
 const OWNER_FILE = 'owner'
 const MOVED_MARKER = 'moved'
+const OUTPUTS_FOLDER = 'outputs'
+const WORKER_LOG = 'worker.log'
 const FIRST_LINE_CHUNK_BYTES = 16 * 1024
 export const SUBTASKS_FOLDER = 'subtasks'
 const FOLDER_STAMP = /^\d{4}-\d{2}-\d{2}-\d{4}--(.+)$/
@@ -255,20 +257,140 @@ function taskFoldersIn({
   return names
 }
 
+const isStray = ({ dir }: { dir: string }) => [
+  OWNER_FILE,
+  'task.log',
+].every(name => !lstatSync(
+  join(
+    dir,
+    name,
+  ),
+  { throwIfNoEntry: false },
+))
+
+function unusedPath({ path }: { path: string }): string {
+  let unused = path
+
+  for (let copy = 2; existsSync(unused); copy += 1) {
+    unused = `${path}.${copy}`
+  }
+
+  return unused
+}
+
+// A home served through a symlink used to keep a task's full outputs in a folder of their own, away from the task.
+function adoptStrayFiles({
+  stray,
+  dir,
+}: {
+  stray: string
+  dir: string
+}): void {
+  const outputs = join(
+    stray,
+    OUTPUTS_FOLDER,
+  )
+  const hasOutputs = lstatSync(
+    outputs,
+    { throwIfNoEntry: false },
+  )?.isDirectory() === true
+  const reports = existsSync(join(
+    stray,
+    WORKER_LOG,
+  ))
+  const files = [
+    ...readdirSync(stray).filter(name => name !== WORKER_LOG
+      && !(name === OUTPUTS_FOLDER && hasOutputs)),
+    ...hasOutputs ? readdirSync(outputs).map(name => join(
+      OUTPUTS_FOLDER,
+      name,
+    )) : [],
+  ]
+
+  if (hasOutputs) {
+    mkdirSync(
+      join(
+        dir,
+        OUTPUTS_FOLDER,
+      ),
+      {
+        recursive: true,
+        mode: 0o700,
+      },
+    )
+  }
+
+  for (const file of files) {
+    renameSync(
+      join(
+        stray,
+        file,
+      ),
+      unusedPath({
+        path: join(
+          dir,
+          file,
+        ),
+      }),
+    )
+  }
+
+  if (hasOutputs) {
+    rmdirSync(outputs)
+    syncDirectory({
+      dir: join(
+        dir,
+        OUTPUTS_FOLDER,
+      ),
+    })
+  }
+
+  // A worker may still write to the report path it was given, so that file stays and the marker explains the folder.
+  if (reports) {
+    writeFileSync(
+      join(
+        stray,
+        MOVED_MARKER,
+      ),
+      `${dir}\n`,
+    )
+  } else {
+    rmdirSync(stray)
+  }
+
+  syncDirectory({ dir })
+  syncDirectory({ dir: dirname(stray) })
+}
+
 function indexFolder({
   found,
   dir,
   owner,
+  sync,
 }: {
   found: TaskIndex
   dir: string
   owner?: string
+  sync: boolean
 }): string | undefined {
   if (isMovedStub({ dir })) {
     return undefined
   }
 
   const task = taskIdOfFolder({ name: basename(dir) })
+
+  const placed = found.get(task)
+
+  if (placed && isStray({ dir })) {
+    if (sync) {
+      adoptStrayFiles({
+        stray: dir,
+        dir: placed.dir,
+      })
+    }
+
+    return undefined
+  }
 
   if (found.has(task)) {
     throw new TitanError({
@@ -346,6 +468,7 @@ export function indexTaskFolders({
         found,
         dir,
         owner,
+        sync,
       })
       const subtasks = join(
         dir,
@@ -363,6 +486,7 @@ export function indexTaskFolders({
             child,
           ),
           owner: titan,
+          sync,
         })
       }
     }
