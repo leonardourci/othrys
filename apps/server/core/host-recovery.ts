@@ -339,18 +339,20 @@ export function createHostRecovery({
       },
     })
 
-    const resume = ({ cut }: { cut: CutTurn }) => {
+    // The phase starts now, so the startup summary counts a resume that runs in the background.
+    const prepareResume = ({ cut }: { cut: CutTurn }) => {
       const resumed = startupPhase({
         name: 'session.resume',
         titanId,
         taskId: cut.task,
       })
 
-      return resumeCutTurn({ cut }).finally(() => resumed())
+      return () => resumeCutTurn({ cut }).finally(() => resumed())
     }
 
     const titanTurn = cutTurns.find(cut => cut.task === TITAN_CARD)
 
+    // Startup never waits on Titan reopening; it resumes on its own and a failure stays on its card.
     if (titanTurn) {
       background({
         name: 'Titan resume',
@@ -359,12 +361,13 @@ export function createHostRecovery({
           taskId: TITAN_CARD,
           correlationId: titanTurn.resumeAttemptId,
         },
-        run: () => resume({ cut: titanTurn }),
+        run: prepareResume({ cut: titanTurn }),
       })
     }
 
     for (const cut of cutTurns.filter(cut => cut !== titanTurn)) {
-      await resume({ cut })
+      const resume = prepareResume({ cut })
+      await resume()
     }
 
     try {

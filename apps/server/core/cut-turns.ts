@@ -188,6 +188,7 @@ export function createCutTurns({
     }
   }
 
+  // A message that arrived since the stop has already started the agent again.
   const resumeStopped = async ({ session: id }: { session: string }): Promise<void> => {
     const cut = await write({
       fn: ({ writer }) => {

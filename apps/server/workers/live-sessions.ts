@@ -1157,6 +1157,7 @@ export function createLiveSessions({
         }
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
+          // The turn stays open until Othrys knows whether other agents were stopped with this one.
           const wanted = !entry.stopping && !entry.replaced
             && currentOwner().live.get(key) === entry
           const endedByItself = received.outcome.cut && wanted && entry.session.processEnd?.()
@@ -1578,10 +1579,7 @@ export function createLiveSessions({
           closing,
           processEnd,
           cutTurn: working ? {
-            resume: async () => {
-              await resumeStopped({ session: key })
-              sessionEnded()
-            },
+            resume: () => resumeStopped({ session: key }).finally(sessionEnded),
             fail,
           } : undefined,
         }),

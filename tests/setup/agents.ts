@@ -997,7 +997,9 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         stdin,
         stdout,
         stderr,
+        killed: false,
         kill: () => {
+          child.killed = true
           exit({
             code: null,
             signal: 'SIGTERM',

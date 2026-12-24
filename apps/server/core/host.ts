@@ -18,7 +18,7 @@ import { PROVIDERS, knownProvider } from '#workers/providers.ts'
 import { activeCompaction } from '#workers/compaction/state.ts'
 import { upgradeQueue } from '#upgrade/queue.ts'
 import { requestRestart } from '#upgrade/restart.ts'
-import { trackChildren } from '#workers/children.ts'
+import { askedToStop, trackChildren } from '#workers/children.ts'
 import { watchAgent } from '#workers/agent-memory.ts'
 import { pendingSteering, steeringHeld } from '#workers/steering.ts'
 import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
@@ -695,7 +695,7 @@ export function createHost({
 
         // Without the caller's hook a provider starts its process itself, and nothing is tracked.
         const tracked: typeof spawned = spawned === undefined ? undefined : ({ child }) => {
-          processEnd = new Promise(resolve => {
+          const exit = new Promise<ProcessEnd>(resolve => {
             child.once(
               'exit',
               (
@@ -707,6 +707,22 @@ export function createHost({
               }),
             )
           })
+
+          const ends = () => {
+            if (!askedToStop({ child })) {
+              processEnd = exit
+            }
+          }
+
+          // Codex closes its output before its process ends.
+          child.stdout?.once(
+            'end',
+            ends,
+          )
+          child.once(
+            'exit',
+            ends,
+          )
           watchAgent({
             child,
             ids,
