@@ -82,7 +82,11 @@ const RESET_MOMENT = /(\bresets )(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z)/g
 
 export const withDeviceTimes = ({ text }: { text: string }) => text.replace(
   RESET_MOMENT,
-  (match, prefix: string, at: string) => {
+  (
+    match,
+    prefix: string,
+    at: string,
+  ) => {
     const date = new Date(at)
 
     if (Number.isNaN(date.getTime())) {
