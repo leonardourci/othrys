@@ -1458,6 +1458,20 @@ function countPriorBlocks({
   }
 }
 
+// The 'updates' display empties reasoning, so any words under it are a note; other displays only mark the note.
+function progressNote({
+  entry,
+  value,
+}: {
+  entry: Record<string, unknown>
+  value: unknown
+}): string | undefined {
+  const block = object({ value })
+  const holdsNote = entry.thinkingDisplay === 'updates' || entry.staysIfReplyIsCut === true
+
+  return block.type === 'thinking' && holdsNote ? transcriptString({ value: block.thinking }) : undefined
+}
+
 export const readClaudeTranscript: TranscriptReader = ({
   record,
   source,
@@ -1551,7 +1565,10 @@ export const readClaudeTranscript: TranscriptReader = ({
         raw,
         block,
       ) => ({
-        text: blockText({ value: raw }),
+        text: progressNote({
+          entry,
+          value: raw,
+        }) ?? blockText({ value: raw }),
         block: blockOffset + block,
       })),
     })
@@ -1563,7 +1580,10 @@ export const readClaudeTranscript: TranscriptReader = ({
   ] of blocks.entries()) {
     const block = object({ value: raw })
     const tool = block.type === 'tool_use' || block.type === 'tool_result'
-    const thinking = block.type === 'thinking'
+    const thinking = block.type === 'thinking' && progressNote({
+      entry,
+      value: raw,
+    }) === undefined
 
     if (tool || thinking) {
       const call = transcriptString({ value: block.tool_use_id ?? block.id })
