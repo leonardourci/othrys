@@ -559,7 +559,7 @@ test(
       },
       model: { installed: true },
     })
-    const followed = async () => ((await call()).body as VoiceStatus & { followed: number }).followed
+    const followed = async () => ((await call()).body as { followed: number }).followed
     const before = await followed()
     process.kill(
       earlier,
