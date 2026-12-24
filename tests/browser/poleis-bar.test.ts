@@ -13,6 +13,10 @@ const LAPTOP = {
   width: 1280,
   height: 800,
 }
+const NARROW_DESKTOP = {
+  width: 900,
+  height: 800,
+}
 const MORE_POLEIS = [
   'lab',
   'clinic',
@@ -314,6 +318,56 @@ test(
     const sheet = phone.locator('[aria-label="Navigation"]')
     await sheet.waitFor()
     expect(await opener.getAttribute('aria-expanded')).toBe('true')
+  },
+)
+
+test(
+  'when a narrow desktop window hides the open polis’s other Titans, its open Titan opens the navigation sheet that reaches them',
+  async () => {
+    editSettings({
+      change: ({ document }) => {
+        for (const name of MORE_POLEIS) {
+          document.poleis![name] = {
+            folders: [],
+            accounts: ['claude:test'],
+          }
+        }
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: poseidon.id,
+      viewport: NARROW_DESKTOP,
+    })
+    const personal = polis({
+      page,
+      name: 'personal',
+    })
+    const opener = button({
+      within: personal,
+      name: 'Poseidon: open navigation',
+    })
+    await opener.waitFor()
+    expect(await button({
+      within: titanBar({ page }),
+      name: 'Artemis',
+    }).count()).toBe(0)
+    expect(await opener.getAttribute('aria-haspopup')).toBe('dialog')
+    expect(await opener.getAttribute('aria-expanded')).toBe('false')
+
+    await opener.click()
+    const sheet = page.getByRole(
+      'dialog',
+      { name: 'Navigation' },
+    )
+    await sheet.waitFor()
+    expect(await opener.getAttribute('aria-expanded')).toBe('true')
+    await button({
+      within: sheet,
+      name: 'Artemis',
+    }).click()
+    await page.waitForURL(`http://127.0.0.1:${othrys.port()}/titan/${artemis.id}/`)
+    await sheet.waitFor({ state: 'detached' })
   },
 )
 

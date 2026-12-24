@@ -29,9 +29,11 @@ export interface PolisGroup {
   titans: TitanSummary[]
 }
 
-export interface PhoneNavigation {
+export interface NavigationSheet {
   open(): void
   expanded: boolean
+  // A desktop bar opens it only once the open polis hides its other Titans; a phone always does.
+  onlyWhenTitansHidden: boolean
 }
 
 export type ChangeLooks = ({
@@ -177,7 +179,7 @@ function TitanSegment({
   named: boolean
   open({ titan }: { titan: string }): void
   stop: ReactNode
-  navigation?: PhoneNavigation
+  navigation?: NavigationSheet
 }) {
   const fill = current ? 'bg-polis/18' : ''
   const opensNavigation = current && navigation
@@ -292,17 +294,19 @@ function PolisBadge({
   open({ titan }: { titan: string }): void
   stop: ReactNode
   changeLooks: ChangeLooks
-  navigation?: PhoneNavigation
+  navigation: NavigationSheet
 }) {
   const current = group.titans.some(titan => titan.id === selected)
   const folded = !current && level >= FIT.othersFolded
   const nameless = current ? level >= FIT.hereNameless : level >= FIT.othersNameless
   const named = !group.icon || !nameless
   const look = current ? 'border-polis bg-polis/7' : 'border-polis/30 bg-surface'
-  const opensSheet = current && !!navigation
-  const clip = folded || opensSheet ? '' : 'overflow-hidden'
   const alone = current && level >= FIT.hereAlone
   const shown = alone ? group.titans.filter(titan => titan.id === selected) : group.titans
+  const titansHidden = shown.length < group.titans.length
+  const sheet = titansHidden || !navigation.onlyWhenTitansHidden ? navigation : undefined
+  const opensSheet = current && !!sheet
+  const clip = folded || opensSheet ? '' : 'overflow-hidden'
 
   return (
     <div
@@ -328,7 +332,7 @@ function PolisBadge({
           named={titan.id === selected ? level < FIT.titanNameless : level < FIT.hereNameless}
           open={open}
           stop={stop}
-          navigation={navigation}
+          navigation={sheet}
         />
       ))}
     </div>
@@ -352,7 +356,7 @@ export function PolisBar({
   stop: ReactNode
   create: ReactNode
   changeLooks: ChangeLooks
-  navigation?: PhoneNavigation
+  navigation: NavigationSheet
 }) {
   const groups = polisGroups({
     titans,

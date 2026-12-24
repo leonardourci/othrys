@@ -1068,12 +1068,12 @@ export function TitanView({
               />
             </ProfileSurface>
           )}
-          bar={({ navigation: phoneNavigation }) => (
+          bar={({ navigation: navigationSheet }) => (
             <PolisBar
               titans={edits.titans}
               poleis={poleis}
               selected={page === 'settings' ? undefined : navigation.titanId}
-              navigation={phoneNavigation}
+              navigation={navigationSheet}
               open={({ titan: id }) => {
                 navigate({ url: `/titan/${encodeURIComponent(id)}/` })
                   .catch((error: Error) => notify({ text: error.message }))
