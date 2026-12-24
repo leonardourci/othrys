@@ -1,5 +1,5 @@
 import type { Locator, Page } from 'playwright-core'
-import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, beforeEach, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
@@ -18,6 +18,7 @@ const NARROW_DESKTOP = {
   height: 800,
 }
 const NAME_OUTSIDE_RANDOM_TITAN_NAMES = 'Agrotera'
+const FIRST_TITAN = 'default'
 const MORE_POLEIS = [
   'laboratory',
   'west-clinic',
@@ -69,6 +70,20 @@ async function titanIn({
 
 beforeAll(async () => {
   othrys = await startOthrys()
+  await until({
+    what: 'the first Titan to get its random name',
+    check: () => othrys.home().titans.some(({
+      id,
+      name,
+    }) => id === FIRST_TITAN && name && name !== id),
+  })
+  await rename({
+    titan: await othrys.titan({
+      id: FIRST_TITAN,
+      create: false,
+    }),
+    name: NAME_OUTSIDE_RANDOM_TITAN_NAMES,
+  })
   poseidon = await titanIn({
     name: 'Poseidon',
     polis: 'personal',
@@ -352,14 +367,6 @@ test(
         }
       },
     })
-    await rename({
-      titan: artemis,
-      name: NAME_OUTSIDE_RANDOM_TITAN_NAMES,
-    })
-    onTestFinished(() => rename({
-      titan: artemis,
-      name: 'Artemis',
-    }))
     const page = await openTitan({
       port: othrys.port(),
       titanId: poseidon.id,
@@ -376,7 +383,7 @@ test(
     await opener.waitFor()
     expect(await button({
       within: titanBar({ page }),
-      name: NAME_OUTSIDE_RANDOM_TITAN_NAMES,
+      name: 'Artemis',
     }).count()).toBe(0)
     expect(await opener.getAttribute('aria-haspopup')).toBe('dialog')
     expect(await opener.getAttribute('aria-expanded')).toBe('false')
@@ -390,7 +397,7 @@ test(
     expect(await opener.getAttribute('aria-expanded')).toBe('true')
     await button({
       within: sheet,
-      name: NAME_OUTSIDE_RANDOM_TITAN_NAMES,
+      name: 'Artemis',
     }).click()
     await page.waitForURL(`http://127.0.0.1:${othrys.port()}/titan/${artemis.id}/`)
     await sheet.waitFor({ state: 'detached' })
