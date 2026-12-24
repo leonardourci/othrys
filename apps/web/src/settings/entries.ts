@@ -64,6 +64,19 @@ export const SETTINGS_ENTRIES: SettingEntry[] = SCHEMAS
     b,
   ) => a.order - b.order)
 
+// The keys a section's settings have in settings.json, the same list for the same section.
+const KEYS_IN_TEXT = new Map(SETTINGS_SECTIONS.map(({ id }) => [
+  id as string,
+  [
+    id,
+    ...SETTINGS_ENTRIES.filter(entry => entry.section === id).map(entry => entry.id),
+  ],
+]))
+
+const NO_KEYS: string[] = []
+
+export const keysInText = ({ section }: { section: string }) => KEYS_IN_TEXT.get(section) ?? NO_KEYS
+
 export interface SettingsMatch {
   entry: SettingEntry
   terms: string[]

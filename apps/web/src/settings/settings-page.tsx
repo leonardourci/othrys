@@ -14,6 +14,7 @@ import type { AgentConfig } from '#workers/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { SettingsFrame, SettingsSection } from './settings-frame.tsx'
+import { SettingsJson } from './settings-json.tsx'
 import { SettingsLayout } from './settings-layout.tsx'
 import { lastSection, POLEIS_SECTION, rememberSection } from './section-route.ts'
 import { About } from '#web-app/about.tsx'
@@ -31,7 +32,7 @@ import { Help, HideDone } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
 import { SEND_WAY } from '#web-titan/composer-queue.tsx'
-import { SETTINGS_SECTIONS, searchSettings, type SettingEntry } from './entries.ts'
+import { keysInText, SETTINGS_SECTIONS, searchSettings, type SettingEntry } from './entries.ts'
 
 const UNITS: Record<string, string> = {
   quotaWarningPercent: '%',
@@ -105,6 +106,18 @@ const CAPTIONS: Record<Toggle, string> = {
 }
 
 const WIDE_SETTING = 'settings-wide min-w-0 px-5 py-4 has-[>.models-settings]:p-0 has-[>.voice-settings]:p-0'
+const FORMS = [
+  {
+    value: 'visual',
+    label: 'Visual',
+    icon: 'show',
+  },
+  {
+    value: 'json',
+    label: 'JSON',
+    icon: 'json',
+  },
+]
 // The poleis are cards of their own.
 const BARE_ROWS = 'rounded-none border-0 bg-transparent'
 const MOVED_SECTIONS: Record<string, string> = {
@@ -511,6 +524,8 @@ export function SettingsPage({
   accountSetup,
   section,
   openSection,
+  asJson,
+  showAsJson,
 }: Saving & {
   titans: TitanSummary[]
   workspaces: TitanWorkspace[]
@@ -541,6 +556,8 @@ export function SettingsPage({
   accountSetup?: AgentConfig['harness']
   section: string
   openSection({ id }: { id: string }): void
+  asJson: boolean
+  showAsJson({ json }: { json: boolean }): void
 }) {
   const search = useRef<HTMLTextAreaElement>(null)
   const [
@@ -632,6 +649,7 @@ export function SettingsPage({
 
   const back = () => {
     setQuery('')
+    showAsJson({ json: false })
 
     if (section) {
       openSection({ id: '' })
@@ -640,8 +658,16 @@ export function SettingsPage({
 
   return (
     <SettingsLayout
-      section={section}
+      section={asJson ? 'json' : section}
       searching={searching}
+      titleAction={(
+        <Segmented
+          label="Show settings as"
+          value={asJson ? 'json' : 'visual'}
+          options={FORMS}
+          onChange={({ value }) => showAsJson({ json: value === 'json' })}
+        />
+      )}
       back={back}
       sidebar={(
         <>
@@ -685,7 +711,14 @@ export function SettingsPage({
         </>
       )}
     >
-      {sections.map(item => (
+      {asJson && (
+        <SettingsJson
+          command={command}
+          connected={connected}
+          find={keysInText({ section: sectionId })}
+        />
+      )}
+      {!asJson && sections.map(item => (
         <SettingsSection
           key={item.id}
           id={item.id}
@@ -797,7 +830,7 @@ export function SettingsPage({
           {changed.size === 1 ? 'One setting will return to its default.' : `${changed.size} settings will return to their defaults.`}
         </ConfirmDialog>
       )}
-      {!sections.length && (
+      {!asJson && !sections.length && (
         <Empty
           query={query}
           search={({ query }) => setQuery(query)}
