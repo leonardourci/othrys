@@ -46,7 +46,7 @@ const IMPORT_RESTRICTIONS = [
   },
 ]
 
-const GITHUB_API = 'apps/server/integrations/github/api.ts'
+const GITHUB_API = 'apps/server/github/api.ts'
 const RAW_GH_RESTRICTIONS = [
   {
     selector: ':matches(Property[key.name="command"] > Literal.value, CallExpression[callee.name=/^(?:exec|spawn)/] > Literal.arguments:first-child)[value=/^gh(?:-axi)?$/]',

@@ -1,4 +1,4 @@
-import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
+import { harvestTranscripts } from '#hooks/harvest.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { randomUUID } from 'node:crypto'
 import type { Writer } from '#core/writer.ts'

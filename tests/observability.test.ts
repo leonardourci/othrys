@@ -1,7 +1,7 @@
 import { logPageLines } from '#diagnostics/page-lines.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { spoolDir } from '#store/storage.ts'
-import { ingestSpool } from '#integrations/hooks/ingest.ts'
+import { ingestSpool } from '#hooks/ingest.ts'
 import { readChanges, readEvents, scanEvents, takeReadTotals } from '#core/event-log.ts'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
