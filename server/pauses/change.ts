@@ -71,6 +71,18 @@ export function requirePauseAuthority({
   }
 }
 
+const projectNamed = ({
+  state,
+  folder,
+}: {
+  state: TitanState
+  folder: string
+}) => {
+  const project = state.projects?.find(item => projectFolderName({ name: item.name }) === folder)
+
+  return project?.name ?? folder
+}
+
 const waitingForWork = ({ card }: { card: Card }) => {
   const queuedWorkerMessage = card.replies?.some(reply => reply.worker && reply.state === 'queued') ?? false
 
@@ -131,8 +143,10 @@ export function changePause({
   }
 
   const name = localAgentName({ actor: meta.actor }) ?? meta.actor
-  const notice = ask ? `Stopped by ${name}, you asked: ${ask}` : 'Stopped by you'
-  const reason = meta.reason?.trim() || ask || notice
+  const stopNotice = ({ subject }: { subject: string }) => ask
+    ? `Stopped by ${name}${subject}, you asked: ${ask}`
+    : `Stopped by you${subject}`
+  const reason = meta.reason?.trim() || ask || stopNotice({ subject: '' })
   const pause: Pause | null = resume ? null : {
     id: meta.id ?? randomUUID(),
     at: meta.at,
@@ -180,15 +194,21 @@ export function changePause({
     resume,
     stoppedTasks,
   })))
-  const tasks = [
+  // A single task's own chat has its line, so Titan's chat gets none.
+  const chats = [
     ...new Set([
-      TITAN_CARD,
+      ...('task' in scope ? [] : [TITAN_CARD]),
       ...cards.map(card => card.id),
     ]),
   ]
-  const text = resume ? 'Resumed' : notice
+  const project = 'project' in scope ? `: ${projectNamed({
+    state: writer.state,
+    folder: scope.project,
+  })}` : ''
 
-  for (const task of tasks) {
+  for (const task of chats) {
+    const subject = task === TITAN_CARD ? project : ''
+    const text = resume ? `Resumed${subject}` : stopNotice({ subject })
     applyDecision({
       writer,
       decision: titanEvent({
