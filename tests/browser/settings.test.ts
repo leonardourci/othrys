@@ -965,6 +965,74 @@ test(
 )
 
 test(
+  'on a phone a finger just above a model opens its menu, and one just above its cross removes it',
+  async () => {
+    const titan = await othrys.titan()
+    const previous = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = previous.dispatch
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels = {
+          ...document.dispatch.levels,
+          hard: {
+            effort: 'medium',
+            models: [
+              { harness: 'claude' },
+              { harness: 'codex' },
+            ],
+          },
+        }
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+      touch: true,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/accounts/`)
+    const chip = page.locator('.level-row[data-level="hard"] .model-chip').first()
+
+    const tapAbove = async ({ name }: { name: RegExp }) => {
+      const control = chip.getByRole(
+        'button',
+        { name },
+      )
+      await control.scrollIntoViewIfNeeded()
+      const controlBox = await control.boundingBox()
+      const chipBox = await chip.boundingBox()
+      await page.touchscreen.tap(
+        controlBox!.x + controlBox!.width / 2,
+        chipBox!.y - 2,
+      )
+    }
+
+    await tapAbove({ name: /account, levels and order/ })
+    await page.getByRole(
+      'button',
+      { name: 'Try later' },
+    ).waitFor()
+    await page.keyboard.press('Escape')
+
+    await tapAbove({ name: /^Remove default model/ })
+    await until({
+      what: 'the model removed from hard',
+      check: () => savedSettings().dispatch.levels?.hard?.models.length === 1,
+    })
+  },
+)
+
+test(
   'Settings Models lists settings-defined command agents as configured in settings.json without edits, and adding a login keeps the default logins',
   async () => {
     const titan = await othrys.titan()
