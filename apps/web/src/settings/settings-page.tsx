@@ -118,7 +118,6 @@ const FORMS = [
     icon: 'json',
   },
 ]
-// The poleis are cards of their own.
 const BARE_ROWS = 'rounded-none border-0 bg-transparent'
 const MOVED_SECTIONS: Record<string, string> = {
   accounts: 'models',

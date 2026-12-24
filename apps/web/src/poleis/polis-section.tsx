@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 
-// One card of Settings › Poleis and projects, with a name on its band and named rows below.
 export function PolisSection({
   name,
   tone = 'polis-slate',
