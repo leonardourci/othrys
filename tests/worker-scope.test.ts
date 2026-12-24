@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { WAIT_MS } from './setup/until.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { beforeAll, expect, test } from 'vitest'
-import { CLI, operation, parsed, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
+import { CLI, operation, othrys as runOthrys, parsed, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
 let titan: Titan
@@ -189,8 +189,6 @@ test(
       '--propose',
       '--event-id',
       'dispatch-guidance-retry',
-      '--actor',
-      'titan',
       '--json',
       JSON.stringify({
         version: 1,
@@ -607,6 +605,82 @@ test(
       ],
     })
     expect(await statusOfOther()).not.toBe('done')
+  },
+)
+
+test(
+  'an agent acts only under its own name: a worker cannot declare the owner, Titan or another worker, and Titan cannot declare the owner',
+  async () => {
+    // The real command: the tests' shortcut to a handler skips the check at the command's entrance.
+    const closes = async ({
+      env,
+      task,
+      actor,
+    }: {
+      env: NodeJS.ProcessEnv
+      task: string
+      actor: string
+    }) => {
+      const run = await runOthrys({
+        args: [
+          'outcome',
+          task,
+          'done',
+          '--actor',
+          actor,
+          '--titan',
+          titan.id,
+          '--json',
+        ],
+        env,
+      })
+
+      return parsed({ stdout: run.stdout || run.stderr }).code ?? 'done'
+    }
+
+    for (const env of [
+      worker.env,
+      commandWorkerEnv(),
+    ]) {
+      for (const actor of [
+        'cli',
+        'web',
+        'titan',
+        'worker:another-task',
+      ]) {
+        expect(
+          await closes({
+            env,
+            task: 'mine',
+            actor,
+          }),
+          actor,
+        ).toBe('FORBIDDEN')
+      }
+    }
+
+    expect((await titan.task({ key: 'mine' })).status).not.toBe('done')
+
+    const { env } = await titan.chat({ text: 'Close the other task' })
+    expect(await closes({
+      env,
+      task: 'other',
+      actor: 'cli',
+    })).toBe('FORBIDDEN')
+    expect(await statusOfOther()).not.toBe('done')
+    expect(await closes({
+      env,
+      task: 'other',
+      actor: 'titan',
+    })).toBe('done')
+    expect(await statusOfOther()).toBe('done')
+    await titan.owner({
+      args: [
+        'outcome',
+        'other',
+        '--clear',
+      ],
+    })
   },
 )
 
