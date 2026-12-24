@@ -1,4 +1,5 @@
 import { loadTitan } from '#core/store.ts'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
@@ -38,6 +39,55 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
+
+async function nameInPolis({
+  titan,
+  name,
+  polis,
+}: {
+  titan: Titan
+  name: string
+  polis: string
+}) {
+  editSettings({
+    change: ({ document }) => {
+      document.poleis = {
+        [DEFAULT_POLIS]: {
+          folders: [],
+          accounts: Object.keys(document.accounts),
+        },
+        ...document.poleis,
+        [polis]: {
+          folders: [],
+          accounts: ['claude:test'],
+        },
+      }
+    },
+  })
+
+  for (const [
+    flag,
+    value,
+  ] of [
+      [
+        '--name',
+        name,
+      ],
+      [
+        '--polis',
+        polis,
+      ],
+    ]) {
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        flag!,
+        value!,
+      ],
+    })
+  }
+}
 
 async function addRevealProjects({ titan }: { titan: Titan }) {
   const projects: string[] = []
@@ -208,8 +258,19 @@ test(
   'an inactive Titan cannot finish a project reveal over the selected Titan',
   async () => {
     const titan = await othrys.titan()
-    const projects = await addRevealProjects({ titan })
     const other = await othrys.titan()
+
+    await nameInPolis({
+      titan,
+      name: 'Rhea',
+      polis: 'reveal',
+    })
+    await nameInPolis({
+      titan: other,
+      name: 'Tethys',
+      polis: 'reveal',
+    })
+    const projects = await addRevealProjects({ titan })
     const project = projects.at(-1)!
     const page = await openTitan({
       port: othrys.port(),
@@ -244,7 +305,7 @@ test(
           `[data-titan-workspace="${CSS.escape(detail.other)}"]`,
         )!
         const chip = document.querySelector<HTMLButtonElement>(
-          `button[data-sort-kind="titan"][data-sort-id="${CSS.escape(detail.other)}"]`,
+          'nav[aria-label="Titan navigation"] button[aria-label="Tethys"]',
         )!
         dispatchEvent(new CustomEvent(
           'othrys:workspace-target',
@@ -558,11 +619,20 @@ test(
 
       return across && box.top >= list.top - 1 && box.top < list.bottom
     })
-    await page.locator('.titan-chip[aria-current="page"]').click()
-    await page.getByRole(
-      'menuitem',
-      { name: /^Project-7/ },
-    ).click()
+
+    const revealFinalProject = async () => {
+      await page.locator('.oracle-trigger').click()
+      await page.getByRole(
+        'combobox',
+        { name: 'Oracle' },
+      ).fill('Project-7')
+      await page.getByRole(
+        'option',
+        { name: /^Project-7/ },
+      ).click()
+    }
+
+    await revealFinalProject()
     await until({
       what: 'the requested project to be in view',
       check: inView,
@@ -581,11 +651,7 @@ test(
       ],
     })
     await workspace.locator('.project-rows').waitFor({ state: 'detached' })
-    await page.locator('.titan-chip[aria-current="page"]').click()
-    await page.getByRole(
-      'menuitem',
-      { name: /^Project-7/ },
-    ).click()
+    await revealFinalProject()
     await until({
       what: 'the closed final project to open in view',
       check: async () => await finalRow.isVisible() && await inView()
@@ -1138,9 +1204,16 @@ test(
     const result = JSON.parse(await chrome({
       script: `
     await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]');
-    await page.click('[data-titan-workspace="${titan.id}"] .titan-title');
+    await page.eval(() => {
+      const segment = document.querySelector('nav[aria-label="Titan navigation"] [aria-current="page"]');
+      const box = segment.getBoundingClientRect();
+      segment.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + 8, clientY: box.bottom }));
+    });
+    await page.wait('[role="menu"] [role="menuitem"]');
+    await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(item => item.textContent.includes('Rename')).click());
+    await page.wait('[aria-label="Titan name"]');
     const renameAtEmojiBoundary = await page.eval(() => {
-      const field = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Titan name"]');
+      const field = document.querySelector('[aria-label="Titan name"]');
       field.select();
       const clipboardData = new DataTransfer();
       clipboardData.setData('text/plain', ${JSON.stringify(`${name.slice(1)}\n🐉`)});
@@ -1148,15 +1221,15 @@ test(
       return field.value;
     });
     await page.eval(() => {
-      const field = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Titan name"]');
+      const field = document.querySelector('[aria-label="Titan name"]');
       field.select();
       const clipboardData = new DataTransfer();
       clipboardData.setData('text/plain', ${JSON.stringify(name.split('').join('\n'))});
       field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
     });
-    const renameFits = await page.eval(() => { const field = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Titan name"]'); return field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1; });
+    const renameFits = await page.eval(() => { const field = document.querySelector('[aria-label="Titan name"]'); return field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1; });
     await page.press('Enter');
-    await page.wait('[data-titan-workspace="${titan.id}"] .titan-title[aria-label="Edit ${name}"]');
+    await page.wait('nav[aria-label="Titan navigation"] [aria-current="page"][aria-label^="${name}"]');
     ${fillComposer({
       selector: `[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]`,
       text: prose,
@@ -1494,14 +1567,6 @@ test(
         );
       })`
 
-    const fold = ({ item }: { item: string }) => chrome({
-      script: `
-    await page.click('.titan-chip[aria-current="page"]');
-    await page.wait('[role="menu"] [role="menuitem"]');
-    await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(item => (item.getAttribute('aria-label') ?? item.textContent) === ${JSON.stringify(item)}).click());
-  `,
-    })
-
     const expandedWorkspaceWidth = Number(await chrome({
       script: `
     await page.wait('${workspace} [data-column] .running-count');
@@ -1509,7 +1574,14 @@ test(
     console.log(await page.eval(() => document.querySelector('${workspace}').getBoundingClientRect().width));
   `,
     }))
-    await fold({ item: 'Fold Titan' })
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { collapsed: true } }),
+      ],
+    })
     const strip = JSON.parse(await chrome({
       script: `
     await page.wait('${workspace} [aria-label="Unfold Titan"]');
@@ -2803,6 +2875,17 @@ test(
   async () => {
     const titan = await othrys.titan()
     const other = await othrys.titan()
+
+    await nameInPolis({
+      titan,
+      name: 'Dione',
+      polis: 'forms',
+    })
+    await nameInPolis({
+      titan: other,
+      name: 'Phoebe',
+      polis: 'forms',
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -2837,7 +2920,18 @@ test(
       expect(titles({ id: other.id })).not.toContain('Typed before opening another Titan')
 
       await title({ id: other.id }).fill('Typed before switching back')
-      await page.locator(`button[data-sort-kind="titan"][data-sort-id="${titan.id}"]`).click()
+      await page.getByRole(
+        'navigation',
+        { name: 'Titan navigation' },
+      )
+        .getByRole(
+          'button',
+          {
+            name: 'Dione',
+            exact: true,
+          },
+        )
+        .click()
       await ideas({ id: titan.id }).click()
       expect(await title({ id: titan.id }).inputValue()).toBe('')
       await until({

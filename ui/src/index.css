@@ -371,6 +371,7 @@ kbd {
 @theme inline {
   --color-usage-tone: var(--usage-tone, var(--color-muted));
   --color-chip-column: var(--column-color, var(--color-slate));
+  --color-polis: var(--polis-color, var(--color-slate));
   --color-chip-column-fill: color-mix(in srgb, var(--column-color, var(--color-slate)) 12%, transparent);
   --color-comment-emphasis: var(--comment-emphasis);
   --shadow-chip-column: inset 0 0 0 1px color-mix(in srgb, var(--column-color, var(--color-slate)) 45%, transparent);
@@ -390,6 +391,11 @@ kbd {
 .column-needs_you { --column-color: var(--color-column-needs-you); }
 .column-parked, .column-review { --column-color: var(--color-purple); }
 .column-done { --column-color: var(--color-green); }
+
+.polis-teal { --polis-color: var(--color-teal); }
+.polis-violet { --polis-color: var(--color-purple); }
+.polis-rose { --polis-color: var(--color-rose); }
+.polis-slate { --polis-color: var(--color-slate); }
 
 /* A streamed reply types in: untyped letters are laid out but transparent, the last few typed ramp up. */
 ::highlight(reveal-0) { color: color-mix(in srgb, var(--color-ink) 25%, transparent); }
@@ -533,7 +539,7 @@ kbd {
 
 .messages :is(.comment-card, .comment-pill, .comment-annotations, .code-language, .trace summary) { user-select: none; }
 ::highlight(othrys-comments) { background-color: var(--comment-highlight); }
-[data-own-selection], .comment-dock, .touch-copy-bar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+[data-own-selection], .comment-dock, .touch-copy-bar, [data-touch-drag] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 [data-own-selection] { touch-action: manipulation; }
 [data-own-selection] :is(input, textarea, [contenteditable=true], .composer-field) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 ::highlight(othrys-comment-emphasis) { background-color: var(--comment-emphasis); text-decoration: underline; text-decoration-color: var(--color-gold); }

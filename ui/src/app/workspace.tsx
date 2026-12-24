@@ -10,7 +10,7 @@ import { FoldContent } from '#web-shared/ui/fold-content.tsx'
 import { StatusNotice, StatusMessage, ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { createPortal } from 'react-dom'
-import { TITAN_MARK, pickName } from '#titan/titan-names.ts'
+import { TITAN_MARK } from '#titan/titan-names.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { taskMention } from '#titan/mentions.ts'
 import { patchView, viewFor } from '#preferences/view.ts'
@@ -32,7 +32,7 @@ import { useViewTheme } from '#web-preferences/view-theme.ts'
 import { useProjectIntents } from '#web-projects/project-resource.ts'
 import type { useSettingsPage } from '#web-settings/app-settings.tsx'
 import { MemoryPage } from '#web-memory/memory-page.tsx'
-import { useSharedSettings } from '#web-settings/shared-settings.ts'
+import { usePoleis, useSharedSettings } from '#web-settings/shared-settings.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
@@ -45,7 +45,6 @@ import { ProjectCounts, ProjectRowLabel } from '#web-tasks/project-counts.tsx'
 import { ProjectRow, ProjectRows } from '#web-tasks/project-row.tsx'
 import { TaskChat } from '#web-tasks/task-chat.tsx'
 import { TaskFamily, type FamilyCard } from '#web-tasks/task-family.tsx'
-import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
 import { projectColumns, ideasDestination, taskSortScope, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { Detail } from '#web-tasks/detail.tsx'
@@ -60,10 +59,15 @@ import { useCallback,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,u
 import { useTitan } from './connection.ts'
 import { useTitanEdits } from './titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
-import { TitanChips, MenuTitle, titanWaiting } from './titan-chips.tsx'
+import { PolisBar, titanWaiting } from './polis-bar.tsx'
+import { OtherTitanMenu } from './titan-menu.tsx'
+import { shortcutLabel } from '#web-shared/shortcuts.ts'
+import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
+import { useTouch } from '#web-shared/screen.ts'
+import { NewMenu } from './new-menu.tsx'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { useNavHidden } from './nav-visibility.ts'
 import { onWorkspaceTarget, openWorkspaceTarget, type WorkspaceTarget } from './workspace-target.ts'
-import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { Chip } from '#web-shared/ui/chip.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
@@ -285,6 +289,8 @@ export function TitanView({
     seq: state.seq,
   })
   const shared = useSharedSettings()
+  const touch = useTouch()
+  const poleis = usePoleis()
   const [
     startingView,
     setStartingView,
@@ -803,7 +809,6 @@ export function TitanView({
         className="w-full flex-none"
         onClick={() => revealProject({ id: column.id })}
       >
-        <span aria-hidden className="inline-flex w-3.5 flex-none! text-muted">{!pinned && <Icon name="grip" size={ICON_SIZE.inline} />}</span>
         <ProjectRowLabel
           title={column.title}
           needsYou={column.needsYou}
@@ -824,11 +829,13 @@ export function TitanView({
       }),
     ] : []
   }))
+
+  const hideLabel = touch ? 'Hide the nav' : `Hide the nav (${NAV_SHORTCUT_LABEL})`
+  const hideText = touch ? 'Hide' : `Hide ${NAV_SHORTCUT_LABEL}`
   const pinnedColumns = columns.filter(column => column.id === IDEAS_COLUMN)
   const sortableColumns = columns.filter(column => column.id !== IDEAS_COLUMN)
   const titanMenu = (
     <>
-      {shownTitan && <MenuTitle titan={shownTitan} />}
       <SortGroup id={`project-menu:${navigation.titanId}`} items={columns.map(column => column.id)}>
         {pinnedColumns.map(column => projectItem({ column }))}
         <div
@@ -859,15 +866,43 @@ export function TitanView({
         <Button
           role="menuitem"
           tabIndex={-1}
-          aria-label={`Hide the nav (${NAV_SHORTCUT_LABEL})`}
+          aria-label={hideLabel}
           onClick={nav.toggle}
         >
           <Icon name="chevron_up" />
-          Hide {NAV_SHORTCUT_LABEL}
+          {hideText}
         </Button>
       </div>
     </>
   )
+
+  const openProject = async ({
+    titan: id,
+    path,
+  }: {
+    titan: string
+    path: string
+  }) => {
+    try {
+      await oracleTarget({
+        titan: id,
+        path,
+      })
+    } catch (error) {
+      notify({ text: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  const addProjectTo = async ({ titan: id }: { titan: string }) => {
+    try {
+      await oracleTarget({
+        titan: id,
+        addProject: true,
+      })
+    } catch (error) {
+      notify({ text: error instanceof Error ? error.message : String(error) })
+    }
+  }
 
   const navSheet = ({ close }: { close(): void }) => {
     const choose = ({ action }: { action(): void }) => {
@@ -1094,17 +1129,6 @@ export function TitanView({
           )}
           page={page}
           navigate={openPage}
-          stop={workspaceReady && !covered && (
-            <PauseControl
-              scope={{ titan: true }}
-              paused={Boolean(state.pause)}
-              command={command}
-              connected={connected}
-              notify={notify}
-              compact
-              cards={state.cards}
-            />
-          )}
           oracle={(
             <ProfileSurface name="oracle" titanId={navigation.titanId}>
               <Oracle
@@ -1153,48 +1177,87 @@ export function TitanView({
               />
             </ProfileSurface>
           )}
-        >
-          <TitanChips
-            titans={edits.titans}
-            surface={navigation.titanId}
-            selected={page === 'settings' ? undefined : navigation.titanId}
-            connected={connected}
-            navigate={navigate}
-            menu={titanMenu}
-            openProject={async ({
-              titan,
-              path,
-            }) => {
-              try {
-                await oracleTarget({
-                  titan,
-                  path,
-                })
-              } catch (error) {
-                notify({ text: error instanceof Error ? error.message : String(error) })
-              }
-            }}
-            addProject={async ({ titan }) => {
-              try {
-                await oracleTarget({
-                  titan,
-                  addProject: true,
-                })
-              } catch (error) {
-                notify({ text: error instanceof Error ? error.message : String(error) })
-              }
-            }}
-            createTitan={async () => {
-              try {
-                await titan.createTitan(pickName({
-                  taken: edits.titans.map(item => item.name),
-                }))
-              } catch (error) {
-                notify({ text: error instanceof Error ? error.message : String(error) })
-              }
-            }}
-          />
-        </Panel>
+          bar={({ navigation: navigationSheet }) => (
+            <PolisBar
+              surface={navigation.titanId}
+              menu={({ titan: item }) => item.id === navigation.titanId ? titanMenu : (
+                <OtherTitanMenu
+                  titan={item}
+                  connected={connected}
+                  openProject={openProject}
+                  addProject={addProjectTo}
+                />
+              )}
+              rename={({
+                titan: id,
+                name,
+                icon,
+              }) => edits.edit({
+                id,
+                name,
+                icon,
+              })}
+              titans={edits.titans}
+              poleis={poleis}
+              selected={page === 'settings' ? undefined : navigation.titanId}
+              navigation={navigationSheet}
+              open={({ titan: id }) => {
+                navigate({ url: `/titan/${encodeURIComponent(id)}/` })
+                  .catch((error: Error) => notify({ text: error.message }))
+              }}
+              stop={workspaceReady && !covered && (
+                <PauseControl
+                  scope={{ titan: true }}
+                  paused={Boolean(state.pause)}
+                  command={command}
+                  connected={connected}
+                  notify={notify}
+                  cards={state.cards}
+                />
+              )}
+              changeLooks={({
+                polis,
+                icon,
+                color,
+              }) => {
+                const looks = icon ? [
+                  '--icon',
+                  icon,
+                ] : [
+                  '--color',
+                  color ?? '',
+                ]
+
+                command({
+                  name: 'polis',
+                  args: [
+                    '--name',
+                    polis,
+                    ...looks,
+                    '--event-id',
+                    crypto.randomUUID(),
+                  ],
+                }).catch((error: Error) => notify({ text: error.message }))
+              }}
+              create={(
+                <NewMenu
+                  titans={edits.titans}
+                  poleis={poleis}
+                  polis={shownTitan?.polis ?? DEFAULT_POLIS}
+                  connected={connected}
+                  command={command}
+                  create={async ({ titan: created }) => {
+                    try {
+                      await titan.createTitan(created)
+                    } catch (error) {
+                      notify({ text: error instanceof Error ? error.message : String(error) })
+                    }
+                  }}
+                />
+              )}
+            />
+          )}
+        />
         {titanFolded && (
           <Button
             className="titan-fold-strip flex h-full w-full items-center justify-start gap-1.5 px-0 py-2 font-brand text-workspace font-bold writing-vertical [&_.titan-label]:max-w-workspace-label"

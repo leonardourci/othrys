@@ -124,3 +124,51 @@ export async function legacyTaskPause({
 
   return text
 }
+
+export async function legacyQuotaMarks({ titan }: { titan: string }): Promise<void> {
+  await closeNativeHomes()
+
+  const folder = join(
+    process.env.OTHRYS_HOME!,
+    'titans',
+    titan,
+  )
+  const path = join(
+    folder,
+    'titan.log',
+  )
+  const entries = readFileSync(
+    path,
+    'utf8',
+  ).trimEnd()
+    .split('\n')
+    .map(line => {
+      const entry = JSON.parse(line)
+
+      for (const change of entry.change ?? []) {
+        if (change.path.at(-1) === 'quotaWaiting' && change.value) {
+          change.value = true
+        }
+      }
+
+      return JSON.stringify(entry)
+    })
+  writeFileSync(
+    path,
+    `${entries.join('\n')}\n`,
+  )
+
+  for (const name of [
+    'state.json',
+    'runtime.json',
+    'snapshot.json',
+  ]) {
+    rmSync(
+      join(
+        folder,
+        name,
+      ),
+      { force: true },
+    )
+  }
+}

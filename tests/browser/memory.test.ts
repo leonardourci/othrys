@@ -43,7 +43,7 @@ test(
     })
     await page.getByRole(
       'button',
-      { name: 'Open navigation' },
+      { name: 'open navigation' },
     ).click()
     await page.getByRole(
       'dialog',

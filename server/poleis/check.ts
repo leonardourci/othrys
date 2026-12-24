@@ -4,7 +4,8 @@ import { accountProblem } from '#workers/dispatch-check.ts'
 import type { Account } from '#workers/dispatch-config.ts'
 import { realFolder } from './folders.ts'
 import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
-import { DEFAULT_POLIS, type Polis } from './schema.ts'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
+import type { Polis } from './schema.ts'
 
 type Poleis = Record<string, Polis>
 

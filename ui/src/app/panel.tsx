@@ -5,10 +5,9 @@ import { motion } from 'motion/react'
 import { createPortal } from 'react-dom'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { BottomSheet } from '#web-shared/ui/bottom-sheet.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
-import { DisclosureChevron } from '#web-shared/ui/disclosure-chevron.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { NavChip } from './nav-chip.tsx'
+import type { NavigationSheet } from './polis-bar.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
 import { openUsage } from '#web-usage/usage-open.ts'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
@@ -56,16 +55,8 @@ function useTopEdgePeek({ enabled }: { enabled: boolean }) {
   return peeking
 }
 
-function Brand({
-  connected,
-  offline,
-  news,
-}: {
-  connected: boolean
-  offline: boolean
-  news: ReactNode
-}) {
-  return <div className="brand flex shrink-0 items-center gap-2 text-pane font-bold text-gold max-phone:[&>span]:hidden"><Icon name="othrys" size={ICON_SIZE.brand} /><span>othrys</span>{offline && <span className="offline font-sans text-meta font-normal tracking-normal text-red" role="status">offline</span>}{connected && news}</div>
+function Brand({ offline }: { offline: boolean }) {
+  return <div className="brand flex shrink-0 items-center gap-2 text-pane font-bold text-gold max-phone:[&>span]:hidden"><Icon name="othrys" size={ICON_SIZE.brand} /><span>othrys</span>{offline && <span className="offline font-sans text-meta font-normal tracking-normal text-red" role="status">offline</span>}</div>
 }
 
 export function Panel({
@@ -76,14 +67,13 @@ export function Panel({
   page,
   navigate,
   oracle,
-  stop,
   phone,
   hidden,
   reveal,
   titan,
   waiting,
   sheet,
-  children,
+  bar,
 }: {
   shown: boolean
   connected: boolean
@@ -92,14 +82,13 @@ export function Panel({
   page: string
   navigate({ page }: { page: string }): void
   oracle: ReactNode
-  stop: ReactNode
   phone: boolean
   hidden: boolean
   reveal(): void
   titan?: TitanSummary
   waiting: number
   sheet({ close }: { close(): void }): ReactNode
-  children: ReactNode
+  bar({ navigation }: { navigation: NavigationSheet }): ReactNode
 }) {
   const peeking = useTopEdgePeek({ enabled: shown && hidden && !phone })
   const [
@@ -109,14 +98,13 @@ export function Panel({
   const compact = hidden && (phone || !peeking)
   const touch = useTouch()
   const navOverlay = hidden && !phone && !touch
-  const phoneHeader = shown && phone && compact
   useEffect(
-    () => {
-      if (!phoneHeader) {
-        setSheetOpen(false)
-      }
-    },
-    [phoneHeader],
+    () => setSheetOpen(false),
+    [
+      shown,
+      phone,
+      compact,
+    ],
   )
   useLayoutEffect(
     () => {
@@ -147,12 +135,24 @@ export function Panel({
   const settings = page === 'settings'
   const settingsLabel = settings ? 'Close Settings' : 'Settings'
   const memory = page === 'memory'
+  const navigation = ({
+    onlyWhenTitansHidden,
+  }: { onlyWhenTitansHidden: boolean }): NavigationSheet => ({
+    open: () => setSheetOpen(true),
+    expanded: sheetOpen,
+    onlyWhenTitansHidden,
+  })
+  const navigationSheet = sheetOpen && (
+    <BottomSheet label="Navigation" close={() => setSheetOpen(false)}>
+      {sheet}
+    </BottomSheet>
+  )
   const titanLabel = titan && (
     <TitanLabel name={titan.name} icon={titan.icon} size={ICON_SIZE.control} />
   )
   const mainPages = (
     <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
-      {phone && stop}
+      {connected && news}
       <IconButton label="Usage" icon="quota" onClick={openUsage} />
       {oracle}
       {!(compact && phone) && (
@@ -187,47 +187,41 @@ export function Panel({
           {memory && (
             <IconButton label="Back" icon="chevron_left" onClick={() => navigate({ page: 'titan' })} />
           )}
-          <Button
-            className="phone-titan min-h-11 min-w-11 gap-1.5 px-1.5 font-bold"
-            aria-label="Open navigation"
-            aria-haspopup="dialog"
-            aria-expanded={sheetOpen}
-            onClick={({ currentTarget }) => {
-              currentTarget.focus({ preventScroll: true })
-              setSheetOpen(true)
-            }}
-          >
-            {settings ? 'Settings' : titanLabel}
-            <DisclosureChevron expanded={sheetOpen} />
-          </Button>
+          {settings ? (
+            <IconButton
+              className="phone-titan min-h-11 min-w-11"
+              label="Open navigation"
+              aria-haspopup="dialog"
+              aria-expanded={sheetOpen}
+              icon="chevron_down"
+              onClick={({ currentTarget }) => {
+                currentTarget.focus({ preventScroll: true })
+                setSheetOpen(true)
+              }}
+            />
+          ) : bar({ navigation: navigation({ onlyWhenTitansHidden: false }) })}
           {offline && <span className="offline text-meta text-red" role="status">offline</span>}
-          {connected && news}
           {mainPages}
         </header>
-        {sheetOpen && (
-          <BottomSheet label="Navigation" close={() => setSheetOpen(false)}>
-            {sheet}
-          </BottomSheet>
-        )}
+        {navigationSheet}
       </>,
       document.body,
     )
   }
 
   return createPortal(
-    <motion.header
-      layoutScroll
-      className={BAR}
-      aria-label="Othrys navigation"
-    >
-      <Brand
-        connected={connected}
-        offline={offline}
-        news={news}
-      />
-      {children}
-      {mainPages}
-    </motion.header>,
+    <>
+      <motion.header
+        layoutScroll
+        className={BAR}
+        aria-label="Othrys navigation"
+      >
+        <Brand offline={offline} />
+        {bar({ navigation: navigation({ onlyWhenTitansHidden: true }) })}
+        {mainPages}
+      </motion.header>
+      {navigationSheet}
+    </>,
     document.body,
   )
 }

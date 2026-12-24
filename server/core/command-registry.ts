@@ -45,6 +45,7 @@ const COMMAND_REGISTRY = {
     page: true,
     repeatable: true,
   },
+  polis: { page: true },
   page: {
     page: true,
     repeatable: true,
