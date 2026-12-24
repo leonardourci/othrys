@@ -1,4 +1,7 @@
+import { ownerActor } from '#core/actors.ts'
 import { requestEnv } from '#core/request-context.ts'
+import { TitanError } from '#store/errors.ts'
+import { canonical, othrysHome } from '#store/paths.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 
 const WORKER_PREFIX = 'worker:'
@@ -46,4 +49,28 @@ export function defaultActor(): string {
   const identity = workerIdentity()
 
   return identity?.task ? `${WORKER_PREFIX}${identity.task}` : 'cli'
+}
+
+// Whether an agent works in the home that started it, not in a scratch home of its own.
+export function inOwnHome(): boolean {
+  const home = requestEnv().OTHRYS_WORKER_HOME
+
+  // A symlinked home and its target are one home.
+  return home === undefined || canonical({ path: home }) === canonical({ path: othrysHome() })
+}
+
+// An agent Othrys runs acts only under its own name, so --actor cannot lend it what only the owner or Titan may do.
+export function requireOwnActor({ declared }: { declared: string[] }): void {
+  const own = defaultActor()
+  const other = declared.find(actor => actor !== own)
+
+  if (other === undefined || ownerActor({ actor: own }) || !inOwnHome()) {
+    return
+  }
+
+  throw new TitanError({
+    message: `${own} cannot act as ${other}`,
+    code: 'FORBIDDEN',
+    help: ['Leave out --actor; Othrys records the change under your own name'],
+  })
 }

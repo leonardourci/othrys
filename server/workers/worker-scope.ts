@@ -2,17 +2,15 @@ import { parseArgs } from 'node:util'
 import { inform, withCommandNotices } from '#core/command-notices.ts'
 import { workerScope } from '#core/command-registry.ts'
 import { commandTitan, guard, type Options } from '#core/cli-support.ts'
-import { requestEnv, requestInvocation } from '#core/request-context.ts'
+import { requestInvocation } from '#core/request-context.ts'
 import { loadTitan } from '#core/store.ts'
 import { TASK_OPTIONS } from '#core/task-cli.ts'
 import { TITAN_OPTIONS } from '#titan/cli.ts'
-import { othrysHome } from '#store/storage.ts'
-import { canonical } from '#store/paths.ts'
 import { SOURCE_OPTIONS } from '#task-sources/cli.ts'
 import { LINK_OPTIONS } from '#tasks/delivery/cli.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { INBOX_OPTIONS } from './inbox-cli.ts'
-import { workerIdentity } from './worker-identity.ts'
+import { inOwnHome, workerIdentity } from './worker-identity.ts'
 import { REPORT_OPTIONS, isReportVerb, reportTarget } from './report-cli.ts'
 
 // The task subcommands that name their task one word later, and the options each of them takes.
@@ -162,21 +160,9 @@ function checkWorkerScope({
   })
   const declared = typeof values.actor === 'string' ? values.actor : undefined
   const identity = workerIdentity({ actor: declared })
-  const home = requestEnv().OTHRYS_WORKER_HOME
-  // A symlinked home and its target are one home.
-  const ownHome = home === undefined
-    || canonical({ path: home }) === canonical({ path: othrysHome() })
 
-  // A worker starting or stopping a server in a scratch home of its own is not working in the home that started it.
-  if (!identity || !ownHome) {
+  if (!identity || !inOwnHome()) {
     return
-  }
-
-  if (declared !== undefined && identity.task !== undefined && declared !== `worker:${identity.task}`) {
-    inform({
-      reason: `Worker ${identity.task} declared actor ${declared}`,
-      clear: `Use othrys with --actor worker:${identity.task} to retain the worker identity`,
-    })
   }
 
   const scope = workerScope({ name })

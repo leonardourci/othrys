@@ -64,10 +64,7 @@ function commandLease({
   let task: string | undefined
 
   if (helper) {
-    const requestedActor = values.actor
-    const sameActor = requestedActor === undefined || requestedActor === actor
-
-    if (titanId !== env.OTHRYS_TITAN || !sameActor || args.some(arg => /^--wait(?:=|$)/.test(arg))) {
+    if (titanId !== env.OTHRYS_TITAN || args.some(arg => /^--wait(?:=|$)/.test(arg))) {
       denied()
     }
 

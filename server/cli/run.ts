@@ -21,6 +21,7 @@ import { readInput, recordExitCode, requestInvocation } from '#core/request-cont
 import { home } from './home.ts'
 import { installedVersion, shownVersion } from './version.ts'
 import { withCommandNotices } from '#core/command-notices.ts'
+import { requireOwnActor } from '#workers/worker-identity.ts'
 import { workerScoped } from '#workers/worker-scope.ts'
 import { supervisedCommands } from '#routine-helper/commands.ts'
 import { agentNotices } from '#titan/titan-session.ts'
@@ -559,6 +560,10 @@ export async function runCli({
       })
     }
 
+    requireOwnActor({
+      declared: parsed.tokens.flatMap(token =>
+        token.kind === 'option' && token.name === 'actor' && token.value !== undefined ? [token.value] : []),
+    })
     await beforeCommand?.()
 
     let output = localCommand
