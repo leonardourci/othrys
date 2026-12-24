@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, rmSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#core/command-meta.ts'
 import { log } from '#core/diagnostics.ts'
@@ -286,6 +286,9 @@ export function onHandEdit({ listener }: { listener: HandEdit }): () => void {
   return () => handEditListeners.delete(listener)
 }
 
+// The key of settings that stand in for a file that could not be read at the start.
+const UNREAD = 'unread'
+
 let applied: {
   key: string
   revision: number
@@ -486,7 +489,7 @@ export function readSettingsFile(): SettingsFileRead {
       ? emptySettings()
       : checkSettingsDocument({ value: JSON.parse(text) as unknown })
 
-    if (previous && previous.text !== text) {
+    if (previous && previous.key !== UNREAD && previous.text !== text) {
       const at = new Date().toISOString()
       recordChanges({
         before: previous.document,
@@ -529,7 +532,7 @@ export function readSettingsFile(): SettingsFileRead {
 
     if (!previous) {
       applied = {
-        key: 'unread',
+        key: UNREAD,
         revision: 0,
         text: '',
         document,
@@ -551,6 +554,15 @@ export function readSettingsFile(): SettingsFileRead {
       issue,
     }
   }
+}
+
+// Set when the start could not read settings.json and it is still wrong, so not even the last valid settings are known.
+export function unreadSettings(): string | undefined {
+  const { issue } = readSettingsFile()
+
+  return issue && applied?.key === UNREAD
+    ? `Othrys starts no agent until ${settingsPath()} is right again. ${issue}. The last good values are in ${basename(settingsChangesPath())} beside it.`
+    : undefined
 }
 
 export function settingsReplacement({ value }: { value: unknown }): {
