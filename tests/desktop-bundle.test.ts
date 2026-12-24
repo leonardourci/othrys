@@ -393,8 +393,8 @@ test(
 
     for (const path of [
       'package.json',
+      'apps',
       'scripts',
-      'server',
     ]) {
       cpSync(
         join(
