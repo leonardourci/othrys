@@ -1,15 +1,18 @@
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { integer, meta } from '#core/cli-support.ts'
 import { requestEnv } from '#core/request-context.ts'
+import { titanExists } from '#core/store.ts'
+import { polisFile } from '#memory/files.ts'
 import { POLIS_COLORS, POLIS_ICONS } from '#poleis/looks.ts'
-import { savePolis, type PolisChange } from '#poleis/poleis.service.ts'
+import { removePolis, renamePolis, savePolis, type PolisChange } from '#poleis/poleis.service.ts'
+import { titanNotice } from '#titan/settings-notice.ts'
 
 const LIST = ({ text }: { text?: string }) => text === undefined ? undefined : text.split(',').map(item => item.trim())
   .filter(Boolean)
 
 export const polisCommand = defineCommand({
   name: 'polis',
-  summary: 'Makes a polis or changes one in settings.json: its folders, the accounts its agents may use, its icon and its color.',
+  summary: 'Makes a polis, changes one, renames it or removes it: its folders, the accounts its agents may use, its icon and its color, kept in settings.json.',
   example: 'othrys polis --new --name athens --folders ~/projects --accounts claude:default,codex:default --icon owl --color teal',
   flags: {
     name: {
@@ -20,6 +23,15 @@ export const polisCommand = defineCommand({
     new: {
       type: 'boolean',
       description: 'Make a polis that does not exist yet; it needs --accounts. Without it, the polis must exist and only the given fields change.',
+    },
+    rename: {
+      type: 'string',
+      placeholder: '<name>',
+      description: 'The new name of the polis. Its Titans and its memory file move with it.',
+    },
+    remove: {
+      type: 'boolean',
+      description: 'Take the polis out of settings.json once no Titan is in it. Its memory file stays.',
     },
     folders: {
       type: 'string',
@@ -63,6 +75,17 @@ export const polisCommand = defineCommand({
       input.color,
     ].every(value => value === undefined)
 
+    if (input.rename !== undefined || input.remove) {
+      if (input.new || !nothing || (input.rename !== undefined && input.remove)) {
+        throw new UsageError({
+          message: '--rename and --remove each go alone',
+          fix: 'run one command for the name and another for the other fields',
+        })
+      }
+
+      return
+    }
+
     if (input.new && !accounts?.length) {
       throw new UsageError({
         message: 'a new polis needs at least one account',
@@ -74,11 +97,67 @@ export const polisCommand = defineCommand({
     if (!input.new && nothing) {
       throw new UsageError({
         message: 'nothing to change',
-        fix: 'add --folders, --accounts, --icon or --color, or --new to make the polis',
+        fix: 'add --folders, --accounts, --icon, --color, --rename or --remove, or --new to make the polis',
       })
     }
   },
-  run: ({ input }) => {
+  run: async ({ input }) => {
+    const write = {
+      name: input.name,
+      meta: meta({
+        values: {
+          ...input,
+          actor: input.actor ?? requestEnv().OTHRYS_ACTOR,
+        },
+      }),
+      ifRevision: integer({
+        value: input['if-revision'],
+        flag: '--if-revision',
+      }),
+    }
+
+    if (input.remove) {
+      const {
+        changed,
+        revision,
+      } = removePolis(write)
+
+      return {
+        removed: input.name,
+        changed,
+        revision,
+      }
+    }
+
+    if (input.rename !== undefined) {
+      const {
+        titans,
+        polis,
+        changed,
+        revision,
+      } = renamePolis({
+        ...write,
+        to: input.rename,
+      })
+
+      for (const titanId of titans.filter(id => titanExists({ titanId: id }))) {
+        await titanNotice({
+          titanId,
+          id: `polis:${input.name}:${revision}`,
+          at: write.meta.at,
+          text: `The polis ${input.name} is now called ${input.rename}. Its memory is memory/${polisFile({ polis: input.rename })}.`,
+          multiline: true,
+        })
+      }
+
+      return {
+        polis: input.rename,
+        ...polis,
+        changed,
+        revision,
+      }
+    }
+
     const change: PolisChange = {}
     const folders = LIST({ text: input.folders })
     const accounts = LIST({ text: input.accounts })
@@ -100,19 +179,9 @@ export const polisCommand = defineCommand({
     }
 
     const saved = savePolis({
-      name: input.name,
+      ...write,
       create: input.new === true,
       change,
-      meta: meta({
-        values: {
-          ...input,
-          actor: input.actor ?? requestEnv().OTHRYS_ACTOR,
-        },
-      }),
-      ifRevision: integer({
-        value: input['if-revision'],
-        flag: '--if-revision',
-      }),
     })
 
     return {

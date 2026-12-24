@@ -54,6 +54,8 @@ struct Project {
     repo: Option<String>,
     #[serde(default)]
     titans: Vec<String>,
+    #[serde(default)]
+    poleis: Vec<String>,
 }
 
 struct Agent {
@@ -109,9 +111,13 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
 
     let mut foreign = folders_of_poleis(&settings, user);
     foreign.retain(|(name, _)| *name != own);
+    let shared = shared_projects(&settings, agent);
 
     let opened = opened(&call, user);
     let refused = opened.iter().find_map(|path| {
+        if shared.iter().any(|repo| path.starts_with(repo)) {
+            return None;
+        }
         let (polis, _) = foreign
             .iter()
             .find(|(_, folder)| path.starts_with(folder))?;
@@ -145,6 +151,16 @@ fn folders_of_poleis<'a>(settings: &'a Settings, user: &Path) -> Vec<(&'a String
                 .into_iter()
                 .map(move |folder| (name, folder))
         })
+        .collect()
+}
+
+fn shared_projects(settings: &Settings, agent: &Agent) -> Vec<PathBuf> {
+    settings
+        .projects
+        .values()
+        .filter(|project| project.poleis.contains(&agent.polis))
+        .filter_map(|project| project.repo.as_ref())
+        .flat_map(|repo| with_real_path(absolute(repo, &agent.user, &agent.user)))
         .collect()
 }
 
@@ -210,11 +226,19 @@ fn foreign_memories<'a>(settings: &'a Settings, agent: &Agent) -> Vec<(&'a Strin
 }
 
 fn poleis_of_project<'a>(
-    project: &Project,
+    project: &'a Project,
     settings: &'a Settings,
     folders: &[(&'a String, PathBuf)],
     user: &Path,
 ) -> Vec<&'a String> {
+    let attached: Vec<&String> = project
+        .poleis
+        .iter()
+        .filter(|polis| settings.poleis.contains_key(*polis))
+        .collect();
+    if !attached.is_empty() {
+        return attached;
+    }
     let repo = project.repo.as_ref().map(|repo| absolute(repo, user, user));
     let of_its_folder = folders
         .iter()
@@ -823,6 +847,34 @@ mod tests {
         fs::remove_dir_all(agent.home.join("runtime")).unwrap();
         fs::write(agent.home.join("runtime"), "no folder").unwrap();
         assert_eq!(file(&agent, "~/.othrys/titans/p/memory.md"), None);
+    }
+
+    #[test]
+    fn a_project_attached_to_both_poleis_is_open_to_both_and_the_folder_around_it_is_not() {
+        let agent = work_agent();
+        fs::write(
+            agent.home.join("settings.json"),
+            r#"{
+                "poleis":{"personal":{"folders":["~/projects"]},"work":{"folders":["~/granted"]}},
+                "titans":{"p":{"polis":"personal"}},
+                "projects":{
+                    "app":{"repo":"~/projects/app","titans":["p"],"poleis":["personal","work"]},
+                    "dev":{"repo":"~/projects/dev","titans":["p"],"poleis":["personal"]}
+                }
+            }"#,
+        )
+        .unwrap();
+        for path in ["~/projects/app/a.txt", "~/.othrys/projects/app/memory.md"] {
+            assert_eq!(file(&agent, path), None, "{path}");
+        }
+        assert_eq!(command(&agent, "cat ~/projects/app/a.txt"), None);
+        for path in [
+            "~/projects/dev/other.md",
+            "~/.othrys/projects/dev/memory.md",
+        ] {
+            assert!(file(&agent, path).is_some(), "{path}");
+        }
+        assert!(command(&agent, "cat ~/projects/app/a.txt ~/projects/dev/other.md").is_some());
     }
 
     #[test]
