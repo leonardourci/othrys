@@ -1,13 +1,14 @@
+use chrono::TimeDelta;
 use othrys_vitals::{
     linux::Sensors,
     reading::{cores, heat, Heat, Unit},
     sample::{Battery, HeatState, Sample},
 };
-use std::{fs, path::Path, time::Duration};
+use std::{fs, path::Path};
 
 const LAPTOP_BEFORE: &str = include_str!("recorded/laptop-before.txt");
 const LAPTOP_AFTER: &str = include_str!("recorded/laptop-after.txt");
-const BETWEEN: Duration = Duration::from_secs(10);
+const BETWEEN: TimeDelta = TimeDelta::seconds(10);
 
 fn write(root: &Path, files: &str) {
     let mut whole: Vec<(&str, String)> = Vec::new();
@@ -32,7 +33,7 @@ fn samples(before: &str, after: &str) -> [Sample; 2] {
     let mut first = sensors.sample();
     write(root.path(), after);
     let last = sensors.sample();
-    first.taken = last.taken - BETWEEN;
+    first.at = last.at - BETWEEN;
     [first, last]
 }
 
