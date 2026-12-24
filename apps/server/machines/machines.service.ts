@@ -3,38 +3,16 @@ import type { Meta } from '#core/command-meta.ts'
 import { readSettings, saveSettings } from '#settings/store.ts'
 import { tailnetStatus, type TailnetStatus } from '#setup/tailscale.ts'
 import { TitanError } from '#store/errors.ts'
-import type { FoundMachine, Machine, MachineHistory, MachineReading } from './model.ts'
+import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading } from './model.ts'
 import { askHistory, askNow, saveName } from './vitals.ts'
 
-const VITALS_PORT = 4748
-const HERE = `http://127.0.0.1:${VITALS_PORT}`
-const TAILNET_NAME = '.ts.net'
 const RUNS_VITALS = [
   'linux',
   'macOS',
   'windows',
 ]
 
-const reachOf = ({ address }: { address: string }): Machine['reach'] =>
-  URL.parse(address)?.hostname.endsWith(TAILNET_NAME) ? 'tailscale' : 'address'
-
-function knownMachines(): Machine[] {
-  const {
-    here,
-    others,
-  } = readSettings().settings.machines
-
-  return [
-    {
-      address: here || HERE,
-      reach: 'here',
-    },
-    ...others.map(address => ({
-      address,
-      reach: reachOf({ address }),
-    })),
-  ]
-}
+const knownMachines = () => machinesIn({ settings: readSettings().settings.machines })
 
 function knownMachine({ address }: { address: string }): Machine {
   const machine = knownMachines().find(known => known.address === address)
@@ -230,22 +208,17 @@ export async function addMachine({
     }
   }
 
-  const machine: Machine = {
-    address,
-    reach: reachOf({ address }),
-    reading: await askNow({ address }),
+  const machines = {
+    ...settings.machines,
+    others: [
+      ...settings.machines.others,
+      address,
+    ],
   }
+  const reading = await askNow({ address })
   await saveSettings({
     titanId,
-    patch: {
-      machines: {
-        ...settings.machines,
-        others: [
-          ...settings.machines.others,
-          address,
-        ],
-      },
-    },
+    patch: { machines },
     meta: {
       ...meta,
       ifRevision: revision,
@@ -253,7 +226,10 @@ export async function addMachine({
   })
 
   return {
-    machine,
+    machine: {
+      ...knownMachine({ address }),
+      reading,
+    },
     changed: true,
   }
 }
