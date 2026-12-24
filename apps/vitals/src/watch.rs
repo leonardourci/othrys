@@ -1,7 +1,9 @@
 use crate::{
+    busiest,
     history::{self, CoresUsed, Minute},
     home::Home,
     log::{self, Line},
+    processes::Processes,
     reading::{self, Reading, Unit},
     sample::{HeatState, Sample},
     settings::Settings,
@@ -13,10 +15,12 @@ pub const EVERY: TimeDelta = TimeDelta::seconds(5);
 const MINUTE: TimeDelta = TimeDelta::minutes(1);
 /// Longer without a sample means that the computer slept or its clock was set.
 const GAP: TimeDelta = TimeDelta::seconds(20);
+const LONGEST_COMPARED: Duration = Duration::from_secs(80);
 
 #[derive(Default)]
 pub struct Watch {
     samples: Vec<Sample>,
+    processes: Option<(DateTime<Utc>, Processes)>,
     cleaned: Option<NaiveDate>,
     hot_minutes: u32,
     lost: Vec<&'static str>,
@@ -79,9 +83,23 @@ impl Watch {
             memory: reading::memory(),
             disk: reading::home_disk(),
             battery: last.battery,
+            busiest: self.busiest(home),
         };
         self.notice_heat(&minute, home);
         self.notice("vitals.history", history::append(home, &minute), home);
+    }
+
+    /// `None` for the first minute after a gap or a start, which has nothing to compare with.
+    fn busiest(&mut self, home: &Home) -> Option<Vec<busiest::Program>> {
+        if !Settings::read(home).unwrap_or_default().busiest_programs {
+            self.processes = None;
+            return None;
+        }
+        let now = (Utc::now(), Processes::now());
+        let (at, before) = self.processes.replace(now)?;
+        let (now, after) = self.processes.as_ref()?;
+        let passed = (*now - at).to_std().ok()?;
+        (passed <= LONGEST_COMPARED).then(|| busiest::between(&before, after, passed))
     }
 
     fn delete_older_days(&mut self, today: NaiveDate, home: &Home) {

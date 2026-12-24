@@ -45,15 +45,35 @@ fn process(id: libc::pid_t, scale: Scale) -> Option<Process> {
     if unsafe { libc::proc_pid_rusage(id, libc::RUSAGE_INFO_V2, into) } != 0 {
         return None;
     }
-    let own = used.ri_user_time + used.ri_system_time;
-    let children = used.ri_child_user_time + used.ri_child_system_time;
-    let nanoseconds =
-        u128::from(own + children) * u128::from(scale.above) / u128::from(scale.below.max(1));
+    let time = |units: u64| {
+        let nanoseconds =
+            u128::from(units) * u128::from(scale.above) / u128::from(scale.below.max(1));
+        Duration::from_nanos(nanoseconds as u64)
+    };
     Some(Process {
         id: id.unsigned_abs(),
         parent: about.pbi_ppid,
         started: about.pbi_start_tvsec * 1_000_000 + about.pbi_start_tvusec,
-        cpu: Duration::from_nanos(nanoseconds as u64),
+        name: name_of(&about),
+        own: time(used.ri_user_time + used.ri_system_time),
+        children: time(used.ri_child_user_time + used.ri_child_system_time),
         memory_bytes: used.ri_phys_footprint,
     })
+}
+
+fn name_of(about: &libc::proc_bsdinfo) -> String {
+    let text = |letters: &[libc::c_char]| {
+        let bytes: Vec<u8> = letters
+            .iter()
+            .map(|letter| letter.cast_unsigned())
+            .take_while(|byte| *byte != 0)
+            .collect();
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    let long = text(&about.pbi_name);
+    if long.is_empty() {
+        text(&about.pbi_comm)
+    } else {
+        long
+    }
 }

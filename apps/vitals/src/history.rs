@@ -1,4 +1,5 @@
 use crate::{
+    busiest::Program,
     home::Home,
     reading::{Heat, Space},
     sample::{Battery, HeatState},
@@ -24,6 +25,8 @@ pub struct Minute {
     pub memory: Option<Space>,
     pub disk: Option<Space>,
     pub battery: Option<Battery>,
+    #[serde(default)]
+    pub busiest: Option<Vec<Program>>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]

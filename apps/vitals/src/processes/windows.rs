@@ -14,7 +14,9 @@ pub fn all() -> Vec<Process> {
             id: process.pid().as_u32(),
             parent: process.parent().map_or(0, |parent| parent.as_u32()),
             started: process.start_time(),
-            cpu: Duration::from_millis(process.accumulated_cpu_time()),
+            name: process.name().to_string_lossy().into_owned(),
+            own: Duration::from_millis(process.accumulated_cpu_time()),
+            children: Duration::ZERO,
             memory_bytes: process.memory(),
         })
         .collect()
