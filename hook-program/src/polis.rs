@@ -294,6 +294,7 @@ fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
     let mut quote = None;
     let mut quoted_space = false;
     let mut program: Option<String> = None;
+    let mut cd_has_argument = false;
     let mut letters = command.chars().chain(['\n']);
     while let Some(letter) = letters.next() {
         if let Some(open) = quote {
@@ -310,7 +311,11 @@ fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
             '\\' => word.extend(letters.next().filter(|next| *next != '\n')),
             _ if letter.is_whitespace() || ";|&()<>`".contains(letter) => {
                 if !word.is_empty() {
+                    let is_program = program.is_none();
                     let program = program.get_or_insert_with(|| word.clone());
+                    if program == "cd" && !is_program {
+                        cd_has_argument = true;
+                    }
                     let named = path_part(&word);
                     let named = if quoted_space {
                         named.as_str()
@@ -319,7 +324,7 @@ fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
                     };
                     if program != "othrys" && !named.is_empty() {
                         let path = absolute(named, &cwd, user);
-                        if program == "cd" && path.is_dir() {
+                        if program == "cd" && !is_program && path.is_dir() {
                             cwd.clone_from(&path);
                         }
                         paths.push(path);
@@ -327,6 +332,9 @@ fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
                 }
                 word.clear();
                 quoted_space = false;
+                if "\n;|&()`".contains(letter) && program.as_deref() == Some("cd") && !cd_has_argument {
+                    cwd = user.to_owned();
+                }
                 match letter {
                     '(' => outer.push(cwd.clone()),
                     ')' => cwd = outer.pop().unwrap_or(cwd),
@@ -334,6 +342,7 @@ fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
                 }
                 if "\n;|&()`".contains(letter) {
                     program = None;
+                    cd_has_argument = false;
                 }
             }
             _ => word.push(letter),
@@ -501,6 +510,7 @@ mod tests {
         let agent = work_agent();
         let setup = agent.user.join("projects/dev/AGENTS.md");
         symlink(&setup, agent.user.join(".agents/AGENTS.md")).unwrap();
+        fs::create_dir_all(agent.user.join("granted/cd")).unwrap();
         assert!(command(&agent, "cat ~/projects/dev/AGENTS.md ~/projects/app/a.txt").is_some());
         for text in [
             "cat ~/projects/app/a.txt",
@@ -512,6 +522,8 @@ mod tests {
             "cat \"<user>/projects/my app/a.txt\"",
             "cat ~/projects/my\\ app/a.txt",
             "cd ~ && cat projects/app/a.txt",
+            "cd && cat projects/app/a.txt",
+            "cd ../projects && cat app/a.txt",
             "cd ~; ls projects",
             "(cd ~/.othrys && ls); cat ../projects/app/a.txt",
         ] {
