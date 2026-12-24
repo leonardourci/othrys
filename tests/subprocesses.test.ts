@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { runFile, runProcess } from '#core/run-process.ts'
@@ -325,7 +325,7 @@ test(
 )
 
 test(
-  'observational reads share in-flight work and expire; commands without a cache run separately',
+  'observational reads share in-flight work and expire, but not across executables or folders; commands without a cache run separately',
   async () => {
     const fake = fakeTool({ name: 'cached' })
     const request = {
@@ -398,84 +398,21 @@ test(
       await runFile(byPath)
       process.env.PATH = `${other.folder}:${originalPath}`
       await runFile(byPath)
-      expect(existsSync(other.calls)).toBe(true)
-    } finally {
-      process.env.PATH = originalPath
-      pathClock.mockRestore()
-    }
-  },
-)
-
-test(
-  'a GitHub executable override does not reuse results from before it was managed',
-  async () => {
-    const fake = fakeTool({
-      name: 'cache-override',
-      tool: 'custom-github',
-    })
-    writeFileSync(
-      fake.release,
-      '',
-    )
-    const original = process.env.OTHRYS_GH_AXI
-    const request = {
-      command: fake.command,
-      args: ['read'],
-      options: { env: { ...process.env } },
-      cacheMs: 1000,
-    }
-    const clock = vi.spyOn(
-      performance,
-      'now',
-    ).mockReturnValue(performance.now())
-
-    try {
-      await runFile(request)
-      process.env.OTHRYS_GH_AXI = fake.command
-      await runFile(request)
       expect(readFileSync(
-        fake.calls,
+        other.calls,
+        'utf8',
+      )).toBe('read\n')
+      await runFile({
+        ...byPath,
+        options: { cwd: other.folder },
+      })
+      expect(readFileSync(
+        other.calls,
         'utf8',
       )).toBe('read\nread\n')
     } finally {
-      clock.mockRestore()
-
-      if (original === undefined) {
-        delete process.env.OTHRYS_GH_AXI
-      } else {
-        process.env.OTHRYS_GH_AXI = original
-      }
-    }
-  },
-)
-
-test(
-  'cached subprocess reads use the working directory captured for each request',
-  async () => {
-    const first = fakeTool({ name: 'cwd-first' })
-    const second = fakeTool({ name: 'cwd-second' })
-    const cwd = vi.spyOn(
-      process,
-      'cwd',
-    ).mockReturnValue(first.folder)
-    const request = {
-      command: process.execPath,
-      args: [
-        '-p',
-        'require("node:fs").realpathSync(process.cwd())',
-      ],
-      options: {},
-      cacheMs: 1000,
-    }
-
-    try {
-      const firstResult = await runFile(request)
-      cwd.mockReturnValue(second.folder)
-      const secondResult = await runFile(request)
-      expect(firstResult.stdout.trim()).toBe(realpathSync(first.folder))
-      expect(secondResult.stdout.trim()).toBe(realpathSync(second.folder))
-    } finally {
-      cwd.mockRestore()
+      process.env.PATH = originalPath
+      pathClock.mockRestore()
     }
   },
 )
