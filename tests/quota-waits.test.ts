@@ -2722,7 +2722,7 @@ const continuedWork = ({
   })
   const limited = texts.findIndex(text => text.includes('Reach the limit'))
 
-  return texts.length > limited + 1
+  return limited >= 0 && texts.length > limited + 1
 }
 
 test.each([

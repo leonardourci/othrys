@@ -143,6 +143,7 @@ function exhaustedReset({
   const resets = windows
     .filter(window => window.used >= 100 && labels.includes(window.label.toLowerCase()))
     .map(window => Date.parse(window.resetsAt ?? ''))
+    .filter(Number.isFinite)
   const last = Math.max(...resets)
 
   return Number.isFinite(last) && last > Date.parse(at) ? new Date(last).toISOString() : undefined
