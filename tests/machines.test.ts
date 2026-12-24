@@ -67,7 +67,10 @@ test(
     const vitals = await fakeVitals()
     const titan = await useMachines({
       here: vitals.address,
-      others: [NOBODY],
+      others: [
+        NOBODY,
+        'http://[',
+      ],
     })
     const expected = [
       {
@@ -87,6 +90,10 @@ test(
       },
       {
         address: NOBODY,
+        reach: 'address',
+      },
+      {
+        address: 'http://[',
         reach: 'address',
       },
     ]

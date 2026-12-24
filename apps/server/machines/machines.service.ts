@@ -16,7 +16,7 @@ const RUNS_VITALS = [
 ]
 
 const reachOf = ({ address }: { address: string }): Machine['reach'] =>
-  new URL(address).hostname.endsWith(TAILNET_NAME) ? 'tailscale' : 'address'
+  URL.parse(address)?.hostname.endsWith(TAILNET_NAME) ? 'tailscale' : 'address'
 
 function knownMachines(): Machine[] {
   const {
