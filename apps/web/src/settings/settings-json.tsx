@@ -17,6 +17,16 @@ const NUMBER = 'block h-5 px-2.5 text-right data-changed:text-ink data-changed:s
 // Text not saved yet outlives the view, so looking at another section loses nothing.
 let unsaved: string | undefined
 
+// Chromium loses the first character when it redoes a text that ends in a line break, so the field has none.
+const withoutLastBreak = ({ answer }: { answer: unknown }) => {
+  const next = answer as SettingsText
+
+  return {
+    ...next,
+    text: next.text.trimEnd(),
+  }
+}
+
 const toneOf = ({ match }: { match: RegExpExecArray }) => {
   const [
     , text,
@@ -122,10 +132,12 @@ export function SettingsJson({
   }
 
   const read = async () => {
-    const next = await command({
-      name: 'settings-text',
-      args: ['read'],
-    }) as unknown as SettingsText
+    const next = withoutLastBreak({
+      answer: await command({
+        name: 'settings-text',
+        args: ['read'],
+      }),
+    })
 
     if (unsaved !== undefined && unsaved !== next.text) {
       setSaved(next)
@@ -201,14 +213,16 @@ export function SettingsJson({
     setError('')
 
     try {
-      const next = await command({
-        name: 'settings-text',
-        args: [
-          'save',
-          typed,
-          String(saved.revision),
-        ],
-      }) as unknown as SettingsText
+      const next = withoutLastBreak({
+        answer: await command({
+          name: 'settings-text',
+          args: [
+            'save',
+            typed,
+            String(saved.revision),
+          ],
+        }),
+      })
 
       if (next.mistakes.length) {
         setMistakes(next.mistakes)

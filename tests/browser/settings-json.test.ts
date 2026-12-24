@@ -44,11 +44,22 @@ const openJson = async () => {
   return {
     page,
     field,
-    typeSize: async ({ size }: { size: number }) => field.fill((await field.inputValue())
-      .replace(
-        /"fontSize": \d+/,
-        `"fontSize": ${size}`,
-      )),
+    typeSize: async ({ size }: { size: number }) => {
+      await field.evaluate(element => {
+        const input = element as HTMLTextAreaElement
+        const [
+          , key,
+          value,
+        ] = /("fontSize": )(\d+)/.exec(input.value)!
+        const start = input.value.indexOf(key!) + key!.length
+        input.focus()
+        input.setSelectionRange(
+          start,
+          start + value!.length,
+        )
+      })
+      await page.keyboard.type(String(size))
+    },
   }
 }
 
