@@ -27,7 +27,6 @@ async function requestPauseUnlocked({
   meta: Meta
   ask?: string
   message?: string
-  // Resume only this pause, so a newer stop stays.
   ifPaused?: string
 }): Promise<Record<string, unknown>> {
   const sourceState = loadTitan({ titanId }).state

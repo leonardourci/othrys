@@ -656,7 +656,7 @@ function threadEvents({
   })
 
   const moved = history.some(entry => entry.titan !== titanId)
-  const sentFromQueue = new Map(card.replies?.filter(reply => reply.sentAt)
+  const leftQueue = new Map(card.replies?.filter(reply => reply.sentAt)
     .map(reply => [
       reply.id,
       reply,
@@ -670,16 +670,25 @@ function threadEvents({
       ...event,
       seq: moved ? index + 1 : event.seq,
     }
-    const sent = numbered.type === 'card.replied' ? sentFromQueue.get(numbered.data.reply) : undefined
 
-    return numbered.type === 'card.replied' && sent?.sentAt ? {
+    if (numbered.type !== 'card.replied') {
+      return numbered
+    }
+
+    const sent = leftQueue.get(numbered.data.reply)
+
+    if (!sent?.sentAt) {
+      return numbered
+    }
+
+    return {
       ...numbered,
       at: sent.sentAt,
       data: {
         ...numbered.data,
         text: sent.text,
       },
-    } : numbered
+    }
   })
 }
 

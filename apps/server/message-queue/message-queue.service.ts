@@ -283,18 +283,20 @@ async function resumeForOwner({
 }) {
   const fromOwner = !agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')
 
-  if (fromOwner) {
-    await requestPause({
-      titanId,
-      scope,
-      resume: true,
-      ifPaused: pause,
-      meta: {
-        at: meta.at,
-        actor: meta.actor,
-      },
-    })
+  if (!fromOwner) {
+    return
   }
+
+  await requestPause({
+    titanId,
+    scope,
+    resume: true,
+    ifPaused: pause,
+    meta: {
+      at: meta.at,
+      actor: meta.actor,
+    },
+  })
 }
 
 export async function titanQueueCommand({
