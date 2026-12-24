@@ -555,7 +555,7 @@ test(
     expect(during.body).toMatchObject({
       server: {
         installed: true,
-        updating: true,
+        phase: 'ready',
       },
       model: { installed: true },
     })
@@ -567,7 +567,7 @@ test(
     })
     await until({
       what: 'the updated voice server to take over',
-      check: async () => ((await call()).body as VoiceStatus).server?.updating === undefined,
+      check: () => !readdirSync(programs).includes(asset.sha256),
     })
     expect((await call()).body).toMatchObject({ server: { installed: true } })
     expect(runningPid()).not.toBe(earlier)
@@ -618,13 +618,14 @@ test(
       text: 'Real proxy response',
     })
     expect(before.server?.error).toBeUndefined()
+    expect(before.server?.updating).toBeUndefined()
     const earlier = runningPid()
     publish()
     laterThanTheNextTry()
     expect((await dictate()).text).toBe('Real proxy response')
     await until({
       what: 'the new program to take over',
-      check: async () => ((await call()).body as VoiceStatus).server?.updating === undefined,
+      check: () => !readdirSync(programs).includes(asset.sha256),
     })
     const after = await dictate()
     expect(after).toMatchObject({
