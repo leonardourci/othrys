@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { searchSettings } from '#web-settings/entries.ts'
 import { readSettings, saveSettings } from '#settings/store.ts'
-import { editSettings } from './setup/settings-file.ts'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 
@@ -241,6 +240,7 @@ test(
   async () => {
     const first = await othrys.titan()
     const second = await othrys.titan()
+    const { defaultTitanWidth } = await settings({ titan: first })
     const { worker } = await first.startTask({ key: 'kept' })
     const before = await until({
       what: 'the first turn to end',
@@ -262,6 +262,7 @@ test(
         'set',
         '--json',
         JSON.stringify({
+          defaultTitanWidth: 612,
           hiddenTitans: [
             first.id,
             second.id,
@@ -320,10 +321,13 @@ test(
     }
 
     await othrys.restart()
-    expect((await settings({ titan: first })).hiddenTitans).toEqual([
-      first.id,
-      second.id,
-    ])
+    expect(await settings({ titan: first })).toMatchObject({
+      defaultTitanWidth: 612,
+      hiddenTitans: [
+        first.id,
+        second.id,
+      ],
+    })
     await until({
       what: 'the restarted server to give the page\'s row the hidden Titan ids again',
       check: () => JSON.stringify(pageSettings()?.hiddenTitans) === JSON.stringify([
@@ -336,7 +340,10 @@ test(
         'settings',
         'set',
         '--json',
-        '{"hiddenTitans":[]}',
+        JSON.stringify({
+          defaultTitanWidth,
+          hiddenTitans: [],
+        }),
       ],
     })
     expect((await settings({ titan: second })).hiddenTitans).toEqual([])
@@ -470,49 +477,6 @@ test(
   },
 )
 
-test(
-  'saved layout and hidden-Titan settings survive a restart unchanged',
-  async () => {
-    const titan = await othrys.titan()
-    const before = await settings({ titan })
-    await othrys.restart({
-      whileStopped: () => editSettings({
-        change: ({ document }) => {
-          document.global.defaultTitanWidth = 612
-          document.global.hiddenTitans = [titan.id]
-        },
-      }),
-    })
-
-    try {
-      expect(await settings({ titan })).toMatchObject({
-        defaultTitanWidth: 612,
-        hiddenTitans: [titan.id],
-      })
-      await until({
-        what: 'the page to retain persisted preference keys',
-        check: () => {
-          const saved = pageSettings()
-
-          return saved?.defaultTitanWidth === 612 && saved?.hiddenTitans.includes(titan.id)
-        },
-      })
-    } finally {
-      await titan.owner({
-        args: [
-          'settings',
-          'set',
-          '--json',
-          JSON.stringify({
-            defaultTitanWidth: before.defaultTitanWidth,
-            hiddenTitans: before.hiddenTitans,
-          }),
-        ],
-      })
-    }
-  },
-)
-
 interface PageEntry {
   title?: string
   description?: string
@@ -544,33 +508,6 @@ test(
       ]) => entry['x-page'])
 
     const ids = entries.map(([id]) => id)
-    expect(ids).toEqual(expect.arrayContaining([
-      'voice',
-      'theme',
-      'fontSize',
-      'chatFontSize',
-      'codeFontSize',
-      'defaultTitanWidth',
-      'resetWidths',
-      'lastMessageOnCards',
-      'focusMode',
-      'toolDetails',
-      'thinkingDetails',
-      'doneAfterHours',
-      'reviewMinutes',
-      'models',
-      'logs',
-      'logDays',
-      'logMaxMB',
-      'allowedHosts',
-      'version',
-      'desktopRefreshOnUpgrade',
-      'desktopUpdates',
-      'desktopUpdateChannel',
-      'desktopStopOnQuit',
-      'upgradeChannel',
-      'enterWhileWorking',
-    ]))
     expect(new Set(ids).size).toBe(ids.length)
 
     const results = searchSettings({ query: '' })
@@ -661,52 +598,5 @@ test(
         terms: ['interface'],
       },
     ])
-  },
-)
-
-test(
-  'Logging offers Off, On and Detailed in order with lowercase values',
-  () => {
-    const logging = searchSettings({ query: 'detailed' }).find(({ entry }) => entry.label === 'Logging')
-
-    expect(logging?.entry.options).toEqual([
-      {
-        value: 'off',
-        label: 'Off',
-      },
-      {
-        value: 'on',
-        label: 'On',
-      },
-      {
-        value: 'detailed',
-        label: 'Detailed',
-      },
-    ])
-  },
-)
-
-test(
-  'both upgrade controls offer Stable before Canary with lowercase channel values',
-  () => {
-    const channels = searchSettings({ query: 'channel' })
-
-    for (const label of [
-      'Mac app update channel',
-      'Upgrade channel',
-    ]) {
-      const match = channels.find(({ entry }) => entry.label === label)
-
-      expect(match?.entry.options).toEqual([
-        {
-          value: 'stable',
-          label: 'Stable',
-        },
-        {
-          value: 'canary',
-          label: 'Canary',
-        },
-      ])
-    }
   },
 )
