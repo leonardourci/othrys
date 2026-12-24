@@ -278,6 +278,8 @@ The `Hook program` workflow gives the server build and releases all five copies:
 
 `apps/vitals/` is `othrys-vitals`, a Rust program of its own that says how a computer is doing. It shares no code with Othrys, and its [README](../apps/vitals/README.md) covers its commands, JSON and tests. The `Vitals` workflow runs its formatting, Clippy and tests on Mac and Linux, both arm64 and x64, and on Windows x64, and installs it for real on each, for pull requests that change more than its Markdown, after `ci` approval. It has a workflow of its own because no other check depends on the program.
 
+Othrys brings the program along: `pnpm build` copies `apps/vitals/built/<platform>-<architecture>/` to `dist/vitals/`, or keeps the copies of the last build. A build without any works, and the Machines tab then offers no install. The `Rust program` workflow compiles the five copies (Mac arm64 and x64, static Linux x64 and arm64, Windows x64) for the server build and releases, and for pull requests that change the program. It takes them from the CI cache while the program, `rust-toolchain.toml` and the workflow stay the same, and fails when they pass 5 MiB together. The `Server build` workflow checks that the finished package holds all five. Raise the version in `apps/vitals/Cargo.toml` with every change of the program, because an upgrade never replaces an installed program with an older one.
+
 ## Settings schema
 
 `settings.schema.json` is written from `apps/server/settings/schema.ts`, which builds it from the constants the code validates with. Run `pnpm settings-schema` after changing a setting; a test fails while the checked-in file differs from the code.
