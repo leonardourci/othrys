@@ -828,6 +828,142 @@ test(
 )
 
 test(
+  'a project attached to poleis runs in its Titan\'s polis when that is one of them, else in its own, never refuses, and a started task stays in its polis',
+  async () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.third = {
+          folders: [],
+          accounts: ['claude:work'],
+        }
+      },
+    })
+
+    const startIn = async ({
+      name,
+      poleis,
+    }: {
+      name: string
+      poleis?: string[]
+    }) => {
+      const repo = titan.folder({ name: `work/${name}` })
+
+      for (const args of [
+        [
+          'init',
+          '-b',
+          'main',
+        ],
+        [
+          'commit',
+          '--allow-empty',
+          '-m',
+          'initial',
+        ],
+      ]) {
+        git({
+          cwd: repo,
+          args,
+        })
+      }
+
+      editSettings({
+        change: ({ document }) => {
+          document.projects[name] = {
+            repo,
+            titans: [titan.id],
+            ...poleis ? { poleis } : {},
+          }
+        },
+      })
+      const receipt = await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--title',
+          name,
+          '--key',
+          name,
+          '--project',
+          name,
+          '--level',
+          'medium',
+        ],
+      })
+
+      return {
+        cwd: receipt.agent.folder as string,
+        text: JSON.stringify(receipt),
+        login: await loginOf({ cwd: receipt.agent.folder as string }),
+      }
+    }
+
+    const both = await startIn({
+      name: 'both',
+      poleis: [
+        'work',
+        'personal',
+      ],
+    })
+    expect(both.login).toBe(personalLogin)
+    expect((await startIn({
+      name: 'only-work',
+      poleis: ['work'],
+    })).login).toBe(workLogin)
+    expect((await startIn({ name: 'by-folder' })).login).toBe(workLogin)
+
+    const elsewhere = await startIn({
+      name: 'elsewhere',
+      poleis: [
+        'work',
+        'third',
+      ],
+    })
+    const warning = 'project elsewhere is attached to the poleis work, third and not to personal, this Titan’s polis; the task runs in personal'
+    expect(elsewhere.login).toBe(personalLogin)
+    expect(elsewhere.text).toContain(warning)
+    expect(both.text).not.toContain('is attached to the poleis')
+    const { id } = await titan.task({ key: 'elsewhere' })
+    await until({
+      what: 'the warning on the task',
+      check: () => taskStateText({ task: id }).includes(warning),
+    })
+
+    const session = await titan.agent({ cwd: both.cwd })
+    await until({
+      what: 'the first turn to finish',
+      check: () => session.answered === 1,
+    })
+    await othrys.restart({ restored: titan })
+    editSettings({
+      change: ({ document }) => {
+        document.projects.both!.poleis = []
+      },
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'both',
+        '--text',
+        'one more thing',
+      ],
+    })
+    await until({
+      what: 'the started task to go on with its account',
+      check: () => othrys.claude.sessions.some(({
+        cwd,
+        env,
+        received,
+      }) => cwd === both.cwd && env.CLAUDE_CONFIG_DIR === personalLogin
+        && env.OTHRYS_POLIS === 'personal'
+        && received.some(text => text.includes('one more thing'))),
+    })
+  },
+)
+
+test(
   'a worker whose account left its polis does not start again after a restart, while a one-off keeps working',
   async () => {
     const start = async ({

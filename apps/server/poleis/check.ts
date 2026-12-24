@@ -95,9 +95,11 @@ const lookProblem = ({
 export const poleisWarnings = ({
   poleis,
   titans,
+  projects,
 }: {
   poleis: Poleis
   titans: Record<string, { polis?: string }>
+  projects: Record<string, { poleis?: string[] }>
 }): {
   polis: string
   problem: string
@@ -136,8 +138,17 @@ export const poleisWarnings = ({
     },
   ])
 
+  const unknown = Object.entries(projects).flatMap(([
+    name,
+    { poleis: attached = [] },
+  ]) => attached.filter(polis => !poleis[polis]).map(polis => ({
+    polis,
+    problem: `project ${name} is attached to polis ${polis}, which poleis does not have`,
+  })))
+
   return [
     ...entries,
     ...missing,
+    ...unknown,
   ]
 }

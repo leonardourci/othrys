@@ -600,6 +600,20 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
     ...titanIds({ description: 'The Titans that show the project’s row; an empty list detaches it everywhere and keeps its settings.' }),
     affects: ['which Titans’ rows, memory lists and task pickers show the project'],
   },
+  poleis: {
+    type: 'array',
+    description: 'The poleis the project is attached to. A task runs in the polis of its Titan when that one is listed, in the only one listed when it is not, and otherwise in its Titan’s polis with a warning. Leave it out to let the project’s folder decide. A task that has started stays in its polis.',
+    items: text({
+      description: 'A polis, as in poleis.<name>',
+      pattern: POLIS_NAME,
+    }),
+    uniqueItems: true,
+    requires: ['repo'],
+    affects: [
+      'which accounts new workers of the project may start on',
+      'which agents may open its folder and its memory',
+    ],
+  },
   landing: {
     ...choice({
       description: 'How a task’s work lands: pr through a pull request, branch as a commit on the task’s branch that the base fast-forwards to.',
