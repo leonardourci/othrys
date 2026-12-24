@@ -1,9 +1,11 @@
 import type { TitanProject } from '#projects/model.ts'
-import type { FolderListing } from '#projects/folders.ts'
+import type { FolderEntry, FolderListing } from '#projects/folders.ts'
 import { reference } from '#titan/mentions.ts'
 import { fileItem } from './mention-candidates.ts'
 import type { MentionItem } from './mention-picker.tsx'
-import type { TypedListing } from './path-completion.ts'
+import { splitPath, type TypedListing } from './path-completion.ts'
+
+type Candidate = FolderEntry & Pick<MentionItem, 'detail' | 'place'>
 
 export const CLONE_URL = /^(?:https?:\/\/|git@)\S+$/
 
@@ -47,7 +49,7 @@ export function folderSuggestions({
   }
 
   // A typed path lists only what is under it; other Titans' projects would match any path.
-  const candidates = (typedPath ? [] : otherProjects).map(project => ({
+  const candidates: Candidate[] = (typedPath ? [] : otherProjects).map(project => ({
     ...project,
     detail: `In ${project.titan}`,
   }))
@@ -64,8 +66,8 @@ export function folderSuggestions({
   for (const folder of folders) {
     candidates.push({
       ...folder,
-      titan: '',
-      detail: folder.path,
+      detail: '',
+      place: splitPath(folder).directory,
     })
   }
 
@@ -80,6 +82,7 @@ export function folderSuggestions({
         kind: 'project',
         title: folder.name,
         detail: folder.detail,
+        place: folder.place,
         icons: ['project'],
         group: 'Folders',
         insert: reference({
@@ -92,7 +95,10 @@ export function folderSuggestions({
     }
   }
 
-  const files = typedPath ? (listing?.files ?? []).map(fileItem) : []
+  const files = typedPath ? (listing?.files ?? []).map(file => ({
+    ...fileItem(file),
+    place: splitPath(file).directory,
+  })) : []
 
   return [
     ...items,

@@ -122,7 +122,7 @@ function Choices({
         aria-controls={id}
         aria-activedescendant={marked && `${id}-${active}`}
         placeholder={placeholder}
-        className={into ? 'font-mono' : undefined}
+        className="rounded-none border-0 border-b bg-transparent px-1 outline-none focus:border-gold"
         spellCheck={false}
         value={query}
         onChange={event => type({ text: event.target.value })}
@@ -131,14 +131,13 @@ function Choices({
       <SuggestionPicker
         id={id}
         inline
-        className="h-60 overflow-y-auto"
+        className="h-60"
         anchor={field}
         matches={matches}
         active={active}
         choose={choose}
         label={fieldLabel}
         empty={empty}
-        hint={into ? 'Enter picks, Tab opens' : 'Tab or Enter picks'}
       />
     </div>
   )
