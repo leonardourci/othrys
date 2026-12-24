@@ -5953,13 +5953,24 @@ test(
         'list',
       ],
     })).toContain(`${copy!.path} `)
-    expect((await titan.owner({
-      args: [
-        'task',
-        'copy',
-        'half-checked',
-      ],
-    })).copy).toMatchObject({
+    // The command refuses while the cleanup of this start still holds the copy.
+    const kept = await until({
+      what: 'the cleanup to finish with the copy',
+      check: async () => {
+        try {
+          return (await titan.owner({
+            args: [
+              'task',
+              'copy',
+              'half-checked',
+            ],
+          })).copy
+        } catch {
+          return undefined
+        }
+      },
+    })
+    expect(kept).toMatchObject({
       state: 'flagged',
       reason: UNCOMMITTED,
     })
