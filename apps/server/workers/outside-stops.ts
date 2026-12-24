@@ -30,18 +30,21 @@ function announce({ agents }: { agents: EndedAgent[] }): void {
 
   for (const titanId of new Set(agents.map(agent => agent.titanId))) {
     const own = agents.filter(agent => agent.titanId === titanId)
-    const { cards } = loadTitan({ titanId }).state
-    const names = own.map(({ task }) => task === TITAN_CARD ? 'Titan' : cards[task]?.title ?? task)
     background({
       name: 'outside stop notice',
       context: { titanId },
-      run: () => titanNotice({
-        titanId,
-        id: `outside-stop:${at}`,
-        at,
-        text: `Something outside Othrys stopped several agents at once, here ${names.join(', ')}. The ones that were working go on by themselves.`,
-        multiline: true,
-      }),
+      run: async () => {
+        const { cards } = loadTitan({ titanId }).state
+        const names = own.map(({ task }) => task === TITAN_CARD ? 'Titan' : cards[task]?.title ?? task)
+
+        await titanNotice({
+          titanId,
+          id: `outside-stop:${at}`,
+          at,
+          text: `Something outside Othrys stopped several agents at once, here ${names.join(', ')}. The ones that were working go on by themselves.`,
+          multiline: true,
+        })
+      },
     })
   }
 }
