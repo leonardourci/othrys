@@ -33,6 +33,6 @@ Then take the first one that is enough:
 
 - [ ] Change nothing by default: list what would happen, and do it only with `--apply`. List what stays too, with the reason.
 - [ ] First leave alone every folder that a running program or another task uses.
-- [ ] To delete a folder, move it aside with one rename, check it there, and then delete it. Move it back when it holds unsaved work. The next run finds a folder that a stop left aside, and moves it back or finishes the delete.
+- [ ] To delete a folder, move it aside with one rename, check it there, and then delete it. Move it back when it holds unsaved work. When a stop left one aside, the next run checks it the same way: it moves back a folder with unsaved work and deletes any other.
 - [ ] To move something to another place, copy it, compare the copy, and only then remove the original.
 - [ ] Test a stop in the middle, a half-written file, a home already in use and a second run, always on a scratch home.
