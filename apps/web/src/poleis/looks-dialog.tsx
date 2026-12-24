@@ -18,7 +18,6 @@ export function LooksDialog({
   name: string
   polis: Pick<Polis, 'icon' | 'color'>
   change({ look }: { look: PolisLook }): void
-  // Only a polis without Titans can go.
   remove?(): void
   close(): void
 }) {
