@@ -186,7 +186,6 @@ export function messageEntry({
       && (message.actor === 'othrys' || message.id.endsWith(':line')),
     task: message.task || undefined,
     commit: message.commit,
-    queued: message.queued,
   }
 }
 
@@ -411,10 +410,6 @@ export function titanMessages({
           copy.task = message.task
         }
 
-        if (message.queued) {
-          copy.queued = true
-        }
-
         if (ownerActor({ actor: message.actor })) {
           owned.push({
             message,
@@ -516,10 +511,15 @@ export function messageReceipts({
   // recorded time, it shows no receipt.
   let laterReceived = false
 
+  const newestFirst = owned.toReversed().toSorted((
+    a,
+    b,
+  ) => b.message.at.localeCompare(a.message.at))
+
   for (const {
     message,
     entry,
-  } of owned.toReversed()) {
+  } of newestFirst) {
     entry.sent = message.at
 
     if (serverCommandText({ text: message.text })) {
