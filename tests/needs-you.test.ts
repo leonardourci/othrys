@@ -774,6 +774,8 @@ test(
     for (const value of [
       'tomorrow until 30',
       '2026-12-24',
+      '2026-13-24T15:00Z',
+      '2026-12-24T15:00Z extra',
       '999999999999999999999',
     ]) {
       const invalidUntil = await caller.refused({
