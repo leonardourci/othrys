@@ -608,8 +608,7 @@ export function App() {
         press.current = null
       }
 
-      // The browser itself scrolls the axis for a new window size.
-      const forgetOwnerScroll = () => {
+      const forgetOwnerScrollOnResize = () => {
         ownerAxisScroll.current = false
       }
 
@@ -658,7 +657,7 @@ export function App() {
       )
       addEventListener(
         'resize',
-        forgetOwnerScroll,
+        forgetOwnerScrollOnResize,
         options,
       )
 
