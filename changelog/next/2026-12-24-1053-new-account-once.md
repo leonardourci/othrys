@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **A new account is added once.** Pressing Enter a second time while its form closed added the same login twice.
+- **A new account is added once.** Pressing Enter a second time while the form was still saving added the same login twice.
 
 ## Upgrade notes
 
