@@ -40,14 +40,15 @@ function Facts({
     at: hottest.at,
     range,
   })
+  const firstHot = hot.first
   const times = hot.times === 1 ? 'once' : `${hot.times} times`
   const saysWhenHot = reading.heat.state !== null
 
   return (
     <>
       {hottest && <Chip onClick={() => go({ at: hottest.at })}>Hottest: {Math.round(hottest.celsius)} °C {isLong({ id: range }) ? 'on' : 'at'} {moment}</Chip>}
-      {hot.first !== undefined && (
-        <Chip className="text-red" onClick={() => go({ at: hot.first! })}>Slowed down {times}, {lengthText({ minutes: hot.minutes })}</Chip>
+      {firstHot !== undefined && (
+        <Chip className="text-red" onClick={() => go({ at: firstHot })}>Slowed down {times}, {lengthText({ minutes: hot.minutes })}</Chip>
       )}
       {saysWhenHot && hot.times === 0 && <span className="text-meta text-muted">Never slowed down in this time.</span>}
     </>

@@ -73,6 +73,20 @@ const hourText = ({ at }: { at: number }) => new Date(at).toLocaleTimeString(
   { hour: 'numeric' },
 )
 
+const markText = ({
+  at,
+  range,
+}: {
+  at: number
+  range: RangeId
+}) => {
+  if (isLong({ id: range })) {
+    return dayText({ at })
+  }
+
+  return range === 'hour' ? clockText({ at }) : hourText({ at })
+}
+
 export interface TimeMark {
   at: number
   left: number
@@ -94,7 +108,10 @@ export function timeMarks({
     marks.push({
       at,
       left: (at - span.from) / (span.to - span.from) * 100,
-      text: isLong({ id: range }) ? dayText({ at }) : range === 'hour' ? clockText({ at }) : hourText({ at }),
+      text: markText({
+        at,
+        range,
+      }),
     })
   }
 

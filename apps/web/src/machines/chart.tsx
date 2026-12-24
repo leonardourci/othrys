@@ -177,9 +177,10 @@ export const Chart = memo(({
   marks: TimeMark[]
 }) => {
   const hot = measure.marksHeat ? hotSpans({ points: view.points }) : []
-  const unwatched = view.since === undefined ? 0 : placeIn({
+  const { since } = view
+  const unwatched = since === undefined ? 0 : placeIn({
     at: Math.min(
-      view.since,
+      since,
       view.span.to,
     ),
     span: view.span,
@@ -249,11 +250,11 @@ export const Chart = memo(({
         })}
         <Lines view={view} measure={measure} />
       </svg>
-      {unwatched > ROOM_FOR_TEXT && (
+      {since !== undefined && unwatched > ROOM_FOR_TEXT && (
         <span
           className="absolute inset-y-0 left-0 grid items-center overflow-hidden pr-2 text-right text-meta text-muted"
           style={runtimeStyle({ width: `${unwatched}%` })}
-        >No readings before {dayText({ at: view.since! })}
+        >No readings before {dayText({ at: since })}
         </span>
       )}
       {view.loading.map(span => {
