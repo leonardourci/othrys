@@ -400,7 +400,7 @@ test(
 
     await usage.getByRole(
       'list',
-      { name: 'What ran on this machine' },
+      { name: 'What ran here' },
     ).getByRole(
       'button',
       { name: 'Open Task unwatched' },
