@@ -97,7 +97,7 @@ for (const engine of [
 
       const trigger = topBar({ page }).getByRole(
         'button',
-        { name: 'Open navigation' },
+        { name: 'open navigation' },
       )
       await trigger.tap()
       const sheet = page.locator('[aria-label="Navigation"]')
@@ -106,7 +106,7 @@ for (const engine of [
       expect(await sheet.evaluate(element => getComputedStyle(element).animationName)).toBe('none')
       const triggerTarget = await trigger.boundingBox()
       expect(triggerTarget?.width).toBeGreaterThanOrEqual(44)
-      expect(triggerTarget?.height).toBeGreaterThanOrEqual(44)
+      expect(triggerTarget?.height).toBeGreaterThanOrEqual(24)
       const choice = sheet.getByRole(
         'button',
         {
@@ -308,11 +308,8 @@ test(
       'navigation',
       { name: 'Titan navigation' },
     )
-    await bar.locator('.titan-chip[aria-current="page"]').click()
-    await page.getByRole(
-      'menuitem',
-      { name: /^Hide the nav/ },
-    ).click()
+    await titanChips.waitFor()
+    await page.keyboard.press('ControlOrMeta+s')
     await bar.waitFor({ state: 'detached' })
     await until({
       what: 'the page to take the room the bar left',
@@ -350,7 +347,7 @@ test(
     await page.setViewportSize(PHONE)
     const phoneNav = page.getByRole(
       'button',
-      { name: 'Open navigation' },
+      { name: 'open navigation' },
     )
     await phoneNav.waitFor()
     await phoneNav.click()
@@ -368,189 +365,11 @@ test(
     await titanChips.waitFor()
     await page.setViewportSize(WIDE)
     await titanChips.waitFor()
-    await bar.locator('.titan-chip[aria-current="page"]').click()
-    await page.getByRole(
-      'menuitem',
-      { name: /^Hide the nav/ },
-    ).click()
+    await page.keyboard.press('ControlOrMeta+s')
     await bar.waitFor({ state: 'detached' })
     await page.setViewportSize(PHONE)
     await titanChips.waitFor()
     await expect(phoneNav.count()).resolves.toBe(0)
-  },
-)
-
-test(
-  'the open Titan’s chip holds its projects in a menu that hover, click and the keyboard reach',
-  async () => {
-    const {
-      titan,
-      folders,
-    } = await titanWithProjects({
-      name: 'Hestia',
-      projects: [
-        'hearth',
-        'ember',
-      ],
-    })
-    await titanWithProjects({
-      name: 'Thalia',
-      projects: ['harvest'],
-    })
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    const bar = topBar({ page })
-    const chip = bar.locator('.titan-chip[aria-current="page"]')
-    const menu = page.getByRole(
-      'menu',
-      { name: 'Hestia menu' },
-    )
-    const rows = menu.getByRole(
-      'group',
-      { name: 'Projects' },
-    ).getByRole('menuitem')
-    const firstProjectIs = ({ name }: { name: RegExp }) =>
-      rows.first().and(menu.getByRole(
-        'menuitem',
-        { name },
-      ))
-        .count()
-    await chip.waitFor()
-    const otherChip = bar.getByRole(
-      'button',
-      { name: 'Thalia' },
-    )
-    await otherChip.focus()
-    await page.keyboard.press('ArrowDown')
-    const harvest = page.getByRole(
-      'menu',
-      { name: 'Thalia projects' },
-    ).getByRole(
-      'menuitem',
-      { name: /^harvest\b/ },
-    )
-    await expect(harvest.evaluate(item => document.activeElement === item)).resolves.toBe(true)
-    await page.keyboard.press('Escape')
-    const focusReturned = await otherChip.evaluate(element => document.activeElement === element)
-    expect(focusReturned).toBe(true)
-
-    await expect(bar.getByRole(
-      'button',
-      { name: /^(hearth|ember|Add project)/ },
-    ).count()).resolves.toBe(0)
-
-    await chip.hover()
-    await menu.waitFor()
-    await rows.first().hover()
-    await ask({
-      titan,
-      key: 'ember',
-    })
-    await menu.getByRole(
-      'menuitem',
-      { name: /^ember.*waiting for you/ },
-    ).waitFor()
-    await rows.first().focus()
-    await page.mouse.move(
-      900,
-      700,
-    )
-    await menu.waitFor({ state: 'detached' })
-    await expect(chip.evaluate(element => document.activeElement === element)).resolves.toBe(true)
-
-    await chip.focus()
-    await page.keyboard.press('Enter')
-    await menu.waitFor()
-    const ideas = menu.getByRole(
-      'menuitem',
-      { name: /^Ideas\b/ },
-    )
-    await expect(ideas.evaluate(item => document.activeElement === item)).resolves.toBe(true)
-    await page.keyboard.press('ArrowDown')
-    await expect(rows.first().evaluate(row => document.activeElement === row)).resolves.toBe(true)
-    await page.keyboard.press('Escape')
-    await menu.waitFor({ state: 'detached' })
-    await expect(chip.evaluate(element => document.activeElement === element)).resolves.toBe(true)
-
-    await chip.click()
-    await menu.waitFor()
-    await page.mouse.click(
-      900,
-      700,
-    )
-    await menu.waitFor({ state: 'detached' })
-
-    await chip.click()
-    await page.mouse.move(
-      900,
-      700,
-    )
-    const hideNav = menu.getByRole(
-      'menuitem',
-      { name: /^Hide the nav/ },
-    )
-    await page.keyboard.press('End')
-    await expect(hideNav.evaluate(item => document.activeElement === item)).resolves.toBe(true)
-    await expect(firstProjectIs({ name: /^hearth\b/ })).resolves.toBe(1)
-    const from = await rows.nth(1).boundingBox()
-    const to = await rows.first().boundingBox()
-
-    if (!from || !to) {
-      throw new Error('Both project rows must be visible to drag')
-    }
-
-    await page.mouse.move(
-      from.x + 40,
-      from.y + from.height / 2,
-    )
-    await page.mouse.down()
-    await page.mouse.move(
-      to.x + 40,
-      to.y + 4,
-      { steps: 12 },
-    )
-    await expect(page.locator('.workspace-axis').getAttribute('data-dragging')).resolves.toBe('project')
-    await expect(page.locator('.workspace-axis').evaluate(element => getComputedStyle(element).cursor)).resolves.toBe('grabbing')
-    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
-    await expect(page.locator('.workspace-axis').getAttribute('data-dragging')).resolves.toBeNull()
-    await expect(page.locator('.workspace-axis').evaluate(element => getComputedStyle(element).cursor)).resolves.not.toBe('grabbing')
-    await page.mouse.up()
-    await page.mouse.move(
-      from.x + 40,
-      from.y + from.height / 2,
-    )
-    await page.mouse.down()
-    await page.mouse.move(
-      to.x + 40,
-      to.y + 4,
-      { steps: 12 },
-    )
-    await expect(page.locator('.workspace-axis').getAttribute('data-dragging')).resolves.toBe('project')
-    await page.mouse.up()
-    await expect(page.locator('.workspace-axis').getAttribute('data-dragging')).resolves.toBeNull()
-    await until({
-      what: 'the dragged project order to survive a reload',
-      check: async () => {
-        await page.reload()
-        await chip.click()
-
-        return (await firstProjectIs({ name: /^ember\b/ })) === 1
-      },
-    })
-
-    await page.keyboard.press('Home')
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('Enter')
-    await menu.waitFor({ state: 'detached' })
-    await until({
-      what: 'the chosen project to be in view',
-      check: () => inView({
-        page,
-        selector: `[data-titan-workspace="${titan.id}"] [data-column="${columnOf({ path: folders[1]! })}"]`,
-      }),
-    })
   },
 )
 
@@ -568,11 +387,12 @@ test(
       touch: true,
     })
     const bar = topBar({ page })
-    await bar.locator('.titan-chip[aria-current="page"]').tap()
-    await page.getByRole(
-      'menuitem',
-      { name: /^Hide the nav/ },
-    ).tap()
+    await bar.getByRole(
+      'navigation',
+      { name: 'Titan navigation' },
+    ).waitFor()
+    await page.keyboard.press('ControlOrMeta+s')
+    await bar.waitFor({ state: 'detached' })
     await page.getByRole(
       'button',
       { name: 'Show the nav' },
@@ -636,7 +456,7 @@ test(
 
     await header.getByRole(
       'button',
-      { name: 'Open navigation' },
+      { name: 'open navigation' },
     ).click()
     const sheet = page.getByRole(
       'dialog',

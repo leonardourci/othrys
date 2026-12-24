@@ -182,10 +182,12 @@ for (const engine of ENGINES) {
       expect(await workspace.locator('.titan-head').count()).toBe(0)
       await expect(header.getByRole(
         'navigation',
-        { name: 'Main pages' },
-      ).getByRole('button')
-        .first()
-        .getAttribute('aria-label')).resolves.toBe('Stop everything')
+        { name: 'Titan navigation' },
+      ).getByRole(
+        'button',
+        { name: 'Stop everything' },
+      )
+        .count()).resolves.toBe(1)
       await expect(sideways({ page })).resolves.toEqual({
         page: 0,
         scrollers: 0,
@@ -193,7 +195,7 @@ for (const engine of ENGINES) {
 
       await header.getByRole(
         'button',
-        { name: 'Open navigation' },
+        { name: 'open navigation' },
       ).tap()
       const sheet = page.getByRole(
         'dialog',
@@ -229,7 +231,7 @@ for (const engine of ENGINES) {
 
       await header.getByRole(
         'button',
-        { name: 'Open navigation' },
+        { name: 'open navigation' },
       ).tap()
       await sheet.getByRole(
         'button',

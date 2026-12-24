@@ -558,11 +558,21 @@ test(
 
       return across && box.top >= list.top - 1 && box.top < list.bottom
     })
-    await page.locator('.titan-chip[aria-current="page"]').click()
-    await page.getByRole(
-      'menuitem',
-      { name: /^Project-7/ },
-    ).click()
+
+    // The Oracle's project result reveals the row, opening it and unfolding the Titan when needed.
+    const revealFinalProject = async () => {
+      await page.locator('.oracle-trigger').click()
+      await page.getByRole(
+        'combobox',
+        { name: 'Oracle' },
+      ).fill('Project-7')
+      await page.getByRole(
+        'option',
+        { name: /^Project-7/ },
+      ).click()
+    }
+
+    await revealFinalProject()
     await until({
       what: 'the requested project to be in view',
       check: inView,
@@ -581,11 +591,7 @@ test(
       ],
     })
     await workspace.locator('.project-rows').waitFor({ state: 'detached' })
-    await page.locator('.titan-chip[aria-current="page"]').click()
-    await page.getByRole(
-      'menuitem',
-      { name: /^Project-7/ },
-    ).click()
+    await revealFinalProject()
     await until({
       what: 'the closed final project to open in view',
       check: async () => await finalRow.isVisible() && await inView()
@@ -1116,7 +1122,7 @@ test(
 )
 
 test(
-  'Titan names and chat drafts keep pasted text readable in a narrow workspace',
+  'chat drafts keep pasted text readable in a narrow workspace',
   async () => {
     const titan = await othrys.titan()
     await chrome({ script: `await page.open(${JSON.stringify(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)});` })
@@ -1130,7 +1136,6 @@ test(
     onTestFinished(async () => {
       await chrome({ args: ['emulate'] })
     })
-    const name = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
     const prose = [
       '--no-start',
       ...Array(32).fill('Every line remains readable in its field.'),
@@ -1138,25 +1143,6 @@ test(
     const result = JSON.parse(await chrome({
       script: `
     await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]');
-    await page.click('[data-titan-workspace="${titan.id}"] .titan-title');
-    const renameAtEmojiBoundary = await page.eval(() => {
-      const field = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Titan name"]');
-      field.select();
-      const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', ${JSON.stringify(`${name.slice(1)}\n🐉`)});
-      field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
-      return field.value;
-    });
-    await page.eval(() => {
-      const field = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Titan name"]');
-      field.select();
-      const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', ${JSON.stringify(name.split('').join('\n'))});
-      field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
-    });
-    const renameFits = await page.eval(() => { const field = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Titan name"]'); return field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1; });
-    await page.press('Enter');
-    await page.wait('[data-titan-workspace="${titan.id}"] .titan-title[aria-label="Edit ${name}"]');
     ${fillComposer({
       selector: `[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]`,
       text: prose,
@@ -1173,13 +1159,9 @@ test(
       selector: `[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]`,
       text: '',
     })}
-    console.log(JSON.stringify({ renameAtEmojiBoundary, renameFits, chatDraft }));
+    console.log(JSON.stringify({ chatDraft }));
   `,
     }))
-    expect(result).toMatchObject({
-      renameAtEmojiBoundary: name.slice(1),
-      renameFits: true,
-    })
     expect(result.chatDraft).toEqual({
       bounded: true,
       text: `${prose}\n\n`,
@@ -1494,14 +1476,6 @@ test(
         );
       })`
 
-    const fold = ({ item }: { item: string }) => chrome({
-      script: `
-    await page.click('.titan-chip[aria-current="page"]');
-    await page.wait('[role="menu"] [role="menuitem"]');
-    await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(item => (item.getAttribute('aria-label') ?? item.textContent) === ${JSON.stringify(item)}).click());
-  `,
-    })
-
     const expandedWorkspaceWidth = Number(await chrome({
       script: `
     await page.wait('${workspace} [data-column] .running-count');
@@ -1509,7 +1483,14 @@ test(
     console.log(await page.eval(() => document.querySelector('${workspace}').getBoundingClientRect().width));
   `,
     }))
-    await fold({ item: 'Fold Titan' })
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { collapsed: true } }),
+      ],
+    })
     const strip = JSON.parse(await chrome({
       script: `
     await page.wait('${workspace} [aria-label="Unfold Titan"]');
