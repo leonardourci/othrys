@@ -22,14 +22,25 @@ let abandoned = setTimeout(
   limit,
 )
 
+const followers = new Set()
+let followed = 0
+
+process.on(
+  'SIGUSR2',
+  () => followers.forEach(res => res.end()),
+)
+
 const follow = ({ res }) => {
   clients++
+  followed++
+  followers.add(res)
   clearTimeout(abandoned)
   res.writeHead(200).write('\n')
   res.once(
     'close',
     () => {
       clients--
+      followers.delete(res)
 
       if (!clients) {
         abandoned = setTimeout(
@@ -101,6 +112,7 @@ const server = createServer((
     : {
       phase: state.installed ? 'unloaded' : 'missing',
       verificationCalls: state.verifications,
+      followed,
       model,
       models: [model],
       downloadedBytes: 0,

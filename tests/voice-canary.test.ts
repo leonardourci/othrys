@@ -199,7 +199,7 @@ beforeEach(() => {
   )
   Object.assign(
     process.env,
-    fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
+    fakeGithubTools({ answers: 'upgrade-gh-answers.mjs' }),
   )
   process.env.OTHRYS_FAKE_UPGRADE_ARTIFACT = configFile
   delete process.env.OTHRYS_VOICE_SERVER
@@ -559,6 +559,17 @@ test(
       },
       model: { installed: true },
     })
+    const followed = async () => ((await call()).body as { followed: number }).followed
+    const before = await followed()
+    process.kill(
+      earlier,
+      'SIGUSR2',
+    )
+    await until({
+      what: 'Othrys to listen to the same voice server again',
+      check: async () => await followed() === before + 1,
+    })
+    expect((await dictate()).text).toBe('Real proxy response')
     expect(runningPid()).toBe(earlier)
     expect(readdirSync(programs)).toContain(asset.sha256)
     service!.dictations.recorded({

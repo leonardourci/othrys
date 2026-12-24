@@ -46,6 +46,15 @@ const COMMAND_REGISTRY = {
     repeatable: true,
   },
   polis: { page: true },
+  machines: {
+    page: true,
+    repeatable: true,
+    scope: { reads: [''] },
+  },
+  machine: {
+    page: true,
+    repeatable: true,
+  },
   page: {
     page: true,
     repeatable: true,

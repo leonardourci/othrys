@@ -57,14 +57,38 @@ let abandoned = setTimeout(
   limit,
 )
 
+const followers = new Set()
+
+process.on(
+  'SIGTERM',
+  () => {
+    followers.forEach(res => res.write(`${JSON.stringify({
+      operation: 'voice.server.stop',
+      action: 'signal',
+      ms: 10,
+    })}\n`))
+    setTimeout(
+      () => process.exit(0),
+      100,
+    )
+  },
+)
+
+process.on(
+  'SIGUSR2',
+  () => followers.forEach(res => res.end()),
+)
+
 const follow = ({ res }) => {
   clients++
+  followers.add(res)
   clearTimeout(abandoned)
   res.writeHead(200).write('\n')
   res.once(
     'close',
     () => {
       clients--
+      followers.delete(res)
 
       if (!clients) {
         abandoned = setTimeout(

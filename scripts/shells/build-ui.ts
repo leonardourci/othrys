@@ -3,7 +3,7 @@ import { build } from 'vite'
 
 export async function buildShellUi() {
   const output = await build({
-    configFile: 'ui/shell.vite.config.ts',
+    configFile: 'apps/web/shell.vite.config.ts',
     configLoader: 'native',
   })
   await rename(

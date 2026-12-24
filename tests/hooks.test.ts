@@ -13,7 +13,7 @@ import { logFiles } from '#diagnostics/log-files.ts'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { syncBuiltinESMExports } from 'node:module'
-import fs, { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
+import fs, { chmodSync, existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -1416,22 +1416,22 @@ test(
 )
 
 test(
-  'setup check names gh-axi as missing until it is a file that can run',
+  'setup check names gh as missing until it runs and is signed in',
   async () => {
     const titan = await othrys.titan()
-    const folder = titan.folder({ name: 'gh-axi-check' })
+    const folder = titan.folder({ name: 'gh-check' })
     const file = join(
       folder,
-      'gh-axi',
+      'gh',
     )
     writeFileSync(
       file,
       '',
     )
-    const missing = async ({ ghAxi }: { ghAxi: string }) => (parsed(await operation({
+    const missing = async ({ gh }: { gh: string }) => (parsed(await operation({
       env: {
         ...process.env,
-        OTHRYS_GH_AXI: ghAxi,
+        OTHRYS_GH: gh,
       },
       args: [
         'setup',
@@ -1441,7 +1441,7 @@ test(
       ],
     })).missing ?? []).map((item: { name: string }) => item.name)
 
-    for (const ghAxi of [
+    for (const gh of [
       join(
         folder,
         'absent',
@@ -1449,10 +1449,23 @@ test(
       folder,
       file,
     ]) {
-      expect(await missing({ ghAxi })).toContain('gh-axi')
+      expect((await missing({ gh })).filter((name: string) => name === 'gh')).toEqual(['gh'])
     }
 
-    expect(await missing({ ghAxi: process.execPath })).not.toContain('gh-axi')
+    writeFileSync(
+      file,
+      '#!/bin/sh\n[ "$*" = "auth status" ] && [ -e "$0.signed-in" ]\n',
+    )
+    chmodSync(
+      file,
+      0o755,
+    )
+    expect(await missing({ gh: file })).toContain('gh')
+    writeFileSync(
+      `${file}.signed-in`,
+      '',
+    )
+    expect(await missing({ gh: file })).not.toContain('gh')
   },
 )
 

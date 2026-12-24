@@ -1,5 +1,8 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { log } from '#core/diagnostics.ts'
 import { fileChecksum, findProcess, followProcess, startProcess, stopProcess } from './process.ts'
+
+const RECONNECT_DELAY_MS = 1000
 
 type Address = { url: string }
 
@@ -19,8 +22,10 @@ export function connectProgram({
   handOver,
 }: ProgramDescription) {
   const closing = new AbortController()
+  const following = new AbortController()
   let connection: Promise<string> | undefined
   let serving: string | undefined
+  let connectedPid: number | undefined
   let reconnection: Promise<void> | undefined
 
   const follow = async ({ url }: Address) => ({
@@ -28,7 +33,7 @@ export function connectProgram({
     ...await followProcess({
       url: `${url}${eventsPath}`,
       observe,
-      signal: closing.signal,
+      signal: following.signal,
     }),
   })
 
@@ -46,12 +51,15 @@ export function connectProgram({
     action: 'started' | 'found' | 'replaced'
     since: number
     pid: number
-  }) => log({
-    operation: `${name}.process.connect`,
-    action,
-    pid,
-    ms: performance.now() - since,
-  })
+  }) => {
+    connectedPid = pid
+    log({
+      operation: `${name}.process.connect`,
+      action,
+      pid,
+      ms: performance.now() - since,
+    })
+  }
 
   const connect = async () => {
     const since = performance.now()
@@ -59,7 +67,9 @@ export function connectProgram({
     const checksum = binary ? await fileChecksum({ path: binary }) : undefined
     const running = await findProcess({ name })
 
-    if (running && running.checksum === checksum) {
+    const unchanged = running?.checksum === checksum || running?.pid === connectedPid
+
+    if (running && unchanged) {
       try {
         const found = await follow(running)
         connected({
@@ -145,6 +155,12 @@ export function connectProgram({
       if (connection === current) {
         connection = undefined
         serving = undefined
+        await delay(
+          RECONNECT_DELAY_MS,
+          undefined,
+          { ref: false },
+        )
+        await findAgain()
       }
     }
 
@@ -153,19 +169,21 @@ export function connectProgram({
     return current
   }
 
+  const findAgain = async () => {
+    try {
+      if (!closing.signal.aborted && await findProcess({ name })) {
+        await url()
+      }
+    } catch (error) {
+      failed({ error })
+    }
+  }
+
   return {
     url,
     isServing: () => serving !== undefined,
     reconnect() {
-      reconnection ??= (async () => {
-        try {
-          if (await findProcess({ name })) {
-            await url()
-          }
-        } catch (error) {
-          failed({ error })
-        }
-      })()
+      reconnection ??= findAgain()
 
       return reconnection
     },
@@ -184,6 +202,7 @@ export function connectProgram({
         await idle()
         connection = undefined
         serving = undefined
+        connectedPid = undefined
       }
     },
     async close({ restarting = false }: { restarting?: boolean } = {}) {
@@ -195,6 +214,8 @@ export function connectProgram({
       if (running && !restarting) {
         await stopProcess({ name })
       }
+
+      following.abort()
 
       if (running) {
         log({
