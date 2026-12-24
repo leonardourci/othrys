@@ -121,7 +121,6 @@ export function createTitanTurns({
   queuedTitan: Set<string>
   messageQueue: MessageQueue
   closing(): boolean
-  // Ends when a reserved restart did not happen; a restart that happens ends the process instead.
   restartGivenUp(): Promise<void> | undefined
   changed(): void
   queued(): void
