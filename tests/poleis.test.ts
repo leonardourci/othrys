@@ -7,7 +7,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { memoryDir, memoryPath, readMemory, saveMemory } from '#memory/files.ts'
 import { POLIS_ICONS, pickPolis } from '#poleis/looks.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
-import { othrys as runOthrys, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { operation, othrys as runOthrys, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
@@ -930,6 +930,28 @@ test(
       what: 'the warning on the task',
       check: () => taskStateText({ task: id }).includes(warning),
     })
+
+    editSettings({
+      change: ({ document }) => {
+        document.projects.elsewhere!.poleis = [
+          'work',
+          'gone',
+        ]
+      },
+    })
+    const check = parsed(await operation({
+      env: process.env,
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    }))
+    expect(check.missing).toContainEqual(expect.objectContaining({
+      name: 'polis:gone',
+      missing: 'project elsewhere is attached to polis gone, which poleis does not have',
+    }))
 
     const session = await titan.agent({ cwd: both.cwd })
     await until({

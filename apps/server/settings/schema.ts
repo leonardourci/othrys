@@ -635,7 +635,6 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
       pattern: POLIS_NAME,
     }),
     uniqueItems: true,
-    requires: ['repo'],
     affects: [
       'which accounts new workers of the project may start on',
       'which agents may open its folder and its memory',
