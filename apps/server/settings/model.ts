@@ -1,4 +1,5 @@
 import type { CommandAgent } from '#workers/agent/command.ts'
+import type { MachinesSettings } from '#machines/model.ts'
 import type { VoiceSettings } from '#voice/model.ts'
 import type { LogMode } from '#core/log-line.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
@@ -59,6 +60,7 @@ export interface Settings extends SharedView {
   agents: Record<string, CommandAgent>
   quotaWarningPercent: number
   voice: VoiceSettings
+  machines: MachinesSettings
   doneAfterHours: DoneAfterHours
   reviewMinutes: number
   helper: HelperSetting
@@ -94,6 +96,7 @@ export const SETTING_KEYS = [
   ...SHARED_VIEW_KEYS,
   'agents',
   'voice',
+  'machines',
   'doneAfterHours',
   'reviewMinutes',
   'helper',
