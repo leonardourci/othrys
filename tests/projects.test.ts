@@ -1085,13 +1085,24 @@ test(
       checks: '0 passed, 1 failed, 1 total',
       mergeBehavior: 'rejected',
     })
-    expect((await asTitan.refused({
-      args: [
-        ...merge,
-        '--event-id',
-        'rejected-merge',
-      ],
-    })).code).toBe('MERGE_FAILED')
+
+    for (const time of [
+      'first',
+      'second',
+    ]) {
+      const refused = await asTitan.refused({
+        args: [
+          ...merge,
+          '--event-id',
+          'rejected-merge',
+        ],
+      })
+      expect(
+        refused.error,
+        time,
+      ).toContain('GitHub rejected the merge')
+    }
+
     const rejected = await titan.owner({
       args: [
         'task',
@@ -1119,11 +1130,11 @@ test(
       'queued',
       'unknown',
     ]).toContain(submitted.merge)
-    expect(merges({ number: 21 })).toBe(2)
+    expect(merges({ number: 21 })).toBe(3)
 
     await othrys.restart()
     await asTitan.run({ args: merge })
-    expect(merges({ number: 21 })).toBe(2)
+    expect(merges({ number: 21 })).toBe(3)
   },
 )
 

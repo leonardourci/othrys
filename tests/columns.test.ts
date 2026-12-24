@@ -1,5 +1,5 @@
 import { fakeGithubTools } from './setup/github.ts'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
@@ -63,7 +63,11 @@ const publish = ({
   state?: 'open' | 'merged'
   checks?: string
   mergeBehavior?: 'queued'
-  lostAnswer?: { error: string }
+  lostAnswer?: {
+    error: string
+    merged?: boolean
+    held?: boolean
+  }
 }) => writeRecord({
   file: pullRequestFile({
     repository,
@@ -390,51 +394,80 @@ test(
   },
 )
 
+const submissions = ({ number }: { number: number }) => {
+  const calls = join(
+    github,
+    'calls.jsonl',
+  )
+
+  return existsSync(calls) ? readFileSync(
+    calls,
+    'utf8',
+  ).split('\n')
+    .filter(line => line.includes('PUT') && line.includes(`/pulls/${number}/merge`)).length : 0
+}
+
+const mergedLines = ({
+  titan,
+  number,
+}: {
+  titan: Titan
+  number: number
+}) => (loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
+  .filter(message => message.kind === 'routine' && message.text.includes(url({ number })))
+
+// A Titan whose project merges by itself, with a task linked to the pull request.
+const automaticMerge = async ({ number }: { number: number }) => {
+  const titan = await othrys.titan()
+  const path = await createProject({
+    titan,
+    landing: 'pr',
+    remote: 'https://github.com/o/shop.git',
+  })
+  await titan.owner({
+    args: [
+      'project',
+      'set',
+      path,
+      '--merge',
+      'auto',
+    ],
+  })
+  await task({
+    titan,
+    key: 'lost',
+    args: [
+      '--project',
+      columnOf({ path })!,
+    ],
+  })
+  await titan.owner({
+    args: [
+      'link',
+      'lost',
+      '--url',
+      url({ number }),
+    ],
+  })
+  await titan.owner({
+    args: [
+      'task',
+      'refresh-links',
+      'lost',
+    ],
+  })
+
+  return titan
+}
+
 test(
   'an automatic merge whose answer was lost is submitted again by itself, and says it merged only once GitHub did',
   async () => {
-    const titan = await othrys.titan()
-    const path = await createProject({
-      titan,
-      landing: 'pr',
-      remote: 'https://github.com/o/shop.git',
-    })
-    await titan.owner({
-      args: [
-        'project',
-        'set',
-        path,
-        '--merge',
-        'auto',
-      ],
-    })
-    await task({
-      titan,
-      key: 'lost',
-      args: [
-        '--project',
-        columnOf({ path })!,
-      ],
-    })
     publish({
       number: 72,
       lostAnswer: { error: 'error: HTTP 502: Bad Gateway' },
     })
-    await titan.owner({
-      args: [
-        'link',
-        'lost',
-        '--url',
-        url({ number: 72 }),
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'refresh-links',
-        'lost',
-      ],
-    })
+    const titan = await automaticMerge({ number: 72 })
     const attempt = async () => (await titan.owner({
       args: [
         'task',
@@ -444,22 +477,12 @@ test(
       ],
     })).task.links
       .find((link: { url: string }) => link.url === url({ number: 72 }))?.mergeAttempt
-    const submissions = () => readFileSync(
-      join(
-        github,
-        'calls.jsonl',
-      ),
-      'utf8',
-    ).split('\n')
-      .filter(line => line.includes('PUT') && line.includes('/pulls/72/merge')).length
-    const mergedLines = () => (loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
-      .filter(message => message.kind === 'routine' && message.text.includes(url({ number: 72 })))
     const lost = await until({
       what: 'Othrys to read the pull request again after the lost answer',
       check: async () => {
         const saved = await attempt()
 
-        return submissions() === 1 && saved?.detail?.includes('has not confirmed') && saved
+        return submissions({ number: 72 }) === 1 && saved?.detail?.includes('has not confirmed') && saved
       },
     })
     const secondsAfterLost = ({ seconds }: { seconds: number }) =>
@@ -475,24 +498,79 @@ test(
     })
     await until({
       what: 'Othrys to submit the merge again',
-      check: () => submissions() === 2,
+      check: () => submissions({ number: 72 }) === 2,
     })
     clock.set({ at: secondsAfterLost({ seconds: 70 }) })
     await until({
       what: 'the merge to wait in the queue',
       check: async () => (await attempt())?.outcome === 'queued',
     })
-    expect(mergedLines()).toHaveLength(0)
+    expect(mergedLines({
+      titan,
+      number: 72,
+    })).toHaveLength(0)
+
+    publish({ number: 72 })
+    clock.set({ at: secondsAfterLost({ seconds: 130 }) })
+    await until({
+      what: 'the pull request to leave the queue and look unmerged for a moment',
+      check: async () => (await attempt())?.outcome === 'unknown',
+    })
 
     publish({
       number: 72,
       state: 'merged',
     })
-    clock.set({ at: secondsAfterLost({ seconds: 80 }) })
+    clock.set({ at: secondsAfterLost({ seconds: 140 }) })
     await until({
       what: 'the routine line once GitHub merged',
-      check: () => mergedLines().length === 1,
+      check: () => mergedLines({
+        titan,
+        number: 72,
+      }).length === 1,
     })
-    expect(submissions()).toBe(2)
+    expect(submissions({ number: 72 })).toBe(2)
+  },
+)
+
+test(
+  'an automatic merge a manual one confirms first still leaves its one routine line',
+  async () => {
+    publish({
+      number: 73,
+      lostAnswer: {
+        error: 'error: HTTP 502: Bad Gateway',
+        merged: true,
+        held: true,
+      },
+    })
+    const titan = await automaticMerge({ number: 73 })
+    const gate = join(
+      github,
+      'merge-gate.json',
+    )
+    await until({
+      what: 'GitHub to hold its answer after merging',
+      check: () => existsSync(`${gate}.ready`),
+    })
+
+    const confirmed = await titan.owner({
+      args: [
+        'task',
+        'merge',
+        'lost',
+        '--url',
+        url({ number: 73 }),
+      ],
+    })
+    const lines = mergedLines({
+      titan,
+      number: 73,
+    })
+    rmSync(gate)
+
+    expect(confirmed.merge).toBe('merged')
+    expect(lines).toHaveLength(1)
+    expect(submissions({ number: 73 })).toBe(1)
   },
 )

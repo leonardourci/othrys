@@ -472,6 +472,21 @@ if (args[0] === 'api') {
 
       const { lostAnswer } = pr
 
+      if (!lostAnswer || lostAnswer.merged) {
+        pr.merges = (pr.merges ?? 0) + 1
+
+        if (pr.mergeBehavior === 'queued') {
+          pr.queued = true
+        } else {
+          pr.state = 'merged'
+        }
+
+        writeRecord({
+          file,
+          content: JSON.stringify(pr),
+        })
+      }
+
       if (lostAnswer?.held) {
         const gate = join(
           root,
@@ -486,23 +501,6 @@ if (args[0] === 'api') {
           value: route,
         })
       }
-
-      if (lostAnswer && !lostAnswer.merged) {
-        loseAnswer({ lostAnswer })
-      }
-
-      pr.merges = (pr.merges ?? 0) + 1
-
-      if (pr.mergeBehavior === 'queued') {
-        pr.queued = true
-      } else {
-        pr.state = 'merged'
-      }
-
-      writeRecord({
-        file,
-        content: JSON.stringify(pr),
-      })
 
       if (lostAnswer) {
         loseAnswer({ lostAnswer })
