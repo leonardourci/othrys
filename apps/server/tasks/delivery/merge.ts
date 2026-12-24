@@ -23,7 +23,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const MERGE_ERROR_TAIL_CHARS = 300
 const SHORT_SHA = 7
 const CHECK_RUNNING = /^(?:check still running|commit status still pending)/
-const STILL_RUNNING = /^(?:check still running|commit status still pending|missing required check)/
+const STILL_RUNNING = new RegExp(`${CHECK_RUNNING.source}|^missing required check`)
 let checksTiming = {
   delay: 10_000,
   limit: 5 * 60_000,
