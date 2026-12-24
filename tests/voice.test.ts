@@ -509,6 +509,18 @@ test(
         level: 'error',
         code: 'IO_NOTFOUND',
       }))
+      process.kill(
+        pid,
+        'SIGUSR2',
+      )
+      await until({
+        what: 'Othrys to listen to the voice server again without a request',
+        check: async () => {
+          await flushLogs()
+
+          return readLogged().some(line => line.operation === 'voice.process.connect' && line.action === 'found')
+        },
+      })
       rmSync(record)
       await server.restart()
       expect(await status()).toMatchObject({ model: { name: 'Fixture voice server' } })
@@ -536,10 +548,16 @@ test(
       expect(readLogged().filter(line => /^voice\.process\./.test(String(line.operation)))
         .map(line => `${line.operation} ${line.action} ${line.pid === pid}`)).toEqual([
         'voice.process.connect started true',
+        'voice.process.end undefined false',
+        'voice.process.connect found true',
         'voice.process.leave kept true',
         'voice.process.connect found true',
         'voice.process.leave stopped true',
       ])
+      expect(readLogged()).toContainEqual(expect.objectContaining({
+        operation: 'voice.server.stop',
+        action: 'signal',
+      }))
       pid = undefined
     } finally {
       await server.stop()

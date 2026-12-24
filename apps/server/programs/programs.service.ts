@@ -1,5 +1,8 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { log } from '#core/diagnostics.ts'
 import { fileChecksum, findProcess, followProcess, startProcess, stopProcess } from './process.ts'
+
+const RECONNECT_DELAY_MS = 1000
 
 type Address = { url: string }
 
@@ -19,6 +22,7 @@ export function connectProgram({
   handOver,
 }: ProgramDescription) {
   const closing = new AbortController()
+  const following = new AbortController()
   let connection: Promise<string> | undefined
   let serving: string | undefined
   let reconnection: Promise<void> | undefined
@@ -28,7 +32,7 @@ export function connectProgram({
     ...await followProcess({
       url: `${url}${eventsPath}`,
       observe,
-      signal: closing.signal,
+      signal: following.signal,
     }),
   })
 
@@ -145,6 +149,12 @@ export function connectProgram({
       if (connection === current) {
         connection = undefined
         serving = undefined
+        await delay(
+          RECONNECT_DELAY_MS,
+          undefined,
+          { ref: false },
+        )
+        await findAgain()
       }
     }
 
@@ -153,19 +163,21 @@ export function connectProgram({
     return current
   }
 
+  const findAgain = async () => {
+    try {
+      if (!closing.signal.aborted && await findProcess({ name })) {
+        await url()
+      }
+    } catch (error) {
+      failed({ error })
+    }
+  }
+
   return {
     url,
     isServing: () => serving !== undefined,
     reconnect() {
-      reconnection ??= (async () => {
-        try {
-          if (await findProcess({ name })) {
-            await url()
-          }
-        } catch (error) {
-          failed({ error })
-        }
-      })()
+      reconnection ??= findAgain()
 
       return reconnection
     },
@@ -195,6 +207,8 @@ export function connectProgram({
       if (running && !restarting) {
         await stopProcess({ name })
       }
+
+      following.abort()
 
       if (running) {
         log({
