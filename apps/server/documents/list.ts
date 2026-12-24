@@ -20,6 +20,7 @@ const EXTENSIONS = [
   '.html',
 ]
 const HEADER = /^(?:<!--\s*)?---\n([\s\S]*?)\n---/
+const NAMED = /documents\/[\w./-]+?\.(?:md|html)/g
 const TITLE = /^# (.+)$|<title>([^<]+)<\/title>/m
 
 export interface DocumentEntry {
@@ -171,24 +172,18 @@ function poleisOfProject({
   }) ?? [])
 }
 
-const linkedDocument = ({ url }: { url: string }) => {
-  const start = url.indexOf(`/${DOCUMENTS}`)
-
-  return start < 0 ? undefined : url.slice(start + 1)
-}
-
-// A document without a header belongs to the Titan whose task links it.
-function linkingTitans(): Map<string, string> {
+// A document without a header belongs to the Titan whose task names its path, as a worker's link line does.
+function namingTitans(): Map<string, string> {
   const found = new Map<string, string>()
 
   for (const titanId of titanIds()) {
-    for (const card of Object.values(loadTitan({ titanId }).state.cards)) {
-      for (const file of card.links.flatMap(link => linkedDocument(link) ?? [])) {
-        found.set(
-          file,
-          titanId,
-        )
-      }
+    const cards = JSON.stringify(Object.values(loadTitan({ titanId }).state.cards))
+
+    for (const [file] of cards.matchAll(NAMED)) {
+      found.set(
+        file,
+        titanId,
+      )
     }
   }
 
@@ -199,7 +194,7 @@ function allDocuments(): Listed[] {
   const root = documentsDir({ home: othrysHome() })
   const { document } = readSettingsFile()
   const poleis = Object.keys(document.poleis ?? {})
-  const linking = linkingTitans()
+  const naming = namingTitans()
 
   return readdirSync(
     root,
@@ -224,7 +219,7 @@ function allDocuments(): Listed[] {
         path,
         key: `${stat.size}:${stat.mtimeMs}`,
       })
-      const titan = head.titan ?? (head.project ? undefined : linking.get(file))
+      const titan = head.titan ?? (head.project ? undefined : naming.get(file))
       const ofTitan = titan && polisOfTitan({
         document,
         titan,

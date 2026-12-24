@@ -88,7 +88,7 @@ const inPoleis = async () => {
 }
 
 test(
-  'a document belongs to the polis its header names, else to the one of the task that links it, else to no polis, and nothing outside the folder opens',
+  'a document belongs to the polis its header names, else to the one of the task that names it, else to no polis, and nothing outside the folder opens',
   async () => {
     const {
       mine,
@@ -102,9 +102,9 @@ test(
         date: '2026-11-02',
       }),
     })
-    const linked = write({
-      file: 'belongs/linked.md',
-      content: '# Linked from a task\n',
+    const named = write({
+      file: 'belongs/named.md',
+      content: '# Named by a task\n',
     })
     write({
       file: 'belongs/loose.md',
@@ -115,18 +115,19 @@ test(
         'task',
         'create',
         '--title',
-        'Links a document',
+        'Names a document',
         '--key',
-        'links-a-document',
+        'names-a-document',
         '--no-start',
       ],
     })
     await theirs.owner({
       args: [
-        'task',
-        'link',
-        'links-a-document',
-        linked,
+        'outcome',
+        'names-a-document',
+        'done',
+        '--note',
+        `Written down in ${named}`,
       ],
     })
     const page = await mine.page()
@@ -139,7 +140,7 @@ test(
       ],
     }) as unknown as { documents: DocumentEntry[] }).documents.map(({ title }) => title)
     expect(await titles({ polis: 'mine' })).toEqual(['Headed'])
-    expect(await titles({ polis: 'theirs' })).toEqual(['Linked from a task'])
+    expect(await titles({ polis: 'theirs' })).toEqual(['Named by a task'])
     expect(await titles({ polis: '' })).toContain('Loose')
 
     for (const file of [
