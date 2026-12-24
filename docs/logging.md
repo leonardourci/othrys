@@ -1,6 +1,6 @@
 # Logging
 
-Othrys writes what it did as JSON lines: one line per action, with how long it took and whether it failed. An agent can then find out why something was slow or broken without making it happen again. The programs Othrys starts, such as the voice server, keep the same rules.
+Othrys writes diagnostic JSON lines for actions and failures. An agent can use them to investigate why something was slow or broken. The standard for separate programs, such as the voice server, is described below; their standalone log files and the specified log stream are not yet implemented.
 
 Logs are only for debugging. They never change Titan data and the page never shows them.
 
@@ -83,10 +83,10 @@ What took over two seconds in the last hour?
 jq -Rc 'fromjson? | select(.at > (now - 3600 | todate) and .ms > 2000 and .operation != "process") | {at, operation, name, ms, taskId}' *.jsonl
 ```
 
-Why was it slow at that moment? This lists what was running then. A `loop.freeze` line means the server itself stood still, and its `stacks` say where.
+Why was it slow at that moment? This lists logged actions whose recorded duration includes that time. A `loop.freeze` line means the server itself stood still, and its `stacks` say where. Use a UTC timestamp with milliseconds and `Z`.
 
 ```sh
-jq -Rc --arg t 2026-12-24T18:57:00 'fromjson? | select(.startedAt <= $t and .at >= $t and .ms) | {operation, name, ms, taskId, stacks}' *.jsonl
+jq -Rc --arg t 2026-12-24T18:57:00.000Z 'fromjson? | select(.startedAt != null and .startedAt <= $t and .at >= $t and .ms != null) | {operation, name, ms, taskId, stacks}' *.jsonl
 ```
 
 What failed in the last hour, most often first?
@@ -105,7 +105,7 @@ jq -Rc --arg id task-… 'fromjson? | select(.taskId == $id)' *.jsonl
 
 ## A program of its own
 
-A program that also works without Othrys, such as `othrys-vitals` or the voice server, shares no code with it. This section is what both sides agree on. The rules above for what gets a line, and what never does, apply to it too.
+A program that also works without Othrys, such as `othrys-vitals` or the voice server, shares no logging code with it. This section defines the standard for those programs and their integration with Othrys. The rules above for what gets a line, and what never does, apply to them too.
 
 ### Its lines
 
