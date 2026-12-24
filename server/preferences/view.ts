@@ -5,6 +5,7 @@ import type { SavedView, ViewPreferences } from './model.ts'
 
 const DEFAULT_WIDTHS = {
   titan: 520,
+  rows: 600,
 } as const
 // Views saved before the defaults widened carry these as stored defaults; they count as unset.
 const LEGACY_DEFAULT_WIDTHS = {
@@ -18,6 +19,7 @@ export const DEFAULT_VIEW: ViewPreferences = {
   lastMessageOnCards: true,
   titanWidth: DEFAULT_WIDTHS.titan,
   defaultTitanWidth: DEFAULT_WIDTHS.titan,
+  rowsWidth: DEFAULT_WIDTHS.rows,
   fontSize: 14,
   chatFontSize: 16,
   codeFontSize: 13,
@@ -28,6 +30,7 @@ export const DEFAULT_VIEW: ViewPreferences = {
 
 export const VIEW_SIZE_LIMITS = {
   titanWidth: { min: 240 },
+  rowsWidth: { min: 240 },
   fontSize: {
     min: 12,
     max: 20,
@@ -159,6 +162,11 @@ export const viewFor = ({
       fallback: DEFAULT_VIEW.titanWidth,
       min: VIEW_SIZE_LIMITS.titanWidth.min,
     }),
+    rowsWidth: persistedSize({
+      value: own.rowsWidth,
+      fallback: DEFAULT_VIEW.rowsWidth,
+      ...VIEW_SIZE_LIMITS.rowsWidth,
+    }),
   }
 }
 
@@ -256,6 +264,11 @@ export function patchView({
         ...VIEW_SIZE_LIMITS.titanWidth,
         key,
       }); break
+      case 'rowsWidth': next.rowsWidth = value === null ? DEFAULT_VIEW.rowsWidth : size({
+        value,
+        ...VIEW_SIZE_LIMITS.rowsWidth,
+        key,
+      }); break
       case 'toolDetails': case 'thinkingDetails': case 'focusMode': case 'lastMessageOnCards':
         if (typeof value !== 'boolean') {
           return invalid({ detail: key })
@@ -317,17 +330,20 @@ export function savedView({
 }): SavedView {
   const {
     titanWidth,
+    rowsWidth,
     ...view
   } = patchView({
     state,
     input,
   })
-  const patched = record({ value: input })?.titanWidth
-  const ownWidth = patched === undefined ? state.view?.titanWidth : patched
-  const hasOwnWidth = ownWidth !== undefined && ownWidth !== null
+  const own = {
+    ...state.view,
+    ...record({ value: input }),
+  }
 
-  return hasOwnWidth ? {
+  return {
     ...view,
-    titanWidth,
-  } : view
+    ...typeof own.titanWidth === 'number' && { titanWidth },
+    ...typeof own.rowsWidth === 'number' && { rowsWidth },
+  }
 }

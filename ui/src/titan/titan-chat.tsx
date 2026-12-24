@@ -10,10 +10,10 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
-import { VIEW_SIZE_LIMITS, traces } from '#preferences/view.ts'
+import { traces } from '#preferences/view.ts'
 import type { Command } from '#web-app/connection.ts'
 import { firstTextShown, forgetSend, markSend } from '#web-app/log.ts'
-import { Resize, type PanelWidths } from '#web-shared/ui/resize.tsx'
+import { WidthGrip } from '#web-preferences/width-grip.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { UpgradeRow } from '#web-upgrade/upgrade-row.tsx'
@@ -83,17 +83,6 @@ const withFailure = ({
   ...item,
   failed,
 } : item)
-
-const chatWidths = ({ panel }: { panel: HTMLElement }): PanelWidths => {
-  const rows = panel.closest('.titan-page')!.querySelector<HTMLElement>('.titan-main')!
-  const roomToGive = rows.offsetWidth - parseFloat(getComputedStyle(rows).minWidth)
-
-  return {
-    now: panel.offsetWidth,
-    min: parseFloat(getComputedStyle(panel).minWidth),
-    max: panel.offsetWidth + roomToGive,
-  }
-}
 
 export const TitanChat = memo(function TitanChat({
   titanId,
@@ -725,18 +714,12 @@ export const TitanChat = memo(function TitanChat({
           />
         )}
       />
-      <Resize
+      <WidthGrip
         label="Resize Titan panel"
-        value={view.titanWidth}
-        min={VIEW_SIZE_LIMITS.titanWidth.min}
-        measure={chatWidths}
-        onPreview={({ value }) => setWidth(value)}
-        onCommit={({ value }) => save({ patch: { titanWidth: value } }).then(saved => {
-          setWidth(null)
-
-          return saved
-        })}
-        onReset={() => save({ patch: { titanWidth: null } })}
+        field="titanWidth"
+        view={view}
+        save={save}
+        preview={({ value }) => setWidth(value)}
       />
     </aside>
   )

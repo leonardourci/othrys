@@ -261,7 +261,7 @@ function ResetWidths({
           onConfirm={reset}
           close={() => setConfirming(false)}
         >
-          Every Titan goes back to its default chat width.
+          The chat and the project rows of every Titan go back to their default widths.
         </ConfirmDialog>
       )}
     </>
