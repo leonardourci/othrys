@@ -110,9 +110,12 @@ function* titansNamingDocuments(): Generator<void, Map<string, string>> {
   return found
 }
 
-const isNearTop = ({ file }: DocumentFile) => dirname(file).split('/').length <= 1 + FOLDERS_BELOW
+const isNearTop = ({ file }: { file: string }) => dirname(file).split('/').length <= 1 + FOLDERS_BELOW
 
-const isListed = (entry: DocumentFile) => entry.head.hasHeader || isNearTop(entry)
+const isListed = ({
+  file,
+  head,
+}: DocumentFile) => head.hasHeader || isNearTop({ file })
 
 const namesNobody = ({ head }: DocumentFile) => !head.titan && !head.project
 
