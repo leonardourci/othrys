@@ -369,7 +369,7 @@ fn stopping_the_run_stops_its_command() {
         "--",
         "sh",
         "-c",
-        "echo ready; exec sleep 600",
+        "echo ready; exec sleep 20",
     ];
     let mut run = command(vitals.home.path(), &args)
         .stdout(Stdio::piped())
