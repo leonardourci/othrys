@@ -6,6 +6,10 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { Pause, PauseScope } from './model.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { accountWait, quotaReason, quotaWaitId } from '#workers/quota-state.ts'
+import { agentActivity } from '#workers/activity.ts'
+import { pendingSteering } from '#workers/steering.ts'
+import type { AgentSession } from '#workers/model.ts'
+import { ownerActor } from '#core/actors.ts'
 
 export function projectPause({
   pauses,
@@ -43,6 +47,35 @@ export function scopeIncludes({
 
 export const workToResume = ({ card }: { card: Card }) =>
   taskDone({ card }) ? undefined : card.interruptedWork
+
+// An idle worker keeps its account but neither runs on it nor waits for it.
+export function workerNeedsAccount({
+  card,
+  cards,
+  sessions,
+}: {
+  card: Card
+  cards?: Record<string, Card>
+  sessions?: Record<string, AgentSession>
+}): boolean {
+  const working = agentActivity({
+    card,
+    cards,
+    sessions,
+    ownSessionOnly: true,
+  }) === 'working'
+  const queued = card.replies?.some(reply => reply.worker && reply.state === 'queued')
+
+  return working || !!queued || !!workToResume({ card }) || pendingSteering({ card }).length > 0
+}
+
+// A Titan nobody has written to yet has an account but does not use it.
+export const titanNeedsAccount = ({
+  state,
+}: {
+  state: Pick<TitanState, 'cards' | 'titanOwnerMessage' | 'titanMessages'>
+}): boolean => !!state.cards[TITAN_CARD]?.agent || !!state.titanOwnerMessage
+  || !!state.titanMessages?.some(message => message.action === 'send' && ownerActor({ actor: message.actor }))
 
 export function runBlocker({
   state,

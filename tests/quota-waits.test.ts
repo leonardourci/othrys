@@ -1575,7 +1575,7 @@ test(
       what: 'the second usage turn to finish',
       check: () => next.answered === 1,
     })
-    expect(warnings()).toEqual(['claude:test has 10% left of its week (resets 2099-01-01T21:00Z)'])
+    expect(warnings()).toEqual(['claude:test has 10% left of its week (resets 2099-01-01T21:00Z) · Titan uses it'])
     app.claude.plan({
       titan: titan.id,
       text: 'Read the next enabled window',
@@ -1626,9 +1626,9 @@ test(
       check: () => warningCount() === 3,
     })
     expect(warnings()).toEqual([
-      'claude:test has 10% left of its week (resets 2099-01-01T21:00Z)',
-      'claude:test has 5% left of its week (resets 2099-02-01T21:00Z)',
-      'Second login has 5% left of its week (resets 2099-02-01T21:00Z)',
+      'claude:test has 10% left of its week (resets 2099-01-01T21:00Z) · Titan uses it',
+      'claude:test has 5% left of its week (resets 2099-02-01T21:00Z) · Titan uses it',
+      'Second login has 5% left of its week (resets 2099-02-01T21:00Z) · Titan uses it',
     ])
     app.claude.plan({
       titan: titan.id,
@@ -1645,7 +1645,7 @@ test(
       what:'the session window warning',
       check:()=> warningCount() === 4,
     })
-    expect(warnings().at(-1)).toBe('Second login has 10% left of its 5-hour limit (resets 2099-02-01T21:00Z)')
+    expect(warnings().at(-1)).toBe('Second login has 10% left of its 5-hour limit (resets 2099-02-01T21:00Z) · Titan uses it')
     await page.send({
       name: 'settings',
       args: [
@@ -1762,14 +1762,20 @@ test(
       what: 'the late worker to finish',
       check: () => late.answered === 1,
     })
+    const earlyTask = (await titan.task({ key: 'early' })).id
     expect(lines()).toEqual([
-      'titan',
-      'early',
-      'late',
-    ].map(chat => ({
-      chat,
-      text: words,
-    })))
+      {
+        chat: 'titan',
+        text: `${words} · Titan and 1 worker use it: [@early](othrys-task:${earlyTask})`,
+      },
+      ...[
+        'early',
+        'late',
+      ].map(chat => ({
+        chat,
+        text: words,
+      })),
+    ])
     const told = () => late.received.filter(text => text.includes(words))
     expect(told()).toEqual([])
 
@@ -1997,7 +2003,10 @@ test(
 
       return observedStatus({
         card: state.cards[idleId],
-        state,
+        state: {
+          ...state,
+          eventIds: {},
+        },
       }).text
     }
 
