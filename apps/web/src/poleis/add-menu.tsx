@@ -16,14 +16,11 @@ interface AddMenuProps {
   placeholder?: string
   items: PickerItem[]
   query: string
-  // The words the items are picked by; leave it out when the items already follow the query.
   filter?: string
   empty: string
-  // The items still belong to an earlier query; Enter waits for the new ones.
   loading?: boolean
   change({ query }: { query: string }): void
   add({ key }: { key: string }): void
-  // What Tab makes of the marked item, such as the path into a folder.
   into?({ key }: { key: string }): string
 }
 
