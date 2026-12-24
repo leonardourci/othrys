@@ -4346,3 +4346,61 @@ test(
     expect(resumes()).toBe(3)
   },
 )
+
+test(
+  'a message to a Titan that cannot start shows as not sent, and once it starts again Titan and the owner hear of the outage',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = join(
+      titanDir({ titanId: titan.id }),
+      'agent',
+    )
+    const removeFolder = () => rmSync(
+      folder,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+    removeFolder()
+    // A file where Titan's folder belongs makes every start fail.
+    writeFileSync(
+      folder,
+      '',
+    )
+    const status = () => loadTitan({ titanId: titan.id }).state.titanStatus
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Write the release notes',
+      ],
+    })
+    await until({
+      what: 'the owner\'s message to show as not sent',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages
+        ?.find(message => message.text === 'Write the release notes')?.failure,
+    })
+    expect(status()?.state).toBe('down')
+    expect(titanSessions({ titan })).toEqual([])
+
+    removeFolder()
+    const session = await titan.chat({ text: 'Are you there' })
+    await until({
+      what: 'Titan to be up again',
+      check: () => status()?.state === 'up',
+    })
+    await until({
+      what: 'Titan to be told of the outage',
+      check: () => session.received.some(text => text.includes('back after outage')),
+    })
+    const { messages } = await titan.owner({
+      args: [
+        'titan',
+        'messages',
+      ],
+    })
+    expect(messages.filter((message: { text: string }) => /^Titan is back after \d+ min\.$/.test(message.text))).toHaveLength(1)
+  },
+)
