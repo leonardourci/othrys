@@ -3,6 +3,7 @@ import type { TitanState } from '#core/model.ts'
 import { titanConfig } from './config.ts'
 import type { TitanMessage } from './model.ts'
 import type { Writer } from '#core/writer.ts'
+import type { Live } from '#core/host-types.ts'
 import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
@@ -31,6 +32,9 @@ export const queueBatchId = ({
   seq: number
 }) => `${QUEUE_BATCH}${first}:${seq}`
 
+export const waitsForQuota = ({ message }: { message: TitanMessage }) =>
+  typeof message.quotaWaiting === 'string' && !message.received && !message.stopped && !message.failure
+
 export function titanInputDispatched({
   state,
   message,
@@ -38,7 +42,7 @@ export function titanInputDispatched({
   state: TitanState
   message: TitanMessage
 }) {
-  return Object.hasOwn(
+  return message.received !== undefined || Object.hasOwn(
     state.eventIds,
     titanDeliveryId({ message }),
   )
@@ -50,6 +54,23 @@ export function titanInputDispatched({
       }),
     )
 }
+
+export const heldByCompaction = ({ state }: { state: TitanState }) =>
+  new Set(state.cards[TITAN_CARD]?.compaction?.inputs.flatMap(input => [
+    input.id,
+    ...input.carried ?? [],
+  ]))
+
+export const missingFromTitan = ({
+  state,
+  message,
+}: {
+  state: TitanState
+  message: TitanMessage
+}) => !titanInputDispatched({
+  state,
+  message,
+}) && !waitsForQuota({ message }) && !heldByCompaction({ state }).has(message.id)
 
 export function failTitanInput({
   writer,
@@ -100,6 +121,12 @@ export function failTitanInput({
     }),
   })
 }
+
+export const untakenInputs = ({ entry }: { entry: Pick<Live, 'carried' | 'untaken'> }): string[] =>
+  [...entry.untaken].flatMap(input => [
+    input,
+    ...entry.carried.get(input) ?? [],
+  ])
 
 // The owner's messages Titan took with this input: the input itself and the ones its text lists, such as a recap's.
 export function receivedWith({

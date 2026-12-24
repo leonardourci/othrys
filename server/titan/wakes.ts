@@ -12,7 +12,7 @@ import type { AgentRef } from '#workers/model.ts'
 import { readChanges, scanChanges } from '#core/event-log.ts'
 import { TITAN_CARD } from './identity.ts'
 import { MAX_RESUMES, resumesInARow } from '#workers/host.ts'
-import { titanInputDispatched } from './received.ts'
+import { missingFromTitan } from './received.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import type { TitanChatQueue } from './chat-queue.ts'
 
@@ -96,7 +96,7 @@ export function recapText({
   // A message whose turn started has been read; worker reports reach Titan in their own wake.
   const unread = sent.filter(message => !message.toOwner && !message.stopped
     && !message.failure && !message.queued && ownerActor({ actor: message.actor })
-    && !titanInputDispatched({
+    && missingFromTitan({
       state,
       message,
     }))

@@ -382,6 +382,7 @@ export function createCompactionControl({
                 actor: input.actor,
                 id: input.id,
                 release: input.accepted,
+                carried: input.carried,
                 selected: input.agent,
               })
 
