@@ -88,6 +88,13 @@ test(
       ),
       content: 'last build',
     })
+    mkdirSync(
+      join(
+        root,
+        'apps/vitals/built',
+      ),
+      { recursive: true },
+    )
     expect(build({ name: 'last' })).toHaveLength(PROGRAMS.length)
     expectCarried({
       name: 'last',
