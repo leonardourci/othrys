@@ -2288,7 +2288,6 @@ test(
     })
     expect(sent()).toBe(1)
 
-    // The notice names the assignment as the log saves it.
     const {
       id,
       queuedFor,
