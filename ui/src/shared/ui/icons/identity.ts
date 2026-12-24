@@ -447,7 +447,6 @@ const NAMED_ICONS: IdentityIcon[] = [
   },
 ]
 
-// A city icon the Titan icons already draw clearly is that same drawing, credited to its author.
 const POLIS_BORROWED: Record<string, string> = { owl: 'athena' }
 
 const polisIcon = ({ icon }: { icon: string }): IdentityIcon => {

@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import type { TitanSummary } from '#core/server-titans.ts'
 
-// The Titan last opened in each polis, kept in this browser like the nav's hidden flag.
 const LAST_TITAN_KEY = 'othrys:polis-last-titan'
 
 function remembered(): Record<string, string> {
@@ -35,7 +34,9 @@ export function useRememberLastTitan({
             [polis]: titan,
           }),
         )
-      } catch { /* Blocked storage only means a polis opens its first Titan. */ }
+      } catch {
+        return
+      }
     },
     [
       polis,
@@ -44,7 +45,6 @@ export function useRememberLastTitan({
   )
 }
 
-// The Titan a click on a polis opens: the one last opened there while it is still in the polis, else its first.
 export const lastTitanIn = ({
   polis,
   titans,

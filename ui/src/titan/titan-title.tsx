@@ -69,7 +69,6 @@ export function TitanNameEditor({
   saved: TitanIdentity
   taken: string[]
   iconSize?: number
-  // Opens with its icon grid shown, for Change icon.
   pickIcon?: boolean
   save({
     name,

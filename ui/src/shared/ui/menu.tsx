@@ -53,7 +53,6 @@ const placeAt = ({
 const menuItems = ({ panel }: { panel: HTMLElement }) =>
   [...panel.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')]
 
-// Arrow keys, Home and End move between a menu's items, wrapping at either end.
 function focusStep({
   panel,
   key,
