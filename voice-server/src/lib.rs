@@ -28,6 +28,8 @@ pub mod commands;
 #[cfg(feature = "engine")]
 pub mod engine;
 #[cfg(feature = "engine")]
+pub mod log_file;
+#[cfg(feature = "engine")]
 pub mod service;
 
 #[cfg(feature = "engine")]

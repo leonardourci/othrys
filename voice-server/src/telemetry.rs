@@ -1,5 +1,11 @@
+use crate::{engine::Metrics, log_file::LogFile};
 use serde::Serialize;
-use std::{collections::VecDeque, io::Write, sync::Mutex, time::SystemTime};
+use std::{
+    collections::VecDeque,
+    io::Write,
+    sync::Mutex,
+    time::{Instant, SystemTime},
+};
 use tokio::sync::broadcast;
 
 const LIVE_LINES: usize = 64;
@@ -65,7 +71,20 @@ pub enum Event {
     },
 }
 
+pub fn milliseconds_since(started: Instant) -> f64 {
+    started.elapsed().as_secs_f64() * 1000.0
+}
+
 impl Event {
+    pub fn transcription(metrics: &Metrics) -> Self {
+        Self::Transcription {
+            audio_seconds: metrics.audio_seconds,
+            decode_ms: metrics.decode_ms,
+            inference_ms: metrics.inference_ms,
+            duration_ms: metrics.decode_ms + metrics.inference_ms,
+        }
+    }
+
     /// A transcription that takes longer than its recording is a warning.
     fn level(&self) -> &'static str {
         match self {
@@ -116,18 +135,48 @@ struct Line {
 pub struct Events {
     live: broadcast::Sender<String>,
     kept: Mutex<VecDeque<String>>,
+    file: Option<LogFile>,
+    prints: bool,
 }
 
-impl Default for Events {
-    fn default() -> Self {
+
+impl Events {
+    fn new(file: Option<LogFile>, prints: bool) -> Self {
         Self {
             live: broadcast::channel(LIVE_LINES).0,
             kept: Mutex::default(),
+            file,
+            prints,
         }
     }
-}
 
-impl Events {
+    /// For an app that starts the server and follows its events.
+    pub fn for_an_app() -> Self {
+        Self::new(None, true)
+    }
+
+    /// For a server someone started by hand.
+    pub fn alone() -> Self {
+        Self::new(LogFile::standard(), true)
+    }
+
+    /// For one command, whose output is its answer.
+    pub fn for_a_command() -> Self {
+        Self::new(LogFile::standard(), false)
+    }
+
+    /// Saves the lines that no client came back for.
+    pub fn save_kept(&self) {
+        if self.file.is_some() {
+            return;
+        }
+        if let Some(file) = LogFile::standard() {
+            for line in self.kept.lock().unwrap().drain(..) {
+                let _ = file.append(&line);
+            }
+        }
+    }
+
     /// Writes one log line, in the form of Othrys's own.
     /// Without a client it is kept for the next one.
     pub fn emit(&self, event: Event) {
@@ -142,8 +191,13 @@ impl Events {
         let Ok(line) = serde_json::to_string(&line) else {
             return;
         };
-        let _ = writeln!(std::io::stderr(), "{line}");
+        if self.prints {
+            let _ = writeln!(std::io::stderr(), "{line}");
+        }
         let mut kept = self.kept.lock().unwrap();
+        if let Some(file) = &self.file {
+            let _ = file.append(&line);
+        }
         if self.live.receiver_count() > 0 {
             let _ = self.live.send(line);
             return;
@@ -167,17 +221,16 @@ mod tests {
     use anyhow::Context;
 
     fn transcription(audio_seconds: f64, duration_ms: f64) -> Event {
-        Event::Transcription {
+        Event::transcription(&Metrics {
             audio_seconds,
             decode_ms: 1.0,
             inference_ms: duration_ms - 1.0,
-            duration_ms,
-        }
+        })
     }
 
     #[test]
     fn lines_wait_for_a_client_in_order_and_then_arrive_live() {
-        let events = Events::default();
+        let events = Events::for_an_app();
         events.emit(Event::LoadStart);
         events.emit(Event::Unload {
             reason: "idle_policy",

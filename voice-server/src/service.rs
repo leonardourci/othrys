@@ -2,7 +2,7 @@ use crate::{
     cache::{Cache, ModelInfo, MODEL_BYTES, MODEL_ID},
     engine::Engine,
     idle_expired,
-    telemetry::{failure_code, Event, Events},
+    telemetry::{failure_code, milliseconds_since, Event, Events},
 };
 use anyhow::{Context, Result};
 use axum::{
@@ -133,15 +133,11 @@ struct Status {
     lease: Option<String>,
 }
 
-fn milliseconds_since(started: Instant) -> f64 {
-    started.elapsed().as_secs_f64() * 1000.0
-}
-
 impl Service {
-    pub fn new(cache: Cache) -> Arc<Self> {
+    pub fn new(cache: Cache, events: Events) -> Arc<Self> {
         Arc::new(Self {
             cache,
-            events: Events::default(),
+            events,
             started: Instant::now(),
             clients: Mutex::new(Clients {
                 connected: 0,
@@ -187,6 +183,7 @@ impl Service {
             reason,
             duration_ms: milliseconds_since(self.started),
         });
+        self.events.save_kept();
     }
 
     fn failed(&self, stage: &'static str, error: &anyhow::Error) {
@@ -692,12 +689,7 @@ async fn transcribe(
     match outcome {
         Ok(transcription) => {
             if let Some(metrics) = transcription.metrics {
-                service.events.emit(Event::Transcription {
-                    audio_seconds: metrics.audio_seconds,
-                    decode_ms: metrics.decode_ms,
-                    inference_ms: metrics.inference_ms,
-                    duration_ms: metrics.decode_ms + metrics.inference_ms,
-                });
+                service.events.emit(Event::transcription(&metrics));
             }
             active.unload_reason = "idle_policy";
             if service.idle_ms.load(Ordering::Relaxed) != 0 || service.recording() {
@@ -744,7 +736,7 @@ mod tests {
             let script = folder.path().join("engine-worker.py");
             fs::write(&script, include_str!("../tests/fixtures/engine-worker.py")).unwrap();
             let cache = Cache::fixture(folder.path().join("hub"));
-            let mut service = Service::new(cache);
+            let mut service = Service::new(cache, Events::for_an_app());
             Arc::get_mut(&mut service).unwrap().worker = Some(script);
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let url = format!("http://{}", listener.local_addr().unwrap());

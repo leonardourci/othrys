@@ -46,6 +46,9 @@ fn start(cache: &std::path::Path, options: &[&str]) -> (Running, String) {
         .args(["--port", "0"])
         .args(options)
         .env("HF_HUB_CACHE", cache)
+        .env("HOME", cache)
+        .env("XDG_STATE_HOME", cache)
+        .env("LOCALAPPDATA", cache)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -67,6 +70,9 @@ fn command(cache: &std::path::Path, arguments: &[&str]) -> std::process::Output 
     Command::new(env!("CARGO_BIN_EXE_othrys-voice-server"))
         .args(arguments)
         .env("HF_HUB_CACHE", cache)
+        .env("HOME", cache)
+        .env("XDG_STATE_HOME", cache)
+        .env("LOCALAPPDATA", cache)
         .output()
         .unwrap()
 }
@@ -102,6 +108,35 @@ fn commands_answer_people_in_text_and_agents_in_json() {
         let answer: Value = serde_json::from_slice(&refused.stdout).unwrap();
         assert!(answer["error"].as_str().unwrap().contains(reason));
     }
+}
+
+#[test]
+fn an_unknown_command_shows_the_help_instead_of_starting_a_server() {
+    let cache = tempfile::tempdir().unwrap();
+    let refused = command(cache.path(), &["later"]);
+    assert_eq!(refused.status.code(), Some(2));
+    let error = String::from_utf8(refused.stderr).unwrap();
+    assert!(error.contains("Unknown command: later"));
+    assert!(error.contains("Usage:"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_on_its_own_keeps_a_log_that_a_command_prints() {
+    let cache = tempfile::tempdir().unwrap();
+    assert!(command(cache.path(), &["logs"]).stdout.is_empty());
+    let (mut running, _url) = start(cache.path(), &[]);
+    unsafe { libc::kill(running.0.id() as i32, libc::SIGTERM) };
+    assert!(running.0.wait().unwrap().success());
+    let printed = command(cache.path(), &["logs"]).stdout;
+    let lines: Vec<Value> = String::from_utf8(printed)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines[0]["operation"], "voice.server.start");
+    assert_eq!(lines[1]["operation"], "voice.server.stop");
+    assert_eq!(lines[1]["action"], "signal");
 }
 
 #[test]

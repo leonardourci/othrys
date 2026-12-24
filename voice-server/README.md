@@ -18,7 +18,7 @@ chmod +x othrys-voice-server
 ./othrys-voice-server transcribe recording.wav
 ```
 
-`download` fetches the speech model once (2.35 GB) and continues where it stopped when you run it again. `transcribe` reads WebM, MP4, Ogg, FLAC, MP3 or WAV; `--language en` names the language, which is detected otherwise. `status` says whether the model is there. Every command takes `--json` for scripts and agents, and then answers a failure as `{"error":"..."}` with exit code 1.
+`download` fetches the speech model once (2.35 GB) and continues where it stopped when you run it again. `transcribe` reads WebM, MP4, Ogg, FLAC, MP3 or WAV; `--language en` names the language, which is detected otherwise. `status` says whether the model is there, and `logs` prints what the program did, one JSON line per event. Every command takes `--json` for scripts and agents, and then answers a failure as `{"error":"..."}` with exit code 1.
 
 Each `transcribe` loads the model again. To keep it loaded, or to use it from another program, start the server:
 
@@ -106,7 +106,7 @@ Every start, stop, model download, check, load, unload, transcription and failur
 | `voice.transcription` | Seconds of audio, decoding and inference time; a `warn` when it took over two seconds and longer than the recording |
 | `voice.error` | A failed `download`, `verify`, `load` or `transcribe` |
 
-The lines go to standard error and to the client of `/voice/events`. While none is connected, the program keeps the last 1,000 and sends them first to the next one, with the time they happened. Othrys writes them into its own logs.
+The lines go to standard error and to the client of `/voice/events`. A server started by hand, `download` and `transcribe` also write them to a file: `~/Library/Logs/othrys-voice-server/voice.jsonl` on a Mac, `~/.local/state/othrys-voice-server/voice.jsonl` on Linux (or under `$XDG_STATE_HOME`), and `%LOCALAPPDATA%\othrys-voice-server\voice.jsonl` on Windows. At 1 MB a new file starts and one old one stays. `othrys-voice-server logs` prints both. Started by Othrys, it writes there only what no Othrys came back for. While none is connected, the program keeps the last 1,000 and sends them first to the next one, with the time they happened. Othrys writes them into its own logs.
 
 ## Licenses
 

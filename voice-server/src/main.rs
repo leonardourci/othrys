@@ -6,6 +6,7 @@ Usage:
   othrys-voice-server status                 Say whether the speech model is downloaded
   othrys-voice-server download               Download the speech model
   othrys-voice-server transcribe <file>      Print what a recording says
+  othrys-voice-server logs                   Print the log, one JSON line per event
 
 Options:
   --language <code>                 The language spoken, such as en; detected when left out
@@ -16,7 +17,12 @@ Options:
 #[cfg(feature = "engine")]
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    use othrys_voice_server::commands;
+    use othrys_voice_server::{
+        cache::Cache,
+        commands,
+        service::{router, Service},
+        telemetry::Events,
+    };
     use std::{future::IntoFuture, io::Write, num::NonZeroU64, time::Duration};
     let args: Vec<String> = std::env::args().collect();
     if args
@@ -42,6 +48,10 @@ async fn main() -> anyhow::Result<()> {
     {
         std::process::exit(if commands::run(&args[1..]).await { 0 } else { 1 });
     }
+    if let Some(unknown) = args.get(1).filter(|name| !name.starts_with('-')) {
+        eprintln!("Unknown command: {unknown}\n\n{USAGE}");
+        std::process::exit(2);
+    }
     let value = |name: &str| {
         args.windows(2)
             .find(|pair| pair[0] == name)
@@ -55,16 +65,19 @@ async fn main() -> anyhow::Result<()> {
     if args.last().map(String::as_str) == Some("--exit-without-clients") {
         anyhow::bail!("--exit-without-clients requires a number of seconds");
     }
-    let service =
-        othrys_voice_server::service::Service::new(othrys_voice_server::cache::Cache::standard()?);
+    let events = if exit_without_clients.is_some() {
+        Events::for_an_app()
+    } else {
+        Events::alone()
+    };
+    let service = Service::new(Cache::standard()?, events);
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
     println!(
         "{}",
         serde_json::json!({"url":format!("http://{}",listener.local_addr()?)})
     );
     std::io::stdout().flush()?;
-    let router = othrys_voice_server::service::router(service.clone());
-    let server = axum::serve(listener, router).into_future();
+    let server = axum::serve(listener, router(service.clone())).into_future();
     service.started();
     let limit = exit_without_clients.unwrap_or(Duration::MAX);
     let reason = tokio::select! {
