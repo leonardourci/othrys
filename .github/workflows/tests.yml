@@ -40,7 +40,22 @@ jobs:
         with:
           node-version: 24
 
-      - run: npm install --prefix "$RUNNER_TEMP/deslop-scope" --ignore-scripts --no-audit --no-fund --package-lock=false "$(jq -r .devDependencies.deslop package.json)"
+      - id: selector
+        name: Find deslop's version
+        run: echo "source=$(jq -r .devDependencies.deslop package.json)" >> "$GITHUB_OUTPUT"
+
+      - id: installed
+        name: Take deslop from an earlier run
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/deslop-scope
+          key: deslop-scope-${{ steps.selector.outputs.source }}
+
+      - name: Install deslop
+        if: steps.installed.outputs.cache-hit != 'true'
+        env:
+          SOURCE: ${{ steps.selector.outputs.source }}
+        run: npm install --prefix "$RUNNER_TEMP/deslop-scope" --ignore-scripts --no-audit --no-fund --package-lock=false "$SOURCE"
 
       # The earlier result counts even when main has moved: main runs everything after the merge.
       - id: notes
