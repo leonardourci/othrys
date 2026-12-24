@@ -26,12 +26,24 @@ const RELEASE_TAG = new RegExp(`^refs/tags/${RELEASE_VERSION_TAG.source.slice(1)
 const SHOWN_PATHS = 10
 const NO_RELEASE = 'origin has no release tag yet. Set upgradeChannel to canary to follow main.'
 
-// The last lines of a failed command, enough to recognize the error.
-const excerpt = ({ text }: { text: string }) => text.split('\n').map(line => line.trimEnd())
-  .filter(Boolean)
-  .slice(-8)
-  .join('\n')
-  .slice(-1000)
+const ERROR_LINE = /^\s*\w*Error\b/
+
+// The last lines of a failed command, after its first error line when the tail is only a stack trace.
+const excerpt = ({ text }: { text: string }) => {
+  const lines = text.split('\n').map(line => line.trimEnd())
+    .filter(Boolean)
+  const tail = lines.slice(-8)
+  const reason = lines.find(line => ERROR_LINE.test(line))
+
+  if (!reason || tail.includes(reason)) {
+    return tail.join('\n').slice(-1000)
+  }
+
+  return `${reason.slice(
+    0,
+    300,
+  )}\n${tail.join('\n').slice(-700)}`
+}
 
 async function run({
   root,

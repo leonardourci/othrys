@@ -279,6 +279,32 @@ test(
     expect(folder.head()).toBe(previous)
     expect(folder.built()).toBe('one')
 
+    folder.publish({
+      files: {
+        'install.sh': [
+          'echo "Error: Build failed with 1 error: could not load dist/poleis/looks.js" >&2',
+          ...Array.from(
+            { length: 9 },
+            (
+              _,
+              frame,
+            ) => `echo "    at frame${frame} (build.js:${frame}:1)" >&2`,
+          ),
+          'echo "  errors: [Getter/Setter]" >&2',
+          'exit 1',
+          '',
+        ].join('\n'),
+      },
+      message: 'an install that crashes with a long stack',
+    })
+    await upgrade({ titan })
+    const crash = await until({
+      what: 'the crashed install to fail',
+      check: () => upgrades({ titan }).filter(upgrade => upgrade.failed === 'install' && upgrade.state === 'failed')[1],
+    })
+    expect(crash.error?.split('\n')[0]).toBe('Error: Build failed with 1 error: could not load dist/poleis/looks.js')
+    expect(crash.error).toContain('errors: [Getter/Setter]')
+
     expect(restarts).toBe(0)
     expect(session.closed).toBe(false)
     turn.release()
