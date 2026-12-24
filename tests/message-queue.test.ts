@@ -988,6 +988,62 @@ test(
 )
 
 test(
+  'a queued message sent now to a stopped task resumes it and reaches the worker once',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'oven' })
+    const { id } = await titan.task({ key: 'oven' })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    await sendToTask({
+      titan,
+      key: 'oven',
+      text: 'Heat the oven',
+    })
+    await until({
+      what: 'the worker\'s turn to be held',
+      check: () => heardBy({
+        worker,
+        text: 'Heat the oven',
+      }).length === 1,
+    })
+    const waiting = await sendToTask({
+      titan,
+      key: 'oven',
+      text: 'Then bake the loaf',
+      queue: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'stop',
+        'oven',
+      ],
+    })
+    busy.release()
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        'oven',
+        waiting,
+        '--now',
+      ],
+    })
+    await until({
+      what: 'the message sent now to reach the worker',
+      check: () => heardBy({
+        worker,
+        text: 'Then bake the loaf',
+      }).length === 1,
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[id]?.pause).toBeFalsy()
+  },
+)
+
+test(
   'a compaction that ends while Titan is paused ends its stop on Resume, so a message queued behind it reaches Titan',
   async () => {
     const titan = await othrys.titan()

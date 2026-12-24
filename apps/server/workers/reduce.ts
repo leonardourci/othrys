@@ -219,12 +219,10 @@ export function applyReplyReceipt({
   } : reply
 
   if (returnsToQueue) {
-    card.messageQueue = {
-      ...card.messageQueue,
-      held: {
-        reason: event.data.detail === 'stopped' ? 'stopped' : 'failed',
-        at: event.at,
-      },
+    card.messageQueue ??= {}
+    card.messageQueue.held ??= {
+      reason: event.data.detail === 'stopped' ? 'stopped' : 'failed',
+      at: event.at,
     }
   }
 

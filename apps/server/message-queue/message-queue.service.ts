@@ -553,17 +553,19 @@ export async function taskQueueCommand({
     },
   })
 
-  const card = findCard({
-    state: loadTitan({ titanId }).state,
-    ref: cardRef,
-  })
-
-  if (values.now && !result.duplicate && card.pause) {
-    await resumeForOwner({
-      titanId,
-      scope: { task: card.id },
-      meta: m,
+  if (values.now && !result.duplicate) {
+    const card = findCard({
+      state: loadTitan({ titanId }).state,
+      ref: cardRef,
     })
+
+    if (card.pause) {
+      await resumeForOwner({
+        titanId,
+        scope: { task: card.id },
+        meta: m,
+      })
+    }
   }
 
   return result

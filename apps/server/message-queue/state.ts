@@ -285,11 +285,12 @@ function sentFromQueue({
   message: string
   at: string
 }) {
-  state.titanMessages = state.titanMessages?.map(item => item.id === message ? {
-    ...item,
-    at,
-    failure: undefined,
-  } : item)
+  const sent = state.titanMessages?.find(item => item.id === message)
+
+  if (sent) {
+    sent.at = at
+    delete sent.failure
+  }
 }
 
 const release = ({ state }: { state: TitanState }) => {
