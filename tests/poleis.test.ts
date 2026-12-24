@@ -2,7 +2,10 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
+import { readMemory, saveMemory } from '#memory/files.ts'
+import { settingsPath } from '#settings/file.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { taskStateText } from './setup/task-folder.ts'
 import { git } from './setup/upgrade.ts'
@@ -60,6 +63,7 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
+  await forgetQuota()
   titan = await othrys.titan()
   personal = titan.folder({ name: 'personal' })
   work = titan.folder({ name: 'work' })
@@ -86,6 +90,18 @@ beforeEach(async () => {
     },
   })
 })
+
+const settingsKeptAfter = () => {
+  const kept = savedSettings()
+  onTestFinished(() => {
+    writeFileSync(
+      settingsPath(),
+      JSON.stringify(kept),
+    )
+  })
+
+  return kept
+}
 
 const created = async ({
   key,
@@ -410,43 +426,344 @@ const titanMessages = () => {
 }
 
 test(
-  'settings with poleis and none of the older account orders are read and keep their shape after a save',
+  'removing an account takes it out of its poleis, and a new account says that no polis lists it',
   async () => {
-    const { dispatch } = savedSettings()
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        document.dispatch = dispatch
-      },
-    }))
-    editSettings({
-      change: ({ document }) => {
-        const older = document.dispatch as Partial<typeof dispatch>
-        delete older.workers
-        delete older.projects
-      },
-    })
-    const folder = titan.folder({ name: 'work/orderless' })
-    await created({
-      key: 'orderless',
-      folder,
-    })
-    await titan.owner({ args: startArgs({ key: 'orderless' }) })
-    expect(await loginOf({ cwd: folder })).toBe(workLogin)
-    await titan.owner({
+    const accountSet = await titan.owner({
       args: [
         'account',
         'set',
-        'claude:work',
+        'claude:extra',
         '--provider',
         'claude',
         '--folder',
         workLogin,
-        '--label',
-        'Work',
       ],
     })
-    expect(savedSettings().accounts['claude:work']!.label).toBe('Work')
-    expect(Object.keys(savedSettings().dispatch)).not.toEqual(expect.arrayContaining(['workers']))
+    expect(JSON.stringify(accountSet.help)).toContain('No polis lists claude:extra')
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.work!.accounts.push('claude:extra')
+      },
+    })
+    await titan.owner({
+      args: [
+        'account',
+        'remove',
+        'claude:extra',
+      ],
+    })
+    expect(savedSettings().poleis!.work!.accounts).toEqual(['claude:work'])
+  },
+)
+
+test(
+  'older account orders and use lists become one polis per limit at startup: a Titan without a list keeps every account it could start on, and a limited one stays limited',
+  async () => {
+    const personalRepo = titan.folder({ name: 'personal/repo' })
+    const workRepo = titan.folder({ name: 'work/repo' })
+    const contestedRepo = titan.folder({ name: 'contested' })
+    const other = await othrys.titan()
+    const free = await othrys.titan()
+    const codexOnly = await othrys.titan()
+    const kept = settingsKeptAfter()
+    const helper = {
+      effort: 'low',
+      models: [
+        {
+          harness: 'claude',
+          account: 'claude:work',
+        },
+      ],
+    }
+    saveMemory({
+      file: 'poleis/clients.md',
+      text: 'Clients come first.',
+    })
+    saveMemory({
+      file: 'poleis/clients-2.md',
+      text: 'The other clients.',
+    })
+    await othrys.restart({
+      whileStopped: () => {
+        const {
+          poleis: _poleis,
+          ...older
+        } = structuredClone(kept)
+        void _poleis
+        const titanOf = ({ id }: { id: string }) => older.titans[id]!
+        writeFileSync(
+          settingsPath(),
+          JSON.stringify({
+            ...older,
+            dispatch: {
+              ...older.dispatch,
+              helper,
+              workers: {
+                claude: [
+                  'claude:test',
+                  'claude:work',
+                ],
+                codex: ['codex:test'],
+              },
+              projects: { [contestedRepo]: { codex: ['codex:test'] } },
+            },
+            titans: {
+              [titan.id]: {
+                ...titanOf(titan),
+                polis: 'clients',
+                dispatch: {
+                  futureSetting: 'preserved',
+                  use: [
+                    'claude:test',
+                    'codex',
+                  ],
+                },
+              },
+              [other.id]: {
+                ...titanOf(other),
+                polis: 'clients-2',
+                dispatch: { use: ['claude:work'] },
+              },
+              [free.id]: {
+                ...titanOf(free),
+                polis: 'clients',
+              },
+              [codexOnly.id]: {
+                ...titanOf(codexOnly),
+                polis: 'clients',
+                dispatch: { use: ['codex:test'] },
+              },
+            },
+            projects: {
+              personalRepo: {
+                repo: personalRepo,
+                titans: [titan.id],
+              },
+              workRepo: {
+                repo: workRepo,
+                titans: [other.id],
+              },
+              contested: {
+                repo: contestedRepo,
+                titans: [
+                  titan.id,
+                  other.id,
+                ],
+              },
+            },
+          }),
+        )
+      },
+    })
+    const saved = savedSettings()
+    expect(saved.poleis).toEqual({
+      'clients': {
+        folders: [],
+        accounts: [
+          'claude:test',
+          'claude:work',
+          'codex:test',
+          'pi:default',
+        ],
+      },
+      'clients-2': {
+        folders: [workRepo],
+        accounts: ['claude:work'],
+      },
+      'clients-3': {
+        folders: [personalRepo],
+        accounts: [
+          'claude:test',
+          'codex:test',
+        ],
+      },
+      'clients-4': {
+        folders: [],
+        accounts: ['codex:test'],
+      },
+      'contested': {
+        folders: [contestedRepo],
+        accounts: [
+          'claude:test',
+          'claude:work',
+          'codex:test',
+          'pi:default',
+        ],
+      },
+      'shared': {
+        folders: [],
+        accounts: [
+          'claude:test',
+          'claude:work',
+          'codex:test',
+          'pi:default',
+        ],
+      },
+    })
+    expect(saved.accounts['pi:default']).toEqual({
+      provider: 'pi',
+      folder: process.env.PI_CODING_AGENT_DIR,
+    })
+    expect(saved.dispatch.helper).toEqual(helper)
+    expect(saved.titans[free.id]!.polis).toBe('clients')
+    expect(saved.titans[other.id]!.polis).toBe('clients-2')
+    expect(saved.titans[titan.id]!.polis).toBe('clients-3')
+    expect(saved.titans[codexOnly.id]!.polis).toBe('clients-4')
+    expect(readMemory({ file: 'poleis/clients-2.md' })).toBe('The other clients.')
+    expect(readMemory({ file: 'poleis/clients-3.md' })).toBe('Clients come first.')
+    expect(readMemory({ file: 'poleis/clients-4.md' })).toBe('Clients come first.')
+    expect(JSON.stringify(saved)).not.toMatch(/"(?:workers|use)":/)
+    expect(JSON.stringify(saved)).toContain('"futureSetting":"preserved"')
+
+    const startOn = ({
+      client,
+      account,
+    }: {
+      client: Titan
+      account: string
+    }) => ({
+      folder: client.folder({
+        name: `after-${account.replace(
+          ':',
+          '-',
+        )}`,
+      }),
+      args: [
+        'task',
+        'create',
+        '--title',
+        `After on ${account}`,
+        '--account',
+        account,
+        '--folder',
+        client.folder({
+          name: `after-${account.replace(
+            ':',
+            '-',
+          )}`,
+        }),
+      ],
+    })
+
+    for (const account of [
+      'claude:test',
+      'claude:work',
+      'codex:test',
+      'pi:default',
+    ]) {
+      const {
+        folder,
+        args,
+      } = startOn({
+        client: free,
+        account,
+      })
+      await free.owner({ args })
+      expect((await free.agent({ cwd: folder })).provider).toBe(account.split(':')[0])
+    }
+
+    const limited = startOn({
+      client: titan,
+      account: 'claude:work',
+    })
+    const outcome = await titan.owner({ args: limited.args })
+    expect(outcome.code).toBe('ACCOUNT_NOT_ALLOWED')
+  },
+)
+
+test(
+  'a use list on a home with no registered account keeps its limit when it becomes a polis',
+  async () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        delete document.poleis
+        delete document.dispatch.main
+        document.accounts = {}
+        document.dispatch.levels = {}
+        Object.assign(
+          document.titans[titan.id]!,
+          { dispatch: { use: ['claude'] } },
+        )
+      },
+    })
+    const folder = titan.folder({ name: 'default-logins' })
+    await created({
+      key: 'default-logins',
+      folder,
+    })
+    const startWith = ({ harness }: { harness: string }) => [
+      'task',
+      'start',
+      'default-logins',
+      '--harness',
+      harness,
+    ]
+    expect((await titan.ownerRefused({ args: startWith({ harness: 'codex' }) })).code).toBe('ACCOUNT_NOT_ALLOWED')
+    await titan.owner({ args: startWith({ harness: 'claude' }) })
+    expect((await titan.agent({ cwd: folder })).provider).toBe('claude')
+  },
+)
+
+test(
+  'restoring an export from before poleis gives a Titan whose polis is renamed the memory of its old one',
+  async () => {
+    const limited = await othrys.titan()
+    const {
+      poleis: _poleis,
+      ...settings
+    } = settingsKeptAfter()
+    void _poleis
+    const older = {
+      ...settings,
+      titans: {
+        ...settings.titans,
+        [titan.id]: {
+          ...settings.titans[titan.id],
+          polis: 'guild',
+        },
+        [limited.id]: {
+          ...settings.titans[limited.id],
+          polis: 'guild',
+          dispatch: { use: ['claude:work'] },
+        },
+      },
+    }
+    const file = join(
+      titan.folder({ name: 'export' }),
+      'export.json',
+    )
+    writeFileSync(
+      file,
+      JSON.stringify({
+        othrys: 'older',
+        settings: older,
+        memory: {
+          'poleis/guild.md': 'Guild rules.',
+          'poleis/guild-2.md': 'Old unrelated memory.',
+        },
+      }),
+    )
+    saveMemory({
+      file: 'poleis/guild-2.md',
+      text: 'Another guild.',
+    })
+    const plan = await titan.owner({
+      args: [
+        'restore',
+        file,
+      ],
+    })
+    expect(plan.overwritten).toEqual(['poleis/guild-2.md'])
+    await titan.owner({
+      args: [
+        'restore',
+        file,
+        '--apply',
+      ],
+    })
+    expect(savedSettings().titans[limited.id]!.polis).toBe('guild-2')
+    expect(readMemory({ file: 'poleis/guild-2.md' })).toBe('Guild rules.')
   },
 )
 

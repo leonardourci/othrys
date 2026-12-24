@@ -7,11 +7,11 @@ import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { liveTask } from '#tasks/select.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
-import { useModalTask } from './presentation.ts'
-import { expandedByColumn, columnsFor, filterCards } from './view.ts'
-import { openTaskCard, afterTaskLayout, afterSteadyLayout, scrollTask } from './scroll-task.ts'
+import { fitOpenCards, columnsFor, filterCards } from './view.ts'
+import { afterTaskLayout } from './scroll-task.ts'
 
 const VISIBLE_TAB_PANEL = '.card-panel:not([hidden])'
+const FLOAT_FRAMES = 15
 
 export function useTaskNavigation({
   state,
@@ -22,6 +22,7 @@ export function useTaskNavigation({
   opening,
   view,
   setView,
+  places,
 }: {
   state: TitanState
   titanId: string
@@ -31,6 +32,7 @@ export function useTaskNavigation({
   opening(): void
   view: PageView
   setView: Dispatch<SetStateAction<PageView>>
+  places: number
 }) {
   const {
     page,
@@ -56,10 +58,9 @@ export function useTaskNavigation({
     setRevealing(null)
   }
 
-  const modalTask = useModalTask({ titanId })
+  const typing = useRef<string | null>(null)
   const interestRefs = [
     ...expanded,
-    modalTask,
     selectedRef,
     revealing,
   ].filter((id): id is string => id !== null)
@@ -198,15 +199,25 @@ export function useTaskNavigation({
     }))
   }
 
+  const fitted = ({ ids }: { ids: string[] }) => {
+    const known = ids.map(id => state.keys[id] ?? id)
+
+    return fitOpenCards({
+      ids: known,
+      places,
+      keep: [
+        typing.current,
+        known.at(-1) ?? null,
+      ],
+    })
+  }
+
   const expandedIds = useMemo(
-    () => expandedByColumn({
-      ids: expanded.map(id => state.keys[id] ?? id),
-      cards: state.cards,
-      state,
-    }),
+    () => fitted({ ids: expanded }),
     [
       expanded,
-      state,
+      state.keys,
+      places,
     ],
   )
   useEffect(
@@ -223,11 +234,7 @@ export function useTaskNavigation({
       // eslint-disable-next-line othrys/object-params -- React state setter callback contract.
       setView(current => {
         const ids = current.expanded
-        const next = expandedByColumn({
-          ids: ids.map(id => state.keys[id] ?? id),
-          cards: state.cards,
-          state,
-        })
+        const next = fitted({ ids })
         const unchanged = ids.length === next.length && ids.every((
           id,
           index,
@@ -245,6 +252,7 @@ export function useTaskNavigation({
       interestKey,
       connected,
       page,
+      places,
     ],
   )
   const cardElement = ({
@@ -350,53 +358,66 @@ export function useTaskNavigation({
     // eslint-disable-next-line othrys/object-params -- React state setter callback contract.
     setView(current => ({
       ...current,
-      expanded: expandedByColumn({
+      expanded: fitted({
         ids: [
           ...current.expanded.filter(item => item !== id),
           id,
         ],
-        cards: currentCards.current,
-        state,
       }),
       selected: id,
       page: 'titan',
     }))
   }
 
-  const openFromPointer = ({
+  const floatingCard = async ({
     id,
     signal,
   }: {
     id: string
     signal: AbortSignal
-  }) => openTaskCard({
-    find: () => (currentCards.current[id]
-      ? cardElement({ id }) : null),
-    expand: () => expand({ id }),
-    settle: () => afterTaskLayout({ signal }),
-    opened: ({ element }) => element.querySelector<HTMLElement>(VISIBLE_TAB_PANEL)
-      ?.focus({ preventScroll: true }),
-    align: async ({ element }) => await afterSteadyLayout({
-      element,
-      signal,
-    }) && scrollTask({
-      element,
-      signal,
-      nearest: true,
-    }),
-    signal,
-  })
+  }) => {
+    for (let frames = 0; frames < FLOAT_FRAMES; frames++) {
+      if (!await afterTaskLayout({ signal })) {
+        return null
+      }
+
+      const element = cardElement({
+        id,
+        selected: true,
+      })
+
+      if (element) {
+        return element
+      }
+    }
+
+    return null
+  }
+
+  const used = ({ id }: { id: string }) => {
+    setView(({
+      selected,
+      expanded,
+      ...current
+    }) => ({
+      ...current,
+      expanded,
+      selected: expanded.includes(id) ? id : selected,
+    }))
+  }
+
+  const typed = ({ id }: { id: string }) => {
+    typing.current = id
+  }
 
   const open = async ({
     id,
     pointer = false,
     focusPanel = true,
-    modal = false,
   }: {
     id: string
     pointer?: boolean
     focusPanel?: boolean
-    modal?: boolean
   }): Promise<boolean> => {
     opening()
     cancelOpen()
@@ -410,6 +431,7 @@ export function useTaskNavigation({
     const controller = new AbortController()
     const { signal } = controller
     pendingOpen.current = controller
+    const focusAtOpen = document.activeElement
     // eslint-disable-next-line othrys/object-params -- React state setter callback contract.
     setView(current => showingPage({
       view: current,
@@ -469,60 +491,22 @@ export function useTaskNavigation({
             ],
           }).catch((error: Error) => notify({ text: error.message }))
         }
-
-        if (modal) {
-          keepRevealed({ id })
-        } else {
-          expand({ id })
-        }
-      }
-
-      if (modal) {
-        return !!currentCards.current[id] && !signal.aborted
-      }
-
-      if (pointer) {
-        const card = await openFromPointer({
-          id,
-          signal,
-        })
-
-        return !!card?.querySelector(VISIBLE_TAB_PANEL)
-      }
-
-      if (!await afterTaskLayout({ signal })) {
-        return false
-      }
-
-      const element = cardElement({ id })
-
-      if (!element || !await afterSteadyLayout({
-        element,
-        signal,
-      }) || !await scrollTask({
-        element,
-        signal,
-      })) {
-        return false
-      }
-
-      if (!currentCards.current[id] || signal.aborted) {
-        return false
       }
 
       expand({ id })
+      const element = await floatingCard({
+        id,
+        signal,
+      })
+      const panel = element?.querySelector<HTMLElement>(VISIBLE_TAB_PANEL)
+      const focused = document.activeElement
+      const focusStayed = focused === focusAtOpen || focused === document.body
 
-      if (!await afterTaskLayout({ signal })) {
-        return false
-      }
-
-      const panel = element.querySelector<HTMLElement>(VISIBLE_TAB_PANEL)
-
-      if (focusPanel) {
+      if (focusPanel && focusStayed) {
         panel?.focus({ preventScroll: true })
       }
 
-      return !!panel && element.isConnected && !signal.aborted
+      return !!panel && !signal.aborted
     } catch (error) {
       if (!signal.aborted) {
         notify({ text: (error as Error).message })
@@ -591,9 +575,15 @@ export function useTaskNavigation({
       selected: selected === id ? remaining.at(-1) ?? null : current.selected,
     }))
 
-    requestAnimationFrame(() => focusElement({
-      selector: target ? `[data-card="${CSS.escape(target.id)}"]` : `[data-column-heading="${CSS.escape(project)}"]`,
-    }))
+    requestAnimationFrame(() => {
+      const workspace = `[data-titan-workspace="${CSS.escape(titanId)}"]`
+      const rowSelector = target && `${workspace} [data-column] [data-card="${CSS.escape(target.id)}"]`
+      const rowCard = rowSelector ? document.querySelector<HTMLElement>(rowSelector) : null
+      const shown = !!rowCard && rowCard.getClientRects().length > 0
+      focusElement({
+        selector: shown && rowSelector ? rowSelector : `${workspace} [data-column-heading="${CSS.escape(project)}"]`,
+      })
+    })
   }
 
   return {
@@ -607,5 +597,7 @@ export function useTaskNavigation({
     revealTask,
     close,
     openTitan,
+    used,
+    typed,
   }
 }

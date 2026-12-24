@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runFile } from '#core/run-process.ts'
-import { ghAxi, ghAxiErrorCode, githubApi } from '#integrations/github/pull-request.ts'
+import { ghAxi, githubErrorCode, githubApi } from '#integrations/github/api.ts'
 import { readBuildVersion } from '#cli/version.ts'
 import { installBuild } from './staged-build.ts'
 import type { UpgradeChannel } from './model.ts'
@@ -86,7 +86,7 @@ export async function downloadCanaryArtifact({
     })
   } catch (error) {
     signal?.throwIfAborted()
-    const code = ghAxiErrorCode({ error })
+    const code = githubErrorCode({ error })
     const failed = error as NodeJS.ErrnoException & {
       stdout?: string
       stderr?: string
@@ -175,7 +175,7 @@ async function canaryRuns({
     } catch (error) {
       signal?.throwIfAborted()
 
-      if (ghAxiErrorCode({ error }) !== 'NOT_FOUND') {
+      if (githubErrorCode({ error }) !== 'NOT_FOUND') {
         throw error
       }
     }
@@ -221,7 +221,7 @@ export async function findCanaryArtifacts({
   } catch (error) {
     signal?.throwIfAborted()
 
-    if (ghAxiErrorCode({ error }) === 'NOT_FOUND') {
+    if (githubErrorCode({ error }) === 'NOT_FOUND') {
       return 'No CI build workflow is available.'
     }
 
@@ -243,7 +243,7 @@ export async function findCanaryArtifacts({
     const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${run.id}/artifacts`] }).catch(error => {
       signal?.throwIfAborted()
 
-      if (ghAxiErrorCode({ error }) === 'NOT_FOUND') {
+      if (githubErrorCode({ error }) === 'NOT_FOUND') {
         return { artifacts: [] }
       }
 

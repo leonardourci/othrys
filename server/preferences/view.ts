@@ -1,7 +1,7 @@
 import { DEFAULT_WORKSPACE, patchWorkspace, workspaceLayout } from './workspace.ts'
 import type { TitanState } from '#core/model.ts'
 import { TitanError } from '#store/errors.ts'
-import type { ViewPreferences } from './model.ts'
+import type { SavedView, ViewPreferences } from './model.ts'
 
 const DEFAULT_WIDTHS = {
   titan: 520,
@@ -116,7 +116,7 @@ export function traces({
   view,
   card,
 }: {
-  view: ViewPreferences
+  view: SavedView
   card: string
 }) {
   const overrides = view.cardTraceOverrides[card]
@@ -191,7 +191,7 @@ export const viewFor = ({
       },
     ),
     titanWidth: persistedSize({
-      value: view.titanWidth,
+      value: own.titanWidth ?? view.defaultTitanWidth,
       fallback: DEFAULT_VIEW.titanWidth,
       min: VIEW_SIZE_LIMITS.titanWidth.min,
     }),
@@ -216,30 +216,6 @@ export const viewFor = ({
       ...VIEW_SIZE_LIMITS.cardHeight,
     }),
   }
-}
-
-export const resetLayoutWidths = ({ view }: { view: ViewPreferences }) => ({
-  titanWidth: view.defaultTitanWidth,
-  workspace: {
-    projectWidths: Object.fromEntries(Object.keys(view.workspace.projectWidths).map(id => [
-      id,
-      null,
-    ])),
-  },
-})
-
-export function resizeViewPatch({
-  patch,
-}: {
-  patch: Record<string, unknown>
-}): Record<string, unknown> {
-  const resized = { ...patch }
-
-  if (patch.defaultTitanWidth !== undefined) {
-    resized.titanWidth = patch.titanWidth === undefined ? patch.defaultTitanWidth : patch.titanWidth
-  }
-
-  return resized
 }
 
 const invalid = ({ detail }: { detail: string }): never => {
@@ -331,7 +307,7 @@ export function patchView({
         ...VIEW_SIZE_LIMITS.titanWidth,
         key,
       }); break
-      case 'titanWidth': next.titanWidth = size({
+      case 'titanWidth': next.titanWidth = value === null ? next.defaultTitanWidth : size({
         value,
         ...VIEW_SIZE_LIMITS.titanWidth,
         key,
@@ -435,4 +411,28 @@ export function patchView({
   }
 
   return next
+}
+
+export function savedView({
+  state,
+  input,
+}: {
+  state: TitanState
+  input: unknown
+}): SavedView {
+  const {
+    titanWidth,
+    ...view
+  } = patchView({
+    state,
+    input,
+  })
+  const patched = record({ value: input })?.titanWidth
+  const ownWidth = patched === undefined ? state.view?.titanWidth : patched
+  const hasOwnWidth = ownWidth !== undefined && ownWidth !== null
+
+  return hasOwnWidth ? {
+    ...view,
+    titanWidth,
+  } : view
 }

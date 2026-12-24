@@ -64,6 +64,7 @@ export function CardSummary({
   agentDetails,
   heading,
   editing = false,
+  expanded = false,
   tabIndex = -1,
 }: {
   card: Card
@@ -78,6 +79,7 @@ export function CardSummary({
   agentDetails?: ReactNode
   heading?: ReactNode
   editing?: boolean
+  expanded?: boolean
   tabIndex?: number
 }) {
   const level = cardLaunchLevel({ card })
@@ -111,7 +113,7 @@ export function CardSummary({
         {heading ?? (!editing && (
           <CardTitle
             title={card.title}
-            expanded={false}
+            expanded={expanded}
             open={open ?? (() => {})}
             data-card={card.id}
             tabIndex={tabIndex}

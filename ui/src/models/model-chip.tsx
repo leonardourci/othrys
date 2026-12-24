@@ -72,7 +72,7 @@ function ChipMenu({
     <div className="model-chip-menu flex flex-col gap-0.5 [&>.eyebrow]:px-1.75 [&>.eyebrow]:pt-1.5">
       <span className="eyebrow">Account</span>
       <Button variant="menu-choice" aria-pressed={!candidate.account} onClick={choose({ act: () => actions.setAccount({}) })}>
-        {tick({ on: !candidate.account })}<span>First free in the worker order</span>
+        {tick({ on: !candidate.account })}<span>First free in the polis</span>
       </Button>
       {accounts.map(([
         name,
@@ -148,7 +148,7 @@ export function ModelChip({
     effective,
   })
   const account = usable[0] ?? `no ${PROVIDER_SHORT[candidate.harness]} account`
-  const uses = usable.length ? `Runs on ${usable.join(', then ')}` : `No ${PROVIDER_SHORT[candidate.harness]} account in the worker order`
+  const uses = usable.length ? `Runs on ${usable.join(', then ')}` : `No ${PROVIDER_SHORT[candidate.harness]} account in the polis`
 
   return (
     <span

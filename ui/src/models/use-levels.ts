@@ -126,6 +126,58 @@ export function useLevels({
     },
   })
 
+  const moveModel = ({
+    from,
+    index,
+    to,
+    before,
+  }: {
+    from: LevelName
+    index: number
+    to: LevelName
+    before?: number
+  }) => write({
+    build: ({ document }) => {
+      const source = levelIn({
+        document,
+        level: from,
+      })
+      const target = levelIn({
+        document,
+        level: to,
+      })
+      const moved = source.models[index]
+
+      if (!moved) {
+        return { levels: {} }
+      }
+
+      const joined = [...target.models]
+      joined.splice(
+        before ?? joined.length,
+        0,
+        moved,
+      )
+      const left = source.models.filter((
+        _,
+        at,
+      ) => at !== index)
+
+      return {
+        levels: {
+          [from]: left.length ? {
+            effort: source.effort,
+            models: left,
+          } : null,
+          [to]: {
+            effort: target.effort,
+            models: joined,
+          },
+        },
+      }
+    },
+  })
+
   const setEffort = ({
     level,
     effort,
@@ -152,6 +204,7 @@ export function useLevels({
     now: starts?.levels,
     nowError: starts?.error,
     editModels,
+    moveModel,
     setEffort,
   }
 }

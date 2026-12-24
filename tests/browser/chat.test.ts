@@ -6,6 +6,7 @@ import type { Locator, Page } from 'playwright-core'
 import { othrys as runCli, startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { commentReply } from '#web-titan/chat.ts'
 import { taskFolder } from '../setup/task-folder.ts'
 import { nextFrames, openTitan } from './page.ts'
 import { chatLog, jumps, lastSampledFrame, offEnd, recordChatFrames } from './chat-frames.ts'
@@ -467,7 +468,7 @@ const setFocusMode = ({
 })
 
 test(
-  'Titan\'s chat and a task\'s chat open on their latest row, hold still and keep the end in view as rows arrive, in a card as tall as its column',
+  'Titan\'s chat and a task\'s chat open on their latest row, hold still and keep the end in view as rows arrive, in a floating card as tall as its place beside the rows',
   async () => {
     onTestFinished(() => {
       vi.useRealTimers()
@@ -558,20 +559,20 @@ test(
       edge: 'fromBottom',
     })).toEqual([])
     const heights = await card.evaluate(element => {
-      const column = element.closest<HTMLElement>('.column-cards')
+      const layer = element.closest<HTMLElement>('[data-floating-card]')?.parentElement
 
-      if (!column) {
-        throw new Error('The open card sits in no column')
+      if (!layer) {
+        throw new Error('The open card does not float')
       }
 
-      const css = getComputedStyle(column)
+      const css = getComputedStyle(layer)
 
       return {
         card: element.getBoundingClientRect().height,
-        column: column.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom),
+        place: layer.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom),
       }
     })
-    expect(Math.abs(heights.card - heights.column)).toBeLessThanOrEqual(1)
+    expect(Math.abs(heights.card - heights.place)).toBeLessThanOrEqual(1)
 
     await appendRecords({
       session: worker,
@@ -2184,7 +2185,7 @@ test.each([
     })
 
     const scrolls = await page.evaluate(() => {
-      const selector = '[data-titan-workspace][data-active=true] .chat-messages, .column-cards, .workspace-axis'
+      const selector = '[data-titan-workspace][data-active=true] .chat-messages, [data-titan-workspace][data-active=true] .project-rows, .workspace-axis'
       const scrollers = [...document.querySelectorAll<HTMLElement>(selector)]
       const supportsScrollbarPseudoElement = CSS.supports('selector(::-webkit-scrollbar)')
       const thinScrollbarLimit = 8
@@ -2243,7 +2244,7 @@ test.each([
           element.scrollTo({ top: target })
 
           return {
-            name: element.classList.contains('column-cards') ? 'cards' : element.getAttribute('aria-label'),
+            name: element.classList.contains('project-rows') ? 'cards' : element.getAttribute('aria-label'),
             jumped: element.scrollTop === target,
           }
         }),
@@ -2395,6 +2396,32 @@ test(
   },
 )
 
+const recordClipboard = async ({ page }: { page: Page }) => {
+  await page.addInitScript(() => Object.defineProperty(
+    navigator,
+    'clipboard',
+    {
+      value: {
+        // eslint-disable-next-line othrys/object-params -- The Clipboard API owns this signature.
+        writeText: async (text: string) => {
+          document.body.dataset.pasted = text
+        },
+        // eslint-disable-next-line othrys/object-params -- The Clipboard API owns this signature.
+        write: async (items: ClipboardItem[]) => {
+          const [item] = items
+
+          if (!item) {
+            throw new Error('No clipboard item was supplied.')
+          }
+
+          const blob = await item.getType('text/plain')
+          document.body.dataset.pasted = await blob.text()
+        },
+      },
+    },
+  ))
+}
+
 test(
   'a closed tool row copies its command, not the tool name',
   async () => {
@@ -2421,31 +2448,7 @@ test(
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
-      beforeLoad: async ({ page }) => {
-        await page.addInitScript(() => Object.defineProperty(
-          navigator,
-          'clipboard',
-          {
-            value: {
-              // eslint-disable-next-line othrys/object-params -- The Clipboard API owns this signature.
-              writeText: async (text: string) => {
-                document.body.dataset.pasted = text
-              },
-              // eslint-disable-next-line othrys/object-params -- The Clipboard API owns this signature.
-              write: async (items: ClipboardItem[]) => {
-                const [item] = items
-
-                if (!item) {
-                  throw new Error('No clipboard item was supplied.')
-                }
-
-                const blob = await item.getType('text/plain')
-                document.body.dataset.pasted = await blob.text()
-              },
-            },
-          },
-        ))
-      },
+      beforeLoad: recordClipboard,
     })
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
     await workspace.locator('.turn-actions > .disclosure > summary').click()
@@ -2465,5 +2468,111 @@ test(
       },
     ).waitFor()
     await expect.poll(() => page.evaluate(() => document.body.dataset.pasted)).toBe('echo 0')
+  },
+)
+
+const numberedLines = ({ name }: { name: string }) => Array.from(
+  { length: 12 },
+  (
+    _,
+    line,
+  ) => `${name} line ${line + 1}`,
+)
+
+test(
+  'a sent reply with comments to two messages and Titan’s earlier messages in a turn show in full, and copy keeps the original text',
+  async () => {
+    const titan = await othrys.titan()
+    const comment = ({
+      messageId,
+      lines,
+    }: {
+      messageId: string
+      lines: string[]
+    }) => ({
+      id: `comment-${messageId}`,
+      messageId,
+      reference: `claude-code:session:${messageId}`,
+      block: 0,
+      offset: 0,
+      quote: `Quote from message ${messageId}`,
+      text: lines.join('\n\n'),
+      at: `2026-12-23T18:51:${messageId}.930Z`,
+    })
+    const first = numberedLines({ name: 'First' })
+    const second = numberedLines({ name: 'Second' })
+    const message = numberedLines({ name: 'Message' })
+    const text = commentReply({
+      draft: message.join('\n\n'),
+      titanId: titan.id,
+      comments: [
+        comment({
+          messageId: '12',
+          lines: first,
+        }),
+        comment({
+          messageId: '34',
+          lines: second,
+        }),
+      ],
+    })
+    const session = await titan.chat({ text })
+    await until({
+      what: 'Titan to answer the comments',
+      check: () => session.answered === session.received.length,
+    })
+    const earlier = numberedLines({ name: 'Earlier' })
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: earlier.join('\n\n'),
+        },
+        {
+          type: 'assistant',
+          content: 'All done',
+        },
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: recordClipboard,
+    })
+    const conversation = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+    await conversation.getByText(
+      'All done',
+      { exact: true },
+    ).waitFor()
+    await conversation.locator('.turn-actions > .disclosure > summary').last()
+      .click()
+
+    for (const line of [
+      ...first,
+      ...second,
+      ...message,
+      ...earlier,
+    ]) {
+      await conversation.getByText(
+        line,
+        { exact: true },
+      ).waitFor()
+    }
+
+    expect(await conversation.getByRole(
+      'button',
+      { name: 'Show more' },
+    ).count()).toBe(0)
+    expect(await conversation.getByText(/^(2 comments:|Comment \d|Message$)/).count()).toBe(0)
+
+    await conversation.getByRole(
+      'button',
+      { name: 'Copy message' },
+    ).click()
+    await expect.poll(() => page.evaluate(() => document.body.dataset.pasted)).toBe(text)
   },
 )

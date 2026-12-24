@@ -308,7 +308,7 @@ test(
       },
     })
     const column = page.locator('[data-column="Controls"]')
-    const pause = column.locator('.project-column-heading').getByRole(
+    const pause = column.locator('.project-row-heading').getByRole(
       'button',
       {
         name: 'Pause',
@@ -326,7 +326,7 @@ test(
       'Waiting · Controls is paused',
       { exact: true },
     ).waitFor()
-    await column.locator('.project-column-heading').getByRole(
+    await column.locator('.project-row-heading').getByRole(
       'button',
       {
         name: 'Resume',
@@ -463,7 +463,7 @@ test(
       titanId: titan.id,
       reducedMotion: true,
     })
-    const header = page.locator(`[data-column="${grouped.project.id}"] .project-column-heading`)
+    const header = page.locator(`[data-column="${grouped.project.id}"] .project-row-heading`)
     const pause = header.getByRole(
       'button',
       {

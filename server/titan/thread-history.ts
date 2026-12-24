@@ -28,10 +28,18 @@ export function mergeThreadPages({
   const combined = orderedPages.flat()
   const savedMessages = new Set(combined.filter(entry => entry.streaming === undefined)
     .map(entry => entry.messageId ?? entry.id))
+  // The chat log keeps a whole message in one row, named by the message id its transcript parts share.
+  const logRows = new Set(combined
+    .filter(entry => entry.streaming === undefined && entry.messageId === undefined)
+    .map(entry => entry.id))
   const entries = new Map<string, ThreadPage['entries'][number]>()
 
   for (const page of orderedPages) {
     for (const entry of page) {
+      if (entry.messageId !== undefined && logRows.has(entry.messageId)) {
+        continue
+      }
+
       if (entry.streaming !== undefined && savedMessages.has(entry.messageId ?? entry.id)) {
         continue
       }
@@ -119,12 +127,15 @@ export function joinLatest({
     overlap = native
   }
 
-  const known = new Set(overlap.map(entry => entry.id))
+  const known = new Set(overlap.flatMap(entry => [
+    entry.id,
+    entry.messageId ?? entry.id,
+  ]))
   const seen = new Set<string>()
   let joined = latest
 
   const reachesHeld = ({ page }: { page: ThreadPage }) => page.entries
-    .some(entry => known.has(entry.id))
+    .some(entry => known.has(entry.id) || known.has(entry.messageId ?? entry.id))
 
   while (joined.older && !seen.has(joined.older) && !reachesHeld({ page: joined })) {
     seen.add(joined.older)

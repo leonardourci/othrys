@@ -25,8 +25,8 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'titans',
     icon: 'titan',
     widget: 'titan-list',
-    widgetDescription: 'Hide, show and remove the Titans on this install, and see which repositories more than one Titan claims.',
-    keywords: 'hide show remove delete repository repositories ownership list switcher',
+    widgetDescription: 'Open a Titan for its recheck interval and chat width, hide or remove it, and see which repositories more than one Titan claims.',
+    keywords: 'hide show remove delete repository repositories ownership list switcher width',
   },
   voice: {
     title: 'Voice input',
@@ -64,18 +64,18 @@ const PAGE_TEXT: Record<string, PageText> = {
     keywords: `${TEXT_SIZE} monospace`,
   },
   defaultTitanWidth: {
-    title: 'Titan chat width',
+    title: 'Default chat width',
     section: 'layout',
     icon: 'chat-width',
     widget: 'titan-width',
-    keywords: 'wide narrow size panel',
+    keywords: 'wide narrow size panel resize titan',
   },
   resetWidths: {
     title: 'Reset widths',
     section: 'layout',
     icon: 'reset',
     widget: 'reset-widths',
-    widgetDescription: 'Restore saved widths in every Titan.',
+    widgetDescription: 'Restore the default chat width in every Titan.',
     keywords: 'restore default size',
   },
   lastMessageOnCards: {
@@ -116,10 +116,10 @@ const PAGE_TEXT: Record<string, PageText> = {
   },
   reviewMinutes: {
     title: 'Recheck interval',
-    section: 'rechecks',
+    section: 'titans',
     icon: 'reminder',
     widget: 'review-minutes',
-    keywords: 'timer interval minutes often check',
+    keywords: 'timer interval minutes often check rechecks',
   },
   models: {
     title: 'Models',
@@ -127,7 +127,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     icon: 'model',
     widget: 'models',
     widgetDescription: 'Your accounts, the four dispatch levels and the routine helper.',
-    keywords: 'accounts login provider home folder register claude codex pi dispatch levels simple medium hard premium models effort workers agents routing routine helper cheaper wakes',
+    keywords: 'accounts login logins provider home homes folder register claude codex pi dispatch rules candidates levels simple medium hard premium models effort workers agents routing routine helper cheaper quota luna choose settings wakes defaults orchestrator opus sonnet fast starting account',
   },
   quotaWarningPercent: {
     title: 'Quota warning',
@@ -285,7 +285,7 @@ export const SETTINGS_SECTIONS = [
     id: 'titans',
     label: 'Titans',
     icon: 'titan',
-    note: 'Which Titans show and when finished cards hide.',
+    note: 'Each Titan’s own settings, and when finished cards hide.',
   },
   {
     id: 'models',
@@ -307,17 +307,12 @@ export const SETTINGS_SECTIONS = [
     id: 'layout',
     label: 'Layout',
     icon: 'columns',
-    note: 'Save widths and resize this Titan.',
+    note: 'Set the default chat width beside the project rows.',
   },
   {
     id: 'cards',
     label: 'Cards and chat',
     icon: 'cards',
-  },
-  {
-    id: 'rechecks',
-    label: 'Rechecks',
-    icon: 'reminder',
   },
   {
     id: 'access',

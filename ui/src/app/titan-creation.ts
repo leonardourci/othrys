@@ -2,6 +2,8 @@ import { emptyTitan } from '#core/reducer.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { moveTitanStorage } from '#web-titan/outbox.ts'
 import { pendingTitan } from './pending-state.ts'
+import { sharedSettings } from '#web-settings/shared-settings.ts'
+import { SETTINGS_PATH } from '#web-settings/section-route.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { save, stored } from './connection-storage.ts'
 import type { Creation, Scope, Request, TitanListResource } from './connection-model.ts'
@@ -112,9 +114,36 @@ export function createTitanCreation({
     subscribe({ scope })
   }
 
+  const selectAnother = ({ rows }: { rows: TitanSummary[] }) => {
+    const hidden = sharedSettings().snapshot().view?.settings.hiddenTitans ?? []
+    const next = rows.find(({ id }) => !hidden.includes(id)) ?? rows[0]
+
+    if (!next) {
+      return
+    }
+
+    connection.selected = next.id
+
+    if (!SETTINGS_PATH.test(location.pathname)) {
+      history.replaceState(
+        null,
+        '',
+        `/titan/${next.id}/`,
+      )
+    }
+
+    subscribe({ scope: selection() })
+  }
+
   const updateTitans = ({ rows }: { rows: TitanSummary[] }) => {
+    const isSelected = ({ id }: TitanSummary) => id === connection.selected
+    const selectedGone = titans.snapshot().confirmed.some(isSelected) && !rows.some(isSelected)
     connection.listed = true
     titans.confirm({ state: rows })
+
+    if (selectedGone) {
+      selectAnother({ rows })
+    }
 
     for (const scope of [...scopes.values()]) {
       if (!scope.creation || !scope.id.startsWith('pending-')) {
