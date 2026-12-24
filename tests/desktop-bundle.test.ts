@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 
 const SDK = '@anthropic-ai/claude-agent-sdk'
 const bundler = join(
@@ -386,6 +386,7 @@ test(
       tmpdir(),
       'desktop-build-',
     ))
+    onTestFinished(() => rmSync(checkout, { recursive: true, force: true }))
     const root = join(
       import.meta.dirname,
       '..',
