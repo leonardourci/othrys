@@ -118,6 +118,7 @@
   --spacing-usage-content: calc(100vw - 50px);
   --spacing-usage-tooltip: min(360px, calc(100vw - 16px));
   --spacing-floating-card: 380px;
+  --spacing-rows-min: calc(var(--spacing-floating-card) + --spacing(4));
   --spacing-card-details: 220px;
   --spacing-card-chat: var(--spacing-card-min);
   --spacing-settings-content: 880px;

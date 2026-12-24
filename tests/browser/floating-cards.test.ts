@@ -273,6 +273,69 @@ test(
 )
 
 test(
+  'a wider chat leaves room for fewer floating cards, and none is cut off',
+  async () => {
+    const {
+      titan,
+      ids: [
+        first,
+        second,
+      ],
+    } = await titanWithCards({
+      titles: [
+        'Read the report',
+        'Answer the letter',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: TWO_PLACES,
+    })
+
+    for (const id of [
+      first!,
+      second!,
+    ]) {
+      await openFromRow({
+        page,
+        id,
+      })
+    }
+
+    expect(await floatingIds({ page })).toEqual([
+      first,
+      second,
+    ])
+    const border = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+      'separator',
+      { name: 'Resize Titan panel' },
+    )
+    await border.focus()
+    await page.keyboard.press('End')
+    await until({
+      what: 'only the last opened card to stay, whole and clear of the chat',
+      check: () => page.evaluate(
+        ({
+          titanId,
+          open,
+        }) => {
+          const cards = [...document.querySelectorAll<HTMLElement>('[data-floating-card]')]
+          const chat = document.querySelector(`[data-titan-workspace="${titanId}"] .titan-chat`)!
+
+          return cards.length === 1 && cards[0]!.dataset.floatingCard === open
+            && cards[0]!.getBoundingClientRect().left > chat.getBoundingClientRect().right
+        },
+        {
+          titanId: titan.id,
+          open: second!,
+        },
+      ),
+    })
+  },
+)
+
+test(
   'a card closed because one more opened keeps its unsent text',
   async () => {
     const {
