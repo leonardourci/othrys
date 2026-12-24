@@ -548,7 +548,8 @@ test(
     })
     await until({
       what: 'the refused message to come back to the queue',
-      check: () => queuedFor({ titan })?.includes('Plan the launch'),
+      check: () => loadTitan({ titanId: titan.id }).state.messageQueue?.held?.reason === 'failed'
+        && queuedFor({ titan })?.includes('Plan the launch'),
     })
     await titan.owner({
       args: [
@@ -635,13 +636,6 @@ test(
       what: 'only the message not sent to stay queued',
       check: () => queuedFor({ titan })?.join() === 'Sweep the kitchen',
     })
-    await until({
-      what: 'both messages to be given to the busy Titan',
-      check: () => texts.every(text => inputsWith({
-        titan,
-        text,
-      }).length === 1),
-    })
     expect(chatQueue({ titan })?.working).toBe(true)
     expect(inputsWith({
       titan,
@@ -658,11 +652,15 @@ test(
     })
     await idle({ titan })
 
+    const inputs = titanInputs({ titan })
+    const swept = inputs.findIndex(input => input.includes('Sweep the kitchen'))
+
     for (const text of texts) {
       expect(inputsWith({
         titan,
         text,
       })).toHaveLength(1)
+      expect(inputs.findIndex(input => input.includes(text))).toBeLessThan(swept)
     }
   },
 )
@@ -1103,7 +1101,7 @@ test(
   'a task\'s queued message its worker refuses goes back to the queue with its text, held until the owner sends it now',
   async () => {
     const titan = await othrys.titan()
-    const { worker } = await titan.startTask({
+    const { folder } = await titan.startTask({
       key: 'kiln',
       harness: 'codex',
     })
@@ -1151,10 +1149,9 @@ test(
     })
     await until({
       what: 'the edited message to reach the worker',
-      check: () => heardBy({
-        worker,
-        text: 'Fire the kiln slowly',
-      }).length === 1,
+      check: () => othrys.codex.sessions.filter(session => session.cwd === folder)
+        .flatMap(session => session.received)
+        .filter(input => input.includes('Fire the kiln slowly')).length === 1,
     })
   },
 )

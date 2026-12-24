@@ -361,10 +361,16 @@ test(
       'Keep the toggle on the right',
       'Use the card component, with a border',
     ])
-    await expect.poll(async () => (await conversation.locator('.message-row').allInnerTexts())
-      .findLastIndex(text => text.includes('Add an empty state')))
-      .toBeGreaterThan((await conversation.locator('.message-row').allInnerTexts())
-        .findIndex(text => text.includes('Check the header first')))
+
+    const sentLast = async () => {
+      const rows = await conversation.locator('.message-row').allInnerTexts()
+      const typed = rows.findIndex(text => text.includes('Check the header first'))
+      const sentNow = rows.findIndex(text => text.includes('Add an empty state'))
+
+      return typed >= 0 && sentNow > typed
+    }
+
+    await expect.poll(sentLast).toBe(true)
     expect(inputsWith({
       titan,
       text: 'Keep the toggle on the right',
