@@ -26,22 +26,26 @@ export const lookCommand = ({
 }: {
   polis: string
   look: PolisLook
-}) => ({
-  name: 'polis',
-  args: [
-    '--name',
-    polis,
-    ...(icon ? [
-      '--icon',
-      icon,
-    ] : [
-      '--color',
-      color ?? '',
-    ]),
-    '--event-id',
-    crypto.randomUUID(),
-  ],
-})
+}) => {
+  const lookArgs = icon ? [
+    '--icon',
+    icon,
+  ] : [
+    '--color',
+    color ?? '',
+  ]
+
+  return {
+    name: 'polis',
+    args: [
+      '--name',
+      polis,
+      ...lookArgs,
+      '--event-id',
+      crypto.randomUUID(),
+    ],
+  }
+}
 
 function ColorChoice({
   color,
