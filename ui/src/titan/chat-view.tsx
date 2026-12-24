@@ -168,7 +168,7 @@ export function Chat({
           tabIndex={0}
           {...scroll.handlers}
         >
-          <div className="chat-stream mx-auto max-w-(--chat-max) max-phone:wrap-anywhere" ref={scroll.content}>
+          <div className="chat-stream mx-auto max-w-(--chat-max) wrap-anywhere" ref={scroll.content}>
             <OlderSentinel
               scroll={scroll}
               older={older}
