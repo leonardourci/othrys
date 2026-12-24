@@ -240,6 +240,7 @@ export function AccountsAndLevels({
               >
                 {accountDrop?.level === level && (
                   <AccountDropMenu
+                    key={accountDrop.account}
                     drop={accountDrop}
                     command={command}
                     close={() => setAccountDrop(undefined)}
