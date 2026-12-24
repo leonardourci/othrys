@@ -117,9 +117,14 @@ jobs:
         with:
           name: hook-program
           path: hook-program/built
+      - uses: actions/download-artifact@v4
+        with:
+          name: othrys-vitals
+          path: apps/vitals/built
       - name: Build release app
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
+          OTHRYS_REQUIRE_VITALS: '1'
           OTHRYS_REQUIRE_VOICE: '1'
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
@@ -176,9 +181,14 @@ jobs:
         with:
           name: hook-program
           path: hook-program/built
+      - uses: actions/download-artifact@v4
+        with:
+          name: othrys-vitals
+          path: apps/vitals/built
       - name: Build release app
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
+          OTHRYS_REQUIRE_VITALS: '1'
           OTHRYS_REQUIRE_VOICE: '1'
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |

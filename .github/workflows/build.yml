@@ -17,9 +17,16 @@ jobs:
     name: Hook program
     uses: ./.github/workflows/hook-program.yml
 
+  vitals:
+    name: Vitals program
+    uses: ./.github/workflows/rust-program.yml
+    with:
+      program: othrys-vitals
+      folder: apps/vitals
+
   build:
     name: Build server and UI
-    needs: hook-program
+    needs: [hook-program, vitals]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -53,10 +60,16 @@ jobs:
         with:
           name: hook-program
           path: hook-program/built
+      - uses: actions/download-artifact@v4
+        if: steps.publisher.outputs.available == 'true'
+        with:
+          name: othrys-vitals
+          path: apps/vitals/built
       - run: pnpm run build
         if: steps.publisher.outputs.available == 'true'
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
+          OTHRYS_REQUIRE_VITALS: '1'
       - name: Package server and checksum
         if: steps.publisher.outputs.available == 'true'
         id: package
@@ -71,6 +84,9 @@ jobs:
       - name: Set up the hooks from the finished package
         if: steps.publisher.outputs.available == 'true'
         run: node --conditions=source scripts/hook-program/check-package.ts server-build/*.tar.gz
+      - name: Find every othrys-vitals in the finished package
+        if: steps.publisher.outputs.available == 'true'
+        run: test "$(tar -tzf server-build/*.tar.gz | grep -cE 'dist/vitals/[a-z0-9-]+/othrys-vitals(\.exe)?$')" -eq 5
       - uses: actions/upload-artifact@v4
         if: steps.publisher.outputs.available == 'true'
         with:
