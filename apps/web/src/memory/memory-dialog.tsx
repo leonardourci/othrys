@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { MemoryFile } from '#memory/files.ts'
 import type { Command } from '#web-app/connection.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -9,6 +9,7 @@ import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { DocumentPlaceContext } from '#web-titan/document-place.ts'
 import { useMemoryText } from './use-memory-text.ts'
+import { usePaste } from './use-paste.ts'
 
 const VIEWS = [
   {
@@ -73,6 +74,15 @@ export function MemoryDialog({
     connected,
     notify,
   })
+  const field = useRef<HTMLTextAreaElement>(null)
+  const shown = useRef<HTMLDivElement>(null)
+  usePaste({
+    field,
+    shown,
+    text,
+    edit,
+    notify,
+  })
   const isDocumentFile = file.startsWith('documents/')
   const isEmpty = !isDocumentFile && !entry?.bytes
   const [
@@ -131,6 +141,7 @@ export function MemoryDialog({
         {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
         {view === 'raw' ? (
           <Textarea
+            ref={field}
             className="min-h-0 flex-1 overflow-y-auto font-mono"
             aria-label={`${name} text`}
             value={text ?? ''}
@@ -140,6 +151,7 @@ export function MemoryDialog({
           />
         ) : (
           <div
+            ref={shown}
             role="document"
             aria-label={name}
             tabIndex={0}

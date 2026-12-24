@@ -1,0 +1,283 @@
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    net::TcpStream,
+    path::Path,
+    process::{Child, Command, Output, Stdio},
+};
+
+struct Vitals {
+    home: tempfile::TempDir,
+    server: Child,
+    address: String,
+}
+
+fn command(home: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_othrys-vitals"));
+    command.args(args).env("OTHRYS_VITALS_HOME", home);
+    command
+}
+
+impl Vitals {
+    fn serving() -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let mut server = command(home.path(), &["serve", "--port", "0"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(server.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let ready: Value = serde_json::from_str(&line).unwrap();
+        let address = ready["url"].as_str().unwrap().replace("http://", "");
+        Self {
+            home,
+            server,
+            address,
+        }
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        command(self.home.path(), args).output().unwrap()
+    }
+
+    fn ask(&self, request: &str, headers: &[&str], body: &str) -> (u16, Value) {
+        let mut stream = TcpStream::connect(&self.address).unwrap();
+        let mut head = vec![
+            format!("{request} HTTP/1.1"),
+            "Connection: close".to_owned(),
+        ];
+        if !headers.iter().any(|header| header.starts_with("Host:")) {
+            head.push(format!("Host: {}", self.address));
+        }
+        head.extend(headers.iter().map(|header| (*header).to_owned()));
+        head.push(format!("Content-Length: {}", body.len()));
+        write!(stream, "{}\r\n\r\n{body}", head.join("\r\n")).unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+        (status, serde_json::from_str(body).unwrap())
+    }
+
+    fn get(&self, path: &str) -> Value {
+        let (status, answer) = self.ask(&format!("GET {path}"), &[], "");
+        assert_eq!(status, 200, "{answer}");
+        answer
+    }
+
+    fn rename(&self, body: &str) -> (u16, Value) {
+        self.ask("PUT /v1/name", &["Content-Type: application/json"], body)
+    }
+
+    fn log(&self) -> Vec<Value> {
+        String::from_utf8(self.run(&["logs"]).stdout)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+}
+
+impl Drop for Vitals {
+    fn drop(&mut self) {
+        let _ = self.server.kill();
+        let _ = self.server.wait();
+    }
+}
+
+#[test]
+fn a_new_name_shows_everywhere_without_a_restart() {
+    let vitals = Vitals::serving();
+    let own = vitals.get("/v1/now")["computer"].clone();
+    assert_eq!(vitals.get("/v1/now")["name"], own);
+
+    let (status, answer) = vitals.rename(r#"{"name":"  Homelab "}"#);
+    assert_eq!((status, &answer["name"]), (200, &json!("Homelab")));
+    assert_eq!(answer["computer"], own);
+    assert_eq!(vitals.run(&["name"]).stdout, b"Homelab\n");
+
+    vitals.run(&["name", "Leo's", "laptop"]);
+    for path in ["/v1/now", "/v1/day"] {
+        let answer = vitals.get(path);
+        assert_eq!(answer["name"], "Leo's laptop");
+        assert_eq!(answer["computer"], own);
+    }
+
+    assert_eq!(vitals.rename(r#"{"name":null}"#).1["name"], own);
+    vitals.run(&["name", "Homelab"]);
+    vitals.run(&["name", "--reset"]);
+    assert_eq!(vitals.get("/v1/now")["name"], own);
+
+    let log = vitals.log();
+    let renames: Vec<&Value> = log
+        .iter()
+        .filter(|line| line["operation"] == "vitals.rename")
+        .map(|line| &line["action"])
+        .collect();
+    assert_eq!(renames, ["set", "set", "reset", "set", "reset"]);
+    assert!(!json!(log).to_string().contains("Homelab"));
+}
+
+#[test]
+fn a_name_that_cannot_be_shown_is_refused() {
+    let vitals = Vitals::serving();
+    let long = "x".repeat(61);
+    for body in [
+        r#"{"name":"two\nlines"}"#.to_owned(),
+        r#"{"name":"Homelab\n"}"#.to_owned(),
+        json!({ "name": long }).to_string(),
+        r#"{"name":7}"#.to_owned(),
+        "Homelab".to_owned(),
+    ] {
+        assert_eq!(vitals.rename(&body).0, 400, "{body}");
+    }
+    assert!(!vitals.run(&["name", &long]).status.success());
+    let longest = &long[1..];
+    assert_eq!(
+        vitals.rename(&json!({ "name": longest }).to_string()).0,
+        200
+    );
+}
+
+#[test]
+fn a_web_page_can_neither_read_nor_rename() {
+    let vitals = Vitals::serving();
+    let json = "Content-Type: application/json";
+    let name = r#"{"name":"taken over"}"#;
+    for headers in [
+        ["Origin: https://page.example", json],
+        ["Sec-Fetch-Site: cross-site", json],
+        ["Sec-Fetch-Site: none", json],
+        ["Host: page.example", json],
+        ["Host: page.example:4748", json],
+    ] {
+        assert_eq!(vitals.ask("PUT /v1/name", &headers, name).0, 403);
+        assert_eq!(vitals.ask("GET /v1/now", &headers, "").0, 403);
+    }
+    let form = ["Content-Type: text/plain"];
+    assert_eq!(vitals.ask("PUT /v1/name", &form, name).0, 415);
+    let now = vitals.get("/v1/now");
+    assert_eq!(now["name"], now["computer"]);
+}
+
+#[test]
+fn tailscale_and_this_computer_may_ask() {
+    let vitals = Vitals::serving();
+    for host in [
+        "Host: homelab.tail1234.ts.net",
+        "Host: homelab",
+        "Host: localhost:4748",
+        "Host: [::1]:4748",
+    ] {
+        assert_eq!(vitals.ask("GET /v1/now", &[host], "").0, 200, "{host}");
+    }
+}
+
+#[test]
+fn any_span_of_the_history_can_be_asked_for() {
+    let vitals = Vitals::serving();
+    let folder = vitals.home.path().join("history");
+    fs::create_dir(&folder).unwrap();
+    let minute = |at: &str| {
+        let line = json!({
+            "at": at,
+            "cores": { "total": 8, "inUse": 2.7 },
+            "heat": { "celsius": 79.0, "limitCelsius": 94.0, "state": "hot" },
+        });
+        format!("{line}\n")
+    };
+    fs::write(
+        folder.join("2026-12-01.jsonl"),
+        minute("2026-12-01T23:58:00Z") + &minute("2026-12-01T23:59:00Z"),
+    )
+    .unwrap();
+    fs::write(
+        folder.join("2026-12-02.jsonl"),
+        minute("2026-12-02T00:00:00Z"),
+    )
+    .unwrap();
+
+    let span = "/v1/history?from=2026-12-01T23%3A59%3A00Z&to=2026-12-02T00:01:00Z";
+    let answer = vitals.get(span);
+    let minutes = answer["minutes"].as_array().unwrap();
+    assert_eq!(minutes.len(), 2);
+    assert_eq!(minutes[0]["at"], "2026-12-01T23:59:00Z");
+    assert_eq!(minutes[1]["heat"]["state"], "hot");
+
+    let args = [
+        "history",
+        "--from",
+        "2026-12-01T23:59:00Z",
+        "--to",
+        "2026-12-02T00:01:00Z",
+    ];
+    let printed = vitals.run(&[&args[..], &["--json"]].concat());
+    let printed: Value = serde_json::from_slice(&printed.stdout).unwrap();
+    assert_eq!(printed["minutes"], answer["minutes"]);
+    let text = String::from_utf8(vitals.run(&args).stdout).unwrap();
+    assert!(text.contains("2.7 (most 3)"), "{text}");
+    assert!(text.contains("Hot for 2 minutes"), "{text}");
+}
+
+#[test]
+fn a_failed_request_is_logged_once_without_what_was_typed() {
+    let vitals = Vitals::serving();
+    for path in ["/v1/secret", "/v1/secret", "/v1/history?from=yesterday"] {
+        assert!(vitals.ask(&format!("GET {path}"), &[], "").0 >= 400);
+    }
+    let failures: Vec<Value> = vitals
+        .log()
+        .into_iter()
+        .filter(|line| line["operation"] == "vitals.request")
+        .collect();
+    let seen: Vec<Value> = failures
+        .iter()
+        .map(|line| json!([line["name"], line["code"], line["level"]]))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            json!(["unknown", "HTTP_404", "warn"]),
+            json!(["/v1/history", "HTTP_400", "warn"]),
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn starting_and_stopping_are_logged() {
+    let mut vitals = Vitals::serving();
+    let stop = format!("kill {}", vitals.server.id());
+    assert!(Command::new("sh")
+        .args(["-c", &stop])
+        .status()
+        .unwrap()
+        .success());
+    vitals.server.wait().unwrap();
+    let printed = String::from_utf8(vitals.run(&["logs"]).stdout).unwrap();
+    assert!(printed.starts_with(r#"{"v":1,"at":"2"#), "{printed}");
+    let log = vitals.log();
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[0]["operation"], "vitals.start");
+    assert_eq!(log[0]["name"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(log[0]["source"], "othrys-vitals");
+    assert_eq!(log[1]["operation"], "vitals.stop");
+    assert_eq!(log[1]["action"], "signal");
+    assert!(log[1]["ms"].is_number());
+}
+
+#[test]
+fn a_taken_port_is_said_and_logged() {
+    let vitals = Vitals::serving();
+    let port = vitals.address.rsplit(':').next().unwrap();
+    let second = vitals.run(&["serve", "--port", port]);
+    assert!(!second.status.success());
+    let error = String::from_utf8(second.stderr).unwrap();
+    assert!(error.contains(port), "{error}");
+    let log = vitals.log();
+    assert_eq!(log[1]["operation"], "vitals.start");
+    assert_eq!(log[1]["code"], "IO_ADDRINUSE");
+}

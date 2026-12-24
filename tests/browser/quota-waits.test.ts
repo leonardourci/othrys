@@ -77,17 +77,42 @@ test.each([
         titan.folder({ name: 'quota-worker' }),
       ],
     })
+    const card = page.locator(`[data-task="${created.card.id}"]`)
     const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+    await card.getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday 6:00 PM\)$/).waitFor()
+    expect(await chat.getByText(/claude:test has 0% left/).count()).toBe(0)
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Keep this message while quota waits',
+      ],
+    })
     const notice = chat.getByRole(
       'separator',
-      { name: /claude:test has 0% left of its week \(resets Thursday 6:00 PM\)\. .+switch my agent below/ },
+      { name: /claude:test has 0% left of its week \(resets Thursday 6:00 PM\) · Titan and 1 worker use it\. .+switch my agent below/ },
     )
 
     await notice.waitFor({ state: 'visible' })
 
-    await page.locator(`[data-task="${created.card.id}"]`).getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday 6:00 PM\)$/)
-      .waitFor()
     await chat.getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday 6:00 PM\)$/).waitFor()
+    const users = notice.getByText(
+      'Titan and 1 worker use it',
+      { exact: true },
+    )
+
+    if (width === 390) {
+      await users.tap()
+      await notice.getByText(
+        'Quota worker',
+        { exact: true },
+      ).waitFor()
+    } else {
+      await users.hover()
+      await page.getByRole('tooltip').filter({ hasText: 'Quota worker' })
+        .waitFor()
+    }
+
     const time = notice.locator('time')
     expect(await time.textContent()).toMatch(/^\d{1,2}:\d{2}\s[AP]M$/)
 
@@ -103,13 +128,6 @@ test.each([
         .waitFor()
     }
 
-    await titan.owner({
-      args: [
-        'send',
-        '--text',
-        'Keep this message while quota waits',
-      ],
-    })
     await chat.getByText(
       'Keep this message while quota waits',
       { exact: true },

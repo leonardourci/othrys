@@ -13,8 +13,8 @@
     "othrys": "./dist/cli/othrys.js"
   },
   "imports": {
-    "#desktop/*": "./shells/desktop/*",
-    "#shell-scripts/*": "./scripts/shells/*",
+    "#desktop/*": "./apps/desktop/*",
+    "#shell-scripts/*": "./scripts/desktop/*",
     "#web-*": "./apps/web/src/*",
     "#*.ts": {
       "source": "./apps/server/*.ts",
@@ -25,7 +25,7 @@
   },
   "scripts": {
     "build": "node --conditions=source scripts/build/build.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web && tsc --noEmit -p shells",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web && tsc --noEmit -p apps/desktop && tsc --noEmit -p apps/mobile",
     "lint": "pnpm run typecheck && eslint . && pnpm run lint:css && pnpm run changelog check && node scripts/ci/test-scope.ts --check",
     "test": "pnpm run build && vitest run",
     "test:quick": "node scripts/ci/quick-tests.ts",
@@ -46,10 +46,10 @@
     "migrate-research-to-documents": "node --conditions=source scripts/migrations/research-to-documents.ts",
     "settings-schema": "node --conditions=source scripts/settings-schema/write.ts",
     "lint:css": "biome lint . --error-on-warnings",
-    "shell:desktop": "node scripts/shells/build-desktop.ts",
-    "shell:android": "node --conditions=source scripts/shells/build-android.ts",
-    "shell:refresh": "node scripts/shells/refresh-desktop.ts",
-    "shell:refresh-android": "node --conditions=source scripts/shells/build-android.ts --publish",
+    "shell:desktop": "node scripts/desktop/build-desktop.ts",
+    "shell:android": "node --conditions=source scripts/mobile/build-android.ts",
+    "shell:refresh": "node scripts/desktop/refresh-desktop.ts",
+    "shell:refresh-android": "node --conditions=source scripts/mobile/build-android.ts --publish",
     "voice:build": "node scripts/voice/build.ts",
     "voice:test": "cargo test --locked --manifest-path voice-server/Cargo.toml"
   },

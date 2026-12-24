@@ -135,7 +135,7 @@ Every test Titan starts with its helper set to `off`, and the test server keeps 
 
 ## Android microphone and image paste
 
-On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `MicrophoneTest` grants Android microphone permission and verifies WebView audio recording and the absence of `androidBridge` on the bundled connection page. For the first-use prompt and denial guidance, clear the scratch app’s data, connect to a scratch server, tap the composer mic and test both Deny and Allow.
+On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> apps/mobile/android/gradlew -p apps/mobile/android :app:connectedDebugAndroidTest`. `MicrophoneTest` grants Android microphone permission and verifies WebView audio recording and the absence of `androidBridge` on the bundled connection page. For the first-use prompt and denial guidance, clear the scratch app’s data, connect to a scratch server, tap the composer mic and test both Deny and Allow.
 
 `ImagePasteTest` checks that the keyboard’s `commitContent` API delivers PNG bytes in a file-only paste event and rejects oversized content. It checks that changing the port disables keyboard image input and that the saved server has no native Capacitor bridge. On Android 8 and later, it checks that keyboard input from a previous document is discarded after reloading the same URL. On Android 9 and later, it also checks that the floating menu attaches clipboard images and removes the added Paste item when the clipboard switches to text. The image provider is packaged only in the test APK. To check the long-press gesture, copy an image to Android’s system clipboard, long-press an empty message box and choose Paste.
 
@@ -145,7 +145,7 @@ On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk2
 
 ## Android launcher icon
 
-Set up [the Android build environment](shells.md#android) and start an isolated emulator running Android 13 or later. From the repository root, run `pnpm shell:android` followed by `shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `LauncherIconTest` checks the installed launcher icon for an opaque black background, a visible gold mark within the 66dp safe circle and a matching monochrome silhouette.
+Set up [the Android build environment](shells.md#android) and start an isolated emulator running Android 13 or later. From the repository root, run `pnpm shell:android` followed by `apps/mobile/android/gradlew -p apps/mobile/android :app:connectedDebugAndroidTest`. `LauncherIconTest` checks the installed launcher icon for an opaque black background, a visible gold mark within the 66dp safe circle and a matching monochrome silhouette.
 
 ## What each file covers
 

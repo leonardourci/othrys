@@ -1,35 +1,53 @@
 # othrys-vitals
 
-Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window. It only reads, needs no admin rights and uses nothing from Othrys.
+Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window, needs no admin rights and uses nothing from Othrys. It only reads the computer; all it saves is its own history, log and the computer's name.
 
 ## Use it
 
 ```sh
-othrys-vitals          # the same as othrys-vitals now
-othrys-vitals --json   # the same as JSON
+othrys-vitals                                      # right now; the same as othrys-vitals now
+othrys-vitals day                                  # the last 24 hours
+othrys-vitals history --from 2026-12-24T15:00:00Z  # any time it was watched; --to ends it
+othrys-vitals name "Homelab"                       # the name shown for this computer
+othrys-vitals serve                                # watch, keep the history and answer over HTTP
+othrys-vitals logs                                 # what the program itself did
 ```
 
 ```text
-Leonardos-MacBook-Pro
-Cores    5 of 15 in use
-Heat     74 °C, normal
-Memory   31 of 48 GB in use
-Disk     612 of 995 GB in use
-Battery  82%, plugged in
+Homelab
+Threads  3 of 8 in use
+Heat     79 °C, normal
+Memory   7 of 31 GB in use
+Disk     237 of 452 GB in use
+Battery  100%, plugged in
 ```
 
-The answer takes about a second, because core use is measured between two moments.
+`now` takes about a second, because core use is measured between two moments. `now`, `day`, `history` and `name` take `--json`.
+
+`day` and `history` show what `serve` watched. A row says how much was used on average and at most, in the time zone of the computer:
+
+```text
+Homelab, Dec 23 15:00 to Dec 24 15:00
+Time          Cores in use     Heat               Memory
+Dec 23 15:00  1.2 (most 6)     61 °C (most 83)    12 GB
+              nothing read: asleep or off
+Dec 24 09:00  4.8 (most 8)     78 °C (most 92)    19 GB, 41 min watched
+Hot for 14 minutes, last at Dec 24 09:32
+```
 
 ## The JSON
+
+`othrys-vitals --json` and `GET /v1/now` answer the same:
 
 ```json
 {
   "version": "0.1.0",
   "at": "2026-12-24T18:45:00Z",
+  "name": "Homelab",
   "computer": "laptop",
   "system": "Linux (Ubuntu 24.04)",
   "cores": { "total": 8, "inUse": 2.7, "unit": "threads", "each": [0.35, 0.29, 0.33, 0.35, 0.32, 0.36, 0.31, 0.39] },
-  "heat": { "celsius": 79.0, "limitCelsius": 94.0, "state": "normal" },
+  "heat": { "celsius": 79.0, "limitCelsius": 94.0, "state": "normal", "hotSince": null },
   "memory": { "totalBytes": 33515896832, "usedBytes": 6637051904 },
   "disk": { "totalBytes": 451504619520, "usedBytes": 237186154496 },
   "battery": { "percent": 100, "pluggedIn": true }
@@ -40,16 +58,50 @@ The answer takes about a second, because core use is measured between two moment
 | --- | --- |
 | `version` | the version of the program that answered |
 | `at` | when it was read, in UTC |
+| `name`, `computer` | the name to show, and the one the computer gives itself; a rename changes only the first |
 | `cores.inUse` | the use of every core added up: 2.7 is the work of 2.7 full cores |
 | `cores.unit` | `threads` when the processor runs two threads on each core, since the system then counts threads |
 | `cores.each` | the use of each one, from 0 to 1 |
-| `heat.celsius` | the hottest processor sensor |
+| `heat.celsius` | the hottest processor sensor, as the average of the reading: one second for the command, the last minute from `serve` |
 | `heat.limitCelsius` | where the processor starts slowing itself down |
 | `heat.state` | the computer's own word: `normal`, `warm` or `hot` |
+| `heat.hotSince` | while it is hot, the first minute of it that `serve` saw |
 | `memory`, `disk` | bytes in all and bytes in use; the disk is the one with the home folder, and what is not in use is what you can still write |
 | `battery.pluggedIn` | `false` while the computer runs on its battery |
 
-What the computer does not say is `null`. A later version may add fields. Renaming or removing one needs a second version of this format, so what you build on it keeps working.
+`day`, `history`, `GET /v1/day` and `GET /v1/history` answer `version`, `name`, `computer`, `from`, `to` and `minutes`: one entry for each minute, with `at` (when it began), `cores` (`total` and `inUse`), `heat`, `memory`, `disk` and `battery`. **A minute that is missing was not watched**, because the computer slept or the program was off. Draw a gap there, not a line.
+
+What the computer does not say is `null`. A later version may add fields. Renaming or removing one means new addresses under `/v2`, so what you build on `/v1` keeps working.
+
+## Ask it over HTTP
+
+`othrys-vitals serve` listens on `http://127.0.0.1:4748` and prints its address as one JSON line. `--port` picks another port, and `--port 0` any free one.
+
+| Address | Answer |
+| --- | --- |
+| `GET /` | the program, its version and these addresses |
+| `GET /v1/now` | the last minute; core use is from the last five seconds |
+| `GET /v1/day` | the last 24 hours |
+| `GET /v1/history?from=<time>&to=<time>` | any span; without `to` until now |
+| `PUT /v1/name` | takes `{"name": "Homelab"}` and answers `name` and `computer`; `null` or an empty name goes back to the computer's own |
+
+```sh
+curl http://127.0.0.1:4748/v1/now
+curl "http://127.0.0.1:4748/v1/history?from=2026-12-24T15:00:00Z&to=2026-12-24T16:00:00Z"
+curl -X PUT -H "Content-Type: application/json" -d '{"name": "Homelab"}' http://127.0.0.1:4748/v1/name
+```
+
+Times are written like `2026-12-24T15:00:00Z`. A refused request answers `{"error": "..."}` with a status of 400 or more.
+
+### From another computer
+
+The program listens on its own computer only. To reach it from your other computers, pass the port on inside your tailnet:
+
+```sh
+tailscale serve --bg --https=4748 4748
+```
+
+**Who can do what.** There is no password. Every program on the computer can read and rename. Once you pass the port on, so can everybody your tailnet lets reach that port, which your Tailscale access rules decide. Renaming is the only thing anybody can change. Web pages can do neither: the program refuses every request a browser sends for a page, and every request that reached it through a domain other than `.ts.net`.
 
 ## When a computer is hot
 
@@ -63,22 +115,55 @@ The program repeats what the computer says and never compares the degrees with a
 | Linux on ARM | the processor's thermal zone | the system holds the processor back to cool it |
 | Virtual machine | usually none | usually no word |
 
+## What it saves
+
+Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names. Only your user can open it. Deleting the folder loses nothing but the history and the name.
+
+| File | Holds | Limit |
+| --- | --- | --- |
+| `history/<day>.jsonl` | one line for each minute watched from its start to its end, in one file for each UTC day | today and the 30 days before it, or as many as `keepMinutesDays` in the settings says; about 0.4 MB a day |
+| `logs/<day>.jsonl` | what the program did, in one file for each UTC day | today and the 7 days before it; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
+| `name` | the name you gave the computer | 60 characters on one line |
+| `settings.json` | your settings, such as `{"keepMinutesDays": 90}`; you write it, and `serve` reads it when it starts and when a day begins | |
+
+## What it logs
+
+`othrys-vitals logs` prints one JSON line for each thing the program did, oldest first, in the form that [Othrys sets for programs of their own](https://github.com/leonardourci/othrys/blob/main/docs/logging.md#a-program-of-its-own). A line never holds a name you gave the computer, what somebody typed or an error's text.
+
+| `operation` | When |
+| --- | --- |
+| `vitals.start` | `serve` began, with its version in `name`, or could not begin, with a `code` such as `IO_ADDRINUSE` |
+| `vitals.stop` | `serve` was told to stop; `ms` is how long it ran |
+| `vitals.hot`, `vitals.cool` | the first hot minute, and the first one after it; `ms` is how long it was hot |
+| `vitals.sensor` | `cores`, `degrees` or `heat` in `name`; the `action` is `lost` when it stopped answering and `back` when it answers again |
+| `vitals.rename` | somebody named the computer (`set`) or went back to its own name (`reset`) |
+| `vitals.request` | a request was refused, with a `code` such as `HTTP_404`, or took more than a second (`slow`) |
+| `vitals.sample` | reading the computer took more than a second (`slow`) |
+| `vitals.history`, `vitals.cleanup` | a minute could not be saved, or old days not deleted; `back` when it works again |
+
+The same warning again within a minute is only counted, and the next one carries the number in `repeatCount`.
+
+```sh
+othrys-vitals logs | jq -c 'select(.level != "info")'
+```
+
 ## Limits
 
 - Tried on a MacBook Pro with an M5 Pro and on an Intel laptop with Ubuntu. Intel Macs, AMD and ARM follow the documentation and have not been tried on a real computer.
 - Apple does not document its sensor chip, so a new macOS can take the degrees away. The word for heat does not depend on it.
 - A Mac does not say at how many degrees it slows down, so `limitCelsius` is `null` there.
 - In a container it shows the whole computer, not the container's share. Docker hides the slowdown count, so `heat.state` is `null` there on Intel.
+- `serve` runs until you stop it. It does not start again by itself after a restart of the computer yet.
 
 ## Build and test
 
 Rust is all you need. `rust-toolchain.toml` names the version.
 
 ```sh
-cargo build --release   # target/release/othrys-vitals, under half a megabyte
+cargo build --release   # target/release/othrys-vitals, under one megabyte
 cargo test
 ```
 
 The tests replay readings recorded on real computers, in `tests/recorded/`. The laptop's files are the output of `grep -H .` on the kernel's files, so another computer is added the same way.
 
-Othrys and this program are licensed under Apache-2.0. Memory and disk come from [sysinfo](https://github.com/GuillaumeGomez/sysinfo) (MIT).
+Othrys and this program are licensed under Apache-2.0. Memory and disk come from [sysinfo](https://github.com/GuillaumeGomez/sysinfo) (MIT), the HTTP server is [tiny_http](https://github.com/tiny-http/tiny-http) (MIT or Apache-2.0).

@@ -6,7 +6,10 @@ import { readSettings } from '#settings/store.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanMessage } from '#titan/model.ts'
+import type { Card } from '#tasks/model.ts'
+import { accountUsers, withoutAccountUsers } from './account-users.ts'
 import { agentActivity } from './activity.ts'
+import { titanAgentInUse } from './quota-observation.ts'
 import { quotaLeft, quotaLimitApplies } from './quota-state.ts'
 import type { PlanWindow } from './provider.ts'
 
@@ -46,7 +49,7 @@ function workersOn({
   account: string
   limit: string
   task?: string
-}): string[] {
+}): Card[] {
   return Object.values(state.cards).filter(card => {
     const working = card.id === task || agentActivity({
       card,
@@ -62,7 +65,6 @@ function workersOn({
       model: card.settings?.model,
     })
   })
-    .map(card => card.id)
 }
 
 export async function recordQuotaWarnings({
@@ -103,14 +105,29 @@ export async function recordQuotaWarnings({
     const id = `${warningPrefix({ account })}${encodeURIComponent(limit.label)}:${window}`
 
     const state = loadTitan({ titanId }).state
+    const workers = workersOn({
+      state,
+      account,
+      limit: limit.label,
+      task,
+    })
+    const titanAgent = titanAgentInUse({ state })
+    const titan = task === TITAN_CARD || titanAgent?.account === account && quotaLimitApplies({
+      limit: limit.label,
+      model: titanAgent.model,
+    })
+
+    if (!titan && !workers.length) {
+      continue
+    }
+
+    const users = accountUsers({
+      titan,
+      cards: workers,
+    })
     const lines = [
       TITAN_CARD,
-      ...workersOn({
-        state,
-        account,
-        limit: limit.label,
-        task,
-      }),
+      ...workers.map(worker => worker.id),
     ].map(card => ({
       card,
       id: card === TITAN_CARD ? id : `${id}:${card}`,
@@ -124,7 +141,7 @@ export async function recordQuotaWarnings({
       titanId,
       fn: ({ writer }) => {
         const shown = writer.state.titanMessages?.find(message => message.id === id)?.text
-        const text = shown ?? quotaLeft({
+        const text = shown ? withoutAccountUsers({ text: shown }) : quotaLeft({
           account,
           labels: writer.state.accountLabels,
           limit: limit.label,
@@ -152,7 +169,7 @@ export async function recordQuotaWarnings({
                 data: {
                   action: 'worker',
                   kind: 'divider',
-                  text,
+                  text: line.card === TITAN_CARD ? `${text}${users}` : text,
                   titan: writer.state.config!.titan.id,
                   ...(line.card === TITAN_CARD ? {} : { task: line.card }),
                 },

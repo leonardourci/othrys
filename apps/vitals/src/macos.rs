@@ -2,6 +2,7 @@ use crate::{
     sample::{Battery, CoreTimes, HeatSample, HeatSignal, HeatState, Sample},
     smc::Smc,
 };
+use chrono::Utc;
 use objc2_core_foundation::{CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_foundation::{NSProcessInfo, NSProcessInfoThermalState};
 use objc2_io_kit::{
@@ -10,7 +11,6 @@ use objc2_io_kit::{
 use std::{
     ffi::{c_int, c_uint},
     ptr, slice,
-    time::Instant,
 };
 
 const STATES: usize = libc::CPU_STATE_MAX as usize;
@@ -35,7 +35,7 @@ impl Sensors {
 
     pub fn sample(&self) -> Sample {
         Sample {
-            taken: Instant::now(),
+            at: Utc::now(),
             cores: self.cores(),
             heat: HeatSample {
                 celsius: self.smc.as_ref().and_then(Smc::hottest_processor_sensor),
