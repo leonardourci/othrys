@@ -37,7 +37,7 @@ function DiskStat({ disk }: { disk: NonNullable<MachineReading['disk']> }) {
 
   return (
     <Stat value={used} unit={`of ${total} GB disk`}>
-      <span className="mt-2.5 block"><Bar used={Math.round(disk.usedBytes / disk.totalBytes * 100)} label="Disk used" tone="" /></span>
+      <span className="mt-0.5 flex h-machine-spark flex-col justify-center"><Bar used={Math.round(disk.usedBytes / disk.totalBytes * 100)} label="Disk used" tone="" /></span>
     </Stat>
   )
 }

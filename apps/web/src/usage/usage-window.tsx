@@ -66,7 +66,7 @@ export function UsageWindow({ command }: { command: Command }) {
   return (
     <Dialog
       title="Usage"
-      className="usage-window h-usage-window-height! max-h-none! w-usage-window! max-phone:m-0 max-phone:h-dvh! max-phone:w-screen! max-phone:max-w-none! max-phone:rounded-none"
+      className="usage-window h-usage-window-height! max-h-none! w-usage-window! max-phone:m-0 max-phone:h-dvh! max-phone:w-screen! max-phone:max-w-none! max-phone:rounded-none [&>.dialog-head]:min-h-12"
       lead={showsMachines && opened !== undefined ? back : undefined}
       actions={showsMachines ? undefined : <AccountsActions accounts={accounts} />}
       divider={false}

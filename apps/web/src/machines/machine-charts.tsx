@@ -3,7 +3,7 @@ import type { MachineReading } from '#machines/model.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { Chart, ChartScale, type Measure } from './chart.tsx'
 import type { MachineMeasures } from './measures.ts'
-import { timeMarks, type RangeId, type TimeMark } from './ranges.ts'
+import { momentText, timeMarks, type RangeId, type TimeMark } from './ranges.ts'
 import { memoryGb } from './readings.ts'
 import type { HistoryView, ShownPoint } from './use-history.ts'
 import { usePointerTime } from './use-pointer-time.ts'
@@ -211,6 +211,14 @@ export function MachineCharts({
         />
       )}
       <TimeAxis marks={marks} />
+      <div className="grid grid-cols-machine-chart max-phone:grid-cols-machine-chart-phone">
+        <span className="machine-moment-time col-start-3 text-meta text-muted tabular-nums max-phone:col-start-2">
+          {inView ? momentText({
+            at,
+            range,
+          }) : 'Now'}
+        </span>
+      </div>
       {children}
       <div className="pointer-events-none absolute inset-0 grid grid-cols-machine-chart overflow-hidden max-phone:grid-cols-machine-chart-phone" aria-hidden="true">
         <div className="col-start-3 overflow-hidden max-phone:col-start-2">

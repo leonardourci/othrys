@@ -237,7 +237,7 @@ export function MachinePage({
         </div>
         <RangeChoice range={range} setRange={setRange} />
       </div>
-      {reading && isHot({ reading }) && <HotLine reading={reading} />}
+      {reading && isHot({ reading }) && <div className="mt-2"><HotLine reading={reading} /></div>}
       {reading ? (
         <MachineTimeline
           command={command}
