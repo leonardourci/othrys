@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { POLIS_ICONS, pickPolis } from '#poleis/looks.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
-import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { othrys as runOthrys, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
@@ -915,6 +915,22 @@ test(
 test(
   'a session Othrys starts refuses a file of another polis, says how to go on when the owner asked, and never stops its own files',
   async () => {
+    expect((await runOthrys({
+      args: [
+        'setup',
+        'hooks',
+        '--harness',
+        'claude',
+        '--allow-custom-home',
+      ],
+      env: process.env,
+    })).status).toBe(0)
+    const spaced = titan.folder({ name: 'my notes' })
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.personal!.folders.push(spaced)
+      },
+    })
     await created({
       key: 'stay-in-work',
       folder: work,
@@ -924,37 +940,50 @@ test(
     const settings = worker.config?.settings as {
       hooks: {
         PreToolUse: {
+          matcher: string
           hooks: {
+            command: string
             args: string[]
-            if: string
+            if?: string
           }[]
         }[]
       }
     }
-    const handlers = settings.hooks.PreToolUse.flatMap(group => group.hooks)
-    expect(handlers.map(handler => handler.if)).toContain(`Read(/${personal}/**)`)
-    expect(handlers.filter(handler => handler.if.includes(work))).toEqual([])
+    const groups = settings.hooks.PreToolUse
+    const handlers = groups.flatMap(group => group.hooks)
+    expect(handlers.map(handler => handler.if)).toEqual(expect.arrayContaining([
+      `Read(/${personal}/**)`,
+      `Write(/${personal}/**)`,
+      `Bash(*${basename(personal)}*)`,
+      'Bash(*my*notes*)',
+    ]))
+    expect(handlers.filter(handler => handler.if?.includes(work))).toEqual([])
 
-    const answer = ({ input }: { input: Record<string, string> }) => {
-      const { stdout } = spawnSync(
-        join(
-          import.meta.dirname,
-          '..',
-          'dist',
-          'hook-program',
-          `${process.platform}-${process.arch}`,
-          'othrys-hook',
-        ),
-        handlers[0]!.args,
+    const answer = ({
+      tool = 'Read',
+      input,
+    }: {
+      tool?: string
+      input: Record<string, string>
+    }) => {
+      const [handler] = groups.find(group => group.matcher.split('|').includes(tool))!.hooks
+      const {
+        error,
+        stdout,
+      } = spawnSync(
+        handler!.command,
+        handler!.args,
         {
           encoding: 'utf8',
           env: worker.env,
           input: JSON.stringify({
             cwd: work,
+            tool_name: tool,
             tool_input: input,
           }),
         },
       )
+      expect(error).toBeUndefined()
 
       return stdout && JSON.parse(stdout).hookSpecificOutput
     }
@@ -967,6 +996,14 @@ test(
       theirs,
       'Personal',
     )
+    const inSpaced = join(
+      spaced,
+      'notes.md',
+    )
+    writeFileSync(
+      inSpaced,
+      'Personal',
+    )
     const ours = join(
       work,
       'notes.md',
@@ -976,8 +1013,64 @@ test(
       'Work',
     )
     expect(answer({ input: { file_path: ours } })).toBe('')
-    expect(answer({ input: { command: `cat ${ours}` } })).toBe('')
-    expect(answer({ input: { command: `cat ${theirs}` } })).toMatchObject({ permissionDecision: 'deny' })
+    expect(answer({
+      tool: 'Bash',
+      input: { command: `cat ${ours}` },
+    })).toBe('')
+
+    for (const [
+      tool,
+      input,
+    ] of [
+        [
+          'Bash',
+          { command: `cat ${theirs}` },
+        ],
+        [
+          'Bash',
+          { command: `cat "${inSpaced}"` },
+        ],
+        [
+          'Bash',
+          {
+            command: `cat ${inSpaced.replaceAll(
+              ' ',
+              '\\ ',
+            )}`,
+          },
+        ],
+        [
+          'Write',
+          {
+            file_path: join(
+              personal,
+              'new',
+              'folder',
+              'notes.md',
+            ),
+          },
+        ],
+        [
+          'Grep',
+          {
+            pattern: 'Personal',
+            path: personal,
+          },
+        ],
+        [
+          'Glob',
+          { pattern: `${personal}/**/*.md` },
+        ],
+      ] as [string, Record<string, string>][]) {
+      expect(
+        answer({
+          tool,
+          input,
+        }),
+        JSON.stringify(input),
+      ).toMatchObject({ permissionDecision: 'deny' })
+    }
+
     const refused = answer({ input: { file_path: theirs } })
     expect(refused.permissionDecision).toBe('deny')
     expect(refused.permissionDecisionReason).toContain('the polis personal')
