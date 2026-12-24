@@ -1,4 +1,5 @@
 import { loadTitan } from '#core/store.ts'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
@@ -53,6 +54,11 @@ async function nameInPolis({
   editSettings({
     change: ({ document }) => {
       document.poleis = {
+        // Titans left without a polis start only on the default polis's accounts.
+        [DEFAULT_POLIS]: {
+          folders: [],
+          accounts: Object.keys(document.accounts),
+        },
         ...document.poleis,
         [polis]: {
           folders: [],
