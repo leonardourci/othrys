@@ -25,7 +25,7 @@ interface HookGroup {
     command: string
     args: string[]
     timeout: number
-    if: string
+    if?: string
   }[]
 }
 
@@ -71,6 +71,11 @@ export function polisHook({ polis }: { polis?: string }): HookGroup[] {
         ...command,
         if: rule,
       })),
+    },
+    // A search names its folder in its own way or not at all, so no rule can tell it beforehand.
+    {
+      matcher: 'Grep|Glob',
+      hooks: [command],
     },
   ] : []
 }

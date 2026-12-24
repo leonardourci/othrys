@@ -16,6 +16,8 @@ const GLOB: [char; 5] = ['*', '?', '[', '{', '$'];
 #[derive(Deserialize)]
 struct Call {
     cwd: PathBuf,
+    #[serde(default)]
+    tool_name: String,
     tool_input: Input,
 }
 
@@ -24,6 +26,8 @@ struct Input {
     file_path: Option<String>,
     notebook_path: Option<String>,
     command: Option<String>,
+    path: Option<String>,
+    pattern: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -109,7 +113,8 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
         })
         .collect();
 
-    let (path, polis) = opened(&call, user).into_iter().find_map(|path| {
+    let opened = opened(&call, user);
+    let (path, polis) = opened.iter().find_map(|path| {
         let (polis, _) = foreign
             .iter()
             .find(|(_, folder)| path.starts_with(folder))?;
@@ -117,12 +122,12 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
         let asked = fs::metadata(&once)
             .and_then(|file| file.modified())
             .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < ONCE_LASTS));
-        (!asked && !in_setup(&path, agent)).then(|| (path, (*polis).clone()))
+        (!asked && !in_setup(path, agent)).then(|| (path, (*polis).clone()))
     })?;
 
     let once = once_file(agent, &polis);
     fs::create_dir_all(once.parent()?).ok()?;
-    let same = same_file(&named_files(&call, &path, user), own_folders, user)
+    let same = same_file(&named_files(&opened, path), own_folders, user)
         .map(|file| format!("use the same file at {}, or ", file.display()))
         .unwrap_or_default();
     Some(format!(
@@ -133,14 +138,11 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
     ))
 }
 
-fn named_files(call: &Call, refused: &Path, user: &Path) -> Vec<PathBuf> {
-    if refused.is_file() {
-        return vec![refused.to_owned()];
-    }
-    words(call.tool_input.command.as_deref().unwrap_or_default())
+fn named_files(opened: &[PathBuf], refused: &Path) -> Vec<PathBuf> {
+    opened
         .iter()
-        .map(|word| absolute(word, refused, user))
         .filter(|path| path.starts_with(refused) && path.is_file())
+        .cloned()
         .collect()
 }
 
@@ -205,20 +207,32 @@ fn once_file(agent: &Agent, polis: &str) -> PathBuf {
 fn opened(call: &Call, user: &Path) -> Vec<PathBuf> {
     let input = &call.tool_input;
     if let Some(command) = &input.command {
-        return words(command)
-            .iter()
-            .map(|word| word.split(GLOB).next().unwrap_or_default().to_owned())
-            .filter(|word| word.contains('/') || word.starts_with('~'))
-            .map(|word| absolute(&word, &call.cwd, user))
-            .filter(|path| path.exists())
-            .collect();
+        return paths_in(command, &call.cwd, user);
     }
+    let searched = input
+        .path
+        .as_ref()
+        .map(|path| absolute(path, &call.cwd, user));
+    // Grep's pattern is text to look for; Glob's is a path.
+    let glob = input
+        .pattern
+        .as_ref()
+        .filter(|_| call.tool_name == "Glob")
+        .map(|pattern| {
+            let folder = searched.as_deref().unwrap_or(&call.cwd);
+            absolute(before_glob(pattern), folder, user)
+        });
     [&input.file_path, &input.notebook_path]
         .into_iter()
         .flatten()
         .map(|path| absolute(path, &call.cwd, user))
-        .filter(|path| path.exists() || path.parent().is_some_and(Path::exists))
+        .chain(searched)
+        .chain(glob)
         .collect()
+}
+
+fn before_glob(path: &str) -> &str {
+    path.split(GLOB).next().unwrap_or_default()
 }
 
 /// Expands `~` and takes `.` and `..` out without following links: a path through a link in the
@@ -269,23 +283,25 @@ fn in_setup(path: &Path, agent: &Agent) -> bool {
         .any(|target| real.starts_with(target))
 }
 
-/// The words of a shell command that could be paths. Quoted text with spaces and heredocs are
-/// prose or scripts, and an `othrys` command names folders without opening them.
-fn words(command: &str) -> Vec<String> {
+/// The existing paths a shell command names, each from the folder a `cd` before it leads to.
+/// Quoted text with spaces is a path only as a whole, heredocs are scripts, and an `othrys`
+/// command names folders without opening them.
+fn paths_in(command: &str, cwd: &Path, user: &Path) -> Vec<PathBuf> {
     let command = without_heredocs(command);
-    let mut words = Vec::new();
+    let mut paths = Vec::new();
+    let mut cwd = cwd.to_owned();
+    let mut outer = Vec::new();
     let mut word = String::new();
-    let mut quoted_prose = false;
     let mut quote = None;
-    let mut first = true;
-    let mut skipping = false;
+    let mut quoted_space = false;
+    let mut program: Option<String> = None;
     let mut letters = command.chars().chain(['\n']);
     while let Some(letter) = letters.next() {
         if let Some(open) = quote {
             if letter == open {
                 quote = None;
             } else {
-                quoted_prose |= letter.is_whitespace();
+                quoted_space |= letter.is_whitespace();
                 word.push(letter);
             }
             continue;
@@ -295,25 +311,37 @@ fn words(command: &str) -> Vec<String> {
             '\\' => word.extend(letters.next().filter(|next| *next != '\n')),
             _ if letter.is_whitespace() || ";|&()<>`".contains(letter) => {
                 if !word.is_empty() {
-                    if first {
-                        skipping = word == "othrys";
-                    }
-                    first = false;
-                    if !quoted_prose && !skipping {
-                        words.push(path_part(&word));
+                    let program = program.get_or_insert_with(|| word.clone());
+                    let named = path_part(&word);
+                    let named = if quoted_space {
+                        named.as_str()
+                    } else {
+                        before_glob(&named)
+                    };
+                    if program != "othrys" && !named.is_empty() {
+                        let path = absolute(named, &cwd, user);
+                        if program == "cd" && path.is_dir() {
+                            cwd.clone_from(&path);
+                        }
+                        paths.push(path);
                     }
                 }
                 word.clear();
-                quoted_prose = false;
+                quoted_space = false;
+                match letter {
+                    '(' => outer.push(cwd.clone()),
+                    ')' => cwd = outer.pop().unwrap_or(cwd),
+                    _ => {}
+                }
                 if "\n;|&()`".contains(letter) {
-                    first = true;
-                    skipping = false;
+                    program = None;
                 }
             }
             _ => word.push(letter),
         }
     }
-    words
+    paths.retain(|path| path.exists());
+    paths
 }
 
 fn path_part(word: &str) -> String {
