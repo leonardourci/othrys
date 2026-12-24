@@ -12,10 +12,12 @@ import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Card } from '#tasks/model.ts'
 import { mayRun, projectPause, runBlocker, scopeIncludes, workToResume } from './gate.ts'
-import { changePause } from './change.ts'
+import { changePause, recordPause } from './change.ts'
 import { pendingSteering } from '#workers/steering.ts'
 import { probeAccountQuota } from '#workers/account-waits.ts'
-import { ownerActor } from '#core/actors.ts'
+import { OTHRYS_ACTOR, ownerActor } from '#core/actors.ts'
+import { unreadSettings } from '#settings/file.ts'
+import { titanNotice } from '#titan/settings-notice.ts'
 import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import { titanDelivery } from '#titan/titan.ts'
@@ -24,6 +26,7 @@ import { markQuotaWaiting } from '#workers/quota-observation.ts'
 import { accountWait } from '#workers/quota-state.ts'
 
 const RESUME_DETAIL_CHARS = 160
+const UNREAD_SETTINGS_PAUSE_PREFIX = 'settings:'
 const commandInput = ({ text }: { text: string }) => text.trimStart().startsWith('/')
 
 export function createPauseControl({
@@ -227,7 +230,7 @@ export function createPauseControl({
     return restarted
   }
 
-  const pauseNow: Host['pause'] = async ({
+  const pauseNow = async ({
     scope,
     resume,
     meta,
@@ -236,7 +239,10 @@ export function createPauseControl({
     sourceTitan = titanId,
     input,
     ifPaused,
-  }) => {
+    automaticSettingsResume = false,
+  }: Parameters<Host['pause']>[0] & {
+    automaticSettingsResume?: boolean
+  }): ReturnType<Host['pause']> => {
     const state = loadTitan({ titanId }).state
 
     if (ifPaused !== undefined && state.pause?.id !== ifPaused) {
@@ -279,7 +285,7 @@ export function createPauseControl({
       return work ? [work] : []
     })
     await write({
-      fn: ({ writer }) => changePause({
+      fn: ({ writer }) => (automaticSettingsResume ? recordPause : changePause)({
         writer,
         scope,
         resume,
@@ -427,9 +433,91 @@ export function createPauseControl({
   const pause: Host['pause'] = ({ ...input }) => withAsyncRegistryLock({ fn: () => pauseNow(input) })
   const enforce = () => withAsyncRegistryLock({ fn: enforceNow })
 
+  const holdForSettings = () => withAsyncRegistryLock({
+    fn: async () => {
+      const unread = unreadSettings()
+      const {
+        pause,
+        sessions = {},
+      } = loadTitan({ titanId }).state
+      const stoppedByOwner = pause && !pause.id.startsWith(UNREAD_SETTINGS_PAUSE_PREFIX)
+
+      if (!unread || pause?.reason === unread) {
+        return
+      }
+
+      const at = new Date().toISOString()
+      const id = `${UNREAD_SETTINGS_PAUSE_PREFIX}${at}`
+
+      if (stoppedByOwner) {
+        await titanNotice({
+          titanId,
+          id: `${id}:reason`,
+          at,
+          text: unread,
+          multiline: true,
+        })
+
+        return
+      }
+
+      const cut = Object.values(sessions).filter(session => session.agent.host === 'othrys'
+        && (session.sessionActivity ?? session.activity) === 'working')
+      await write({
+        fn: ({ writer }) => recordPause({
+          writer,
+          scope: { titan: true },
+          resume: false,
+          meta: {
+            id,
+            at,
+            actor: OTHRYS_ACTOR,
+            reason: unread,
+          },
+          stopped: cut.flatMap(({ taskId }) => taskId ? [
+            {
+              task: taskId,
+              jobs: [],
+            },
+          ] : []),
+        }),
+      })
+      await titanNotice({
+        titanId,
+        id: `${id}:reason`,
+        at,
+        text: unread,
+        multiline: true,
+      })
+    },
+  })
+
+  const followSettings = () => withAsyncRegistryLock({
+    fn: async () => {
+      const { pause } = loadTitan({ titanId }).state
+
+      if (!pause?.id.startsWith(UNREAD_SETTINGS_PAUSE_PREFIX) || unreadSettings()) {
+        return
+      }
+
+      await pauseNow({
+        scope: { titan: true },
+        resume: true,
+        meta: {
+          id: `${pause.id}:resume`,
+          at: new Date().toISOString(),
+          actor: OTHRYS_ACTOR,
+        },
+        automaticSettingsResume: true,
+      })
+    },
+  })
+
   return {
     pause,
     enforce,
+    holdForSettings,
+    followSettings,
     resumeQuota: async () => {
       await resumeWorkers({ quotaOnly: true })
       const state = loadTitan({ titanId }).state

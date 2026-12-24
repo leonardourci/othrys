@@ -1360,6 +1360,10 @@ export function createHost({
   const host: Host = {
     pause: pauseControl.pause,
     settingsChanged: () => {
+      background({
+        name: 'settings pause',
+        run: pauseControl.followSettings,
+      })
       const hidden = titanHidden({ titanId })
 
       if (hidden === wasHidden) {
@@ -1848,7 +1852,11 @@ export function createHost({
       }
     },
 
-    recover,
+    recover: async () => {
+      await pauseControl.holdForSettings()
+      await recover()
+      await pauseControl.followSettings()
+    },
 
     stopTools: async () => {
       await children.stopAll()
