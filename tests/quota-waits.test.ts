@@ -1437,11 +1437,11 @@ test(
     await held
     await refresh
     await until({
-      what: 'the refused brief to be sent again',
+      what: 'the worker to be told to continue the refused work',
       check: () => received({
         harness: 'codex',
         folder: codex.cwd,
-      }).length === 2,
+      }).some(text => text.includes('continue the work that was stopped')),
     })
   },
 )
