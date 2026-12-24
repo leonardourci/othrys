@@ -88,6 +88,7 @@ export function createTitanTurns({
   queuedTitan,
   messageQueue,
   closing,
+  restartGivenUp,
   changed,
   queued,
   controller,
@@ -120,6 +121,8 @@ export function createTitanTurns({
   queuedTitan: Set<string>
   messageQueue: MessageQueue
   closing(): boolean
+  // Ends when a reserved restart did not happen; a restart that happens ends the process instead.
+  restartGivenUp(): Promise<void> | undefined
   changed(): void
   queued(): void
   controller: AbortController
@@ -1239,6 +1242,7 @@ export function createTitanTurns({
       titanTurn = (async () => {
         try {
           await previous
+          await restartGivenUp()
           await run()
         } catch (error) {
           log({
