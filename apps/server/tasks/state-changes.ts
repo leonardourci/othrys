@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { author, type NativeFact, type NativeState } from '#core/native-state.ts'
+import { STATE_KIND } from '#store/log.ts'
 import { projectPause } from '#pauses/gate.ts'
 import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 import { cardStatus, neverStarted, type CardStatus } from './card-status.ts'
 import type { Card } from './model.ts'
 
-export const STATE_LINE = 'state'
 export const NOT_STARTED = 'not started'
 export const RUNNING = 'running'
 export const IDLE = 'idle'
@@ -256,7 +256,7 @@ export function stateChanges({
         scope: card.id,
         neverRanSince: firstChange ? card.createdAt ?? at : undefined,
         fact: {
-          t: STATE_LINE,
+          t: STATE_KIND,
           id: `state:${randomUUID()}`,
           at,
           by: cause ? author({ actor: cause.actor }) : 'daemon',

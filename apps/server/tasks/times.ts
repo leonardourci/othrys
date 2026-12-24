@@ -48,7 +48,7 @@ interface TaskRow {
   spans: Span[]
 }
 
-export interface RanBetween extends Period {
+interface RanBetween extends Period {
   tasks: TaskRow[]
   commands: (CommandSpan & { task: string })[]
   unreadable?: string[]
@@ -205,7 +205,7 @@ function mayHaveRun({
   return running || !lastChange || lastChange >= period.from
 }
 
-export async function ranBetween({
+async function ranBetween({
   period,
   now,
 }: {

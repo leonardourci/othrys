@@ -9,6 +9,9 @@ import { privateDir, syncDirectory, writeOpenFile } from './storage.ts'
 const READ_BYTES = 64 * 1024
 const LOG_VERSION = 1
 export const CHAT_KIND = 'chat'
+export const STATE_KIND = 'state'
+// Builds from before state lines skip a version they do not know, so these lines never change how they number records.
+const STATE_LINE_VERSION = 2
 const CHAT_PREFIX = new RegExp(`^\\{"n":(\\d+),"v":\\d+,"t":"${CHAT_KIND}",`)
 const CHAT_PREFIX_BYTES = 40
 const UNVERSIONED_LINE_VERSION = 0
@@ -103,8 +106,16 @@ export function validLogPosition({ position }: { position: unknown }): boolean {
     && (cursor.bytes === 0) === (cursor.n === 0)
 }
 
-function readableLogVersion({ version }: { version: number }): boolean {
-  return version <= LOG_VERSION
+const lineVersionOf = ({ t }: { t: string }) => t === STATE_KIND ? STATE_LINE_VERSION : LOG_VERSION
+
+function readableLogVersion({
+  version,
+  t,
+}: {
+  version: number
+  t: string
+}): boolean {
+  return version <= lineVersionOf({ t })
 }
 
 function chatLineNumber({ line }: { line: Buffer }): number | undefined {
@@ -415,7 +426,10 @@ export function* readLogSteps({
 
           const lineVersion = entry.v ?? UNVERSIONED_LINE_VERSION
 
-          if (readableLogVersion({ version: lineVersion })) {
+          if (readableLogVersion({
+            version: lineVersion,
+            t: entry.t,
+          })) {
             accept({ entry })
           }
         } else {
@@ -541,7 +555,7 @@ export function prepareLog({
       by,
     } : {
       n: lineNumber,
-      v: LOG_VERSION,
+      v: lineVersionOf({ t }),
       at,
       by,
       t,

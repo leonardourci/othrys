@@ -3,17 +3,17 @@ import { join } from 'node:path'
 import { chatFileLines, queueChatWrite, readAt, type ChatLine } from '#chat/log.ts'
 import { log } from '#core/diagnostics.ts'
 import type { TitanEvent } from '#core/model.ts'
-import type { LogEntry } from '#store/log.ts'
+import { STATE_KIND, type LogEntry } from '#store/log.ts'
 import { replaceFile } from '#store/storage.ts'
 import { firstLine } from '#titan/calls.ts'
 import { sessionFields } from '#workers/session-facts.ts'
-import { ENDED, IDLE, NOT_STARTED, RUNNING, STATE_LINE, type SavedStatus, type StateLine } from './state-changes.ts'
+import { ENDED, IDLE, NOT_STARTED, RUNNING, type SavedStatus, type StateLine } from './state-changes.ts'
 
 const TIMES_FILE = 'times.jsonl'
 const TIMES_VERSION = 1
 const TAIL_BYTES = 16 * 1024
 const TAIL_GROWTH = 4
-export const LONG_COMMAND_MS = 10_000
+const LONG_COMMAND_MS = 10_000
 
 const EVENTS_USED = new Set<string | undefined>([
   'card.outcome',
@@ -324,7 +324,7 @@ function derivedChanges({ entries }: { entries: LogEntry[] }): TimeChange[] {
   })
 }
 
-const usedByTimes = ({ entry }: { entry: LogEntry }) => entry.t === 'created' || entry.t === STATE_LINE
+const usedByTimes = ({ entry }: { entry: LogEntry }) => entry.t === 'created' || entry.t === STATE_KIND
   || EVENTS_USED.has(eventOf({ entry })?.type)
 
 async function buildTimes({
@@ -357,12 +357,12 @@ async function buildTimes({
     }
   }
 
-  const lines = entries.filter(entry => entry.t === STATE_LINE) as (StateLine & LogEntry)[]
+  const lines = entries.filter(entry => entry.t === STATE_KIND) as (StateLine & LogEntry)[]
   const linesFrom = lines[0]?.at
   const older = entries.filter(entry => {
     const beforeLines = linesFrom === undefined || entry.at < linesFrom
 
-    return entry.t !== STATE_LINE && beforeLines
+    return entry.t !== STATE_KIND && beforeLines
   }).sort((
     a,
     b,
