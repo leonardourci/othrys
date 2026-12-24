@@ -64,7 +64,6 @@ export const SETTINGS_ENTRIES: SettingEntry[] = SCHEMAS
     b,
   ) => a.order - b.order)
 
-// The keys a section's settings have in settings.json, the same list for the same section.
 const KEYS_IN_TEXT = new Map(SETTINGS_SECTIONS.map(({ id }) => [
   id as string,
   [

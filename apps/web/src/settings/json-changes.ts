@@ -1,8 +1,6 @@
-// How the typed settings text differs from the saved one, as a note per line of the typed text.
 const LONGEST_COMPARED = 1_000_000
 
-// The comma behind an item changes when one is added after it, which is no change of that item.
-const content = ({ line }: { line: string }) => line.trimEnd().replace(
+const withoutTrailingComma = ({ line }: { line: string }) => line.trimEnd().replace(
   /,$/,
   '',
 )
@@ -103,8 +101,8 @@ export function changedLines({
   saved: string
   typed: string
 }): Map<number, string> {
-  const before = saved.split('\n').map(line => content({ line }))
-  const after = typed.split('\n').map(line => content({ line }))
+  const before = saved.split('\n').map(line => withoutTrailingComma({ line }))
+  const after = typed.split('\n').map(line => withoutTrailingComma({ line }))
   let start = 0
 
   while (start < before.length && start < after.length && before[start] === after[start]) {

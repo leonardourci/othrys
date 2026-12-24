@@ -714,7 +714,7 @@ export function SettingsPage({
         <SettingsJson
           command={command}
           connected={connected}
-          find={keysInText({ section: sectionId })}
+          sectionKeys={keysInText({ section: sectionId })}
         />
       )}
       {!asJson && sections.map(item => (

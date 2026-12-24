@@ -14,10 +14,10 @@ const TOKENS = /("(?:[^"\\]|\\.)*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?
 const LINE = 'block min-h-5 px-3 data-changed:bg-gold-wash data-wrong:bg-red/8'
 const NUMBER = 'block h-5 px-2.5 text-right data-changed:text-ink data-changed:shadow-changed-line data-wrong:font-bold data-wrong:text-red'
 
-// Text not saved yet outlives the view, so looking at another section loses nothing.
+// KEEP: module state, so unsaved text outlives the view when the owner looks at Visual.
 let unsaved: string | undefined
 
-// Chromium loses the first character when it redoes a text that ends in a line break, so the field has none.
+// KEEP: Chromium loses the first character when it redoes a text that ends in a line break, so the field has none.
 const withoutLastBreak = ({ answer }: { answer: unknown }) => {
   const next = answer as SettingsText
 
@@ -92,12 +92,11 @@ const countOf = ({
 export function SettingsJson({
   command,
   connected,
-  find,
+  sectionKeys,
 }: {
   command: Command
   connected: boolean
-  // The settings of a section, whose first line comes into view.
-  find: string[]
+  sectionKeys: string[]
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const touch = useTouch()
@@ -193,7 +192,7 @@ export function SettingsJson({
 
   useEffect(
     () => {
-      const [index] = find.flatMap(key => {
+      const [index] = sectionKeys.flatMap(key => {
         const line = lines.findIndex(text => text.trimStart().startsWith(`"${key}":`))
 
         return line < 0 ? [] : [line]
@@ -204,7 +203,7 @@ export function SettingsJson({
       }
     },
     [
-      find,
+      sectionKeys,
       saved === undefined,
     ],
   )
@@ -240,11 +239,12 @@ export function SettingsJson({
         message,
         code,
       } = failure as Error & { code?: string }
-      setError(message)
 
       if (code === 'REVISION_CONFLICT') {
         setError('settings.json changed meanwhile. Your text stays, and the marks now show how it differs from the new file.')
         await read()
+      } else {
+        setError(message)
       }
     } finally {
       setSaving(false)
@@ -366,7 +366,7 @@ export function SettingsJson({
               aria-label="settings.json text"
               aria-invalid={mistakes.length > 0}
               className="absolute inset-0 size-full resize-none overflow-hidden border-0 bg-transparent px-3 py-0 font-mono text-code leading-5 whitespace-pre text-transparent caret-ink outline-none"
-              // The browser keeps the text, so its undo takes back whole changes and not single letters.
+              // KEEP: uncontrolled, so the browser's own undo takes back whole changes and not single letters.
               defaultValue={first}
               disabled={saved === undefined}
               spellCheck={false}
