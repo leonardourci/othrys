@@ -209,7 +209,8 @@ const recordBadges = ({
 )
 
 const badgeFrames = async ({ page }: { page: Page }) => {
-  await expect.poll(() => page.evaluate(() => (window as unknown as BadgeWindow).badgeFrames.length)).toBeGreaterThan(0)
+  await expect.poll(() => page.evaluate(() => (window as unknown as BadgeWindow).badgeFrames.length))
+    .toBeGreaterThan(0)
 
   return page.evaluate(() => (window as unknown as BadgeWindow).badgeFrames)
 }
@@ -403,7 +404,8 @@ test(
       try {
         sends.release()
         await expect.poll(() => badge.textContent()).toBe(label)
-        await expect.poll(async () => (await badgeFrames({ page })).some(frame => frame.titan === label)).toBe(true)
+        await expect.poll(async () => (await badgeFrames({ page })).some(frame => frame.titan === label))
+          .toBe(true)
         const frames = await badgeFrames({ page })
         expect(frames.filter(frame => ![
           pendingLabel,
@@ -647,7 +649,9 @@ test(
           card,
           label,
         })
-        await expect.poll(async () => (await badgeFrames({ page })).some(frame => frame.pill === label && frame.task === label)).toBe(true)
+        await expect.poll(async () => (await badgeFrames({ page })).some(
+          frame => frame.pill === label && frame.task === label,
+        )).toBe(true)
         const frames = await badgeFrames({ page })
         const active = [
           'Waiting for Claude…',
