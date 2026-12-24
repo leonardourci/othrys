@@ -1,5 +1,5 @@
 import type { Locator, Page } from 'playwright-core'
-import { beforeAll, beforeEach, expect, test } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
@@ -17,6 +17,8 @@ const NARROW_DESKTOP = {
   width: 900,
   height: 800,
 }
+// Not one of the names a new Titan picks at random, so no other Titan of the run can share it.
+const UNIQUE_NAME = 'Agrotera'
 const MORE_POLEIS = [
   'laboratory',
   'west-clinic',
@@ -169,6 +171,23 @@ const button = ({
     exact: typeof name === 'string',
   },
 )
+
+async function rename({
+  titan,
+  name,
+}: {
+  titan: Titan
+  name: string
+}) {
+  await titan.owner({
+    args: [
+      'titan',
+      'set',
+      '--name',
+      name,
+    ],
+  })
+}
 
 async function fitsWithoutScrolling({ page }: { page: Page }) {
   const bar = titanBar({ page })
@@ -334,6 +353,14 @@ test(
         }
       },
     })
+    await rename({
+      titan: artemis,
+      name: UNIQUE_NAME,
+    })
+    onTestFinished(() => rename({
+      titan: artemis,
+      name: 'Artemis',
+    }))
     const page = await openTitan({
       port: othrys.port(),
       titanId: poseidon.id,
@@ -350,7 +377,7 @@ test(
     await opener.waitFor()
     expect(await button({
       within: titanBar({ page }),
-      name: 'Artemis',
+      name: UNIQUE_NAME,
     }).count()).toBe(0)
     expect(await opener.getAttribute('aria-haspopup')).toBe('dialog')
     expect(await opener.getAttribute('aria-expanded')).toBe('false')
@@ -364,7 +391,7 @@ test(
     expect(await opener.getAttribute('aria-expanded')).toBe('true')
     await button({
       within: sheet,
-      name: 'Artemis',
+      name: UNIQUE_NAME,
     }).click()
     await page.waitForURL(`http://127.0.0.1:${othrys.port()}/titan/${artemis.id}/`)
     await sheet.waitFor({ state: 'detached' })
