@@ -21,6 +21,7 @@ import { titanCommandHandler } from '#titan/cli.ts'
 import { setup } from '#setup/cli.ts'
 import { debug, logs } from '#diagnostics/cli.ts'
 import { changelog } from '#changelog/cli.ts'
+import { voice } from '#voice/cli.ts'
 
 const task = guard({ handler: taskCommand })
 
@@ -234,6 +235,7 @@ export const commands = supervisedCommands({
     page,
     logs,
     changelog,
+    voice,
     apply,
     layout,
     titan: titanCommandHandler,

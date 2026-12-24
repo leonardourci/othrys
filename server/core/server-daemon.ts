@@ -1,6 +1,7 @@
 import { listenWhileStarting } from '#core/startup/http.ts'
 import { forgetReadings } from '#usage/usage.service.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
+import { runningVoice } from '#voice/cli.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
 import { activatePendingBuild } from '#upgrade/pending.ts'
@@ -363,6 +364,7 @@ export async function startServer({
   }
 
   const voice = createVoiceService(options.voice)
+  runningVoice.service = voice
   const releaseRestarts = holdRestarts({ busy: voice.dictations.active })
   let runnerHub: RunnerHub | undefined
   // Clients that send no Origin are local programs, not pages; writes still need the token.
@@ -1527,6 +1529,7 @@ export async function startServer({
     })
     startup.finish({ status: 'cancelled' })
     releaseRestarts()
+    runningVoice.service = undefined
     const deadline = Date.now() + BACKGROUND_STOP_MS
     await waitForWork({
       work: {

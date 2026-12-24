@@ -191,13 +191,30 @@ test(
     await server.stop()
     interrupt = false
     await server.start()
-    await call({
-      path: 'download',
-      method: 'POST',
+    const owner = await server.titan()
+    const voice = ({ action }: { action: string }) => owner.owner({
+      args: [
+        'voice',
+        action,
+      ],
     })
+    expect(await voice({ action: 'status' })).toMatchObject({
+      voice: {
+        program: { installed: false },
+        model: { installed: false },
+      },
+    })
+    expect(binaryRequests).toBe(2)
+    await voice({ action: 'install' })
     await until({
       what: 'program and model ready',
       check: async () => (await call()).body.model.installed,
+    })
+    expect(await voice({ action: 'status' })).toMatchObject({
+      voice: {
+        program: { installed: true },
+        model: { installed: true },
+      },
     })
     const installed = await call()
     expect(installed.body).toMatchObject({

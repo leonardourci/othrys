@@ -217,6 +217,15 @@ const COMMAND_REGISTRY = {
   changelog: {
     scope: { reads: [''] },
   },
+  voice: {
+    repeatable: true,
+    scope: {
+      reads: [
+        '',
+        'status',
+      ],
+    },
+  },
   oracle: {
     scope: { reads: [''] },
   },

@@ -51,6 +51,8 @@ async function isDownloadingModel({ url }: { url: string }): Promise<boolean> {
   }
 }
 
+export type VoiceService = ReturnType<typeof createVoiceService>
+
 export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
   const program = voiceProgram(options)
   const dictations = trackDictations()

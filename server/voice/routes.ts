@@ -3,7 +3,7 @@ import { log } from '#core/diagnostics.ts'
 import { readBytes, reply } from '#core/server-http.ts'
 import { readSettings } from '#settings/store.ts'
 import { isVoiceStatus } from './model.ts'
-import type { createVoiceService } from './service.ts'
+import type { VoiceService } from './service.ts'
 
 const MAX_AUDIO_BYTES = 64 * 1024 * 1024
 const MAX_CONTROL_BYTES = 4096
@@ -77,7 +77,7 @@ export async function voiceRoute({
   req: IncomingMessage
   res: ServerResponse
   path: string
-  service: ReturnType<typeof createVoiceService>
+  service: VoiceService
 }): Promise<void> {
   const name = path.slice('/api/voice/'.length)
   const route = Object.hasOwn(

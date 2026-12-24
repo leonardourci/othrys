@@ -14,17 +14,19 @@ The program needs nothing from Othrys. Download the file for your system from th
 version=0.5.0
 curl -fL -o othrys-voice-server "https://github.com/leonardourci/othrys/releases/download/v$version/othrys-voice-server-$version-macos-arm64"
 chmod +x othrys-voice-server
+./othrys-voice-server download
+./othrys-voice-server transcribe recording.wav
+```
+
+`download` fetches the speech model once (2.35 GB) and continues where it stopped when you run it again. `transcribe` reads WebM, MP4, Ogg, FLAC, MP3 or WAV; `--language en` names the language, which is detected otherwise. `status` says whether the model is there. Every command takes `--json` for scripts and agents, and then answers a failure as `{"error":"..."}` with exit code 1.
+
+Each `transcribe` loads the model again. To keep it loaded, or to use it from another program, start the server:
+
+```sh
 ./othrys-voice-server --port 8080
 ```
 
-It prints `{"url":"http://127.0.0.1:8080"}` when it is ready. From another terminal, download the model once (2.35 GB) and watch `phase` until it says `ready`:
-
-```sh
-curl -X POST http://127.0.0.1:8080/voice/download
-curl http://127.0.0.1:8080/voice/status
-```
-
-Then send it a recording, such as WebM, MP4, Ogg, FLAC, MP3 or WAV:
+It prints `{"url":"http://127.0.0.1:8080"}` when it is ready. Send it a recording:
 
 ```sh
 curl http://127.0.0.1:8080/v1/audio/transcriptions -F file=@recording.wav -F language=en
