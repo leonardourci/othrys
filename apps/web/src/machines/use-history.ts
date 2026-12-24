@@ -194,7 +194,6 @@ export function useHistory({
   ] = useState<string>()
   const asked = useRef(new Set<string>())
   const moves = range !== 'all'
-  const keepsReadPages = !moves
 
   useEffect(
     () => {
@@ -254,7 +253,7 @@ export function useHistory({
           ],
         }).then(
           ({ history }) => {
-            setHistories(old => new Map(keepsReadPages ? old : []).set(
+            setHistories(old => new Map(moves ? [] : old).set(
               key,
               history as MachineHistory,
             ))
@@ -269,7 +268,7 @@ export function useHistory({
       address,
       command,
       histories,
-      keepsReadPages,
+      moves,
       points,
       wanted,
     ],
