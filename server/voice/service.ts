@@ -60,7 +60,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
     eventsPath: '/voice/events',
     observe: observeVoiceLine,
     installed: program.path,
-    handOver: async running => await isDownloadingModel(running)
+    handOver: async ({ url: earlier }) => await isDownloadingModel({ url: earlier })
       ? ({ url }) => fetch(
         `${url}/voice/download`,
         { method: 'POST' },

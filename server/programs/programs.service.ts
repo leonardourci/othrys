@@ -13,7 +13,7 @@ export interface ProgramDescription {
   // The installed program, when there is one.
   installed(): Promise<string | undefined>
   // Asked before a running program is replaced; what it returns runs on the one that takes over.
-  handOver?({ url }: Address): Promise<((next: Address) => Promise<unknown>) | undefined>
+  handOver?({ url }: Address): Promise<(({ url }: Address) => Promise<unknown>) | undefined>
 }
 
 // A program Othrys starts as a process of its own, which outlives a restart of Othrys.
