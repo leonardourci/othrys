@@ -156,9 +156,9 @@ const DOM_STYLE_RESTRICTION = {
   message: 'Use classes for fixed values and applyRuntimeStyle for computed DOM geometry.',
 }
 
-const CLASS_TEXT = ({ pattern }) => `:matches(Literal[value=${pattern}], TemplateElement[value.raw=${pattern}])`
+const CHIP_CLASSES = /^(?=(?:.*\s)?rounded-full(?:\s|$))(?=(?:.*\s)?border(?:-|\s|$))(?=(?:.*\s)?px-)/
 const CHIP_RESTRICTION = {
-  selector: CLASS_TEXT({ pattern: /^(?=(?:.*\s)?rounded-full(?:\s|$))(?=(?:.*\s)?border(?:-|\s|$))(?=(?:.*\s)?px-)/ }),
+  selector: `:matches(Literal[value=${CHIP_CLASSES}], TemplateElement[value.raw=${CHIP_CLASSES}])`,
   message: 'Use Chip, ChipButton, ChipLink or AddChip from #web-shared/ui/chip.tsx instead of writing a chip by hand.',
 }
 
