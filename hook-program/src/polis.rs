@@ -10,6 +10,8 @@ const ONCE_LASTS: Duration = Duration::from_secs(24 * 60 * 60);
 /// Where a harness finds its instructions, skills, hooks and commands, below each setup folder.
 const SETUP_PARTS: [&str; 6] = ["", "skills", "hooks", "commands", "agents", "rules"];
 const SETUP_FOLDERS: [&str; 3] = [".agents", ".claude", ".codex"];
+const SAME_FILE_LEVELS: usize = 2;
+const SAME_FILE_MAX_BYTES: u64 = 1024 * 1024;
 const GLOB: [char; 5] = ['*', '?', '[', '{', '$'];
 
 #[derive(Deserialize)]
@@ -90,7 +92,7 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
     let call: Call = serde_json::from_slice(payload).ok()?;
     let settings: Settings =
         serde_json::from_slice(&fs::read(home.join("settings.json")).ok()?).ok()?;
-    settings.poleis.get(own)?;
+    let own_folders = &settings.poleis.get(own)?.folders;
     if moved(&settings, agent) {
         return None;
     }
@@ -125,11 +127,63 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
         return None;
     }
     fs::create_dir_all(once.parent()?).ok()?;
+    let same = same_file(&named_files(&call, &path, user), own_folders, user)
+        .map(|file| format!("use the same file at {}, or ", file.display()))
+        .unwrap_or_default();
     Some(format!(
-        "{} belongs to the polis {polis} and you work in {own}: if the owner asked for it, run `touch '{}'` and repeat this call (it counts for a day), otherwise go on without it.",
+        "{} belongs to the polis {polis} and you work in {own} ({}): {same}if the owner asked for it, run `touch '{}'` and repeat this call (it counts for a day), otherwise go on without it.",
         path.display(),
+        own_folders.join(", "),
         once.display().to_string().replace('\'', "'\\''")
     ))
+}
+
+/// The refused file, or the files a command names inside the refused folder, as `cd there; ./run.sh`.
+fn named_files(call: &Call, refused: &Path, user: &Path) -> Vec<PathBuf> {
+    if refused.is_file() {
+        return vec![refused.to_owned()];
+    }
+    words(call.tool_input.command.as_deref().unwrap_or_default())
+        .iter()
+        .map(|word| absolute(word, refused, user))
+        .filter(|path| path.starts_with(refused) && path.is_file())
+        .collect()
+}
+
+/// Finds one of the files, by name and content, near the top of the agent's own folders.
+fn same_file(files: &[PathBuf], own_folders: &[String], user: &Path) -> Option<PathBuf> {
+    if files.is_empty() {
+        return None;
+    }
+    let mut level: Vec<PathBuf> = own_folders
+        .iter()
+        .map(|folder| absolute(folder, user, user))
+        .collect();
+    let mut folders = level.clone();
+    for _ in 0..SAME_FILE_LEVELS {
+        level = level
+            .iter()
+            .filter_map(|folder| fs::read_dir(folder).ok())
+            .flat_map(|entries| entries.flatten())
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+            .map(|entry| entry.path())
+            .collect();
+        folders.extend(level.iter().cloned());
+    }
+    files.iter().find_map(|file| {
+        let content = small_content(file)?;
+        folders
+            .iter()
+            .map(|folder| folder.join(file.file_name().unwrap_or_default()))
+            .find(|other| small_content(other).is_some_and(|other| other == content))
+    })
+}
+
+fn small_content(file: &Path) -> Option<Vec<u8>> {
+    let size = fs::metadata(file).ok().filter(|file| file.is_file())?.len();
+    (1..=SAME_FILE_MAX_BYTES)
+        .contains(&size)
+        .then(|| fs::read(file).ok())?
 }
 
 /// A Titan's session stays open when the owner moves the Titan to another polis.
@@ -449,6 +503,37 @@ mod tests {
         ] {
             assert_eq!(command(&agent, text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn a_refusal_names_the_same_file_in_the_agents_own_polis() {
+        let agent = work_agent();
+        let theirs = agent.user.join("projects/app/run.sh");
+        let ours = agent.user.join("granted/api/scripts/run.sh");
+        let hint = format!("use the same file at {}", ours.display());
+        fs::write(&theirs, "echo run").unwrap();
+        let refused = file(&agent, "~/projects/app/run.sh").unwrap();
+        assert!(refused.contains("you work in work (~/granted): if the owner"));
+
+        fs::create_dir_all(ours.parent().unwrap()).unwrap();
+        fs::write(&ours, "echo run").unwrap();
+        assert!(file(&agent, "~/projects/app/run.sh")
+            .unwrap()
+            .contains(&hint));
+        for text in [
+            "~/projects/app/run.sh 'select 1'",
+            "cd ~/projects/app; (./run.sh 'select 1') | head",
+        ] {
+            assert!(command(&agent, text).unwrap().contains(&hint), "{text}");
+        }
+        assert!(!command(&agent, "ls ~/projects/app")
+            .unwrap()
+            .contains("same file"));
+
+        fs::write(&ours, "echo another").unwrap();
+        assert!(!file(&agent, "~/projects/app/run.sh")
+            .unwrap()
+            .contains("same file"));
     }
 
     #[test]
