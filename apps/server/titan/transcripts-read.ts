@@ -1190,7 +1190,6 @@ function readThreadPage(
     fromTranscript,
   }: ThreadRead,
 ): ThreadPage {
-  const eventsOf = savedEvents ?? readEvents
   const found = replyRoute({ card })
   const session = cardSessionId({ card })
   const result: ThreadPage = {
@@ -1216,7 +1215,7 @@ function readThreadPage(
   })
   const tools = allTraces || card.id === TITAN_CARD || selected.tools
   const thinking = allTraces || selected.thinking
-  const logReadable = card.id === TITAN_CARD && !selectedSession && !fromTranscript
+  const logReadable = card.id === TITAN_CARD && !savedEvents && !selectedSession && !fromTranscript
   const logCursor = nativeCursor?.startsWith('L') ? Number(nativeCursor.slice(1)) : undefined
 
   const logRequested = logReadable && (before === undefined || logCursor !== undefined)
@@ -1301,7 +1300,7 @@ function readThreadPage(
       result.older = `nL${logged.older};r`
     }
 
-    result.actions = firstAt === undefined ? [] : eventsOf({
+    result.actions = firstAt === undefined ? [] : readEvents({
       titanId,
       atOrAfter: firstAt,
       atOrBefore: nextAt === undefined ? undefined : new Date(Date.parse(nextAt) - 1).toISOString(),
@@ -1681,7 +1680,7 @@ function readThreadPage(
   if (card.id === TITAN_CARD) {
     const firstAt = page[0]?.item.at
     const beforeAt = excludedAt.toSorted()[0]
-    const events = firstAt === undefined ? [] : eventsOf({
+    const events = firstAt === undefined ? [] : (savedEvents ?? readEvents)({
       titanId,
       atOrAfter: firstAt,
       atOrBefore: beforeAt,
