@@ -110,11 +110,9 @@ function* titansNamingDocuments(): Generator<void, Map<string, string>> {
   return found
 }
 
-// KEEP: deeper files without a header are parts of drawings; other documents link to them.
-const isListed = ({
-  file,
-  head,
-}: DocumentFile) => head.hasHeader || dirname(file).split('/').length <= 1 + FOLDERS_BELOW
+const isNearTop = ({ file }: DocumentFile) => dirname(file).split('/').length <= 1 + FOLDERS_BELOW
+
+const isListed = (entry: DocumentFile) => entry.head.hasHeader || isNearTop(entry)
 
 const namesNobody = ({ head }: DocumentFile) => !head.titan && !head.project
 
