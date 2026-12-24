@@ -196,6 +196,12 @@ test(
       },
     })
     expect(summaries({ state: next })).toEqual(['old owed'])
+    expect(next.helper?.outcomes).toEqual([{
+      task: 'closed',
+      status: 'handled',
+      summary: 'old owed',
+      seq: 300,
+    }])
     expect(JSON.stringify(state)).toBe(saved)
   },
 )

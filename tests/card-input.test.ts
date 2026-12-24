@@ -674,6 +674,7 @@ test(
     })
     expect(heard({ text: 'Continue once more' })).toHaveLength(1)
     expect(heard({ text: 'Continue on Codex after restart' })).toHaveLength(1)
+    expect(codex()).toHaveLength(2)
     expect(new Set(codex().map(session => session.id)).size).toBe(1)
   },
 )
