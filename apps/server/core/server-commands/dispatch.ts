@@ -17,6 +17,7 @@ import { compactCommand } from './compact.ts'
 import { documentsCommand } from './documents.ts'
 import { filesCommand } from './files.ts'
 import { memoryCommand } from './memory.ts'
+import { settingsTextCommand } from './settings-text.ts'
 import { titanAgentCommand } from './titan-agent.ts'
 import { titansCommand } from './titans.ts'
 import { modelsCommand } from './models.ts'
@@ -251,6 +252,7 @@ export function createServerCommands({
       'files',
       'memory',
       'documents',
+      'settings-text',
       'draft',
       'compact',
     ].includes(String(name))) {
@@ -346,6 +348,13 @@ export function createServerCommands({
           })
         } else if (name === 'documents') {
           documentsCommand({
+            ws,
+            id,
+            args,
+            send,
+          })
+        } else if (name === 'settings-text') {
+          await settingsTextCommand({
             ws,
             id,
             args,

@@ -142,7 +142,7 @@ test(
     )
     await name.fill('theirs')
     await name.press('Enter')
-    await page.getByText('polis theirs already exists').first()
+    await page.getByText('polis theirs already exists').filter({ visible: true })
       .waitFor()
     await mine.getByRole(
       'button',
