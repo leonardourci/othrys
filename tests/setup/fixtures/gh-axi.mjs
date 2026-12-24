@@ -363,7 +363,6 @@ function gitData({
   payload({ value: { object: { sha: body.sha } } })
 }
 
-// Ends as gh-axi does when GitHub's answer to a merge never arrives: with the error it prints, or killed at the call limit.
 const loseAnswer = ({ lostAnswer }) => {
   if (lostAnswer.error) {
     console.log(lostAnswer.error)

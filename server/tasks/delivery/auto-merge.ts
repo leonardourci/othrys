@@ -15,7 +15,6 @@ const green = ({ link }: { link: Link }) => link.kind === 'github_pr' && link.st
   && !link.draft && !link.mergeAttempt && ranChecks({ checks: link.checks })
   && !failedChecks({ checks: link.checks }) && !pendingChecks({ checks: link.checks })
 
-// One line per pull request, whether the merge confirmed it or a later read did.
 export const announceAutoMerge = ({
   titanId,
   task,

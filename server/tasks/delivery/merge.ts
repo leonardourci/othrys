@@ -397,7 +397,6 @@ export async function mergeCommand({
             ...current,
             mergeAttempt: claim,
           },
-          // The same command sent again submits again, which its first ID would skip as a duplicate.
           meta: retried ? {
             ...meta,
             id: `${meta.id}:${claim.requestedAt}`,
