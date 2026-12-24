@@ -10,6 +10,7 @@ othrys-vitals day                                  # the last 24 hours
 othrys-vitals history --from 2026-12-24T15:00:00Z  # any time it was watched; --to ends it
 othrys-vitals name "Homelab"                       # the name shown for this computer
 othrys-vitals serve                                # watch, keep the history and answer over HTTP
+othrys-vitals install                              # start it now and at every login
 othrys-vitals logs                                 # what the program itself did
 ```
 
@@ -34,6 +35,18 @@ Dec 23 15:00  1.2 (most 6)     61 °C (most 83)    12 GB
 Dec 24 09:00  4.8 (most 8)     78 °C (most 92)    19 GB, 41 min watched
 Hot for 14 minutes, last at Dec 24 09:32
 ```
+
+## Keep it running
+
+`othrys-vitals install` copies the program to `~/.othrys-vitals/bin`, starts `serve` and lets it start again by itself whenever you sign in. Nobody needs admin rights for it. Run it again with a newer program to update; the history stays. `othrys-vitals uninstall` stops it and takes the program away, but leaves the history, the name and the settings.
+
+| System | What starts it |
+| --- | --- |
+| Mac | the LaunchAgent `local.othrys.vitals`. macOS tells you once that an item was added |
+| Linux | the systemd user service `othrys-vitals`. To start it with the computer, before anybody signs in, run `loginctl enable-linger` |
+| Windows | the entry `othrys-vitals` in your user's `Run` key. A window may show for a moment when you sign in |
+
+The computer gives it low priority on Mac and Linux, so your own work goes first.
 
 ## The JSON
 
@@ -113,6 +126,7 @@ The program repeats what the computer says and never compares the degrees with a
 | Linux on Intel | `coretemp` | the processor slowed itself down because of heat for at least a tenth of the time, or stays at its own limit |
 | Linux on AMD | `k10temp`: the real temperature on Ryzen and newer. Older processors only offer the value their fans follow | no word, so `null` |
 | Linux on ARM | the processor's thermal zone | the system holds the processor back to cool it |
+| Windows | none: reading them needs admin rights and a driver deep in the system | no word, so `null` |
 | Virtual machine | usually none | usually no word |
 
 ## What it saves
@@ -153,7 +167,7 @@ othrys-vitals logs | jq -c 'select(.level != "info")'
 - Apple does not document its sensor chip, so a new macOS can take the degrees away. The word for heat does not depend on it.
 - A Mac does not say at how many degrees it slows down, so `limitCelsius` is `null` there.
 - In a container it shows the whole computer, not the container's share. Docker hides the slowdown count, so `heat.state` is `null` there on Intel.
-- `serve` runs until you stop it. It does not start again by itself after a restart of the computer yet.
+- On Windows only the build, the tests and the install on GitHub's machines have been tried, not a real computer at a desk. It counts at most 64 processors there.
 
 ## Build and test
 
