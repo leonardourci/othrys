@@ -11,6 +11,8 @@ import { ChatTokensContext, ChatTokenText, SkillToken } from './chat-token-text.
 import { prepareChatTokens } from './chat-tokens.ts'
 import { readSkillReference } from '#titan/transcripts-skill-reference.ts'
 import { CHIP_SOURCE } from './message-selection.ts'
+import { DocumentPlaceContext, documentFile, isDocument } from './document-place.ts'
+import { Button } from '#web-shared/ui/controls.tsx'
 
 // Tokens become React elements; raw HTML remains visible text.
 function markdownHref({ href }: { href: string }): string | undefined {
@@ -34,6 +36,28 @@ type TaskLink = {
     tone: string
   }
   images?: Map<string, string>
+}
+
+function DocumentLink({
+  href,
+  children,
+}: {
+  href: string
+  children: ReactNode
+}) {
+  const place = useContext(DocumentPlaceContext)
+  const file = documentFile({
+    place,
+    href: decodeEntities({ text: href }),
+  })
+
+  return place && file && isDocument({ file }) ? (
+    <Button
+      className="inline min-h-0 p-0 text-inherit-size text-blue underline underline-offset-3"
+      onClick={() => place.open({ file })}
+    >{children}
+    </Button>
+  ) : children
 }
 
 function Sourced({
@@ -204,7 +228,7 @@ const inline = ({
           >
             {children}
           </a>
-        ) : <Fragment key={i}>{children}</Fragment>
+        ) : <DocumentLink key={i} href={token.href}>{children}</DocumentLink>
       }
       case 'text': return (
         <Fragment key={i}>{typeof children === 'string' ? withImages({

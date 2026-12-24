@@ -7,8 +7,8 @@ export async function buildShellUi() {
     configLoader: 'native',
   })
   await rename(
-    'shells/.build/ui/shell.html',
-    'shells/.build/ui/index.html',
+    'apps/.build/ui/shell.html',
+    'apps/.build/ui/index.html',
   )
 
   return output
