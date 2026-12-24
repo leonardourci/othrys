@@ -24,7 +24,7 @@ pnpm exec vitest run tests/browser/status.test.ts # shared status across the pag
 pnpm exec vitest run -t "outside hooks"         # tests whose name matches
 ```
 
-The tests run the built CLI and serve the built page, so run `pnpm run build` after changing code under `apps/server/` or `ui/` before a focused run. CI builds first.
+The tests run the built CLI and serve the built page, so run `pnpm run build` after changing code under `apps/server/` or `apps/web/` before a focused run. CI builds first.
 
 Set `OTHRYS_KEEP_TEST_FILES=<folder>` to copy each run's scratch files there, without builds and `node_modules`, before they are deleted; CI does this and uploads the folder when a run fails.
 
@@ -38,12 +38,12 @@ On a pull request, CI runs only the test files for what the pull request changes
 
 - `always` lists the basics every run checks: the server starts, a Titan opens, a message gets its reply, a card is created and starts its worker, and an upgrade restarts onto its build.
 - `paths` maps a folder or file to test names, written without `tests/` and `.test.ts`, such as `browser/cards`. A name ending in `*` takes every test it starts, and `*` alone takes every test file. A changed path uses its longest matching entry.
-- A `apps/server/<name>` or `ui/src/<name>` entry also takes the tests named after its folder: `<name>`, `<name>-*`, `browser/<name>` and `browser/<name>-*`. List only the tests whose names differ.
+- A `apps/server/<name>` or `apps/web/src/<name>` entry also takes the tests named after its folder: `<name>`, `<name>-*`, `browser/<name>` and `browser/<name>-*`. List only the tests whose names differ.
 - A changed test file always runs.
 
 When in doubt the run takes everything. A change to shared code (`apps/server/core`, `apps/server/store`, `apps/server/cli`, `tests/setup`) and any file no entry covers, such as build, lint, CI and package files or `tests/scope.json` itself, runs every test file. Markdown outside `skills/` chooses no tests of its own.
 
-`scripts/ci/test-scope.ts` makes the choice, and the Test scope job's summary lists each chosen file with the change that chose it. `pnpm run lint` and CI's lint step run `node scripts/ci/test-scope.ts --check`, which fails when a `apps/server/` or `ui/src/` folder has no entry, a test file is in no entry, or an entry names a path or test that is gone, so a new feature folder or test file gets its entry in the same pull request.
+`scripts/ci/test-scope.ts` makes the choice, and the Test scope job's summary lists each chosen file with the change that chose it. `pnpm run lint` and CI's lint step run `node scripts/ci/test-scope.ts --check`, which fails when a `apps/server/` or `apps/web/src/` folder has no entry, a test file is in no entry, or an entry names a path or test that is gone, so a new feature folder or test file gets its entry in the same pull request.
 
 ## Test parts
 

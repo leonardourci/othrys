@@ -16,8 +16,8 @@ export default defineConfig({
     ],
   },
   build: {
-    outDir: '../shells/.build/ui',
+    outDir: '../../shells/.build/ui',
     emptyOutDir: true,
-    rolldownOptions: { input: 'ui/shell.html' },
+    rolldownOptions: { input: 'apps/web/shell.html' },
   },
 })
