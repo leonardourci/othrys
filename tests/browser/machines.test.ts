@@ -466,6 +466,7 @@ test(
     const program = fakeVitalsProgram()
     const vitals = await fakeVitals({ history: 'filled' })
     const realFetch = fetch
+
     const reroutedFetch = (...request: Parameters<typeof fetch>) => {
       const [
         input,
@@ -480,6 +481,7 @@ test(
         init,
       )
     }
+
     vi.stubGlobal(
       'fetch',
       reroutedFetch,
