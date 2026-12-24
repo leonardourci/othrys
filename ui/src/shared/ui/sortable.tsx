@@ -36,7 +36,6 @@ import { HOVER_CLAIM } from './tooltip.tsx'
 import { HOLD_MS } from './controls.tsx'
 
 const ACTIVATION_DISTANCE = 6
-// How far a finger may drift during a long press before it counts as a scroll.
 const TOUCH_TOLERANCE = 8
 const CONTROLS = 'button,input,textarea,[contenteditable],select,a,.resize,[popover]'
 const DRAG_EDGE_THRESHOLD = {
@@ -448,17 +447,12 @@ class WorkspacePointerSensor extends PointerSensor {
   ]
 }
 
-// Fingers drag only what opts in with data-touch-drag, after a long press, so a swipe still scrolls.
 class LongPressTouchSensor extends TouchSensor {
   static activators: typeof TouchSensor.activators = [
     {
       eventName: 'onTouchStart',
-      // eslint-disable-next-line othrys/object-params -- dnd-kit owns sensor activator signatures.
-      handler: (
-        event,
-        options,
-        context,
-      ) => {
+      handler: (...args) => {
+        const [event] = args
         const target = event.nativeEvent.target
         const opted = target instanceof Element && target.closest('[data-touch-drag]')
         const control = target instanceof Element ? target.closest(CONTROLS) : null
@@ -467,11 +461,7 @@ class LongPressTouchSensor extends TouchSensor {
           return false
         }
 
-        return TouchSensor.activators[0]!.handler(
-          event,
-          options,
-          context,
-        )
+        return TouchSensor.activators[0]?.handler(...args) ?? false
       },
     },
   ]
