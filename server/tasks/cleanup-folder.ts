@@ -266,6 +266,7 @@ async function finishCutOffRemovals({
       if (!due()) {
         return false
       }
+
       await removeFolder({
         path: join(
           root,
@@ -275,6 +276,7 @@ async function finishCutOffRemovals({
       })
     }
   }
+
   return true
 }
 

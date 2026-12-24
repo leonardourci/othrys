@@ -453,7 +453,10 @@ test(
     const line = await cleanupLine({ task: task.id })
     expect(line.status).toBe('skipped: a running process uses its folder')
     expect(existsSync(task.packages)).toBe(true)
-    expect(existsSync(join(task.folder, cutOff))).toBe(true)
+    expect(existsSync(join(
+      task.folder,
+      cutOff,
+    ))).toBe(true)
   },
 )
 
