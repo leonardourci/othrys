@@ -1769,6 +1769,36 @@ test(
       chat,
       text: words,
     })))
+    const told = () => late.received.filter(text => text.includes(words))
+    expect(told()).toEqual([])
+
+    for (const text of [
+      'First note for late',
+      'Second note for late',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'send',
+          'late',
+          '--harness',
+          'claude',
+          '--text',
+          text,
+        ],
+      })
+      await until({
+        what: `the late worker to answer: ${text}`,
+        check: () => {
+          const heard = late.received.some(input => input.includes(text))
+
+          return heard && late.answered === late.received.length
+        },
+      })
+    }
+
+    expect(told()).toHaveLength(1)
+    expect(told()[0]).toContain('First note for late')
     const pending = loadTitan({ titanId: titan.id }).state.contextNotes ?? []
     expect(pending.filter(note => note.text.includes('% left of its '))).toEqual([])
   },
