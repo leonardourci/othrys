@@ -52,7 +52,7 @@ import { Detail } from '#web-tasks/detail.tsx'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 import { TaskCreate } from '#web-tasks/task-create.tsx'
 import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
-import { FloatingCards, floatingPlaces } from '#web-tasks/floating-cards.tsx'
+import { FloatingCards, floatingPlaces, useBackClosesCard } from '#web-tasks/floating-cards.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { ACCOUNT_SETTINGS } from '#web-workers/account-model-picker.tsx'
@@ -620,6 +620,10 @@ export function TitanView({
         return opened
       },
     },
+  })
+  useBackClosesCard({
+    id: phone && active ? expandedIds.at(-1) ?? null : null,
+    close: closeCard,
   })
   const floatActions = useStableActions({
     actions: {
