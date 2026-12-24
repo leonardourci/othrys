@@ -20,6 +20,7 @@ const TWO_PLACES = {
   width: 1900,
   height: 900,
 }
+const ROWS_FILL_THE_WINDOW = 3000
 const PHONE = {
   width: 390,
   height: 844,
@@ -27,6 +28,14 @@ const PHONE = {
 
 async function titanWithCards({ titles }: { titles: string[] }) {
   const titan = await othrys.titan()
+  await titan.owner({
+    args: [
+      'view',
+      'set',
+      '--json',
+      JSON.stringify({ rowsWidth: ROWS_FILL_THE_WINDOW }),
+    ],
+  })
   const ids: string[] = []
 
   for (const [

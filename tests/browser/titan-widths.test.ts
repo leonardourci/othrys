@@ -1,0 +1,393 @@
+import { beforeAll, expect, test } from 'vitest'
+import type { Locator, Page } from 'playwright-core'
+import { DEFAULT_VIEW } from '#preferences/view.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { openTitan } from './page.ts'
+
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+const HEIGHT = 900
+const ROOM_FOR_TWO = {
+  width: 2560,
+  height: HEIGHT,
+}
+const LAPTOP = {
+  width: 1440,
+  height: HEIGHT,
+}
+const SMALL_WINDOW = {
+  width: 1280,
+  height: HEIGHT,
+}
+const PHONE = {
+  width: 390,
+  height: 844,
+}
+const WIDER_THAN_THE_WINDOW = 3000
+
+const setView = ({
+  titan,
+  patch,
+}: {
+  titan: Titan
+  patch: Record<string, unknown>
+}) => titan.owner({
+  args: [
+    'view',
+    'set',
+    '--json',
+    JSON.stringify(patch),
+  ],
+})
+
+const rowsGrip = ({ workspace }: { workspace: Locator }) => workspace.getByRole(
+  'separator',
+  { name: 'Resize project rows' },
+)
+
+const workspaceOf = ({
+  page,
+  titan,
+}: {
+  page: Page
+  titan: Titan
+}) => page.locator(`[data-titan-workspace="${titan.id}"]`)
+
+const edges = async ({ panel }: { panel: Locator }) => {
+  const box = await panel.boundingBox()
+
+  if (!box) {
+    throw new Error('The panel is hidden')
+  }
+
+  return {
+    left: Math.round(box.x),
+    right: Math.round(box.x + box.width),
+    width: Math.round(box.width),
+  }
+}
+
+const dragBy = async ({
+  page,
+  grip,
+  distance,
+}: {
+  page: Page
+  grip: Locator
+  distance: number
+}) => {
+  const box = (await grip.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.move(
+    x,
+    y,
+  )
+  await page.mouse.down()
+  await page.mouse.move(
+    x + distance,
+    y,
+    { steps: 5 },
+  )
+  await page.mouse.up()
+}
+
+const nameOf = ({ titan }: { titan: Titan }) => `Titan ${titan.id}`
+
+async function neighbours() {
+  const first = await othrys.titan()
+  const second = await othrys.titan()
+  await first.owner({
+    args: [
+      'titan',
+      'set',
+      '--name',
+      nameOf({ titan: first }),
+    ],
+  })
+
+  return {
+    first,
+    second,
+  }
+}
+
+const openPath = ({ page }: { page: Page }) => new URL(page.url()).pathname
+
+const wholeInWindow = async ({
+  page,
+  workspace,
+}: {
+  page: Page
+  workspace: Locator
+}) => {
+  const {
+    left,
+    right,
+  } = await edges({ panel: workspace })
+
+  return left >= -1 && right <= page.viewportSize()!.width + 1
+}
+
+test(
+  'the project rows keep the width they are dragged to, the next Titan starts where they end, and a double click puts the default back',
+  async () => {
+    const {
+      first,
+      second,
+    } = await neighbours()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: first.id,
+      viewport: ROOM_FOR_TWO,
+      reducedMotion: true,
+    })
+    const workspace = workspaceOf({
+      page,
+      titan: first,
+    })
+    const rows = workspace.locator('.titan-main')
+    const chat = workspace.locator('.workspace-chat')
+    const next = workspaceOf({
+      page,
+      titan: second,
+    })
+    const grip = rowsGrip({ workspace })
+    await next.locator('.composer-text').waitFor()
+    await grip.waitFor()
+
+    const widths = async () => ({
+      rows: (await edges({ panel: rows })).width,
+      chat: (await edges({ panel: chat })).width,
+    })
+    const started = await widths()
+    expect(started.rows).toBe(DEFAULT_VIEW.rowsWidth)
+    expect(await wholeInWindow({
+      page,
+      workspace: next,
+    })).toBe(true)
+
+    const wider = {
+      rows: started.rows + 100,
+      chat: started.chat,
+    }
+    await dragBy({
+      page,
+      grip,
+      distance: 100,
+    })
+    await until({
+      what: 'the dragged width to save',
+      check: async () => (await first.owner({
+        args: [
+          'view',
+          'show',
+        ],
+      })).view.rowsWidth === wider.rows,
+    })
+    expect(await widths()).toEqual(wider)
+    expect((await edges({ panel: next })).left).toBe((await edges({ panel: workspace })).right)
+
+    await page.reload()
+    await grip.waitFor()
+    await until({
+      what: 'the dragged width after a reload',
+      check: async () => (await widths()).rows === wider.rows,
+    })
+
+    await grip.dblclick()
+    await until({
+      what: 'the default width after a double click',
+      check: async () => (await widths()).rows === DEFAULT_VIEW.rowsWidth,
+    })
+  },
+)
+
+test(
+  'rows saved wider than the window leave their grip in it, which still drags them narrower',
+  async () => {
+    const titan = await othrys.titan()
+    await setView({
+      titan,
+      patch: { rowsWidth: WIDER_THAN_THE_WINDOW },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: SMALL_WINDOW,
+      reducedMotion: true,
+    })
+    const workspace = workspaceOf({
+      page,
+      titan,
+    })
+    const rows = workspace.locator('.titan-main')
+    const grip = rowsGrip({ workspace })
+    await until({
+      what: 'the Titan to fill the window with its grip inside',
+      check: async () => (await edges({ panel: workspace })).width === SMALL_WINDOW.width
+        && (await edges({ panel: grip })).right <= SMALL_WINDOW.width,
+    })
+    const { width } = await edges({ panel: rows })
+    await dragBy({
+      page,
+      grip,
+      distance: -100,
+    })
+    await until({
+      what: 'the rows to end where the grip was let go',
+      check: async () => (await edges({ panel: rows })).width === width - 100,
+    })
+  },
+)
+
+test(
+  'with two Titans in view, using one opens it and neither using nor picking one moves the page',
+  async () => {
+    const {
+      first,
+      second,
+    } = await neighbours()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: first.id,
+      viewport: ROOM_FOR_TWO,
+      reducedMotion: true,
+    })
+    const next = workspaceOf({
+      page,
+      titan: second,
+    })
+    const box = next.locator('.titan-chat .composer-text')
+    await box.waitFor()
+    await until({
+      what: 'both Titans in the window',
+      check: async () => await wholeInWindow({
+        page,
+        workspace: next,
+      }) && await wholeInWindow({
+        page,
+        workspace: workspaceOf({
+          page,
+          titan: first,
+        }),
+      }),
+    })
+    const place = await edges({ panel: next })
+
+    await box.click()
+    await page.keyboard.type('For the second Titan')
+    await until({
+      what: 'the used Titan to be the open one',
+      check: async () => openPath({ page }) === `/titan/${second.id}/`
+        && await next.getAttribute('data-active') === 'true',
+    })
+    expect(await box.innerText()).toContain('For the second Titan')
+    expect(await edges({ panel: next })).toEqual(place)
+
+    await page.locator('.topbar').getByRole(
+      'button',
+      { name: nameOf({ titan: first }) },
+    )
+      .first()
+      .click()
+    await until({
+      what: 'the picked Titan to be the open one',
+      check: () => openPath({ page }) === `/titan/${first.id}/`,
+    })
+    expect(await edges({ panel: next })).toEqual(place)
+  },
+)
+
+test(
+  'a click in a Titan that is only partly in the window does its work and brings the whole Titan in, which stays in when it grows',
+  async () => {
+    const {
+      first,
+      second,
+    } = await neighbours()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: first.id,
+      viewport: LAPTOP,
+      reducedMotion: true,
+    })
+    const next = workspaceOf({
+      page,
+      titan: second,
+    })
+    const add = next.getByRole(
+      'button',
+      { name: 'Add to message' },
+    ).first()
+    await add.waitFor()
+    expect(await wholeInWindow({
+      page,
+      workspace: next,
+    })).toBe(false)
+
+    const whole = () => wholeInWindow({
+      page,
+      workspace: next,
+    })
+    await add.click()
+    await until({
+      what: 'the clicked menu to open',
+      check: async () => await add.getAttribute('aria-expanded') === 'true',
+    })
+    await until({
+      what: 'the whole Titan in the window',
+      check: whole,
+    })
+
+    await page.keyboard.press('Escape')
+
+    for (const name of [
+      'Fold chat',
+      'Unfold chat',
+    ]) {
+      await next.getByRole(
+        'button',
+        {
+          name,
+          exact: true,
+        },
+      ).click()
+    }
+
+    await next.locator('.titan-chat').waitFor()
+    await until({
+      what: 'the whole Titan in the window after its chat unfolds',
+      check: whole,
+    })
+  },
+)
+
+test(
+  'a phone gives the chat and the rows a screen each, whatever width the rows have on the computer',
+  async () => {
+    const titan = await othrys.titan()
+    await setView({
+      titan,
+      patch: { rowsWidth: WIDER_THAN_THE_WINDOW },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: PHONE,
+      touch: true,
+    })
+    const workspace = workspaceOf({
+      page,
+      titan,
+    })
+    await workspace.locator('.composer-text').waitFor()
+    expect((await edges({ panel: workspace.locator('.workspace-chat') })).width).toBe(PHONE.width)
+    expect((await edges({ panel: workspace.locator('.titan-main') })).width).toBe(PHONE.width)
+    expect(await rowsGrip({ workspace }).isVisible()).toBe(false)
+  },
+)
