@@ -76,9 +76,9 @@ export function ChatLine({
       aria-label={shown}
     >
       <MilestoneIcon text={text} />
-      <span>
+      <span className="text-center">
         <MilestoneText text={shown} commit={commit} />
-        {at && <>{' · '}<LineTime at={at} /></>}
+        {at && <>{' ·\u00a0'}<LineTime at={at} /></>}
       </span>
     </div>
   )

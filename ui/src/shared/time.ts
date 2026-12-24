@@ -50,26 +50,16 @@ export const clock = (() => {
   }
 })()
 
+// Zone ids are written without accents.
+const ACCENTED_CITIES: Record<string, string> = { 'Sao Paulo': 'São Paulo' }
+
 const zoneCity = ({ zone }: { zone: string }) => {
-  const plain = zone.split('/').at(-1)!.replaceAll(
+  const city = zone.slice(zone.lastIndexOf('/') + 1).replaceAll(
     '_',
     ' ',
   )
-  // The zone's id has no accents; its English name sometimes spells the city out.
-  const name = new Intl.DateTimeFormat(
-    'en-US',
-    { timeZoneName: 'shortGeneric' },
-  ).formatToParts()
-    .find(part => part.type === 'timeZoneName')?.value.replace(
-      / Time$/,
-      '',
-    )
-  const spelled = name?.normalize('NFD').replace(
-    /\p{Diacritic}/gu,
-    '',
-  )
 
-  return name && spelled === plain ? name : plain
+  return ACCENTED_CITIES[city] ?? city
 }
 
 export const fullTime = ({ at }: { at: string }) => {
