@@ -174,8 +174,7 @@ fn same_file(files: &[PathBuf], own_folders: &[String], user: &Path) -> Option<P
 
 fn small_content(file: &Path) -> Option<Vec<u8>> {
     let size = fs::metadata(file).ok().filter(|file| file.is_file())?.len();
-    (size <= SAME_FILE_MAX_BYTES)
-        .then(|| fs::read(file).ok())?
+    (size <= SAME_FILE_MAX_BYTES).then(|| fs::read(file).ok())?
 }
 
 fn titan_moved_to_another_polis(settings: &Settings, agent: &Agent) -> bool {
