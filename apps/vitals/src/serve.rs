@@ -238,7 +238,7 @@ impl Refused {
 
 fn refuse_web_pages(request: &Request) -> Result<(), Refused> {
     let from_a_page = header(request, "Origin").is_some()
-        || header(request, "Sec-Fetch-Site").is_some_and(|site| site != "none");
+        || header(request, "Sec-Fetch-Site").is_some();
     let named = header(request, "Host").is_some_and(own_host);
     if from_a_page || !named {
         return Err(Refused {
