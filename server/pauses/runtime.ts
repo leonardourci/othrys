@@ -448,6 +448,7 @@ export function createPauseControl({
 
       const at = new Date().toISOString()
       const id = `${UNREAD_SETTINGS_PAUSE_PREFIX}${at}`
+
       if (stoppedByOwner) {
         await titanNotice({
           titanId,
