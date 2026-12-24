@@ -6,7 +6,6 @@ const PLOT = '[data-plot]'
 const plotOf = ({ target }: { target: EventTarget | null }) =>
   target instanceof Element ? target.closest(PLOT) : null
 
-// One update a frame, and the plot is measured once instead of at every move.
 export function usePointerTime({
   span,
   show,

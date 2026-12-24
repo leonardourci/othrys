@@ -148,7 +148,6 @@ export function MachineCharts({
   reading: MachineReading
   measures: MachineMeasures
   pale: boolean
-  // The moment under the line; none follows now.
   at?: number
   setAt({ at }: { at: number }): void
   drag?({ ms }: { ms: number }): void

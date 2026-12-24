@@ -12,8 +12,7 @@ export interface ShownPoint extends HistoryPoint {
 export interface HistoryView {
   span: Span
   points: ShownPoint[]
-  // Parts of the span that are still being read.
-  missing: Span[]
+  loading: Span[]
   hottest?: {
     at: number
     celsius: number
@@ -147,7 +146,7 @@ function viewOf({
   return {
     span,
     points,
-    missing: pages.filter((
+    loading: pages.filter((
       _,
       index,
     ) => !answers[index]),
@@ -167,7 +166,6 @@ export function useHistory({
   address: string
   range: RangeId
   points: number
-  // How far the end of the span lies before now, in ms.
   back?: number
 }): {
   view?: HistoryView
@@ -196,6 +194,7 @@ export function useHistory({
   ] = useState<string>()
   const asked = useRef(new Set<string>())
   const moves = range !== 'all'
+  const keepsReadPages = !moves
 
   useEffect(
     () => {
@@ -255,8 +254,7 @@ export function useHistory({
           ],
         }).then(
           ({ history }) => {
-            // Only All time goes back to a page it already read.
-            setHistories(old => new Map(moves ? [] : old).set(
+            setHistories(old => new Map(keepsReadPages ? old : []).set(
               key,
               history as MachineHistory,
             ))
@@ -271,7 +269,7 @@ export function useHistory({
       address,
       command,
       histories,
-      moves,
+      keepsReadPages,
       points,
       wanted,
     ],

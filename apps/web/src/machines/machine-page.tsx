@@ -94,6 +94,11 @@ interface Place {
   at?: number
 }
 
+const AT_NOW: Pick<Place, 'back' | 'at'> = {
+  back: 0,
+  at: undefined,
+}
+
 function MachineTimeline({
   command,
   machine,
@@ -112,14 +117,10 @@ function MachineTimeline({
     range,
     back: 0,
   })
-  // Another range starts at now again.
   const {
     back,
     at,
-  } = place.range === range ? place : {
-    back: 0,
-    at: undefined,
-  }
+  } = place.range === range ? place : AT_NOW
   const {
     view,
     pale,

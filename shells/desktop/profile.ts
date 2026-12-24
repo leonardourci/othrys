@@ -1,6 +1,5 @@
 import { join, resolve } from 'node:path'
 
-// Beside main.js in the packaged app.
 export const START_PAGE = 'ui/index.html'
 
 export function desktopProfile({

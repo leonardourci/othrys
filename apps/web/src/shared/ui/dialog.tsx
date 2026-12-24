@@ -36,9 +36,7 @@ function OpenDialog({
   layoutId?: string
   style?: CSSProperties
   opener?: HTMLElement
-  // Off when tabs draw the line below the title.
   divider?: boolean
-  // A way back, shown before the title.
   lead?: ReactNode
   // Buttons for the dialog's subject, shown before Close.
   actions?: ReactNode

@@ -62,7 +62,7 @@
     "apps/web/src/core": ["browser/*", "socket-connection"],
     "apps/web/src/index.css": ["browser/*", "ui-standards-lint"],
     "apps/web/src/main.tsx": ["browser/*"],
-    "apps/web/src/machines": ["browser/usage-window"],
+    "apps/web/src/machines": ["browser/machines", "browser/usage-window"],
     "apps/web/src/memory": [],
     "apps/web/src/models": ["browser/cards", "browser/settings", "browser/usage-window", "settings"],
     "apps/web/src/oracle": ["browser/nav", "browser/status"],

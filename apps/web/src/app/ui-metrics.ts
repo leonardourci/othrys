@@ -61,9 +61,11 @@ let endDrag: (() => void) | undefined
 
 const measuring = () => enabled && write !== undefined
 
-// A slow frame names no element; the open usage window is the likeliest cause.
-const openSurface = (): UISurface =>
-  (document.querySelector('dialog [data-ui-surface]')?.getAttribute('data-ui-surface') as UISurface | undefined) ?? 'workspace'
+const surfaceOfOpenDialog = (): UISurface => {
+  const named = document.querySelector('dialog [data-ui-surface]')?.getAttribute('data-ui-surface') as UISurface | undefined
+
+  return named && SURFACES.includes(named) ? named : 'workspace'
+}
 
 export function noteUIMetricsWork({ since }: { since: number }) {
   if (!measuring()) {
@@ -507,7 +509,7 @@ export function startUIMetrics({ log }: { log: typeof pageLog }): () => void {
             record({
               sample: {
                 operation: 'page.slow-frame',
-                surface: openSurface(),
+                surface: surfaceOfOpenDialog(),
                 ms: frame.duration,
                 blockingMs: frame.blockingDuration,
                 script: longest?.invoker?.slice(
@@ -520,7 +522,7 @@ export function startUIMetrics({ log }: { log: typeof pageLog }): () => void {
             record({
               sample: {
                 operation: 'page.long-task',
-                surface: openSurface(),
+                surface: surfaceOfOpenDialog(),
                 ms: entry.duration,
               },
             })

@@ -6,8 +6,7 @@ import { dayText, type Span, type TimeMark } from './ranges.ts'
 const WIDTH = 1000
 const HEIGHT = 72
 const ROOM_ABOVE = 9
-// A pause this much longer than one point means that nobody watched.
-const GAP = 1.5
+const UNWATCHED_PAUSE_IN_POINTS = 1.5
 
 export interface Scale {
   min: number
@@ -87,7 +86,7 @@ function segmentsOf({
       value,
       scale: measure.scale,
     }).toFixed(1)
-    const follows = last && point.from - last.from <= (last.to - last.from) * GAP
+    const follows = last && point.from - last.from <= (last.to - last.from) * UNWATCHED_PAUSE_IN_POINTS
     const segment = segments.at(-1)
     last = point
 
@@ -256,7 +255,7 @@ export const Chart = memo(({
         >No readings before {dayText({ at: view.since! })}
         </span>
       )}
-      {view.missing.map(span => {
+      {view.loading.map(span => {
         const left = Math.max(
           0,
           placeIn({

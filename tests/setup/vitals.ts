@@ -17,8 +17,7 @@ const recorded = ({ name }: { name: string }) => JSON.parse(readFileSync(
 const MINUTE_MS = 60_000
 const HOT_AT = 13
 
-// Every span asked for, filled with readings that rise and fall over 24 points, hot at the top of each rise.
-function filled({ url }: { url: string }) {
+function readingsRisingAndFalling({ url }: { url: string }) {
   const asked = new URL(
     url,
     'http://vitals',
@@ -141,7 +140,7 @@ export async function fakeVitals({ history = 'history' }: { history?: 'history' 
 
     return answer({
       body: {
-        ...history === 'filled' ? filled({ url: req.url }) : recorded({ name: history }),
+        ...history === 'filled' ? readingsRisingAndFalling({ url: req.url }) : recorded({ name: history }),
         name,
       },
     })
