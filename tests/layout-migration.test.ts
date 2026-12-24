@@ -1403,6 +1403,7 @@ const serveOldHome = async ({ beforeStart }: {
   return {
     title: async () => (await titan.task({ key: card.id })).title as string,
     original,
+    home,
   }
 }
 
@@ -1471,7 +1472,10 @@ test(
 test(
   'the server starts on a v0.5.0 home that was used again after a failed try',
   async () => {
-    const { title } = await serveOldHome({
+    const {
+      title,
+      home: served,
+    } = await serveOldHome({
       beforeStart: ({
         home,
         original,
@@ -1497,5 +1501,15 @@ test(
     })
 
     expect(await title()).toBe('Written on v0.5.0')
+    const migrations = join(
+      served,
+      'migrations/projects-as-folders',
+    )
+    const setAside = readdirSync(migrations).filter(name => name.startsWith('earlier-try-'))
+    expect(setAside).toHaveLength(1)
+    expect(readdirSync(join(
+      migrations,
+      setAside[0]!,
+    ))).toHaveLength(2)
   },
 )
