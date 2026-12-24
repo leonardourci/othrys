@@ -8,7 +8,6 @@ use serde::Serialize;
 
 pub const MOST: u32 = 2_000;
 
-/// A span as at most so many points on an even grid. The facts count every minute.
 #[derive(Debug, Default, Serialize)]
 pub struct Points {
     pub points: Vec<Point>,

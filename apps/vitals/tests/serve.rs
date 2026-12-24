@@ -295,7 +295,6 @@ fn a_taken_port_is_said_and_logged() {
     assert_eq!(log[1]["code"], "IO_ADDRINUSE");
 }
 
-/// The same fields everywhere; what one computer does not know may be null.
 fn same_shape(recorded: &Value, given: &Value, place: &str) {
     match (recorded, given) {
         (Value::Null, _) | (_, Value::Null) => {}
