@@ -1003,7 +1003,7 @@ test(
     await page.goto(`http://127.0.0.1:${othrys.port()}/settings/accounts/`)
     const chip = page.locator('.level-row[data-level="hard"] .model-chip').first()
 
-    const tapAbove = async ({ name }: { name: RegExp }) => {
+    const pressAbove = async ({ name }: { name: RegExp }) => {
       const control = chip.getByRole(
         'button',
         { name },
@@ -1011,20 +1011,21 @@ test(
       await control.scrollIntoViewIfNeeded()
       const controlBox = await control.boundingBox()
       const chipBox = await chip.boundingBox()
-      await page.touchscreen.tap(
+      // A tap snaps to the nearest control in Chrome; a click lands on the exact point.
+      await page.mouse.click(
         controlBox!.x + controlBox!.width / 2,
         chipBox!.y - 2,
       )
     }
 
-    await tapAbove({ name: /account, levels and order/ })
+    await pressAbove({ name: /account, levels and order/ })
     await page.getByRole(
       'button',
       { name: 'Try later' },
     ).waitFor()
     await page.keyboard.press('Escape')
 
-    await tapAbove({ name: /^Remove default model/ })
+    await pressAbove({ name: /^Remove default model/ })
     await until({
       what: 'the model removed from hard',
       check: () => savedSettings().dispatch.levels?.hard?.models.length === 1,
