@@ -3,7 +3,7 @@ import { titanConfig } from '#titan/config.ts'
 import { hookStatus } from '#setup/hook-program.ts'
 import { skillStatus } from '#setup/skills.ts'
 import { loadTitan } from '#core/store.ts'
-import { ghAxiInstalled } from '#setup/check.ts'
+import { ghInstalled } from '#setup/check.ts'
 import { COMMON, guard, parse, type Output } from '#core/cli-support.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { pullRequestNote } from '#integrations/github/pull-request.ts'
@@ -45,9 +45,9 @@ async function integrations({
       },
       {
         name: 'github',
-        status: ghAxiInstalled() ? 'ready' : 'gh-axi executable not found',
-        setup: 'Install gh-axi',
-        docs: 'https://axi.md',
+        status: ghInstalled() ? 'ready' : 'gh executable not found',
+        setup: 'Install gh and sign in with `gh auth login`',
+        docs: 'https://cli.github.com',
       },
     ],
     help: ['Run a row\'s setup command to enable it'],
@@ -95,7 +95,7 @@ export const harvest = guard({
         ref: values.card as string,
       }),
     ] : Object.values(state.cards)
-    // Read before the write: gh-axi can be slow and must not hold up other writes.
+    // Read before the write: GitHub can be slow and must not hold up other writes.
     const prs = await Promise.all(cards.flatMap(c => c.links.filter(l => l.kind === 'github_pr').map(async l => ({
       card: c.id,
       url: l.url,
@@ -142,7 +142,7 @@ export const harvest = guard({
         }
 
         out.help = [
-          ...(unread.length ? ['gh-axi could not read those pull requests; check `gh-axi pr view <number> --repo <owner/repo>`'] : []),
+          ...(unread.length ? ['GitHub did not give those pull requests; check `gh-axi pr view <number> --repo <owner/repo>`'] : []),
           values.card ? `Run \`othrys card ${cards[0]!.id}\` to see its notes` : "Run `othrys card <id>` to see a card's notes",
         ]
 

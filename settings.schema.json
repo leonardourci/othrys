@@ -240,6 +240,35 @@
             ]
           }
         },
+        "machines": {
+          "type": "object",
+          "description": "The machines the Usage window shows, each read from the othrys-vitals that runs on it.",
+          "default": {
+            "here": "",
+            "others": []
+          },
+          "additionalProperties": true,
+          "required": [
+            "here",
+            "others"
+          ],
+          "properties": {
+            "here": {
+              "type": "string",
+              "pattern": "^(https?://[^\\s/]+)?$",
+              "description": "Where othrys-vitals answers on this machine, or empty for its own http://127.0.0.1:4748. With an address of your own, Othrys never installs or updates it."
+            },
+            "others": {
+              "type": "array",
+              "description": "Where othrys-vitals answers on your other machines, such as https://homelab.tail1234.ts.net:4748. Take an address out to remove that machine.",
+              "items": {
+                "type": "string",
+                "pattern": "^https?://[^\\s/]+$"
+              },
+              "uniqueItems": true
+            }
+          }
+        },
         "theme": {
           "type": "string",
           "description": "System follows your computer’s light or dark setting.",
