@@ -201,6 +201,26 @@ test(
       expect(await workspace.getAttribute('data-starting')).toBe('true')
       expect(await reply.isEditable()).toBe(false)
 
+      const chatTop = await workspace.evaluate(element => {
+        const chat = element.querySelector('.titan-chat')!
+        const tops = new Set<number>()
+
+        const follow = () => {
+          tops.add(Math.round(chat.getBoundingClientRect().top))
+
+          if (element instanceof HTMLElement && element.dataset.connected !== 'true') {
+            requestAnimationFrame(follow)
+          }
+        }
+
+        follow()
+        Object.assign(
+          window,
+          { chatTops: tops },
+        )
+
+        return chat.getBoundingClientRect().top
+      })
       release()
       await starting
       await until({
@@ -208,6 +228,12 @@ test(
         check: async () => await workspace.getAttribute('data-connected') === 'true',
       })
       expect(await workspace.getAttribute('data-starting')).toBe(null)
+      const chatTops = await page.evaluate(() => {
+        const { chatTops } = window as unknown as { chatTops: Set<number> }
+
+        return [...chatTops]
+      })
+      expect(chatTops).toEqual([Math.round(chatTop)])
       expect(await reply.isEditable()).toBe(true)
       expect(await dictate.isEnabled()).toBe(true)
       expect(await attachments.isEnabled()).toBe(true)

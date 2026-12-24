@@ -5,7 +5,8 @@ import * as savedPages from '#core/startup/saved-page.ts'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { titanDir } from '#core/home-migration.ts'
-import { beforeAll, expect, test, vi } from 'vitest'
+import type { ThreadPage } from '#titan/transcripts-read.ts'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { nativeHome } from '#core/native-home.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { localToken } from '#core/server-state.ts'
@@ -257,6 +258,76 @@ test(
       release()
       await starting
     }
+  },
+)
+
+test(
+  'the saved chat already holds what the live chat that replaces it shows, with the tasks Titan acted on',
+  async () => {
+    const titan = await app.titan()
+    await titan.chat({ text: 'Split the work' })
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Split off by Titan',
+        '--actor',
+        'titan',
+      ],
+    })
+    await titan.chat({ text: 'Thank you' })
+    const port = app.port()
+    await app.stop()
+    let release = () => {}
+    gate.wait = new Promise<void>(resolve => {
+      release = resolve
+    })
+    const paused = new Promise<string>(resolve => {
+      gate.entered = () => resolve('starting')
+    })
+    gate.armed = true
+    const starting = app.start()
+    const shown = ({ thread }: { thread: ThreadPage }) => ({
+      entries: thread.conversation?.entries.map(({
+        id,
+        text,
+      }) => ({
+        id,
+        text,
+      })),
+      folds: thread.conversation?.folds,
+      trailing: thread.conversation?.trailing,
+      actions: thread.actions?.map(event => event.cardId),
+    })
+    let saved: ThreadPage
+
+    try {
+      expect(await Promise.race([
+        paused,
+        starting.then(() => 'ready'),
+      ])).toBe('starting')
+      const answer = await fetch(
+        `http://127.0.0.1:${port}/api/startup?scope=${titan.id}`,
+        { headers: { authorization: `Bearer ${localToken()}` } },
+      )
+      const page = await answer.json() as { threads: Record<string, ThreadPage[]> }
+      saved = page.threads[titan.id]!.find(thread => thread.card === TITAN_CARD)!
+    } finally {
+      gate.armed = false
+      release()
+      await starting
+    }
+
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const { thread } = await page.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    }) as unknown as { thread: ThreadPage }
+    expect(shown({ thread: saved })).toEqual(shown({ thread }))
+    expect(shown({ thread: saved }).actions).toContain(created.card.id)
   },
 )
 
