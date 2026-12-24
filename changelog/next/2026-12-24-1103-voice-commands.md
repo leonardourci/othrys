@@ -1,6 +1,7 @@
 ## New
 
 - **Voice without the page.** The voice server alone can now transcribe a file: `othrys-voice-server transcribe recording.wav`.
+
 ## Improved
 
 Nothing.

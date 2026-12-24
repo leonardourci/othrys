@@ -55,6 +55,52 @@ test(
 )
 
 test(
+  '`othrys voice install` leaves a voice server the owner configured alone and says why',
+  async () => {
+    const serverUrl = 'http://127.0.0.1:9'
+
+    const configure = async ({ url }: { url: string }) => {
+      editSettings({
+        change: ({ document }) => {
+          document.global.voice = {
+            ...DEFAULT_VOICE,
+            serverUrl: url,
+          }
+        },
+      })
+      await until({
+        what: 'the configured voice server',
+        check: () => server.home().settings.settings.voice.serverUrl === url,
+      })
+    }
+
+    onTestFinished(() => configure({ url: '' }))
+    await configure({ url: serverUrl })
+    const owner = await server.titan()
+    const refused = await owner.ownerRefused({
+      args: [
+        'voice',
+        'install',
+      ],
+    })
+    expect(refused).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      error: expect.stringContaining(serverUrl),
+      help: [expect.stringContaining('Clear voice.serverUrl')],
+    })
+    expect(await owner.ownerRefused({
+      args: [
+        'voice',
+        'remove',
+      ],
+    })).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      error: expect.stringContaining('unknown voice action: remove'),
+    })
+  },
+)
+
+test(
   'a custom transcription server receives the selected model and language and returns its real text through Othrys',
   async () => {
     let statusResponse: string | undefined
