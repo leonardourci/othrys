@@ -5,7 +5,7 @@ import { projectsFor } from '#projects/read.ts'
 import { SET_UP_SKILL } from './skill-names.ts'
 import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { delimiter, join, sep } from 'node:path'
-import { ghAxi } from '#integrations/github/api.ts'
+import { gh } from '#integrations/github/api.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Account, type Harness } from '#workers/dispatch-config.ts'
@@ -61,8 +61,8 @@ function executableAvailable({ command }: { command: string }): boolean {
   })
 }
 
-export function ghAxiInstalled(): boolean {
-  return executableAvailable({ command: ghAxi() })
+export function ghInstalled(): boolean {
+  return executableAvailable({ command: gh() })
 }
 
 const SIGN_IN: Record<Harness, string> = {
@@ -210,15 +210,6 @@ export function setupCheck({
       missing: 'quota-axi not on PATH, so dispatch cannot rank accounts by quota',
       by: 'owner',
       fix: 'install quota-axi (https://axi.md)',
-    })
-  }
-
-  if (!ghAxiInstalled()) {
-    items.push({
-      name: 'gh-axi',
-      missing: 'gh-axi executable not found, so Othrys cannot follow or merge pull requests',
-      by: 'owner',
-      fix: 'install gh-axi (https://axi.md) and sign in with `gh auth login`',
     })
   }
 
@@ -386,26 +377,29 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const tools = [
     [
       'git',
+      'git',
       ['--version'],
       process.platform === 'darwin' ? 'install Git (xcode-select --install)' : 'install Git with your Linux package manager',
     ],
     [
       'gh',
+      gh(),
       [
         'auth',
         'status',
       ],
-      'install GitHub CLI and run `gh auth login`',
+      'install GitHub CLI (https://cli.github.com) and run `gh auth login`',
     ],
   ] as const
 
   const toolChecks = tools.map(async ([
     name,
+    command,
     args,
     fix,
   ]) => {
     if (!await probeTool({
-      name,
+      name: command,
       args,
     })) {
       return {

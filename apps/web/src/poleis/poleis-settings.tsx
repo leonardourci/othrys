@@ -14,7 +14,7 @@ import { RepositoryOwnership } from '#web-projects/ownership.tsx'
 import { RemoveTitanDialog } from '#web-settings/remove-titan-dialog.tsx'
 import type { Save } from '#web-settings/titan-settings.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Chip } from '#web-shared/ui/chip.tsx'
+import { Chip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { LooksDialog } from './looks-dialog.tsx'
@@ -87,17 +87,23 @@ function polisMemories({
 }
 
 function Names({
+  label,
   names,
-  code = false,
+  icon,
 }: {
+  label: string
   names: string[]
-  code?: boolean
+  icon?: string
 }) {
-  return names.length ? (
-    <ul className={`flex flex-wrap gap-x-4 gap-y-1 wrap-anywhere ${code ? 'font-mono text-meta' : ''}`}>
-      {names.map(name => <li key={name}>{name}</li>)}
-    </ul>
-  ) : <span className="text-muted">none</span>
+  return (
+    <ChipList role="list" aria-label={label}>
+      {names.map(name => (
+        <Chip key={name} role="listitem" icon={icon}>
+          <span className="truncate font-mono">{name}</span>
+        </Chip>
+      ))}
+    </ChipList>
+  )
 }
 
 export function PoleisSettings({
@@ -316,26 +322,30 @@ export function PoleisSettings({
           ) : <Icon name={group.iconId} size={ICON_SIZE.heading} />}
         >
           <PolisRow label="Titans">
-            <ul aria-label="Titans" className="flex flex-wrap gap-1.5">
+            <ChipList role="list" aria-label="Titans">
               {group.titans.map(titan => (
-                <li key={titan.id}>
-                  <Chip
+                <span key={titan.id} role="listitem">
+                  <ChipButton
+                    icon={titan.icon ?? TITAN_MARK}
                     onClick={() => setOpened({
                       kind: 'titan',
                       id: titan.id,
                     })}
                   >
-                    <Icon name={titan.icon ?? TITAN_MARK} size={ICON_SIZE.badge} />
-                    <b>{titanTitle(titan)}</b>
+                    <b className="truncate">{titanTitle(titan)}</b>
                     {hidden.includes(titan.id) && <span className="text-muted">hidden</span>}
-                  </Chip>
-                </li>
+                  </ChipButton>
+                </span>
               ))}
-            </ul>
+            </ChipList>
           </PolisRow>
-          <PolisRow label="Projects"><Names names={group.projects} /></PolisRow>
-          <PolisRow label="Folders"><Names names={group.settings.folders} code /></PolisRow>
-          <PolisRow label="Accounts"><Names names={group.settings.accounts.map(account => accountLabels[account] ?? account)} code /></PolisRow>
+          <PolisRow label="Projects"><Names label="Projects" names={group.projects} icon="project" /></PolisRow>
+          <PolisRow label="Folders"><Names label="Folders" names={group.settings.folders} icon="project" /></PolisRow>
+          <PolisRow label="Accounts"><Names
+            label="Accounts"
+            names={group.settings.accounts.map(account => accountLabels[account] ?? account)}
+          />
+          </PolisRow>
           <PolisRow label="Memories">
             <MemoryTiles memories={group.memories} files={files} open={openMemory} />
           </PolisRow>

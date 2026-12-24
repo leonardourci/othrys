@@ -2,7 +2,7 @@ import { VoiceSettingsEditor } from './voice.tsx'
 import type { MemoryFile } from '#memory/files.ts'
 import { PoleisSettings } from '#web-poleis/poleis-settings.tsx'
 import type { TitanWorkspace } from '#web-poleis/titan-dialog.tsx'
-import { Chip } from '#web-shared/ui/chip.tsx'
+import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanState } from '#core/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
@@ -492,14 +492,14 @@ function Empty({
   clear(): void
 }) {
   return (
-    <div className="settings-empty px-2.5 py-10 text-center text-ui text-muted [&_.settings-chips]:mx-0 [&_.settings-chips]:my-2.5 [&>h3]:mx-0 [&>h3]:mt-0 [&>h3]:mb-1.5 [&>h3]:text-pane [&>h3]:text-ink" role="status">
+    <div className="settings-empty px-2.5 py-10 text-center text-ui text-muted [&>h3]:mx-0 [&>h3]:mt-0 [&>h3]:mb-1.5 [&>h3]:text-pane [&>h3]:text-ink" role="status">
       <h3>No setting matches “{query}”</h3>
       <p>Search looks at names, descriptions, values and related words.</p>
-      <div className="settings-chips mt-2.5 flex flex-wrap justify-center gap-1.5">
+      <ChipList className="my-2.5 justify-center">
         {SUGGESTIONS.map(word => (
-          <Chip key={word} variant="settings" onClick={() => search({ query: word })}>{word}</Chip>
+          <ChipButton key={word} onClick={() => search({ query: word })}>{word}</ChipButton>
         ))}
-      </div>
+      </ChipList>
       <Button variant="surface" onClick={clear}>Clear search</Button>
     </div>
   )
