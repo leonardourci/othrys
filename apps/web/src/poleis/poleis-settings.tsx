@@ -14,7 +14,7 @@ import { RepositoryOwnership } from '#web-projects/ownership.tsx'
 import { RemoveTitanDialog } from '#web-settings/remove-titan-dialog.tsx'
 import type { Save } from '#web-settings/titan-settings.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Chip } from '#web-shared/ui/chip.tsx'
+import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { LooksDialog } from './looks-dialog.tsx'
@@ -316,22 +316,22 @@ export function PoleisSettings({
           ) : <Icon name={group.iconId} size={ICON_SIZE.heading} />}
         >
           <PolisRow label="Titans">
-            <ul aria-label="Titans" className="flex flex-wrap gap-1.5">
+            <ChipList role="list" aria-label="Titans">
               {group.titans.map(titan => (
-                <li key={titan.id}>
-                  <Chip
+                <span key={titan.id} role="listitem">
+                  <ChipButton
+                    icon={titan.icon ?? TITAN_MARK}
                     onClick={() => setOpened({
                       kind: 'titan',
                       id: titan.id,
                     })}
                   >
-                    <Icon name={titan.icon ?? TITAN_MARK} size={ICON_SIZE.badge} />
-                    <b>{titanTitle(titan)}</b>
+                    <b className="truncate">{titanTitle(titan)}</b>
                     {hidden.includes(titan.id) && <span className="text-muted">hidden</span>}
-                  </Chip>
-                </li>
+                  </ChipButton>
+                </span>
               ))}
-            </ul>
+            </ChipList>
           </PolisRow>
           <PolisRow label="Projects"><Names names={group.projects} /></PolisRow>
           <PolisRow label="Folders"><Names names={group.settings.folders} code /></PolisRow>

@@ -1,11 +1,15 @@
 import type { ComponentProps, KeyboardEvent } from 'react'
 import { Popover } from '#web-shared/ui/popover.tsx'
 
+const TRIGGER_CLASSES = '[&>.button]:min-h-9 [&>.button]:gap-1.75 [&>.button]:px-1.25 [&>.button]:py-0.5 [&>.button]:text-left in-[.settings-page]:[&>.button]:max-w-full'
+
 export function ModelPicker({
   className = '',
   ...props
 }: ComponentProps<typeof Popover>) {
-  return <Popover {...props} className={`account-model-picker [&_.popover-panel]:h-model-menu-height [&_.popover-panel]:w-model-menu [&_.popover-panel]:p-0 [&>.button]:min-h-9 [&>.button]:gap-1.75 [&>.button]:px-1.25 [&>.button]:py-0.5 [&>.button]:text-left in-[.settings-page]:[&>.button]:max-w-full ${className}`} />
+  const trigger = props.as ? '' : TRIGGER_CLASSES
+
+  return <Popover {...props} className={`account-model-picker [&_.popover-panel]:h-model-menu-height [&_.popover-panel]:w-model-menu [&_.popover-panel]:p-0 ${trigger} ${className}`} />
 }
 
 export function ModelMenu({
