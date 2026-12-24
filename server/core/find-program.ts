@@ -10,7 +10,6 @@ const UNAVAILABLE = new Set([
   'ENAMETOOLONG',
 ])
 
-// Where a command runs from: its own path, or the first folder in PATH that holds it.
 export function findProgram({
   command,
   skip,

@@ -14,7 +14,6 @@ const scratch = mkdtempSync(join(
 const jobs: ChildProcess[] = []
 let othrys: Othrys
 
-// Answers as tmux does, from files the test writes, and keeps the last word of each new session: its mark.
 beforeAll(async () => {
   writeFileSync(
     join(
@@ -100,7 +99,6 @@ const endedBy = async ({ job }: { job: ChildProcess }) => {
   return job.signalCode
 }
 
-// A job that something else had stopped before ends by that signal, not by this one.
 const stillRan = async ({ job }: { job: ChildProcess }) => {
   job.kill('SIGKILL')
 
@@ -175,7 +173,6 @@ test(
       stderr: '',
     })
 
-    // Node renames itself on Linux, and macOS hides the environment of its own programs.
     const [
       program,
       input,
@@ -249,7 +246,6 @@ test(
       other: markOf({ env: other.env }),
     }
 
-    // The agent happened to start the tmux server, so every pane inherits its environment.
     mkdirSync(file({ name: 'server' }))
     const program = file({ name: 'server/tmux' })
     symlinkSync(
@@ -331,6 +327,26 @@ ${IDLE}`,
       'utf8',
     ).split('\n')
       .filter(call => call.startsWith('kill-'))).toEqual(['kill-session -t $1'])
+  },
+)
+
+test(
+  'an unidentifiable tmux pane cannot fall back to the system pkill',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'unknown-pane' })
+    const marker = `job-${randomUUID()}`
+    const job = await start({
+      env: process.env,
+      args: ['-e', IDLE, marker],
+    })
+    const stopped = run({
+      env: { ...worker.env, TMUX: 'unknown' },
+      command: `pkill -f ${marker}`,
+    })
+
+    expect(stopped.status).toBe(3)
+    expect(await stillRan({ job })).toBe(true)
   },
 )
 

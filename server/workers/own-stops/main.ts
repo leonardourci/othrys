@@ -1,12 +1,9 @@
-// Runs as `pkill`, `killall` and `tmux kill-server` for the agents Othrys starts: they match what the real programs
-// match and stop only what the calling agent started. `folder.ts` writes the commands that call it.
 import { spawnSync } from 'node:child_process'
 import { constants } from 'node:os'
 import { basename } from 'node:path'
 
 const LISTING_BYTES = 64 * 1024 * 1024
 const SHOWN = 5
-// Linux keeps only this much of a program's name.
 const LINUX_NAME_LENGTH = 15
 const NO_MATCH = 1
 const FAILED = 3
@@ -81,7 +78,6 @@ function listing({ options }: { options: string }): Map<number, {
 
 function processes(): Map<number, Row> {
   const plain = listing({ options: 'axww' })
-  // `e` adds the environment after the command. A command can mention an agent too, so only what follows it counts.
   const full = listing({ options: 'axeww' })
 
   return new Map([...plain].map(([
@@ -109,7 +105,6 @@ const isTmux = ({ command }: Row) => /^(?:\S*\/)?tmux(?::|\s|$)/.test(command)
 
 let panes: Map<number, string> | undefined
 
-// Everybody shares the tmux server, so the mark on a session says which agent started what runs in it.
 function paneAgent({ pane }: { pane: number }): string | undefined {
   panes ??= new Map((read({
     command: 'tmux',
@@ -147,7 +142,6 @@ function ancestry({
   return line
 }
 
-// The agents a process comes from, nearest first: each agent's id is in the environment of all it starts.
 function startedBy({
   rows,
   pid,
@@ -166,7 +160,6 @@ function startedBy({
     const agent = agentIn(row)
 
     if (isTmux(row)) {
-      // Panes inherit the environment of whoever happened to start the tmux server.
       const session = paneAgent({ pane: child })
 
       return [
@@ -277,7 +270,6 @@ function killallSearch({ rest }: { rest: string[] }): string[] {
   ]
 }
 
-// `pgrep` takes the same search as `pkill` and never sends a signal.
 function find({ search }: { search: string[] }): number[] {
   const {
     status,
@@ -299,7 +291,6 @@ function find({ search }: { search: string[] }): number[] {
     ))
 }
 
-// The names `ps` lists for these processes, each with its id, in the order given.
 function named({ pids }: { pids: number[] }): string[] {
   const listed = read({
     command: 'ps',
@@ -360,7 +351,6 @@ function stopProcesses({ agent }: { agent: string }): number {
     search: name === 'killall' ? killallSearch({ rest }) : rest.filter(arg => arg !== '-e' && arg !== '--echo'),
   })
   const rows = processes()
-  // Stopping the shell that runs this command, or its agent, would cut the agent's own turn.
   const callers = new Set(ancestry({
     rows,
     pid: process.pid,
@@ -447,13 +437,16 @@ function stopSessions({ agent }: { agent: string }): number {
 }
 
 function run(): number {
-  // A tmux pane's own environment may name another agent, so there the session's mark decides.
   const [agent] = process.env.TMUX ? startedBy({
     rows: processes(),
     pid: process.pid,
   }) : [process.env.OTHRYS_AGENT]
 
   if (!agent) {
+    if (process.env.TMUX) {
+      throw new Refused('could not identify the tmux session, so nothing was stopped')
+    }
+
     return spawnSync(
       real,
       args,
