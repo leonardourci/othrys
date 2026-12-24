@@ -339,26 +339,26 @@ test(
       serve: {},
     })
     const realFetch = fetch
+    const reroutedFetch: typeof fetch = (
+      input,
+      init,
+    ) => {
+      const url = String(input)
+
+      return realFetch(
+        url.startsWith(homelab) ? url.replace(
+          homelab,
+          vitals.address,
+        ) : url.replace(
+          'https://bare.tail1234.ts.net:4748',
+          NOBODY,
+        ),
+        init,
+      )
+    }
     vi.stubGlobal(
       'fetch',
-      // eslint-disable-next-line othrys/object-params -- fetch owns this signature.
-      (
-        input: URL | string,
-        init?: RequestInit,
-      ) => {
-        const url = String(input)
-
-        return realFetch(
-          url.startsWith(homelab) ? url.replace(
-            homelab,
-            vitals.address,
-          ) : url.replace(
-            'https://bare.tail1234.ts.net:4748',
-            NOBODY,
-          ),
-          init,
-        )
-      },
+      reroutedFetch,
     )
     onTestFinished(() => void vi.unstubAllGlobals())
 
