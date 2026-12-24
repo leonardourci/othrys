@@ -18,8 +18,7 @@ const FIT = {
   titanNameless: 5,
 }
 const MOST_FOLDED = FIT.titanNameless
-// Pulls the segment's 44 px touch target over the bar without growing its 26 px look.
-const TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
+const EXPANDED_TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
 
 export interface PolisGroup {
   name: string
@@ -32,7 +31,6 @@ export interface PolisGroup {
 export interface NavigationSheet {
   open(): void
   expanded: boolean
-  // A desktop bar opens it only once the open polis hides its other Titans; a phone always does.
   onlyWhenTitansHidden: boolean
 }
 
@@ -184,7 +182,7 @@ function TitanSegment({
   const fill = current ? 'bg-polis/18' : ''
   const opensNavigation = current && navigation
   const label = opensNavigation ? `${titanTitle(titan)}: open navigation` : titanTitle(titan)
-  const height = opensNavigation ? TOUCH_TARGET : 'h-full'
+  const height = opensNavigation ? EXPANDED_TOUCH_TARGET : 'h-full'
 
   return (
     <span className={`titan-segment flex h-6.5 items-center border-l border-polis/30 last:rounded-r-full ${fill}`}>

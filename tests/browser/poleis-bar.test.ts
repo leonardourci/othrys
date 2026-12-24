@@ -17,8 +17,7 @@ const NARROW_DESKTOP = {
   width: 900,
   height: 800,
 }
-// Not one of the names a new Titan picks at random, so no other Titan of the run can share it.
-const UNIQUE_NAME = 'Agrotera'
+const NAME_OUTSIDE_RANDOM_TITAN_NAMES = 'Agrotera'
 const MORE_POLEIS = [
   'laboratory',
   'west-clinic',
@@ -355,7 +354,7 @@ test(
     })
     await rename({
       titan: artemis,
-      name: UNIQUE_NAME,
+      name: NAME_OUTSIDE_RANDOM_TITAN_NAMES,
     })
     onTestFinished(() => rename({
       titan: artemis,
@@ -377,7 +376,7 @@ test(
     await opener.waitFor()
     expect(await button({
       within: titanBar({ page }),
-      name: UNIQUE_NAME,
+      name: NAME_OUTSIDE_RANDOM_TITAN_NAMES,
     }).count()).toBe(0)
     expect(await opener.getAttribute('aria-haspopup')).toBe('dialog')
     expect(await opener.getAttribute('aria-expanded')).toBe('false')
@@ -391,7 +390,7 @@ test(
     expect(await opener.getAttribute('aria-expanded')).toBe('true')
     await button({
       within: sheet,
-      name: UNIQUE_NAME,
+      name: NAME_OUTSIDE_RANDOM_TITAN_NAMES,
     }).click()
     await page.waitForURL(`http://127.0.0.1:${othrys.port()}/titan/${artemis.id}/`)
     await sheet.waitFor({ state: 'detached' })

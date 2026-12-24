@@ -98,7 +98,6 @@ export function Panel({
   const compact = hidden && (phone || !peeking)
   const touch = useTouch()
   const navOverlay = hidden && !phone && !touch
-  // The sheet's opener changes with the header, so a header change closes the sheet.
   useEffect(
     () => setSheetOpen(false),
     [
