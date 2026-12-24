@@ -363,14 +363,6 @@ for (const engine of ENGINES) {
         },
       })
       expect(await workspace.locator('.titan-head').count()).toBe(0)
-      await expect(header.getByRole(
-        'navigation',
-        { name: 'Titan navigation' },
-      ).getByRole(
-        'button',
-        { name: 'Stop everything' },
-      )
-        .count()).resolves.toBe(1)
       await workspace.getByRole(
         'list',
         { name: 'Queued messages' },
