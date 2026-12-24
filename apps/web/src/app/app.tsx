@@ -608,6 +608,11 @@ export function App() {
         press.current = null
       }
 
+      // The browser itself scrolls the axis for a new window size.
+      const forgetOwnerScroll = () => {
+        ownerAxisScroll.current = false
+      }
+
       const controller = new AbortController()
       const options = {
         passive: true,
@@ -649,6 +654,11 @@ export function App() {
       addEventListener(
         'pointercancel',
         up,
+        options,
+      )
+      addEventListener(
+        'resize',
+        forgetOwnerScroll,
         options,
       )
 
