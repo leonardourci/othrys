@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCovered } from '#web-shared/covered.tsx'
 import { TranscriptionError, download, failure, release as releaseLease, renew, transcribe, voiceStatus, warm } from './transcribe.ts'
 import { downloadProgress, isUsable, type VoiceStatus } from './voice-api.ts'
+import { markDictation } from './unfinished.ts'
 
 export type VoicePhase =
   | 'idle' | 'opening' | 'recording' | 'stopping' | 'transcribing' | 'starting'
@@ -20,6 +21,11 @@ const VOICE_BUSY = [
   'transcribing',
   'starting',
 ] as const
+const VOICE_RECORDING: readonly VoicePhase[] = [
+  'opening',
+  'recording',
+  'stopping',
+]
 
 export const isVoiceError = ({ phase }: { phase: VoicePhase }) =>
   (VOICE_ERRORS as readonly string[]).includes(phase)
@@ -106,6 +112,11 @@ export function useVoiceInput<Saved>({
       } else {
         activeVoiceInputs.add(owner)
       }
+
+      markDictation({
+        owner,
+        finished: kept.current === null && !VOICE_RECORDING.includes(to),
+      })
     },
     [owner],
   )

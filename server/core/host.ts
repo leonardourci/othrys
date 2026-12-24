@@ -87,6 +87,14 @@ const midTurnChecks = new Set<() => boolean>()
 
 export const agentsMidTurn = () => [...midTurnChecks].some(check => check())
 
+export function holdRestarts({ busy }: { busy(): boolean }) {
+  midTurnChecks.add(busy)
+
+  return () => {
+    midTurnChecks.delete(busy)
+  }
+}
+
 let idleRestartPending = false
 let workerStartsPending = 0
 
