@@ -15,5 +15,8 @@ export function useFakeClock({
     vi.useRealTimers()
   })
 
-  return { set: ({ at }: { at: string }) => vi.setSystemTime(new Date(at)) }
+  return {
+    set: ({ at }: { at: string }) => vi.setSystemTime(new Date(at)),
+    advance: ({ ms }: { ms: number }) => vi.advanceTimersByTime(ms),
+  }
 }
