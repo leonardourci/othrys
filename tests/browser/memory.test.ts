@@ -141,3 +141,119 @@ test(
     await saved({ value: 'typed and closed at once' })
   },
 )
+
+test(
+  'text typed while an earlier save is under way still reaches the file when the window closes, and a refused one is there when it opens again',
+  async () => {
+    const file = 'projects/slow-save.md'
+    const path = memoryFilePath({ file })
+    mkdirSync(
+      dirname(path),
+      { recursive: true },
+    )
+    writeFileSync(
+      path,
+      'start',
+    )
+    const held: (() => void)[] = []
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: (await othrys.titan()).id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+              const isFirstSave = sent.name === 'memory' && sent.args?.[0] === 'save'
+                && sent.args[2].startsWith('first')
+
+              if (isFirstSave) {
+                held.push(() => server.send(message))
+              } else {
+                server.send(message)
+              }
+            })
+          },
+        )
+      },
+    })
+    const dialog = page.getByRole(
+      'dialog',
+      { name: file },
+    )
+    const text = dialog.getByRole(
+      'textbox',
+      { name: `${file} text` },
+    )
+
+    const open = async () => {
+      await page.getByRole(
+        'button',
+        { name: /^projects\/slow-save\.md/ },
+      ).click()
+      await dialog.getByRole(
+        'radio',
+        { name: 'Raw' },
+      ).click()
+    }
+
+    const typeDuringSaveAndClose = async ({
+      first,
+      then,
+    }: {
+      first: string
+      then: string
+    }) => {
+      await text.fill(first)
+      await until({
+        what: 'the first save to be under way',
+        check: () => held.length === 1,
+      })
+      await text.fill(then)
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+    }
+
+    await page.getByRole(
+      'button',
+      {
+        name: 'Memory',
+        exact: true,
+      },
+    ).click()
+    await open()
+    await typeDuringSaveAndClose({
+      first: 'first',
+      then: 'typed after it',
+    })
+    held.pop()!()
+    await until({
+      what: 'the last text on disk',
+      check: () => readFileSync(
+        path,
+        'utf8',
+      ) === 'typed after it',
+    })
+
+    await open()
+    await typeDuringSaveAndClose({
+      first: 'first again',
+      then: 'typed over an agent',
+    })
+    writeFileSync(
+      path,
+      'from an agent',
+    )
+    held.pop()!()
+    await page.getByText('Open it again to find your text.').waitFor()
+    await open()
+    await dialog.getByText('This file changed on disk while you edited it.').waitFor()
+    expect(await text.inputValue()).toBe('typed over an agent')
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe('from an agent')
+  },
+)
