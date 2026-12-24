@@ -425,12 +425,11 @@ function PolisHead({
     </>
   )
   const shape = 'polis-head relative flex h-6.5 items-center gap-1.5 rounded-full px-2'
-  const target = lastTitanIn({
+  const lastUsed = lastTitanIn({
     polis: group.name,
     titans: group.titans,
   })
-
-  const titan = current ? undefined : target
+  const titan = current ? undefined : lastUsed
 
   return (
     <Button

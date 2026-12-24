@@ -109,7 +109,8 @@ export function useSettingsPage({
       anchor?: string
     }) {
       setRequest({ query: '' })
-      void go({ url: `${sectionUrl({ section: id })}${anchor && `#${anchor}`}` })
+      const hash = anchor ? `#${anchor}` : ''
+      void go({ url: `${sectionUrl({ section: id })}${hash}` })
     },
   }
 }

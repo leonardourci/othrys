@@ -225,7 +225,8 @@ export function PoleisSettings({
   )
   useEffect(
     () => {
-      void document.getElementById(location.hash.slice(1))?.scrollIntoView()
+      const card = document.getElementById(location.hash.slice(1))
+      card?.scrollIntoView()
     },
     [],
   )

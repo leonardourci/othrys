@@ -949,6 +949,7 @@ test(
       within: personal,
       name: 'personal: open in Settings',
     }).click()
+    await page.waitForURL(`${root}/settings/poleis/#polis-personal`)
     const card = page.getByRole(
       'region',
       {
