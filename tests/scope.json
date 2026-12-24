@@ -60,6 +60,7 @@
     "tests/durations.json": [],
     "tests/setup": ["*", "scratch-folder"],
     "apps/web/src/app": ["browser/*", "send-timings", "socket-connection", "starting-board", "ui-metrics"],
+    "apps/web/src/chat": ["browser/agent-icons", "browser/chat*", "browser/comment*", "browser/composer", "browser/composer-queue", "browser/connection", "browser/drafts", "browser/images", "browser/input", "browser/phone", "browser/pickers", "browser/polis-warning", "browser/quota-waits", "browser/starting-board", "browser/touch-selection", "drafts", "paging", "pickers", "touch-selection-words"],
     "apps/web/src/core": ["browser/*", "socket-connection"],
     "apps/web/src/index.css": ["browser/*", "ui-standards-lint"],
     "apps/web/src/main.tsx": ["browser/*"],
