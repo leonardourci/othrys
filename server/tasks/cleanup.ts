@@ -56,12 +56,13 @@ export function createTaskCleanup({
   titanId,
   state,
   changed,
+  closing,
 }: {
   titanId: string
   state(): TitanState
   changed(): void
+  closing: AbortSignal
 }) {
-  const stopped = new AbortController()
   const cleaned = new Map<string, string>()
   const retries = new Map<string, {
     at: number
@@ -83,7 +84,7 @@ export function createTaskCleanup({
         ...args,
       ],
       options: {
-        signal: stopped.signal,
+        signal: closing,
         maxBuffer: OUTPUT_LIMIT,
       },
     })
@@ -166,7 +167,7 @@ export function createTaskCleanup({
         hours: readSettings().settings.doneAfterHours,
       })
 
-      return !stopped.signal.aborted && card?.doneAt === doneAt
+      return !closing.aborted && card?.doneAt === doneAt
         && deadline !== undefined && deadline <= Date.now()
     }
 
@@ -198,7 +199,7 @@ export function createTaskCleanup({
         runQuietly,
       })
 
-      if (stopped.signal.aborted) {
+      if (closing.aborted) {
         return
       }
 
@@ -233,7 +234,7 @@ export function createTaskCleanup({
         ms: performance.now() - started,
       })
     } catch (error) {
-      if (!stopped.signal.aborted) {
+      if (!closing.aborted) {
         skip({
           task,
           reason: 'its folder could not be checked or cleaned',
@@ -264,7 +265,7 @@ export function createTaskCleanup({
       return waiting.length ? Math.min(...waiting.map(({ at }) => at)) : undefined
     },
     start(): void {
-      if (running || stopped.signal.aborted || !deadlines().some(({ at }) => at <= Date.now())) {
+      if (running || closing.aborted || !deadlines().some(({ at }) => at <= Date.now())) {
         return
       }
 
@@ -274,9 +275,6 @@ export function createTaskCleanup({
         changed()
       })
     },
-    async close(): Promise<void> {
-      stopped.abort()
-      await current
-    },
+    current: () => current,
   }
 }

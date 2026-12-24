@@ -27,6 +27,7 @@ import { log } from './diagnostics.ts'
 import type { createHost } from './host.ts'
 import type { TitanState } from './model.ts'
 import type { createServerWorkers } from './server-workers.ts'
+import type { BackgroundWork } from './stop-wait.ts'
 
 // How often replies a route could not confirm are checked for a resend.
 const REPLY_POLL_MS = 30_000
@@ -41,6 +42,7 @@ export function createServerTick({
   titanId,
   state,
   closed,
+  closing,
   pump,
   followDelay,
   queueDelay,
@@ -55,6 +57,7 @@ export function createServerTick({
   titanId: string
   state(): TitanState
   closed(): boolean
+  closing: AbortSignal
   pump(): void
   followDelay: number
   queueDelay: number
@@ -66,6 +69,7 @@ export function createServerTick({
   sources(): ReturnType<typeof createSourceRunner>
   recover(): void | Promise<void>
 }) {
+  const active = () => !closed()
   const initialSpool = Promise.withResolvers<void>()
   background({
     name: 'chat log backfill',
@@ -119,6 +123,7 @@ export function createServerTick({
   let replyCheckedAt = 0
   const waitResumeRetryAfter = new Map<string, number>()
   let scheduled = false
+  let pass: Promise<void> | undefined
   let spoolDirty = true
   let spoolDrainDueAt = 0
   let spoolDrainRunning = false
@@ -133,7 +138,8 @@ export function createServerTick({
     }
 
     scheduled = true
-    setImmediate(async () => {
+
+    const runDue = async () => {
       scheduled = false
 
       if (closed()) {
@@ -153,7 +159,7 @@ export function createServerTick({
           try {
             await ingestSpool({
               titanId,
-              active: () => !closed(),
+              active,
             })
             initialSpool.resolve()
           } catch (error) {
@@ -178,7 +184,7 @@ export function createServerTick({
             try {
               queueNeedsRetry = await advanceQueues({
                 titanId,
-                active: () => !closed(),
+                active,
                 state: state(),
               })
             } catch (error) {
@@ -207,7 +213,7 @@ export function createServerTick({
                 titanId,
                 interval: DISCOVERY_POLL_MS,
                 checked: discoveredAt,
-                active: () => !closed(),
+                active,
               })
             } catch (error) {
               log({
@@ -250,7 +256,7 @@ export function createServerTick({
             try {
               await followPullRequests({
                 titanId,
-                active: () => !closed(),
+                active,
                 schedule: followChecks,
               })
 
@@ -377,6 +383,7 @@ export function createServerTick({
               await settleDone({
                 titanId,
                 recheckKeptCopies,
+                active,
               })
             } catch (error) {
               log({
@@ -481,6 +488,10 @@ export function createServerTick({
           )
         }
       }
+    }
+
+    setImmediate(() => {
+      pass = runDue()
     })
   }
 
@@ -488,10 +499,10 @@ export function createServerTick({
     titanId,
     state,
     changed: kick,
+    closing,
   })
 
   return {
-    closeCleanup: cleanup.close,
     spooled() {
       spoolDirty = true
 
@@ -541,21 +552,16 @@ export function createServerTick({
       lastFailureAt,
     }),
     kick,
-    get queueRun() {
-      return queueRun
-    },
-    get replyRun() {
-      return replyRun
-    },
-    get discoveryRun() {
-      return discoveryRun
-    },
-    get followRun() {
-      return followRun
-    },
-    get settling() {
-      return settling
-    },
+    running: (): BackgroundWork => ({
+      scheduler: pass,
+      'work queue': queueRun,
+      'reply checks': replyRun,
+      'pull request checks': followRun,
+      'pull request discovery': discoveryRun,
+      'repository refresh': repoStateRun,
+      'copy cleanup': settling,
+      'task folder cleanup': cleanup.current(),
+    }),
     get expiryTimer() {
       return expiryTimer
     },

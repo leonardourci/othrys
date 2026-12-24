@@ -1,13 +1,17 @@
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { fakeGithubTools } from './setup/github.ts'
 import { symlinkSync as linkCopyFolder, unlinkSync as unlinkCopyFolder } from 'node:fs'
+import type { Socket } from 'node:net'
 import { withWriter } from '#core/writer.ts'
 import { base } from '#core/command-meta.ts'
 import { writeRecord } from './setup/fixtures/write-record.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { readEvents } from '#core/event-log.ts'
 import { pauseGit } from './setup/git-gate.ts'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { parsed, operation, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
@@ -30,7 +34,9 @@ import { pullRequestMergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
-import { closeNativeHomes } from '#core/native-home.ts'
+import { closeNativeHomes, nativeHome } from '#core/native-home.ts'
+import { settleDone } from '#projects/copies.ts'
+import { removeCopy } from '#projects/copy-check.ts'
 import { useFakeClock } from './setup/clock.ts'
 
 let othrys: Othrys
@@ -5493,5 +5499,480 @@ test(
     })
     await discover()
     expect(card(first!).links.map(link => link.url)).toContain('https://github.com/o/other/pull/303')
+  },
+)
+
+const loggedLines = () => logFiles().flatMap(file => readFileSync(
+  file.path,
+  'utf8',
+).trim()
+  .split('\n')
+  .filter(Boolean)
+  .map(line => JSON.parse(line)))
+
+const UNCOMMITTED = 'it has uncommitted changes'
+const CLI = join(
+  import.meta.dirname,
+  '../dist/cli/othrys.js',
+)
+
+const keptCopies = async ({
+  titan,
+  keys,
+}: {
+  titan: Titan
+  keys: string[]
+}) => {
+  const copies: {
+    id: string
+    path: string
+  }[] = []
+
+  for (const key of keys) {
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        `Keep ${key}`,
+        '--key',
+        key,
+        '--project',
+        'shop',
+      ],
+    })
+    const path = (await titan.owner({
+      args: [
+        'task',
+        'start',
+        key,
+      ],
+    })).agent.folder as string
+    writeFileSync(
+      join(
+        path,
+        'draft.txt',
+      ),
+      'draft\n',
+    )
+    await titan.owner({
+      args: [
+        'outcome',
+        key,
+        'done',
+      ],
+    })
+    copies.push({
+      id: (await titan.task({ key })).id as string,
+      path,
+    })
+  }
+
+  await until({
+    what: 'the finished copies to be kept',
+    check: () => copies.every(({ id }) =>
+      loadTitan({ titanId: titan.id }).state.cards[id]?.copy?.reason === UNCOMMITTED),
+  })
+
+  return copies
+}
+
+test(
+  'a server asked to stop while Git hangs exits, names the unfinished work in its log and leaves the copy whole',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['stuck'],
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logs":"on"}',
+      ],
+    })
+    const bin = titan.folder({ name: 'held-git' })
+    await othrys.stop()
+    const gate = await pauseGit({
+      cwd: copy!.path,
+      bin,
+    })
+    const server = spawn(
+      process.execPath,
+      [
+        CLI,
+        'serve',
+        '--port',
+        '0',
+      ],
+      {
+        env: { ...process.env },
+        stdio: [
+          'ignore',
+          'pipe',
+          'ignore',
+        ],
+      },
+    )
+
+    try {
+      const [[held]] = await Promise.all([
+        gate.entered as Promise<[Socket]>,
+        once(
+          server.stdout,
+          'data',
+        ),
+      ])
+      let gitEnded = false
+      held.once(
+        'close',
+        () => {
+          gitEnded = true
+        },
+      )
+      const exited = once(
+        server,
+        'exit',
+      )
+      server.kill('SIGTERM')
+      const [code] = await exited
+      expect({
+        code,
+        gitEnded,
+      }).toEqual({
+        code: 0,
+        gitEnded: false,
+      })
+    } finally {
+      server.kill('SIGKILL')
+      await gate.close()
+    }
+
+    const stop = loggedLines().filter(line => line.pid === server.pid && [
+      'server.stop',
+      'titan.close',
+    ].includes(line.operation))
+    expect(stop).toMatchObject([
+      {
+        operation: 'server.stop',
+        status: 'started',
+      },
+      {
+        operation: 'titan.close',
+        status: 'gave-up',
+        titanId: titan.id,
+        name: 'copy cleanup',
+      },
+      {
+        operation: 'server.stop',
+        status: 'finished',
+      },
+    ])
+    expect(readFileSync(
+      join(
+        copy!.path,
+        'draft.txt',
+      ),
+      'utf8',
+    )).toBe('draft\n')
+  },
+)
+
+test(
+  'work a stopped server left running cannot open the home again, and the next server can',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['left-running'],
+    })
+    const bin = titan.folder({ name: 'held-git' })
+    await othrys.stop()
+    const gate = await pauseGit({
+      cwd: copy!.path,
+      bin,
+    })
+
+    try {
+      await othrys.start()
+      await gate.entered
+      await othrys.stop()
+      expect(() => nativeHome()).toThrowError(expect.objectContaining({ code: 'STORE_CLOSED' }))
+    } finally {
+      await gate.close()
+    }
+
+    await othrys.start()
+    const { cards } = nativeHome().read({ titan: titan.id }).state
+    expect(cards[copy!.id]?.copy?.path).toBe(copy!.path)
+  },
+)
+
+test(
+  'a copy cleanup starts on no further copy once the server is closing',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const copies = await keptCopies({
+      titan,
+      keys: [
+        'first',
+        'second',
+      ],
+    })
+    await othrys.stop()
+
+    for (const { path } of copies) {
+      for (const args of [
+        [
+          'add',
+          'draft.txt',
+        ],
+        [
+          'commit',
+          '-q',
+          '-m',
+          'Draft',
+        ],
+      ]) {
+        git({
+          cwd: path,
+          args,
+        })
+      }
+    }
+
+    const unchecked = () => {
+      const { cards } = loadTitan({ titanId: titan.id }).state
+
+      return copies.filter(({ id }) => cards[id]?.copy?.reason === UNCOMMITTED)
+    }
+
+    // The server starts closing while the first copy is being checked.
+    await settleDone({
+      titanId: titan.id,
+      recheckKeptCopies: true,
+      active: () => unchecked().length === copies.length,
+    })
+    expect(unchecked()).toHaveLength(1)
+  },
+)
+
+test(
+  'a server killed while it removes a copy leaves the copy gone, and the next start deletes the rest',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['cut'],
+    })
+    const bin = titan.folder({ name: 'slow-git' })
+    const innerRemoved = join(
+      bin,
+      'inner-removed',
+    )
+    const deleting = join(
+      bin,
+      'deleting',
+    )
+    await othrys.stop()
+    rmSync(join(
+      copy!.path,
+      'draft.txt',
+    ))
+    // A copy with a worktree inside is removed with it instead of kept as a spare.
+    git({
+      cwd: copy!.path,
+      args: [
+        'worktree',
+        'add',
+        '-q',
+        '--detach',
+        join(
+          copy!.path,
+          'inner',
+        ),
+      ],
+    })
+    // Git removes the inner worktree, then has begun deleting the copy itself when the kill comes.
+    writeFileSync(
+      join(
+        bin,
+        'git',
+      ),
+      `#!/bin/sh
+case "$*" in
+  *'worktree remove'*)
+    if ! mkdir '${innerRemoved}' 2>/dev/null && [ ! -d '${deleting}' ]; then
+      for folder; do :; done
+      rm "$folder/.git"
+      mkdir '${deleting}'
+      sleep 60
+    fi
+    ;;
+esac
+PATH='${process.env.PATH}' exec git "$@"
+`,
+      { mode: 0o755 },
+    )
+    process.env.PATH = `${bin}:${process.env.PATH}`
+    const server = spawn(
+      process.execPath,
+      [
+        CLI,
+        'serve',
+        '--port',
+        '0',
+      ],
+      {
+        env: { ...process.env },
+        detached: true,
+        stdio: 'ignore',
+      },
+    )
+    const exited = once(
+      server,
+      'exit',
+    )
+
+    try {
+      await until({
+        what: 'Git to be deleting the copy',
+        check: () => existsSync(deleting),
+      })
+    } finally {
+      // launchd kills the whole process group of a stopped service.
+      process.kill(
+        -server.pid!,
+        'SIGKILL',
+      )
+      await exited
+    }
+
+    const leftovers = () => readdirSync(dirname(copy!.path)).filter(name => name.endsWith('.removing'))
+    expect(existsSync(copy!.path)).toBe(false)
+    expect(leftovers()).toHaveLength(1)
+
+    await othrys.start()
+    await until({
+      what: 'the next start to delete the rest and show the copy as removed',
+      check: () => leftovers().length === 0
+        && loadTitan({ titanId: titan.id }).state.cards[copy!.id]?.copy?.state === 'removed',
+    })
+  },
+)
+
+test(
+  'a copy that gets unsaved work after its landing check is not removed',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['late-work'],
+    })
+    const { cards } = loadTitan({ titanId: titan.id }).state
+    expect(await removeCopy({
+      copy: cards[copy!.id]!.copy!,
+      force: false,
+      checkedHead: git({
+        cwd: copy!.path,
+        args: [
+          'rev-parse',
+          'HEAD',
+        ],
+      }),
+    })).toContain('could not remove')
+    expect(readFileSync(
+      join(
+        copy!.path,
+        'draft.txt',
+      ),
+      'utf8',
+    )).toBe('draft\n')
+  },
+)
+
+test(
+  'a copy the server was killed while checking for removal is back in its place, with its work, after the next start',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const [copy] = await keptCopies({
+      titan,
+      keys: ['half-checked'],
+    })
+    await othrys.stop()
+    const checking = `${copy!.path}.${randomUUID()}.checking`
+    git({
+      cwd: project,
+      args: [
+        'worktree',
+        'move',
+        copy!.path,
+        checking,
+      ],
+    })
+    await othrys.start()
+    await until({
+      what: 'the next start to put the copy back',
+      check: () => existsSync(join(
+        copy!.path,
+        'draft.txt',
+      )),
+    })
+    expect(existsSync(checking)).toBe(false)
+    expect(git({
+      cwd: project,
+      args: [
+        'worktree',
+        'list',
+      ],
+    })).toContain(`${copy!.path} `)
+    // The command refuses while the cleanup of this start still holds the copy.
+    const kept = await until({
+      what: 'the cleanup to finish with the copy',
+      check: async () => {
+        try {
+          return (await titan.owner({
+            args: [
+              'task',
+              'copy',
+              'half-checked',
+            ],
+          })).copy
+        } catch {
+          return undefined
+        }
+      },
+    })
+    expect(kept).toMatchObject({
+      state: 'flagged',
+      reason: UNCOMMITTED,
+    })
   },
 )
