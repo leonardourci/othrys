@@ -4,6 +4,7 @@ import { readSettings, saveSettings } from '#settings/store.ts'
 import { tailnetStatus, type TailnetStatus } from '#setup/tailscale.ts'
 import { TitanError } from '#store/errors.ts'
 import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading } from './model.ts'
+import { machineProgram } from './program.ts'
 import { askHistory, askNow, saveName } from './vitals.ts'
 
 const VITALS_SYSTEM_NAMES: Partial<Record<string, string>> = {
@@ -68,7 +69,13 @@ function noteAnswer({
   }
 }
 
-async function readMachine({ machine }: { machine: Machine }): Promise<Machine> {
+async function readMachine({ machine: known }: { machine: Machine }): Promise<Machine> {
+  const program = known.reach === 'here' ? machineProgram() : undefined
+  const machine: Machine = program ? {
+    ...known,
+    program,
+  } : known
+
   try {
     const reading = await askNow({ address: machine.address })
     noteAnswer({ machine })
@@ -114,6 +121,8 @@ export const renameMachine = ({
   address: knownMachine({ address }).address,
   name,
 })
+
+export { installProgram, removeProgram, updateProgram } from './program.ts'
 
 const notThere = () => undefined
 
