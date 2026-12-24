@@ -192,7 +192,7 @@ export function ProjectRow({
         data-sort-surface={`tasks:${titanId}:${column.id}`}
         className="project-row-cards block min-w-0 px-2 pt-1 pb-2"
       >
-        <div className="project-card-grid relative w-full">
+        <div className="project-card-grid relative flex w-full flex-col gap-2">
           {children()}
         </div>
       </FoldContent>
