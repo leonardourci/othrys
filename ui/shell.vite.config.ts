@@ -9,7 +9,6 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
-  // Like the app page, read server modules from source: an upgrade builds the shell before dist.
   resolve: {
     conditions: [
       ...defaultClientConditions,

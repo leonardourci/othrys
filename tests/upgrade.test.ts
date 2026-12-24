@@ -305,6 +305,28 @@ test(
     expect(crash.error?.split('\n')[0]).toBe('Error: Build failed with 1 error: could not load dist/poleis/looks.js')
     expect(crash.error).toContain('errors: [Getter/Setter]')
 
+    folder.publish({
+      files: {
+        'install.sh': [
+          'echo "Error: build failed" >&2',
+          ...Array.from(
+            { length: 7 },
+            (_, frame) => `echo "    at frame${frame} ${'x'.repeat(150)}" >&2`,
+          ),
+          'exit 1',
+          '',
+        ].join('\n'),
+      },
+      message: 'an install that crashes with long stack lines',
+    })
+    await upgrade({ titan })
+    const longCrash = await until({
+      what: 'the install with long stack lines to fail',
+      check: () => upgrades({ titan }).filter(upgrade => upgrade.failed === 'install' && upgrade.state === 'failed')[2],
+    })
+    expect(longCrash.error?.split('\n')[0]).toBe('Error: build failed')
+    expect(longCrash.error?.length).toBeLessThanOrEqual(1000)
+
     expect(restarts).toBe(0)
     expect(session.closed).toBe(false)
     turn.release()

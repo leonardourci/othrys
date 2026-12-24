@@ -28,21 +28,21 @@ const NO_RELEASE = 'origin has no release tag yet. Set upgradeChannel to canary 
 
 const ERROR_LINE = /^\s*\w*Error\b/
 
-// The last lines of a failed command, after its first error line when the tail is only a stack trace.
 const excerpt = ({ text }: { text: string }) => {
   const lines = text.split('\n').map(line => line.trimEnd())
     .filter(Boolean)
   const tail = lines.slice(-8)
   const reason = lines.find(line => ERROR_LINE.test(line))
+  const tailText = tail.join('\n').slice(-1000)
 
-  if (!reason || tail.includes(reason)) {
-    return tail.join('\n').slice(-1000)
+  if (!reason || tailText.split('\n').includes(reason)) {
+    return tailText
   }
 
   return `${reason.slice(
     0,
     300,
-  )}\n${tail.join('\n').slice(-700)}`
+  )}\n${tailText.slice(-699)}`
 }
 
 async function run({
