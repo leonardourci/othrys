@@ -53,11 +53,11 @@ async function selectBuild() {
   }
 
   if (command !== 'serve' || argumentsToRun.help || argumentsToRun.version) {
-    return selectActiveBuild({ root })
+    return selectActiveBuild({ root: OTHRYS_ROOT })
   }
 
   const { claimServer } = await import('#core/server-state.ts')
-  const selected = startupBuildDirectory({ root })
+  const selected = startupBuildDirectory({ root: OTHRYS_ROOT })
   let active: string | undefined
 
   try {
@@ -65,7 +65,7 @@ async function selectBuild() {
       supportedVersion: selected ? supportedHomeFormat({ directory: selected }) : undefined,
       prepare: () => {
         active = recoverPendingBuild({
-          root,
+          root: OTHRYS_ROOT,
           preflight: ({ directory }) => ensureHomeFormat({
             supportedVersion: directory ? supportedHomeFormat({ directory }) : undefined,
           }),
@@ -78,7 +78,7 @@ async function selectBuild() {
       throw error
     }
 
-    return selectActiveBuild({ root })
+    return selectActiveBuild({ root: OTHRYS_ROOT })
   }
 
   return active
