@@ -3,7 +3,7 @@ import { withWriter } from '#core/writer.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request, type IncomingHttpHeaders } from 'node:http'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { brotliDecompressSync } from 'node:zlib'
 import { beforeAll, expect, test } from 'vitest'
 import { localToken } from '#core/server-state.ts'
@@ -210,14 +210,19 @@ test(
     expect(Buffer.from(await served.arrayBuffer())).toEqual(image)
     expect((await fetch(`${base}/attachments/${name}`)).status).toBe(401)
 
+    writeFileSync(
+      join(
+        dirname(dirname(path)),
+        'beside.png',
+      ),
+      image,
+    )
+
     for (const outside of [
-      `/titan/${titan.id}/attachments/../../../../etc/passwd?token=${localToken()}`,
-      `/titan/${titan.id}/attachments/%2e%2e%2f%2e%2e%2fsettings%2fevents.jsonl?token=${localToken()}`,
-      `/titan/${titan.id}/copies/elsewhere/secret.png?token=${localToken()}`,
+      '../beside.png',
+      '%2e%2e%2fbeside.png',
     ]) {
-      const response = await raw({ path: outside })
-      expect(response.status).not.toBe(200)
-      expect(response.body).not.toContain('root:')
+      expect((await raw({ path: `/titan/${titan.id}/attachments/${outside}?token=${localToken()}` })).status).not.toBe(200)
     }
 
     const forged = await raw({

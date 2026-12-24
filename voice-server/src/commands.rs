@@ -111,7 +111,6 @@ fn failed<'a>(events: &'a Events, stage: &'static str) -> impl Fn(&anyhow::Error
 
 async fn download(cache: &Cache, events: &Events) -> Result<()> {
     let total = cache.info()?.bytes;
-    events.emit(Event::DownloadStart);
     let started = Instant::now();
     let shown = AtomicU64::new(u64::MAX);
     cache
@@ -123,7 +122,7 @@ async fn download(cache: &Cache, events: &Events) -> Result<()> {
         })
         .await
         .inspect_err(failed(events, "download"))?;
-    events.emit(Event::DownloadEnd {
+    events.emit(Event::Download {
         bytes: total,
         duration_ms: milliseconds_since(started),
     });
@@ -148,12 +147,11 @@ async fn transcribe(
     let model = cache
         .path()?
         .context("The model is not downloaded; run othrys-voice-server download")?;
-    events.emit(Event::LoadStart);
     let started = Instant::now();
     let mut engine = Engine::load(&model)
         .await
         .inspect_err(failed(events, "load"))?;
-    events.emit(Event::LoadEnd {
+    events.emit(Event::Load {
         duration_ms: milliseconds_since(started),
     });
     let transcription = engine

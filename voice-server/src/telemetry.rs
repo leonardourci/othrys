@@ -27,10 +27,8 @@ pub enum Event {
         #[serde(rename = "ms")]
         duration_ms: f64,
     },
-    #[serde(rename = "voice.model.download.start")]
-    DownloadStart,
-    #[serde(rename = "voice.model.download.end")]
-    DownloadEnd {
+    #[serde(rename = "voice.model.download")]
+    Download {
         bytes: u64,
         #[serde(rename = "ms")]
         duration_ms: f64,
@@ -40,10 +38,8 @@ pub enum Event {
         #[serde(rename = "ms")]
         duration_ms: f64,
     },
-    #[serde(rename = "voice.model.load.start")]
-    LoadStart,
-    #[serde(rename = "voice.model.load.end")]
-    LoadEnd {
+    #[serde(rename = "voice.model.load")]
+    Load {
         #[serde(rename = "ms")]
         duration_ms: f64,
     },
@@ -231,7 +227,7 @@ mod tests {
     #[test]
     fn lines_wait_for_a_client_in_order_and_then_arrive_live() {
         let events = Events::for_an_app();
-        events.emit(Event::LoadStart);
+        events.emit(Event::Load { duration_ms: 1.0 });
         events.emit(Event::Unload {
             reason: "idle_policy",
         });
@@ -240,14 +236,14 @@ mod tests {
             .iter()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
-        assert_eq!(kept[0]["operation"], "voice.model.load.start");
+        assert_eq!(kept[0]["operation"], "voice.model.load");
         assert_eq!(kept[1]["action"], "idle_policy");
         assert_eq!(kept[0]["pid"], std::process::id());
         assert!(kept[0]["at"].as_str().unwrap() <= kept[1]["at"].as_str().unwrap());
-        events.emit(Event::LoadStart);
-        assert!(live.try_recv().unwrap().contains("voice.model.load.start"));
+        events.emit(Event::Verify { duration_ms: 1.0 });
+        assert!(live.try_recv().unwrap().contains("voice.model.verify"));
         drop(live);
-        events.emit(Event::DownloadStart);
+        events.emit(Event::Load { duration_ms: 1.0 });
         assert_eq!(events.subscribe().0.len(), 1);
     }
 

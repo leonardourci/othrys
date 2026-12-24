@@ -1,3 +1,4 @@
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { inform } from '#core/command-notices.ts'
 import { log } from '#core/diagnostics.ts'
 import {
@@ -19,9 +20,7 @@ const LEGACY_SETTINGS_SKILL = 'othrys-settings'
 const LEGACY_CLI_SKILL = 'othrys-cli'
 
 const SOURCE = join(
-  import.meta.dirname,
-  '..',
-  '..',
+  OTHRYS_ROOT,
   'skills',
 )
 

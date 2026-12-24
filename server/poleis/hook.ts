@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import { readSettingsFile } from '#settings/file.ts'
 import { hookProgramPath } from '#setup/hook-program.ts'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { expandHome } from '#store/paths.ts'
 import { realFolder } from './folders.ts'
 
@@ -12,11 +13,6 @@ const FILE_TOOLS = [
   'NotebookEdit',
 ]
 const TIMEOUT_SECONDS = 3
-const INSTALLATION_FOLDER = join(
-  import.meta.dirname,
-  '..',
-  '..',
-)
 
 interface HookGroup {
   matcher: string
@@ -52,7 +48,7 @@ export function polisHook({ polis }: { polis?: string }): HookGroup[] {
     args: [
       'claude',
       'PreToolUse',
-      INSTALLATION_FOLDER,
+      OTHRYS_ROOT,
     ],
     timeout: TIMEOUT_SECONDS,
   }

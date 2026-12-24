@@ -472,9 +472,10 @@ test(
         .map(line => JSON.parse(line)))
       const logged = readLogged()
       expect(logged).toContainEqual(expect.objectContaining({
-        operation: 'voice.model.load.end',
+        operation: 'voice.model.load',
         ms: 125,
       }))
+      expect(JSON.stringify(logged)).not.toContain('voice.unknown')
       expect(logged).toContainEqual(expect.objectContaining({
         operation: 'voice.transcription',
         audioSeconds: 10,

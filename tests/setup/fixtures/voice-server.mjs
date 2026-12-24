@@ -12,11 +12,11 @@ const model = {
 }
 const EVENTS = [
   {
-    operation: 'voice.model.load.start',
+    operation: 'voice.unknown',
     text: 'PRIVATE_TRANSCRIPT_MUST_NOT_APPEAR',
   },
   {
-    operation: 'voice.model.load.end',
+    operation: 'voice.model.load',
     ms: 125,
   },
   {

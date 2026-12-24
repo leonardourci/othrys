@@ -1,4 +1,5 @@
 import { recordContext } from '#titan/file-context.ts'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { workerTaskDir } from './worker-log.ts'
 import { runForClient, requestEnv, requestCwd } from '#core/request-context.ts'
 import { ORCHESTRATE_SKILL, REPORT_PROGRESS_SKILL } from '#setup/skill-names.ts'
@@ -13,9 +14,7 @@ import type { Card } from '#tasks/model.ts'
 import { loadTitan } from '#core/store.ts'
 
 const TITAN_SKILL = join(
-  import.meta.dirname,
-  '..',
-  '..',
+  OTHRYS_ROOT,
   'skills',
   ORCHESTRATE_SKILL,
   'SKILL.md',
