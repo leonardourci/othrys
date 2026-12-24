@@ -116,6 +116,12 @@ const received = ({
   app[harness].sessions.filter(session => (!titan || session.env.OTHRYS_TITAN === titan)
     && (!folder || session.cwd === folder)).flatMap(session => session.received)
 
+const quotaNotice = ({ titanId }: { titanId: string }) => readEvents({
+  titanId,
+  types: ['titan.message'],
+}).flatMap(event => event.type === 'titan.message' && event.data.quotaAccount ? [event.data.text] : [])
+  .at(-1)
+
 const waits = () => JSON.parse(readFileSync(
   join(
     process.env.OTHRYS_HOME!,
@@ -240,14 +246,14 @@ test(
     expect(reports).toHaveLength(1)
     expect(reports[0].text).toContain('(limited)')
     expect(reports[0].text).toContain('(same-account)')
-    expect(reports[0].text).toContain('Claude is out until Thursday 21:00')
+    expect(reports[0].text).toContain('claude:test has 0% left of its week (resets Thursday 21:00)')
     expect(reports[0].text).not.toContain('(finished-before-limit)')
     expect(reports[0].text).not.toContain('(another-login)')
     const notices = readEvents({
       titanId: titan.id,
       types: ['titan.message'],
     })
-      .filter(event => event.type === 'titan.message' && event.data.text.startsWith('Claude is out') && !event.data.quotaAccount)
+      .filter(event => event.type === 'titan.message' && event.data.text.startsWith('claude:test has 0% left') && !event.data.quotaAccount)
     expect(notices).toHaveLength(1)
     expect(other.closed).toBe(false)
     expect(sameProvider.closed).toBe(false)
@@ -394,6 +400,10 @@ test(
       check:()=>haiku.answered===1,
     })
     expect(waits()['claude:test'].limit).toBe('Opus week')
+    await until({
+      what: 'the notice to name the Opus week',
+      check: () => quotaNotice({ titanId: titan.id })?.startsWith('claude:test has 0% left of its Opus week (resets '),
+    })
     app.claude.plan({
       titan:titan.id,
       match:({text})=>text.includes('Reach the separate Sonnet limit'),
@@ -662,6 +672,10 @@ test(
     await until({
       what: 'the usage limit before the owner messages',
       check: () => app.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
+    })
+    await until({
+      what: 'the notice to give only the time of a reset today',
+      check: () => /^claude:test has 0% left of its 5-hour limit \(resets \d\d:\d\d\)/.test(quotaNotice({ titanId: titan.id }) ?? ''),
     })
     const texts = [
       'handover-first',
@@ -1042,7 +1056,7 @@ test(
       titanId: titan.id,
       types: ['titan.message'],
     })
-      .filter(event => event.type === 'titan.message' && event.data.text.startsWith('Codex is out') && !event.data.quotaAccount)).toHaveLength(1)
+      .filter(event => event.type === 'titan.message' && event.data.text.startsWith('codex:test has 0% left of its quota') && !event.data.quotaAccount)).toHaveLength(1)
     const credited = app.codex.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Quota is available on this attempt'),
@@ -1526,7 +1540,7 @@ test(
       titanId: titan.id,
       types: ['titan.message'],
     })
-      .flatMap(event => event.type === 'titan.message' && event.data.text.startsWith('Claude has ')
+      .flatMap(event => event.type === 'titan.message' && event.data.text.includes('% left of its ')
         ? [event.data.text] : [])
     const warningCount = () => warnings().length
     app.claude.plan({
@@ -1564,7 +1578,7 @@ test(
       what: 'the second usage turn to finish',
       check: () => next.answered === 1,
     })
-    expect(warnings()).toEqual(['Claude has 10% left this week (resets Thursday 21:00)'])
+    expect(warnings()).toEqual(['claude:test has 10% left of its week (resets Thursday 21:00)'])
     app.claude.plan({
       titan: titan.id,
       text: 'Read the next enabled window',
@@ -1585,6 +1599,7 @@ test(
         document.accounts['warning-login'] = {
           provider: 'claude',
           folder: titan.folder({ name: 'warning-login' }),
+          label: 'Second login',
         }
       },
     })
@@ -1614,9 +1629,9 @@ test(
       check: () => warningCount() === 3,
     })
     expect(warnings()).toEqual([
-      'Claude has 10% left this week (resets Thursday 21:00)',
-      'Claude has 5% left this week (resets Sunday 21:00)',
-      'Claude has 5% left this week (resets Sunday 21:00)',
+      'claude:test has 10% left of its week (resets Thursday 21:00)',
+      'claude:test has 5% left of its week (resets Sunday 21:00)',
+      'Second login has 5% left of its week (resets Sunday 21:00)',
     ])
     app.claude.plan({
       titan: titan.id,
@@ -1633,7 +1648,7 @@ test(
       what:'the session window warning',
       check:()=> warningCount() === 4,
     })
-    expect(warnings().at(-1)).toBe('Claude has 10% left in this session (resets Sunday 21:00)')
+    expect(warnings().at(-1)).toBe('Second login has 10% left of its 5-hour limit (resets Sunday 21:00)')
     await page.send({
       name: 'settings',
       args: [
