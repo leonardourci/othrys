@@ -122,6 +122,7 @@ export function UsageWindow({
             setRange={({ range: next }) => setRange(next)}
             opened={opened}
             open={({ address }) => setOpened(address)}
+            leave={() => setOpened(undefined)}
           />
         ) : <AccountsTab command={command} connected={connected} accounts={accounts} />}
       </div>

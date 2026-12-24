@@ -12,14 +12,13 @@ import type { Receipt } from './connection.ts'
 import { turnTarget } from '#web-workers/pending-turns.ts'
 import type { SendTimings } from './send-timings.ts'
 
-const BACKGROUND_REQUESTS = [
+const REFUSED_IN_PLACE = new Set([
   'draft',
   'thread',
+  'machine',
+  'machines',
   'usage',
-]
-
-const backgroundRequest = ({ request }: { request: { name: string } }) =>
-  BACKGROUND_REQUESTS.includes(request.name)
+])
 
 export function createConnectionRequests({
   connection,
@@ -137,7 +136,7 @@ export function createConnectionRequests({
           requests.delete(request.id)
           request.reject({ error })
 
-          if (!backgroundRequest({ request })) {
+          if (!REFUSED_IN_PLACE.has(request.name)) {
             request.scope.error = error.message
           }
 
@@ -474,7 +473,7 @@ export function createConnectionRequests({
 
       const cancelledSearch = request.name === 'oracle' && message.code === 'CANCELLED'
 
-      if (!cancelledSearch && !backgroundRequest({ request })) {
+      if (!cancelledSearch && !REFUSED_IN_PLACE.has(request.name)) {
         scope.error = message.error
       }
 
