@@ -73,10 +73,6 @@ function turnReason({
   state: TitanState
   turn: TitanEvent
 }): string {
-  if (to === RUNNING) {
-    return turn.id.startsWith('resume:') ? 'turn resumed' : 'turn started'
-  }
-
   if (card.interruptedWork?.id.startsWith(QUOTA_STOP)) {
     return 'account out'
   }
@@ -142,6 +138,13 @@ function changeReason({
     return {
       why: author({ actor: person.actor }) === 'owner' ? 'owner answered' : 'Titan answered',
       cause: person,
+    }
+  }
+
+  if (to === RUNNING) {
+    return {
+      why: turn?.id.startsWith('resume:') ? 'turn resumed' : 'turn started',
+      cause: turn ?? latest,
     }
   }
 

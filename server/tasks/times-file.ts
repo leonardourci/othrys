@@ -18,6 +18,7 @@ export const LONG_COMMAND_MS = 10_000
 const EVENTS_USED = new Set<string | undefined>([
   'card.outcome',
   'session.observed',
+  'task.session',
 ])
 
 const TURN_STATES: Record<string, string> = {
@@ -270,6 +271,17 @@ function derivedChanges({ entries }: { entries: LogEntry[] }): TimeChange[] {
         {
           state: NOT_STARTED,
           at,
+        },
+      ]
+    }
+
+    // A worker's first turn begins with its launch; only its end has a turn record.
+    if (event?.type === 'task.session' && event.data.started) {
+      return [
+        {
+          state: RUNNING,
+          at,
+          derived: true as const,
         },
       ]
     }
