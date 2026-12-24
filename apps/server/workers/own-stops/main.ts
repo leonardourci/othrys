@@ -137,8 +137,10 @@ function ancestry({
   pid: number
 }): number[] {
   const line: number[] = []
+  const seen = new Set<number>()
 
-  for (let at = pid, row = rows.get(at); row; at = row.parent, row = rows.get(at)) {
+  for (let at = pid, row = rows.get(at); row && !seen.has(at); at = row.parent, row = rows.get(at)) {
+    seen.add(at)
     line.push(at)
   }
 
@@ -420,13 +422,13 @@ function stopSessions({ agent }: { agent?: string }): number {
     .map(line => {
       const [
         id = '',
-        startedBy,
+        mark,
         ...words
       ] = line.split(' ')
 
       return {
         id,
-        own: startedBy === agent,
+        own: mark === agent,
         name: words.join(' '),
       }
     })

@@ -148,8 +148,7 @@ test(
       }),
     ]
 
-    // The first agent started the server that the other agent runs in.
-    const server = await start({
+    const serverRunningOther = await start({
       env: agent.env,
       args: [
         '-e',
@@ -162,7 +161,7 @@ ${IDLE}`,
       ],
     })
     const [listed] = await once(
-      server.stdout!,
+      serverRunningOther.stdout!,
       'data',
     )
     const nested = Number(listed)
@@ -185,7 +184,7 @@ ${IDLE}`,
     expect(reached).toContain(`(${own.pid})`)
     expect(await endedBy({ job: own })).toBe('SIGTERM')
 
-    expect(await endedBy({ job: server })).toBe('SIGTERM')
+    expect(await endedBy({ job: serverRunningOther })).toBe('SIGTERM')
     expect(left).toContain(`(${nested})`)
     expect(running({ pid: nested })).toBe(true)
 
@@ -212,8 +211,7 @@ ${IDLE}`,
         IDLE,
       ],
     ]
-    // Alike in the 15 characters Linux keeps of a program's name.
-    const name = `long-${randomUUID()}`
+    const longName = `long-${randomUUID()}`
 
     const link = ({ name }: { name: string }) => {
       const path = join(
@@ -228,7 +226,7 @@ ${IDLE}`,
       return path
     }
 
-    const target = link({ name })
+    const target = link({ name: longName })
     const ownNamed = await start({
       env: agent.env,
       program: target,
@@ -236,7 +234,7 @@ ${IDLE}`,
     })
     const alike = await start({
       env: agent.env,
-      program: link({ name: `${name}-other` }),
+      program: link({ name: `${longName}-other` }),
       args: input,
     })
     const otherNamed = await start({
@@ -246,7 +244,7 @@ ${IDLE}`,
     })
     expect(run({
       env: agent.env,
-      command: `killall -INT ${name}`,
+      command: `killall -INT ${longName}`,
     }).status).toBe(0)
     expect(await endedBy({ job: ownNamed })).toBe('SIGINT')
     expect(await stillRan({ job: alike })).toBe(true)
