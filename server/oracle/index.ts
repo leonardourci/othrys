@@ -24,6 +24,10 @@ const RETIRED_INDEX_FILES = [
   'search.db-wal',
   'search.db-shm',
 ]
+const INDEX_FILE = 'oracle.db'
+const SQLITE_CORRUPT = 11
+const SQLITE_NOTADB = 26
+const SQLITE_PRIMARY_CODE = 0xff
 // Oracle indexes Othrys data only: cards, their events and notes, never agent transcripts.
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS cursors (
@@ -45,6 +49,29 @@ interface Cursor {
   pos: number
   n: number
   event: string
+}
+
+export const damagedIndex = ({ error }: { error: unknown }) => error instanceof Error && 'errcode' in error
+  && [
+    SQLITE_CORRUPT,
+    SQLITE_NOTADB,
+  ].includes(Number(error.errcode) & SQLITE_PRIMARY_CODE)
+
+// Everything in the index comes from the logs, so the next search builds it again.
+export function removeIndex({ titanId }: { titanId: string }): void {
+  for (const suffix of [
+    '',
+    '-wal',
+    '-shm',
+  ]) {
+    rmSync(
+      join(
+        titanDir({ titanId }),
+        `${INDEX_FILE}${suffix}`,
+      ),
+      { force: true },
+    )
+  }
 }
 
 export function openIndex({
@@ -69,7 +96,7 @@ export function openIndex({
 
   const path = join(
     dir,
-    'oracle.db',
+    INDEX_FILE,
   )
   const { DatabaseSync } = sqlite()
   const db = new DatabaseSync(path)

@@ -3,7 +3,8 @@ import { liveTask } from '#tasks/select.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Document, Hit, Match, Query, SearchSnapshot, Snippet } from './model.ts'
 import { queryTerms, fold, tokens, matches, type Term } from './query.ts'
-import { openIndex } from './index.ts'
+import { log } from '#core/diagnostics.ts'
+import { damagedIndex, openIndex, removeIndex } from './index.ts'
 import { redact } from './text.ts'
 
 const SNIPPETS = 3
@@ -184,20 +185,44 @@ function snippet({
   return result
 }
 
-export function search({
+type SearchRequest = {
+  titanId: string
+  query: Query
+} & SearchSnapshot
+
+interface SearchResult {
+  hits: Hit[]
+  total: number
+  match: Match
+}
+
+export function search({ ...request }: SearchRequest): SearchResult {
+  try {
+    return searchIndex(request)
+  } catch (error) {
+    if (!damagedIndex({ error })) {
+      throw error
+    }
+
+    log({
+      level: 'warn',
+      operation: 'oracle.rebuild',
+      titanId: request.titanId,
+      error,
+    })
+    removeIndex({ titanId: request.titanId })
+
+    return searchIndex(request)
+  }
+}
+
+function searchIndex({
   titanId,
   query,
   state,
   sources,
   positions,
-}: {
-  titanId: string
-  query: Query
-} & SearchSnapshot): {
-  hits: Hit[]
-  total: number
-  match: Match
-} {
+}: SearchRequest): SearchResult {
   const terms = queryTerms({ text: query.text })
 
   if (!terms.length) {
