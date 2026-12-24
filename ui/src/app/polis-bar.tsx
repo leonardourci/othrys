@@ -19,7 +19,7 @@ const FIT = {
 }
 const MOST_FOLDED = FIT.titanNameless
 // Pulls the segment's 44 px touch target over the bar without growing its 26 px look.
-const TOUCH_TARGET = '-my-2.25 h-11 enabled:hover:bg-transparent'
+const TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
 
 export interface PolisGroup {
   name: string
