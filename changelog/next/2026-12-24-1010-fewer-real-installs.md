@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Upgrade tests install one release.** Three more real installs are gone; tests on a throwaway folder hold what they checked.
+- **Upgrade tests install one release.** Three more real installs are gone; tests on a throwaway folder cover the remaining upgrade paths.
