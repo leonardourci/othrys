@@ -643,7 +643,7 @@ test.each([
   },
   {
     name: 'hook program source',
-    paths: ['hook-program/src/main.rs'],
+    paths: ['apps/hook/src/main.rs'],
     output: 'tests=all\nvoice=false\nhooks=true\n',
     status: 0,
   },
@@ -669,7 +669,7 @@ test.each([
     name: 'a push of only release notes after a green run',
     paths: [
       'voice-server/src/service.rs',
-      'hook-program/src/main.rs',
+      'apps/hook/src/main.rs',
     ],
     onlyNotes: true,
     output: 'tests=all\nvoice=false\nhooks=false\n',

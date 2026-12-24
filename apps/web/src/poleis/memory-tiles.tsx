@@ -15,13 +15,45 @@ const sizeLabel = ({ bytes }: { bytes: number }) => {
   return bytes < BYTES_IN_KB ? `${bytes} B` : `${(bytes / BYTES_IN_KB).toFixed(1)} KB`
 }
 
+function Tile({
+  name,
+  icon,
+  detail,
+  open,
+}: {
+  name: string
+  icon: string
+  detail: string
+  open(): void
+}) {
+  return (
+    <li className="contents">
+      <Button
+        className="min-w-0 justify-start gap-2.5 rounded-control border-line text-left enabled:hover:border-polis"
+        onClick={open}
+      >
+        <span className="grid size-7 shrink-0 place-items-center rounded-control bg-polis/7 text-polis"><Icon name={icon} size={ICON_SIZE.control} /></span>
+        <span className="flex min-w-0 flex-col">
+          <b className="truncate">{name}</b>
+          <span className="text-meta text-muted">{detail}</span>
+        </span>
+      </Button>
+    </li>
+  )
+}
+
 export function MemoryTiles({
   memories,
   files,
+  documents,
   open,
 }: {
   memories: OpenMemory[]
   files: MemoryFile[]
+  documents?: {
+    count: number
+    open(): void
+  }
   open({ memory }: { memory: OpenMemory }): void
 }) {
   const [
@@ -54,19 +86,22 @@ export function MemoryTiles({
       {expanded && (
         <ul className="grid w-full grid-cols-memories gap-2">
           {memories.map(memory => (
-            <li key={memory.file} className="contents">
-              <Button
-                className="min-w-0 justify-start gap-2.5 rounded-control border-line text-left enabled:hover:border-polis"
-                onClick={() => open({ memory })}
-              >
-                <span className="grid size-7 shrink-0 place-items-center rounded-control bg-polis/7 text-polis"><Icon name={memory.icon} size={ICON_SIZE.control} /></span>
-                <span className="flex min-w-0 flex-col">
-                  <b className="truncate">{memory.name}</b>
-                  <span className="text-meta text-muted">{sizeLabel({ bytes: bytesOf(memory) })}</span>
-                </span>
-              </Button>
-            </li>
+            <Tile
+              key={memory.file}
+              name={memory.name}
+              icon={memory.icon}
+              detail={sizeLabel({ bytes: bytesOf(memory) })}
+              open={() => open({ memory })}
+            />
           ))}
+          {documents && (
+            <Tile
+              name="Documents"
+              icon="documents"
+              detail={documents.count === 1 ? '1 document' : `${documents.count} documents`}
+              open={documents.open}
+            />
+          )}
         </ul>
       )}
     </div>
