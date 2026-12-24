@@ -89,6 +89,13 @@ fn every_minute_watched_from_its_start_is_kept() {
 }
 
 #[test]
+fn starting_after_a_minute_begins_does_not_save_that_minute() {
+    let mut computer = Computer::starting("2026-12-24T10:00:04Z");
+    computer.run(125, Some(60.0), HeatState::Normal);
+    assert_eq!(clock(&computer.minutes()), ["10:01:00"]);
+}
+
+#[test]
 fn a_computer_that_slept_leaves_a_gap() {
     let mut computer = Computer::starting("2026-12-24T10:00:00Z");
     computer.run(90, Some(60.0), HeatState::Normal);
@@ -145,6 +152,25 @@ fn hot_since_reaches_back_to_the_first_hot_minute() {
     computer.run(200, Some(98.0), HeatState::Hot);
     let since = history::hot_since(&computer.home(), computer.at);
     assert_eq!(since.format("%H:%M").to_string(), "10:03");
+}
+
+#[test]
+fn hot_since_reaches_back_more_than_a_day() {
+    let mut computer = Computer::starting("2026-12-24T00:00:00Z");
+    computer.run(65, Some(98.0), HeatState::Hot);
+    let mut minute = computer.minutes().remove(0);
+    let start = minute.at;
+    let mut days = std::collections::BTreeMap::<_, String>::new();
+    for offset in 0..1500 {
+        minute.at = start + TimeDelta::minutes(offset);
+        let lines = days.entry(minute.at.date_naive()).or_default();
+        lines.push_str(&serde_json::to_string(&minute).unwrap());
+        lines.push('\n');
+    }
+    for (day, lines) in days {
+        fs::write(computer.home().day_file(history::FOLDER, day), lines).unwrap();
+    }
+    assert_eq!(history::hot_since(&computer.home(), start + TimeDelta::minutes(1500)), start);
 }
 
 #[test]

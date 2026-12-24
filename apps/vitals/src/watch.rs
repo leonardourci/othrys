@@ -56,7 +56,11 @@ impl Watch {
         let [first, .., last] = &watched[..] else {
             return;
         };
-        let missed_its_start = first.at - at > EVERY;
+        let saw_start = first.at == at
+            || self.samples.iter().any(|sample| {
+                sample.at < at && at - sample.at <= EVERY && first.at - sample.at <= GAP
+            });
+        let missed_its_start = first.at - at > EVERY || !saw_start;
         if missed_its_start {
             return;
         }

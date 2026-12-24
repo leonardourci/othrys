@@ -65,7 +65,7 @@ pub fn between(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Minut
 pub fn hot_since(home: &Home, now: DateTime<Utc>) -> DateTime<Utc> {
     let mut since = now;
     let mut allowance = UNSAVED;
-    for minute in between(home, now - TimeDelta::days(1), now).iter().rev() {
+    for minute in between(home, DateTime::<Utc>::MIN_UTC, now).iter().rev() {
         let adjoins = since - minute.at <= allowance;
         if !adjoins || minute.heat.state != Some(HeatState::Hot) {
             break;
