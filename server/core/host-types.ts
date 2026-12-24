@@ -237,8 +237,10 @@ export interface Live {
   steering: Set<string>
   // Steering inputs sent with their words, by input id; the agent taking one marks those messages read.
   delivered: Map<string, string[]>
-  // Titan inputs its agent was given and has not taken or refused, by input id, with the owner's messages each lists; Titan taking one receives those messages.
+  // Titan inputs that list the owner's messages, by input id; Titan taking one receives those messages.
   carried: Map<string, string[]>
+  // Titan inputs given to the agent that no receipt, refusal or finished turn has settled.
+  untaken: Set<string>
   // Direct inputs whose reply waits for the provider's confirmation, by input id, and whether the agent took them.
   pendingDirect: Map<string, {
     card: string

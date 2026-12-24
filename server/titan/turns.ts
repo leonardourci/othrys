@@ -1182,6 +1182,7 @@ export function createTitanTurns({
           id,
           listed,
         )
+        entry.untaken.add(id)
         sessionCommand({
           entry,
           command: {

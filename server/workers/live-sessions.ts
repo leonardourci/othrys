@@ -271,6 +271,7 @@ export function createLiveSessions({
   }) => {
     const carried = entry.carried.get(input) ?? []
     entry.carried.delete(input)
+    entry.untaken.delete(input)
     note({
       fn: ({ writer }) => {
         for (const message of [
@@ -503,6 +504,7 @@ export function createLiveSessions({
                 },
               })
               entry.carried.delete(inputId)
+              entry.untaken.delete(inputId)
             }
 
             continue
@@ -724,6 +726,8 @@ export function createLiveSessions({
       const compactionIds = new Map<string, string>()
       // When the running turn began, from the first sign of work after the last turn ended.
       let turnStarted: number | undefined
+      // What the agent already had when that turn began.
+      let givenBeforeTurn: string[] = []
       const pendingHops = new Map<string, MessageHop>()
 
       for await (const { event: received } of withCursors({
@@ -742,6 +746,19 @@ export function createLiveSessions({
             })
             quotaInputs.delete(input)
           }
+
+          const { queue } = entry.session.snapshot().work
+          const moreTurnsWait = queue.knowledge === 'known' && queue.count > 0
+
+          // An agent can end a turn without a receipt for its input; the finished turn still shows it had the message.
+          for (const input of [
+            ...received.outcome.inputIds,
+            ...moreTurnsWait ? [] : givenBeforeTurn,
+          ]) {
+            entry.untaken.delete(input)
+          }
+
+          givenBeforeTurn = []
         }
 
         if (typeof received === 'object' && received.type === 'quota') {
@@ -758,6 +775,7 @@ export function createLiveSessions({
 
         if (received === 'working' && turnStarted === undefined) {
           turnStarted = performance.now()
+          givenBeforeTurn = entry.session.snapshot().work.unsettledInputs
 
           const turnStartedAt = Date.now()
 
@@ -951,6 +969,7 @@ export function createLiveSessions({
 
           const steering = entry.delivered.get(receipt.inputId) ?? []
           entry.carried.delete(receipt.inputId)
+          entry.untaken.delete(receipt.inputId)
           entry.delivered.delete(receipt.inputId)
 
           for (const id of steering) {
@@ -1551,6 +1570,7 @@ export function createLiveSessions({
       steering: new Set(),
       delivered: new Map(),
       carried: new Map(),
+      untaken: new Set(),
       pendingDirect: new Map(),
       task: card.id,
       generation: card.steeringGeneration,

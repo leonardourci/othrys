@@ -107,14 +107,11 @@ export function failTitanInput({
   })
 }
 
-// What Titan's agent was given and has neither taken nor refused, with the owner's messages each input lists.
-export const untakenInputs = ({ entry }: { entry: Pick<Live, 'carried'> }): string[] =>
-  [...entry.carried].flatMap(([
+// What Titan's agent was given and nothing has settled, with the owner's messages each input lists.
+export const untakenInputs = ({ entry }: { entry: Pick<Live, 'carried' | 'untaken'> }): string[] =>
+  [...entry.untaken].flatMap(input => [
     input,
-    listed,
-  ]) => [
-    input,
-    ...listed,
+    ...entry.carried.get(input) ?? [],
   ])
 
 // The owner's messages Titan took with this input: the input itself and the ones its text lists, such as a recap's.
