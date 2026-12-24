@@ -4,6 +4,7 @@ import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { UI_METRICS_INTERVAL_MS } from '#web-app/ui-metrics.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
@@ -148,6 +149,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
       viewport: LAPTOP,
+      beforeLoad: ({ page }) => page.clock.install(),
     })
     await rowTitle({
       page,
@@ -205,6 +207,7 @@ test(
         id: card!,
       }).evaluate(element => element === document.activeElement),
     })
+    await page.clock.fastForward(UI_METRICS_INTERVAL_MS)
     await until({
       what: 'the card opening and closing in the page log',
       check: () => {
