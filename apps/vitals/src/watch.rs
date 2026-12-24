@@ -23,9 +23,12 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// Nothing right after a gap, because core use needs two samples.
-    pub fn now(&self, home: &Home) -> Option<Reading> {
+    /// Nothing until two samples follow a gap: core use needs two, and older ones are over.
+    pub fn now(&self, at: DateTime<Utc>, home: &Home) -> Option<Reading> {
         let last = self.samples.last()?;
+        if at - last.at > GAP {
+            return None;
+        }
         let recent = self
             .samples
             .partition_point(|sample| sample.at < last.at - MINUTE);

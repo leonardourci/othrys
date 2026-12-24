@@ -114,11 +114,13 @@ fn no_minute_is_lost_when_readings_come_late() {
 fn a_computer_that_slept_leaves_a_gap() {
     let mut computer = Computer::starting("2026-12-24T10:00:00Z");
     computer.run(90, Some(60.0), HeatState::Normal);
+    assert!(computer.watch.now(computer.at, &computer.home()).is_some());
     computer.sleep(60);
+    assert!(computer.watch.now(computer.at, &computer.home()).is_none());
     computer.run(5, Some(40.0), HeatState::Normal);
-    assert!(computer.watch.now(&computer.home()).is_none());
+    assert!(computer.watch.now(computer.at, &computer.home()).is_none());
     computer.run(115, Some(40.0), HeatState::Normal);
-    let now = computer.watch.now(&computer.home()).unwrap();
+    let now = computer.watch.now(computer.at, &computer.home()).unwrap();
     assert_eq!(now.cores.in_use, 2.0);
     let minutes = computer.minutes();
     assert_eq!(clock(&minutes), ["10:00:00", "11:02:00"]);

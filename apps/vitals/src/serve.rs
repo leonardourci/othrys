@@ -140,7 +140,7 @@ impl Service {
                 "addresses": ADDRESSES,
             })),
             (Method::Get, "/v1/now") => {
-                let watched = self.watch().now(&self.home);
+                let watched = self.watch().now(to, &self.home);
                 Ok(json!(watched.unwrap_or_else(|| crate::now(&self.home))))
             }
             (Method::Get, "/v1/day") => Ok(span(&self.home, to - TimeDelta::days(1), to)),
