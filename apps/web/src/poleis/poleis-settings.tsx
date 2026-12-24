@@ -228,7 +228,7 @@ export function PoleisSettings({
       const card = document.getElementById(location.hash.slice(1))
       card?.scrollIntoView()
     },
-    [],
+    [location.hash],
   )
   const documentsOf = ({ polis }: { polis: string }) => counts[polis] ? {
     count: counts[polis],
