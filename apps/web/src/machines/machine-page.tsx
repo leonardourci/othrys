@@ -1,0 +1,259 @@
+import { useMemo, useState } from 'react'
+import type { MachineReading } from '#machines/model.ts'
+import type { Command } from '#web-app/connection.ts'
+import { ICON_SIZE } from '#web-shared/icons.tsx'
+import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { HotLine } from './hot-line.tsx'
+import { MachineCharts } from './machine-charts.tsx'
+import { MachineName } from './machine-name.tsx'
+import { measuresOf } from './measures.ts'
+import { RangeChoice } from './range-choice.tsx'
+import { dayText, isLong, momentText, MONTH_MS, type RangeId } from './ranges.ts'
+import { diskGb, isHot, machineName, reachText, systemText } from './readings.ts'
+import { useHistory, type HistoryView } from './use-history.ts'
+import type { ShownMachine } from './use-machines.ts'
+
+const CHART_POINTS = 300
+const MINUTES_PER_HOUR = 60
+const LONGEST_IN_MINUTES = 90
+
+const lengthText = ({ minutes }: { minutes: number }) =>
+  minutes < LONGEST_IN_MINUTES ? `${minutes} min` : `${Math.round(minutes / MINUTES_PER_HOUR)} h`
+
+function Facts({
+  view,
+  range,
+  reading,
+  go,
+}: {
+  view: HistoryView
+  range: RangeId
+  reading: MachineReading
+  go({ at }: { at: number }): void
+}) {
+  const {
+    hottest,
+    hot,
+  } = view
+  const moment = hottest && momentText({
+    at: hottest.at,
+    range,
+  })
+  const firstHot = hot.first
+  const times = hot.times === 1 ? 'once' : `${hot.times} times`
+  const saysWhenHot = reading.heat.state !== null
+
+  return (
+    <>
+      {hottest && (
+        <ChipButton onClick={() => go({ at: hottest.at })}>
+          {`Hottest: ${Math.round(hottest.celsius)} °C ${isLong({ id: range }) ? 'on' : 'at'} ${moment}`}
+        </ChipButton>
+      )}
+      {firstHot !== undefined && (
+        <ChipButton icon="temperature" className="text-red!" onClick={() => go({ at: firstHot })}>
+          {`Slowed down ${times}, ${lengthText({ minutes: hot.minutes })}`}
+        </ChipButton>
+      )}
+      {saysWhenHot && hot.times === 0 && <span className="text-meta text-muted">Never slowed down in this time.</span>}
+    </>
+  )
+}
+
+function Pager({
+  view,
+  back,
+  goBack,
+}: {
+  view: HistoryView
+  back: number
+  goBack({ ms }: { ms: number }): void
+}) {
+  const atStart = view.since !== undefined && view.since >= view.span.from
+
+  return (
+    <span className="ml-auto inline-flex items-center gap-1 tabular-nums">
+      <IconButton
+        size="small"
+        icon="chevron_left"
+        iconSize={ICON_SIZE.inline}
+        label="30 days earlier"
+        disabled={atStart}
+        onClick={() => goBack({ ms: MONTH_MS })}
+      />
+      <span>{dayText({ at: view.span.from })} to {dayText({ at: view.span.to })}</span>
+      <IconButton
+        size="small"
+        icon="chevron_right"
+        iconSize={ICON_SIZE.inline}
+        label="30 days later"
+        disabled={back === 0}
+        onClick={() => goBack({ ms: -MONTH_MS })}
+      />
+    </span>
+  )
+}
+
+interface Place {
+  range: RangeId
+  back: number
+  at?: number
+}
+
+const AT_NOW: Pick<Place, 'back' | 'at'> = {
+  back: 0,
+  at: undefined,
+}
+
+function MachineTimeline({
+  command,
+  machine,
+  reading,
+  range,
+}: {
+  command: Command
+  machine: ShownMachine
+  reading: MachineReading
+  range: RangeId
+}) {
+  const [
+    place,
+    setPlace,
+  ] = useState<Place>({
+    range,
+    back: 0,
+  })
+  const {
+    back,
+    at,
+  } = place.range === range ? place : AT_NOW
+  const {
+    view,
+    pale,
+    error,
+  } = useHistory({
+    command,
+    address: machine.address,
+    range,
+    points: CHART_POINTS,
+    back,
+  })
+  const unit = reading.cores.unit
+  const total = reading.cores.total
+  const memoryBytes = reading.memory?.totalBytes
+  const measures = useMemo(
+    () => measuresOf({
+      cores: {
+        total,
+        unit,
+        inUse: 0,
+      },
+      memory: memoryBytes === undefined ? null : {
+        totalBytes: memoryBytes,
+        usedBytes: 0,
+      },
+    }),
+    [
+      memoryBytes,
+      total,
+      unit,
+    ],
+  )
+
+  if (!view) {
+    return <p className="py-4 text-muted" role={error ? 'alert' : 'status'}>{error ?? 'Reading its history…'}</p>
+  }
+
+  const farthest = view.since === undefined ? 0 : Math.max(
+    0,
+    view.span.from + back - view.since,
+  )
+  const goBack = ({ ms }: { ms: number }) => setPlace({
+    range,
+    back: Math.min(
+      farthest,
+      Math.max(
+        0,
+        back + ms,
+      ),
+    ),
+  })
+  const show = ({ at: moment }: { at: number }) => setPlace({
+    range,
+    back,
+    at: moment,
+  })
+
+  return (
+    <>
+      <ChipList className={`machine-facts mt-3 mb-3.5 min-h-8 ${pale ? 'opacity-40' : ''}`}>
+        <Facts
+          view={view}
+          range={range}
+          reading={reading}
+          go={show}
+        />
+        {range === 'all' && <Pager view={view} back={back} goBack={goBack} />}
+      </ChipList>
+      <MachineCharts
+        view={view}
+        range={range}
+        reading={reading}
+        measures={measures}
+        pale={pale}
+        at={at}
+        setAt={show}
+        drag={range === 'all' ? ({ ms }) => goBack({ ms: -ms }) : undefined}
+      />
+    </>
+  )
+}
+
+export function MachinePage({
+  command,
+  machine,
+  range,
+  setRange,
+  renamed,
+}: {
+  command: Command
+  machine: ShownMachine
+  range: RangeId
+  setRange({ range }: { range: RangeId }): void
+  renamed(): Promise<void>
+}) {
+  const { reading } = machine
+  const about = [
+    reading?.system && systemText({ system: reading.system }),
+    reachText(machine),
+    typeof reading?.heat.celsius === 'number' && `${Math.round(reading.heat.celsius)} °C now`,
+    reading?.disk && `${Math.round(diskGb({ bytes: reading.disk.usedBytes }))} of ${Math.round(diskGb({ bytes: reading.disk.totalBytes }))} GB disk`,
+  ].filter(Boolean).join(' · ')
+
+  return (
+    <section className="text-ui" aria-label={machineName(machine)}>
+      <div className="flex min-h-10.5 flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <MachineName
+            command={command}
+            address={machine.address}
+            name={machineName(machine)}
+            renamed={renamed}
+          />
+          <div className="text-meta text-muted">{about}</div>
+        </div>
+        <RangeChoice range={range} setRange={setRange} />
+      </div>
+      {reading && isHot({ reading }) && <div className="mt-2"><HotLine reading={reading} /></div>}
+      {reading ? (
+        <MachineTimeline
+          command={command}
+          machine={machine}
+          reading={reading}
+          range={range}
+        />
+      ) : <p className="py-4 text-muted">{machine.state === 'asking' ? 'Asking this machine…' : 'This machine does not answer.'}</p>}
+    </section>
+  )
+}
