@@ -10,7 +10,7 @@ const UNWATCHED_PAUSE_IN_POINTS = 1.5
 const HOT_LEAST_WIDTH = 2
 const ROOM_FOR_TEXT = 20
 
-export interface Scale {
+interface Scale {
   min: number
   max: number
   ticks: number[]

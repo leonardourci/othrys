@@ -38,7 +38,7 @@ export const RANGES = [
   },
 ] as const
 
-export type Range = (typeof RANGES)[number]
+type Range = (typeof RANGES)[number]
 export type RangeId = Range['value']
 
 export interface Span {
@@ -58,7 +58,7 @@ export const dayText = ({ at }: { at: number }) => new Date(at).toLocaleDateStri
   },
 )
 
-export const clockText = ({ at }: { at: number }) => clock({ at: new Date(at).toISOString() })
+const clockText = ({ at }: { at: number }) => clock({ at: new Date(at).toISOString() })
 
 export const momentText = ({
   at,
