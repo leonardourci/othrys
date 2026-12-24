@@ -131,6 +131,7 @@ export async function recordQuotaWarnings({
           left: remaining,
           resetsAt: reset?.toISOString(),
         })
+
         for (const line of lines) {
           if (writer.state.eventIds[line.id] !== undefined) {
             continue
