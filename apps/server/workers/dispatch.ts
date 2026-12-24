@@ -1,4 +1,4 @@
-import { readAccount, readAccountModels, USAGE_MS, type EffectiveQuota, type ModelQuota } from '#usage/usage.service.ts'
+import { accountsChanged, lastReading, readAccount, readAccountModels, USAGE_MS, type EffectiveQuota, type ModelQuota } from '#usage/usage.service.ts'
 import { log } from '#core/diagnostics.ts'
 import { HARNESSES, knownHarness } from './providers.ts'
 import { isDeepStrictEqual } from 'node:util'
@@ -21,7 +21,13 @@ export interface QuotaReading {
   effective?: EffectiveQuota
   lastGoodReadAt?: string
 }
-export type ReadQuota = ({ account }: { account: Account }) => QuotaReading | Promise<QuotaReading>
+type ReadQuota = ({
+  name,
+  account,
+}: {
+  name: string
+  account: Account
+}) => QuotaReading | Promise<QuotaReading>
 export type Override = StartOverride
 export const OVERRIDE_FIELDS: readonly (keyof Override)[] = [
   'account',
@@ -418,16 +424,11 @@ function ageText({ readAt }: { readAt: string }): string {
   return hours ? `${hours}h ${minutes % MINUTES_PER_HOUR}m` : `${minutes}m`
 }
 
-async function readQuotaWithFallback({
+const readQuotaWithFallback: ReadQuota = async ({
   name,
   account,
-  quota,
-}: {
-  name: string
-  account: Account
-  quota: ReadQuota
-}): Promise<QuotaReading> {
-  const live = await quota({ account })
+}) => {
+  const live = await readQuota({ account })
 
   if (live.auth === 'signed-out') {
     return live
@@ -469,6 +470,7 @@ async function readQuotaWithFallback({
       reading: live,
       at: new Date(),
     })
+    accountsChanged()
 
     return live
   }
@@ -486,18 +488,16 @@ async function readQuotaWithFallback({
 // Known spendPriority ranks first and unknown quota after it; list order breaks a tie.
 async function chooseCandidate({
   config,
-  rule,
   level,
   ask,
   limit: polisLimit,
   once = false,
   harness,
   override,
-  quota = readQuota,
+  quota = readQuotaWithFallback,
   offers,
 }: {
   config: EffectiveDispatch
-  rule?: string
   level?: string
   ask?: string
   limit: PolisLimit
@@ -529,7 +529,7 @@ async function chooseCandidate({
     })
   }
 
-  if (!ownerOverride && level === undefined && rule === undefined) {
+  if (!ownerOverride && level === undefined) {
     throw new TitanError({
       message: 'missing level for dispatch',
       code: 'VALIDATION_ERROR',
@@ -543,7 +543,7 @@ async function chooseCandidate({
   const ownerQuote = ask?.trim()
 
   harness = harness ?? requested?.provider
-  const label = level ?? rule ?? 'default'
+  const label = level ?? 'default'
   const limit: PolisLimit = once ? { polis: polisLimit.polis } : polisLimit
   const takesFirstUsable = level !== undefined && !ownerOverride
 
@@ -564,7 +564,6 @@ async function chooseCandidate({
 
   const candidates = startCandidates({
     dispatch,
-    rule,
     level,
     harness,
     override,
@@ -611,11 +610,10 @@ async function chooseCandidate({
     name: string
     account: Account
   }): Promise<QuotaReading> => {
-    const started = readings.get(name) ?? (rule === undefined ? readQuotaWithFallback({
+    const started = readings.get(name) ?? Promise.resolve(quota({
       name,
       account,
-      quota,
-    }) : Promise.resolve(quota({ account })))
+    }))
     readings.set(
       name,
       started,
@@ -936,89 +934,32 @@ export async function dispatchTask({
   })
 }
 
-export interface RuleNow {
-  rule: string
-  // The list position of the candidate that would start; absent when none can.
-  candidate?: number
-  account?: string
-  reason: string
-}
-
-// ponytail: a reading is kept for a minute so Settings can ask after each edit; reads are synchronous like a start's, so the first one per login holds the server.
-const NOW_QUOTA_MS = 60_000
-const recentQuota = new Map<string, {
-  at: number
-  reading: QuotaReading
-}>()
-
-const keptQuota: ReadQuota = async ({ account }) => {
-  const key = `${account.provider}:${loginFolder({ account })}`
-  const kept = recentQuota.get(key)
-
-  if (kept && Date.now() - kept.at < NOW_QUOTA_MS) {
-    return kept.reading
+const lastQuota: ReadQuota = ({
+  name,
+  account,
+}) => {
+  if (account.provider === 'agent') {
+    return { auth: 'usable' }
   }
 
-  const reading = await readQuota({ account })
-  recentQuota.set(
-    key,
-    {
-      at: Date.now(),
-      reading,
-    },
-  )
+  const reading = lastReading({ account })
+  const kept = keptReading({
+    account: name,
+    folder: loginFolder({ account }),
+    provider: account.provider,
+  })
 
-  return reading
-}
-
-export async function startsNow({
-  config,
-  limit,
-  offers,
-  quota = keptQuota,
-}: {
-  config: EffectiveDispatch
-  limit: PolisLimit
-  offers?: Partial<Record<Harness, string[]>>
-  quota?: ReadQuota
-}): Promise<RuleNow[]> {
-  return Promise.all([
-    ...config.dispatch.default ? ['default'] : [],
-    ...Object.keys(config.dispatch.rules ?? {}),
-  ].map(async rule => {
-    try {
-      const choice = await chooseCandidate({
-        config,
-        limit,
-        rule,
-        offers,
-        quota,
-      })
-
-      return {
-        rule,
-        candidate: ruleCandidates({
-          dispatch: config.dispatch,
-          rule,
-        })!.indexOf(choice.candidate),
-        account: choice.account,
-        reason: choice.reason,
-      }
-    } catch (error) {
-      if (!(error instanceof TitanError)) {
-        throw error
-      }
-
-      return {
-        rule,
-        reason: error.message,
-      }
-    }
-  }))
+  return {
+    auth: reading?.auth ?? 'unknown',
+    effective: reading?.effective ?? kept?.effective,
+    models: kept?.models,
+  }
 }
 
 export interface LevelNow {
   level: LevelName
+  // The level's models this was found for, as the settings list them; candidate and efforts follow their order.
+  models: Candidate[]
   candidate?: number
   account?: string
   reason: string
@@ -1030,12 +971,10 @@ export async function levelsNow({
   config,
   limit,
   offers,
-  quota = keptQuota,
 }: {
   config: EffectiveDispatch
   limit: PolisLimit
   offers?: Partial<Record<Harness, string[]>>
-  quota?: ReadQuota
 }): Promise<LevelNow[]> {
   return Promise.all(LEVELS.map(async level => {
     const models = levelCandidates({
@@ -1043,6 +982,10 @@ export async function levelsNow({
       level,
     })
     const fitted = {
+      models: levelSetting({
+        dispatch: config.dispatch,
+        level,
+      }).models,
       efforts: models.map(model => model.effort ?? null),
       notes: models.flatMap(model => levelEffort({
         dispatch: config.dispatch,
@@ -1057,7 +1000,7 @@ export async function levelsNow({
         limit,
         level,
         offers,
-        quota,
+        quota: lastQuota,
       })
 
       return {
