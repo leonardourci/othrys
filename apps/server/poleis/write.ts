@@ -220,11 +220,16 @@ export function renamePolis({
       const memory = readMemory({ file: from })
       const held = readMemory({ file: target })
 
-      if (document.poleis?.[to] || (held && held !== memory)) {
+      if (document.poleis?.[to]) {
         refuse({
-          message: document.poleis?.[to]
-            ? `polis ${to} already exists`
-            : `memory/${target} still holds the memory of an earlier polis ${to}`,
+          message: `polis ${to} already exists`,
+          help: 'Choose another name',
+        })
+      }
+
+      if (held && held !== memory) {
+        refuse({
+          message: `memory/${target} still holds the memory of an earlier polis ${to}`,
           help: 'Choose another name',
         })
       }
