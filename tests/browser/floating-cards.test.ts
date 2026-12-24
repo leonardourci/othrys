@@ -138,7 +138,7 @@ const cardFlows = ({ titan }: { titan: Titan }) => readdirSync(logsDir())
   .map(line => line.action as string)
 
 test(
-  'a clicked card floats beside the chat with focus inside, and Escape closes it back to its row card',
+  'a clicked card floats beside the chat with focus inside, grows with the window, and Escape closes it back to its row card',
   async () => {
     const {
       titan,
@@ -184,6 +184,17 @@ test(
       page,
       id: card!,
     }).getAttribute('aria-expanded')).toBe('true')
+
+    const height = async () => (await cardWindow.boundingBox())!.height
+    const before = await height()
+    await page.setViewportSize({
+      ...LAPTOP,
+      height: LAPTOP.height + 200,
+    })
+    await until({
+      what: 'the card to follow the taller window',
+      check: async () => await height() > before + 100,
+    })
 
     await page.keyboard.press('Escape')
     await cardWindow.waitFor({ state: 'detached' })
