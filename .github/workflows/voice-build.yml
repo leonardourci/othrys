@@ -8,20 +8,49 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: voice-program-main
-  cancel-in-progress: false
-  queue: max
-
 jobs:
+  missing:
+    name: Missing voice programs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      fingerprint: ${{ steps.missing.outputs.fingerprint }}
+      runners: ${{ steps.missing.outputs.runners }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Install artifact lookup CLI
+        run: npm install --prefix "${{ runner.temp }}/voice-tools" --no-save --ignore-scripts gh-axi@0.1.53
+      - name: Record voice inputs
+        run: node --conditions=source scripts/voice/prepare.ts prepare
+      - name: Find the programs no main build has
+        id: missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OTHRYS_GH_AXI: ${{ runner.temp }}/voice-tools/node_modules/gh-axi/dist/bin/gh-axi.js
+        run: node --conditions=source scripts/voice/prepare.ts missing
+
   program:
     name: Voice program ${{ matrix.runner }}
+    needs: missing
+    if: needs.missing.outputs.runners != '[]'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    # A newer commit takes the place of a waiting one only when both need this same program.
+    concurrency:
+      group: voice-program-${{ needs.missing.outputs.fingerprint }}-${{ matrix.runner }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+        runner: ${{ fromJSON(needs.missing.outputs.runners) }}
     steps:
       - uses: actions/checkout@v4
         with:

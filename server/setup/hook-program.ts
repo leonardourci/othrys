@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { TitanError } from '#store/errors.ts'
 import { configuredHome } from '#store/paths.ts'
 
@@ -20,9 +21,7 @@ function builtFile({ path }: { path: string[] }): string | undefined {
       '..',
     ),
     join(
-      import.meta.dirname,
-      '..',
-      '..',
+      OTHRYS_ROOT,
       'dist',
     ),
   ].map(build => join(

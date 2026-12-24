@@ -13,7 +13,7 @@ import { requestPause } from '#pauses/request.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { legacyTaskPause } from './setup/legacy.ts'
 import { taskFolder } from './setup/task-folder.ts'
-import { othrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { othrys, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let app: Othrys
 beforeAll(async () => {
@@ -681,6 +681,19 @@ test(
         'project-work',
       ],
     })).code).toBe('PAUSED')
+    const chatLines = ({ titan }: { titan: Titan }) => readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    }).flatMap(event => event.type === 'titan.message' && event.data.kind === 'divider' && !event.data.task
+      ? [event.data.text] : [])
+    expect(chatLines({ titan: first })).toEqual([
+      'Stopped by you: shared-pause',
+      'Resumed: shared-pause',
+    ])
+    expect(chatLines({ titan: second })).toEqual([
+      'Stopped by you: shared-pause',
+      'Resumed: shared-pause',
+    ])
   },
 )
 

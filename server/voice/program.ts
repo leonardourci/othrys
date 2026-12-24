@@ -3,6 +3,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { RELEASE_TAG, runningVersion, type OthrysVersion } from '#cli/version.ts'
 import { isCanary } from '#cli/version-name.ts'
 import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { log } from '#core/diagnostics.ts'
 import { voiceAssetCache } from './asset-cache.ts'
 import { readVoiceAsset, VoiceAssetUnavailable, type VoiceAsset } from './asset-source.ts'
@@ -36,10 +38,11 @@ function programPaths() {
       `../voice-server/${name}`,
       import.meta.url,
     )),
-    fileURLToPath(new URL(
-      `../../voice-server/target/release/${name}`,
-      import.meta.url,
-    )),
+    join(
+      OTHRYS_ROOT,
+      'voice-server/target/release',
+      name,
+    ),
   ]
 }
 

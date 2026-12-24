@@ -37,7 +37,6 @@ export function useLevels({
   const starts = useStartsNow({
     command,
     document: saved?.document,
-    ready: !!saved,
   })
 
   const send = async ({ build }: { build: BuildPatch }) => {
@@ -178,26 +177,6 @@ export function useLevels({
     },
   })
 
-  const setEffort = ({
-    level,
-    effort,
-  }: {
-    level: LevelName
-    effort: string
-  }) => write({
-    build: ({ document }) => ({
-      levels: {
-        [level]: {
-          models: levelIn({
-            document,
-            level,
-          }).models,
-          effort,
-        },
-      },
-    }),
-  })
-
   return {
     document: saved?.document,
     effective,
@@ -205,7 +184,6 @@ export function useLevels({
     nowError: starts?.error,
     editModels,
     moveModel,
-    setEffort,
   }
 }
 

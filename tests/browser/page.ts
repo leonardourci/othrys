@@ -44,6 +44,7 @@ export async function openTitan({
   reducedMotion = false,
   viewport = VIEWPORT,
   touch = false,
+  timezone,
   beforeLoad,
 }: {
   port: number
@@ -52,6 +53,7 @@ export async function openTitan({
   reducedMotion?: boolean
   viewport?: typeof VIEWPORT
   touch?: boolean
+  timezone?: string
   beforeLoad?({ page }: { page: Page }): Promise<void>
 }): Promise<Page> {
   let browser = browsers.get(engine)
@@ -80,6 +82,7 @@ export async function openTitan({
     viewport,
     hasTouch: touch,
     isMobile: touch,
+    timezoneId: timezone,
     reducedMotion: reducedMotion ? 'reduce' : 'no-preference',
   })
   contexts.add(context)

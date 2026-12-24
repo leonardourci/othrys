@@ -21,14 +21,14 @@ A first-class integration is a program that is useful without Othrys, and that O
 - [ ] **Honest.** What it does not know is empty, never guessed. The README lists what was tried and what was not.
 - [ ] **Private.** It listens on its own computer only and refuses requests from web pages. Other computers reach it through `tailscale serve`.
 - [ ] **Bounded.** What it saves has a limit in size and age, and the README names both.
-- [ ] **Logged like Othrys.** One JSON line for each action, with `v`, `at`, `level`, `operation`, `ms` and an error's kind, following [Diagnostic logs](../../../docs/development.md#diagnostic-logs) and never holding private content. It logs its start and stop, its version, a source that stopped answering and a request that failed. Alone, the lines go to a small file it rotates itself, and a command prints them.
+- [ ] **Logged like Othrys.** Its lines follow [A program of its own](../../../docs/logging.md#a-program-of-its-own), alone and together with Othrys. [write-logs](../write-logs/SKILL.md) has the steps.
 
 ## In Othrys
 
 - [ ] **Installs it** after a click that names the size, or with a command. It checks the size and the SHA-256 before the first start.
 - [ ] **Starts it** so that a restart of Othrys does not end it, and finds the one that is already running.
 - [ ] **Updates it** after an upgrade, without asking again.
-- [ ] **Explains it.** Settings shows whether it is installed, running and which version, and says a failure in plain words. Its log lines go into Othrys's logs with their source.
+- [ ] **Explains it.** Settings shows whether it is installed, running and which version, and says a failure in plain words.
 - [ ] **Works without it.** Missing, stopped, old or slow, it takes only its own part of the page away. Nothing else waits for it, and it never blocks an agent.
 - [ ] **Can be replaced** by an address in `settings.json`. Othrys then never starts, stops or updates it.
 
