@@ -13,7 +13,7 @@ import type { ViewPreferences } from '#preferences/model.ts'
 import { traces } from '#preferences/view.ts'
 import type { Command } from '#web-app/connection.ts'
 import { firstTextShown, forgetSend, markSend } from '#web-app/log.ts'
-import { WidthGrip } from '#web-preferences/width-grip.tsx'
+import { WidthLine } from '#web-preferences/width-line.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { UpgradeRow } from '#web-upgrade/upgrade-row.tsx'
@@ -714,7 +714,7 @@ export const TitanChat = memo(function TitanChat({
           />
         )}
       />
-      <WidthGrip
+      <WidthLine
         label="Resize Titan panel"
         field="titanWidth"
         view={view}

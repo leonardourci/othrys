@@ -1117,7 +1117,7 @@ export function TitanView({
     >
       <div
         ref={setLayer}
-        className={`app titan-workspace group/workspace flex h-full flex-none snap-start flex-col overflow-clip border-r border-line text-ui leading-normal data-[collapsed=true]:w-10 data-[collapsed=true]:min-w-0 max-phone:w-max max-phone:max-w-none max-phone:min-w-screen max-phone:border-r-0 max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0 ${workspaceReady ? 'w-max max-w-screen' : 'w-screen'}`}
+        className={`app titan-workspace group/workspace flex h-full flex-none snap-start flex-col overflow-clip border-line text-ui leading-normal data-[collapsed=true]:w-10 data-[collapsed=true]:min-w-0 data-[collapsed=true]:border-r max-phone:w-max max-phone:max-w-none max-phone:min-w-screen max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0 ${workspaceReady ? 'w-max max-w-screen' : 'w-screen'}`}
         data-ui-surface="workspace"
         data-titan-workspace={navigation.titanId}
         data-active={active}

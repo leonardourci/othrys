@@ -27,7 +27,7 @@ export function Resize({
   onReset,
 }: {
   label: string
-  // Keeps the grip within the panel, for a panel that can end at the window's edge.
+  // Keeps the drag area within the panel, for a panel that can end at the window's edge.
   inside?: boolean
   value: number
   min: number
@@ -90,8 +90,8 @@ export function Resize({
     }
   }
 
-  const place = inside ? 'right-0 w-2 after:right-0' : '-right-2.25 w-3 after:left-0.5'
-  const keyboardFocus = pointerFocused ? '' : 'focus-visible:after:bg-gold focus-visible:after:opacity-100'
+  const place = inside ? '-right-px w-2.25 after:right-0' : '-right-2.25 w-2.5 after:left-px'
+  const keyboardFocus = pointerFocused ? '' : 'focus-visible:after:bg-gold'
 
   return (
     <div
@@ -104,7 +104,7 @@ export function Resize({
       aria-valuetext={`${preview ?? value} pixels`}
       aria-valuenow={preview ?? value}
       data-resizing={preview !== null}
-      className={`absolute inset-y-0 z-6 cursor-col-resize touch-none outline-none after:absolute after:top-resize-grip after:block after:h-11 after:w-1 after:rounded-sm after:bg-muted after:opacity-70 after:transition-colors hover:after:bg-gold hover:after:opacity-100 data-[resizing=true]:after:bg-gold data-[resizing=true]:after:opacity-100 max-phone:hidden ${place} ${keyboardFocus}`}
+      className={`absolute inset-y-0 z-6 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:w-px data-[resizing=true]:after:bg-gold max-phone:hidden ${place} ${keyboardFocus}`}
       onPointerDown={e => {
         if (e.button !== 0 || !e.isPrimary) {
           return
