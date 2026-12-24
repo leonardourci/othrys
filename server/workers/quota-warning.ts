@@ -1,18 +1,51 @@
+import type { TitanState } from '#core/model.ts'
 import { applyDecision } from '#core/decision.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { readSettings } from '#settings/store.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { quotaLeft } from './quota-state.ts'
+import { agentActivity } from './activity.ts'
+import { quotaLeft, quotaLimitApplies } from './quota-state.ts'
 import type { PlanWindow } from './provider.ts'
+
+function workersOn({
+  state,
+  account,
+  limit,
+  task,
+}: {
+  state: TitanState
+  account: string
+  limit: string
+  task?: string
+}): string[] {
+  return Object.values(state.cards).filter(card => {
+    const working = card.id === task || agentActivity({
+      card,
+      cards: state.cards,
+      sessions: state.sessions,
+      ownSessionOnly: true,
+    }) === 'working'
+
+    const onAccount = card.id !== TITAN_CARD && card.agent?.account === account
+
+    return onAccount && working && quotaLimitApplies({
+      limit,
+      model: card.settings?.model,
+    })
+  })
+    .map(card => card.id)
+}
 
 export async function recordQuotaWarnings({
   titanId,
+  task,
   account,
   limits,
 }: {
   titanId: string
+  task?: string
   account?: string
   limits?: PlanWindow[]
 }): Promise<void> {
@@ -42,13 +75,28 @@ export async function recordQuotaWarnings({
 
     const id = `quota-warning:${account}:${encodeURIComponent(limit.label)}:${window}`
 
-    if (loadTitan({ titanId }).state.eventIds[id] !== undefined) {
+    const state = loadTitan({ titanId }).state
+    const lines = [
+      TITAN_CARD,
+      ...workersOn({
+        state,
+        account,
+        limit: limit.label,
+        task,
+      }),
+    ].map(card => ({
+      card,
+      id: card === TITAN_CARD ? id : `${id}:${card}`,
+    })).filter(line => state.eventIds[line.id] === undefined)
+
+    if (!lines.length) {
       continue
     }
 
-    const text = quotaLeft({
+    const shown = state.titanMessages?.find(message => message.id === id)?.text
+    const text = shown ?? quotaLeft({
       account,
-      labels: loadTitan({ titanId }).state.accountLabels,
+      labels: state.accountLabels,
       limit: limit.label,
       left: remaining,
       resetsAt: reset?.toISOString(),
@@ -56,31 +104,34 @@ export async function recordQuotaWarnings({
     await withWriter({
       titanId,
       fn: ({ writer }) => {
-        if (writer.state.eventIds[id] !== undefined) {
-          return
-        }
+        for (const line of lines) {
+          if (writer.state.eventIds[line.id] !== undefined) {
+            continue
+          }
 
-        applyDecision({
-          writer,
-          decision: titanEvent({
-            state: writer.state,
-            cardId: TITAN_CARD,
-            meta: {
-              actor: 'othrys',
-              at: new Date().toISOString(),
-              id,
-            },
-            change: {
-              type: 'titan.message',
-              data: {
-                action: 'worker',
-                kind: 'divider',
-                text,
-                titan: writer.state.config!.titan.id,
+          applyDecision({
+            writer,
+            decision: titanEvent({
+              state: writer.state,
+              cardId: TITAN_CARD,
+              meta: {
+                actor: 'othrys',
+                at: new Date().toISOString(),
+                id: line.id,
               },
-            },
-          }),
-        })
+              change: {
+                type: 'titan.message',
+                data: {
+                  action: 'worker',
+                  kind: 'divider',
+                  text,
+                  titan: writer.state.config!.titan.id,
+                  ...(line.card === TITAN_CARD ? {} : { task: line.card }),
+                },
+              },
+            }),
+          })
+        }
       },
     })
   }

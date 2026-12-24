@@ -1180,6 +1180,7 @@ export function createLiveSessions({
         if (typeof activity !== 'string' && activity.type === 'usage') {
           await recordQuotaWarnings({
             titanId: currentOwner().titanId,
+            task: card.id,
             account: card.agent.account,
             limits: activity.limits,
           })
