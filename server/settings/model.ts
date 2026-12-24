@@ -5,6 +5,7 @@ import type { ViewPreferences } from '#preferences/model.ts'
 import type { UpgradeChannel } from '#upgrade/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { SeenChanges } from '#changelog/seen.ts'
+import type { Polis } from '#poleis/poleis.service.ts'
 
 export const SHARED_VIEW_KEYS = [
   'theme',
@@ -83,7 +84,11 @@ export interface Settings extends SharedView {
   whatsNewSeen: SeenChanges
 }
 
-export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>> }
+export type PageSettings = Settings & {
+  titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>>
+  // Read only: poleis change in settings.json, not through settings set.
+  poleis: Record<string, Polis>
+}
 
 export const SETTING_KEYS = [
   'quotaWarningPercent',

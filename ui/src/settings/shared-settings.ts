@@ -34,6 +34,8 @@ const titanSettings = ({
   }
 }
 
+const NO_POLEIS: PageSettings['poleis'] = {}
+
 const resources = new Map<string, ReturnType<typeof createShared>>()
 
 const applied = ({
@@ -59,6 +61,7 @@ const applied = ({
     helper: settings.helper,
     helperTurnMinutes: settings.helperTurnMinutes,
     reviewMinutes: settings.reviewMinutes,
+    poleis: settings.poleis,
     titans: titanId && own ? {
       ...settings.titans,
       [titanId]: {
@@ -156,6 +159,11 @@ export function useSharedSettings({ titanId }: { titanId?: string } = {}): Setti
     settings,
     titanId,
   })
+}
+
+// A page that kept settings from before the server sent poleis reads none until the next push.
+export function usePoleis(): PageSettings['poleis'] {
+  return useSharedSettingsState()?.settings.poleis ?? NO_POLEIS
 }
 
 export function saveSharedSettings({
