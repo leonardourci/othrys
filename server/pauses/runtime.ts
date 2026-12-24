@@ -11,7 +11,7 @@ import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Card } from '#tasks/model.ts'
-import { mayRun, projectPause, runBlocker, scopeIncludes } from './gate.ts'
+import { mayRun, projectPause, runBlocker, scopeIncludes, workToResume } from './gate.ts'
 import { changePause } from './change.ts'
 import { pendingSteering } from '#workers/steering.ts'
 import { probeAccountQuota } from '#workers/account-waits.ts'
@@ -182,6 +182,31 @@ export function createPauseControl({
       const queued = card.replies?.some(reply => reply.worker && reply.state === 'queued')
       const steering = pendingSteering({ card })[0]
 
+      if (!workToResume({ card })) {
+        await write({
+          fn: ({ writer }) => applyDecision({
+            writer,
+            decision: titanEvent({
+              state: writer.state,
+              cardId: card.id,
+              meta: {
+                actor: 'othrys',
+                at: new Date().toISOString(),
+                id: `${work.id}:resumed:${card.id}`,
+              },
+              change: {
+                type: 'task.pause-resumed',
+                data: { pause: work.id },
+              },
+            }),
+          }),
+        })
+
+        if (!queued && !steering) {
+          continue
+        }
+      }
+
       if (card.id !== input && !queued) {
         if (quotaOnly) {
           quotaResumes.add(key)
@@ -312,12 +337,13 @@ export function createPauseControl({
 
         const queued = card.replies?.find(reply => reply.worker && reply.state === 'queued')
         const steering = pendingSteering({ card })[0]
+        const work = workToResume({ card })
 
-        if (card.id !== TITAN_CARD && !card.interruptedWork && !queued && !steering) {
+        if (card.id !== TITAN_CARD && !work && !queued && !steering) {
           continue
         }
 
-        const retry = queued?.id ?? steering?.id ?? `${card.interruptedWork?.id}:pause-resume:${card.id}`
+        const retry = queued?.id ?? steering?.id ?? `${work?.id}:pause-resume:${card.id}`
         const candidate = card.id === TITAN_CARD ? withAccount({
           state,
           agent: titanCandidate({

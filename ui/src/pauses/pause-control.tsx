@@ -4,7 +4,7 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import type { TitanState } from '#core/model.ts'
-import { projectPause } from '#pauses/gate.ts'
+import { projectPause, workToResume } from '#pauses/gate.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
@@ -22,7 +22,7 @@ function titanConfirmation({
   cards: TitanState['cards']
 }) {
   const workers = Object.values(cards).filter(card => card.id !== TITAN_CARD && (paused
-    ? card.interruptedWork
+    ? workToResume({ card })
     : (card.sessionActivity ?? card.activity) === 'working')).length
   const plural = workers === 1 ? 'worker' : 'workers'
 

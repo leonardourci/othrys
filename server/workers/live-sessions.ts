@@ -1,5 +1,5 @@
 import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
-import { requireMayRun, runBlocker } from '#pauses/gate.ts'
+import { requireMayRun, runBlocker, workToResume } from '#pauses/gate.ts'
 import { markQuotaWaiting, recordQuotaObservation } from './quota-observation.ts'
 import { finishQuotaProbe } from './account-waits.ts'
 import { recordQuotaWarnings } from './quota-warning.ts'
@@ -621,7 +621,7 @@ export function createLiveSessions({
 
           const original = item.original ?? item.text
           const latest = loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]
-          const interrupted = latest?.interruptedWork
+          const interrupted = latest && workToResume({ card: latest })
 
           if (interrupted && ![...resumedInputs.values()].includes(interrupted.id)) {
             const jobs = interrupted.jobs.length ? ` Jobs stopped with you: ${interrupted.jobs.join(', ')}.` : ''

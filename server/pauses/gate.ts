@@ -1,5 +1,6 @@
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
+import { taskDone } from '#tasks/select.ts'
 import { TitanError } from '#store/errors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Pause, PauseScope } from './model.ts'
@@ -39,6 +40,9 @@ export function scopeIncludes({
   return !!card.project
     && projectFolderName({ name: card.project }) === projectFolderName({ name: scope.project })
 }
+
+export const workToResume = ({ card }: { card: Card }) =>
+  taskDone({ card }) ? undefined : card.interruptedWork
 
 export function runBlocker({
   state,

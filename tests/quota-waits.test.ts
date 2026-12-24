@@ -2497,3 +2497,129 @@ test(
     }).length).toBeLessThan(5)
   },
 )
+
+test(
+  'the end of a usage limit leaves done and cancelled tasks asleep, also once reopened, and continues the one reopened before it',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const keys = [
+      'done',
+      'cancelled',
+      'reopened',
+    ]
+    const folders = new Map<string, string>()
+
+    for (const key of keys) {
+      const held = app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes(`Brief for ${key}`),
+        hold: true,
+      })
+      onTestFinished(() => held.release())
+      folders.set(
+        key,
+        (await startWorker({
+          titan,
+          key,
+        })).folder,
+      )
+    }
+
+    const heardBy = ({ key }: { key: string }) => received({
+      harness: 'claude',
+      folder: folders.get(key),
+    })
+    const tasks = new Map(await Promise.all(keys.map(async key => [
+      key,
+      (await titan.task({ key })).id as string,
+    ] as const)))
+
+    const interrupted = () => {
+      const { cards } = loadTitan({ titanId: titan.id }).state
+
+      return keys.filter(key => cards[tasks.get(key)!]?.interruptedWork)
+    }
+
+    await runOutOfQuota({
+      titan,
+      key: 'last-turn',
+      resetsAt: '2026-12-24T02:00:00Z',
+    })
+    await until({
+      what: 'every worker to stop for the limit',
+      check: () => interrupted().length === keys.length
+        && app.claude.sessions.filter(session => [...folders.values()].includes(session.cwd))
+          .every(session => session.closed),
+    })
+
+    for (const key of keys) {
+      await titan.owner({
+        args: [
+          'outcome',
+          key,
+          key === 'done' ? 'done' : 'cancelled',
+        ],
+      })
+    }
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'reopened',
+        '--clear',
+      ],
+    })
+    expect(interrupted()).toEqual(keys)
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: () => {
+        clock.set({ at: '2026-12-24T03:00:00Z' })
+      },
+    })
+    await until({
+      what: 'the reopened task to continue after the reset',
+      check: () => heardBy({ key: 'reopened' }).some(text => text.includes('Read the current task state and continue')),
+    })
+    await until({
+      what: 'the reset to settle what the limit stopped',
+      check: () => interrupted().length === 0,
+    })
+    expect(heardBy({ key: 'done' })).toHaveLength(1)
+    expect(heardBy({ key: 'cancelled' })).toHaveLength(1)
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'cancelled',
+        '--clear',
+      ],
+    })
+
+    for (const key of [
+      'done',
+      'cancelled',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'send',
+          key,
+          '--harness',
+          'claude',
+          '--text',
+          `Explain the ${key} result`,
+        ],
+      })
+      await until({
+        what: 'a message sent on purpose to arrive',
+        check: () => heardBy({ key }).some(text => text.includes(`Explain the ${key} result`)),
+      })
+      expect(heardBy({ key })).toHaveLength(2)
+      expect(heardBy({ key })[1]).not.toContain('Resumed after a pause')
+    }
+  },
+)
