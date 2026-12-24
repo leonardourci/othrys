@@ -2999,6 +2999,158 @@ test.each([
   },
 )
 
+const LOST_MERGE_AT = '2026-12-24T10:00:00Z'
+const REQUEST_OVER = '10:01:00'
+const REQUEST_OVER_AT = `2026-12-24T${REQUEST_OVER}Z`
+const openPullRequest = {
+  state: 'open',
+  checks: '1 passed, 0 failed, 1 total',
+}
+
+test.each([
+  {
+    name: 'a 502',
+    lostAnswer: { error: 'error: HTTP 502: Bad Gateway' },
+  },
+  {
+    name: 'a 429',
+    lostAnswer: { error: 'error: HTTP 429: Too Many Requests' },
+  },
+  {
+    name: 'nothing before the call is stopped',
+    lostAnswer: {},
+  },
+])(
+  'a merge GitHub answers with $name is submitted again by the next merge, but not while the first may still run',
+  async ({ lostAnswer }) => {
+    const clock = useFakeClock({
+      now: LOST_MERGE_AT,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const {
+      file,
+      merge,
+    } = await linkedPullRequest({
+      titan,
+      number: 233,
+      pullRequest: {
+        ...openPullRequest,
+        lostAnswer,
+      },
+    })
+    const lost = await titan.ownerRefused({ args: merge })
+    expect(lost.code).toBe('MERGE_FAILED')
+    expect(lost.error).toContain(REQUEST_OVER)
+    expect(merges({ number: 233 })).toBe(1)
+
+    writeRecord({
+      file,
+      content: JSON.stringify(openPullRequest),
+    })
+    const early = await titan.owner({ args: merge })
+    expect(early.merge).toBe('unknown')
+    expect(early.detail).toContain(REQUEST_OVER)
+    expect(merges({ number: 233 })).toBe(1)
+
+    clock.set({ at: REQUEST_OVER_AT })
+    writeRecord({
+      file,
+      content: JSON.stringify({
+        ...openPullRequest,
+        queueError: 'error: HTTP 502: Bad Gateway',
+      }),
+    })
+    expect((await titan.owner({ args: merge })).merge).toBe('unknown')
+    expect(merges({ number: 233 })).toBe(1)
+
+    writeRecord({
+      file,
+      content: JSON.stringify(openPullRequest),
+    })
+    expect((await titan.owner({ args: merge })).merge).toBe('merged')
+    expect(merges({ number: 233 })).toBe(2)
+  },
+)
+
+test(
+  'a merge that went through although its answer was lost is confirmed and not submitted again',
+  async () => {
+    const clock = useFakeClock({
+      now: LOST_MERGE_AT,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const { merge } = await linkedPullRequest({
+      titan,
+      number: 234,
+      pullRequest: {
+        ...openPullRequest,
+        lostAnswer: {
+          error: 'error: HTTP 502: Bad Gateway',
+          merged: true,
+        },
+      },
+    })
+
+    expect((await titan.ownerRefused({ args: merge })).code).toBe('MERGE_FAILED')
+    clock.set({ at: REQUEST_OVER_AT })
+    expect((await titan.owner({ args: merge })).merge).toBe('merged')
+    expect(merges({ number: 234 })).toBe(1)
+  },
+)
+
+test(
+  'a merge cut by a server restart is submitted again once its request is over',
+  async () => {
+    const clock = useFakeClock({
+      now: LOST_MERGE_AT,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const {
+      file,
+      merge,
+    } = await linkedPullRequest({
+      titan,
+      number: 235,
+      pullRequest: {
+        ...openPullRequest,
+        lostAnswer: {
+          error: 'error: HTTP 502: Bad Gateway',
+          held: true,
+        },
+      },
+    })
+    const gate = join(
+      github,
+      'merge-gate.json',
+    )
+    const cut = titan.ownerRefused({ args: merge })
+    await until({
+      what: 'GitHub to hold the merge request',
+      check: () => existsSync(`${gate}.ready`),
+    })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: async () => {
+        rmSync(gate)
+        await cut
+      },
+    })
+    writeRecord({
+      file,
+      content: JSON.stringify(openPullRequest),
+    })
+
+    expect((await titan.owner({ args: merge })).merge).toBe('unknown')
+    expect(merges({ number: 235 })).toBe(1)
+    clock.set({ at: REQUEST_OVER_AT })
+    expect((await titan.owner({ args: merge })).merge).toBe('merged')
+    expect(merges({ number: 235 })).toBe(2)
+  },
+)
+
 test(
   'starting a task keeps task branches from tracking the default branch',
   async () => {

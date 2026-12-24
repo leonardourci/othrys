@@ -2,6 +2,7 @@ import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { log } from '#core/diagnostics.ts'
 import { OTHRYS_ACTOR } from '#core/actors.ts'
+import type { Output } from '#core/cli-support.ts'
 import { pullRequestMergeEvidence } from '#integrations/github/merge-evidence.ts'
 import { titanConfig } from '#titan/config.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -13,6 +14,47 @@ import { taskLanding } from './rule.ts'
 const green = ({ link }: { link: Link }) => link.kind === 'github_pr' && link.state === 'open'
   && !link.draft && !link.mergeAttempt && ranChecks({ checks: link.checks })
   && !failedChecks({ checks: link.checks }) && !pendingChecks({ checks: link.checks })
+
+// One line per pull request, whether the merge confirmed it or a later read did.
+export const announceAutoMerge = ({
+  titanId,
+  task,
+  url,
+}: {
+  titanId: string
+  task: string
+  url: string
+}) => withWriter({
+  titanId,
+  fn: ({ writer }) => {
+    const decision = titanEvent({
+      state: writer.state,
+      cardId: TITAN_CARD,
+      meta: {
+        id: `auto-merged:${url}`,
+        at: new Date().toISOString(),
+        actor: OTHRYS_ACTOR,
+      },
+      change: {
+        type: 'titan.message',
+        data: {
+          action: 'send',
+          kind: 'routine',
+          task,
+          titan: titanConfig({
+            state: writer.state,
+            id: titanId,
+          }).titan.id,
+          text: `Merged ${url} by itself: every check was green and the project merges automatically.`,
+        },
+      },
+    })
+
+    if ('event' in decision) {
+      writer.append({ event: decision.event })
+    }
+  },
+})
 
 export async function mergeGreenPullRequests({ titanId }: { titanId: string }): Promise<void> {
   const { state } = loadTitan({ titanId })
@@ -34,8 +76,10 @@ export async function mergeGreenPullRequests({ titanId }: { titanId: string }): 
         continue
       }
 
+      let outcome: Output
+
       try {
-        await mergeCommand({
+        outcome = await mergeCommand({
           titanId,
           ref: card.id,
           url: link.url,
@@ -58,37 +102,13 @@ export async function mergeGreenPullRequests({ titanId }: { titanId: string }): 
         continue
       }
 
-      await withWriter({
-        titanId,
-        fn: ({ writer }) => {
-          const decision = titanEvent({
-            state: writer.state,
-            cardId: TITAN_CARD,
-            meta: {
-              id: `auto-merged:${link.url}:${evidence.head}`,
-              at: new Date().toISOString(),
-              actor: OTHRYS_ACTOR,
-            },
-            change: {
-              type: 'titan.message',
-              data: {
-                action: 'send',
-                kind: 'routine',
-                task: card.id,
-                titan: titanConfig({
-                  state: writer.state,
-                  id: titanId,
-                }).titan.id,
-                text: `Merged ${link.url} by itself: every check was green and the project merges automatically.`,
-              },
-            },
-          })
-
-          if ('event' in decision) {
-            writer.append({ event: decision.event })
-          }
-        },
-      })
+      if (outcome.merge === 'merged') {
+        await announceAutoMerge({
+          titanId,
+          task: card.id,
+          url: link.url,
+        })
+      }
     }
   }
 }

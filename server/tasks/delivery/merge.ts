@@ -11,7 +11,7 @@ import { githubRefused } from '#integrations/github/api.ts'
 import { MergeRejectedError, mergePullRequest, pullRequestStatus, type PullRequestStatus } from '#integrations/github/pull-request.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
-import { mergeObservation } from './merge-observation.ts'
+import { attemptFailed, mergeObservation, requestOverAt, type MergeAttempt } from './merge-observation.ts'
 import { refreshConfirmedProject } from '#projects/refresh-confirmed.ts'
 import { taskLanding } from './rule.ts'
 import { mergeBranch } from './branch-merge.ts'
@@ -158,6 +158,16 @@ async function datedHeadEvidence({
   }
 }
 
+function nextForUnconfirmed({ attempt }: { attempt: MergeAttempt }): string {
+  const time = new Date(requestOverAt({ attempt })).toISOString()
+    .slice(
+      11,
+      19,
+    )
+
+  return `the request may still go through, so Othrys keeps reading the pull request; if it is still open at ${time} UTC, task merge submits it again`
+}
+
 function mergeNotices({ status }: { status: PullRequestStatus }): void {
   const reasons: string[] = []
 
@@ -268,9 +278,16 @@ export async function mergeCommand({
     })
   }
 
-  let attempt = link.mergeAttempt
+  const earlier = link.mergeAttempt
+  const earlierOutcome = earlier && await readOutcome({ url: link.url })
+  const waitsForEarlier = earlier && earlierOutcome && !attemptFailed({
+    attempt: earlier,
+    outcome: earlierOutcome,
+    at: new Date().toISOString(),
+  })
+  let attempt = waitsForEarlier ? earlier : undefined
 
-  if (status.state !== 'merged' && !attempt) {
+  if (status.state !== 'merged' && !waitsForEarlier) {
     mergeNotices({ status })
     const day = today()
     const dated = await dateNote({
@@ -322,13 +339,7 @@ export async function mergeCommand({
       })
     }
 
-    attempt = {
-      outcome: 'unknown',
-      head: evidence.head,
-      requestedAt: meta.at,
-      by: meta.actor,
-      detail: 'merge requested; awaiting GitHub confirmation',
-    }
+    const { head } = evidence
     const claimed = await withWriter({
       titanId,
       fn: ({ writer }) => {
@@ -359,9 +370,24 @@ export async function mergeCommand({
           refuse({ message: 'the linked pull request was removed or closed' })
         }
 
-        if (current.mergeAttempt || current.state === 'merged') {
-          return false
+        const anotherAttempt = current.mergeAttempt
+          && current.mergeAttempt.requestedAt !== earlier?.requestedAt
+
+        if (anotherAttempt || current.state === 'merged') {
+          return undefined
         }
+
+        const claim: MergeAttempt = {
+          outcome: 'unknown',
+          head,
+          requestedAt: new Date().toISOString(),
+          by: meta.actor,
+          detail: 'merge requested; awaiting GitHub confirmation',
+        }
+        const retried = meta.id !== undefined && Object.hasOwn(
+          writer.state.eventIds,
+          meta.id,
+        )
 
         const decision = decideLink({
           state: writer.state,
@@ -369,26 +395,32 @@ export async function mergeCommand({
           url: link.url,
           link: {
             ...current,
-            mergeAttempt: attempt,
+            mergeAttempt: claim,
           },
-          meta,
+          // The same command sent again submits again, which its first ID would skip as a duplicate.
+          meta: retried ? {
+            ...meta,
+            id: `${meta.id}:${claim.requestedAt}`,
+          } : meta,
         })
 
         if (!('event' in decision)) {
-          return false
+          return undefined
         }
 
         writer.append({ event: decision.event })
 
-        return true
+        return claim
       },
     })
 
     if (claimed) {
+      attempt = claimed
+
       try {
         await merge({
           url: link.url,
-          head: evidence.head,
+          head,
         })
       } catch (error) {
         if (error instanceof MergeRejectedError) {
@@ -406,7 +438,7 @@ export async function mergeCommand({
             decide: ({ state }) => {
               const current = state.cards[card.id]?.links.find(current => current.url === link.url)
 
-              if (!current || current.mergeAttempt?.requestedAt !== attempt?.requestedAt) {
+              if (!current || current.mergeAttempt?.requestedAt !== claimed.requestedAt) {
                 return { skipped: 'unchanged' }
               }
 
@@ -429,14 +461,14 @@ export async function mergeCommand({
         }
 
         refuse({
-          message: `gh-axi could not merge ${link.url}: ${(error as Error).message.trim().slice(-MERGE_ERROR_TAIL_CHARS)}; confirmation remains pending`,
+          message: `gh-axi could not merge ${link.url}: ${(error as Error).message.trim().slice(-MERGE_ERROR_TAIL_CHARS)}; ${nextForUnconfirmed({ attempt: claimed })}`,
           code: 'MERGE_FAILED',
         })
       }
     }
   }
 
-  const outcome = await readOutcome({ url: link.url })
+  const outcome = waitsForEarlier ? earlierOutcome : await readOutcome({ url: link.url })
   const at = new Date().toISOString()
   const receipt = await commit({
     titanId,
@@ -500,6 +532,8 @@ export async function mergeCommand({
     ...receipt,
     merge: outcome.outcome,
     url: link.url,
-    detail: outcome.detail,
+    detail: attempt && outcome.outcome === 'unknown'
+      ? `${outcome.detail}; ${nextForUnconfirmed({ attempt })}`
+      : outcome.detail,
   }
 }

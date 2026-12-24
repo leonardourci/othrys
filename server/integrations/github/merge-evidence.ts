@@ -18,6 +18,8 @@ export type MergeOutcome = {
   commit: string
 } | {
   outcome: 'queued' | 'unknown'
+  // GitHub answered that the pull request is neither merged nor queued, unlike an answer that could not be read.
+  notMerged?: boolean
   detail: string
 }
 
@@ -401,6 +403,7 @@ export async function pullRequestMergeOutcome({ url }: { url: string }): Promise
     }
       : {
         outcome: 'unknown',
+        notMerged: !details.merged,
         detail: 'GitHub has not confirmed a merge or a queue entry',
       }
   } catch (error) {

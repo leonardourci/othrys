@@ -1,6 +1,8 @@
 import { refreshConfirmedProject, refreshTarget } from '#projects/refresh-confirmed.ts'
 import { log } from '#core/diagnostics.ts'
-import { mergeObservation } from './merge-observation.ts'
+import { attemptFailed, mergeObservation } from './merge-observation.ts'
+import { announceAutoMerge } from './auto-merge.ts'
+import { OTHRYS_ACTOR } from '#core/actors.ts'
 import { sendReply } from '#workers/reply.ts'
 import { decideLink } from './links.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -433,6 +435,11 @@ export async function followPullRequests({
     const workflowTimingUnavailable = status.pendingWorkflows === null
     const checksHead = checks ? status.head : link.checksHead
     const at = new Date().toISOString()
+    const mergeFailed = link.mergeAttempt && outcome && attemptFailed({
+      attempt: link.mergeAttempt,
+      outcome,
+      at,
+    })
 
     const workflowsFor = ({ current }: { current: Link }) => {
       if (!checks) {
@@ -459,7 +466,7 @@ export async function followPullRequests({
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
       && link.reviewedReviewCount === reviewedReviewCount
       && (status.title === undefined || link.title === status.title)
-      && sameOutcome && !link.unread && pendingStateUnchanged
+      && sameOutcome && !mergeFailed && !link.unread && pendingStateUnchanged
       && link.checksHead === checksHead
       && Boolean(link.checksVerificationUnavailable) === !checks
       && (!checks || Boolean(link.workflowTimingUnavailable) === workflowTimingUnavailable)
@@ -570,6 +577,14 @@ export async function followPullRequests({
           confirmedAt: at,
         },
       })
+
+      if (recorded.link.mergeAttempt?.by === OTHRYS_ACTOR) {
+        await announceAutoMerge({
+          titanId,
+          task: card.id,
+          url: recorded.link.url,
+        })
+      }
     }
 
     const news = workerNews({
