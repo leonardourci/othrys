@@ -12,7 +12,6 @@ pub struct Rule {
     pub only: &'static [&'static str],
     #[serde(skip)]
     pub hosted: bool,
-    /// Registered by Othrys in the sessions it starts, never in the owner's settings.
     #[serde(skip)]
     pub session: bool,
     #[serde(skip)]

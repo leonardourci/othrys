@@ -29,9 +29,6 @@ interface HookGroup {
   }[]
 }
 
-// The hook that keeps a Claude Code session Othrys starts out of the other poleis' files. Claude Code
-// checks each `if` itself, so the program starts only for a call that may name one of their folders, and
-// without a shell, which could read a damaged program as a script and stop the agent.
 export function polisHook({ polis }: { polis?: string }): HookGroup[] {
   const poleis = readSettingsFile().document.poleis ?? {}
 

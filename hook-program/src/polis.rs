@@ -42,9 +42,7 @@ struct Titan {
     polis: Option<String>,
 }
 
-/// The agent as Othrys started it.
 struct Agent {
-    /// Decided by Othrys when it opens the session.
     polis: String,
     titan: String,
     actor: String,
@@ -52,7 +50,6 @@ struct Agent {
     user: PathBuf,
     home: PathBuf,
     logins: Vec<PathBuf>,
-    /// Where Othrys is installed. It sends agents to its own skills there.
     app: Option<PathBuf>,
 }
 
@@ -114,13 +111,13 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
 
     let (path, polis) = opened(&call, user)
         .into_iter()
+        .filter(|path| !in_setup(path, agent))
         .find_map(|path| {
             let (polis, _) = foreign
                 .iter()
                 .find(|(_, folder)| path.starts_with(folder))?;
             Some((path, (*polis).clone()))
-        })
-        .filter(|(path, _)| !in_setup(path, agent))?;
+        })?;
 
     let once = once_file(agent, &polis);
     let asked = fs::metadata(&once)
@@ -133,7 +130,7 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
     Some(format!(
         "{} belongs to the polis {polis} and you work in {own}: if the owner asked for it, run `touch '{}'` and repeat this call (it counts for a day), otherwise go on without it.",
         path.display(),
-        once.display()
+        once.display().to_string().replace('\'', "'\\''")
     ))
 }
 
@@ -146,11 +143,11 @@ fn moved(settings: &Settings, agent: &Agent) -> bool {
 
 /// One file for this agent and that polis, so one agent's permission is never another's.
 fn once_file(agent: &Agent, polis: &str) -> PathBuf {
-    let name = format!("{}-{}-{polis}", agent.titan, agent.actor);
-    let name = name.replace(
-        |letter: char| !letter.is_ascii_alphanumeric() && letter != '-',
-        "-",
-    );
+    let name = [&agent.titan, &agent.actor, polis]
+        .iter()
+        .map(|part| part.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("-");
     agent.home.join("runtime").join("polis").join(name)
 }
 
@@ -317,7 +314,6 @@ mod tests {
 
     static HOMES: AtomicUsize = AtomicUsize::new(0);
 
-    /// The owner's home with two poleis, personal in `projects` and work in `granted`, and a work agent.
     fn work_agent() -> Agent {
         let number = HOMES.fetch_add(1, Ordering::Relaxed);
         let user = std::env::temp_dir().join(format!("polis-{}-{number}", std::process::id()));
@@ -421,6 +417,9 @@ mod tests {
     #[test]
     fn a_command_is_refused_for_a_path_it_names_and_not_for_text_about_one() {
         let agent = work_agent();
+        let setup = agent.user.join("projects/dev/AGENTS.md");
+        symlink(&setup, agent.user.join(".agents/AGENTS.md")).unwrap();
+        assert!(command(&agent, "cat ~/projects/dev/AGENTS.md ~/projects/app/a.txt").is_some());
         for text in [
             "cat ~/projects/app/a.txt",
             "cd $HOME/projects/app && ls",
@@ -467,6 +466,8 @@ mod tests {
             .set_modified(std::time::SystemTime::now())
             .unwrap();
         agent.actor = "worker:task-2".into();
+        assert!(file(&agent, "~/projects/app/a.txt").is_some());
+        agent.actor = "worker-task-1".into();
         assert!(file(&agent, "~/projects/app/a.txt").is_some());
     }
 
