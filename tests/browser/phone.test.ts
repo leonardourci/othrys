@@ -36,6 +36,7 @@ const SWIPE_XS = [
   180,
   140,
 ]
+const HOLD_FRAMES = 10
 const WIDE_SCREEN_WIDTH = 1440
 const ONE_LINE_HEIGHT = 24
 const SUBPIXEL = 1
@@ -179,6 +180,11 @@ async function swipeSideways({
     })
   }
 
+  // A finger lifted while moving starts a fling, and the next tap would only stop it.
+  await nextFrames({
+    page,
+    count: HOLD_FRAMES,
+  })
   await touch({ type: 'touchEnd' })
   await session.detach()
 }
