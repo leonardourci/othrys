@@ -78,7 +78,6 @@ export function accountWait({
   }))
 }
 
-// The zone stays in the text: agents and the command line read it as written, and the page shows the device's own time.
 export const quotaResetTime = ({ at }: { at: string }): string => new Date(at).toISOString()
   .replace(
     /:\d{2}\.\d{3}Z$/,

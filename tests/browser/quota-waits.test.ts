@@ -47,6 +47,9 @@ test.each([
       touch: width === 390,
       timezone: 'America/Sao_Paulo',
       reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2098-12-31T15:00:00Z'))
+      },
     })
     app.claude.plan({
       titan: titan.id,
@@ -92,6 +95,9 @@ test.each([
       await time.tap()
       await notice.getByText(FULL_TIME).waitFor()
     } else {
+      await time.focus()
+      await page.getByRole('tooltip').filter({ hasText: FULL_TIME })
+        .waitFor()
       await time.hover()
       await page.getByRole('tooltip').filter({ hasText: FULL_TIME })
         .waitFor()

@@ -50,7 +50,6 @@ export const clock = (() => {
   }
 })()
 
-// Zone ids are written without accents.
 const ACCENTED_CITIES: Record<string, string> = { 'Sao Paulo': 'São Paulo' }
 
 const zoneCity = ({ zone }: { zone: string }) => {
@@ -79,16 +78,23 @@ export const fullTime = ({ at }: { at: string }) => {
   return `${date}, ${zoneCity({ zone: timeZone })}`
 }
 
-const MOMENT = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z/g
+const RESET_MOMENT = /(\bresets )(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z)/g
 
-// Othrys writes a reset as a UTC moment; the page shows it in the time of the device.
 export const withDeviceTimes = ({ text }: { text: string }) => text.replace(
-  MOMENT,
-  at => {
+  RESET_MOMENT,
+  (
+    match,
+    prefix: string,
+    at: string,
+  ) => {
     const date = new Date(at)
 
+    if (Number.isNaN(date.getTime())) {
+      return match
+    }
+
     if (date.toDateString() === new Date().toDateString()) {
-      return clock({ at })
+      return `${prefix}${clock({ at })}`
     }
 
     const weekday = date.toLocaleDateString(
@@ -96,6 +102,6 @@ export const withDeviceTimes = ({ text }: { text: string }) => text.replace(
       { weekday: 'long' },
     )
 
-    return `${weekday} ${clock({ at })}`
+    return `${prefix}${weekday} ${clock({ at })}`
   },
 )

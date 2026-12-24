@@ -54,7 +54,7 @@ async function request({
 }
 
 function installedModelLabel({ status }: { status?: VoiceStatus }) {
-  if (!status) {
+  if (!status || status.server?.updating) {
     return 'Checking the installed voice model…'
   }
 
@@ -66,6 +66,10 @@ function installedModelLabel({ status }: { status?: VoiceStatus }) {
 function programStatus({ server }: { server?: VoiceServer }) {
   if (server?.error) {
     return server.error
+  }
+
+  if (server?.updating) {
+    return 'Updating the voice server…'
   }
 
   if (server?.installed) {
@@ -111,7 +115,8 @@ export function VoiceSettingsEditor({
     setRefresh,
   ] = useState(0)
   const programPhase = status?.server?.phase
-  const programBusy = programPhase === 'downloading' || programPhase === 'verifying'
+  const updating = status?.server?.updating === true
+  const programBusy = updating || programPhase === 'downloading' || programPhase === 'verifying'
   const modelBusy = status ? [
     'downloading',
     'verifying',
@@ -168,7 +173,7 @@ export function VoiceSettingsEditor({
           }
 
           setError('')
-          const active = next.server?.phase === 'downloading' || next.server?.phase === 'verifying' || next.phase === 'downloading' || next.phase === 'verifying' || next.phase === 'loading'
+          const active = next.server?.updating || next.server?.phase === 'downloading' || next.server?.phase === 'verifying' || next.phase === 'downloading' || next.phase === 'verifying' || next.phase === 'loading'
           timer = setTimeout(
             poll,
             active ? STATUS_POLL_MS : IDLE_POLL_MS,
@@ -252,7 +257,7 @@ export function VoiceSettingsEditor({
             {programMessage && <p role={status?.server?.error ? 'alert' : 'status'} className="m-0 text-meta text-muted">{programMessage}</p>}
           </div>
           {status && canDownload && !installed && (
-            <ProgressRing value={busy ? percentage : undefined} label="Downloading voice model">
+            <ProgressRing value={busy ? percentage : undefined} label={updating ? 'Updating the voice server' : 'Downloading voice model'}>
               <IconButton
                 icon="download"
                 label="Download model"
