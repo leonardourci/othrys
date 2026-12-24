@@ -461,18 +461,24 @@ test(
 )
 
 test(
-  'installs asked for at the same time run one after the other',
+  'installing and removing at the same time run one after the other',
   async () => {
     const program = fakeVitalsProgram()
     const titan = await useMachines({ here: '' })
-    const install = () => titan.owner(machine({ step: 'install' }))
+    const run = ({ step }: { step: 'install' | 'uninstall' }) => titan.owner(machine({ step }))
+    await run({ step: 'install' })
     await Promise.all([
-      install(),
-      install(),
-      install(),
+      run({ step: 'install' }),
+      run({ step: 'uninstall' }),
+      run({ step: 'install' }),
     ])
 
-    expect(program.calls()).toHaveLength(3)
+    expect(program.calls().toSorted()).toEqual([
+      'install',
+      'install',
+      'install',
+      'uninstall',
+    ])
     expect(program.overlaps()).toBeUndefined()
   },
 )
