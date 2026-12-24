@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsFile } from '#settings/file.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
@@ -13,7 +13,7 @@ import { editSettings, savedSettings } from './setup/settings-file.ts'
 let othrys: Othrys
 
 beforeAll(async () => {
-  othrys = await startOthrys()
+  othrys = await startOthrys({ probeTimeout: 2000 })
 })
 
 const changeLines = (): unknown[] => readFileSync(
@@ -145,20 +145,22 @@ test.each([
       `#!/bin/sh\n${claude}\n`,
       { mode: 0o755 },
     )
-    const names = (parsed(await operation({
-      env: {
-        ...process.env,
-        PATH: `${bin}:${process.env.PATH}`,
-      },
-      args: [
-        'setup',
-        'check',
-        '--titan',
-        titan.id,
-      ],
-    })).missing as { name: string }[]).map(item => item.name)
+    vi.stubEnv(
+      'PATH',
+      `${bin}:${process.env.PATH}`,
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const answer = await page.send({
+      name: 'setup',
+      args: ['check'],
+    })
 
-    expect(names.includes('auth:claude:test')).toBe(reported)
+    expect(answer.type).toBe('receipt')
+    expect((answer.missing as { name: string }[]).some(item => item.name === 'auth:claude:test')).toBe(reported)
   },
 )
 

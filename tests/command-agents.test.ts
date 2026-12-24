@@ -9,7 +9,7 @@ import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
-  othrys = await startOthrys()
+  othrys = await startOthrys({ stopGrace: 200 })
 })
 
 test(
