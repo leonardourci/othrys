@@ -177,7 +177,6 @@ export async function fakeVitals({ history = 'history' }: { history?: 'history' 
   }
 }
 
-// The program this Othrys brings along: it installs and removes itself as the real one does, in a scratch folder.
 export function fakeVitalsProgram() {
   const folder = mkdtempSync(join(
     tmpdir(),

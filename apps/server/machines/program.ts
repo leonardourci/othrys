@@ -11,8 +11,7 @@ import { builtFile } from '#store/installation.ts'
 import type { MachineProgram } from './model.ts'
 
 const PROGRAM = process.platform === 'win32' ? 'othrys-vitals.exe' : 'othrys-vitals'
-// Its install waits up to 20 seconds for the first answer.
-const PROGRAM_MS = 45_000
+const PROGRAM_TIMEOUT_MS = 45_000
 const REFUSAL_LENGTH = 200
 
 const installedProgram = () => join(
@@ -40,7 +39,6 @@ function ownProgram(): string | undefined {
   })
 }
 
-// With an address of the owner's own, Othrys leaves the program there alone.
 const managed = () => readSettings().settings.machines.here === ''
 
 export function machineProgram(): MachineProgram | undefined {
@@ -59,15 +57,16 @@ async function run({
   program: string
   action: 'install' | 'uninstall'
 }): Promise<void> {
-  await running?.catch(() => undefined)
-  running = (async () => {
+  const previous = running
+  const current = (async () => {
+    await previous?.catch(() => undefined)
     const {
       status,
       stderr,
     } = await runProcess({
       command: program,
       args: [action],
-      timeout: PROGRAM_MS,
+      timeout: PROGRAM_TIMEOUT_MS,
       cacheMs: 0,
     })
 
@@ -82,8 +81,9 @@ async function run({
       })
     }
   })()
+  running = current
 
-  await running
+  await current
 }
 
 export async function installProgram(): Promise<void> {
@@ -130,7 +130,7 @@ const versionOf = async ({ program }: { program: string }) => {
   const { stdout } = await runProcess({
     command: program,
     args: ['--version'],
-    timeout: PROGRAM_MS,
+    timeout: PROGRAM_TIMEOUT_MS,
     cacheMs: 0,
   })
 

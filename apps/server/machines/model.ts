@@ -40,14 +40,12 @@ export interface MachineReading {
 
 export interface MachineProgram {
   installed: boolean
-  // This Othrys has it for this computer.
   offered: boolean
 }
 
 export interface Machine {
   address: string
   reach: 'here' | 'tailscale' | 'address'
-  // Only on this machine, while Othrys manages its othrys-vitals.
   program?: MachineProgram
   reading?: MachineReading
 }

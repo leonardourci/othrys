@@ -6,7 +6,6 @@ export const OTHRYS_ROOT = join(
   import.meta.url.endsWith('.ts') ? '../../..' : '../..',
 )
 
-// A file that comes with this build, also while the server runs from source.
 export function builtFile({ path }: { path: string[] }): string | undefined {
   return [
     join(

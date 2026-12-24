@@ -13,7 +13,6 @@ import type { Receipt } from './connection.ts'
 import { turnTarget } from '#web-workers/pending-turns.ts'
 import type { SendTimings } from './send-timings.ts'
 
-// Their refusal shows where it was asked for, or nowhere, instead of in the workspace's error bar.
 const REFUSED_IN_PLACE = new Set([
   'draft',
   'thread',

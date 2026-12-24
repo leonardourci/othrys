@@ -31,18 +31,17 @@ export function useMachines({
 
   const read = useCallback(
     async ({ address }: { address: string }) => {
-      const keep = ({
-        reading,
-        program,
-      }: Partial<Machine>) => setAnswers(old => {
-        const removed = program?.installed === false
+      const keep = ({ answer }: { answer?: Machine }) => setAnswers(old => {
+        const reading = answer?.reading
+        const removed = answer?.program?.installed === false
         const last = removed ? undefined : old.get(address)?.reading
+        const program = answer ? answer.program : old.get(address)?.program
 
         return new Map(old).set(
           address,
           {
             reading: reading ?? last,
-            program: program ?? old.get(address)?.program,
+            program,
             state: reading ? 'answers' : 'away',
           },
         )
@@ -56,7 +55,7 @@ export function useMachines({
             address,
           ],
         }) as unknown as { machines: Machine[] }
-        keep(machines[0] ?? {})
+        keep({ answer: machines[0] })
       } catch {
         keep({})
       }

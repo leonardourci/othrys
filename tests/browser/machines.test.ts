@@ -20,7 +20,6 @@ async function openMachines({
   others = [],
   phone = false,
 }: {
-  // Without one, this machine answers where Othrys installs the program itself.
   here?: Vitals
   others?: Vitals[]
   phone?: boolean
