@@ -30,7 +30,7 @@ const EXPANDED_TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transpare
 const EDITED_SEGMENT = '[&_.input]:h-6 [&_.input]:w-auto! [&_.input]:max-w-90 [&_.input]:min-w-24 [&_.input]:py-0 [&_.input]:whitespace-nowrap [&_.titan-name-note]:hidden'
 const DRAGGED_SEGMENT = '[[data-drag-preview]_&]:rounded-full [[data-drag-preview]_&]:border [[data-drag-preview]_&]:border-line [[data-drag-preview]_&]:bg-surface'
 
-export interface PolisGroup {
+interface PolisGroup {
   name: string
   icon?: string
   color?: string
@@ -66,7 +66,7 @@ interface SegmentActions {
   taken({ titan }: { titan: string }): string[]
 }
 
-export type ChangeLooks = ({
+type ChangeLooks = ({
   polis,
   icon,
   color,
@@ -130,7 +130,7 @@ export function polisGroups({
   return [...groups.values()]
 }
 
-export function PolisIcon({
+function PolisIcon({
   icon,
   size = ICON_SIZE.control,
 }: {
