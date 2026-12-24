@@ -17,9 +17,13 @@ interface ScopeState {
 }
 
 const savedScopes = new Map<string, ScopeState | undefined>()
+let savedScopesRevision = 0
+
+export const pauseFilesRevision = (): number => savedScopesRevision
 
 export function clearPauseFiles(): void {
   savedScopes.clear()
+  savedScopesRevision++
 }
 
 function projectFile({ project }: { project: string }): string {
@@ -144,6 +148,7 @@ export function savePauseScope({
     path,
     value,
   )
+  savedScopesRevision++
 }
 
 function newerScope({

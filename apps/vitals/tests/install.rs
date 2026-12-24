@@ -1,11 +1,11 @@
 use std::{
     io::{Read, Write},
     net::TcpStream,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Command,
 };
 
-fn vitals(program: &PathBuf, command: &str) -> String {
+fn vitals(program: &Path, command: &str) -> String {
     let output = Command::new(program).arg(command).output().unwrap();
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{command}: {error}");

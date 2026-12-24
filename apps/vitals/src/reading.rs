@@ -171,7 +171,7 @@ pub fn memory() -> Option<Space> {
 }
 
 pub fn home_disk() -> Option<Space> {
-    let home = home_folder_named_like_a_disk_mount()?;
+    let home = home_folder_to_match_mounts()?;
     let disks = Disks::new_with_refreshed_list().ok()?;
     let disk = disks
         .iter()
@@ -183,7 +183,7 @@ pub fn home_disk() -> Option<Space> {
     })
 }
 
-fn home_folder_named_like_a_disk_mount() -> Option<PathBuf> {
+fn home_folder_to_match_mounts() -> Option<PathBuf> {
     let home = std::env::home_dir()?;
     if cfg!(windows) {
         return Some(home);

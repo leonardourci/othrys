@@ -14,6 +14,7 @@ import type { createThreadSubscriptions } from '#core/thread-subscriptions.ts'
 import type { createFileIndex } from '#projects/file-index.ts'
 import { cliCommand } from './cli-command.ts'
 import { compactCommand } from './compact.ts'
+import { documentsCommand } from './documents.ts'
 import { filesCommand } from './files.ts'
 import { memoryCommand } from './memory.ts'
 import { settingsTextCommand } from './settings-text.ts'
@@ -250,6 +251,7 @@ export function createServerCommands({
       'models',
       'files',
       'memory',
+      'documents',
       'settings-text',
       'draft',
       'compact',
@@ -339,6 +341,13 @@ export function createServerCommands({
           })
         } else if (name === 'memory') {
           memoryCommand({
+            ws,
+            id,
+            args,
+            send,
+          })
+        } else if (name === 'documents') {
+          await documentsCommand({
             ws,
             id,
             args,
