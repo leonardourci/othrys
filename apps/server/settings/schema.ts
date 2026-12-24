@@ -1,3 +1,4 @@
+import { DEFAULT_MACHINES } from '#machines/model.ts'
 import { DEFAULT_VOICE, VOICE_IDLE_OPTIONS } from '#voice/model.ts'
 import { LOG_MODES } from '#core/log-line.ts'
 import { POLIS_NAME } from '#memory/owner-polis.ts'
@@ -200,6 +201,32 @@ const RAW_GLOBAL_SCHEMA = {
       idleUnload: {
         type: 'string',
         enum: VOICE_IDLE_OPTIONS,
+      },
+    },
+  },
+  machines: {
+    type: 'object',
+    description: 'The machines the Usage window shows, each read from the othrys-vitals that runs on it.',
+    default: DEFAULT_MACHINES,
+    additionalProperties: true,
+    required: [
+      'here',
+      'others',
+    ],
+    properties: {
+      here: {
+        type: 'string',
+        pattern: '^(https?://[^\\s/]+)?$',
+        description: 'Where othrys-vitals answers on this machine, or empty for its own http://127.0.0.1:4748. With an address of your own, Othrys never installs or updates it.',
+      },
+      others: {
+        type: 'array',
+        description: 'Where othrys-vitals answers on your other machines, such as https://homelab.tail1234.ts.net:4748. Take an address out to remove that machine.',
+        items: {
+          type: 'string',
+          pattern: '^https?://[^\\s/]+$',
+        },
+        uniqueItems: true,
       },
     },
   },
@@ -599,6 +626,19 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   titans: {
     ...titanIds({ description: 'The Titans that show the project’s row; an empty list detaches it everywhere and keeps its settings.' }),
     affects: ['which Titans’ rows, memory lists and task pickers show the project'],
+  },
+  poleis: {
+    type: 'array',
+    description: 'The poleis the project is attached to. A task runs in the polis of its Titan when that one is listed, in the only one listed when it is not, and otherwise in its Titan’s polis with a warning. Leave it out to let the project’s folder decide. A task that has started stays in its polis.',
+    items: text({
+      description: 'A polis, as in poleis.<name>',
+      pattern: POLIS_NAME,
+    }),
+    uniqueItems: true,
+    affects: [
+      'which accounts new workers of the project may start on',
+      'which agents may open its folder and its memory',
+    ],
   },
   landing: {
     ...choice({

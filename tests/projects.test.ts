@@ -82,11 +82,11 @@ beforeEach(async () => {
     ),
     { recursive: true },
   )
-  // Pull request state comes from this fake gh-axi, never GitHub.
+  // Pull request state comes from this fake gh, never GitHub.
   process.env.OTHRYS_FAKE_GITHUB = github
   Object.assign(
     process.env,
-    fakeGithubTools({ ghAxi: 'gh-axi.mjs' }),
+    fakeGithubTools({ answers: 'gh-answers.mjs' }),
   )
   othrys = await startOthrys({ queueDelay: 100 })
   stopServer = () => othrys.stop()
@@ -2892,6 +2892,45 @@ const openPullRequest = {
   state: 'open',
   checks: '1 passed, 0 failed, 1 total',
 }
+
+test(
+  'a merge GitHub refuses over its limit goes through as soon as GitHub answers again',
+  async () => {
+    const clock = useFakeClock({
+      now: LOST_MERGE_AT,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const { merge } = await linkedPullRequest({
+      titan,
+      number: 239,
+      pullRequest: openPullRequest,
+    })
+    const refusalFile = join(
+      github,
+      'refusal.json',
+    )
+    writeRecord({
+      file: refusalFile,
+      content: JSON.stringify({
+        status: 403,
+        headers: { 'Retry-After': '20' },
+        message: 'You have exceeded a secondary rate limit.',
+        path: '/pulls/239/merge',
+      }),
+    })
+
+    const refused = await titan.ownerRefused({ args: merge })
+    expect(refused.code).toBe('MERGE_FAILED')
+    expect(refused.error).toContain('GitHub rejected the merge')
+    expect(merges({ number: 239 })).toBe(0)
+
+    rmSync(refusalFile)
+    clock.set({ at: '2026-12-24T10:00:21Z' })
+    expect((await titan.owner({ args: merge })).merge).toBe('merged')
+    expect(merges({ number: 239 })).toBe(1)
+  },
+)
 
 test.each([
   {

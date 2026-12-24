@@ -2,22 +2,88 @@ import type { TitanState } from '#core/model.ts'
 import { join, relative } from 'node:path'
 import { sourceFolder } from '#projects/git-folder.ts'
 import { projectRepo } from '#projects/read.ts'
-import { readSettingsFile } from '#settings/file.ts'
+import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { within } from '#store/paths.ts'
 import type { Card } from '#tasks/model.ts'
 import { realFolder } from './folders.ts'
 import { inPolis, type PolisLimit } from './limit.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
+import type { Polis } from './schema.ts'
+
+function attachedProjectLimit({
+  projects,
+  poleis,
+  folder,
+  own,
+  startedIn,
+}: {
+  projects: SettingsDocument['projects']
+  poleis: Record<string, Polis>
+  folder: string
+  own: string
+  startedIn?: string
+}): PolisLimit | undefined {
+  const [
+    name,
+    project,
+  ] = Object.entries(projects).find(([
+    , { repo },
+  ]) => repo && within({
+    root: realFolder({ path: repo }),
+    path: folder,
+  })) ?? []
+
+  if (!project?.poleis) {
+    return undefined
+  }
+
+  const limit = ({ polis }: { polis: string }) => ({
+    polis,
+    folder,
+    accounts: poleis[polis]!.accounts,
+  })
+
+  if (startedIn && poleis[startedIn]) {
+    return limit({ polis: startedIn })
+  }
+
+  const attached = project.poleis.filter(polis => poleis[polis])
+  const [
+    first,
+    second,
+  ] = attached
+
+  if (!first) {
+    return undefined
+  }
+
+  if (attached.includes(own)) {
+    return limit({ polis: own })
+  }
+
+  if (!second) {
+    return limit({ polis: first })
+  }
+
+  const chosen = poleis[own] ? own : first
+
+  return {
+    ...limit({ polis: chosen }),
+    warning: `project ${name} is attached to the poleis ${attached.join(', ')} and not to ${own}, this Titan’s polis; the task runs in ${chosen}`,
+  }
+}
 
 export function polisFor({
   titanId,
   polis: named,
   folders = [],
+  startedIn,
 }: {
   titanId?: string
   polis?: string
   folders?: (string | undefined)[]
+  startedIn?: string
 }): PolisLimit {
   const { document } = readSettingsFile()
   const { poleis } = document
@@ -33,6 +99,18 @@ export function polisFor({
     }
 
     const real = realFolder({ path: sourceFolder({ path: realFolder({ path: folder }) }) })
+    const ofProject = attachedProjectLimit({
+      projects: document.projects,
+      poleis,
+      folder: real,
+      own: polis,
+      startedIn,
+    })
+
+    if (ofProject) {
+      return ofProject
+    }
+
     const covering = Object.entries(poleis).find(([
       , { folders: roots },
     ]) => roots.some(root => within({
@@ -85,9 +163,12 @@ export function taskPolis({
     ),
   ) : runsIn
 
+  const record = card.launch?.record
+
   return polisFor({
     titanId,
     folders: [source ?? repository],
+    startedIn: record?.once ? undefined : record?.polis,
   })
 }
 

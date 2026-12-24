@@ -25,8 +25,8 @@ description: Coding conventions for Othrys code that AGENTS.md and ESLint do not
 
 ## Imports
 
-- Import a file in the same folder as `./file.ts`. Import every other file through the `package.json` aliases, even inside the same feature: `#tasks/model.ts` for `apps/server/tasks/model.ts` and `#web-shared/ui/icon.tsx` for `ui/src/shared/ui/icon.tsx`. ESLint rejects `../`.
-- Write the file's real extension in the import: `.ts` under `apps/server/`, `.ts` or `.tsx` under `ui/src/`.
+- Import a file in the same folder as `./file.ts`. Import every other file through the `package.json` aliases, even inside the same feature: `#tasks/model.ts` for `apps/server/tasks/model.ts` and `#web-shared/ui/icon.tsx` for `apps/web/src/shared/ui/icon.tsx`. ESLint rejects `../`.
+- Write the file's real extension in the import: `.ts` under `apps/server/`, `.ts` or `.tsx` under `apps/web/src/`.
 - Use static imports. A dynamic `import()` is only for a module that must load lazily.
 
 ## Names and values
@@ -45,7 +45,7 @@ description: Coding conventions for Othrys code that AGENTS.md and ESLint do not
 
 ## Provider boundaries
 
-- Provider-specific usage formats and names belong in that provider's adapter, with display metadata in `apps/server/workers/providers.ts`. Live readings and transcript parsing go through the shared provider interface. Server consumers and UI use the neutral usage shape and shared mapping in `apps/server/workers/usage.ts`; neither interprets raw provider fields. Both usage surfaces render `ui/src/workers/usage.tsx` without provider branches or token counting.
+- Provider-specific usage formats and names belong in that provider's adapter, with display metadata in `apps/server/workers/providers.ts`. Live readings and transcript parsing go through the shared provider interface. Server consumers and UI use the neutral usage shape and shared mapping in `apps/server/workers/usage.ts`; neither interprets raw provider fields. Both usage surfaces render `apps/web/src/workers/usage.tsx` without provider branches or token counting.
 
 ## Changes
 

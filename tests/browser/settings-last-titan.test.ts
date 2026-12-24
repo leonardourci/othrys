@@ -18,12 +18,27 @@ test(
       titanId: last!.id,
     })
     await page.locator('[data-titan-workspace][data-connected=true]').waitFor()
-    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
+    await page.getByRole(
+      'region',
+      {
+        name: 'Poleis and projects',
+        exact: true,
+      },
+    ).getByRole(
+      'list',
+      { name: 'Titans' },
+    )
+      .getByRole('button')
+      .click()
     await page.getByRole(
       'button',
       { name: /^Remove / },
     ).click()
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole(
+      'dialog',
+      { name: /^Remove / },
+    )
     await dialog.getByText('a fresh, empty one takes its place').waitFor()
     await dialog.getByRole(
       'button',
