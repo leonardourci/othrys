@@ -77,8 +77,6 @@
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.1.2",
-    "chrome-devtools-axi": "0.1.35",
-    "chrome-devtools-mcp": "1.13.0",
     "deslop": "https://github.com/leonardourci/deslop/releases/download/v0.7.0/deslop.tgz",
     "electron": "45.6.1",
     "eslint": "^10.12.0",
