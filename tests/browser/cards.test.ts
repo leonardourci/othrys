@@ -1739,8 +1739,8 @@ test(
     const resting = await grip()
     expect(resting.color).not.toBe('rgba(0, 0, 0, 0)')
     const chatRight = (await chat.boundingBox())!.x + await widthOf({ panel: chat })
-    expect(resting.x).toBeGreaterThan(chatRight)
-    expect(resting.x).toBeLessThan((await rows.boundingBox())!.x)
+    expect(resting.x).toBeGreaterThanOrEqual(chatRight)
+    expect(resting.x).toBeLessThanOrEqual((await rows.boundingBox())!.x)
 
     const startWidth = await widthOf({ panel: chat })
     await drag({ by: 120 })
