@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#core/command-meta.ts'
-import { memoryPath, polisFile, readMemory, saveMemory } from '#memory/files.ts'
+import { archiveFile, memoryPath, polisFile, readMemory, saveMemory } from '#memory/files.ts'
 import { DEFAULT_POLIS, POLIS_NAME } from '#memory/owner-polis.ts'
 import { agentAccounts, readSettingsFile, updateSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
@@ -205,8 +205,13 @@ export function renamePolis({
   ifRevision,
 }: PolisWrite & { to: string }): SavedPolis & { titans: string[] } {
   checkName({ name: to })
-  const from = polisFile({ polis: name })
-  const target = polisFile({ polis: to })
+  const files = [
+    polisFile,
+    archiveFile,
+  ].map(fileOf => ({
+    from: fileOf({ polis: name }),
+    target: fileOf({ polis: to }),
+  }))
   let titans: string[] = []
   const saved = writePoleisOncePerEventId({
     name: to,
@@ -217,8 +222,6 @@ export function renamePolis({
         document,
         name,
       })
-      const memory = readMemory({ file: from })
-      const held = readMemory({ file: target })
 
       if (document.poleis?.[to]) {
         refuse({
@@ -227,17 +230,35 @@ export function renamePolis({
         })
       }
 
-      if (held && held !== memory) {
-        refuse({
-          message: `memory/${target} still holds the memory of an earlier polis ${to}`,
-          help: 'Choose another name',
-        })
+      const memories = files.map(({
+        from,
+        target,
+      }) => ({
+        target,
+        text: readMemory({ file: from }),
+      }))
+
+      for (const {
+        target,
+        text,
+      } of memories) {
+        const held = readMemory({ file: target })
+
+        if (held && held !== text) {
+          refuse({
+            message: `memory/${target} still holds the memory of an earlier polis ${to}`,
+            help: 'Choose another name',
+          })
+        }
       }
 
-      if (memory) {
+      for (const {
+        target,
+        text,
+      } of memories.filter(({ text }) => text)) {
         saveMemory({
           file: target,
-          text: memory,
+          text,
         })
       }
 
@@ -267,10 +288,12 @@ export function renamePolis({
   })
 
   if (saved.changed.length) {
-    rmSync(
-      memoryPath({ file: from }),
-      { force: true },
-    )
+    for (const { from } of files) {
+      rmSync(
+        memoryPath({ file: from }),
+        { force: true },
+      )
+    }
   }
 
   return {
