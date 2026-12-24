@@ -254,6 +254,79 @@ test(
 )
 
 test(
+  'a card alone in its line is as wide as the cards of a full line, and opening a card moves none of them',
+  async () => {
+    const {
+      titan,
+      alpha,
+    } = await titanWithRows()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'third',
+        '--title',
+        'Third alpha task',
+        '--project',
+        alpha,
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1160,
+        height: 900,
+      },
+      reducedMotion: true,
+    })
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const cardsOf = ({ column }: { column: string }) =>
+      workspace.locator(`[data-column="${column}"] [data-family]`)
+    await cardsOf({ column: alpha }).nth(2)
+      .waitFor()
+    const [
+      alone,
+      first,
+      second,
+      last,
+    ] = await Promise.all([
+      cardsOf({ column: 'ideas' }).first()
+        .boundingBox(),
+      cardsOf({ column: alpha }).first()
+        .boundingBox(),
+      cardsOf({ column: alpha }).nth(1)
+        .boundingBox(),
+      cardsOf({ column: alpha }).nth(2)
+        .boundingBox(),
+    ])
+
+    if (!alone || !first || !second || !last) {
+      throw new Error('A project card is hidden')
+    }
+
+    expect(second.y).toBe(first.y)
+    expect(last.y).toBeGreaterThan(first.y)
+    expect(alone.width).toBeCloseTo(first.width)
+    expect(last.width).toBeCloseTo(first.width)
+
+    await cardsOf({ column: alpha }).first()
+      .locator('[data-card]')
+      .focus()
+    await page.keyboard.press('Enter')
+    await page.locator('[data-floating-card]').waitFor()
+    expect(await cardsOf({ column: alpha }).first()
+      .boundingBox()).toEqual(first)
+    expect(await cardsOf({ column: alpha }).nth(1)
+      .boundingBox()).toEqual(second)
+    expect(await cardsOf({ column: alpha }).nth(2)
+      .boundingBox()).toEqual(last)
+  },
+)
+
+test(
   'an Ideas card dragged onto a closed project row moves into that project, and a project card dragged there stays in its own row',
   async () => {
     const {
