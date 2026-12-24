@@ -1,5 +1,5 @@
 import { runUpgrade, upgradeAvailable } from '#upgrade/runner.ts'
-import { activatePendingBuild } from '#upgrade/pending.ts'
+import { activatePendingBuild, activeBuildDirectory, pendingBuild } from '#upgrade/pending.ts'
 import { othrysHome } from '#store/paths.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { restartNowCommand, stepWords, type UpgradeStepName } from '#upgrade/model.ts'
@@ -2084,6 +2084,42 @@ test(
     expect(result.error).toContain('HEAD changed outside the upgrade')
     expect(folder.head()).toBe(concurrent)
     expect(folder.built()).toBe('one')
+  },
+)
+
+test(
+  'a target with a runtime layout this version does not know is built in the checkout, which serves from then on',
+  async () => {
+    const root = folder.install
+    const canary = folder.publish({
+      files: { 'build.sh': building({ version: 'canary' }) },
+      message: 'canary',
+    })
+    expect((await runUpgrade({
+      root,
+      channel: 'canary',
+    })).state).toBe('upgraded')
+    folder.activate({ commit: canary })
+    expect(activeBuildDirectory({ root })).toBeDefined()
+
+    const target = folder.publish({
+      files: {
+        'build.sh': building({ version: 'next-layout' }),
+        'server/upgrade/artifacts.ts': "export const RUNTIME_LAYOUT = 'not-known-here'\n",
+      },
+      message: 'a new runtime layout',
+    })
+    expect(await runUpgrade({
+      root,
+      channel: 'canary',
+    })).toMatchObject({
+      state: 'upgraded',
+      to: target,
+    })
+    expect(folder.head()).toBe(target)
+    expect(folder.built()).toBe('next-layout')
+    expect(activeBuildDirectory({ root })).toBeUndefined()
+    expect(existsSync(pendingBuild({ root }))).toBe(false)
   },
 )
 
