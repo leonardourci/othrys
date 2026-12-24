@@ -8,10 +8,10 @@ Audio is decoded and resampled to 16 kHz mono in memory. There are no audio file
 
 ## Use it without Othrys
 
-The program needs nothing from Othrys. Download the file for your system from the [latest release](https://github.com/leonardourci/othrys/releases/latest): `othrys-voice-server-<version>-` followed by `macos-arm64`, `macos-x64`, `linux-arm64`, `linux-x64` or `windows-x64.exe`. On a Mac with Apple silicon, with the release's version in place of `0.5.0`:
+The program needs nothing from Othrys. Download the file for your system from the [latest release](https://github.com/leonardourci/othrys/releases/latest): `othrys-voice-server-<version>-` followed by `macos-arm64`, `macos-x64`, `linux-arm64`, `linux-x64` or `windows-x64.exe`. The commands below need a release newer than 0.5.0. On a Mac with Apple silicon, with the release's version in the first line:
 
 ```sh
-version=0.5.0
+version=<version>
 curl -fL -o othrys-voice-server "https://github.com/leonardourci/othrys/releases/download/v$version/othrys-voice-server-$version-macos-arm64"
 chmod +x othrys-voice-server
 ./othrys-voice-server download
