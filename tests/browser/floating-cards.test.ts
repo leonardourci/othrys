@@ -4,7 +4,7 @@ import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
 
@@ -706,6 +706,62 @@ test(
     await floating({
       page,
       id: second!,
+    }).waitFor({ state: 'detached' })
+  },
+)
+
+test(
+  'a swipe on a phone and then a turn of the phone keep the Titan and its open card, also with other Titans beside it',
+  async () => {
+    await othrys.titan()
+    const {
+      titan,
+      ids: [card],
+    } = await titanWithCards({ titles: ['Swiped and turned'] })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: PHONE,
+    })
+    const titanAddress = page.url()
+    await openFromRow({
+      page,
+      id: card!,
+    })
+    const middle = PHONE.height / 2
+    await page.mouse.move(
+      300,
+      middle,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      60,
+      middle,
+      { steps: 4 },
+    )
+    await page.mouse.up()
+
+    await page.setViewportSize(LAPTOP)
+    await nextFrames({
+      page,
+      count: 10,
+    })
+    expect(page.url()).toBe(titanAddress)
+    await page.setViewportSize(PHONE)
+    await floating({
+      page,
+      id: card!,
+    }).getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    )
+      .click()
+    await floating({
+      page,
+      id: card!,
     }).waitFor({ state: 'detached' })
   },
 )
