@@ -59,11 +59,12 @@ function sectionPolis({
 
   if (!kind || !name) {
     const heading = section.split('\n')[0]!.toLowerCase()
-    const named = Object.values(document.titans)
-      .filter(titan => titan.name && heading.split(/[^\p{L}\p{N}]+/u).includes(titan.name.toLowerCase()))
-      .map(titan => titan.polis)
+    const words = heading.split(/[^\p{L}\p{N}]+/u)
+    const namedTitans = Object.values(document.titans)
+      .filter(titan => titan.name && words.includes(titan.name.toLowerCase()))
+    const poleis = new Set(namedTitans.map(titan => titan.polis))
 
-    return new Set(named).size === 1 ? named[0] : undefined
+    return poleis.size === 1 ? [...poleis][0] : undefined
   }
 
   if (kind === 'poleis') {
@@ -112,13 +113,14 @@ export function splitArchive(): string | undefined {
     return undefined
   }
 
+  const stamp = new Date().toISOString()
+    .replaceAll(
+      ':',
+      '-',
+    )
   const copy = join(
     'backups',
-    `memory-archive-${new Date().toISOString()
-      .replaceAll(
-        ':',
-        '-',
-      )}.md`,
+    `memory-archive-${stamp}.md`,
   )
   privateDir({
     dir: join(
