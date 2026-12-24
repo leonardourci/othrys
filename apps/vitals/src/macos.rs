@@ -12,7 +12,11 @@ use std::{
     time::Instant,
 };
 
+// Named in the macOS SDK, in libkern/OSThermalNotification.h, with the levels below.
 const THERMAL_PRESSURE: &std::ffi::CStr = c"com.apple.system.thermalpressurelevel";
+
+const NOMINAL: u64 = 0;
+const MODERATE: u64 = 1;
 
 const STATES: usize = libc::CPU_STATE_MAX as usize;
 
@@ -92,8 +96,8 @@ impl Sensors {
             return None;
         }
         Some(match level {
-            0 => HeatState::Normal,
-            1 => HeatState::Warm,
+            NOMINAL => HeatState::Normal,
+            MODERATE => HeatState::Warm,
             _ => HeatState::Hot,
         })
     }

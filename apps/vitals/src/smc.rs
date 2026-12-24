@@ -167,6 +167,7 @@ fn connect() -> Option<io_connect_t> {
     (result == 0).then_some(connection)
 }
 
+// Apple chips: Tp, Te and Ts are the processor, but Ts?P is the case under the palms. Intel: TC.
 fn is_processor_sensor(name: [u8; 4]) -> bool {
     match name {
         [b'T', b's', _, b'P'] => false,

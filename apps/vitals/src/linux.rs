@@ -105,11 +105,13 @@ impl Sensors {
             .max_by(Sensor::compare)
     }
 
+    // Intel's setting that makes the processor slow down this many degrees earlier.
     fn tcc_offset(&self) -> Option<f64> {
         let devices = self.thermal("cooling_device", |name| name == "TCC Offset");
         number(&devices.first()?.join("cur_state")).map(|offset| offset as f64)
     }
 
+    // Every core repeats its processor's count.
     fn slowed_ms(&self) -> Option<u64> {
         let mut by_processor = BTreeMap::new();
         for cpu in entries(&self.root.join(CPUS)) {

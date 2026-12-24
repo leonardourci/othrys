@@ -115,6 +115,7 @@ fn state(samples: &[Sample], celsius: Option<f64>, limit: Option<f64>) -> Option
     };
     let window = (last.taken - first.taken).as_secs_f64() * 1000.0;
     let slowed = after.saturating_sub(before) as f64;
+    // Linux counts a slowdown only when it ends; one that goes on stays at the limit.
     let at_limit = celsius
         .zip(limit)
         .is_some_and(|(celsius, limit)| celsius >= limit);
