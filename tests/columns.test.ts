@@ -628,7 +628,6 @@ test(
       ] as const) {
       publish({
         number,
-        // The fake finds a commit's pull request by its head and branch.
         head: String(number).repeat(20),
         branch: `pr-${number}`,
         notes: [`2026-12-21-${number}-cart.md`],

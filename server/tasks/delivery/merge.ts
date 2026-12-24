@@ -114,7 +114,6 @@ async function datedHeadEvidence({
 }: {
   url: string
   commit: string
-  // Whether the commit before the dating had checks, so the new one gets them too.
   hadChecks: boolean
   delay: number
   limit: number
@@ -138,7 +137,7 @@ async function datedHeadEvidence({
     }
 
     const pushed = evidence.head === commit
-    const registered = !hadChecks || evidence.reported > 0
+    const registered = !hadChecks || evidence.reportedChecks > 0
     const running = !pushed || !registered
       || evidence.problems.some(problem => STILL_RUNNING.test(problem))
 
@@ -324,7 +323,7 @@ export async function mergeCommand({
           evidence = await datedHeadEvidence({
             url: link.url,
             commit: redated.commit,
-            hadChecks,
+            hadChecks: evidence.reportedChecks > 0,
             delay: checksDelay,
             limit: checksLimit,
           })
