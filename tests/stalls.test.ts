@@ -2114,7 +2114,6 @@ test(
   },
 )
 
-// A pull request whose run is pending, linked to a task whose worker waits for it; Titan has nothing left to do.
 const pendingRun = async ({
   titan,
   main,
@@ -2139,7 +2138,6 @@ const pendingRun = async ({
     'a',
   )
 
-  // Without `since`, GitHub gives the run no time at all.
   const writeRun = ({
     sha = head,
     since,
@@ -2249,7 +2247,6 @@ const pendingRun = async ({
       received: main.received,
       text: `(othrys-task:${task.id}) checks:`,
     }),
-    // The start time saved for the run's attempt.
     startOf: async ({
       attempt,
       status,
