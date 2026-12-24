@@ -1,0 +1,123 @@
+import { log } from '#core/diagnostics.ts'
+import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { NativeHome } from '#core/native-home.ts'
+import { titanFiles } from '#store/file-home.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { NOT_STARTED, stateChanges, type SavedStatus, type StateChange } from './state-changes.ts'
+import { appendTimes, changeOf } from './times-file.ts'
+
+// Lines queued but not saved yet, so the next change compares with them and not with the state on disk.
+const queued = new WeakMap<NativeHome, Map<string, SavedStatus>>()
+
+const taskOf = ({ scope }: { scope: string }) => scope === TITAN_CARD ? undefined : scope
+
+async function saveStateLine({
+  home,
+  titan,
+  change: {
+    scope,
+    fact,
+    neverRanSince,
+  },
+}: {
+  home: NativeHome
+  titan: string
+  change: StateChange
+}): Promise<void> {
+  const task = taskOf({ scope })
+  await home.files.change({
+    decide: () => [
+      {
+        titan,
+        task,
+        facts: [fact],
+      },
+    ],
+  })
+  const dir = task === undefined ? titanFiles({
+    home: home.path,
+    titan,
+  }) : home.files.locateTask({ task })?.dir
+  const change = changeOf({ line: fact })
+
+  if (dir) {
+    appendTimes({
+      dir,
+      create: neverRanSince !== undefined,
+      lines: neverRanSince === undefined ? [change] : [
+        {
+          state: NOT_STARTED,
+          at: neverRanSince,
+        },
+        change,
+      ],
+    })
+  }
+}
+
+// Queued behind the commit that changed the cards, which never waits for it. A line lost here is written by the next change.
+export function queueStateLines({
+  home,
+  titan,
+  before,
+  after,
+  events,
+  movedIn,
+}: {
+  home: NativeHome
+  titan: string
+  before: TitanState
+  after: TitanState
+  events: readonly TitanEvent[]
+  movedIn: ReadonlyMap<string, unknown>
+}): void {
+  const waiting = queued.get(home) ?? new Map<string, SavedStatus>()
+  queued.set(
+    home,
+    waiting,
+  )
+
+  const saved = ({ scope }: { scope: string }) => home.files.saved({
+    titan,
+    task: taskOf({ scope }),
+  })
+  const key = ({ scope }: { scope: string }) => `${titan}/${scope}`
+  const changes = stateChanges({
+    before,
+    after,
+    events,
+    openedAt: home.openedAt,
+    saved: ({ scope }) => waiting.get(key({ scope })) ?? saved({ scope })?.value?.status,
+  })
+
+  for (const change of changes) {
+    const { scope } = change
+    const inLog = saved({ scope })
+
+    if (!inLog || inLog.issue || movedIn.has(scope)) {
+      continue
+    }
+
+    const { status } = change
+    waiting.set(
+      key({ scope }),
+      status,
+    )
+    void saveStateLine({
+      home,
+      titan,
+      change,
+    }).catch(error => log({
+      level: 'error',
+      operation: 'task.state',
+      titanId: titan,
+      taskId: scope,
+      error,
+    }))
+      .finally(() => {
+        if (waiting.get(key({ scope })) === status) {
+          waiting.delete(key({ scope }))
+        }
+      })
+  }
+}

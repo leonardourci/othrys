@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import type { TitanEvent, TitanState } from '#core/model.ts'
-import { author, type NativeFact, type NativeState } from '#core/native-state.ts'
+import { author, type NativeFact } from '#core/native-state.ts'
 import { STATE_KIND } from '#store/log.ts'
 import { projectPause } from '#pauses/gate.ts'
 import { findSessionsWithWorkingChild } from '#workers/activity.ts'
@@ -194,6 +194,7 @@ function cutTurnEnd({
 export interface StateChange {
   scope: string
   fact: StateLine
+  status: SavedStatus
   neverRanSince?: string
 }
 
@@ -208,7 +209,7 @@ export function stateChanges({
   after: TitanState
   events: readonly TitanEvent[]
   openedAt: string
-  saved({ scope }: { scope: string }): NativeState | undefined
+  saved({ scope }: { scope: string }): SavedStatus | undefined
 }): StateChange[] {
   if (before.cards === after.cards && before.sessions === after.sessions) {
     return []
@@ -218,7 +219,7 @@ export function stateChanges({
   const wordAfter = stateWords({ state: after })
 
   return Object.values(after.cards).flatMap(card => {
-    const previous = saved({ scope: card.id })?.status
+    const previous = saved({ scope: card.id })
     const earlier = before.cards[card.id]
     const from = previous?.state ?? (earlier ? wordBefore({ card: earlier }) : NOT_STARTED)
     const to = wordAfter({ card })
@@ -254,6 +255,7 @@ export function stateChanges({
     return [
       {
         scope: card.id,
+        status,
         neverRanSince: firstChange ? card.createdAt ?? at : undefined,
         fact: {
           t: STATE_KIND,

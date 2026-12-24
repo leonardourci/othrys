@@ -24,8 +24,7 @@ import { pullRequestColumn } from '#tasks/delivery/link-column.ts'
 import { log } from './diagnostics.ts'
 import { background } from './background.ts'
 import { durableEvent } from './event-policy.ts'
-import { NOT_STARTED, stateChanges } from '#tasks/state-changes.ts'
-import { appendTimes, changeOf } from '#tasks/times-file.ts'
+import { queueStateLines } from '#tasks/state-lines.ts'
 import { appendActivity, isTurnRecord, turnFact, turnSession } from './activity-log.ts'
 import type { LogFact } from '#store/log.ts'
 import { enqueueSteering } from '#workers/inbox.ts'
@@ -89,70 +88,6 @@ interface Stage {
   incoming: Map<string, NativeState>
   outgoing: Map<string, NativeState>
   projections: Map<string, NativeState>
-  add({
-    scope,
-    fact,
-  }: {
-    scope: string
-    fact: NativeFact
-  }): void
-}
-
-function addStateLines({
-  home,
-  stage,
-}: {
-  home: ReturnType<typeof nativeHome>
-  stage: Stage
-}): void {
-  const savedScope = ({ scope }: { scope: string }) => home.files.saved({
-    titan: stage.id,
-    task: scope === TITAN_CARD ? undefined : scope,
-  })
-  const changes = stateChanges({
-    before: stage.initial,
-    after: stage.writer.state,
-    events: stage.pending,
-    openedAt: home.openedAt,
-    saved: ({ scope }) => savedScope({ scope })?.value,
-  })
-
-  for (const {
-    scope,
-    fact,
-    neverRanSince,
-  } of changes) {
-    const saved = savedScope({ scope })
-    const writable = saved ? !saved.issue : stage.facts.has(scope)
-
-    if (!writable || stage.incoming.has(scope)) {
-      continue
-    }
-
-    stage.add({
-      scope,
-      fact,
-    })
-    stage.committed.push(() => {
-      const taskDir = home.files.locateTask({ task: scope })?.dir
-      const dir = scope === TITAN_CARD ? stage.held.dir : taskDir
-      const change = changeOf({ line: fact })
-
-      if (dir) {
-        appendTimes({
-          dir,
-          create: neverRanSince !== undefined,
-          lines: neverRanSince === undefined ? [change] : [
-            {
-              state: NOT_STARTED,
-              at: neverRanSince,
-            },
-            change,
-          ],
-        })
-      }
-    })
-  }
 }
 
 export function withWriter<T>({ fn }: WriterOptions<T> & { transaction?: undefined }): Promise<T>
@@ -219,7 +154,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
           })
         }
 
-        const stage: Omit<Stage, 'writer' | 'add'> = {
+        const stage: Omit<Stage, 'writer'> = {
           id,
           held,
           initial: held.state,
@@ -524,7 +459,6 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
         return {
           ...stage,
           writer,
-          add,
         }
       })
       const writers = new Map(stages.map(stage => [
@@ -540,14 +474,6 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
           writer: primary,
           writers,
         })
-
-        for (const stage of stages) {
-          addStateLines({
-            home,
-            stage,
-          })
-        }
-
         const moves = stages.flatMap(stage => stage.pending.flatMap(event => event.type === 'task.moved-in'
           ? [
             {
@@ -861,6 +787,15 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
       }
 
       for (const stage of stages) {
+        stage.committed.push(() => queueStateLines({
+          home,
+          titan: stage.id,
+          before: stage.initial,
+          after: stage.held.state,
+          events: stage.pending,
+          movedIn: stage.incoming,
+        }))
+
         for (const run of stage.committed) {
           try {
             run()
