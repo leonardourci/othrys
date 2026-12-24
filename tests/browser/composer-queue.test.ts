@@ -190,7 +190,7 @@ const enterWhileWorking = ({
 })
 
 test(
-  'while Titan works, queued messages wait above the composer, can be edited, reordered, sent now or removed, and the rest reach Titan together in their order once the turn ends, tagged queued',
+  'while Titan works, queued messages wait above the composer, can be edited, reordered, sent now or removed, and the rest reach Titan together in their order once the turn ends',
   async () => {
     const {
       titan,
@@ -345,6 +345,11 @@ test(
       }),
       name: 'Remove queued message',
     }).click()
+    await field.fill('Check the header first')
+    await page.keyboard.press('Enter')
+    await conversation.locator('.message-row')
+      .filter({ hasText: 'Check the header first' })
+      .waitFor()
     await button({
       scope: rowOf({
         scope: chat,
@@ -352,13 +357,20 @@ test(
       }),
       name: 'Send queued message now',
     }).click()
-    await expect.poll(() => button({
-      scope: rowOf({
-        scope: chat,
-        text: 'Add an empty state',
-      }),
-      name: 'Edit queued message',
-    }).isDisabled()).toBe(true)
+    await expect.poll(() => queuedTexts({ scope: chat })).toEqual([
+      'Keep the toggle on the right',
+      'Use the card component, with a border',
+    ])
+
+    const sentLast = async () => {
+      const rows = await conversation.locator('.message-row').allInnerTexts()
+      const typed = rows.findIndex(text => text.includes('Check the header first'))
+      const sentNow = rows.findIndex(text => text.includes('Add an empty state'))
+
+      return typed >= 0 && sentNow > typed
+    }
+
+    await expect.poll(sentLast).toBe(true)
     expect(inputsWith({
       titan,
       text: 'Keep the toggle on the right',
@@ -401,12 +413,6 @@ test(
     ).waitFor({ state: 'hidden' })
     await conversation.locator('.message-row')
       .filter({ hasText: 'Use the card component, with a border' })
-      .filter({
-        has: page.getByText(
-          'queued',
-          { exact: true },
-        ),
-      })
       .first()
       .waitFor()
     expect(await conversation.getByText('Drop the old styles').count()).toBe(0)
@@ -571,7 +577,7 @@ test(
 )
 
 test(
-  'a message queued on a task card waits in its queue until the worker\'s turn ends, then reaches the worker and shows tagged queued',
+  'a message queued on a task card waits in its queue until the worker\'s turn ends, then reaches the worker and shows in the chat as the owner last wrote it',
   async () => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'shelf' })
@@ -619,6 +625,21 @@ test(
     })
     await expect.poll(() => queuedTexts({ scope: task })).toEqual(['Group books by author'])
     expect(worker.received.filter(input => input.includes('Group books by author'))).toEqual([])
+    const row = rowOf({
+      scope: task,
+      text: 'Group books by author',
+    })
+    await button({
+      scope: row,
+      name: 'Edit queued message',
+    }).click()
+    const editor = fieldOf({
+      scope: task,
+      name: 'Edit queued message',
+    })
+    await editor.fill('Group books by author, then year')
+    await editor.press('Enter')
+    await expect.poll(() => queuedTexts({ scope: task })).toEqual(['Group books by author, then year'])
 
     busy.release()
     await until({
@@ -630,11 +651,7 @@ test(
       { name: 'Message queue' },
     ).waitFor({ state: 'hidden' })
     await task.locator('.message-row')
-      .filter({ hasText: 'Group books by author' })
-      .getByText(
-        'queued',
-        { exact: true },
-      )
+      .filter({ hasText: 'Group books by author, then year' })
       .waitFor()
   },
 )

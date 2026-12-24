@@ -43,7 +43,7 @@ export function cliCommand({
     })
   }
 
-  const actor = name === 'history' || name === 'card' || name === 'integrations' || name === 'usage' || name === 'check-upgrade' || args.some(a => a === '--actor' || a.startsWith('--actor=')) ? [] : [
+  const actor = name === 'history' || name === 'card' || name === 'integrations' || name === 'usage' || name === 'machines' || name === 'check-upgrade' || args.some(a => a === '--actor' || a.startsWith('--actor=')) ? [] : [
     '--actor',
     'web',
   ]

@@ -1,0 +1,107 @@
+import type { TitanProject } from '#projects/model.ts'
+import type { FolderEntry, FolderListing } from '#projects/folders.ts'
+import { reference } from '#titan/mentions.ts'
+import { fileItem } from './mention-candidates.ts'
+import type { MentionItem } from './mention-picker.tsx'
+import { splitPath, type TypedListing } from './path-completion.ts'
+
+type Candidate = FolderEntry & Pick<MentionItem, 'detail' | 'place'>
+
+export const CLONE_URL = /^(?:https?:\/\/|git@)\S+$/
+
+// What the @ picker offers beyond this Titan's own projects.
+export function folderSuggestions({
+  typed,
+  attached,
+  otherProjects,
+  listing,
+  typedPath,
+}: {
+  typed: string
+  attached: TitanProject[]
+  otherProjects: {
+    name: string
+    path: string
+    titan: string
+  }[]
+  listing?: TypedListing
+  typedPath: boolean
+}): MentionItem[] {
+  if (CLONE_URL.test(typed)) {
+    const repository = typed.replace(
+      /\.git$/,
+      '',
+    ).split(/[/:]/)
+      .pop() || typed
+
+    return [
+      {
+        key: `clone:${typed}`,
+        kind: 'project',
+        title: `Clone ${repository}`,
+        detail: typed,
+        icons: ['clone'],
+        group: 'Folders',
+        insert: typed,
+        path: typed,
+      },
+    ]
+  }
+
+  // A typed path lists only what is under it; other Titans' projects would match any path.
+  const candidates: Candidate[] = (typedPath ? [] : otherProjects).map(project => ({
+    ...project,
+    detail: `In ${project.titan}`,
+  }))
+  const folders: FolderListing['recent'] = []
+
+  if (listing) {
+    folders.push(...listing.recent)
+  }
+
+  if (listing && typedPath) {
+    folders.push(...listing.folders)
+  }
+
+  for (const folder of folders) {
+    candidates.push({
+      ...folder,
+      detail: '',
+      place: splitPath(folder).directory,
+    })
+  }
+
+  const skip = new Set(attached.filter(project => !project.detached).map(project => project.path))
+  const items: MentionItem[] = []
+
+  for (const folder of candidates) {
+    if (!skip.has(folder.path)) {
+      skip.add(folder.path)
+      items.push({
+        key: `folder:${folder.path}`,
+        kind: 'project',
+        title: folder.name,
+        detail: folder.detail,
+        place: folder.place,
+        icons: ['project'],
+        group: 'Folders',
+        insert: reference({
+          kind: 'project',
+          value: folder.path,
+          label: folder.name,
+        }),
+        path: folder.path,
+      })
+    }
+  }
+
+  const files = typedPath ? (listing?.files ?? []).map(file => ({
+    ...fileItem(file),
+    place: splitPath(file).directory,
+  })) : []
+
+  return [
+    ...items,
+    ...files,
+  ]
+}

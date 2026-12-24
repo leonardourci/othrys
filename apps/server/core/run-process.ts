@@ -7,7 +7,7 @@ const execFileAsync = promisify(execFile)
 // Tools whose first word is a subcommand; any other tool's first word may be a value, such as a task id.
 const SUBCOMMAND_TOOLS = new Set([
   'git',
-  'gh-axi',
+  'gh',
   'launchctl',
   'systemctl',
   'pnpm',
@@ -244,10 +244,9 @@ export function runFile({
   const managed = [
     'git',
     'gh',
-    'gh-axi',
     'ps',
-  ].includes(basename(command)) || Boolean(process.env.OTHRYS_GH_AXI
-    && resolve(command) === resolve(process.env.OTHRYS_GH_AXI))
+  ].includes(basename(command)) || Boolean(process.env.OTHRYS_GH
+    && resolve(command) === resolve(process.env.OTHRYS_GH))
   const environment = { ...options.env ?? process.env }
   const cwd = typeof options.cwd === 'string' ? resolve(options.cwd) : options.cwd ?? process.cwd()
   const executionOptions = {

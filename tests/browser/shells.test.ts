@@ -1,9 +1,11 @@
 import type {} from '#web-shell/native-surface-state.ts'
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import { existsSync } from 'node:fs'
 import type { Page } from 'playwright-core'
-import { relative, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { preview, type PreviewServer } from 'vite'
-import { buildShellUi } from '../../scripts/shells/build-ui.ts'
+import { buildShellUi } from '../../scripts/desktop/build-ui.ts'
+import { START_PAGE } from '#desktop/profile.ts'
 import { openTitan } from './page.ts'
 
 let server: PreviewServer
@@ -34,7 +36,7 @@ beforeAll(async () => {
     .flatMap(result => 'output' in result ? result.output : [])
     .flatMap(file => file.type === 'chunk' ? file.moduleIds : [])
   server = await preview({
-    configFile: 'ui/shell.vite.config.ts',
+    configFile: 'apps/web/shell.vite.config.ts',
     configLoader: 'native',
     preview: {
       host: '127.0.0.1',
@@ -56,6 +58,16 @@ test(
       process.cwd(),
       id,
     ).startsWith(`dist${sep}`))).toEqual([])
+  },
+)
+
+test(
+  'the page the desktop app opens at start is in what its build copies',
+  () => {
+    expect(existsSync(join(
+      'apps/.build',
+      START_PAGE,
+    ))).toBe(true)
   },
 )
 
