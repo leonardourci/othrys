@@ -41,7 +41,7 @@ The agent's polis is the one that decides its accounts; Othrys passes it to the 
 
 These stay free: every file outside the polis folders; the agent's own setup, by its link and by its real path (what `~/.agents`, `~/.claude`, `~/.codex`, the login folder and the home's dotfiles link to); and the folder Othrys is installed in, since Othrys sends agents to its skills there. When the settings cannot be read or the agent's Titan has moved to another polis, the agent goes on.
 
-A refusal names the polis and the command to run when the owner asked for that file: `touch` on one file under `runtime/polis/` in the Othrys home. It opens that polis to that one agent for a day, as `--once` lets one task use another account, and changes no setting.
+A refusal names the polis and the agent's own folders. When a file of the same name and content lies in those folders, at most two folders down, it says to use that one, so a script copied into the agent's polis is found from its old path. It also gives the command to run when the owner asked for that file: `touch` on one file under `runtime/polis/` in the Othrys home. It opens that polis to that one agent for a day, as `--once` lets one task use another account, and changes no setting.
 
 Not covered: Codex, where a hook would run on every command in your own terminals too; Pi, which has no hooks; and the routine helper, which runs with hooks switched off.
 
