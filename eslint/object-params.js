@@ -255,7 +255,7 @@ const boundary = ({
       return true
     }
 
-    if (filename.endsWith('/ui/vite.config.ts') && parent.key.name === 'configure') {
+    if (filename.endsWith('/apps/web/vite.config.ts') && parent.key.name === 'configure') {
       return true // Vite's proxy configuration hook.
     }
 

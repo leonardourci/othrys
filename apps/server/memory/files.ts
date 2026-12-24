@@ -14,6 +14,7 @@ export const memoryDir = () => join(
 )
 
 export const polisFile = ({ polis }: { polis: string }) => `poleis/${polis}.md`
+export const archiveFile = ({ polis }: { polis: string }) => `archive/${polis}.md`
 export const projectFile = ({ project }: { project: Pick<TitanProject, 'name'> }) => `projects/${projectFolderName({ name: project.name })}.md`
 export const titanFile = ({ titanId }: { titanId: string }) => `titans/${titanId}.md`
 

@@ -40,7 +40,22 @@ jobs:
         with:
           node-version: 24
 
-      - run: npm install --prefix "$RUNNER_TEMP/deslop-scope" --ignore-scripts --no-audit --no-fund --package-lock=false "$(jq -r .devDependencies.deslop package.json)"
+      - id: selector
+        name: Find deslop's version
+        run: echo "source=$(jq -r .devDependencies.deslop package.json)" >> "$GITHUB_OUTPUT"
+
+      - id: installed
+        name: Take deslop from an earlier run
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/deslop-scope
+          key: deslop-scope-${{ steps.selector.outputs.source }}
+
+      - name: Install deslop
+        if: steps.installed.outputs.cache-hit != 'true'
+        env:
+          SOURCE: ${{ steps.selector.outputs.source }}
+        run: npm install --prefix "$RUNNER_TEMP/deslop-scope" --ignore-scripts --no-audit --no-fund --package-lock=false "$SOURCE"
 
       # The earlier result counts even when main has moved: main runs everything after the merge.
       - id: notes
@@ -439,14 +454,11 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - name: Install artifact lookup CLI
-        run: npm install --prefix "${{ runner.temp }}/voice-tools" --no-save --ignore-scripts gh-axi@0.1.53
       - name: Record voice build inputs
         run: node --conditions=source scripts/voice/prepare.ts prepare
       - name: Check voice program reuse
         env:
           GH_TOKEN: ${{ github.token }}
-          OTHRYS_GH_AXI: ${{ runner.temp }}/voice-tools/node_modules/gh-axi/dist/bin/gh-axi.js
         run: node --conditions=source scripts/voice/prepare.ts reuse
       - uses: dtolnay/rust-toolchain@stable
         with:
