@@ -91,6 +91,15 @@ test(
     expect(await owner.ownerRefused({
       args: [
         'voice',
+        'status',
+      ],
+    })).toMatchObject({
+      code: 'VOICE_UNAVAILABLE',
+      error: expect.stringContaining('did not answer'),
+    })
+    expect(await owner.ownerRefused({
+      args: [
+        'voice',
         'remove',
       ],
     })).toMatchObject({

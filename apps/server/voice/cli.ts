@@ -87,6 +87,8 @@ export const voice = guard({
       path: action === 'install' ? '/voice/download' : '/voice/status',
       method: action === 'install' ? 'POST' : 'GET',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }).catch(() => {
+      throw unavailable()
     })
 
     if (!isVoiceStatus({ value: body })) {
