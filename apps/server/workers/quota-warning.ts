@@ -43,13 +43,15 @@ function workersOn({
   state,
   account,
   limit,
+  task,
 }: {
   state: TitanState
   account: string
   limit: string
+  task?: string
 }): Card[] {
   return Object.values(state.cards).filter(card => {
-    const working = agentActivity({
+    const working = card.id === task || agentActivity({
       card,
       cards: state.cards,
       sessions: state.sessions,
@@ -67,6 +69,7 @@ function workersOn({
 
 export async function recordQuotaWarnings({
   titanId,
+  task,
   account,
   limits,
 }: {
@@ -106,9 +109,10 @@ export async function recordQuotaWarnings({
       state,
       account,
       limit: limit.label,
+      task,
     })
     const titanAgent = titanAgentInUse({ state })
-    const titan = titanAgent?.account === account && quotaLimitApplies({
+    const titan = task === TITAN_CARD || titanAgent?.account === account && quotaLimitApplies({
       limit: limit.label,
       model: titanAgent.model,
     })
