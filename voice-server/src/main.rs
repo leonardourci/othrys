@@ -48,7 +48,8 @@ async fn main() -> anyhow::Result<()> {
         .get(1)
         .is_some_and(|name| commands::NAMES.contains(&name.as_str()))
     {
-        std::process::exit(if commands::run(&args[1..]).await { 0 } else { 1 });
+        let worked = commands::run(&args[1..]).await;
+        std::process::exit(if worked { 0 } else { 1 });
     }
     if let Some(unknown) = args.get(1).filter(|name| !name.starts_with('-')) {
         eprintln!("Unknown command: {unknown}\n\n{USAGE}");
