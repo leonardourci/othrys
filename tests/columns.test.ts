@@ -416,7 +416,6 @@ const mergedLines = ({
 }) => (loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
   .filter(message => message.kind === 'routine' && message.text.includes(url({ number })))
 
-// A Titan whose project merges by itself, with a task linked to the pull request.
 const automaticMerge = async ({ number }: { number: number }) => {
   const titan = await othrys.titan()
   const path = await createProject({
