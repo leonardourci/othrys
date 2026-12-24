@@ -1778,6 +1778,16 @@ test(
         'show',
       ],
     })
-    expect(view).not.toHaveProperty('cardHeights')
+
+    for (const key of [
+      'panelPlacement',
+      'panelWidth',
+      'cardHeight',
+      'cardHeights',
+      'closedCardHeights',
+      'cardColors',
+    ]) {
+      expect(view).not.toHaveProperty(key)
+    }
   },
 )
