@@ -102,7 +102,6 @@ const settled = async ({
     check: () => upgrades({ titan }).find(upgrade => upgrade.state === state),
   })
 
-  // The restart is saved just before it is asked for; a test that ended in between would leave it to the next one.
   if (state === 'restarting') {
     await until({
       what: 'the server to ask for its restart',
@@ -113,7 +112,6 @@ const settled = async ({
   return operation
 }
 
-// The messages with this text that Titan's sessions got, before and after a restart.
 const titanReceived = ({
   titan,
   text,
@@ -869,7 +867,6 @@ test(
   },
 )
 
-// Publishes a build that waits for `release` and starts an upgrade to it; answers once it builds.
 const buildingUpgrade = async ({ titan }: { titan: Titan }) => {
   const gate = join(
     root,
@@ -974,7 +971,6 @@ test(
       state: 'stopped',
     })
 
-    // The next server finds only what a killed one had saved.
     await othrys.restart({
       whileStopped: () => {
         rmSync(
