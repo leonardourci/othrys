@@ -18,12 +18,12 @@ const NARROW_DESKTOP = {
   height: 800,
 }
 const MORE_POLEIS = [
-  'lab',
-  'clinic',
-  'studio',
-  'garden',
-  'forge',
-  'harbour',
+  'laboratory',
+  'west-clinic',
+  'east-studio',
+  'rose-garden',
+  'iron-forge',
+  'old-harbour',
 ]
 
 let othrys: Othrys
