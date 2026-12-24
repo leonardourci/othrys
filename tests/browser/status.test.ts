@@ -19,6 +19,10 @@ function holdableSends() {
 
   return {
     held,
+    arrived: () => until({
+      what: 'the held send',
+      check: () => held.length > 0,
+    }),
     hold: () => {
       holding = true
     },
@@ -397,10 +401,7 @@ test(
         chat,
         text,
       })
-      await until({
-        what: 'the held send',
-        check: () => sends.held.length > 0,
-      })
+      await sends.arrived()
       expect((await badgeFrames({ page }))[0]).toEqual({ titan: pendingLabel })
 
       try {
@@ -571,10 +572,7 @@ test(
       card,
       text: 'Start the never-attached worker',
     })
-    await until({
-      what: 'the held send',
-      check: () => sends.held.length > 0,
-    })
+    await sends.arrived()
     expect((await badgeFrames({ page }))[0]).toEqual({
       pill: 'Starting…',
       task: 'Starting…',
@@ -638,10 +636,7 @@ test(
         card,
         text,
       })
-      await until({
-        what: 'the held send',
-        check: () => sends.held.length > 0,
-      })
+      await sends.arrived()
       expect((await badgeFrames({ page }))[0]).toEqual({
         pill: 'Waiting for Claude…',
         task: 'Waiting for Claude…',
@@ -739,10 +734,7 @@ test(
       card,
       text: 'Refuse worker badge turn',
     })
-    await until({
-      what: 'the held send',
-      check: () => sends.held.length > 0,
-    })
+    await sends.arrived()
     expect((await badgeFrames({ page }))[0]).toEqual({
       pill: 'Waiting for Codex…',
       task: 'Waiting for Codex…',
