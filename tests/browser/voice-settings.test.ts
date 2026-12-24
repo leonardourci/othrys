@@ -131,7 +131,7 @@ test(
       titanId: titan.id,
       engine: 'chromium',
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/`)
     await page.getByRole(
       'textbox',
       { name: 'Search settings' },

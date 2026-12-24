@@ -20,7 +20,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/about/`)
     const channel = page.getByRole(
       'radiogroup',
       { name: 'Upgrade channel' },
@@ -76,7 +76,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/`)
     const search = page.getByRole(
       'textbox',
       { name: 'Search settings' },
@@ -189,7 +189,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/`)
     await page.getByRole(
       'navigation',
       { name: 'Settings sections' },
@@ -270,7 +270,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    const base = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`
+    const base = `http://127.0.0.1:${othrys.port()}/settings/`
     const sections = page.getByRole(
       'navigation',
       { name: 'Settings sections' },
@@ -394,7 +394,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/appearance/`)
     const resetAll = page.getByRole(
       'button',
       { name: /^Reset all/ },
@@ -554,7 +554,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/about/`)
     const updates = page.getByRole(
       'switch',
       { name: 'Automatic Mac app updates' },
@@ -617,7 +617,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/appearance/`)
     const theme = page.getByRole(
       'radiogroup',
       { name: 'Theme' },
@@ -689,7 +689,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/appearance/`)
     const search = page.getByRole(
       'textbox',
       { name: 'Search settings' },
@@ -747,7 +747,7 @@ test(
       titanId: titan.id,
     })
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/about/`)
     const updates = page.getByRole(
       'switch',
       { name: 'Automatic Mac app updates' },
@@ -878,7 +878,7 @@ test(
     })
     onTestFinished(() => page.close())
 
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/accounts/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/accounts/`)
     const models = page.locator('#settings-models')
     await models.getByRole(
       'heading',

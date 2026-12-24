@@ -377,6 +377,11 @@ test(
     await grip.focus()
     await page.keyboard.press('Space')
     await page.locator('[data-drag-preview]').waitFor()
+    // dnd-kit starts listening for arrow keys just after it shows the preview.
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
     await page.keyboard.press('ArrowDown')
     await until({
       what: 'the arrow key to move the lifted row down',

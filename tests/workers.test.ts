@@ -17,7 +17,6 @@ import { constants, openSync, statSync, appendFileSync, existsSync, mkdirSync, m
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
-import { forgetReadings } from '#usage/usage.service.ts'
 import { base } from '#core/command-meta.ts'
 import { appendActivity, readActivity } from '#core/activity-log.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
@@ -39,6 +38,7 @@ import { confirms, findOption, harnessControls } from '#workers/controls.ts'
 import type { HostedEvent, HostedSession } from '#workers/provider.ts'
 import { mainAnswers } from '#workers/session-seam.ts'
 import { fakeClaude, fakeCodex } from './setup/agents.ts'
+import { forgetQuota } from './setup/quota.ts'
 import { CLI, othrys as runOthrys, parsed, operation, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
 
 const REPLY_ID = '0b9e6a52-3c1d-4c8f-9a51-2f7f1d3c6e10'
@@ -77,20 +77,7 @@ beforeAll(async () => {
   })
 })
 
-beforeEach(async () => {
-  await forgetReadings()
-  rmSync(
-    join(
-      othrysHome(),
-      'runtime',
-      'quota',
-    ),
-    {
-      recursive: true,
-      force: true,
-    },
-  )
-})
+beforeEach(forgetQuota)
 
 function truncateLogsBeforeDecision({
   log,
