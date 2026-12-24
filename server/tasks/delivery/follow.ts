@@ -1,7 +1,7 @@
 import { refreshConfirmedProject, refreshTarget } from '#projects/refresh-confirmed.ts'
 import { log } from '#core/diagnostics.ts'
 import { attemptFailed, mergeObservation } from './merge-observation.ts'
-import { announceAutoMerge } from './auto-merge.ts'
+import { announceAutoMerge } from './announce-auto-merge.ts'
 import { OTHRYS_ACTOR } from '#core/actors.ts'
 import { sendReply } from '#workers/reply.ts'
 import { decideLink } from './links.ts'

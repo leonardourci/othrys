@@ -15,6 +15,7 @@ import { attemptFailed, mergeObservation, requestOverAt, type MergeAttempt } fro
 import { refreshConfirmedProject } from '#projects/refresh-confirmed.ts'
 import { taskLanding } from './rule.ts'
 import { mergeBranch } from './branch-merge.ts'
+import { announceAutoMerge } from './announce-auto-merge.ts'
 import { dateMergeNote, type DatedNote } from '#changelog/merge-date.ts'
 import { todayUtc } from '#changelog/notes.ts'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -425,7 +426,7 @@ export async function mergeCommand({
         if (error instanceof MergeRejectedError) {
           const rejectedMeta = {
             ...meta,
-            id: meta.id ? `${meta.id}:rejected` : undefined,
+            id: meta.id ? `${meta.id}:rejected:${claimed.requestedAt}` : undefined,
           }
           await commit({
             titanId,
@@ -515,6 +516,14 @@ export async function mergeCommand({
         confirmedAt: at,
       },
     })
+
+    if (attempt?.by === OTHRYS_ACTOR) {
+      await announceAutoMerge({
+        titanId,
+        task: card.id,
+        url: link.url,
+      })
+    }
   }
 
   if (outcome.outcome === 'merged') {
