@@ -770,6 +770,25 @@ test(
       ],
     })
     expect(unreadableUntil.code).toBe('VALIDATION_ERROR')
+
+    for (const value of [
+      'tomorrow until 30',
+      '2026-12-24',
+      '999999999999999999999',
+    ]) {
+      const invalidUntil = await caller.refused({
+        args: [
+          'task',
+          'status',
+          'waiting',
+          'CI is running',
+          '--until',
+          value,
+        ],
+      })
+      expect(invalidUntil.code).toBe('VALIDATION_ERROR')
+    }
+
     await caller.run({
       args: [
         'task',

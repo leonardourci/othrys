@@ -101,7 +101,7 @@ function reportLine({
   const lineText = until === undefined ? text : `${text} until ${until}`
 
   if (until !== undefined && untilTime({
-    text: lineText,
+    until,
     declaredAt: Date.now(),
   }) === undefined) {
     throw invalid({

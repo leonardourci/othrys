@@ -744,7 +744,7 @@ test.each([
     await workerLine({
       titan,
       key,
-      line: `waiting: CI is running until ${waitUntil}`,
+      line: `waiting: CI is running until it passes until ${waitUntil}`,
     })
     await until({
       what: 'state.md to show the waiting line',
