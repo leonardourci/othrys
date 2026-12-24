@@ -21,10 +21,12 @@ export function bundleVitals({
     root,
     'dist/vitals',
   )
+  const holdsCopies = ({ folder }: { folder: string }) =>
+    existsSync(folder) && readdirSync(folder).length > 0
   const copies = [
     fromCi,
     lastBuild,
-  ].find(existsSync)
+  ].find(folder => holdsCopies({ folder }))
 
   if (!copies) {
     return []
