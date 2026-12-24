@@ -1412,9 +1412,6 @@
               "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
             },
             "uniqueItems": true,
-            "requires": [
-              "repo"
-            ],
             "affects": [
               "which accounts new workers of the project may start on",
               "which agents may open its folder and its memory"
