@@ -26,7 +26,11 @@ function ownerMessagesInSendOrder({
   messages: TitanMessage[]
   entries: ThreadEntry[]
 }) {
-  const sent = new Map(messages.map((
+  const inSendOrder = messages.toSorted((
+    a,
+    b,
+  ) => a.at.localeCompare(b.at))
+  const sent = new Map(inSendOrder.map((
     message,
     index,
   ) => [
