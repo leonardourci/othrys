@@ -770,7 +770,7 @@ test(
       ],
     })
     expect(unreadableUntil.code).toBe('VALIDATION_ERROR')
-    const untilInText = await caller.refused({
+    await caller.run({
       args: [
         'task',
         'status',
@@ -780,7 +780,6 @@ test(
         '30',
       ],
     })
-    expect(untilInText.code).toBe('VALIDATION_ERROR')
     const { worker: otherWorker } = await titan.startTask({ key: 'reporting-other' })
     const otherTask = await titan.task({ key: 'reporting-other' })
     const elsewhere = await caller.run({
@@ -811,6 +810,7 @@ test(
       'note: Halfway through',
       'link: https://example.com/result Result',
       'reply: It listens on port 8080',
+      'waiting: Paused until the review lands until 30',
       '',
     ].join('\n'))
   },

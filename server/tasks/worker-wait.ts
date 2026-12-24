@@ -4,29 +4,28 @@ const MINUTE_MS = 60_000
 
 export const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 
+const MINUTES = /\buntil\s+(\d+)\s*(?:m|min|mins|minutes)?$/i
+const ISO_TIME = /\buntil\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)$/i
+
 export function untilTime({
-  until,
+  text,
   declaredAt,
 }: {
-  until: string
+  text: string
   declaredAt: number
 }): number | undefined {
-  const minutes = /^(\d+)\s*(?:m|min|mins|minutes)?$/i.exec(until)?.[1]
-  const requested = minutes ? declaredAt + Number(minutes) * MINUTE_MS : Date.parse(until)
+  const line = text.trim()
+  const minutes = MINUTES.exec(line)?.[1]
+  const time = ISO_TIME.exec(line)?.[1]
+  const requested = minutes ? declaredAt + Number(minutes) * MINUTE_MS : Date.parse(time ?? '')
 
   return Number.isFinite(requested) ? requested : undefined
 }
 
-export const declaredUntil = ({ text }: { text: string }) => /\buntil\s+(.+)$/i.exec(text)?.[1]?.trim()
-
-export function waitingUntil({ line }: { line: WorkerLine }): number | undefined {
-  const until = declaredUntil({ text: line.text })
-
-  return until ? untilTime({
-    until,
-    declaredAt: Date.parse(line.at),
-  }) : undefined
-}
+export const waitingUntil = ({ line }: { line: WorkerLine }): number | undefined => untilTime({
+  text: line.text,
+  declaredAt: Date.parse(line.at),
+})
 
 export function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
   return waitingUntil({ line }) ?? Date.parse(line.at) + WAIT_RECHECK_MS
