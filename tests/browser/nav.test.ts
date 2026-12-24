@@ -374,6 +374,174 @@ test(
 )
 
 test(
+  'a Titan’s segment opens its menu from a right click, the context-menu key and Shift+F10, holding its projects as the old Titan menu did',
+  async () => {
+    const {
+      titan,
+      folders,
+    } = await titanWithProjects({
+      name: 'Hestia',
+      projects: [
+        'hearth',
+        'ember',
+      ],
+    })
+    await titanWithProjects({
+      name: 'Thalia',
+      projects: ['harvest'],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const bar = topBar({ page })
+    const segment = bar.getByRole(
+      'button',
+      {
+        name: 'Hestia',
+        exact: true,
+      },
+    )
+    const menu = page.getByRole(
+      'menu',
+      { name: 'Hestia menu' },
+    )
+    const rows = menu.getByRole(
+      'group',
+      { name: 'Projects' },
+    ).getByRole('menuitem')
+    const firstProjectIs = ({ name }: { name: RegExp }) =>
+      rows.first().and(menu.getByRole(
+        'menuitem',
+        { name },
+      ))
+        .count()
+    const focused = ({ item }: { item: ReturnType<Page['getByRole']> }) =>
+      item.evaluate(element => document.activeElement === element)
+    await segment.waitFor()
+
+    const other = bar.getByRole(
+      'button',
+      {
+        name: 'Thalia',
+        exact: true,
+      },
+    )
+    await other.focus()
+    await page.keyboard.press('Shift+F10')
+    const otherMenu = page.getByRole(
+      'menu',
+      { name: 'Thalia menu' },
+    )
+    await expect(focused({
+      item: otherMenu.getByRole(
+        'menuitem',
+        { name: 'Rename' },
+      ),
+    })).resolves.toBe(true)
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    await expect(focused({
+      item: otherMenu.getByRole(
+        'menuitem',
+        { name: /^harvest\b/ },
+      ),
+    })).resolves.toBe(true)
+    await page.keyboard.press('Escape')
+    await otherMenu.waitFor({ state: 'detached' })
+    await expect(focused({ item: other })).resolves.toBe(true)
+
+    await expect(bar.getByRole(
+      'button',
+      { name: /^(hearth|ember|Add project)/ },
+    ).count()).resolves.toBe(0)
+
+    await segment.click({ button: 'right' })
+    await menu.waitFor()
+    await ask({
+      titan,
+      key: 'ember',
+    })
+    await menu.getByRole(
+      'menuitem',
+      { name: /^ember.*waiting for you/ },
+    ).waitFor()
+    await page.mouse.click(
+      900,
+      700,
+    )
+    await menu.waitFor({ state: 'detached' })
+
+    await segment.focus()
+    await page.keyboard.press('ContextMenu')
+    await menu.waitFor()
+    await expect(focused({
+      item: menu.getByRole(
+        'menuitem',
+        { name: 'Rename' },
+      ),
+    })).resolves.toBe(true)
+    await page.keyboard.press('End')
+    await expect(focused({
+      item: menu.getByRole(
+        'menuitem',
+        { name: /^Hide the nav/ },
+      ),
+    })).resolves.toBe(true)
+    await expect(firstProjectIs({ name: /^hearth\b/ })).resolves.toBe(1)
+    const from = await rows.nth(1).boundingBox()
+    const to = await rows.first().boundingBox()
+
+    if (!from || !to) {
+      throw new Error('Both project rows must be visible to drag')
+    }
+
+    await page.mouse.move(
+      from.x + 40,
+      from.y + from.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      to.x + 40,
+      to.y + 4,
+      { steps: 12 },
+    )
+    await expect(page.locator('.workspace-axis').getAttribute('data-dragging')).resolves.toBe('project')
+    await page.mouse.up()
+    await until({
+      what: 'the dragged project order to survive a reload',
+      check: async () => {
+        await page.reload()
+        await segment.click({ button: 'right' })
+
+        return (await firstProjectIs({ name: /^ember\b/ })) === 1
+      },
+    })
+
+    await page.keyboard.press('Home')
+
+    for (const step of [
+      'Change icon',
+      'Ideas',
+      'ember',
+    ]) {
+      await page.keyboard.press('ArrowDown')
+      expect(await page.evaluate(() => document.activeElement?.textContent ?? '')).toContain(step)
+    }
+
+    await page.keyboard.press('Enter')
+    await menu.waitFor({ state: 'detached' })
+    await until({
+      what: 'the chosen project to be in view',
+      check: () => inView({
+        page,
+        selector: `[data-titan-workspace="${titan.id}"] [data-column="${columnOf({ path: folders[1]! })}"]`,
+      }),
+    })
+  },
+)
+
+test(
   'a wide touch screen keeps a chip that brings a hidden nav back',
   async () => {
     const { titan } = await titanWithProjects({
