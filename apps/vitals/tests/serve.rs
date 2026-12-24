@@ -248,8 +248,12 @@ fn a_failed_request_is_logged_once_without_what_was_typed() {
 #[test]
 fn starting_and_stopping_are_logged() {
     let mut vitals = Vitals::serving();
-    let id = vitals.server.id().to_string();
-    assert!(Command::new("kill").arg(id).status().unwrap().success());
+    let stop = format!("kill {}", vitals.server.id());
+    assert!(Command::new("sh")
+        .args(["-c", &stop])
+        .status()
+        .unwrap()
+        .success());
     vitals.server.wait().unwrap();
     let printed = String::from_utf8(vitals.run(&["logs"]).stdout).unwrap();
     assert!(printed.starts_with(r#"{"v":1,"at":"2"#), "{printed}");

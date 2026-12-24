@@ -94,7 +94,11 @@ fn a_computer_that_slept_leaves_a_gap() {
     let mut computer = Computer::starting("2026-12-24T10:00:00Z");
     computer.run(90, Some(60.0), HeatState::Normal);
     computer.sleep(60);
-    computer.run(120, Some(40.0), HeatState::Normal);
+    computer.run(5, Some(40.0), HeatState::Normal);
+    assert!(computer.watch.now(&computer.home()).is_none());
+    computer.run(115, Some(40.0), HeatState::Normal);
+    let now = computer.watch.now(&computer.home()).unwrap();
+    assert_eq!(now.cores.in_use, 2.0);
     let minutes = computer.minutes();
     assert_eq!(clock(&minutes), ["10:00:00", "11:02:00"]);
     assert_eq!(minutes[1].heat.celsius, Some(40.0));
@@ -122,6 +126,16 @@ fn hot_since_reaches_back_to_the_first_hot_minute() {
     computer.run(200, Some(98.0), HeatState::Hot);
     let since = history::hot_since(&computer.home(), computer.at);
     assert_eq!(since.format("%H:%M").to_string(), "10:03");
+}
+
+#[test]
+fn hot_since_does_not_reach_across_a_gap() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(120, Some(98.0), HeatState::Hot);
+    computer.sleep(58);
+    computer.run(125, Some(98.0), HeatState::Hot);
+    let since = history::hot_since(&computer.home(), computer.at);
+    assert_eq!(since.format("%H:%M").to_string(), "11:00");
 }
 
 #[test]

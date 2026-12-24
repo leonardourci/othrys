@@ -140,7 +140,10 @@ impl Service {
                 "version": env!("CARGO_PKG_VERSION"),
                 "addresses": ADDRESSES,
             })),
-            (Method::Get, "/v1/now") => Ok(json!(self.watch().now(&self.home))),
+            (Method::Get, "/v1/now") => {
+                let watched = self.watch().now(&self.home);
+                Ok(json!(watched.unwrap_or_else(|| crate::now(&self.home))))
+            }
             (Method::Get, "/v1/day") => Ok(span(&self.home, to - TimeDelta::days(1), to)),
             (Method::Get, "/v1/history") => {
                 let from = time(query, "from")?.ok_or_else(|| Refused::bad("Say from when."))?;

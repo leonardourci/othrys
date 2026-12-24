@@ -32,8 +32,9 @@ impl Watch {
         }
     }
 
-    pub fn now(&self, home: &Home) -> Reading {
-        Reading::of(&self.samples, home)
+    /// Nothing right after a gap, because core use needs two samples.
+    pub fn now(&self, home: &Home) -> Option<Reading> {
+        (self.samples.len() > 1).then(|| Reading::of(&self.samples, home))
     }
 
     pub fn add(&mut self, sample: Sample, home: &Home) {
