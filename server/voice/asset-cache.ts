@@ -169,7 +169,7 @@ export function voiceAssetCache({
     }
   }
 
-  const checkedProgram = async ({ asset }: { asset: VoiceAsset }) => {
+  const checkedProgram = async ({ asset }: { asset: Omit<VoiceAsset, 'url'> }) => {
     const path = paths({ asset }).binary
 
     try {
