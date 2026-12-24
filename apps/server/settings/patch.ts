@@ -1,7 +1,7 @@
 import { TitanError } from '#store/errors.ts'
 import type { HelperSetting, Settings } from './model.ts'
 import { GLOBAL_SCHEMA, TITAN_SCHEMA, type SettingSchema } from './schema.ts'
-import { firstSchemaIssue } from './schema-check.ts'
+import { issuesText, schemaIssues } from './schema-check.ts'
 
 const PATCH_SCHEMA: SettingSchema = {
   type: 'object',
@@ -32,15 +32,17 @@ export function patchSettings({
   current: Settings
   input: unknown
 }): Settings {
-  const issue = firstSchemaIssue({
-    schema: PATCH_SCHEMA,
-    value: input,
-    path: '',
-  })
+  const issues = [
+    ...schemaIssues({
+      schema: PATCH_SCHEMA,
+      value: input,
+      path: [],
+    }),
+  ]
 
-  if (issue) {
+  if (issues.length) {
     throw new TitanError({
-      message: `invalid setting ${issue}`,
+      message: `invalid setting ${issuesText({ issues })}`,
       code: 'VALIDATION_ERROR',
     })
   }

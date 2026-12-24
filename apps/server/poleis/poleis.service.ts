@@ -1,4 +1,4 @@
-export { poleisIssue, poleisWarnings } from './check.ts'
+export { poleisIssues, poleisWarnings } from './check.ts'
 export { withPoleis, type OldSettings } from './from-orders.ts'
 export { polisHook } from './hook.ts'
 export { inPolis, type PolisLimit } from './limit.ts'
