@@ -3,9 +3,9 @@ name: othrys-write-hooks
 description: Rules for adding or changing a hook that Othrys installs in Claude Code or Codex, such as a check before a tool call, a report after one or a rule that blocks an action. Covers whether a hook is needed at all, choosing the event and matcher, silence, speed, failing open and testing. Read before writing in hook-program/ or changing which hook events Othrys registers.
 paths:
   - "hook-program/**"
-  - "server/setup/hooks.ts"
-  - "server/setup/hook-program.ts"
-  - "server/integrations/hooks/**"
+  - "apps/server/setup/hooks.ts"
+  - "apps/server/setup/hook-program.ts"
+  - "apps/server/integrations/hooks/**"
 ---
 
 # Write a hook
@@ -25,7 +25,7 @@ The agent waits for every hook, in every session on the computer. Each one has t
 - [ ] Keep one rule for each event of a harness, and let its check cover the cases. A test enforces this.
 - [ ] Set `hosted` only when Othrys's own stream cannot give the fact.
 - [ ] Let the check return `Outcome::Block` with a message only for a `PreToolUse` rule. The program answers with the harness's own JSON, never with an exit code: the installed command ignores exit codes, so a missing or damaged program cannot stop the agent. The message tells the agent what to do instead, and how to go on when the owner asked for it. A rule that does not block says nothing.
-- [ ] Mark a rule `session` when it is only for agents Othrys starts. Setup leaves it out of the login folders, and Othrys adds it to the settings of each session, as `server/poleis/hook.ts` does. That keeps the owner's own terminals free of it, and `if` can hold values from `settings.json`.
+- [ ] Mark a rule `session` when it is only for agents Othrys starts. Setup leaves it out of the login folders, and Othrys adds it to the settings of each session, as `apps/server/poleis/hook.ts` does. That keeps the owner's own terminals free of it, and `if` can hold values from `settings.json`.
 - [ ] Before a blocking rule ships, run it over recent transcripts and read every case. The polis rule would have stopped real work 48 times and Othrys's own skills 4 times; no unit test showed that.
 
 ## Keep it safe

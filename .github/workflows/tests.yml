@@ -79,7 +79,7 @@ jobs:
             const selected = select({ config, paths })
             const voice = paths.some(path =>
               ((path.startsWith('voice-server/') || path.startsWith('scripts/voice/')) && !path.endsWith('.md')) ||
-              ['server/store/storage.ts', 'server/cli/version.ts', 'server/cli/voice-inputs.ts', 'server/core/run-process.ts', 'server/voice/protocol.ts'].includes(path) ||
+              ['apps/server/store/storage.ts', 'apps/server/cli/version.ts', 'apps/server/cli/voice-inputs.ts', 'apps/server/core/run-process.ts', 'apps/server/voice/protocol.ts'].includes(path) ||
               path === 'package.json' ||
               path === 'pnpm-lock.yaml' ||
               path === '.github/workflows/voice-build.yml' ||
