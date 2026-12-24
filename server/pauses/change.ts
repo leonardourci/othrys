@@ -194,7 +194,6 @@ export function changePause({
     resume,
     stoppedTasks,
   })))
-  // A single task's own chat has its line, so Titan's chat gets none.
   const chats = [
     ...new Set([
       ...('task' in scope ? [] : [TITAN_CARD]),
