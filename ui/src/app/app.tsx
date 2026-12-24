@@ -457,8 +457,11 @@ export function App() {
         const scroll = layoutChanged ? lastPosition.scroll : actualScroll
         const settles = previous === undefined || clamped
         const settled = titanInView({ titan: group }) ? actualScroll : left
-        const grewOutOfView = previous !== undefined && group.offsetWidth > previous.width && !titanInView({ titan: group })
-        const destination = settles || grewOutOfView ? settled : scroll + left - (previous?.left ?? 0)
+        const grewOutOfView = previous !== undefined
+          && group.offsetWidth > previous.width
+          && !titanInView({ titan: group })
+        const destination = settles || grewOutOfView
+          ? settled : scroll + left - (previous?.left ?? 0)
         clamped = available < left
 
         if (destination !== actualScroll) {
