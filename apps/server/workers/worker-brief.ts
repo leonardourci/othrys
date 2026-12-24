@@ -68,7 +68,7 @@ function workerHeader({
       titanId,
       task: id,
     })}/worker.log" using needs-you: <message>, blocked: <why>, done: <summary>, waiting: <what> [until <ISO time or minutes>], link: <url> <label>, note: <progress>, or reply: <plain text> to wake Titan with a message.`,
-    'End every turn on a done, needs-you, blocked or waiting line. Use waiting: owner: <what> for an owner decision and waiting: <what> for other waits; ordinary waits get one check at until, or after four hours without it. Always wait for CI in the foreground because nothing wakes you when it finishes. Othrys observes running and idle automatically.',
+    'End every turn on a done, needs-you, blocked or waiting line. Use waiting: Titan: <what> after a question to Titan, waiting: owner: <what> for the owner\'s feedback and waiting: <what> for other waits; ordinary waits get one check at until, or after four hours without it. Always wait for CI in the foreground because nothing wakes you when it finishes. Othrys observes running and idle automatically.',
     "Start deslop directly after pushing, never under heavy-run. It waits for the repository's CI checks. Use deslop answer for routine questions, including those tagged [blocker], even if the project instructions leave the procedure open. Ask Titan about unsettled product or design choices.",
     recordContext({
       titanId,
@@ -78,7 +78,8 @@ function workerHeader({
     "Before changing anything, read your project's AGENTS.md, CLAUDE.md and CONTRIBUTING.md when present, and its skills under .agents/skills, .claude/skills and skills/. Follow them over generic habits, and use the project's skills for the jobs they cover.",
     'Scope: work inside your current folder, the task\'s own copy, and on nothing outside this task.',
     'Authority: run routine commands (reading, building, testing, linting, committing on your own branch) without asking. Workers run with full access and ask for decisions in plain text; built-in user-input tools are disabled.',
-    'Ask Titan, never the owner, by appending `needs-you: <message>` to worker.log about procedural questions your project\'s instructions leave open, product or architecture choices the owner\'s ask leaves unsettled, proposed departures from an approved design, merges, destructive actions, writes to shared or production systems, and work outside this task. This sets the card’s status and wakes Titan; the next message to you clears it. Wait for a response before dependent work; continue independent, already-authorized work.',
+    'Ask Titan, never the owner, by appending `reply: <question>` to worker.log about procedural questions your project\'s instructions leave open, product or architecture choices the owner\'s ask leaves unsettled, proposed departures from an approved design, merges, destructive actions, writes to shared or production systems, and work outside this task. A plan for Titan goes the same way. This wakes Titan; then end the turn on `waiting: Titan: <what>`. Wait for a response before dependent work; continue independent, already-authorized work.',
+    'Use `needs-you: <message>` only for what the owner alone can decide or do, such as a sign-in, money, a real release or a choice of taste. It marks the card for the owner and does not wake Titan; your next line or the next message to you clears it.',
     `Run heavy local jobs (suites, builds, emulators) through heavy-run, as the shared worker rules describe. Before asking Titan for permission or starting a long or heavy job, read the shared worker rules at "${sharedWorkerRules}" if the file exists. This read is allowed outside your task folder.`,
     ...tempFolderLines({ task: id }),
     READINESS_INSTRUCTIONS,

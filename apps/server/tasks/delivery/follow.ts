@@ -93,7 +93,7 @@ function workerNews({
 
   if (link.comments !== undefined && status.comments > link.comments) {
     const count = status.comments - link.comments
-    news.push(`${count} new review ${count === 1 ? 'comment' : 'comments'} on ${observed.url}. Read them with \`gh-axi pr view ${number}${repo} --comments --reviews\`, address each one on your branch and push. Do not reply on the pull request: your replies would come back to you as new comments. For a comment that asks for something outside this task, append \`needs-you: <question>\` to \`$OTHRYS_TASK_DIR/worker.log\`.`)
+    news.push(`${count} new review ${count === 1 ? 'comment' : 'comments'} on ${observed.url}. Read them with \`gh-axi pr view ${number}${repo} --comments --reviews\`, address each one on your branch and push. Do not reply on the pull request: your replies would come back to you as new comments. For a comment that asks for something outside this task, ask Titan: append \`reply: <question>\` to \`$OTHRYS_TASK_DIR/worker.log\`, and end the turn on \`waiting: Titan: <what>\`.`)
   }
 
   const finished = checks && link.checks !== undefined
