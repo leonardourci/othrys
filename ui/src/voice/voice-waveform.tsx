@@ -140,7 +140,7 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
   )
 
   return (
-    <span ref={element} className="voice-wave flex h-4.5 items-center gap-0.75 text-red" aria-hidden="true">
+    <span ref={element} className={`voice-wave flex h-4.5 items-center gap-0.75 ${stream ? 'text-red' : 'text-muted'}`} aria-hidden="true">
       {BAR_WEIGHTS.map((
         _weight,
         index,
