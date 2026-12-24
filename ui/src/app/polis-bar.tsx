@@ -26,8 +26,8 @@ const FIT = {
 const MOST_FOLDED = FIT.titanNameless
 const SEGMENT_BUTTON = 'min-h-0 touch-none gap-1.5 rounded-none px-2 py-0 font-bold any-pointer-coarse:touch-auto'
 const EXPANDED_TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
-// The name field grows with the name, so a long one stays readable while it is typed.
-const EDITED_SEGMENT = '[&_.input]:h-6 [&_.input]:w-auto! [&_.input]:max-w-80 [&_.input]:min-w-24 [&_.input]:py-0 [&_.input]:field-sizing-content [&_.titan-name-note]:hidden'
+// The name field grows with the name on one line, so a long one stays readable while it is typed.
+const EDITED_SEGMENT = '[&_.input]:h-6 [&_.input]:w-auto! [&_.input]:max-w-90 [&_.input]:min-w-24 [&_.input]:py-0 [&_.input]:whitespace-nowrap [&_.titan-name-note]:hidden'
 const DRAGGED_SEGMENT = '[[data-drag-preview]_&]:rounded-full [[data-drag-preview]_&]:border [[data-drag-preview]_&]:border-line [[data-drag-preview]_&]:bg-surface'
 
 export interface PolisGroup {
