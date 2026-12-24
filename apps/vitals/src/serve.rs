@@ -100,9 +100,6 @@ fn stop_on_signal(service: &Arc<Service>) -> io::Result<()> {
     let service = service.clone();
     let started = Instant::now();
     ctrlc::set_handler(move || {
-        if let Err(error) = service.runs().save_active(&service.home) {
-            Line::error("vitals.runs", &error).write(&service.home);
-        }
         Line::info("vitals.stop")
             .action("signal")
             .ms(started.elapsed())
