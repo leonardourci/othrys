@@ -100,9 +100,11 @@ for (const {
       }
 
       await stop.click()
+
       if (phone) {
         await sheet.waitFor({ state: 'hidden' })
       }
+
       const stopping = page.getByRole(
         'dialog',
         { name: 'Stop everything?' },
