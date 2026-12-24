@@ -45,6 +45,8 @@ Name every skill as an action (a verb first, e.g. othrys-set-up, othrys-change-s
 
 One folder per feature. Code for a feature lives in its folder. Inside a feature, split a file when it holds unrelated concerns and keep closely related code together, as [follow-conventions](.agents/skills/follow-conventions/SKILL.md#files-and-concerns) describes. The root README introduces Othrys; usage and setup references live in `docs/`; tests and the test harness are described in `docs/testing.md`. Do not add speculative code.
 
+Folders are moving to one folder per program in `apps/`. When a path from an older document, task or branch is gone, look it up in [Moved folders](docs/moved-folders.md).
+
 | Folder | Holds |
 |---|---|
 | `apps/server/cli/` | the `othrys` entry, its help and version, and the commands declared with `defineCommand` in `commands/` |
