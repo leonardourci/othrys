@@ -15,11 +15,11 @@ let plain: string
 beforeAll(() => {
   const directory = mkdtempSync(join(
     ROOT,
-    'ui/src/standards-',
+    'apps/web/src/standards-',
   ))
   const chatDirectory = mkdtempSync(join(
     ROOT,
-    'ui/src/titan/standards-',
+    'apps/web/src/titan/standards-',
   ))
   plain = join(
     directory,
@@ -220,7 +220,7 @@ test(
     expect(messages).toMatch(/type scale/)
 
     const sharedClasses = await messagesFor({
-      filePath: 'ui/src/standards.ts',
+      filePath: 'apps/web/src/standards.ts',
       source: "export const classes = 'p-[7px] text-sm'",
     })
 
@@ -257,7 +257,7 @@ test(
       source,
       filePath: join(
         ROOT,
-        'ui/src/shared/clipboard.ts',
+        'apps/web/src/shared/clipboard.ts',
       ),
     })).toBe('')
   },
