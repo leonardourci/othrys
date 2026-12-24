@@ -1,4 +1,3 @@
-import { ProjectPauseControl } from '#web-pauses/pause-control.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
@@ -24,7 +23,7 @@ import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { storageKey } from '#web-titan/outbox.ts'
 import { Oracle } from '#web-oracle/oracle.tsx'
 import { helperForEveryTitan } from '#web-models/save-helper.ts'
-import { PauseControl } from '#web-pauses/pause-control.tsx'
+import { ProjectPauseControl, StopEverythingButton, StopEverythingRow, useStopEverything } from '#web-pauses/pause-control.tsx'
 import { workspaceSearch } from '#web-oracle/workspaces.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
 import { useSaveView } from '#web-preferences/save-view.ts'
@@ -962,6 +961,15 @@ export function TitanView({
             Memory
           </Button>
         </div>
+        {phone && canStop && (
+          <div className="flex flex-none border-t border-line pt-2">
+            <StopEverythingRow
+              {...stopEverything}
+              ask={() => choose({ action: stopEverything.ask })}
+              connected={connected}
+            />
+          </div>
+        )}
       </div>
     )
   }
@@ -1056,6 +1064,18 @@ export function TitanView({
     false,
   )
   const workspaceReady = ready && (!covered || preparedBehindPage)
+  const paused = Boolean(state.pause)
+  const canStop = active && ready && !covered
+  const {
+    question: stopQuestion,
+    ...stopEverything
+  } = useStopEverything({
+    paused,
+    cards: state.cards,
+    command,
+    available: canStop && connected,
+    notify,
+  })
   const fontSizes = {
     uiFont: `${view.fontSize}px`,
     chatFont: `${view.chatFontSize}px`,
@@ -1206,16 +1226,10 @@ export function TitanView({
                 navigate({ url: `/titan/${encodeURIComponent(id)}/` })
                   .catch((error: Error) => notify({ text: error.message }))
               }}
-              stop={workspaceReady && !covered && (
-                <PauseControl
-                  scope={{ titan: true }}
-                  paused={Boolean(state.pause)}
-                  command={command}
-                  connected={connected}
-                  notify={notify}
-                  cards={state.cards}
-                />
+              stop={!phone && canStop && (
+                <StopEverythingButton {...stopEverything} paused={paused} connected={connected} />
               )}
+              stopped={phone && paused}
               changeLooks={({
                 polis,
                 icon,
@@ -1259,6 +1273,7 @@ export function TitanView({
             />
           )}
         />
+        {stopQuestion}
         {titanFolded && (
           <Button
             className="titan-fold-strip flex h-full w-full items-center justify-start gap-1.5 px-0 py-2 font-brand text-workspace font-bold writing-vertical [&_.titan-label]:max-w-workspace-label"

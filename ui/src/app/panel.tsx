@@ -217,7 +217,7 @@ export function Panel({
         aria-label="Othrys navigation"
       >
         <Brand offline={offline} />
-        {bar({ navigation: navigation({ onlyWhenTitansHidden: true }) })}
+        {bar({ navigation: navigation({ onlyWhenTitansHidden: !phone }) })}
         {mainPages}
       </motion.header>
       {navigationSheet}

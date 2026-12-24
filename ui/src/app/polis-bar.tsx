@@ -53,6 +53,7 @@ interface SegmentActions {
   surface: string
   open({ titan }: { titan: string }): void
   stop: ReactNode
+  stopped: boolean
   navigation: NavigationSheet
   openMenu({ place }: { place: TitanMenuPlace }): void
   editing?: Editing
@@ -295,7 +296,9 @@ function TitanSegment({
   const editing = actions.editing?.titan === titan.id ? actions.editing : undefined
   const fill = current ? 'bg-polis/18' : ''
   const navigation = current ? sheet : undefined
-  const label = navigation ? `${titanTitle(titan)}: open navigation` : titanTitle(titan)
+  const stopped = current && actions.stopped
+  const name = stopped ? `${titanTitle(titan)}, stopped` : titanTitle(titan)
+  const label = navigation ? `${name}: open navigation` : name
   const height = navigation ? EXPANDED_TOUCH_TARGET : 'h-full'
   const openMenu = ({
     at,
@@ -397,9 +400,10 @@ function TitanSegment({
       >
         <span className="inline-flex text-muted group-data-current/polis:text-polis"><Icon name={titan.icon ?? TITAN_MARK} size={ICON_SIZE.control} /></span>
         {named && <span className="titan-label whitespace-nowrap text-muted group-data-current/polis:text-ink">{titanTitle(titan)}</span>}
+        {stopped && <span className="titan-stopped inline-flex text-gold"><Icon name="pause" size={ICON_SIZE.control} /></span>}
         <WaitingCount count={titanWaiting({ titan })} tone="polis" />
       </Button>
-      {current && <span className="flex items-center pr-1 [&_.button]:size-5 [&_.button]:min-h-0 [&_.button]:rounded-full [&_.button]:p-0.5">{actions.stop}</span>}
+      {current && actions.stop && <span className="flex items-center pr-1 [&_.button]:size-5 [&_.button]:min-h-0 [&_.button]:rounded-full [&_.button]:p-0.5">{actions.stop}</span>}
     </span>
   )
 }
@@ -563,6 +567,7 @@ export function PolisBar({
   selected,
   open,
   stop,
+  stopped,
   create,
   changeLooks,
   navigation,
@@ -575,6 +580,7 @@ export function PolisBar({
   selected?: string
   open({ titan }: { titan: string }): void
   stop: ReactNode
+  stopped: boolean
   create: ReactNode
   changeLooks: ChangeLooks
   navigation: NavigationSheet
@@ -612,6 +618,7 @@ export function PolisBar({
     surface,
     open,
     stop,
+    stopped,
     navigation,
     openMenu: ({ place: next }) => setPlace(next),
     editing,
@@ -634,6 +641,7 @@ export function PolisBar({
       ]),
     ]),
     editing,
+    stopped,
   ])
   const {
     ref,
