@@ -1,0 +1,162 @@
+use crate::{
+    history::{self, CoresUsed, Minute},
+    home::Home,
+    log::{self, Line},
+    reading::{self, Reading, Unit},
+    sample::{HeatState, Sample},
+};
+use chrono::{DateTime, DurationRound, NaiveDate, TimeDelta, Utc};
+use std::{io, time::Duration};
+
+pub const EVERY: TimeDelta = TimeDelta::seconds(5);
+const MINUTE: TimeDelta = TimeDelta::minutes(1);
+/// Longer without a sample means that the computer slept or its clock was set.
+const GAP: TimeDelta = TimeDelta::seconds(20);
+
+pub struct Watch {
+    samples: Vec<Sample>,
+    keep_days: u32,
+    cleaned: Option<NaiveDate>,
+    hot_minutes: u32,
+    lost: Vec<&'static str>,
+}
+
+impl Watch {
+    pub fn new(keep_days: u32) -> Self {
+        Self {
+            samples: Vec::new(),
+            keep_days,
+            cleaned: None,
+            hot_minutes: 0,
+            lost: Vec::new(),
+        }
+    }
+
+    pub fn now(&self, home: &Home) -> Reading {
+        Reading::of(&self.samples, home)
+    }
+
+    pub fn add(&mut self, sample: Sample, home: &Home) {
+        self.delete_older_days(sample.at.date_naive(), home);
+        let last = self.samples.last().map(|last| last.at);
+        if last.is_some_and(|last| !(TimeDelta::zero()..=GAP).contains(&(sample.at - last))) {
+            self.samples.clear();
+        }
+        self.notice_sensors(&sample, home);
+        let running = self.samples.last().map(|last| minute_of(last.at));
+        let minute = minute_of(sample.at);
+        let oldest = sample.at - MINUTE - EVERY;
+        self.samples.push(sample);
+        if let Some(finished) = running.filter(|running| *running < minute) {
+            self.finish(finished, home);
+        }
+        self.samples.retain(|sample| sample.at >= oldest);
+    }
+
+    fn finish(&mut self, at: DateTime<Utc>, home: &Home) {
+        let watched: Vec<Sample> = self
+            .samples
+            .iter()
+            .filter(|sample| minute_of(sample.at) == at)
+            .cloned()
+            .collect();
+        let [first, .., last] = &watched[..] else {
+            return;
+        };
+        let missed_its_start = first.at - at > EVERY;
+        if missed_its_start {
+            return;
+        }
+        let cores = reading::cores(&watched, Unit::Cores);
+        let minute = Minute {
+            at,
+            cores: CoresUsed {
+                total: cores.total,
+                in_use: cores.in_use,
+            },
+            heat: reading::heat(&watched),
+            memory: reading::memory(),
+            disk: reading::home_disk(),
+            battery: last.battery,
+        };
+        self.notice_heat(&minute, home);
+        self.notice("vitals.history", history::append(home, &minute), home);
+    }
+
+    fn delete_older_days(&mut self, today: NaiveDate, home: &Home) {
+        if self.cleaned == Some(today) {
+            return;
+        }
+        self.cleaned = Some(today);
+        let cleaned = home
+            .delete_older_days(history::FOLDER, today, self.keep_days)
+            .and_then(|()| home.delete_older_days(log::FOLDER, today, log::KEEP_DAYS));
+        self.notice("vitals.cleanup", cleaned, home);
+    }
+
+    fn notice_heat(&mut self, minute: &Minute, home: &Home) {
+        if minute.heat.state == Some(HeatState::Hot) {
+            if self.hot_minutes == 0 {
+                Line::warn("vitals.hot").write(home);
+            }
+            self.hot_minutes += 1;
+        } else if self.hot_minutes > 0 {
+            let hot = Duration::from_secs(60) * self.hot_minutes;
+            Line::info("vitals.cool").ms(hot).write(home);
+            self.hot_minutes = 0;
+        }
+    }
+
+    fn notice_sensors(&mut self, sample: &Sample, home: &Home) {
+        let Some(last) = self.samples.last() else {
+            return;
+        };
+        let answered = |sample: &Sample| {
+            [
+                ("cores", !sample.cores.is_empty()),
+                ("degrees", sample.heat.celsius.is_some()),
+                ("heat", sample.heat.signal.is_some()),
+            ]
+        };
+        for ((name, before), (_, now)) in answered(last).into_iter().zip(answered(sample)) {
+            if before && !now && self.newly_lost(name) {
+                Line::warn("vitals.sensor")
+                    .name(name)
+                    .action("lost")
+                    .write(home);
+            }
+            if now && self.is_back(name) {
+                Line::info("vitals.sensor")
+                    .name(name)
+                    .action("back")
+                    .write(home);
+            }
+        }
+    }
+
+    fn notice(&mut self, operation: &'static str, outcome: io::Result<()>, home: &Home) {
+        match outcome {
+            Err(error) if self.newly_lost(operation) => Line::error(operation, &error).write(home),
+            Ok(()) if self.is_back(operation) => Line::info(operation).action("back").write(home),
+            _ => {}
+        }
+    }
+
+    fn newly_lost(&mut self, name: &'static str) -> bool {
+        let new = !self.lost.contains(&name);
+        if new {
+            self.lost.push(name);
+        }
+        new
+    }
+
+    fn is_back(&mut self, name: &'static str) -> bool {
+        let before = self.lost.len();
+        self.lost.retain(|lost| *lost != name);
+        self.lost.len() < before
+    }
+}
+
+fn minute_of(at: DateTime<Utc>) -> DateTime<Utc> {
+    at.duration_trunc(MINUTE).unwrap_or(at)
+}

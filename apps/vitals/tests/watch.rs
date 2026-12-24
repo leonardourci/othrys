@@ -1,0 +1,224 @@
+use chrono::{DateTime, TimeDelta, Utc};
+use othrys_vitals::{
+    history::{self, Minute},
+    home::Home,
+    log,
+    sample::{CoreTimes, HeatSample, HeatSignal, HeatState, Sample},
+    watch::Watch,
+};
+use serde_json::{json, Value};
+use std::fs;
+
+const KEEP_DAYS: u32 = 30;
+
+struct Computer {
+    folder: tempfile::TempDir,
+    watch: Watch,
+    at: DateTime<Utc>,
+    ticks: u64,
+}
+
+impl Computer {
+    fn starting(at: &str) -> Self {
+        Self {
+            folder: tempfile::tempdir().unwrap(),
+            watch: Watch::new(KEEP_DAYS),
+            at: at.parse().unwrap(),
+            ticks: 0,
+        }
+    }
+
+    fn home(&self) -> Home {
+        Home::at(self.folder.path())
+    }
+
+    fn run(&mut self, seconds: i64, celsius: Option<f64>, state: HeatState) {
+        for _ in 0..seconds / 5 {
+            self.ticks += 100;
+            let half_busy = CoreTimes {
+                busy: self.ticks / 2,
+                total: self.ticks,
+            };
+            let sample = Sample {
+                at: self.at,
+                cores: vec![half_busy; 4],
+                heat: HeatSample {
+                    celsius,
+                    limit_celsius: None,
+                    signal: Some(HeatSignal::State(state)),
+                },
+                battery: None,
+            };
+            self.watch.add(sample, &self.home());
+            self.at += TimeDelta::seconds(5);
+        }
+    }
+
+    fn sleep(&mut self, minutes: i64) {
+        self.at += TimeDelta::minutes(minutes);
+    }
+
+    fn minutes(&self) -> Vec<Minute> {
+        let day = TimeDelta::days(1);
+        history::between(&self.home(), self.at - day, self.at + day)
+    }
+
+    fn log(&self) -> Vec<Value> {
+        log::saved(&self.home())
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+}
+
+fn clock(minutes: &[Minute]) -> Vec<String> {
+    minutes
+        .iter()
+        .map(|minute| minute.at.format("%H:%M:%S").to_string())
+        .collect()
+}
+
+#[test]
+fn every_minute_watched_from_its_start_is_kept() {
+    let mut computer = Computer::starting("2026-12-24T10:00:30Z");
+    computer.run(155, Some(60.0), HeatState::Normal);
+    let minutes = computer.minutes();
+    assert_eq!(clock(&minutes), ["10:01:00", "10:02:00"]);
+    assert_eq!(minutes[0].cores.total, 4);
+    assert_eq!(minutes[0].cores.in_use, 2.0);
+    assert_eq!(minutes[0].heat.celsius, Some(60.0));
+}
+
+#[test]
+fn a_computer_that_slept_leaves_a_gap() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(90, Some(60.0), HeatState::Normal);
+    computer.sleep(60);
+    computer.run(120, Some(40.0), HeatState::Normal);
+    let minutes = computer.minutes();
+    assert_eq!(clock(&minutes), ["10:00:00", "11:02:00"]);
+    assert_eq!(minutes[1].heat.celsius, Some(40.0));
+}
+
+#[test]
+fn heat_is_logged_when_it_begins_and_when_it_ends() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(120, Some(70.0), HeatState::Normal);
+    computer.run(180, Some(98.0), HeatState::Hot);
+    computer.run(125, Some(70.0), HeatState::Warm);
+    let log = computer.log();
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[0]["operation"], "vitals.hot");
+    assert_eq!(log[0]["level"], "warn");
+    assert_eq!(log[1]["operation"], "vitals.cool");
+    assert_eq!(log[1]["ms"], 180_000);
+}
+
+#[test]
+fn hot_since_reaches_back_to_the_first_hot_minute() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(120, Some(98.0), HeatState::Hot);
+    computer.run(60, Some(70.0), HeatState::Normal);
+    computer.run(200, Some(98.0), HeatState::Hot);
+    let since = history::hot_since(&computer.home(), computer.at);
+    assert_eq!(since.format("%H:%M").to_string(), "10:03");
+}
+
+#[test]
+fn a_sensor_that_stops_answering_is_logged_once_and_when_it_is_back() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(20, Some(60.0), HeatState::Normal);
+    computer.run(20, None, HeatState::Normal);
+    computer.run(20, Some(60.0), HeatState::Normal);
+    let actions: Vec<Value> = computer
+        .log()
+        .iter()
+        .map(|line| json!([line["operation"], line["name"], line["action"]]))
+        .collect();
+    assert_eq!(
+        actions,
+        [
+            json!(["vitals.sensor", "degrees", "lost"]),
+            json!(["vitals.sensor", "degrees", "back"]),
+        ]
+    );
+}
+
+#[test]
+fn days_past_the_limit_are_deleted_at_the_start_and_when_a_day_begins() {
+    let mut computer = Computer::starting("2026-12-24T23:59:55Z");
+    for (folder, days) in [
+        ("history", ["2026-11-23", "2026-11-24", "2026-11-25"]),
+        ("logs", ["2026-12-16", "2026-12-17", "2026-12-18"]),
+    ] {
+        let folder = computer.folder.path().join(folder);
+        fs::create_dir(&folder).unwrap();
+        for day in days {
+            fs::write(folder.join(format!("{day}.jsonl")), "").unwrap();
+        }
+    }
+    let days = |computer: &Computer| -> Vec<String> {
+        ["history", "logs"]
+            .iter()
+            .flat_map(|folder| computer.home().day_files(folder))
+            .map(|(day, _)| day.to_string())
+            .collect()
+    };
+    computer.run(5, Some(60.0), HeatState::Normal);
+    assert_eq!(
+        days(&computer),
+        ["2026-11-24", "2026-11-25", "2026-12-17", "2026-12-18"]
+    );
+    computer.run(5, Some(60.0), HeatState::Normal);
+    assert_eq!(days(&computer), ["2026-11-25", "2026-12-18"]);
+}
+
+#[test]
+fn a_history_that_cannot_be_saved_is_logged_once_and_when_it_works_again() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    let in_the_way = computer.folder.path().join("history");
+    fs::write(&in_the_way, "").unwrap();
+    computer.run(185, Some(60.0), HeatState::Normal);
+    fs::remove_file(&in_the_way).unwrap();
+    computer.run(120, Some(60.0), HeatState::Normal);
+    let log = computer.log();
+    assert_eq!(log.len(), 2, "{log:?}");
+    assert_eq!(log[0]["operation"], "vitals.history");
+    assert_eq!(log[0]["level"], "error");
+    assert!(log[0]["code"].as_str().unwrap().starts_with("IO_"));
+    assert_eq!(log[1]["action"], "back");
+}
+
+#[test]
+fn a_full_day_of_log_still_takes_failures() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = Home::at(folder.path());
+    log::Line::info("vitals.first").write(&home);
+    let (_, file) = home.day_files(log::FOLDER).remove(0);
+    let size = |bytes: u64| {
+        let file = fs::OpenOptions::new().write(true).open(&file).unwrap();
+        file.set_len(bytes).unwrap();
+    };
+    let length = || fs::metadata(&file).unwrap().len();
+
+    size(2_000_000);
+    log::Line::info("vitals.more").write(&home);
+    assert_eq!(length(), 2_000_000);
+    log::Line::warn("vitals.failure").write(&home);
+    assert!(length() > 2_000_000);
+
+    size(4_000_000);
+    log::Line::warn("vitals.failure").write(&home);
+    assert_eq!(length(), 4_000_000);
+}
+
+#[test]
+fn a_line_cut_by_a_power_loss_does_not_take_the_next_one_with_it() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(65, Some(60.0), HeatState::Normal);
+    let file = computer.folder.path().join("history/2026-12-24.jsonl");
+    let whole = fs::read_to_string(&file).unwrap();
+    fs::write(&file, format!("{whole}{}", &whole[..40])).unwrap();
+    computer.run(60, Some(60.0), HeatState::Normal);
+    assert_eq!(clock(&computer.minutes()), ["10:00:00", "10:01:00"]);
+}
