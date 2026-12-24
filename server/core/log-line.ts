@@ -86,10 +86,10 @@ interface LogFields {
   // The reveal frames a page drew since its last update, and the slowest of them.
   frames?: number
   worstFrameMs?: number
-  // The page's memory: its chat's size as the length of the frames that brought it, its messages and elements.
   chatChars?: number
   messages?: number
   elements?: number
+  openCards?: number
   // Storage samples.
   logBytes?: number
   stateBytes?: number
@@ -173,6 +173,7 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   chatChars: true,
   messages: true,
   elements: true,
+  openCards: true,
   activeResources: true,
   logBytes: true,
   stateBytes: true,
@@ -255,6 +256,7 @@ export const PAGE_NUMBER_FIELDS = [
   'chatChars',
   'messages',
   'elements',
+  'openCards',
   'heapUsed',
 ] as const
 

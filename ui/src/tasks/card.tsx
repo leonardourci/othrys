@@ -3,14 +3,13 @@ import { forgetSessionView, useSessionView } from '#web-app/session-view.ts'
 import { taskViewKey } from './task-view.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import { ProfileSurface } from '#web-app/profile-surface.tsx'
-import { AnimatePresence } from 'motion/react'
-import { TaskCardModal } from './task-modal.tsx'
-import { useTaskChatOnly, useTaskModal } from './presentation.ts'
+import { FloatingCard } from './floating-cards.tsx'
+import { useTaskChatOnly } from './presentation.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { TaskCardDrag, TaskDragHandle } from './card-drag.tsx'
 import { CardSummary, TaskLabels, cardTint } from './card-summary.tsx'
 import { AgentDetails } from '#web-workers/agent-details.tsx'
-import { memo, useCallback, useMemo, useEffect, useLayoutEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ReminderEditor, ReminderLabel, type ReminderDraft } from './reminder.tsx'
 import type { Card as CardData, SavedLabelColor } from '#tasks/model.ts'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
@@ -47,8 +46,12 @@ const STATE_SOURCE = {
   note: "Worker's status note",
 }
 
+const FLOATING_SHELL = 'h-full max-phone:rounded-none max-phone:border-0 max-phone:pt-window-top max-phone:pb-safe-bottom'
+const FLOATING_SOURCE = 'border-gold-line!'
 const CHAT_ONLY_LAYOUT = 'grid-cols-1 grid-rows-1 [&>.task-chat]:border-l-0'
-const DETAILS_AND_CHAT_LAYOUT = 'grid-cols-1 grid-rows-2 @task-details/task:grid-cols-2 @task-details/task:grid-rows-1'
+const STACKED_DETAILS_AND_CHAT = 'grid-rows-2 gap-y-0 [&>.card-details]:mb-2 [&>.task-chat]:border-t [&>.task-chat]:border-l-0 [&>.task-chat]:pt-2'
+const SIDE_BY_SIDE_DETAILS_AND_CHAT = '@task-details/task:grid-cols-2 @task-details/task:grid-rows-1 @task-details/task:[&>.card-details]:mb-0 @task-details/task:[&>.task-chat]:border-t-0 @task-details/task:[&>.task-chat]:border-l @task-details/task:[&>.task-chat]:pt-0'
+const DETAILS_AND_CHAT_LAYOUT = `grid-cols-1 ${STACKED_DETAILS_AND_CHAT} ${SIDE_BY_SIDE_DETAILS_AND_CHAT}`
 const DETAILS_ONLY_LAYOUT = 'grid-cols-1 grid-rows-1 [&>.task-chat]:hidden'
 const CONTEXT_TAB = {
   id: 'context',
@@ -149,7 +152,6 @@ export const TitanCard = memo(function TitanCard({
   toggleChildren,
   labelColors,
   selected,
-  openInline = selected,
   open,
   onEdit,
   recoverSelection,
@@ -177,18 +179,14 @@ export const TitanCard = memo(function TitanCard({
   doneAfterHours?: DoneAfterHours
   notify({ text }: { text: string }): void
   selected: boolean
-  // A modal opened from a closed card leaves that card closed on the Titan.
-  openInline?: boolean
   open({
     id,
     pointer,
     focusPanel,
-    modal,
   }: {
     id: string
     pointer?: boolean
     focusPanel?: boolean
-    modal?: boolean
   }): Promise<boolean>
   onEdit(): void
   recoverSelection({ id }: { id: string }): void
@@ -198,7 +196,7 @@ export const TitanCard = memo(function TitanCard({
   children?: ReactNode
 }) {
   const inlineElement = useRef<HTMLElement>(null)
-  const modalElement = useRef<HTMLElement>(null)
+  const floatElement = useRef<HTMLElement>(null)
   const [
     editing,
     setEditing,
@@ -270,32 +268,12 @@ export const TitanCard = memo(function TitanCard({
     }
   }
 
-  const {
-    modal,
-    showModal,
-    closeModal,
-  } = useTaskModal({
-    id: card.id,
-    titanId,
-  })
-  const inlineHeight = selected && !modal ? 'h-column' : ''
-  const element = modal ? modalElement : inlineElement
+  const element = selected ? floatElement : inlineElement
   const {
     chatOnly: prefersChatOnly,
     toggleChatOnly,
   } = useTaskChatOnly()
-  const phoneTabs = phoneLayout({ width: useWorkspaceViewport().width }) && modal
-  const wasModal = useRef(modal)
-  useLayoutEffect(
-    () => {
-      if (wasModal.current && !modal) {
-        element.current?.querySelector<HTMLElement>('.card-open')?.focus({ preventScroll: true })
-      }
-
-      wasModal.current = modal
-    },
-    [modal],
-  )
+  const phoneTabs = phoneLayout({ width: useWorkspaceViewport().width }) && selected
   const tabsId = useId()
   const [
     tab,
@@ -419,7 +397,7 @@ export const TitanCard = memo(function TitanCard({
   )
   const summaryActions = useStableActions({
     actions: {
-      open: ({ pointer }: { pointer: boolean }) => modal ? closeModal() : void open({
+      open: ({ pointer }: { pointer: boolean }) => void open({
         id: card.id,
         pointer,
       }),
@@ -436,9 +414,10 @@ export const TitanCard = memo(function TitanCard({
         hasChildren={hasChildren}
         childrenOpen={childrenOpen}
         toggleChildren={toggleChildren}
+        expanded={selected}
         open={summaryActions.open}
         agentDetails={card.agent ? <AgentDetails card={card} command={command} /> : undefined}
-        editing={!!editing}
+        editing={!!editing && !selected}
         tabIndex={tabIndex}
       />
     ),
@@ -455,6 +434,7 @@ export const TitanCard = memo(function TitanCard({
       command,
       editing,
       tabIndex,
+      selected,
     ],
   )
   const attachInline = useCallback(
@@ -464,10 +444,10 @@ export const TitanCard = memo(function TitanCard({
     },
     [],
   )
-  const attachModal = useCallback(
+  const attachFloat = useCallback(
     // eslint-disable-next-line othrys/object-params -- React supplies the ref node.
     (node: HTMLElement | null) => {
-      modalElement.current = node
+      floatElement.current = node
     },
     [],
   )
@@ -505,20 +485,7 @@ export const TitanCard = memo(function TitanCard({
 
   const menuActions = useStableActions({
     actions: {
-      modal: async () => {
-        if (!selected && !await open({
-          id: card.id,
-          modal: true,
-        })) {
-          return
-        }
-
-        if (modal) {
-          closeModal()
-        } else {
-          showModal()
-        }
-      },
+      close: () => void open({ id: card.id }),
       pause: () => command({
         name: card.pause ? 'resume' : 'pause',
         args: [
@@ -599,21 +566,15 @@ export const TitanCard = memo(function TitanCard({
   const hoverActions = useMemo(
     () => (
       <HoverActions anchor={element}>
-        <TaskDragHandle
-          className="max-phone:hidden"
-          label={`Move ${card.title}`}
-          disabled={modal || !connected}
-          icon="grip"
-          size="compact"
-        />
-        <Tooltip content={modal ? 'Close modal' : 'Open modal'}>
-          <IconButton
-            label={modal ? 'Close modal' : 'Open modal'}
-            onClick={menuActions.modal}
-            icon={modal ? 'close' : 'open'}
+        {!selected && (
+          <TaskDragHandle
+            className="max-phone:hidden"
+            label={`Move ${card.title}`}
+            disabled={!connected}
+            icon="grip"
             size="compact"
           />
-        </Tooltip>
+        )}
         {savedForStart && !card.pause ? (
           <StartTip
             card={card}
@@ -687,7 +648,7 @@ export const TitanCard = memo(function TitanCard({
       savedForStart,
       command,
       notify,
-      modal,
+      selected,
       connected,
       canStop,
       editing,
@@ -695,7 +656,7 @@ export const TitanCard = memo(function TitanCard({
     ],
   )
 
-  const shell = (
+  const cardShell = ({ floating }: { floating: boolean }) => (
     <TaskCardDrag
       item={{
         id: card.id,
@@ -714,23 +675,23 @@ export const TitanCard = memo(function TitanCard({
         ),
       }}
       disabled={{
-        draggable: modal || !connected || !!reminding || !!editing,
+        draggable: !connected || !!reminding || !!editing,
         droppable: !connected,
       }}
-      modal={modal}
+      floating={floating}
       layout={false}
-      className={`@container/task ${inlineHeight} ${modal ? 'min-h-0! flex-1! rounded-none! border-0! bg-transparent!' : ''}`}
-      elementRef={modal ? attachModal : attachInline}
-      selected={selected}
-      data-task={card.id}
+      className={`@container/task ${floating ? FLOATING_SHELL : ''} ${selected && !floating ? FLOATING_SOURCE : ''}`}
+      elementRef={floating ? attachFloat : attachInline}
+      selected={floating}
+      data-task={floating || !selected ? card.id : undefined}
       data-task-titan={titanId}
-      data-tab={selected ? tab : undefined}
+      data-tab={floating ? tab : undefined}
       tint={tint}
-      onClick={modal ? undefined : click}
-      data-sort-id={card.id}
-      data-sort-kind="task"
-      data-sort-scope={sortScope}
-      data-sort-disabled={modal || !connected || !!reminding || !!editing}
+      onClick={floating ? undefined : click}
+      data-sort-id={floating ? undefined : card.id}
+      data-sort-kind={floating ? undefined : 'task'}
+      data-sort-scope={floating ? undefined : sortScope}
+      data-sort-disabled={!connected || !!reminding || !!editing}
       data-parent={card.parentId}
       data-has-children={hasChildren}
 
@@ -738,18 +699,18 @@ export const TitanCard = memo(function TitanCard({
       <CardContent>
         <header
           data-card-header
-          className={selected ? `flex shrink-0 flex-col gap-1.5 ${modal ? '' : 'cursor-grab touch-none any-pointer-coarse:touch-pan-y [&_.card-open]:cursor-grab'}` : 'contents'}
+          className={floating ? 'flex shrink-0 flex-col gap-1.5' : 'contents'}
         >
-          {!selected && closedSummary}
-          {!selected && !editing && savedForStart && card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
-          {selected && (
+          {!floating && closedSummary}
+          {!floating && !editing && savedForStart && card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
+          {floating && (
             <>
               <CardState
                 card={card}
                 status={status}
                 now={now}
                 tooltips
-                compact={!selected}
+                compact={!floating}
                 progress={progress}
               >
                 {card.agent && (
@@ -764,32 +725,26 @@ export const TitanCard = memo(function TitanCard({
                   </Tooltip>
                 )}
               </CardState>
-              {!modal && (
-                <CardHeading
-                  title={card.title}
-                >
-                  {!editing && (
-                    <CardTitle
-                      title={card.title}
-                      expanded={selected}
-                      open={({ pointer }) => modal ? closeModal() : void open({
-                        id: card.id,
-                        pointer,
-                      })}
-                      aria-controls={selected ? panelId({
-                        prefix: tabsId,
-                        id: 'context',
-                      }) : undefined}
-                      data-card={card.id}
-                      tabIndex={tabIndex}
-                    />
-                  )}
-
-                </CardHeading>
-              )}
+              <CardHeading
+                title={card.title}
+              >
+                {!editing && (
+                  <CardTitle
+                    title={card.title}
+                    expanded={selected}
+                    open={summaryActions.open}
+                    aria-controls={panelId({
+                      prefix: tabsId,
+                      id: 'context',
+                    })}
+                    data-card={card.id}
+                    tabIndex={tabIndex}
+                  />
+                )}
+              </CardHeading>
             </>
           )}
-          {selected && (
+          {floating && (
             <div className="flex min-w-0 items-center justify-between gap-2">
               {(phoneTabs || !chatOnly) && !editing && (
                 <Tabs
@@ -820,11 +775,17 @@ export const TitanCard = memo(function TitanCard({
                     onClick={toggleChatOnly}
                   />
                 )}
+                <IconButton
+                  icon="close"
+                  label="Close"
+                  aria-keyshortcuts="Escape"
+                  onClick={menuActions.close}
+                />
               </div>
             </div>
           )}
         </header>
-        {selected && (
+        {floating && (
           <div className={`card-open-content grid min-h-0 flex-1 gap-3.5 pt-1.5 ${openLayout}`}>
             <div hidden={chatOnly} className="card-details flex min-h-0 min-w-0 flex-col gap-2 overflow-auto [&[hidden]]:hidden">
               <CardPanel ref={contextScroll.ref} {...panel({ id: 'context' })}>
@@ -932,7 +893,7 @@ export const TitanCard = memo(function TitanCard({
             {chat}
           </div>
         )}
-        {reminding && (
+        {reminding && floating === selected && (
           <ReminderEditor
             titanId={titanId}
             card={card}
@@ -961,40 +922,30 @@ export const TitanCard = memo(function TitanCard({
           />
         )}
       </CardContent>
-      <span className="card-actions-trigger absolute top-1.5 right-1.5 z-2 hidden bg-card-fill touch:flex">
-        <IconButton
-          label="Card actions"
-          icon="more"
-          size="compact"
-          {...{ [ACTIONS_TRIGGER]: '' }}
-        />
-      </span>
-      {hoverActions}
+      {floating === selected && (
+        <>
+          <span className="card-actions-trigger absolute top-1.5 right-1.5 z-2 hidden bg-card-fill touch:flex">
+            <IconButton
+              label="Card actions"
+              icon="more"
+              size="compact"
+              {...{ [ACTIONS_TRIGGER]: '' }}
+            />
+          </span>
+          {hoverActions}
+        </>
+      )}
     </TaskCardDrag>
   )
 
   return (
     <ProfileSurface name="task" titanId={titanId}>
-      {modal && selected && (
-        <CardShell
-          aria-hidden
-          inert
-          className={openInline ? 'invisible h-column' : 'invisible'}
-        >{openInline ? summary : <CardContent>{closedSummary}</CardContent>}
-        </CardShell>
+      {cardShell({ floating: false })}
+      {selected && (
+        <FloatingCard id={card.id} title={card.title}>
+          {cardShell({ floating: true })}
+        </FloatingCard>
       )}
-      <AnimatePresence initial={false} onExitComplete={() => element.current?.querySelector<HTMLElement>('.card-open')?.focus({ preventScroll: true })}>
-        {modal && selected ? (
-          <TaskCardModal
-            key="modal"
-            layoutId={`task:${titanId}:${card.id}`}
-            title={card.title}
-            close={closeModal}
-          >
-            {shell}
-          </TaskCardModal>
-        ) : shell}
-      </AnimatePresence>
     </ProfileSurface>
   )
 })
