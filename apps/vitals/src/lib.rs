@@ -1,7 +1,9 @@
 pub mod history;
 pub mod home;
+pub mod install;
 pub mod linux;
 pub mod log;
+pub mod login;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod name;

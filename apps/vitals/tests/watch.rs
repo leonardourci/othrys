@@ -162,7 +162,11 @@ fn table_marks_missing_minutes_inside_a_summary_row() {
 fn an_out_of_range_retention_does_not_delete_history() {
     let mut computer = Computer::starting("2026-12-24T10:00:00Z");
     let folder = computer.folder.path();
-    fs::write(folder.join("settings.json"), r#"{"keepMinutesDays":4294967295}"#).unwrap();
+    fs::write(
+        folder.join("settings.json"),
+        r#"{"keepMinutesDays":4294967295}"#,
+    )
+    .unwrap();
     fs::create_dir(folder.join("history")).unwrap();
     let history = folder.join("history/2026-01-01.jsonl");
     fs::write(&history, "").unwrap();
