@@ -3,8 +3,8 @@ import type { Candidate } from '#workers/dispatch-config.ts'
 import type { DispatchDocument } from '#workers/dispatch-check.ts'
 import { levelSetting, type LevelName } from '#workers/levels.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
-import { useStartsNow } from './use-starts-now.ts'
-import { DISPATCH_CHANGED, showingAfter, useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
+import { startsNow } from './starts-now.ts'
+import { showingAfter, useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 
 export const levelIn = ({
   document,
@@ -31,13 +31,12 @@ export function useLevels({
   const {
     snapshot,
     resource,
-  } = useDispatchDocument({ command })
-  const { effective } = useTitanDispatch({ command })
+  } = useDispatchDocument()
+  const {
+    effective,
+    starts,
+  } = useTitanDispatch({ command })
   const saved = snapshot.view
-  const starts = useStartsNow({
-    command,
-    document: saved?.document,
-  })
 
   const send = async ({ build }: { build: BuildPatch }) => {
     const state = resource.snapshot()
@@ -88,8 +87,6 @@ export function useLevels({
 
         await sendAgainOnNewer({ build })
       }
-
-      window.dispatchEvent(new Event(DISPATCH_CHANGED))
     } catch (error) {
       if (!(error instanceof CommandFailure)) {
         throw error
@@ -180,8 +177,10 @@ export function useLevels({
   return {
     document: saved?.document,
     effective,
-    now: starts?.levels,
-    nowError: starts?.error,
+    now: starts && saved && startsNow({
+      levels: starts,
+      document: saved.document,
+    }),
     editModels,
     moveModel,
   }

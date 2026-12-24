@@ -55,7 +55,6 @@ import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
 import { FloatingCards, useBackClosesCard, useFloatingPlaces } from '#web-tasks/floating-cards.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
-import { useInstallationPending } from '#web-workers/dispatch-resource.ts'
 import { useCallback,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
 import { useTitan } from './connection.ts'
 import { useTitanEdits } from './titan-edits.ts'
@@ -124,7 +123,6 @@ export function TitanView({
     },
     [titan.viewKey],
   )
-  const installationPending = useInstallationPending()
   const projectPending = useProjectIntents({ command })
   const restoreKey = storageKey({
     key: 'restore',
@@ -1307,7 +1305,6 @@ export function TitanView({
           <PendingStatus
             intents={[
               ...titan.intents,
-              ...installationPending,
               ...projectPending,
             ]}
           />

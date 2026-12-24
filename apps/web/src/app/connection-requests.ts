@@ -1,7 +1,6 @@
 import { settleSavedCommand } from '#web-titan/outbox.ts'
 import type { ServerMessage } from '#core/server-transport.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
-import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
 import { reminderTime } from '#tasks/time.ts'
 import { saveEventId, savedReply } from '#core/save-receipts.ts'
 import { commandTimeout, retryable } from './connection-protocol.ts'
@@ -13,7 +12,14 @@ import type { Receipt } from './connection.ts'
 import { turnTarget } from '#web-workers/pending-turns.ts'
 import type { SendTimings } from './send-timings.ts'
 
-const backgroundRequest = ({ request }: { request: { name: string } }) => request.name === 'draft' || request.name === 'thread'
+const BACKGROUND_REQUESTS = [
+  'draft',
+  'thread',
+  'usage',
+]
+
+const backgroundRequest = ({ request }: { request: { name: string } }) =>
+  BACKGROUND_REQUESTS.includes(request.name)
 
 export function createConnectionRequests({
   connection,
@@ -166,10 +172,7 @@ export function createConnectionRequests({
     onChecking?(): void
     savedId?: string
   }): Promise<Receipt> {
-    const startupRead = name === 'models' || (name === 'rule' && [
-      'list',
-      'show',
-    ].includes(args[0] ?? ''))
+    const startupRead = name === 'models'
 
     if (connection.starting && savedId === undefined && name !== 'page' && name !== 'thread' && !startupRead) {
       return Promise.reject(new CommandFailure({
@@ -503,13 +506,6 @@ export function createConnectionRequests({
           id: request.id,
           receipt: message,
         })
-      }
-
-      if ([
-        'rule',
-        'account',
-      ].includes(request.name) && request.args[0] !== 'list') {
-        window.dispatchEvent(new Event(DISPATCH_CHANGED))
       }
 
       request.resolve({ receipt: message })

@@ -1,19 +1,6 @@
-import type { Harness } from '#workers/dispatch-config.ts'
-import type { PlanWindow } from '#workers/provider.ts'
+import type { PageAccount } from '#usage/usage.service.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { bindingWindow, when } from '#web-usage/plan-windows.tsx'
-
-export interface AccountView {
-  name: string
-  label: string
-  provider: Harness
-  folder: string
-  signIn?: string
-  state: 'usable' | 'signed-out' | 'unknown' | 'unreadable' | 'not read'
-  left?: number
-  windows: PlanWindow[]
-  nextReadAt?: string
-}
 
 export type QuotaTone = 'out' | 'low' | 'normal'
 
@@ -47,7 +34,7 @@ export function useQuotaWarning() {
   return useSharedSettings()?.quotaWarningPercent ?? 0
 }
 
-const nextReset = ({ account }: { account: AccountView }) => {
+const nextReset = ({ account }: { account: PageAccount }) => {
   const resetsAt = bindingWindow({ windows: account.windows })?.resetsAt
 
   return resetsAt ? when({ at: resetsAt }) : undefined
@@ -72,16 +59,17 @@ export const checksAgain = ({ at }: { at: string }) => {
     )} at ${time}`
 }
 
-const STATE_TEXT: Record<Exclude<AccountView['state'], 'usable'>, string> = {
+const STATE_TEXT: Record<Exclude<PageAccount['state'], 'usable'>, string> = {
   'unknown': 'Unknown',
   'signed-out': 'Sign in needed',
   'unreadable': "Can't read",
   'not read': 'No plan to read',
+  'reading': 'Reading…',
 }
 
-const readyWithoutPlan = ({ account }: { account: AccountView }) => account.provider === 'pi' && (account.state === 'usable' || account.state === 'not read')
+const readyWithoutPlan = ({ account }: { account: PageAccount }) => account.provider === 'pi' && (account.state === 'usable' || account.state === 'not read')
 
-export function AccountStatus({ account }: { account: AccountView }) {
+export function AccountStatus({ account }: { account: PageAccount }) {
   const warnAt = useQuotaWarning()
   const reset = nextReset({ account })
 

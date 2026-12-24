@@ -24,7 +24,13 @@ function MachinesLabel({ hot }: { hot: boolean }) {
   )
 }
 
-export function UsageWindow({ command }: { command: Command }) {
+export function UsageWindow({
+  command,
+  connected,
+}: {
+  command: Command
+  connected: boolean
+}) {
   const open = useUsageOpen()
   const [
     tab,
@@ -45,6 +51,7 @@ export function UsageWindow({ command }: { command: Command }) {
 
   const accounts = useAccounts({
     command,
+    connected,
     active: open,
   })
 
@@ -116,7 +123,7 @@ export function UsageWindow({ command }: { command: Command }) {
             opened={opened}
             open={({ address }) => setOpened(address)}
           />
-        ) : <AccountsTab command={command} accounts={accounts} />}
+        ) : <AccountsTab command={command} connected={connected} accounts={accounts} />}
       </div>
     </Dialog>
   )

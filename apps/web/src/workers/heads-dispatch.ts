@@ -1,11 +1,9 @@
-import { dispatchDocument, dispatchSettings } from './dispatch-resource.ts'
-import { useEffect, useSyncExternalStore } from 'react'
+import { dispatchDocument, useDispatch } from './dispatch-resource.ts'
+import { useSyncExternalStore } from 'react'
 import type { AgentConfig } from '#workers/model.ts'
 import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { harnessAccount, hasNativeAccounts } from '#workers/account-choice.ts'
 import type { Command } from '#web-app/connection.ts'
-
-export const DISPATCH_CHANGED = 'othrys-dispatch-changed'
 
 // rule apply answers with what changed; reading the document in the same step lets the preview become the saved state without a gap.
 export const showingAfter = ({ command }: { command: Command }): Command => Object.assign(
@@ -26,7 +24,10 @@ export const showingAfter = ({ command }: { command: Command }): Command => Obje
       args: ['show'],
     }).catch(() => applied)
   },
-  { retain: command.retain },
+  {
+    retain: command.retain,
+    titanId: command.titanId,
+  },
 )
 
 // The account an agent runs on: the one it names, or its harness's first registered account.
@@ -41,67 +42,12 @@ export const resolvedAccount = ({
   harness: agent.harness,
 }) : undefined)
 
-type Readable = Pick<ReturnType<typeof dispatchSettings>, 'refresh'>
-
-function useRefreshed({
-  resource,
-  command,
-  action,
-}: {
-  resource: Readable
-  command: Command
-  action: 'list' | 'show'
-}) {
-  useEffect(
-    () => {
-      const refresh = () => {
-        void resource.refresh({
-          command,
-          name: 'rule',
-          args: [action],
-        })
-      }
-
-      refresh()
-      window.addEventListener(
-        DISPATCH_CHANGED,
-        refresh,
-      )
-      window.addEventListener(
-        'focus',
-        refresh,
-      )
-
-      return () => {
-        window.removeEventListener(
-          DISPATCH_CHANGED,
-          refresh,
-        )
-        window.removeEventListener(
-          'focus',
-          refresh,
-        )
-      }
-    },
-    [
-      action,
-      command,
-      resource,
-    ],
-  )
-}
-
-export function useDispatchDocument({ command }: { command: Command }) {
+export function useDispatchDocument() {
   const resource = dispatchDocument()
   const snapshot = useSyncExternalStore(
     resource.subscribe,
     resource.snapshot,
   )
-  useRefreshed({
-    resource,
-    command,
-    action: 'show',
-  })
 
   return {
     snapshot,
@@ -110,61 +56,13 @@ export function useDispatchDocument({ command }: { command: Command }) {
 }
 
 export function useTitanDispatch({ command }: { command: Command }) {
-  const resource = dispatchSettings()
-  const snapshot = useSyncExternalStore(
-    resource.subscribe,
-    resource.snapshot,
-  )
-  const document = dispatchDocument()
-  const saved = useSyncExternalStore(
-    document.subscribe,
-    document.snapshot,
-  ).view
-  useRefreshed({
-    resource,
-    command,
-    action: 'list',
-  })
-
-  const saveTitan = async ({ patch }: { patch: Partial<AgentConfig> }) => {
-    const args = [
-      'set',
-      'titan',
-    ]
-
-    for (const field of [
-      'harness',
-      'account',
-      'model',
-      'effort',
-      'fast',
-    ] as const) {
-      if (field in patch) {
-        const value = patch[field]
-        args.push(
-          `--${field}`,
-          field === 'fast'
-            ? value === undefined ? 'default' : value ? 'on' : 'off' : String(value ?? ''),
-        )
-      }
-    }
-
-    await resource.write({
-      command,
-      name: 'rule',
-      args,
-      patch,
-      targets: Object.keys(patch),
-    })
-    // A rule change answers with what changed, so the whole dispatch is read again.
-    window.dispatchEvent(new Event(DISPATCH_CHANGED))
-  }
-
-  const listed = snapshot.view ?? undefined
+  const dispatch = useDispatch({ titanId: command.titanId })
+  const saved = useDispatchDocument().snapshot.view
+  const listed = dispatch?.effective
   let effective = listed
 
-  // An account saved in Settings reaches the saved document before this view refreshes; the newer accounts win.
-  if (listed && saved && saved.revision >= (listed.revision ?? 0)
+  // An account saved in Settings reaches the saved document before this view follows; the newer accounts win.
+  if (listed && saved && saved.revision >= dispatch.revision
     && hasNativeAccounts({ accounts: saved.document.accounts })) {
     effective = {
       ...listed,
@@ -175,7 +73,8 @@ export function useTitanDispatch({ command }: { command: Command }) {
 
   return {
     effective,
-    error: snapshot.error,
-    saveTitan,
+    error: dispatch?.error ?? '',
+    proposals: dispatch?.proposals ?? [],
+    starts: dispatch?.starts,
   }
 }

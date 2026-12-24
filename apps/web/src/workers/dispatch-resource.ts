@@ -1,96 +1,50 @@
-import { useSyncExternalStore } from 'react'
-import type { AgentConfig } from '#workers/model.ts'
-import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
-import type { ProposalStatus } from '#workers/dispatch-apply.ts'
+import type { HomePage } from '#core/socket-state.ts'
+import type { PageDispatch, PageDispatchDocument } from '#workers/page-dispatch.ts'
 import { canonical, mergePatch, type DispatchDocument } from '#workers/dispatch-check.ts'
+import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
 import { createSettingsResource } from '#web-shared/settings-resource.ts'
 import { installationScope } from '#web-shared/installation.ts'
 
-type DispatchView = EffectiveDispatch & {
-  proposals?: ProposalStatus[]
-  revision?: number
-}
+const dispatchKey = ({ titanId }: { titanId: string }) => `dispatch:${titanId}`
+const ANY_TITAN = dispatchKey({ titanId: '' })
 
-const dispatches = new Map<string, ReturnType<typeof createDispatch>>()
+export function receiveDispatch({ home }: { home: Pick<HomePage, 'dispatch' | 'scopes'> }) {
+  dispatchDocument().receive({ state: home.dispatch })
+  const scopes = Object.entries(home.scopes)
 
-function createDispatch({ scope }: { scope: string }) {
-  return createSettingsResource<DispatchView, Partial<AgentConfig>>({
-    scope,
-    project: ({
-      state,
-      patch,
-    }) => {
-      if (!state) {
-        return state
-      }
-
-      const rule = state.dispatch.rules?.titan
-      const base = rule?.candidates[0] ?? { harness: 'claude' as const }
-      const candidate = {
-        ...base,
-        ...patch,
-      }
-
-      return {
-        ...state,
-        dispatch: {
-          ...state.dispatch,
-          rules: {
-            ...state.dispatch.rules,
-            titan: {
-              when: rule?.when ?? 'Titan',
-              candidates: [
-                candidate,
-                ...rule?.candidates.slice(1) ?? [],
-              ],
-            },
-          },
-        },
-      }
-    },
-    represented: ({
-      state,
-      patch,
-    }) => {
-      const candidate: Partial<AgentConfig> | undefined = state.dispatch.rules?.titan?.candidates[0]
-
-      return !!candidate && Object.entries(patch).every(([
-        key,
-        value,
-      ]) =>
-        candidate[key as keyof AgentConfig] === value)
-    },
-    read: ({ receipt }) => 'dispatch' in receipt ? receipt as unknown as DispatchView : undefined,
-  })
-}
-
-export function dispatchSettings() {
-  const scope = installationScope({ resource: 'dispatch' })
-  let resource = dispatches.get(scope)
-
-  if (!resource) {
-    resource = createDispatch({ scope })
-    dispatches.set(
-      scope,
-      resource,
-    )
+  for (const [
+    titanId,
+    { dispatch },
+  ] of scopes) {
+    receiveValue({
+      key: dispatchKey({ titanId }),
+      value: dispatch,
+    })
   }
 
-  return resource
+  if (scopes[0]) {
+    receiveValue({
+      key: ANY_TITAN,
+      value: scopes[0][1].dispatch,
+    })
+  }
+}
+
+// A Titan the page is still creating has no dispatch yet and shows another Titan's.
+export function useDispatch({ titanId = '' }: { titanId?: string }): PageDispatch | undefined {
+  const own = useReceivedValue<PageDispatch>({ key: dispatchKey({ titanId }) })
+  const any = useReceivedValue<PageDispatch>({ key: ANY_TITAN })
+
+  return own ?? any
 }
 
 // The editable document as rule show prints it; a write is the merge patch rule apply takes.
-interface SavedDispatch {
-  document: DispatchDocument
-  revision: number
-}
-
 type DispatchPatch = Record<string, unknown>
 
 const documents = new Map<string, ReturnType<typeof createDocument>>()
 
 function createDocument({ scope }: { scope: string }) {
-  return createSettingsResource<SavedDispatch, DispatchPatch>({
+  return createSettingsResource<PageDispatchDocument, DispatchPatch>({
     scope,
     project: ({
       state,
@@ -135,13 +89,4 @@ export function dispatchDocument() {
   }
 
   return resource
-}
-
-export function useInstallationPending() {
-  const dispatch = dispatchSettings()
-
-  return useSyncExternalStore(
-    dispatch.subscribe,
-    dispatch.snapshot,
-  ).intents
 }
