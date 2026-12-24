@@ -18,7 +18,8 @@ const inside = ({
   root: string
 }) => path.startsWith(root + sep)
 
-// The image files a Titan's page may load: its stored attachments and images inside its task copies.
+// The image files a page may load: a Titan's stored attachments, images inside its task copies, and images
+// among the home's documents.
 // A link or `..` that leads outside the folder, another file type, an oversized or a missing file is refused.
 export function titanImageFile({
   dir,
@@ -41,7 +42,8 @@ export function titanImageFile({
   ] = parts
   const attachment = folder === 'attachments' && rest.length === 1 && ATTACHMENT_NAME.test(rest[0]!)
   const copied = folder === 'copies' && rest.length > 0
-  const home = attachment || copied ? resolved({ path: dir }) : undefined
+  const documented = folder === 'documents' && rest.length > 0
+  const home = attachment || copied || documented ? resolved({ path: dir }) : undefined
 
   if (!home) {
     return undefined
