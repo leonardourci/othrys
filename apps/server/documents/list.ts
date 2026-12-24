@@ -1,6 +1,5 @@
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
-import { basename, extname, join, relative, sep } from 'node:path'
-import { parseDocument } from 'yaml'
+import { readFileSync, realpathSync } from 'node:fs'
+import { basename, extname, join } from 'node:path'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
@@ -8,20 +7,15 @@ import { polisFor } from '#poleis/poleis.service.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
+import { finishLoadingAsync, LOADING_YIELD_MS } from '#store/loading.ts'
 import { within } from '#store/paths.ts'
 import { othrysHome, replaceFile } from '#store/storage.ts'
-import { documentsDir, TEMPLATE_NAME } from './folder.ts'
+import type { Card } from '#tasks/model.ts'
+import { documentFileSteps, DOCUMENTS, EXTENSIONS, type DocumentFile } from './files.ts'
+import { documentsDir } from './folder.ts'
 
-export const DOCUMENTS = 'documents/'
 const PAGE = 40
-const HEAD_BYTES = 4096
-const EXTENSIONS = [
-  '.md',
-  '.html',
-]
-const HEADER = /^(?:<!--\s*)?---\n([\s\S]*?)\n---/
 const NAMED = /documents\/[\w./-]+?\.(?:md|html)/g
-const TITLE = /^# (.+)$|<title>([^<]+)<\/title>/m
 
 export interface DocumentEntry {
   file: string
@@ -34,100 +28,6 @@ export interface DocumentEntry {
 interface Listed extends DocumentEntry {
   changed: number
   poleis: string[]
-}
-
-interface Head {
-  title?: string
-  titan?: string
-  project?: string
-  date?: string
-}
-
-const heads = new Map<string, {
-  key: string
-  head: Head
-}>()
-
-function firstBytes({ path }: { path: string }): string {
-  const file = openSync(
-    path,
-    'r',
-  )
-
-  try {
-    const buffer = Buffer.alloc(HEAD_BYTES)
-
-    return buffer.toString(
-      'utf8',
-      0,
-      readSync(
-        file,
-        buffer,
-      ),
-    )
-  } finally {
-    closeSync(file)
-  }
-}
-
-const words = ({ value }: { value: unknown }) => {
-  const text = typeof value === 'string' ? value.trim() : ''
-
-  return text || undefined
-}
-
-function readHead({ path }: { path: string }): Head {
-  const text = firstBytes({ path })
-  const header = HEADER.exec(text)?.[1]
-  const fields: unknown = header === undefined ? undefined : parseDocument(
-    header,
-    {
-      logLevel: 'silent',
-      schema: 'failsafe',
-    },
-  ).toJS()
-  const {
-    title,
-    titan,
-    project,
-    date,
-  } = (typeof fields === 'object' && fields !== null ? fields : {}) as Record<string, unknown>
-  const [
-    , heading,
-    pageTitle,
-  ] = TITLE.exec(text) ?? []
-
-  return {
-    title: words({ value: title }) ?? heading ?? pageTitle,
-    titan: words({ value: titan }),
-    project: words({ value: project }),
-    date: /^\d{4}-\d{2}-\d{2}/.exec(words({ value: date }) ?? '')?.[0],
-  }
-}
-
-function headOf({
-  path,
-  key,
-}: {
-  path: string
-  key: string
-}): Head {
-  const known = heads.get(path)
-
-  if (known?.key === key) {
-    return known.head
-  }
-
-  const head = readHead({ path })
-  heads.set(
-    path,
-    {
-      key,
-      head,
-    },
-  )
-
-  return head
 }
 
 const polisOfTitan = ({
@@ -171,105 +71,112 @@ function poleisOfProject({
   }) ?? [])
 }
 
-function titansNamingDocuments(): Map<string, string> {
+// KEEP: a card that did not change stays the same object, so each is searched once.
+const namedInCards = new WeakMap<Card, string[]>()
+
+function documentsNamedIn({ card }: { card: Card }): string[] {
+  const known = namedInCards.get(card)
+
+  if (known) {
+    return known
+  }
+
+  const files = [...new Set(JSON.stringify(card).match(NAMED))]
+  namedInCards.set(
+    card,
+    files,
+  )
+
+  return files
+}
+
+function* titansNamingDocuments(): Generator<void, Map<string, string>> {
   const found = new Map<string, string>()
 
   for (const titanId of titanIds()) {
-    const cards = JSON.stringify(Object.values(loadTitan({ titanId }).state.cards))
+    for (const card of Object.values(loadTitan({ titanId }).state.cards)) {
+      for (const file of documentsNamedIn({ card })) {
+        found.set(
+          file,
+          titanId,
+        )
+      }
 
-    for (const [file] of cards.matchAll(NAMED)) {
-      found.set(
-        file,
-        titanId,
-      )
+      yield
     }
   }
 
   return found
 }
 
-function allDocuments(): Listed[] {
-  const root = documentsDir({ home: othrysHome() })
+const namesNobody = ({ head }: DocumentFile) => !head.titan && !head.project
+
+function* listedSteps(): Generator<void, Listed[]> {
+  const files = yield* documentFileSteps()
+  const needsNaming = files.some(namesNobody)
+  const naming = needsNaming ? yield* titansNamingDocuments() : undefined
   const { document } = readSettingsFile()
   const poleis = Object.keys(document.poleis ?? {})
-  const naming = titansNamingDocuments()
+  const projects = [...new Set(files.flatMap(({ head }) => head.project ?? []))]
+  const ofProjects = new Map(projects.map(project => [
+    project,
+    poleisOfProject({
+      document,
+      project,
+    }),
+  ]))
 
-  if (!existsSync(root)) {
-    return []
-  }
-
-  return readdirSync(
-    root,
-    {
-      recursive: true,
-      withFileTypes: true,
-    },
-  ).filter(entry => entry.isFile() && entry.name !== TEMPLATE_NAME)
-    .filter(entry => EXTENSIONS.includes(extname(entry.name)))
-    .filter(entry => !relative(
-      root,
-      join(
-        entry.parentPath,
-        entry.name,
-      ),
-    ).split(sep)
-      .some(part => part.startsWith('.')))
-    .map(entry => {
-      const path = join(
-        entry.parentPath,
-        entry.name,
-      )
-      const stat = statSync(path)
-      const file = `${DOCUMENTS}${relative(
-        root,
-        path,
-      ).split(sep)
-        .join('/')}`
-      const head = headOf({
-        path,
-        key: `${stat.size}:${stat.mtimeMs}`,
-      })
-      const titan = head.titan ?? (head.project ? undefined : naming.get(file))
-      const ofTitan = titan && polisOfTitan({
-        document,
-        titan,
-      })
-      const belongs = ofTitan ? [ofTitan] : head.project ? poleisOfProject({
-        document,
-        project: head.project,
-      }) : []
-
-      return {
-        file,
-        title: head.title ?? basename(entry.name),
-        titan,
-        project: head.project,
-        date: head.date ?? new Date(stat.mtimeMs).toISOString()
-          .slice(
-            0,
-            10,
-          ),
-        changed: stat.mtimeMs,
-        poleis: belongs.filter(polis => poleis.includes(polis)),
-      }
+  return files.map(entry => {
+    const {
+      file,
+      changed,
+      head,
+    } = entry
+    const titan = namesNobody(entry) ? naming?.get(file) : head.titan
+    const ofTitan = titan && polisOfTitan({
+      document,
+      titan,
     })
+    const ofProject = head.project ? ofProjects.get(head.project) ?? [] : []
+    const belongs = ofTitan ? [ofTitan] : ofProject
+
+    return {
+      file,
+      title: head.title ?? basename(file),
+      titan,
+      project: head.project,
+      date: head.date ?? new Date(changed).toISOString()
+        .slice(
+          0,
+          10,
+        ),
+      changed,
+      poleis: belongs.filter(polis => poleis.includes(polis)),
+    }
+  })
     .toSorted((
       a,
       b,
     ) => b.date.localeCompare(a.date) || b.changed - a.changed)
 }
 
-export function listDocuments({
+const allDocuments = () => finishLoadingAsync({
+  steps: listedSteps(),
+  yieldAfterMs: LOADING_YIELD_MS,
+})
+
+export async function listDocuments({
   polis,
   after,
 }: {
   polis: string
   after: number
-}): {
+}): Promise<{
   documents: DocumentEntry[]
   total: number
-} {
-  const own = allDocuments().filter(({ poleis }) => polis ? poleis.includes(polis) : !poleis.length)
+}> {
+  const all = await allDocuments()
+  const own = all.filter(({ poleis }) => polis ? poleis.includes(polis) : !poleis.length)
 
   return {
     documents: own.slice(
@@ -292,10 +199,10 @@ export function listDocuments({
   }
 }
 
-export function countDocuments(): Record<string, number> {
+export async function countDocuments(): Promise<Record<string, number>> {
   const counts: Record<string, number> = {}
 
-  for (const { poleis } of allDocuments()) {
+  for (const { poleis } of await allDocuments()) {
     for (const polis of poleis.length ? poleis : ['']) {
       counts[polis] = (counts[polis] ?? 0) + 1
     }
