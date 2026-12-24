@@ -623,6 +623,12 @@ test(
       'orchestrator',
       'opus',
       'starting account',
+      'homes',
+      'choose',
+      'rules',
+      'candidates',
+      'luna',
+      'settings',
     ]) {
       expect(
         labels({ query }),

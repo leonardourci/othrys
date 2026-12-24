@@ -325,7 +325,7 @@ test(
 )
 
 test(
-  'a model chip with no fixed account names its provider\'s accounts in the order the server gives the polis, with the old worker orders gone',
+  'a model chip with no fixed account names its provider\'s accounts in the order the server gives the polis',
   async () => {
     const titan = await app.titan()
     const previous = savedSettings()
@@ -365,9 +365,6 @@ test(
           },
         }
         document.titans[titan.id]!.polis = 'personal'
-        const older = document.dispatch as Partial<typeof document.dispatch>
-        delete older.workers
-        delete older.projects
         document.dispatch.levels = {
           ...document.dispatch.levels,
           hard: {

@@ -260,3 +260,28 @@ export function titanMemoryFiles({
     ...new Set(attached.map(project => projectFile({ project }))),
   ]
 }
+
+type TitanPoleis = Record<string, { polis?: string }>
+
+export const renamedPolisFiles = ({
+  before = {},
+  after = {},
+}: {
+  before?: TitanPoleis
+  after?: TitanPoleis
+}): {
+  from: string
+  to: string
+}[] => Object.entries(before).flatMap(([
+  id,
+  { polis },
+]) => {
+  const renamed = after[id]?.polis
+
+  return polis && renamed && renamed !== polis ? [
+    {
+      from: polisFile({ polis }),
+      to: polisFile({ polis: renamed }),
+    },
+  ] : []
+})

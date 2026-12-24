@@ -321,7 +321,6 @@ test(
         change: ({ document }) => {
           document.accounts = {}
           delete document.dispatch.main
-          document.dispatch.workers = {}
           document.dispatch.rules = {}
           document.dispatch.default = [
             {

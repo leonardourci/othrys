@@ -52,21 +52,6 @@ export function AgentKinds({ command }: {
             </p>
           ))}
           {!Object.keys(effective.accounts).length && <p className="muted">No accounts configured. Add an account in the dispatch settings.</p>}
-          <h3>Worker account order</h3>
-          {Object.entries(effective.dispatch.workers).map(([
-            provider,
-            order,
-          ]) => <p key={provider}>{provider}: {order.join(' → ') || 'not configured'}</p>)}
-          {Object.entries(effective.dispatch.projects).map(([
-            project,
-            orders,
-          ]) => (
-            <div key={project}><strong>{project}</strong>{Object.entries(orders).map(([
-              provider,
-              order,
-            ]) => <p key={provider}>{provider}: {order.join(' → ')}</p>)}
-            </div>
-          ))}
         </>
       )}
     </SettingsBox>

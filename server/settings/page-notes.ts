@@ -127,7 +127,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     icon: 'model',
     widget: 'models',
     widgetDescription: 'Your accounts, the four dispatch levels and the routine helper.',
-    keywords: 'accounts login provider home folder register claude codex pi dispatch levels simple medium hard premium models effort workers agents routing routine helper cheaper wakes defaults orchestrator opus sonnet fast starting account',
+    keywords: 'accounts login logins provider home homes folder register claude codex pi dispatch rules candidates levels simple medium hard premium models effort workers agents routing routine helper cheaper quota luna choose settings wakes defaults orchestrator opus sonnet fast starting account',
   },
   quotaWarningPercent: {
     title: 'Quota warning',
