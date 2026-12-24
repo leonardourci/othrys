@@ -1,4 +1,5 @@
 import type { HomePage } from '#core/socket-state.ts'
+import type { LevelNow } from '#workers/dispatch.ts'
 import type { PageDispatch, PageDispatchDocument } from '#workers/page-dispatch.ts'
 import { canonical, mergePatch, type DispatchDocument } from '#workers/dispatch-check.ts'
 import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
@@ -6,6 +7,7 @@ import { createSettingsResource } from '#web-shared/settings-resource.ts'
 import { installationScope } from '#web-shared/installation.ts'
 
 const dispatchKey = ({ titanId }: { titanId: string }) => `dispatch:${titanId}`
+const startsKey = ({ titanId }: { titanId: string }) => `dispatch-starts:${titanId}`
 const ANY_TITAN = dispatchKey({ titanId: '' })
 
 export function receiveDispatch({ home }: { home: Pick<HomePage, 'dispatch' | 'scopes'> }) {
@@ -14,8 +16,15 @@ export function receiveDispatch({ home }: { home: Pick<HomePage, 'dispatch' | 's
 
   for (const [
     titanId,
-    { dispatch },
+    {
+      dispatch,
+      starts,
+    },
   ] of scopes) {
+    receiveValue({
+      key: startsKey({ titanId }),
+      value: starts,
+    })
     receiveValue({
       key: dispatchKey({ titanId }),
       value: dispatch,
@@ -37,6 +46,9 @@ export function useDispatch({ titanId = '' }: { titanId?: string }): PageDispatc
 
   return own ?? any
 }
+
+export const useStarts = ({ titanId = '' }: { titanId?: string }) =>
+  useReceivedValue<LevelNow[]>({ key: startsKey({ titanId }) })
 
 // The editable document as rule show prints it; a write is the merge patch rule apply takes.
 type DispatchPatch = Record<string, unknown>

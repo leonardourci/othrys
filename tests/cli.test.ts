@@ -522,7 +522,7 @@ describe(
         expect(plain.stdout).toContain('starts: 2. claude-opus-5-5 on claude:test, effort max')
         expect(plain.stdout).toContain('Run `othrys dispatch --level <level>` for one level\'s pick and why')
 
-        const shownMedium = () => app.home().scopes[titan.id]?.dispatch.starts?.find(row => row.level === 'medium')
+        const shownMedium = () => app.home().scopes[titan.id]?.starts?.find(row => row.level === 'medium')
         await until({
           what: 'the page to show which effort each medium model takes',
           check: () => shownMedium()?.efforts.length === 2,

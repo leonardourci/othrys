@@ -920,7 +920,7 @@ export async function mountOwnedTitan({
       socket: ingest && socketPath({ titanId }),
       view: () => ({
         drafts: readDrafts({ titanId }),
-        dispatch: dispatchView({ state }),
+        ...dispatchView({ state }),
         state: pageState({
           state,
           interest: {

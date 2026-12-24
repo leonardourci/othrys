@@ -21,6 +21,11 @@ export interface PageDispatch {
   error?: string
   revision: number
   proposals: ProposalStatus[]
+}
+
+export interface TitanDispatchPage {
+  dispatch: PageDispatch
+  // What each level starts on now, apart from the dispatch that every card reads.
   starts?: LevelNow[]
 }
 
@@ -67,7 +72,7 @@ function levelsOf({ limit }: { limit: PolisLimit }): Promise<LevelNow[]> {
   return found
 }
 
-export function dispatchOf({ state }: { state: TitanState }): Omit<PageDispatch, 'starts'> {
+export function dispatchOf({ state }: { state: TitanState }): PageDispatch {
   const revision = dispatchRevision()
 
   try {
@@ -100,9 +105,9 @@ export function createPageDispatch({
   let shown: {
     version: string
     proposals: TitanState['dispatchProposals']
-    dispatch: Omit<PageDispatch, 'starts'>
+    dispatch: PageDispatch
   } | undefined
-  let starts: PageDispatch['starts']
+  let starts: LevelNow[] | undefined
 
   const readStarts = async () => {
     const version = versionNow()
@@ -114,7 +119,7 @@ export function createPageDispatch({
     }
   }
 
-  return ({ state }: { state: TitanState }): PageDispatch => {
+  return ({ state }: { state: TitanState }): TitanDispatchPage => {
     const version = `${versionNow()} ${state.cards[TITAN_CARD]?.agent?.account ?? ''}`
 
     if (shown?.version !== version) {
@@ -139,7 +144,7 @@ export function createPageDispatch({
     }
 
     return {
-      ...shown.dispatch,
+      dispatch: shown.dispatch,
       starts,
     }
   }

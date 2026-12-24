@@ -3,6 +3,7 @@ import type { Candidate } from '#workers/dispatch-config.ts'
 import type { DispatchDocument } from '#workers/dispatch-check.ts'
 import { levelSetting, type LevelName } from '#workers/levels.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
+import { useStarts } from '#web-workers/dispatch-resource.ts'
 import { startsNow } from './starts-now.ts'
 import { showingAfter, useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 
@@ -32,10 +33,8 @@ export function useLevels({
     snapshot,
     resource,
   } = useDispatchDocument()
-  const {
-    effective,
-    starts,
-  } = useTitanDispatch({ command })
+  const { effective } = useTitanDispatch({ command })
+  const starts = useStarts({ titanId: command.titanId })
   const saved = snapshot.view
 
   const send = async ({ build }: { build: BuildPatch }) => {

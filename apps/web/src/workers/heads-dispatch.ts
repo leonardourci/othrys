@@ -75,6 +75,5 @@ export function useTitanDispatch({ command }: { command: Command }) {
     effective,
     error: dispatch?.error ?? '',
     proposals: dispatch?.proposals ?? [],
-    starts: dispatch?.starts,
   }
 }
