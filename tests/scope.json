@@ -11,7 +11,7 @@
     ".agents/skills/ship-release": ["release-assets"],
     ".github": ["*", "release-tag", "verification"],
     "docs": [],
-    "hook-program": ["hooks"],
+    "hook-program": ["hooks", "poleis"],
     "scripts/fixtures": ["*"],
     "scripts/hook-program": ["hook-build", "hooks"],
     "scripts/migrations": ["*"],
