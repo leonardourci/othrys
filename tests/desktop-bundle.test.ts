@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
@@ -382,7 +383,7 @@ test(
   'the desktop app build starts on a machine that has not built the server yet, as in a release',
   () => {
     const checkout = mkdtempSync(join(
-      process.env.TMPDIR!,
+      tmpdir(),
       'desktop-build-',
     ))
     const root = join(
@@ -430,6 +431,7 @@ test(
       {
         cwd: checkout,
         encoding: 'utf8',
+        env: { ...process.env, NODE_OPTIONS: '' },
         shell: true,
       },
     )
