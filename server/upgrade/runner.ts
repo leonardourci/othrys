@@ -6,16 +6,11 @@ import { activeBuildDirectory, finishCheckoutBuild, prepareActivation } from './
 import { installPrebuilt, RUNTIME_LAYOUT } from './artifacts.ts'
 import { log } from '#core/diagnostics.ts'
 import { runFile } from '#core/run-process.ts'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { ensureHomeFormat, readFormatVersion } from '#store/home-format.ts'
 import { replaceFile } from '#store/storage.ts'
 import { gitVersion, readBuildVersion, RELEASE_TAG as RELEASE_VERSION_TAG } from '#cli/version.ts'
 import type { UpgradeChannel, UpgradeOperation, UpgradeStep, UpgradeStepName } from './model.ts'
-
-export const OTHRYS_ROOT = join(
-  import.meta.dirname,
-  '..',
-  '..',
-)
 
 const NETWORK_MS = 60_000
 const BUILD_MS = 15 * 60_000
@@ -798,6 +793,52 @@ async function switchBack({
   }
 }
 
+// Where a version keeps its server code, newest first. The upgrade reads another version's files from Git before that
+// version is built, so a folder stays listed while a version that uses it can be the target.
+const SERVER_FOLDERS = [
+  'apps/server',
+  'server',
+]
+
+async function serverFile({
+  root,
+  commit,
+  file,
+  signal,
+}: {
+  root: string
+  commit: string
+  file: string
+  signal?: AbortSignal
+}): Promise<string | undefined> {
+  for (const folder of SERVER_FOLDERS) {
+    const path = `${folder}/${file}`
+    const entry = await git({
+      root,
+      args: [
+        'ls-tree',
+        commit,
+        '--',
+        path,
+      ],
+      signal,
+    })
+
+    if (entry) {
+      return git({
+        root,
+        args: [
+          'show',
+          `${commit}:${path}`,
+        ],
+        signal,
+      })
+    }
+  }
+
+  return undefined
+}
+
 async function checkTargetHomeFormat({
   root,
   to,
@@ -807,15 +848,10 @@ async function checkTargetHomeFormat({
   to: string
   backward: boolean
 }) {
-  const path = 'server/store/home-format.json'
-  const declaration = await git({
+  const declaration = await serverFile({
     root,
-    args: [
-      'ls-tree',
-      to,
-      '--',
-      path,
-    ],
+    commit: to,
+    file: 'store/home-format.json',
   })
 
   if (!declaration) {
@@ -828,14 +864,7 @@ async function checkTargetHomeFormat({
     return
   }
 
-  const contents = await git({
-    root,
-    args: [
-      'show',
-      `${to}:${path}`,
-    ],
-  })
-  const version = readFormatVersion({ text: contents })
+  const version = readFormatVersion({ text: declaration })
   ensureHomeFormat({ supportedVersion: version })
 }
 
@@ -1292,26 +1321,13 @@ async function upgrade({
       })
     }
 
-    const layoutSource = 'server/upgrade/artifacts.ts'
-    const layoutEntry = await git({
+    const layoutDeclaration = await serverFile({
       root,
-      args: [
-        'ls-tree',
-        pulled,
-        '--',
-        layoutSource,
-      ],
+      commit: pulled,
+      file: 'upgrade/artifacts.ts',
       signal,
     })
-    const layoutDeclaration = layoutEntry && await git({
-      root,
-      args: [
-        'show',
-        `${pulled}:${layoutSource}`,
-      ],
-      signal,
-    })
-    const compatible = layoutDeclaration.split('\n').includes(`export const RUNTIME_LAYOUT = '${RUNTIME_LAYOUT}'`)
+    const compatible = layoutDeclaration?.split('\n').includes(`export const RUNTIME_LAYOUT = '${RUNTIME_LAYOUT}'`)
     const destination = compatible ? mkdtempSync(join(
       root,
       '.othrys-build-',

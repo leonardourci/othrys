@@ -1,8 +1,8 @@
 import { voiceProgramFingerprint } from './voice-inputs.ts'
 import { runFile } from '#core/run-process.ts'
 import { readFileSync } from 'node:fs'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { replaceFile } from '#store/storage.ts'
-import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { DATED_CANARY, datedCanaryLabel, versionName } from './version-name.ts'
 
@@ -247,14 +247,14 @@ export const writeBuildVersion = ({
   text: JSON.stringify(version),
 })
 
-const OTHRYS_ROOT = join(
-  import.meta.dirname,
-  '..',
-  '..',
-)
-
 function packageVersion(): OthrysVersion {
-  const { version } = createRequire(import.meta.url)('../../package.json') as { version: string }
+  const { version } = JSON.parse(readFileSync(
+    join(
+      OTHRYS_ROOT,
+      'package.json',
+    ),
+    'utf8',
+  )) as { version: string }
 
   return { label: `v${version}` }
 }

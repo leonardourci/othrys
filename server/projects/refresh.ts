@@ -5,7 +5,7 @@ import { readlink, realpath, stat, symlink, unlink } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import type { ProjectRefresh } from './refresh-types.ts'
-import { OTHRYS_ROOT } from '#upgrade/runner.ts'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 
 const GIT_TIMEOUT_MS = 30_000
 const GIT_OUTPUT_BYTES = 1024 * 1024

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { recoverPendingBuild, selectActiveBuild, startupBuildDirectory } from '#upgrade/pending.ts'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { ensureHomeFormat, readFormatVersion } from '#store/home-format.ts'
 import { TitanError } from '#store/errors.ts'
 
@@ -21,14 +22,8 @@ try {
 }
 
 const command = argumentsToRun.argv[0]
-const root = join(
-  import.meta.dirname,
-  '..',
-  '..',
-)
-
 const isLauncher = import.meta.dirname === join(
-  root,
+  OTHRYS_ROOT,
   'dist/cli',
 )
 
@@ -58,11 +53,11 @@ async function selectBuild() {
   }
 
   if (command !== 'serve' || argumentsToRun.help || argumentsToRun.version) {
-    return selectActiveBuild({ root })
+    return selectActiveBuild({ root: OTHRYS_ROOT })
   }
 
   const { claimServer } = await import('#core/server-state.ts')
-  const selected = startupBuildDirectory({ root })
+  const selected = startupBuildDirectory({ root: OTHRYS_ROOT })
   let active: string | undefined
 
   try {
@@ -70,7 +65,7 @@ async function selectBuild() {
       supportedVersion: selected ? supportedHomeFormat({ directory: selected }) : undefined,
       prepare: () => {
         active = recoverPendingBuild({
-          root,
+          root: OTHRYS_ROOT,
           preflight: ({ directory }) => ensureHomeFormat({
             supportedVersion: directory ? supportedHomeFormat({ directory }) : undefined,
           }),
@@ -83,7 +78,7 @@ async function selectBuild() {
       throw error
     }
 
-    return selectActiveBuild({ root })
+    return selectActiveBuild({ root: OTHRYS_ROOT })
   }
 
   return active

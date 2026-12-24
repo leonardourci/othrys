@@ -97,17 +97,6 @@ export async function bundleServer({
   await cp(
     join(
       sourceDirectory,
-      'setup',
-    ),
-    join(
-      output,
-      'setup',
-    ),
-    { recursive: true },
-  )
-  await cp(
-    join(
-      sourceDirectory,
       'package.json',
     ),
     join(

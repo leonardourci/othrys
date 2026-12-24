@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { OTHRYS_ROOT } from '#store/installation.ts'
 import { TitanError } from '#store/errors.ts'
 import { expandHome } from '#store/paths.ts'
 import type { PolisLimit } from '#poleis/poleis.service.ts'
@@ -53,14 +54,12 @@ export interface EffectiveDispatch {
 
 type Fields = Record<string, unknown>
 
-// Resolves the same from server/ and dist/, which sit at the same depth.
-const TEMPLATES = join(
-  import.meta.dirname,
-  '..',
-  '..',
+// A build carries its own copies, since an upgrade changes the checkout while this server still runs.
+const TEMPLATES = import.meta.url.endsWith('.ts') ? join(
+  OTHRYS_ROOT,
   'setup',
   'config',
-)
+) : import.meta.dirname
 
 function templatePath({ accounts = false }: { accounts?: boolean } = {}): string {
   return join(
