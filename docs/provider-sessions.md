@@ -28,7 +28,7 @@ Redaction happens before transport offsets are assigned, so a later read cannot 
 
 ## Usage
 
-Each provider's adapter reads usage from its own transcript format and emits neutral `HostedUsage` events for live readings; `apps/server/workers/usage.ts` picks the transcript reader by harness. Consumers never interpret vendor fields. `apps/server/workers/usage.ts` combines those readings, recorded task totals and quota plan windows into `AgentUsage`. The server pushes that derived shape over the existing WebSocket; both the composer and task card render `ui/src/workers/usage.tsx`. The browser keeps spend and usage in a separate live map and merges them into the displayed cards; its saved Titan state contains only confirmed event state.
+Each provider's adapter reads usage from its own transcript format and emits neutral `HostedUsage` events for live readings; `apps/server/workers/usage.ts` picks the transcript reader by harness. Consumers never interpret vendor fields. `apps/server/workers/usage.ts` combines those readings, recorded task totals and quota plan windows into `AgentUsage`. The server pushes that derived shape over the existing WebSocket; both the composer and task card render `apps/web/src/workers/usage.tsx`. The browser keeps spend and usage in a separate live map and merges them into the displayed cards; its saved Titan state contains only confirmed event state.
 
 Current context comes from the latest request. A transcript compaction boundary replaces it with the recorded compacted size or clears it if the boundary has no size. Synthetic assistant records do not change usage. Transcript fragments and task totals never substitute for current context. Recorded task tokens retain their worker and attributed Titan breakdown.
 

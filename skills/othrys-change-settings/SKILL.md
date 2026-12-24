@@ -33,7 +33,7 @@ The project `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 - Register an account under `accounts` before naming it in a polis. A name that is not registered is refused with the valid ones. An account in no polis is used by no agent, and removing one with `othrys account remove` takes it out of its poleis.
 - A folder is absolute or under `~` and covers everything inside it. The same folder in two poleis, or one inside another polis's folder, is refused. `othrys setup check` lists a folder that does not exist.
 - `icon` and `color` are optional and only for the page. `othrys setup check` lists one the page does not have, with the ones it has.
-- `othrys polis --new --name <name> --accounts <account,...>` with optional `--folders`, `--icon` and `--color` makes a polis, and `othrys polis --name <name>` with those flags changes one; it runs the same checks as an edit and says what it refused. `othrys help polis` lists the icons and colors.
+- `othrys polis --new --name <name> --accounts <account,...>` with optional `--folders`, `--icon` and `--color` makes a polis, and `othrys polis --name <name>` with those flags changes one. Rename a polis only with `--rename <new name>`, which moves its Titans and its memory file too, and remove one without Titans with `--remove`. The command runs the same checks as an edit and says what it refused. `othrys help polis` lists the icons and colors.
 
 ## Dispatch levels and a Titan's agents
 

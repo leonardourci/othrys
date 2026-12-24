@@ -1,6 +1,7 @@
 import { listenWhileStarting } from '#core/startup/http.ts'
 import { forgetReadings } from '#usage/usage.service.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
+import { updateProgram } from '#machines/machines.service.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
 import { activatePendingBuild } from '#upgrade/pending.ts'
@@ -62,6 +63,7 @@ import { flushLogs, log } from './diagnostics.ts'
 import { titanExists, loadTitan } from './store.ts'
 import { setProbeTimeout } from '#setup/check.ts'
 import { setMergeChecksTiming } from '#tasks/delivery/merge.ts'
+import { splitArchive } from '#memory/archive.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
@@ -158,6 +160,7 @@ export async function startServer({
     const renamed = migrateDevelopmentUpgradeChannel()
     const poleisMigration = migratePoleis()
     const moved = await moveSettingsFile()
+    const archiveSplit = splitArchive()
     const focusMigration = migrateFocusModeDefault()
     const levelsMigration = migrateDispatchLevels()
     const changelog = builtChangelog({ folder: options.build ?? WEB_ROOT })
@@ -225,6 +228,7 @@ export async function startServer({
       renamed,
       poleisMigration,
       moved,
+      archiveSplit,
       focusMigration,
       levelsMigration,
       seenMigration,
@@ -1743,6 +1747,15 @@ export async function startServer({
     run: async () => {
       if (!closed && !readSettings().settings.voice.serverUrl) {
         await voice.updateProgram()
+      }
+    },
+  })
+
+  background({
+    name: 'othrys-vitals update',
+    run: async () => {
+      if (!closed) {
+        await updateProgram()
       }
     },
   })

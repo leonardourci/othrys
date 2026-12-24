@@ -3,10 +3,10 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { expect, test } from 'vitest'
-import { writeBuildVersion } from '#cli/version.ts'
+import { readBuildVersion, writeBuildVersion } from '#cli/version.ts'
 
 const fingerprint = 'f'.repeat(64)
-const name = `othrys-voice-${fingerprint}-${process.platform}-${process.arch}`
+const name = `othrys-voice-${fingerprint}-linux-x64`
 const run = {
   id: 123,
   head_sha: 'a'.repeat(40),
@@ -88,7 +88,7 @@ function prepare({
       env: {
         ...process.env,
         GITHUB_OUTPUT: output,
-        ...fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
+        ...fakeGithubTools({ answers: 'upgrade-gh-answers.mjs' }),
         OTHRYS_FAKE_UPGRADE_ARTIFACT: config,
       },
     },
@@ -98,6 +98,7 @@ function prepare({
 
   return {
     calls,
+    directory,
     output: readFileSync(
       output,
       'utf8',
@@ -164,7 +165,7 @@ test.each([
     available: false,
   },
 ])(
-  'CI reuses only complete successful main voice builds: $scenario',
+  'CI takes only complete programs of successful main voice builds: $scenario',
   ({
     artifacts,
     run,
@@ -174,11 +175,12 @@ test.each([
       calls,
       output,
     } = prepare({
-      operation: 'reuse',
+      operation: 'missing',
       runs: [run],
       artifacts,
     })
-    expect(output).toContain(`available=${available}\n`)
+    const runners = JSON.parse(output.match(/^runners=(.*)$/m)![1]) as string[]
+    expect(runners.includes('ubuntu-24.04')).toBe(!available)
     const commands = readFileSync(
       calls,
       'utf8',
@@ -237,7 +239,7 @@ test(
         }),
       ],
     })
-    expect(some.output).toBe(`fingerprint=${fingerprint}\nrunners=["macos-15","macos-15-intel","ubuntu-24.04-arm"]\n`)
+    expect(some.output).toBe('runners=["macos-15","macos-15-intel","ubuntu-24.04-arm"]\n')
     const all = prepare({
       operation: 'missing',
       runs: [run],
@@ -248,6 +250,22 @@ test(
         ...program({ target: 'linux-arm64' }),
       ],
     })
-    expect(all.output).toBe(`fingerprint=${fingerprint}\nrunners=[]\n`)
+    expect(all.output).toBe('runners=[]\n')
+  },
+)
+
+test(
+  'a commit on main names its voice inputs, so commits with the same ones share a build',
+  () => {
+    const {
+      directory,
+      output,
+    } = prepare({
+      operation: 'prepare',
+      runs: [],
+      artifacts: [],
+    })
+    expect(output).toMatch(/^fingerprint=[a-f0-9]{64}\n$/)
+    expect(output).toBe(`fingerprint=${readBuildVersion({ out: directory })?.voiceProgram}\n`)
   },
 )

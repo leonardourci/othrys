@@ -1,10 +1,10 @@
 use crate::sample::{Battery, CoreTimes, HeatSample, HeatSignal, HeatState, Sample};
+use chrono::Utc;
 use std::{
     cmp::Ordering,
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    time::Instant,
 };
 
 const HWMON: &str = "sys/class/hwmon";
@@ -27,7 +27,7 @@ impl Sensors {
 
     pub fn sample(&self) -> Sample {
         Sample {
-            taken: Instant::now(),
+            at: Utc::now(),
             cores: self.cores(),
             heat: self
                 .intel()

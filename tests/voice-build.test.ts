@@ -25,7 +25,7 @@ test(
 
     for (const folder of [
       'scripts/build',
-      'scripts/hook-program',
+      'scripts/hook',
       'scripts/voice',
     ]) {
       cpSync(
@@ -169,21 +169,21 @@ test(
     mkdirSync(
       join(
         root,
-        'ui',
+        'apps/web',
       ),
       { recursive: true },
     )
     writeFileSync(
       join(
         root,
-        'ui/index.html',
+        'apps/web/index.html',
       ),
       '<html><body>Build fixture</body></html>',
     )
     writeFileSync(
       join(
         root,
-        'ui/vite.config.ts',
+        'apps/web/vite.config.ts',
       ),
       'export default { root: import.meta.dirname }\n',
     )
@@ -193,7 +193,7 @@ test(
       'voice-server/Cargo.toml',
       'voice-server/Cargo.lock',
       'apps/server/voice/protocol.ts',
-      '.github/workflows/voice-build.yml',
+      '.github/workflows/voice-programs.yml',
     ]) {
       const destination = join(
         root,

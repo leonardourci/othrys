@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process'
-import { createServer } from 'node:net'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { afterAll } from 'vitest'
@@ -13,18 +12,11 @@ const mcp = join(
   dirname(require.resolve('chrome-devtools-mcp/package.json')),
   'out/Default/gen/src/bin/chrome-devtools-mcp.js',
 )
-const server = createServer()
-await new Promise<void>(resolve => server.listen(
-  0,
-  '127.0.0.1',
-  resolve,
-))
-const port = (server.address() as { port: number }).port
-await new Promise<void>(resolve => server.close(() => resolve()))
 const env = {
   ...process.env,
-  CHROME_DEVTOOLS_AXI_PORT: String(port),
-  CHROME_DEVTOOLS_AXI_SESSION: `status-${port}`,
+  // The session's name decides the port, below those the system hands to the test servers.
+  CHROME_DEVTOOLS_AXI_PORT: undefined,
+  CHROME_DEVTOOLS_AXI_SESSION: `test-${process.pid}`,
   CHROME_DEVTOOLS_AXI_MCP_PATH: mcp,
   CHROME_DEVTOOLS_AXI_HEADED: '0',
   CHROME_DEVTOOLS_AXI_CHROME_ARGS: '--use-mock-keychain --password-store=basic --window-size=1440,900',

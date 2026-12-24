@@ -1,0 +1,146 @@
+import { useAnchoredPanel } from './use-anchored-panel.ts'
+import { DisclosureChevron } from './disclosure-chevron.tsx'
+import { FloatingPanel } from './floating-panel.tsx'
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode, type RefObject } from 'react'
+import { Button } from './controls.tsx'
+
+export function Popover({
+  label,
+  as: Trigger = Button,
+  trigger,
+  chevronSize,
+  children,
+  className = '',
+  triggerRef,
+  below = false,
+  disabled = false,
+  invalid = false,
+  describedBy,
+  defaultOpen = false,
+}: {
+  label: string
+  as?: ComponentType<ComponentProps<typeof Button>>
+  trigger?: ReactNode
+  chevronSize?: number
+  children({ close }: { close(): void }): ReactNode
+  className?: string
+  triggerRef?: RefObject<HTMLButtonElement | null>
+  // Opens under the trigger, for a trigger near the top of the page.
+  below?: boolean
+  disabled?: boolean
+  invalid?: boolean
+  describedBy?: string
+  defaultOpen?: boolean
+}) {
+  const [
+    open,
+    setOpen,
+  ] = useState(defaultOpen)
+  const root = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const id = useId()
+
+  const close = () => {
+    setOpen(false); button.current?.focus()
+  }
+
+  useAnchoredPanel({
+    anchor: button,
+    panel,
+    open,
+    below,
+  })
+
+  useLayoutEffect(
+    () => {
+      const element = panel.current
+
+      if (!open || !element) {
+        return
+      }
+
+      const controls = element.querySelectorAll<HTMLElement>('summary, button:not(:disabled), input:not(:disabled)')
+
+      for (const control of controls) {
+        control.focus()
+
+        if (document.activeElement === control) {
+          break
+        }
+      }
+
+      const outside = (event: PointerEvent) => {
+        if (!root.current?.contains(event.target as Node)) {
+          setOpen(false)
+        }
+      }
+
+      document.addEventListener(
+        'pointerdown',
+        outside,
+      )
+
+      return () => {
+        document.removeEventListener(
+          'pointerdown',
+          outside,
+        )
+      }
+    },
+    [
+      open,
+      below,
+    ],
+  )
+
+  return (
+    <div
+      className={`popover relative min-w-0 ${className}`}
+      ref={root}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          setOpen(false)
+        }
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && open) {
+          event.preventDefault(); event.stopPropagation(); close()
+        }
+      }}
+    >
+      <Trigger
+        // eslint-disable-next-line othrys/object-params -- React ref callback.
+        ref={element => {
+          button.current = element
+
+          if (triggerRef) {
+            triggerRef.current = element
+          }
+        }}
+        aria-label={label}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        disabled={disabled}
+        title={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(value => !value)}
+      >
+        {trigger}
+        {chevronSize !== undefined && <DisclosureChevron expanded={open} size={chevronSize} />}
+      </Trigger>
+      {open && (
+        <FloatingPanel
+          ref={panel}
+          id={id}
+          className="popover-panel max-h-popover-height w-floating-panel rounded-card p-3.5"
+          popover="manual"
+          role="dialog"
+          aria-label={label}
+        >{children({ close })}
+        </FloatingPanel>
+      )}
+    </div>
+  )
+}

@@ -83,8 +83,21 @@ test(
         'save',
         'titans/saved.md',
         '# Saved from the phone\n',
+        '',
       ],
     })).toMatchObject({ type: 'receipt' })
+    expect(await page.send({
+      name: 'memory',
+      args: [
+        'save',
+        'titans/saved.md',
+        'typed over an older text',
+        '',
+      ],
+    })).toMatchObject({
+      type: 'error',
+      code: 'REVISION_CONFLICT',
+    })
     expect(readFileSync(
       memoryFilePath({ file: 'titans/saved.md' }),
       'utf8',

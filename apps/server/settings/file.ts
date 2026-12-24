@@ -4,7 +4,7 @@ import { basename, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#core/command-meta.ts'
 import { log } from '#core/diagnostics.ts'
-import { poleisIssue, withPoleis, type Polis } from '#poleis/poleis.service.ts'
+import { poleisIssues, withPoleis, type Polis } from '#poleis/poleis.service.ts'
 import { canonicalProjectPath } from '#projects/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import { appendJournal } from '#store/journal.ts'
@@ -16,7 +16,7 @@ import { checkDispatch } from '#workers/dispatch-check.ts'
 import { DEFAULT_SETTINGS } from './settings.ts'
 import { SETTINGS_SCHEMA } from './schema.ts'
 import { schemaFile } from './schema-file.ts'
-import { firstSchemaIssue } from './schema-check.ts'
+import { issuesText, schemaIssues, type SettingIssue } from './schema-check.ts'
 import { normalizeHelper } from './patch.ts'
 import { TITAN_SETTING_KEYS, type HelperSetting, type Settings } from './model.ts'
 
@@ -37,6 +37,7 @@ export interface ProjectSettings {
   repo?: string
   github?: string[]
   titans: string[]
+  poleis?: string[]
   landing?: Landing
   merge?: Merger
   copy?: string
@@ -104,9 +105,9 @@ export function agentAccounts({
   ]))
 }
 
-const invalid = ({ issue }: { issue: string }): never => {
+const invalid = ({ issues }: { issues: SettingIssue[] }): never => {
   throw new TitanError({
-    message: `invalid setting ${issue}`,
+    message: `invalid setting ${issuesText({ issues })}`,
     code: 'VALIDATION_ERROR',
     help: ['Fix settings.json in the Othrys home; the last valid settings stay in use until then'],
   })
@@ -130,7 +131,24 @@ const globalDefaults = (): GlobalSettings => {
   return global as GlobalSettings
 }
 
-function checkAcrossSections({ document }: { document: SettingsDocument }) {
+function settingPathOfDispatchPointer({ pointer }: { pointer: string }): string[] {
+  const keys = pointer.split('/').slice(1)
+    .map(key => key.replaceAll(
+      '~1',
+      '/',
+    ).replaceAll(
+      '~0',
+      '~',
+    ))
+
+  return keys[0] === 'accounts' ? keys : [
+    'dispatch',
+    ...keys,
+  ]
+}
+
+function acrossSectionIssues({ document }: { document: SettingsDocument }): SettingIssue[] {
+  const issues: SettingIssue[] = []
   const repos = new Map<string, string>()
 
   for (const [
@@ -141,7 +159,14 @@ function checkAcrossSections({ document }: { document: SettingsDocument }) {
     const sameRepo = repo && repos.get(repo)
 
     if (sameRepo) {
-      invalid({ issue: `projects.${name}.repo: the same folder is already the repo of ${sameRepo}` })
+      issues.push({
+        path: [
+          'projects',
+          name,
+          'repo',
+        ],
+        problem: `the same folder is already the repo of ${sameRepo}`,
+      })
     }
 
     if (repo) {
@@ -152,16 +177,34 @@ function checkAcrossSections({ document }: { document: SettingsDocument }) {
     }
 
     if (project.merge === 'auto' && project.landing === 'branch') {
-      invalid({ issue: `projects.${name}.merge: auto merges pull requests once their checks are green, so it needs landing pr` })
+      issues.push({
+        path: [
+          'projects',
+          name,
+          'merge',
+        ],
+        problem: 'auto merges pull requests once their checks are green, so it needs landing pr',
+      })
     }
 
     const linked = new Set<string>()
 
-    for (const repository of project.github ?? []) {
+    for (const [
+      index,
+      repository,
+    ] of (project.github ?? []).entries()) {
       const key = repository.toLowerCase()
 
       if (linked.has(key)) {
-        invalid({ issue: `projects.${name}.github: lists ${repository} twice` })
+        issues.push({
+          path: [
+            'projects',
+            name,
+            'github',
+            index,
+          ],
+          problem: `lists ${repository} twice`,
+        })
       }
 
       linked.add(key)
@@ -172,13 +215,12 @@ function checkAcrossSections({ document }: { document: SettingsDocument }) {
     ...document.accounts,
     ...agentAccounts({ document }),
   }
-  const poleis = document.poleis && poleisIssue({
-    poleis: document.poleis,
-    accounts,
-  })
 
-  if (poleis) {
-    invalid({ issue: poleis })
+  if (document.poleis) {
+    issues.push(...poleisIssues({
+      poleis: document.poleis,
+      accounts,
+    }))
   }
 
   if (document.dispatch) {
@@ -188,24 +230,19 @@ function checkAcrossSections({ document }: { document: SettingsDocument }) {
         accounts,
       },
     }).filter(found => found.level === 'error' && !found.readable)
-
-    if (errors.length) {
-      invalid({ issue: `dispatch: ${errors.map(found => `${found.path} ${found.problem}`).join('; ')}` })
-    }
+    issues.push(...errors.map(({
+      path,
+      problem,
+    }) => ({
+      path: settingPathOfDispatchPointer({ pointer: path }),
+      problem,
+    })))
   }
+
+  return issues
 }
 
-function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument {
-  const issue = firstSchemaIssue({
-    schema: SETTINGS_SCHEMA,
-    value,
-    path: '',
-  })
-
-  if (issue) {
-    invalid({ issue })
-  }
-
+function completeDocument({ value }: { value: unknown }): SettingsDocument {
   const input = withPoleis({ document: value as Partial<SettingsDocument> & { $schema?: string } })
   delete input.$schema
   const document: SettingsDocument = {
@@ -252,9 +289,42 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
     document.accounts = input.accounts ?? {}
   }
 
-  checkAcrossSections({ document })
-
   return document
+}
+
+function examineDocument({ value }: { value: unknown }): {
+  document?: SettingsDocument
+  issues: SettingIssue[]
+} {
+  const issues = [
+    ...schemaIssues({
+      schema: SETTINGS_SCHEMA,
+      value,
+      path: [],
+    }),
+  ]
+
+  if (issues.length) {
+    return { issues }
+  }
+
+  const document = completeDocument({ value })
+
+  return {
+    document,
+    issues: acrossSectionIssues({ document }),
+  }
+}
+
+export const settingIssues = ({ value }: { value: unknown }) => examineDocument({ value }).issues
+
+function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument {
+  const {
+    document,
+    issues,
+  } = examineDocument({ value })
+
+  return document && !issues.length ? document : invalid({ issues })
 }
 
 const emptySettings = (): SettingsDocument => checkSettingsDocument({ value: {} })
@@ -578,6 +648,61 @@ export function settingsReplacement({ value }: { value: unknown }): {
   }
 }
 
+function writeDocument({
+  before,
+  after,
+  sourceKey,
+  meta,
+}: {
+  before: SettingsDocument
+  after: SettingsDocument
+  sourceKey?: string
+  meta: Pick<Meta, 'actor' | 'at'>
+}): void {
+  const text = serializeWithSchema({ document: after })
+  const path = settingsPath()
+  privateDir({ dir: othrysHome() })
+  const temp = `${path}.${randomUUID()}.tmp`
+
+  try {
+    writeDurably({
+      path: temp,
+      data: text,
+      flag: 'w',
+    })
+
+    if (fileStat().key !== sourceKey) {
+      throw new TitanError({
+        message: 'settings.json changed during the save',
+        code: 'REVISION_CONFLICT',
+      })
+    }
+
+    renameSync(
+      temp,
+      path,
+    )
+  } finally {
+    rmSync(
+      temp,
+      { force: true },
+    )
+  }
+
+  applied = {
+    ...fileStat(),
+    text,
+    document: after,
+    home: othrysHome(),
+  }
+  recordChanges({
+    before,
+    after,
+    actor: meta.actor,
+    at: meta.at,
+  })
+}
+
 export function updateSettingsFile({
   meta,
   update,
@@ -628,53 +753,73 @@ export function updateSettingsFile({
         }
       }
 
-      const text = serializeWithSchema({ document: after })
-      const path = settingsPath()
-      privateDir({ dir: othrysHome() })
-      const temp = `${path}.${randomUUID()}.tmp`
-
-      try {
-        writeDurably({
-          path: temp,
-          data: text,
-          flag: 'w',
-        })
-
-        if (fileStat().key !== sourceKey) {
-          throw new TitanError({
-            message: 'settings.json changed during the save',
-            code: 'REVISION_CONFLICT',
-          })
-        }
-
-        renameSync(
-          temp,
-          path,
-        )
-      } finally {
-        rmSync(
-          temp,
-          { force: true },
-        )
-      }
-
-      applied = {
-        ...fileStat(),
-        text,
-        document: after,
-        home: othrysHome(),
-      }
-      recordChanges({
+      writeDocument({
         before,
         after,
-        actor: meta.actor,
-        at: meta.at,
+        sourceKey,
+        meta,
       })
 
       return {
         before,
         after,
         changed: found.map(change => change.key),
+      }
+    },
+  })
+}
+
+export function settingsFileText(): {
+  text: string
+  revision: number
+} {
+  const { revision } = fileStat()
+
+  return {
+    text: readFileSync(
+      settingsPath(),
+      'utf8',
+    ),
+    revision,
+  }
+}
+
+export function replaceSettingsText({
+  text,
+  revision,
+  meta,
+}: {
+  text: string
+  revision: number
+  meta: Pick<Meta, 'actor' | 'at'>
+}): {
+  before: SettingsDocument
+  after: SettingsDocument
+} {
+  return withRegistryLock({
+    fn: () => {
+      const { document: before } = readSettingsFile()
+      const source = fileStat()
+
+      if (source.revision !== revision) {
+        throw new TitanError({
+          message: 'settings.json changed since you opened it',
+          code: 'REVISION_CONFLICT',
+          help: ['Read it again and repeat your change'],
+        })
+      }
+
+      const after = checkSettingsDocument({ value: JSON.parse(text) as unknown })
+      writeDocument({
+        before,
+        after,
+        sourceKey: source.key,
+        meta,
+      })
+
+      return {
+        before,
+        after,
       }
     },
   })

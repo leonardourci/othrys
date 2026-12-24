@@ -25,7 +25,7 @@ const {
   stallNow,
   observeStallChecks,
 } = stallClock({
-  // eslint-disable-next-line othrys/test-determinism -- the server stamps work with the real time, so its stall clock is that time plus an offset.
+
   now: () => Date.now() + stallClockOffsetMs,
 })
 let github: string
@@ -46,7 +46,7 @@ beforeAll(async () => {
   process.env.OTHRYS_FAKE_GITHUB = github
   Object.assign(
     process.env,
-    fakeGithubTools({ ghAxi: 'gh-axi.mjs' }),
+    fakeGithubTools({ answers: 'gh-answers.mjs' }),
   )
   othrys = await startOthrys({
     stallDelay: STALL_MS,
@@ -2270,7 +2270,7 @@ const pendingRun = async ({
 }
 
 test(
-  'a queued run without a time counts from when it was first seen, starts over on a push or rerun, and stops when settled',
+  'a run that has not started is reported once for its pull request, after three hours, whatever is pushed or rerun later',
   async () => {
     const {
       titan,
@@ -2289,27 +2289,13 @@ test(
       number: 202,
       status: 'queued',
     })
-    stallClockOffsetMs = 21 * MINUTE
-    await until({
-      what: 'an overdue current-head run to wake Titan',
-      check: () => alarms() === 1,
-    })
-    await finishTurn()
-
-    stallClockOffsetMs = 0
-    writeRun({ sha: nextHead })
-    await refresh({ head: nextHead })
-    const pushed = await until({
-      what: 'the pushed run to be seen',
-      check: () => startOf({ attempt: 1 }),
-    })
-    stallClockOffsetMs = 19 * MINUTE
+    stallClockOffsetMs = 179 * MINUTE
     await observeStallChecks({ titan })
-    expect(alarms()).toBe(1)
-    stallClockOffsetMs = 21 * MINUTE
+    expect(alarms()).toBe(0)
+    stallClockOffsetMs = 181 * MINUTE
     await until({
-      what: 'the pushed run to reach its own deadline',
-      check: () => alarms() === 2,
+      what: 'a run queued for three hours to wake Titan',
+      check: () => alarms() === 1,
     })
     await finishTurn()
 
@@ -2318,12 +2304,11 @@ test(
       sha: nextHead,
       attempt: 2,
     })
-    await refresh()
+    await refresh({ head: nextHead })
     const rerun = await until({
-      what: 'the rerun to be seen',
+      what: 'the rerun of the pushed commit to be seen',
       check: () => startOf({ attempt: 2 }),
     })
-    expect(Date.parse(rerun)).toBeGreaterThan(Date.parse(pushed))
     await refresh()
     expect(await startOf({ attempt: 2 })).toBe(rerun)
 
@@ -2338,26 +2323,76 @@ test(
       what: 'the start time GitHub now gives the rerun',
       check: async () => await startOf({ attempt: 2 }) === started,
     })
-    stallClockOffsetMs = 24 * MINUTE
+    stallClockOffsetMs = 400 * MINUTE
     await observeStallChecks({ titan })
-    expect(alarms()).toBe(2)
-    stallClockOffsetMs = 26 * MINUTE
+    expect(alarms()).toBe(1)
+  },
+)
+
+test(
+  'a run that waited for hours gets its 45 minutes from when it starts running, and none once it settles',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const {
+      writeRun,
+      refresh,
+      finishTurn,
+      alarms,
+      startOf,
+    } = await pendingRun({
+      titan,
+      main,
+      number: 206,
+      status: 'waiting',
+    })
+    const seen = await until({
+      what: 'the waiting run to be seen',
+      check: () => startOf({ attempt: 1 }),
+    })
+    const created = Date.parse(seen) - 170 * MINUTE
+    writeRun({ since: created })
+    await refresh()
     await until({
-      what: 'the rerun to reach its own deadline',
-      check: () => alarms() === 3,
+      what: 'the time the run was created',
+      check: async () => await startOf({ attempt: 1 }) === new Date(created).toISOString(),
+    })
+    writeRun({
+      since: created,
+      state: 'in_progress',
+    })
+    await refresh()
+    const running = await until({
+      what: 'the approved run to be seen running',
+      check: () => startOf({
+        attempt: 1,
+        status: 'in_progress',
+      }),
+    })
+    expect(Date.parse(running)).toBeGreaterThan(created + 169 * MINUTE)
+    await refresh()
+    expect(await startOf({ attempt: 1 })).toBe(running)
+
+    stallClockOffsetMs = 44 * MINUTE
+    await observeStallChecks({ titan })
+    expect(alarms()).toBe(0)
+    stallClockOffsetMs = 46 * MINUTE
+    await until({
+      what: 'a run that hangs for 45 minutes to wake Titan',
+      check: () => alarms() === 1,
     })
     await finishTurn()
 
     writeRun({
-      sha: nextHead,
-      since: Date.parse(started),
+      since: created,
       state: 'completed',
-      attempt: 2,
     })
     await refresh({ checks: '1 passed, 0 failed, 1 total' })
-    stallClockOffsetMs += 60 * MINUTE
+    stallClockOffsetMs += 400 * MINUTE
     await observeStallChecks({ titan })
-    expect(alarms()).toBe(3)
+    expect(alarms()).toBe(1)
   },
 )
 
@@ -2395,7 +2430,7 @@ test(
       what: 'the start time GitHub now gives the run',
       check: async () => await startOf({ attempt: 1 }) === new Date(started).toISOString(),
     })
-    stallClockOffsetMs = 11 * MINUTE
+    stallClockOffsetMs = 171 * MINUTE
     await until({
       what: 'the overdue run that waits for approval to wake Titan',
       check: () => alarms() === 1,
@@ -2443,7 +2478,7 @@ test(
         return failed && commented
       },
     })
-    stallClockOffsetMs = 21 * MINUTE
+    stallClockOffsetMs = 181 * MINUTE
     await observeStallChecks({ titan })
     expect(alarms()).toBe(1)
   },
@@ -2534,11 +2569,11 @@ test(
       check: () => main.answered === main.received.length,
     })
 
-    stallClockOffsetMs = 25 * MINUTE
+    stallClockOffsetMs = 185 * MINUTE
     await observeStallChecks({ titan })
     expect(main.received.some(text => text.includes(alarm))).toBe(false)
 
-    stallClockOffsetMs = 36 * MINUTE
+    stallClockOffsetMs = 196 * MINUTE
     await until({
       what: 'the overdue approval attempt to wake Titan',
       check: () => main.received.some(text => text.includes(alarm)
