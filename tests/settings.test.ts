@@ -236,7 +236,7 @@ test(
 )
 
 test(
-  'hiding Titans is shared page state that a restart writes back into an older build\'s page row, and preserves their tasks and workers',
+  'hiding Titans is shared page state that a restart writes back into an older build\'s page row, keeps the saved layout, and preserves their tasks and workers',
   async () => {
     const first = await othrys.titan()
     const second = await othrys.titan()
