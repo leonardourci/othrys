@@ -1157,7 +1157,6 @@ export function createLiveSessions({
         }
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
-          // The process ended by itself, so the turn stays open until Othrys knows whether others were stopped with it.
           const wanted = !entry.stopping && !entry.replaced
             && currentOwner().live.get(key) === entry
           const endedByItself = received.outcome.cut && wanted && entry.session.processEnd?.()

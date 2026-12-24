@@ -153,7 +153,6 @@ export type TurnOutcome = {
   inputIds: string[]
   status: 'completed' | 'interrupted' | 'failed'
   stoppedProcesses?: number[]
-  // The session ended during this turn.
   cut?: true
   at: string
   assistant: {
@@ -192,7 +191,6 @@ export interface ProcessEnd {
 
 export interface HostedSession {
   toolsRevision?: string
-  // How the agent's own process ends, once it started one.
   processEnd?(): Promise<ProcessEnd> | undefined
   id: string
   path?: string

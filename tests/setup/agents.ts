@@ -51,7 +51,6 @@ export interface AgentSession {
   // Received messages whose turn ended.
   answered: number
   closed: boolean
-  // The process ends without Othrys asking, with the code the real harness gives when something stops it.
   die?({ code }?: { code?: number }): Promise<void>
   model?: string
   effort?: string

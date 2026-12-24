@@ -274,7 +274,7 @@ export function findTitanTurnToResume({
     tell: 'tell the owner in one line that the restart cut your reply',
   } : {
     cut: 'Something outside Othrys',
-    tell: 'do not repeat the notice the owner already has about it',
+    tell: 'do not repeat the notice the owner already has about it. If a command of yours caused the stop, do not run it again',
   }
 
   return {

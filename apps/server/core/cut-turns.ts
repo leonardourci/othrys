@@ -24,7 +24,6 @@ export interface CutTurn {
   cause: CutCause
 }
 
-// A turn that ended with its agent's process goes on once in the saved session, or stays interrupted for Titan or the owner.
 export function createCutTurns({
   titanId,
   live,
@@ -189,7 +188,6 @@ export function createCutTurns({
     }
   }
 
-  // A message that arrived since the stop has already started the agent again.
   const resumeStopped = async ({ session: id }: { session: string }): Promise<void> => {
     const cut = await write({
       fn: ({ writer }) => {

@@ -351,7 +351,6 @@ export function createHostRecovery({
 
     const titanTurn = cutTurns.find(cut => cut.task === TITAN_CARD)
 
-    // Startup never waits on Titan reopening; it resumes on its own and a failure stays on its card.
     if (titanTurn) {
       background({
         name: 'Titan resume',
