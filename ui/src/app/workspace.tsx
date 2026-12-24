@@ -1,4 +1,5 @@
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
+import { showTitan } from './titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
 import { afterTaskLayout, afterSteadyLayout } from '#web-tasks/scroll-task.ts'
@@ -41,6 +42,7 @@ import { useScrollingClass } from '#web-shared/use-scrolling-class.ts'
 import { timeUIFlow, finishAfterPaint } from './ui-metrics.ts'
 import { TitanCard } from '#web-tasks/card.tsx'
 import { ProjectCounts, ProjectRowLabel } from '#web-tasks/project-counts.tsx'
+import { RowsPanel } from '#web-tasks/rows-panel.tsx'
 import { ProjectRow, ProjectRows } from '#web-tasks/project-row.tsx'
 import { TaskChat } from '#web-tasks/task-chat.tsx'
 import { TaskFamily, type FamilyCard } from '#web-tasks/task-family.tsx'
@@ -750,10 +752,7 @@ export function TitanView({
 
   const toggleTitan = () => {
     save({ patch: { workspace: { collapsed: !view.workspace.collapsed } } })
-    requestAnimationFrame(() => layer?.scrollIntoView({
-      inline: 'start',
-      block: 'nearest',
-    }))
+    requestAnimationFrame(() => layer && showTitan({ titan: layer }))
   }
 
   const nav = useNavHidden({
@@ -1118,7 +1117,7 @@ export function TitanView({
     >
       <div
         ref={setLayer}
-        className="app titan-workspace group/workspace flex h-full w-screen flex-none snap-start flex-col overflow-clip border-line text-ui leading-normal not-first:border-l data-[collapsed=true]:w-10 data-[collapsed=true]:min-w-0 max-phone:w-max max-phone:min-w-screen max-phone:border-l-0 max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0"
+        className={`app titan-workspace group/workspace flex h-full flex-none snap-start flex-col overflow-clip border-r border-line text-ui leading-normal data-[collapsed=true]:w-10 data-[collapsed=true]:min-w-0 max-phone:w-max max-phone:max-w-none max-phone:min-w-screen max-phone:border-r-0 max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0 ${workspaceReady ? 'w-max max-w-screen' : 'w-screen'}`}
         data-ui-surface="workspace"
         data-titan-workspace={navigation.titanId}
         data-active={active}
@@ -1360,7 +1359,7 @@ export function TitanView({
                 </div>
 
                 <TaskReferencesProvider references={references} openTask={revealTask}>
-                  <div className="titan-main relative flex min-h-0 min-w-rows-min flex-1 flex-col max-phone:w-screen max-phone:min-w-0 max-phone:flex-none">
+                  <RowsPanel view={view} save={save}>
                     <FloatingCards
                       shown={active || !phone}
                       active={active}
@@ -1475,7 +1474,7 @@ export function TitanView({
                         </SortGroup>
                       </ProjectRows>
                     </FloatingCards>
-                  </div>
+                  </RowsPanel>
                 </TaskReferencesProvider>
               </div>
             </KeepWhileCovered>

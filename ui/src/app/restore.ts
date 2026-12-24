@@ -249,12 +249,9 @@ export function usePersistView({
         const axis = group?.closest<HTMLElement>('.workspace-axis')
         const offset = scroll.workspaceAxis
 
-        if (offset && group?.dataset.active === 'true' && axis) {
+        if (offset && offset[0] > 0 && group?.dataset.active === 'true' && axis) {
           axis.scrollTo({
-            left: Number(group.dataset.axisOffset ?? 0) + Math.max(
-              0,
-              offset[0],
-            ),
+            left: Number(group.dataset.axisOffset ?? 0) + offset[0],
             behavior: 'instant',
           })
         }

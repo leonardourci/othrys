@@ -12,6 +12,7 @@ import { motion, MotionConfig } from 'motion/react'
 import { afterSteadyLayout } from '#web-tasks/scroll-task.ts'
 import { ideasDestination, projectColumns } from '#web-tasks/project-view.ts'
 import { finishAfterPaint, timeUIFlow } from './ui-metrics.ts'
+import { showTitan, titanInView } from './titan-in-view.ts'
 import { compareTasks, taskProjectGroup } from '#tasks/order.ts'
 import { useTitan } from './connection.ts'
 import { AppSettings, useSettingsPage } from '#web-settings/app-settings.tsx'
@@ -453,20 +454,12 @@ export function App() {
         const layoutChanged = lastPosition !== undefined
           && (left !== lastPosition.left || available !== lastPosition.available)
         const scroll = layoutChanged ? lastPosition.scroll : actualScroll
-        const restore = clamped && available >= left
-        const shift = previous === undefined || restore
-          ? left - scroll : left - previous.left
+        const settles = previous === undefined || clamped
+        const settled = titanInView({ titan: group }) ? actualScroll : left
+        const destination = settles ? settled : scroll + left - (previous?.left ?? 0)
         clamped = available < left
 
-        const shrinking = previous !== undefined && range < previous.range
-
-        const desired = scroll + shift
-        const destination = shrinking ? Math.min(
-          desired,
-          left + range,
-        ) : desired
-
-        if (destination !== actualScroll || shrinking) {
+        if (destination !== actualScroll) {
           surface.scrollTo({ left: destination })
         }
 
@@ -521,16 +514,16 @@ export function App() {
           return
         }
 
-        const { left } = surface.getBoundingClientRect()
-        const destination = [...surface.querySelectorAll<HTMLElement>('[data-titan-workspace]')]
-          .find(element => Math.abs(element.getBoundingClientRect().left - left) < 2)
-          ?.dataset.titanWorkspace
+        const inView = [...surface.querySelectorAll<HTMLElement>('[data-titan-workspace]:not([data-collapsed=true])')]
+          .filter(element => titanInView({ titan: element }))
+          .map(element => element.dataset.titanWorkspace!)
+        const [destination] = inView
 
         if (destination) {
           ownerAxisScroll.current = false
         }
 
-        if (destination && destination !== current) {
+        if (destination && !inView.includes(current)) {
           titan.navigate({ url: `/titan/${encodeURIComponent(destination)}/` })
             .catch((error: Error) => setRootError(error.message))
         }
@@ -540,6 +533,24 @@ export function App() {
         x: number
         y: number
       } | null = null
+
+      // Opening a Titan can scroll it, so a press opens it only once released.
+      const use = (event: Event) => {
+        const used = (event.target as Element).closest<HTMLElement>('[data-titan-workspace]')?.dataset.titanWorkspace
+
+        if (pressed || !used || used === current || titan.navigation.page !== 'titan') {
+          return
+        }
+
+        const url = `/titan/${encodeURIComponent(used)}/`
+
+        if (location.pathname !== url) {
+          titan.navigate({
+            url,
+            replace: true,
+          }).catch((error: Error) => setRootError(error.message))
+        }
+      }
 
       const wheel = (event: WheelEvent) => {
         if (Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey) {
@@ -574,6 +585,19 @@ export function App() {
         passive: true,
         signal: controller.signal,
       }
+      surface.addEventListener(
+        'click',
+        use,
+        {
+          ...options,
+          capture: true,
+        },
+      )
+      surface.addEventListener(
+        'focusin',
+        use,
+        options,
+      )
       surface.addEventListener(
         'wheel',
         wheel,
@@ -657,10 +681,10 @@ export function App() {
         replace,
       })
       const group = document.querySelector<HTMLElement>(`[data-titan-workspace="${CSS.escape(destination)}"]`)
-      group?.scrollIntoView({
-        inline: 'start',
-        block: 'nearest',
-      })
+
+      if (group) {
+        showTitan({ titan: group })
+      }
 
       if (!phoneLayout({ width: innerWidth })) {
         group?.querySelector<HTMLElement>('.titan-chat .composer-text')?.focus({ preventScroll: true })
@@ -674,10 +698,7 @@ export function App() {
         element: group,
         signal: controller.signal,
       })) {
-        group.scrollIntoView({
-          inline: 'start',
-          block: 'nearest',
-        })
+        showTitan({ titan: group })
       }
     },
     [
