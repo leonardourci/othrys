@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
 import type { Candidate, Harness } from '#workers/dispatch-config.ts'
-import type { ModelOption } from '#workers/provider.ts'
 import { LEVELS, type LevelName } from '#workers/levels.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { useModels } from '#web-workers/agent-picker.tsx'
 import { AccountsSection, type AccountsSectionProps } from './accounts-section.tsx'
 import { ChipDragArea, DropLevel, type ChipSource, type ChipTarget } from './chip-drag.tsx'
 import { LevelRow } from './level-row.tsx'
@@ -88,44 +88,14 @@ function AccountDropMenu({
   add({ candidate }: { candidate: Candidate }): void
   close(): void
 }) {
-  const [
-    models,
-    setModels,
-  ] = useState<ModelOption[]>()
+  const list = useModels({
+    harness: drop.harness,
+    account: drop.account,
+    command,
+    connected: true,
+  })
+  const models = list.models ?? (list.error ? [] : undefined)
   const menu = useRef<HTMLDivElement>(null)
-
-  useEffect(
-    () => {
-      let active = true
-
-      command({
-        name: 'models',
-        args: [
-          drop.harness,
-          drop.account,
-        ],
-      }).then(
-        receipt => {
-          if (active) {
-            setModels(receipt.models as ModelOption[])
-          }
-        },
-        () => {
-          if (active) {
-            setModels([])
-          }
-        },
-      )
-
-      return () => {
-        active = false
-      }
-    },
-    [
-      command,
-      drop,
-    ],
-  )
 
   useLayoutEffect(
     () => {
