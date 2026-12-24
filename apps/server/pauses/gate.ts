@@ -48,7 +48,6 @@ export function scopeIncludes({
 export const workToResume = ({ card }: { card: Card }) =>
   taskDone({ card }) ? undefined : card.interruptedWork
 
-// An idle worker keeps its account but neither runs on it nor waits for it.
 export function workerNeedsAccount({
   card,
   sessions,
@@ -66,7 +65,6 @@ export function workerNeedsAccount({
   return working || !!queued || !!workToResume({ card }) || pendingSteering({ card }).length > 0
 }
 
-// A Titan nobody has written to yet has an account but does not use it.
 export const titanNeedsAccount = ({
   state,
 }: {
