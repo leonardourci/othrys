@@ -225,7 +225,10 @@ fn any_span_of_the_history_can_be_asked_for() {
     let printed = vitals.run(&[&args[..], &["--points", "1", "--json"]].concat());
     let printed: Value = serde_json::from_slice(&printed.stdout).unwrap();
     assert_eq!(printed, thinned);
-    assert!(!vitals.run(&[&args[..], &["--points", "1"]].concat()).status.success());
+    assert!(!vitals
+        .run(&[&args[..], &["--points", "1"]].concat())
+        .status
+        .success());
     for points in ["0", "2001", "many"] {
         let path = format!("GET {span}&points={points}");
         assert_eq!(vitals.ask(&path, &[], "").0, 400);
