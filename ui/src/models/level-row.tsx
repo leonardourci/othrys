@@ -1,13 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { Command } from '#web-app/connection.ts'
 import type { Candidate, EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { LEVEL_DESCRIPTIONS, LEVELS, type LevelName } from '#workers/levels.ts'
 import type { LevelNow } from '#workers/dispatch.ts'
-import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
+import { hasIcon, ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { AccountModelPicker } from '#web-workers/account-model-picker.tsx'
 import { LEVEL_TEXT, LevelBars } from './level-bars.tsx'
-import { LevelEffortPicker } from './effort-picker.tsx'
 import { ModelChip, type ChipActions } from './model-chip.tsx'
 import { levelIn, type Levels } from './use-levels.ts'
 import { runOrder } from './run-order.ts'
@@ -151,19 +149,15 @@ const fittedEffort = ({
   }
 }
 
-function Description({ level }: { level: LevelName }) {
-  const [
-    open,
-    setOpen,
-  ] = useState(false)
+function Effort({ value }: { value: string }) {
+  const icon = `effort-${value}`
 
   return (
-    <Button
-      className={`level-description min-h-0 justify-start p-0 text-left text-meta font-normal text-muted normal-case enabled:hover:text-ink ${open ? '' : 'line-clamp-2'}`}
-      aria-expanded={open}
-      onClick={() => setOpen(value => !value)}
-    >{LEVEL_DESCRIPTIONS[level]}
-    </Button>
+    <span className="level-effort ml-1 inline-flex items-center gap-1 text-meta text-muted">
+      {hasIcon({ name: icon }) && <Icon name={icon} size={ICON_SIZE.inline} />}
+      <span className="sr-only">Effort: </span>
+      {value}
+    </span>
   )
 }
 
@@ -238,26 +232,14 @@ export function LevelRow({
   })))
 
   return (
-    <div className="level-row grid grid-cols-level gap-x-3 gap-y-1.5 max-phone:grid-cols-1" data-level={level}>
-      <span className="flex flex-col items-start gap-0.5 max-phone:flex-row max-phone:items-center max-phone:gap-2.5">
-        <span className="inline-flex items-center gap-1.75">
-          <LevelBars level={level} />
-          <b className={`font-mono text-meta tracking-eyebrow uppercase ${LEVEL_TEXT[level]}`}>{level}</b>
-        </span>
-        <LevelEffortPicker
-          command={command}
-          connected={connected}
-          label={`Effort for every ${level} model`}
-          effort={effort}
-          models={models}
-          change={({ effort: next }) => void levels.setEffort({
-            level,
-            effort: next,
-          })}
-        />
+    <div className="level-row flex flex-col gap-1.5" data-level={level}>
+      <span className="inline-flex items-center gap-1.75">
+        <LevelBars level={level} />
+        <b className={`font-mono text-meta tracking-eyebrow uppercase ${LEVEL_TEXT[level]}`}>{level}</b>
+        <Effort value={effort} />
       </span>
-      <Description level={level} />
-      <span className="level-models col-span-full flex flex-wrap items-center gap-1.5" aria-label={`${level} models`}>
+      <span className="level-description text-meta text-muted">{LEVEL_DESCRIPTIONS[level]}</span>
+      <span className="level-models flex flex-wrap items-center gap-1.5" aria-label={`${level} models`}>
         {models.map((
           candidate,
           index,
@@ -318,7 +300,7 @@ export function LevelRow({
           })}
         />
       </span>
-      {nothingStarts && <span className="level-blocked col-span-full text-meta text-red">Can't start now: {now.reason}</span>}
+      {nothingStarts && <span className="level-blocked text-meta text-red">Can't start now: {now.reason}</span>}
       {children}
     </div>
   )

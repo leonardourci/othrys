@@ -11,7 +11,7 @@ description: Coding conventions for Othrys code that AGENTS.md and ESLint do not
 
 - Split a file when it holds unrelated concerns, so each part has one clear job and a reader can find it by name. Keep closely related code together, even when that mixes a few kinds of work; a split that scatters one idea across files is harder to follow than one longer file.
 - A very large file outside the provider adapters is a signal to look for unrelated concerns, not a limit to enforce.
-- Provider adapters (`server/workers/claude.ts`, `server/workers/codex.ts`) hold their provider's specific code, as [Provider boundaries](#provider-boundaries) describes, and may grow larger than other files.
+- Provider adapters (`apps/server/workers/claude.ts`, `apps/server/workers/codex.ts`) hold their provider's specific code, as [Provider boundaries](#provider-boundaries) describes, and may grow larger than other files.
 
 ## Control flow
 
@@ -25,8 +25,8 @@ description: Coding conventions for Othrys code that AGENTS.md and ESLint do not
 
 ## Imports
 
-- Import a file in the same folder as `./file.ts`. Import every other file through the `package.json` aliases, even inside the same feature: `#tasks/model.ts` for `server/tasks/model.ts` and `#web-shared/ui/icon.tsx` for `ui/src/shared/ui/icon.tsx`. ESLint rejects `../`.
-- Write the file's real extension in the import: `.ts` under `server/`, `.ts` or `.tsx` under `ui/src/`.
+- Import a file in the same folder as `./file.ts`. Import every other file through the `package.json` aliases, even inside the same feature: `#tasks/model.ts` for `apps/server/tasks/model.ts` and `#web-shared/ui/icon.tsx` for `ui/src/shared/ui/icon.tsx`. ESLint rejects `../`.
+- Write the file's real extension in the import: `.ts` under `apps/server/`, `.ts` or `.tsx` under `ui/src/`.
 - Use static imports. A dynamic `import()` is only for a module that must load lazily.
 
 ## Names and values
@@ -39,13 +39,13 @@ description: Coding conventions for Othrys code that AGENTS.md and ESLint do not
 
 - Write a rule the code checks in more than one place once, as a named helper every site imports.
 - Throw a `TitanError` with its code at the failure site; `guard()` turns it into the CLI's structured error. A `catch` that doesn't recognize an error rethrows it.
-- Declare a new top-level CLI command with `defineCommand` in its own file under `server/cli/commands/` and register it in `commands/index.ts`: its flags give it typed input, parsing, help and the `error:`, `fix:` and `example:` lines of a refused command line, and a rule between flags throws a `UsageError` from `check`. An action of an existing route, such as `othrys task <action>`, stays on its route until `defineCommand` supports positionals.
+- Declare a new top-level CLI command with `defineCommand` in its own file under `apps/server/cli/commands/` and register it in `commands/index.ts`: its flags give it typed input, parsing, help and the `error:`, `fix:` and `example:` lines of a refused command line, and a rule between flags throws a `UsageError` from `check`. An action of an existing route, such as `othrys task <action>`, stays on its route until `defineCommand` supports positionals.
 - Never drop an error to make code tidy. Give a deliberate fire-and-forget a helper or named step whose name says losing its failure is safe.
 - A derived cache that several processes read, such as the Oracle's `oracle.db` read by the server and its search workers, resolves corrections and deletions against the saved event log and cursors, never against one process's memory.
 
 ## Provider boundaries
 
-- Provider-specific usage formats and names belong in that provider's adapter, with display metadata in `server/workers/providers.ts`. Live readings and transcript parsing go through the shared provider interface. Server consumers and UI use the neutral usage shape and shared mapping in `server/workers/usage.ts`; neither interprets raw provider fields. Both usage surfaces render `ui/src/workers/usage.tsx` without provider branches or token counting.
+- Provider-specific usage formats and names belong in that provider's adapter, with display metadata in `apps/server/workers/providers.ts`. Live readings and transcript parsing go through the shared provider interface. Server consumers and UI use the neutral usage shape and shared mapping in `apps/server/workers/usage.ts`; neither interprets raw provider fields. Both usage surfaces render `ui/src/workers/usage.tsx` without provider branches or token counting.
 
 ## Changes
 

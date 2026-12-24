@@ -1,7 +1,7 @@
 import { bundleVoice } from '#voice-scripts/bundle.ts'
 import { bundleHookProgram } from '#hook-program-scripts/bundle.ts'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, chmodSync, cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { buildVersion, writeBuildVersion } from '#cli/version.ts'
@@ -85,12 +85,23 @@ try {
       copyFileSync(
         join(
           root,
-          'server/store/home-format.json',
+          'apps/server/store/home-format.json',
         ),
         join(
           out,
           'store/home-format.json',
         ),
+      )
+      cpSync(
+        join(
+          root,
+          'setup/config',
+        ),
+        join(
+          out,
+          'workers',
+        ),
+        { recursive: true },
       )
       chmodSync(
         join(

@@ -99,25 +99,7 @@ test.each([
       `activation-${prebuilt}-${recovery}`,
     )
     mkdirSync(root)
-    const folder = upgradeFolder({
-      root,
-      initialFiles: {
-        'setup/config/titan-dispatch.example.json': readFileSync(
-          join(
-            repository,
-            'setup/config/titan-dispatch.example.json',
-          ),
-          'utf8',
-        ),
-        'setup/config/titan-accounts.example.json': readFileSync(
-          join(
-            repository,
-            'setup/config/titan-accounts.example.json',
-          ),
-          'utf8',
-        ),
-      },
-    })
+    const folder = upgradeFolder({ root })
     const home = join(
       root,
       'home',

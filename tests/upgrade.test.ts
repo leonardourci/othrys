@@ -1,3 +1,4 @@
+import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 import { runUpgrade, upgradeAvailable } from '#upgrade/runner.ts'
 import { activatePendingBuild, activeBuildDirectory, pendingBuild } from '#upgrade/pending.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -2186,6 +2187,66 @@ test(
     expect(folder.built()).toBe('next-layout')
     expect(activeBuildDirectory({ root })).toBeUndefined()
     expect(existsSync(pendingBuild({ root }))).toBe(false)
+  },
+)
+
+test(
+  'a version that keeps its server in apps/server is read there, and going back reads the old folder',
+  async () => {
+    const root = folder.install
+    folder.release({
+      tag: 'v0.4.0',
+      commit: folder.first,
+    })
+    git({
+      cwd: folder.authorCheckout,
+      args: [
+        'rm',
+        'server/store/home-format.json',
+      ],
+    })
+
+    for (const path of [
+      'store',
+      'upgrade',
+    ]) {
+      mkdirSync(
+        join(
+          folder.authorCheckout,
+          'apps/server',
+          path,
+        ),
+        { recursive: true },
+      )
+    }
+
+    const moved = folder.publish({
+      files: {
+        'build.sh': building({ version: 'moved' }),
+        'server/upgrade/artifacts.ts': '',
+        'apps/server/store/home-format.json': '{"version":2}',
+        'apps/server/upgrade/artifacts.ts': `export const RUNTIME_LAYOUT = '${RUNTIME_LAYOUT}'\n`,
+      },
+      message: 'the server moves',
+    })
+    expect(await runUpgrade({
+      root,
+      channel: 'canary',
+    })).toMatchObject({
+      state: 'upgraded',
+      to: moved,
+    })
+    expect(existsSync(pendingBuild({ root }))).toBe(true)
+    folder.activate({ commit: moved })
+    expect(folder.built()).toBe('moved')
+    expect(await runUpgrade({
+      root,
+      channel: 'stable',
+    })).toMatchObject({
+      state: 'upgraded',
+      to: folder.first,
+    })
+    expect(folder.head()).toBe(folder.first)
   },
 )
 
