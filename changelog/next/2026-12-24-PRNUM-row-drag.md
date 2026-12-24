@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Project rows drag by their name.** The six-dot grip is gone; drag a row by its header, or focus it and press Space, then the arrows, then Space to drop it.
+- **Project rows drag by their name.** The six-dot grip is gone: drag a row by its header, long-press it on a touch screen, or focus it and move it with Space and the arrows.
 
 ## Fixed
 
