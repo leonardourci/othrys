@@ -82,7 +82,7 @@
     },
     "resetWidths": {
       "type": "object",
-      "description": "Restore the default chat width in every Titan.",
+      "description": "Restore the default widths of the chat and the project rows in every Titan.",
       "title": "Reset widths",
       "x-page": {
         "section": "layout",

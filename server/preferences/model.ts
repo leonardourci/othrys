@@ -10,6 +10,7 @@ export interface ViewPreferences {
   chatFontSize: number
   codeFontSize: number
   titanWidth: number
+  rowsWidth: number
   toolDetails: boolean
   thinkingDetails: boolean
   cardTraceOverrides: Record<string, {
@@ -18,7 +19,9 @@ export interface ViewPreferences {
   }>
 }
 
-export type SavedView = Omit<ViewPreferences, 'titanWidth'> & Partial<Pick<ViewPreferences, 'titanWidth'>>
+type OwnWidth = 'titanWidth' | 'rowsWidth'
+
+export type SavedView = Omit<ViewPreferences, OwnWidth> & Partial<Pick<ViewPreferences, OwnWidth>>
 
 export type ViewEvent = EventBase & {
   type: 'titan.view'
