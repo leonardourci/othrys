@@ -1,6 +1,8 @@
 import { beforeAll, expect, test } from 'vitest'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
+import { readMemory, saveMemory } from '#memory/files.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { startOthrys, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -34,9 +36,27 @@ async function onlyTitan() {
 }
 
 test(
-  'removing the last Titan leaves a fresh one with its polis and agent, which still answers after a restart',
+  'removing the last Titan leaves a fresh one with its polis and agent, keeps the polis and its memory file, and the fresh one answers after a restart',
   async () => {
     const last = await onlyTitan()
+    editSettings({
+      change: ({ document }) => {
+        document.poleis = {
+          side: {
+            folders: [last.folder({ name: 'side' })],
+            accounts: [
+              'claude:test',
+              'codex:test',
+            ],
+          },
+        }
+      },
+    })
+    saveMemory({
+      file: 'poleis/side.md',
+      text: 'The side comes second.',
+    })
+    const { poleis } = savedSettings()
     await last.owner({
       args: [
         'titan',
@@ -80,6 +100,11 @@ test(
     ] = titanIds()
     expect(others).toEqual([])
     expect(freshId).not.toBe(last.id)
+
+    const afterRemoval = savedSettings()
+    expect(afterRemoval.poleis).toEqual(poleis)
+    expect(afterRemoval.titans[freshId!]?.polis).toBe('side')
+    expect(readMemory({ file: 'poleis/side.md' })).toBe('The side comes second.')
 
     const freshState = loadTitan({ titanId: freshId! }).state
     expect(freshState.config?.name).toBeTruthy()
