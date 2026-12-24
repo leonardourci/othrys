@@ -291,8 +291,7 @@ function killallSearches({ rest }: { rest: string[] }): string[][] {
   })
 }
 
-// `pgrep` takes the same search as `pkill` and never sends a signal.
-function find({ search }: { search: string[] }): number[] {
+function pgrepMatches({ search }: { search: string[] }): number[] {
   const {
     status,
     stdout,
@@ -371,7 +370,7 @@ function stopProcesses({ agent }: { agent?: string }): number {
   })
   const searches = name === 'killall' ? killallSearches({ rest })
     : [rest.filter(arg => arg !== '-e' && arg !== '--echo')]
-  const found = [...new Set(searches.flatMap(search => find({ search })))]
+  const found = [...new Set(searches.flatMap(search => pgrepMatches({ search })))]
   const rows = processes()
   // Stopping what runs this command would cut the agent's own turn.
   const callers = new Set(ancestry({
