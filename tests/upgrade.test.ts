@@ -311,7 +311,10 @@ test(
           'echo "Error: build failed" >&2',
           ...Array.from(
             { length: 7 },
-            (_, frame) => `echo "    at frame${frame} ${'x'.repeat(150)}" >&2`,
+            (
+              _,
+              frame,
+            ) => `echo "    at frame${frame} ${'x'.repeat(150)}" >&2`,
           ),
           'exit 1',
           '',
