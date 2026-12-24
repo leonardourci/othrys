@@ -40,6 +40,7 @@ import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { useKept,useStableActions } from '#web-shared/stable.ts'
 import { KeepWhileCovered } from '#web-shared/covered.tsx'
 import { useScrollingClass } from '#web-shared/use-scrolling-class.ts'
+import { timeUIFlow, finishAfterPaint } from './ui-metrics.ts'
 import { TitanCard } from '#web-tasks/card.tsx'
 import { ProjectCounts, ProjectRowLabel } from '#web-tasks/project-counts.tsx'
 import { ProjectRow, ProjectRows } from '#web-tasks/project-row.tsx'
@@ -52,7 +53,7 @@ import { Detail } from '#web-tasks/detail.tsx'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 import { TaskCreate } from '#web-tasks/task-create.tsx'
 import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
-import { refreshTaskModal, showTaskModal, useModalTask } from '#web-tasks/presentation.ts'
+import { FloatingCards, floatingPlaces } from '#web-tasks/floating-cards.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { ACCOUNT_SETTINGS } from '#web-workers/account-model-picker.tsx'
@@ -134,10 +135,7 @@ export function TitanView({
   const [
     pageView,
     setPageView,
-  ] = useState(() => openingView({
-    restored,
-    titanId: navigation.titanId,
-  }))
+  ] = useState(() => openingView({ restored }))
   const {
     expanded,
     revealed,
@@ -280,11 +278,8 @@ export function TitanView({
     [],
   )
   useScrollingClass()
-  const modalTask = useModalTask({ titanId: navigation.titanId })
-  useLayoutEffect(
-    refreshTaskModal,
-    [covered],
-  )
+  const viewport = useWorkspaceViewport()
+  const phone = phoneLayout({ width: viewport.width })
   const [
     columnRequest,
     setColumnRequest,
@@ -312,6 +307,8 @@ export function TitanView({
     open,
     revealTask,
     close,
+    used,
+    typed,
   } = useTaskNavigation({
     state,
     titanId: navigation.titanId,
@@ -324,6 +321,10 @@ export function TitanView({
       page: 'titan',
     },
     setView: setPageView,
+    places: floatingPlaces({
+      width: viewport.width,
+      phone,
+    }),
   })
   usePersistView({
     workspace: navigation.titanId,
@@ -466,8 +467,6 @@ export function TitanView({
         key: ({ item }) => item.id,
       }),
     })) : orderedColumns
-  const viewport = useWorkspaceViewport()
-  const phone = phoneLayout({ width: viewport.width })
   const [
     rowList,
     setRowList,
@@ -557,6 +556,16 @@ export function TitanView({
     setProjectRequest(true)
   }
 
+  const closeCard = ({ id }: { id: string }) => {
+    const finish = timeUIFlow({
+      surface: 'workspace',
+      titanId: navigation.titanId,
+      action: 'card.close',
+    })
+    close({ id })
+    finishAfterPaint({ finish })
+  }
+
   const discussTask = ({ card }: { card: Card }) => {
     void save({ patch: { workspace: { chatCollapsed: false } } })
     chatDrafts.setDraft({
@@ -586,41 +595,44 @@ export function TitanView({
         id,
         pointer,
         focusPanel,
-        modal,
       }: {
         id: string
         pointer?: boolean
         focusPanel?: boolean
-        modal?: boolean
       }) => {
-        if (!modal && expandedIds.includes(id)) {
-          close({ id })
+        if (expandedIds.includes(id)) {
+          closeCard({ id })
 
           return Promise.resolve(false)
         }
 
-        if (phone && !modal) {
-          return open({
-            id,
-            pointer,
-            focusPanel,
-            modal: true,
-          }).then(opened => {
-            if (opened && modalTask !== id) {
-              showTaskModal({ id })
-            }
-
-            return opened
-          })
-        }
-
-        return open({
+        const finish = timeUIFlow({
+          surface: 'workspace',
+          titanId: navigation.titanId,
+          action: 'card.open',
+        })
+        const opened = open({
           id,
           pointer,
           focusPanel,
-          modal,
         })
+        finishAfterPaint({ finish })
+
+        return opened
       },
+    },
+  })
+  const floatActions = useStableActions({
+    actions: {
+      closeLast: () => {
+        const last = selected && expandedIds.includes(selected) ? selected : expandedIds.at(-1)
+
+        if (last) {
+          closeCard({ id: last })
+        }
+      },
+      used,
+      typed,
     },
   })
   const cardView = useKept({ value: view })
@@ -1018,8 +1030,7 @@ export function TitanView({
     card: item,
     ...family
   }: FamilyCard & { column: ProjectColumnData }) => {
-    const openInline = expandedIds.includes(item.id)
-    const opened = openInline || modalTask === item.id
+    const opened = expandedIds.includes(item.id)
     const rootColumn = item.parentId ? taskProjectGroup({
       state,
       card: {
@@ -1060,7 +1071,6 @@ export function TitanView({
         notify={cardActions.notify}
         action={actions[item.id]}
         selected={opened}
-        openInline={openInline}
         onEdit={cardActions.onEdit}
         recoverSelection={cardActions.recoverSelection}
         open={cardActions.open}
@@ -1359,112 +1369,120 @@ export function TitanView({
                 </div>
 
                 <TaskReferencesProvider references={references} openTask={revealTask}>
-                  <div className="titan-main flex min-h-0 min-w-0 flex-1 flex-col max-phone:w-screen max-phone:flex-none">
-                    <ProjectRows titanId={navigation.titanId} listRef={setRowList}>
-                      <SortGroup id={`project-rows:${navigation.titanId}`} items={columns.map(column => column.id)}>
-                        {columns.map(c => {
-                          const items = c.cards
+                  <div className="titan-main relative flex min-h-0 min-w-0 flex-1 flex-col max-phone:w-screen max-phone:flex-none">
+                    <FloatingCards
+                      shown={active || !phone}
+                      active={active}
+                      closeLast={floatActions.closeLast}
+                      used={floatActions.used}
+                      typed={floatActions.typed}
+                    >
+                      <ProjectRows titanId={navigation.titanId} listRef={setRowList}>
+                        <SortGroup id={`project-rows:${navigation.titanId}`} items={columns.map(column => column.id)}>
+                          {columns.map(c => {
+                            const items = c.cards
 
-                          return (
-                            <ProjectRow
-                              key={c.id}
-                              column={c}
-                              pause={(
-                                <ProjectPauseControl
-                                  projects={c.repositories}
-                                  pauses={state.projectPauses}
-                                  command={command}
-                                  connected={connected}
-                                  notify={notify}
-                                />
-                              )}
-                              titanId={navigation.titanId}
-                              view={view}
-                              save={save}
-                              dropProject={ideasDestination({
-                                state,
-                                column: c.id,
-                              })}
-                              create={() => createTask({
-                                project: c.repositories.length === 1
-                                  ? c.repositories[0] : undefined,
-                                group: c.id,
-                              })}
-                            >{() => (
-                                <>
-                                  {creatingTask?.group === c.id && (
-                                    <TaskCreate
-                                      titanId={navigation.titanId}
-                                      storageIdentity={titan.storageTitan}
-                                      key={`${c.id}:${creatingTask.parent ?? ''}`}
-                                      {...creatingTask}
-                                      group={c.id}
-                                      repositories={repositoryOptions.filter(option =>
-                                        c.repositories.includes(option.value))}
-                                      before={items[0] && {
-                                        task: items[0].id,
-                                        repositories: c.repositories,
-                                      }}
-                                      command={command}
-                                      connected={connected}
-                                      notify={notify}
-                                      close={() => setCreatingTask(null)}
-                                      savedCard={({ attempt }) => {
-                                        const card = state.cards[state.keys[`task:${attempt}`] ?? '']
+                            return (
+                              <ProjectRow
+                                key={c.id}
+                                column={c}
+                                pause={(
+                                  <ProjectPauseControl
+                                    projects={c.repositories}
+                                    pauses={state.projectPauses}
+                                    command={command}
+                                    connected={connected}
+                                    notify={notify}
+                                  />
+                                )}
+                                titanId={navigation.titanId}
+                                view={view}
+                                save={save}
+                                dropProject={ideasDestination({
+                                  state,
+                                  column: c.id,
+                                })}
+                                create={() => createTask({
+                                  project: c.repositories.length === 1
+                                    ? c.repositories[0] : undefined,
+                                  group: c.id,
+                                })}
+                              >{() => (
+                                  <>
+                                    {creatingTask?.group === c.id && (
+                                      <TaskCreate
+                                        titanId={navigation.titanId}
+                                        storageIdentity={titan.storageTitan}
+                                        key={`${c.id}:${creatingTask.parent ?? ''}`}
+                                        {...creatingTask}
+                                        group={c.id}
+                                        repositories={repositoryOptions.filter(option =>
+                                          c.repositories.includes(option.value))}
+                                        before={items[0] && {
+                                          task: items[0].id,
+                                          repositories: c.repositories,
+                                        }}
+                                        command={command}
+                                        connected={connected}
+                                        notify={notify}
+                                        close={() => setCreatingTask(null)}
+                                        savedCard={({ attempt }) => {
+                                          const card = state.cards[state.keys[`task:${attempt}`] ?? '']
 
-                                        return card?.updatedAt ? card : undefined
-                                      }}
-                                      reopen={({ attempt }) => {
-                                        const current = taskFormVersion.current
+                                          return card?.updatedAt ? card : undefined
+                                        }}
+                                        reopen={({ attempt }) => {
+                                          const current = taskFormVersion.current
                                                   === creatingTask.version
 
-                                        if (current) {
-                                          setCreatingTask(creatingTask)
-                                        }
+                                          if (current) {
+                                            setCreatingTask(creatingTask)
+                                          }
 
-                                        const key = `task:${attempt}`
-                                        setPageView(view => ({
-                                          ...view,
-                                          selected: view.selected === key
-                                            ? null : view.selected,
-                                          expanded: view.expanded.filter(id => id !== key),
-                                        }))
-                                      }}
-                                      submitted={({ away }) => {
-                                        if (!away) {
-                                          focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
-                                        }
+                                          const key = `task:${attempt}`
+                                          setPageView(view => ({
+                                            ...view,
+                                            selected: view.selected === key
+                                              ? null : view.selected,
+                                            expanded: view.expanded.filter(id => id !== key),
+                                          }))
+                                        }}
+                                        submitted={({ away }) => {
+                                          if (!away) {
+                                            focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
+                                          }
 
-                                        setCreatingTask(null)
-                                      }}
-                                    />
-                                  )}
-                                  <SortGroup namespace={`tasks:${navigation.titanId}`} id={`tasks:${navigation.titanId}:${c.id}`} items={items.map(item => item.id)}>
-                                    <ProjectTasks
-                                      items={items}
-                                      render={({ card: item }) => (
-                                        <TaskFamily
-                                          card={item}
-                                          titanId={navigation.titanId}
-                                          state={state}
-                                          actions={actions}
-                                          selected={expandedIds}
-                                          preview={preview}
-                                          renderCard={({ ...family }) => renderCard({
-                                            ...family,
-                                            column: c,
-                                          })}
-                                        />
-                                      )}
-                                    />
-                                  </SortGroup>
-                                </>
-                              )}
-                            </ProjectRow>
-                          )
-                        })}
-                      </SortGroup>
-                    </ProjectRows>
+                                          setCreatingTask(null)
+                                        }}
+                                      />
+                                    )}
+                                    <SortGroup namespace={`tasks:${navigation.titanId}`} id={`tasks:${navigation.titanId}:${c.id}`} items={items.map(item => item.id)}>
+                                      <ProjectTasks
+                                        items={items}
+                                        render={({ card: item }) => (
+                                          <TaskFamily
+                                            card={item}
+                                            titanId={navigation.titanId}
+                                            state={state}
+                                            actions={actions}
+                                            selected={expandedIds}
+                                            preview={preview}
+                                            renderCard={({ ...family }) => renderCard({
+                                              ...family,
+                                              column: c,
+                                            })}
+                                          />
+                                        )}
+                                      />
+                                    </SortGroup>
+                                  </>
+                                )}
+                              </ProjectRow>
+                            )
+                          })}
+                        </SortGroup>
+                      </ProjectRows>
+                    </FloatingCards>
                   </div>
                 </TaskReferencesProvider>
               </div>

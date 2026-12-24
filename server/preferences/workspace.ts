@@ -13,9 +13,6 @@ export const DEFAULT_WORKSPACE: WorkspaceLayout = {
   foldedProjects: [],
   projectOrder: [],
 }
-export const DEFAULT_OPEN_CARD_HEIGHT = 520
-export const OPEN_CARD_MIN_WIDTH = 560
-export const OPEN_CARD_MIN_HEIGHT = 440
 
 export function workspaceLayout({ input }: { input?: Partial<WorkspaceLayout> }): WorkspaceLayout {
   return {
