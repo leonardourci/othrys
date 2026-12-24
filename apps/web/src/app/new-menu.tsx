@@ -6,13 +6,15 @@ import { pickName } from '#titan/titan-names.ts'
 import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
 import type { Command } from '#web-app/connection.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { AddChip, Chip, ChipList } from '#web-shared/ui/chip.tsx'
+import { AddChip, Chip } from '#web-shared/ui/chip.tsx'
 import { Button, Input, useBusy } from '#web-shared/ui/controls.tsx'
 import { IconPicker } from '#web-shared/ui/icon-picker.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { Popover } from '#web-shared/ui/popover.tsx'
 import { SuggestionPicker, type PickerItem } from '#web-shared/ui/suggestion-picker.tsx'
 import { TitanNameEditor, type TitanIdentity } from '#web-titan/titan-title.tsx'
+import { AddFolder } from '#web-poleis/add-folder.tsx'
+import { NameChips } from '#web-poleis/polis-chips.tsx'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { polisGroups } from './polis-bar.tsx'
 import { ColorChoices, POLIS_ICON_IDS, polisIconOf, polisTone } from './polis-looks.tsx'
@@ -178,70 +180,32 @@ function NewTitanForm({
 
 function FolderChips({
   folders,
+  poleis,
   change,
 }: {
   folders: string[]
+  poleis: Record<string, Polis>
   change({ folders }: { folders: string[] }): void
 }) {
-  const [
-    draft,
-    setDraft,
-  ] = useState<string>()
-
-  const addDraft = () => {
-    const folder = draft?.trim()
-
-    if (folder && !folders.includes(folder)) {
-      change({
-        folders: [
-          ...folders,
-          folder,
-        ],
-      })
-    }
-
-    setDraft(undefined)
-  }
-
   return (
-    <ChipList className="min-h-7.5">
-      {folders.map(folder => (
-        <Chip
-          key={folder}
-          icon="project"
-          remove={{
-            label: `Remove ${folder}`,
-            run: () => change({ folders: folders.filter(other => other !== folder) }),
-          }}
-        >{folder}
-        </Chip>
-      ))}
-      {draft === undefined ? (
-        <AddChip aria-label="Add folder" onClick={() => setDraft('')} />
-      ) : (
-        <Input
-          autoFocus
-          aria-label="Folder"
-          className="min-w-0 flex-1 font-mono text-meta"
-          placeholder="~/projects"
-          value={draft}
-          onChange={event => setDraft(event.target.value)}
-          onBlur={addDraft}
-          onKeyDown={event => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              addDraft()
-            }
-
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              setDraft(undefined)
-            }
-          }}
-        />
-      )}
-    </ChipList>
+    <NameChips
+      label="Folders"
+      names={folders}
+      icon="project"
+      remove={({ name }) => change({ folders: folders.filter(other => other !== name) })}
+    >
+      <AddFolder
+        folders={folders}
+        poleis={poleis}
+        connected
+        add={({ folder }) => change({
+          folders: [
+            ...folders,
+            folder,
+          ],
+        })}
+      />
+    </NameChips>
   )
 }
 
@@ -303,7 +267,7 @@ function AccountsSelect({
   )
 }
 
-function NewPolisForm({
+export function NewPolisForm({
   poleis,
   command,
   close,
@@ -423,7 +387,11 @@ function NewPolisForm({
         )}
       </span>
       <ColorChoices color={color} pick={({ color: choice }) => setColor(choice)} />
-      <FolderChips folders={folders} change={({ folders }) => setFolders(folders)} />
+      <FolderChips
+        folders={folders}
+        poleis={poleis}
+        change={({ folders }) => setFolders(folders)}
+      />
       <AccountsSelect
         accounts={registered}
         chosen={accounts}
