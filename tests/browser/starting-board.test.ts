@@ -65,6 +65,7 @@ test(
       gate.entered = () => resolve(true)
     })
     gate.armed = true
+    const ready = Promise.withResolvers<void>()
     const starting = app.start()
 
     try {
@@ -76,6 +77,19 @@ test(
         port,
         titanId: titan.id,
         engine: 'chromium',
+        beforeLoad: ({ page }) => page.routeWebSocket(
+          /\/ws/,
+          socket => {
+            const server = socket.connectToServer()
+            server.onMessage(async message => {
+              if (String(message).includes('"type":"latest"')) {
+                await ready.promise
+              }
+
+              socket.send(message)
+            })
+          },
+        ),
       })
       const workspace = page.locator('[data-titan-workspace][data-active=true]')
       await until({
@@ -201,39 +215,22 @@ test(
       expect(await workspace.getAttribute('data-starting')).toBe('true')
       expect(await reply.isEditable()).toBe(false)
 
-      const chatTop = await workspace.evaluate(element => {
-        const chat = element.querySelector('.titan-chat')!
-        const tops = new Set<number>()
-
-        const follow = () => {
-          tops.add(Math.round(chat.getBoundingClientRect().top))
-
-          if (element instanceof HTMLElement && element.dataset.connected !== 'true') {
-            requestAnimationFrame(follow)
-          }
-        }
-
-        follow()
-        Object.assign(
-          window,
-          { chatTops: tops },
-        )
-
-        return chat.getBoundingClientRect().top
-      })
+      const chat = workspace.locator('.titan-chat')
+      const savedPlace = await chat.boundingBox()
       release()
       await starting
+      await until({
+        what: 'the live board, before the Titan itself is ready',
+        check: async () => await workspace.getAttribute('data-starting') === null,
+      })
+      expect(await workspace.getAttribute('data-connected')).not.toBe('true')
+      expect(await chat.boundingBox()).toEqual(savedPlace)
+      ready.resolve()
       await until({
         what: 'live connection',
         check: async () => await workspace.getAttribute('data-connected') === 'true',
       })
       expect(await workspace.getAttribute('data-starting')).toBe(null)
-      const chatTops = await page.evaluate(() => {
-        const { chatTops } = window as unknown as { chatTops: Set<number> }
-
-        return [...chatTops]
-      })
-      expect(chatTops).toEqual([Math.round(chatTop)])
       expect(await reply.isEditable()).toBe(true)
       expect(await dictate.isEnabled()).toBe(true)
       expect(await attachments.isEnabled()).toBe(true)
@@ -242,6 +239,7 @@ test(
         { exact: true },
       ).isVisible()).toBe(true)
     } finally {
+      ready.resolve()
       gate.armed = false
       release()
       await starting
