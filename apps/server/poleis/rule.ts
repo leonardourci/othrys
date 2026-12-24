@@ -2,29 +2,27 @@ import type { TitanState } from '#core/model.ts'
 import { join, relative } from 'node:path'
 import { sourceFolder } from '#projects/git-folder.ts'
 import { projectRepo } from '#projects/read.ts'
-import { readSettingsFile } from '#settings/file.ts'
+import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { within } from '#store/paths.ts'
 import type { Card } from '#tasks/model.ts'
 import { realFolder } from './folders.ts'
 import { inPolis, type PolisLimit } from './limit.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
-import type { SettingsDocument } from '#settings/file.ts'
 import type { Polis } from './schema.ts'
 
-// The polis of a project that is attached to poleis; undefined lets its folder decide.
-function projectPolis({
+function attachedProjectLimit({
   projects,
   poleis,
   folder,
   own,
-  started,
+  startedIn,
 }: {
   projects: SettingsDocument['projects']
   poleis: Record<string, Polis>
   folder: string
   own: string
-  started?: string
+  startedIn?: string
 }): PolisLimit | undefined {
   const [
     name,
@@ -46,8 +44,8 @@ function projectPolis({
     accounts: poleis[polis]!.accounts,
   })
 
-  if (started && poleis[started]) {
-    return limit({ polis: started })
+  if (startedIn && poleis[startedIn]) {
+    return limit({ polis: startedIn })
   }
 
   const attached = project.poleis.filter(polis => poleis[polis])
@@ -80,13 +78,12 @@ export function polisFor({
   titanId,
   polis: named,
   folders = [],
-  started,
+  startedIn,
 }: {
   titanId?: string
   polis?: string
   folders?: (string | undefined)[]
-  // The polis a task already started in, which a project attached to poleis leaves as it is.
-  started?: string
+  startedIn?: string
 }): PolisLimit {
   const { document } = readSettingsFile()
   const { poleis } = document
@@ -102,12 +99,12 @@ export function polisFor({
     }
 
     const real = realFolder({ path: sourceFolder({ path: realFolder({ path: folder }) }) })
-    const ofProject = projectPolis({
+    const ofProject = attachedProjectLimit({
       projects: document.projects,
       poleis,
       folder: real,
       own: polis,
-      started,
+      startedIn,
     })
 
     if (ofProject) {
@@ -171,7 +168,7 @@ export function taskPolis({
   return polisFor({
     titanId,
     folders: [source ?? repository],
-    started: record?.once ? undefined : record?.polis,
+    startedIn: record?.once ? undefined : record?.polis,
   })
 }
 
