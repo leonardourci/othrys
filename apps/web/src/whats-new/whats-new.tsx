@@ -5,6 +5,7 @@ import { linkedText, type Changelog, type ChangelogItem } from '#changelog/notes
 import { isNew, sameSeen, seenAfter, type SeenChanges } from '#changelog/seen.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { upgradeStatus } from '#web-app/about.tsx'
+import { Chip } from '#web-shared/ui/chip.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { Disclosure } from '#web-shared/ui/disclosure.tsx'
@@ -88,7 +89,7 @@ function Group({
     >
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="m-0 font-brand text-pane font-bold">{group.label}</h3>
-        {installed && <span className="rounded-full border border-gold-line px-1.5 py-0 text-meta font-medium text-gold">You have this</span>}
+        {installed && <Chip look="selected">You have this</Chip>}
       </div>
       {group.intro && <RichText text={group.intro} />}
       <Items items={group.items} sections={sections} unread={unread} />

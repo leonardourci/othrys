@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gh-axi for tests: reads each pull request from $OTHRYS_FAKE_GITHUB/<owner>/<repo>/<n>.json and logs every call.
+// GitHub's answers for the fake gh: reads each pull request from $OTHRYS_FAKE_GITHUB/<owner>/<repo>/<n>.json and logs every call.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, watch, unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -16,7 +16,7 @@ appendFileSync(
 )
 
 if (args.includes('-f') || args.includes('--method')) {
-  console.log('error: unsupported gh-axi option\ncode: USAGE')
+  console.log('error: unsupported gh option\ncode: USAGE')
   process.exit(2)
 }
 
@@ -543,6 +543,8 @@ if (args[0] === 'api') {
           merge_commit_sha: merged ? pr.mergeCommit ?? MERGE : null,
           state: pr.state === 'open' ? 'open' : 'closed',
           draft: Boolean(pr.draft),
+          title: pr.title ?? `Pull request ${pulls[2]}`,
+          body: pr.body ?? '',
         },
       })
     }
@@ -851,25 +853,6 @@ if (args[0] === 'api') {
     process.exit(1)
   }
 } else {
-  const repo = args[args.indexOf('--repo') + 1]
-  const number = args[2]
-
-  if (!(args[0] === 'pr' && args[1] === 'view')) {
-    notFound({ number })
-  }
-
-  const { pr } = readablePullRequest({
-    repo,
-    number,
-    args,
-  })
-
-  console.log(`pull_request:
-  number: ${number}
-  title: ${JSON.stringify(pr.title ?? `Pull request ${number}`)}
-  state: ${pr.state}
-  draft: ${pr.draft ? 'yes' : 'no'}
-  checks: ${JSON.stringify(pr.checks ?? '0 passed, 0 failed')}
-  comment_count: ${pr.comments ?? 0}
-  review_count: ${pr.reviews?.length ?? 0}`)
+  console.log(`error: unsupported fake gh command: ${args.join(' ')}\ncode: USAGE`)
+  process.exit(1)
 }

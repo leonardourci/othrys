@@ -33,7 +33,7 @@ export function PolisRow({
   return (
     <div className="flex gap-4 border-t border-subtle px-4 py-3 max-phone:flex-col max-phone:gap-1.5">
       <dt className="flex min-h-7.5 w-32 shrink-0 items-center self-start text-muted max-phone:min-h-0">{label}</dt>
-      <dd className="m-0 flex min-h-7.5 min-w-0 flex-1 items-center">{children}</dd>
+      <dd className="m-0 flex min-h-7.5 min-w-0 flex-1 items-center [&>*]:min-w-0">{children}</dd>
     </div>
   )
 }

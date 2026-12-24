@@ -70,7 +70,6 @@ import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { lookCommand } from './polis-looks.tsx'
 import { useNavHidden } from './nav-visibility.ts'
 import { onWorkspaceTarget, openWorkspaceTarget, type WorkspaceTarget } from './workspace-target.ts'
-import { Chip } from '#web-shared/ui/chip.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
 import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
@@ -915,10 +914,10 @@ export function TitanView({
       <div className="nav-sheet flex min-h-0 flex-col gap-2 overflow-auto p-3 [&_h3]:px-1.75 [&_h3]:pt-2 [&_h3]:text-meta [&_h3]:tracking-eyebrow [&_h3]:text-muted [&_h3]:uppercase">
         <div className="flex flex-none flex-wrap gap-1.5 pb-1">
           {edits.titans.map(item => (
-            <Chip
+            <Button
               key={item.id}
-              variant="titan"
-              className="min-h-11 min-w-11"
+              // eslint-disable-next-line no-restricted-syntax -- The phone's main navigation: a full-size button.
+              className="min-h-11 min-w-11 flex-none gap-1.75 rounded-full border-line px-2 py-1 text-inherit-size whitespace-nowrap aria-[current=page]:border-gold-line aria-[current=page]:bg-gold-wash"
               aria-current={page !== 'settings' && item.id === navigation.titanId ? 'page' : undefined}
               onClick={() => choose({
                 action: () => navigate({ url: `/titan/${encodeURIComponent(item.id)}/` })
@@ -927,7 +926,7 @@ export function TitanView({
             >
               <TitanLabel name={item.name} icon={item.icon} size={ICON_SIZE.control} />
               <WaitingCount count={titanWaiting({ titan: item })} />
-            </Chip>
+            </Button>
           ))}
         </div>
         <section className="flex flex-col" aria-label={shownTitan ? titanTitle(shownTitan) : 'Titan'}>
