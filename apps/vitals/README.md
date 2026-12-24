@@ -31,7 +31,7 @@ Homelab, Dec 23 15:00 to Dec 24 15:00
 Time          Cores in use     Heat               Memory
 Dec 23 15:00  1.2 (most 6)     61 °C (most 83)    12 GB
               nothing read: asleep or off
-Dec 24 09:00  4.8 (most 8)     78 °C (most 92)    19 GB
+Dec 24 09:00  4.8 (most 8)     78 °C (most 92)    19 GB, 41 min watched
 Hot for 14 minutes, last at Dec 24 09:32
 ```
 

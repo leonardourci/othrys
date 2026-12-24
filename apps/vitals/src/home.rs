@@ -63,9 +63,11 @@ impl Home {
     }
 
     pub fn delete_older_days(&self, folder: &str, today: NaiveDate, keep: u32) -> io::Result<()> {
-        let oldest = today.checked_sub_days(Days::new(keep.into())).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidInput, "retention is out of range")
-        })?;
+        let oldest = today
+            .checked_sub_days(Days::new(keep.into()))
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "retention is out of range")
+            })?;
         for (day, file) in self.day_files(folder) {
             if day < oldest {
                 remove(&file)?;

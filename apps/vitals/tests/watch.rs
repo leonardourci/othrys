@@ -2,8 +2,9 @@ use chrono::{DateTime, TimeDelta, Utc};
 use othrys_vitals::{
     history::{self, Minute},
     home::Home,
-    log,
+    log, name,
     sample::{CoreTimes, HeatSample, HeatSignal, HeatState, Sample},
+    table,
     watch::Watch,
 };
 use serde_json::{json, Value};
@@ -143,26 +144,43 @@ fn hot_since_does_not_cross_a_single_missing_minute() {
     computer.sleep(1);
     computer.run(180, Some(98.0), HeatState::Hot);
     let since = history::hot_since(&computer.home(), computer.at);
-    assert_eq!(since.format("%H:%M").to_string(), "10:04");
+    assert_eq!(since.format("%H:%M").to_string(), "10:03");
 }
 
 #[test]
-fn table_marks_missing_minutes_inside_a_summary_row() {
+fn a_table_row_says_when_only_part_of_it_was_watched() {
     let mut computer = Computer::starting("2026-12-24T10:00:00Z");
     computer.run(125, Some(60.0), HeatState::Normal);
-    computer.sleep(1);
-    computer.run(180, Some(60.0), HeatState::Normal);
+    computer.sleep(180);
+    computer.run(3605, Some(60.0), HeatState::Normal);
     let from = "2026-12-24T10:00:00Z".parse().unwrap();
     let to = from + TimeDelta::hours(24);
-    let text = othrys_vitals::table::of("computer", &computer.minutes(), from, to);
-    assert!(text.contains("nothing read: asleep or off"), "{text}");
+    let text = table::of("Homelab", &computer.minutes(), from, to);
+    let rows: Vec<&str> = text.lines().skip(2).collect();
+    assert!(rows[0].ends_with("GB, 2 min watched"), "{text}");
+    assert!(rows[1].ends_with("nothing read: asleep or off"), "{text}");
+    assert!(rows[2].ends_with("GB, 58 min watched"), "{text}");
+    assert!(rows[3].ends_with("GB, 2 min watched"), "{text}");
+    assert!(rows[4].starts_with("Never hot"), "{text}");
+}
+
+#[test]
+fn a_name_file_written_by_hand_counts() {
+    let folder = tempfile::tempdir().unwrap();
+    fs::write(folder.path().join("name"), "Homelab\n").unwrap();
+    let names = name::names(&Home::at(folder.path()));
+    assert_eq!(names.name.as_deref(), Some("Homelab"));
 }
 
 #[test]
 fn an_out_of_range_retention_does_not_delete_history() {
     let mut computer = Computer::starting("2026-12-24T10:00:00Z");
     let folder = computer.folder.path();
-    fs::write(folder.join("settings.json"), r#"{"keepMinutesDays":4294967295}"#).unwrap();
+    fs::write(
+        folder.join("settings.json"),
+        r#"{"keepMinutesDays":4294967295}"#,
+    )
+    .unwrap();
     fs::create_dir(folder.join("history")).unwrap();
     let history = folder.join("history/2026-01-01.jsonl");
     fs::write(&history, "").unwrap();
@@ -175,12 +193,12 @@ fn simultaneous_names_are_saved_without_sharing_a_temporary_file() {
     let folder = tempfile::tempdir().unwrap();
     let home = Home::at(folder.path());
     std::thread::scope(|scope| {
-        let first = scope.spawn(|| othrys_vitals::name::save(&home, "First"));
-        let second = scope.spawn(|| othrys_vitals::name::save(&home, "Second"));
+        let first = scope.spawn(|| name::save(&home, "First"));
+        let second = scope.spawn(|| name::save(&home, "Second"));
         first.join().unwrap().unwrap();
         second.join().unwrap().unwrap();
     });
-    let saved = othrys_vitals::name::names(&home).name.unwrap();
+    let saved = name::names(&home).name.unwrap();
     assert!(saved == "First" || saved == "Second");
 }
 

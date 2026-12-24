@@ -11,7 +11,7 @@ use std::{
 };
 
 pub const FOLDER: &str = "history";
-/// The running minute is not saved yet, and one restart may cost another.
+/// The running minute is not saved yet.
 const UNSAVED: TimeDelta = TimeDelta::minutes(2);
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
