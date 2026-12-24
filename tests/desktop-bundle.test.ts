@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
@@ -375,5 +375,64 @@ test(
         'missing',
       ),
     })).toThrow()
+  },
+)
+
+test(
+  'the desktop app build starts on a machine that has not built the server yet, as in a release',
+  () => {
+    const checkout = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'desktop-build-',
+    ))
+    const root = join(
+      import.meta.dirname,
+      '..',
+    )
+
+    for (const path of [
+      'package.json',
+      'scripts',
+      'server',
+    ]) {
+      cpSync(
+        join(
+          root,
+          path,
+        ),
+        join(
+          checkout,
+          path,
+        ),
+        { recursive: true },
+      )
+    }
+
+    symlinkSync(
+      join(
+        root,
+        'node_modules',
+      ),
+      join(
+        checkout,
+        'node_modules',
+      ),
+    )
+    const { scripts } = JSON.parse(readFileSync(
+      join(
+        checkout,
+        'package.json',
+      ),
+      'utf8',
+    )) as { scripts: Record<string, string> }
+    const build = spawnSync(
+      `${scripts['shell:desktop']} unknown-processor`,
+      {
+        cwd: checkout,
+        encoding: 'utf8',
+        shell: true,
+      },
+    )
+    expect(build.stderr).toContain('Build the desktop app on an arm64 or x64 Mac or Linux machine.')
   },
 )
