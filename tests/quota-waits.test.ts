@@ -5,7 +5,9 @@ import { readEvents } from '#core/event-log.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
 import { useFakeClock } from './setup/clock.ts'
-import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { legacyQuotaMarks } from './setup/legacy.ts'
+import { appendOldMessages, markEveryOldMessage } from './setup/old-home.ts'
+import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { workerLine } from './setup/worker-log.ts'
 
@@ -2059,5 +2061,416 @@ test(
     mark({ name: 'unreadable' })
     expect(await readsAt({ at: '2020-01-01T10:50:00Z' })).toBe(5)
     expect(await readsAt({ at: '2020-01-01T10:54:59Z' })).toBe(5)
+  },
+)
+
+const OLD_MESSAGES = [
+  'old go-ahead to merge',
+  '/synthetic-old-command',
+  'old go-ahead to deploy',
+]
+
+const titanSessions = ({ titan }: { titan: Titan }) => app.claude.sessions
+  .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+
+const titanSettled = ({ titan }: { titan: Titan }) => until({
+  what: 'Titan to finish its turns',
+  check: () => {
+    const queue = app.home().scopes[titan.id]?.queue?.chat
+
+    return queue !== undefined && !queue.working && !queue.holding && titanSessions({ titan })
+      .every(session => session.closed || session.answered === session.received.length)
+  },
+})
+
+const send = ({
+  titan,
+  text,
+}: {
+  titan: Titan
+  text: string
+}) => titan.owner({
+  args: [
+    'send',
+    '--text',
+    text,
+  ],
+})
+
+// Which of these texts Titan's agent was given, in order, one entry per time.
+const heard = ({
+  titan,
+  texts,
+}: {
+  titan: Titan
+  texts: string[]
+}) => titanSessions({ titan }).flatMap(session => session.received)
+  .flatMap(input => texts.filter(text => input.includes(text)))
+
+async function titanWithOldMessages() {
+  const titan = await app.titan()
+  await appendOldMessages({
+    titanId: titan.id,
+    texts: OLD_MESSAGES,
+  })
+  await send({
+    titan,
+    text: 'A later turn that finished',
+  })
+  await until({
+    what: 'the turn after the old messages',
+    check: () => heard({
+      titan,
+      texts: ['A later turn that finished'],
+    }).length === 1,
+  })
+  await titanSettled({ titan })
+
+  return titan
+}
+
+async function runOutOfQuota({
+  titan,
+  key,
+  resetsAt,
+}: {
+  titan: Titan
+  key: string
+  resetsAt?: string
+}) {
+  app.claude.plan({
+    titan: titan.id,
+    match: ({ text }) => text.includes(`Brief for ${key}`),
+    hold: true,
+    quota: {
+      status: 'rejected',
+      rateLimitType: 'five_hour',
+      resetsAt: resetsAt === undefined ? undefined : Date.parse(resetsAt) / 1000,
+    },
+  })
+  await startWorker({
+    titan,
+    key,
+  })
+  await until({
+    what: 'the account to run out',
+    check: () => app.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
+  })
+}
+
+test(
+  'one message sent while the account is out arrives alone after the reset, whatever older messages have no receipt',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await titanWithOldMessages()
+    await runOutOfQuota({
+      titan,
+      key: 'old-messages',
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    await send({
+      titan,
+      text: 'How are things?',
+    })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the waiting message after the reset',
+      check: () => heard({
+        titan,
+        texts: ['How are things?'],
+      }).length > 0,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts: [
+        ...OLD_MESSAGES,
+        'How are things?',
+      ],
+    })).toEqual(['How are things?'])
+  },
+)
+
+test(
+  'a message that tries an account with no known reset again goes without older messages that have no receipt',
+  async () => {
+    const titan = await titanWithOldMessages()
+    await runOutOfQuota({
+      titan,
+      key: 'unknown-reset',
+    })
+    await send({
+      titan,
+      text: 'Try the account again',
+    })
+    await until({
+      what: 'the attempt to clear the wait',
+      check: () => !waits()['claude:test'],
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts: [
+        ...OLD_MESSAGES,
+        'Try the account again',
+      ],
+    })).toEqual(['Try the account again'])
+  },
+)
+
+test(
+  'marks an older version put on every old message never send them, while a message it really kept waiting arrives once',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await titanWithOldMessages()
+    await runOutOfQuota({
+      titan,
+      key: 'older-marks',
+      resetsAt: '2026-12-24T02:00:00Z',
+    })
+    await send({
+      titan,
+      text: 'Sent during the limit',
+    })
+    await markEveryOldMessage({ titanId: titan.id })
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: () => legacyQuotaMarks({ titan: titan.id }),
+    })
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages
+      ?.filter(message => message.quotaWaiting).map(message => message.text)).toEqual([
+      ...OLD_MESSAGES,
+      'Sent during the limit',
+    ])
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: () => clock.set({ at: '2026-12-24T03:00:00Z' }),
+    })
+    await until({
+      what: 'the message sent during the limit',
+      check: () => heard({
+        titan,
+        texts: ['Sent during the limit'],
+      }).length > 0,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts: [
+        ...OLD_MESSAGES,
+        'Sent during the limit',
+      ],
+    })).toEqual(['Sent during the limit'])
+  },
+)
+
+test(
+  'messages that wait together behind /inscribe-compact after a reset arrive once and each get their receipt',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    await send({
+      titan,
+      text: 'Open the session',
+    })
+    await titanSettled({ titan })
+    await runOutOfQuota({
+      titan,
+      key: 'held-block',
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    const block = [
+      'first behind the compaction',
+      'second behind the compaction',
+    ]
+
+    for (const text of [
+      '/inscribe-compact',
+      ...block,
+    ]) {
+      await send({
+        titan,
+        text,
+      })
+    }
+
+    const asked = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('the owner sent /inscribe-compact'),
+      hold: true,
+    })
+    app.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 100,
+    })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the block to wait behind the command',
+      check: () => app.home().scopes[titan.id]?.queue?.chat.compactInputs.length === 2
+        && heard({
+          titan,
+          texts: ['the owner sent /inscribe-compact'],
+        }).length === 1,
+    })
+    const pass = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'finish',
+        '--through',
+        String(pass.through),
+      ],
+    })
+    asked.release()
+    await until({
+      what: 'the block after the compaction',
+      check: () => heard({
+        titan,
+        texts: block,
+      }).length > 1,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts: [
+        '/compact',
+        ...block,
+      ],
+    })).toEqual([
+      '/compact',
+      ...block,
+    ])
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages
+      ?.filter(message => block.includes(message.text) && message.received)).toHaveLength(2)
+  },
+)
+
+test(
+  'a message Titan has not taken yet when another agent uses up its account arrives once after the reset',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const running = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('A long turn'),
+      hold: true,
+    })
+    onTestFinished(() => running.release())
+    await send({
+      titan,
+      text: 'A long turn',
+    })
+    await until({
+      what: 'the long turn to run',
+      check: () => heard({
+        titan,
+        texts: ['A long turn'],
+      }).length === 1,
+    })
+    await send({
+      titan,
+      text: 'Sent into the long turn',
+    })
+    await until({
+      what: 'the later message to reach the agent',
+      check: () => titanSessions({ titan }).some(session =>
+        session.arrivedPrompts?.some(text => text.includes('Sent into the long turn'))),
+    })
+    await runOutOfQuota({
+      titan,
+      key: 'shared-account',
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    await until({
+      what: 'Titan to stop with the account',
+      check: () => titanSessions({ titan }).every(session => session.closed),
+    })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the message after the reset',
+      check: () => heard({
+        titan,
+        texts: ['Sent into the long turn'],
+      }).length > 0,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts: ['Sent into the long turn'],
+    })).toHaveLength(1)
+  },
+)
+
+test(
+  'a queued message stays quiet in the queue while the account is out and goes once after the reset',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    await runOutOfQuota({
+      titan,
+      key: 'queued-message',
+      resetsAt: '2026-12-24T02:00:00Z',
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Queued during the limit',
+        '--queue',
+      ],
+    })
+    await send({
+      titan,
+      text: 'Sent after the queued one',
+    })
+    const handovers = () => readEvents({
+      titanId: titan.id,
+      types: ['message.queue'],
+    }).length
+    expect(handovers()).toBeLessThan(2)
+    await app.restart({
+      restored: { id: titan.id },
+      whileStopped: () => clock.set({ at: '2026-12-24T03:00:00Z' }),
+    })
+    const texts = [
+      'Queued during the limit',
+      'Sent after the queued one',
+    ]
+    await until({
+      what: 'both messages after the reset',
+      check: () => heard({
+        titan,
+        texts,
+      }).length > 1,
+    })
+    await titanSettled({ titan })
+    expect(heard({
+      titan,
+      texts,
+    })).toEqual(texts)
   },
 )
