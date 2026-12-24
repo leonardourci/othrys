@@ -4,19 +4,14 @@ import { fileChecksum, findProcess, followProcess, startProcess, stopProcess } f
 type Address = { url: string }
 
 export interface ProgramDescription {
-  // Names its folder in the home and its log lines.
   name: string
   apiVersion: number
-  // The request that stays open while Othrys is there and carries the program's events.
   eventsPath: string
   observe({ line }: { line: string }): void
-  // The installed program, when there is one.
   installed(): Promise<string | undefined>
-  // Asked before a running program is replaced; what it returns runs on the one that takes over.
   handOver?({ url }: Address): Promise<(({ url }: Address) => Promise<unknown>) | undefined>
 }
 
-// A program Othrys starts as a process of its own, which outlives a restart of Othrys.
 export function connectProgram({
   name,
   apiVersion,
@@ -27,7 +22,6 @@ export function connectProgram({
 }: ProgramDescription) {
   const closing = new AbortController()
   let connection: Promise<string> | undefined
-  // The connection's address once the program answered it.
   let serving: string | undefined
   let reconnection: Promise<void> | undefined
 
@@ -142,7 +136,12 @@ export function connectProgram({
           })
         }
       } catch {
-        // The request that asked for this connection reports why it failed.
+        if (connection === current) {
+          connection = undefined
+          serving = undefined
+        }
+
+        return
       }
 
       if (connection === current) {
@@ -159,7 +158,6 @@ export function connectProgram({
   return {
     url,
     isServing: () => serving !== undefined,
-    // Connects to the program an earlier run of Othrys left running. Starts none when there is none.
     reconnect() {
       reconnection ??= (async () => {
         try {
@@ -173,7 +171,6 @@ export function connectProgram({
 
       return reconnection
     },
-    // The next request connects to the installed program, once `idle` says the running one can go.
     async replace({
       path,
       idle,
@@ -189,7 +186,6 @@ export function connectProgram({
         serving = undefined
       }
     },
-    // A restart keeps the program running for the next run of Othrys to find.
     async close({ restarting = false }: { restarting?: boolean } = {}) {
       closing.abort()
       await connection?.catch(() => undefined)

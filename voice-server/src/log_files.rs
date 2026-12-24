@@ -49,7 +49,6 @@ impl LogFiles {
         file.write_all(format!("{line}\n").as_bytes())
     }
 
-    /// Writes out every line there is, oldest first.
     pub fn print(&self, output: &mut impl Write) -> io::Result<()> {
         for name in self.names() {
             io::copy(&mut fs::File::open(self.folder.join(name))?, output)?;
