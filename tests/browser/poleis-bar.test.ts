@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 const PHONE = {
   width: 390,
@@ -798,7 +798,16 @@ test(
       what: 'Space to pick Artemis up',
       check: async () => await dragging() === 'titan',
     })
+    // The held Titan moves only when it is put down, and the keys reach the drag a task after the pick-up.
+    await nextFrames({
+      page,
+      count: 2,
+    })
     await page.keyboard.press('ArrowRight')
+    await nextFrames({
+      page,
+      count: 2,
+    })
     await page.keyboard.press('Space')
     await until({
       what: 'Space to put Artemis down',
