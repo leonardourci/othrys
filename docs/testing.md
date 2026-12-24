@@ -56,7 +56,17 @@ gh run download <run-id> --pattern 'test-report-*' --dir <empty folder>
 node scripts/ci/test-parts.ts durations <that folder>
 ```
 
-A part that passed counts for later runs of the same pull request, even when its run was cancelled, as long as the code and the plan are the same. `scripts/ci/code-fingerprint.ts` compares the TypeScript files a pull request changes through the TypeScript parser, so comments and spacing do not matter, and neither does Markdown outside `skills/`, which chooses no tests. Comments that hold `@` or `#`, which tools may act on, count as code, and so do other file types and any file that does not parse, by their exact text. Lint, types, unused code and the build still run.
+A part that passed counts for later runs of the same pull request, even when its run was cancelled, as long as the code and the plan are the same. `scripts/ci/code-fingerprint.ts` compares the TypeScript files a pull request changes through the TypeScript parser, so comments and spacing outside JSX text do not matter, and neither does Markdown outside `skills/`, which chooses no tests. Comments that hold `@` or `#`, which tools may act on, count as code, and so do other file types and any file that does not parse, by their exact text. Lint, types, unused code and the build still run.
+
+## Quick run on GitHub
+
+To see a mistake before the full run ends, push your branch and name the test files to run:
+
+```sh
+pnpm test:quick tests/chat.test.ts tests/browser/cards.test.ts
+```
+
+It starts the `Quick tests` workflow for the pushed commit, waits for it and prints the log of a failure. It skips lint and the approval, never retries a failed test, and a new quick run replaces the branch's older one. It never counts as the green check: only `Lint, build and tests` does. Starting it needs write access to the repository and a branch that has `.github/workflows/quick-tests.yml`, so take in `main` once on an older branch.
 
 ## Tests that pass only when run again
 

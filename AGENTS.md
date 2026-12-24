@@ -27,6 +27,7 @@ pnpm install
 pnpm run lint    # tsc --noEmit for the CLI and the web Titan, then ESLint
 pnpm lint:fix    # ESLint --fix for spacing and line breaks; agents run it before committing
 pnpm test        # builds the CLI and web Titan, then runs the Vitest suite
+pnpm test:quick <files> # runs only these test files on GitHub for the pushed branch; never the green check
 pnpm run web:dev # Vite dev server for the Titan
 ```
 
