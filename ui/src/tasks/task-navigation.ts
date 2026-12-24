@@ -572,8 +572,10 @@ export function useTaskNavigation({
       selected: selected === id ? remaining.at(-1) ?? null : current.selected,
     }))
 
+    const rowFolded = state.view?.workspace.foldedProjects.includes(project)
+    const cardInRow = target && !rowFolded
     requestAnimationFrame(() => focusElement({
-      selector: target ? `[data-card="${CSS.escape(target.id)}"]` : `[data-column-heading="${CSS.escape(project)}"]`,
+      selector: cardInRow ? `[data-card="${CSS.escape(target.id)}"]` : `[data-column-heading="${CSS.escape(project)}"]`,
     }))
   }
 

@@ -918,6 +918,16 @@ export function TitanView({
     )
   }
 
+  const openCardRows = new Set(expandedIds.flatMap(id => {
+    const card = state.cards[id]
+
+    return card ? [
+      taskProjectGroup({
+        state,
+        card,
+      }),
+    ] : []
+  }))
   const pinnedColumns = columns.filter(column => column.id === IDEAS_COLUMN)
   const sortableColumns = columns.filter(column => column.id !== IDEAS_COLUMN)
   const titanMenu = (
@@ -1396,6 +1406,7 @@ export function TitanView({
                                 titanId={navigation.titanId}
                                 view={view}
                                 save={save}
+                                holdsOpenCard={openCardRows.has(c.id)}
                                 dropProject={ideasDestination({
                                   state,
                                   column: c.id,

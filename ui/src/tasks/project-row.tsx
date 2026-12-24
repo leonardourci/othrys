@@ -61,8 +61,11 @@ export function ProjectRow({
   children,
   create,
   pause,
+  holdsOpenCard = false,
 }: {
   pause?: ReactNode
+  // An open card of this row floats on while the row is folded, so its cards stay mounted, hidden.
+  holdsOpenCard?: boolean
   column: ProjectColumnData
   titanId: string
   view: ViewPreferences
@@ -185,6 +188,7 @@ export function ProjectRow({
       />
       <FoldContent
         open={open}
+        keep={holdsOpenCard}
         ref={outdentZone.setNodeRef}
         data-sort-surface={`tasks:${titanId}:${column.id}`}
         className="project-row-cards block min-w-0 px-2 pt-1 pb-2"
