@@ -1,5 +1,6 @@
 import { withDeviceTimes } from '#web-shared/time.ts'
-import { runBlocker, projectPause } from '#pauses/gate.ts'
+import { projectPause, runBlocker, titanNeedsAccount, workerNeedsAccount } from '#pauses/gate.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
@@ -59,7 +60,11 @@ export function observedStatus({
     card,
   })
 
-  if (pause) {
+  const needsAccount = card && card.id !== TITAN_CARD
+    ? workerNeedsAccount({ card })
+    : state && titanNeedsAccount({ state })
+
+  if (pause && (!pause.account || needsAccount || pending)) {
     const reason = withDeviceTimes({ text: pause.reason })
     let text = 'Paused · conversation kept'
 
