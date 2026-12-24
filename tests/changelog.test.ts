@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { beforeAll, expect, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 const SECTIONS = [
   'New',
@@ -366,13 +367,7 @@ test(
       await othrys.restart()
       expect(Object.values(await changelog({ args: ['--agents'] }))).toEqual([{ 'For agents': [shown.text] }])
     } finally {
-      rmSync(
-        lastStartFile,
-        {
-          recursive: true,
-          force: true,
-        },
-      )
+      removeScratch({ path: lastStartFile })
     }
   },
 )

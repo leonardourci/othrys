@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { git } from './setup/upgrade.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 const INSTALLATION = join(
   import.meta.dirname,
@@ -1447,13 +1448,7 @@ test(
           config,
           before,
         )
-        rmSync(
-          folder,
-          {
-            recursive: true,
-            force: true,
-          },
-        )
+        removeScratch({ path: folder })
         writeFileSync(
           folder,
           'Not a folder',

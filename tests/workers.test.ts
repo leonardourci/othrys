@@ -40,6 +40,7 @@ import { mainAnswers } from '#workers/session-seam.ts'
 import { fakeClaude, fakeCodex } from './setup/agents.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { CLI, othrys as runOthrys, parsed, operation, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
+import { removeScratch } from './setup/scratch.ts'
 
 const REPLY_ID = '0b9e6a52-3c1d-4c8f-9a51-2f7f1d3c6e10'
 
@@ -5706,17 +5707,13 @@ test(
         }
       }
 
-      rmSync(
-        join(
+      removeScratch({
+        path: join(
           othrysHome(),
           'runtime',
           'quota',
         ),
-        {
-          recursive: true,
-          force: true,
-        },
-      )
+      })
       editSettings({
         change: ({ document }) => {
           document.dispatch.levels = levels
@@ -5969,17 +5966,13 @@ test(
         mark({ name })
       }
 
-      rmSync(
-        join(
+      removeScratch({
+        path: join(
           othrysHome(),
           'runtime',
           'quota',
         ),
-        {
-          recursive: true,
-          force: true,
-        },
-      )
+      })
     })
 
     const start = async ({ key }: { key: string }) => {

@@ -109,6 +109,7 @@ Object.assign(
       root,
       'pi',
     ),
+    OTHRYS_TEST_SCRATCH: root,
     OTHRYS_GH_AXI: 'false',
     OTHRYS_GH: 'false',
     GIT_CONFIG_NOSYSTEM: '1',

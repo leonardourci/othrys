@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serverOperation } from './operations.ts'
 import { afterAll, expect, onTestFinished } from 'vitest'
@@ -11,6 +11,7 @@ import type { RunningServer } from '#core/server-transport.ts'
 import { saveDispatch } from '#workers/dispatch-config.ts'
 import { fakeClaude, fakeCodex, type AgentSession } from './agents.ts'
 import { until, WAIT_MS } from './until.ts'
+import { removeScratch } from './scratch.ts'
 import { openPage } from './page-socket.ts'
 import { openHomePage } from './home-page.ts'
 import { fakePi } from './fake-pi.ts'
@@ -349,6 +350,7 @@ export async function startOthrys({
   build,
   keepHelperOff = true,
 }: OthrysOptions = {}) {
+  const home = othrysHome()
   const root = join(
     process.env.TMPDIR!,
     'othrys-run',
@@ -430,17 +432,13 @@ export async function startOthrys({
 
   const forgetFinishedTitans = () => {
     for (const id of finishedTitans) {
-      rmSync(
-        join(
-          othrysHome(),
+      removeScratch({
+        path: join(
+          home,
           'titans',
           id,
         ),
-        {
-          recursive: true,
-          force: true,
-        },
-      )
+      })
     }
 
     finishedTitans.clear()
