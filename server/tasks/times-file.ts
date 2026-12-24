@@ -31,7 +31,6 @@ const TURN_STATES: Record<string, string> = {
 export interface TimeChange extends SavedStatus {
   by?: string
   why?: string
-  // Read from a turn record or an outcome, because the log had no state line yet.
   derived?: true
 }
 
@@ -59,7 +58,6 @@ const linesText = ({ lines }: { lines: (TimeChange | TimeCommand)[] }) => lines.
   ...line,
 })}\n`).join('')
 
-// Without `create` a missing file stays missing: it would lack what came before, and the next read builds it from the logs.
 export function appendTimes({
   dir,
   lines,
@@ -87,7 +85,6 @@ export const changeOf = ({ line }: { line: StateLine }): TimeChange => ({
   by: line.by,
 })
 
-// The commands of LONG_COMMAND_MS or more among a task's chat lines, each a call paired with its result.
 export function longCommands({ lines }: { lines: Iterable<Pick<ChatLine, 'at' | 'kind' | 'text' | 'summary' | 'src'>> }): TimeCommand[] {
   const running = new Map<string, Omit<TimeCommand, 'to'>>()
   const commands: TimeCommand[] = []
@@ -179,7 +176,6 @@ function parseTimes({ text }: { text: string }): Omit<TaskTimes, 'bytes'> | unde
   }
 }
 
-// Reads the file's end back to the change before `from`, so a long history costs nothing when only its end is asked for.
 function readOpenTimes({
   fd,
   from,
@@ -258,7 +254,6 @@ function readTimes({
 
 const eventOf = ({ entry }: { entry: LogEntry }) => entry.event as TitanEvent | undefined
 
-// What logs without state lines still say: when the task was created, each turn's start and end, and the outcome.
 function derivedChanges({ entries }: { entries: LogEntry[] }): TimeChange[] {
   let outcome: string | undefined
 
@@ -275,7 +270,6 @@ function derivedChanges({ entries }: { entries: LogEntry[] }): TimeChange[] {
       ]
     }
 
-    // A worker's first turn begins with its launch; only its end has a turn record.
     if (event?.type === 'task.session' && event.data.started) {
       return [
         {
@@ -382,7 +376,6 @@ const upToDate = ({
   status?: SavedStatus
 }) => !status || (changes.at(-1)?.state === status.state && changes.at(-1)?.at === status.at)
 
-// A task's times from its small file. A missing, older or damaged file, or one that missed a change, is built from the logs.
 export async function taskTimes({
   titan,
   task,
@@ -416,7 +409,6 @@ export async function taskTimes({
     decisions,
   })
 
-  // A change saved while the logs were read leaves the file to the next read.
   if (upToDate({
     changes: built.changes,
     status: status(),

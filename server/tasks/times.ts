@@ -51,7 +51,6 @@ interface TaskRow {
 export interface RanBetween extends Period {
   tasks: TaskRow[]
   commands: (CommandSpan & { task: string })[]
-  // Titans whose own log cannot be read, so what they ran is missing here.
   unreadable?: string[]
 }
 
@@ -183,7 +182,6 @@ function timesOf({
   })
 }
 
-// Answered from memory, so a task that cannot have run in the period costs no file.
 function mayHaveRun({
   card,
   status,
@@ -207,7 +205,6 @@ function mayHaveRun({
   return running || !lastChange || lastChange >= period.from
 }
 
-// What ran between two times, on every Titan, since they share the computer. It reads only the small times files of tasks that may have run then.
 export async function ranBetween({
   period,
   now,
@@ -436,7 +433,6 @@ function timeOf({
   return new Date(time).toISOString()
 }
 
-// The page and --json get the numbers; the plain command line gets one readable line each.
 export async function timesCommand({
   values,
   ref,

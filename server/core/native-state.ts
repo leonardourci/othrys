@@ -46,7 +46,6 @@ export interface NativeState {
     key?: string
   }[]
   inscriptions?: Inscription[]
-  // The card's one state and since when, as its last state line saved it.
   status?: SavedStatus
   receipts?: Record<string, {
     digest: string

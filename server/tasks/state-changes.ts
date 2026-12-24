@@ -166,7 +166,6 @@ function changeReason({
   }
 }
 
-// An agent Othrys runs stops with the server, so a turn from before this start ended at its transcript's last write.
 function cutTurnEnd({
   card,
   state,
@@ -195,7 +194,6 @@ function cutTurnEnd({
 export interface StateChange {
   scope: string
   fact: StateLine
-  // When a task that never ran was created: this is then its first change.
   neverRanSince?: string
 }
 

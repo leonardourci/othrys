@@ -84,7 +84,6 @@ const sumOf = ({
   0,
 )
 
-// A turn that stays open until released, on a worker that already finished its first one.
 async function heldTurn({
   titan,
   key,
@@ -197,7 +196,6 @@ test(
         return line?.to === 'running' && line
       },
     })
-    // The suite ended as the turn began, so no record is timed after the turn's end.
     const suiteStarted = Date.parse(running.at) - SUITE_MS
     const recordedAfter = ({ ms }: { ms: number }) => ({
       timestamp: new Date(suiteStarted + ms).toISOString(),
