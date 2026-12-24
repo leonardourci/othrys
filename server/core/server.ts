@@ -77,7 +77,7 @@ export interface TitanMountOptions {
   stopGrace?: number
   recoveryPause?: number
   reminderScheduler?: ReminderScheduler
-  stallNow?(): number
+  stallNow?({ titanId }: { titanId: string }): number
   upgradeRoot?: string
   restart?(): void | Promise<void>
   keepHelperOff?: boolean

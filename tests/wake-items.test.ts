@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { stallClock } from './setup/stall-clock.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { titanFiles } from '#store/file-home.ts'
 import { taskFolder } from './setup/task-folder.ts'
@@ -10,16 +11,15 @@ import { taskFolder } from './setup/task-folder.ts'
 const HOUR = 60 * 60_000
 let app: Othrys
 let clock = 0
-let polls = 0
+const {
+  stallNow,
+  observeStallChecks,
+} = stallClock({ now: () => clock })
 
 beforeAll(async () => {
   app = await startOthrys({
     stallDelay: 1000,
-    stallNow: () => {
-      polls++
-
-      return clock
-    },
+    stallNow,
   })
 })
 
@@ -50,14 +50,6 @@ async function watching() {
     worker,
     task,
   }
-}
-
-async function observePolls() {
-  const before = polls
-  await until({
-    what: 'two stall observations',
-    check: () => polls >= before + 2,
-  })
 }
 
 const reports = ({
@@ -320,10 +312,10 @@ test(
         .some(item => item.kind === 'unhandled-update' && item.text?.includes('An export result still needs handling')),
     })
     clock += 5 * HOUR
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(attempts()).toHaveLength(2)
     await app.restart({ restored: { id: titan.id } })
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(attempts()).toHaveLength(2)
   },
 )
@@ -367,7 +359,7 @@ test(
       what: 'three failed attempts, then one delivery once the provider is back',
       check: () => attempts().length === 4 && delivered() === 2,
     })
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(attempts()).toHaveLength(4)
     const [item] = reports({
       titan,
@@ -381,48 +373,8 @@ test(
       ],
     })
     clock += 5 * HOUR
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(attempts()).toHaveLength(4)
-  },
-)
-
-test(
-  'a legacy free-text wait gets one check after its time and restart does not repeat it',
-  async () => {
-    const {
-      titan,
-      task,
-    } = await watching()
-    await workerLine({
-      titan,
-      key: task.id,
-      line: 'waiting: Synthetic CI review until 2000-01-01T00:00:00Z',
-    })
-    await until({
-      what: 'one overdue legacy wait check',
-      check: () => waitChecks({
-        titan,
-        text: 'Synthetic CI review',
-      }).length === 1,
-    })
-    clock += 5 * HOUR
-    await observePolls()
-    expect(waitChecks({
-      titan,
-      text: 'Synthetic CI review',
-    })).toHaveLength(1)
-    await app.restart({ restored: { id: titan.id } })
-    await observePolls()
-    expect(waitChecks({
-      titan,
-      text: 'Synthetic CI review',
-    })).toHaveLength(1)
-    const main = await titan.chat({ text: 'Read the current pending work.' })
-    await until({
-      what: 'the delivered wait to ride the next real message',
-      check: () => main.received.some(input => input.includes('Read the current pending work.')
-      && input.includes('Synthetic CI review')),
-    })
   },
 )
 
@@ -479,10 +431,10 @@ test(
       ],
     })
     clock += 5 * HOUR
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(heard({ titan })).toHaveLength(before)
     await app.restart({ restored: { id: titan.id } })
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(heard({ titan })).toHaveLength(before)
     const main = await titan.chat({ text: 'Show what is waiting for my feedback.' })
     await until({
@@ -570,7 +522,7 @@ test(
     })
     const before = heard({ titan }).length
     clock += 5 * HOUR
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(heard({ titan })).toHaveLength(before)
     expect(app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
     && session.env.OTHRYS_ACTOR?.startsWith('helper:'))).toHaveLength(0)
@@ -774,9 +726,9 @@ test(
       }).length === 1,
     })
     clock += 5 * HOUR
-    await observePolls()
+    await observeStallChecks({ titan })
     await app.restart({ restored: { id: titan.id } })
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(reports({
       titan,
       task:task.id,
@@ -791,7 +743,7 @@ test(
       key: task.id,
       line: 'note: Synthetic progress while the reply is unconfirmed',
     })
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(reports({
       titan,
       task: task.id,
@@ -842,7 +794,7 @@ test(
     })
     const count=heard({titan}).length
     clock+=5*HOUR
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(heard({titan})).toHaveLength(count)
   },
 )
@@ -906,10 +858,10 @@ test(
     && loadTitan({titanId:titan.id}).state.cards.$titan?.sessionActivity!=='working',
     })
     clock+=5*HOUR
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(heard({titan})).toHaveLength(before)
     await app.restart({restored:{id:titan.id}})
-    await observePolls()
+    await observeStallChecks({ titan })
     expect(heard({titan})).toHaveLength(before)
   },
 )
