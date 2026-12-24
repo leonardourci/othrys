@@ -1,7 +1,7 @@
 import { listenWhileStarting } from '#core/startup/http.ts'
 import { forgetReadings } from '#usage/usage.service.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
-import { updateProgram } from '#machines/machines.service.ts'
+import { tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
 import { activatePendingBuild } from '#upgrade/pending.ts'
@@ -1749,6 +1749,7 @@ export async function startServer({
     run: async () => {
       if (!closed) {
         await updateProgram()
+        tellRunsOfBefore()
       }
     },
   })

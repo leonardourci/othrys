@@ -4,8 +4,9 @@ import { readSettings, saveSettings } from '#settings/store.ts'
 import { tailnetStatus, type TailnetStatus } from '#setup/tailscale.ts'
 import { TitanError } from '#store/errors.ts'
 import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading, type RanRow } from './model.ts'
-import { machineProgram } from './program.ts'
+import { installProgram as installOwnProgram, machineProgram } from './program.ts'
 import { ranOn } from './ran.ts'
+import { tellRuns, tellRunsOfBefore } from './tell-runs.ts'
 import { askHistory, askNow, saveName } from './vitals.ts'
 
 const VITALS_SYSTEM_NAMES: Partial<Record<string, string>> = {
@@ -56,6 +57,7 @@ function noteAnswer({
   }
 
   if (now) {
+    tellRuns()
     log({
       ...line,
       status: 'back',
@@ -136,7 +138,13 @@ export const renameMachine = ({
   name,
 })
 
-export { installProgram, removeProgram, updateProgram } from './program.ts'
+export { removeProgram, updateProgram } from './program.ts'
+export { tellRunsOfBefore } from './tell-runs.ts'
+
+export async function installProgram(): Promise<void> {
+  await installOwnProgram()
+  tellRunsOfBefore()
+}
 
 const notThere = () => undefined
 

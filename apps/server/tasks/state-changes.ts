@@ -195,6 +195,7 @@ export interface StateChange {
   scope: string
   fact: StateLine
   status: SavedStatus
+  previousAt?: string
   neverRanSince?: string
 }
 
@@ -256,6 +257,7 @@ export function stateChanges({
       {
         scope: card.id,
         status,
+        previousAt: previous?.at,
         neverRanSince: firstChange ? card.createdAt ?? at : undefined,
         fact: {
           t: STATE_KIND,

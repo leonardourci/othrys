@@ -14,11 +14,23 @@ type Subject = Pick<RanRow, 'id' | 'title' | 'opens'>
 
 const TITAN_POINTER = `${TITAN_CARD}/`
 
+// Othrys gives othrys-vitals only this pointer, so titles stay in Othrys.
+export const pointerOf = ({
+  titan,
+  task,
+}: {
+  titan: string
+  task: string
+}) => task === TITAN_CARD ? `${TITAN_POINTER}${titan}` : task
+
 function titanSubject({ titan }: { titan: string }): Subject {
   const { state } = loadTitan({ titanId: titan })
 
   return {
-    id: `${TITAN_POINTER}${titan}`,
+    id: pointerOf({
+      titan,
+      task: TITAN_CARD,
+    }),
     title: state.config?.name || titan,
     opens: { titan },
   }
@@ -41,7 +53,6 @@ const taskSubject = ({
   },
 })
 
-// Othrys gives othrys-vitals only this pointer, so titles stay in Othrys.
 function pointedAt({ pointer }: { pointer: string }): Subject | undefined {
   const { files } = nativeHome()
   const readable = files.titans().filter(titan => !files.segments({ titan })?.issue)

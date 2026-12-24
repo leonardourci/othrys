@@ -62,6 +62,17 @@ export function watchAgent({
   )
 }
 
+export const agentPid = ({
+  titan,
+  task,
+}: {
+  titan: string
+  task: string
+}): number | undefined => [...agents].findLast(([
+  ,
+  ids,
+]) => ids.titanId === titan && ids.taskId === task)?.[0]
+
 // The resident memory of each root's whole process tree in one `ps` listing: the root and everything it started.
 function treeMemory({
   listing,
