@@ -288,16 +288,17 @@ test(
         voiceProgram: 'e'.repeat(64),
       },
     })
+    await service.updateProgram()
     await until({
-      what: 'the missing update to give its reason',
-      check: async () => ((await call()).body as VoiceStatus).server?.error?.includes('GitHub login is unavailable'),
+      what: 'the lookup of the update',
+      check: () => calls().length > before,
     })
-    expect((await call()).body).toMatchObject({
-      server: {
-        installed: false,
-        available: false,
-      },
+    const { server } = (await call()).body as VoiceStatus
+    expect(server).toMatchObject({
+      installed: true,
+      available: true,
     })
+    expect(server?.error).toBeUndefined()
     expect(existsSync(join(
       programs,
       asset.sha256,
@@ -309,6 +310,15 @@ const brokenFile = join(
   process.env.OTHRYS_HOME!,
   'fixture-voice-broken',
 )
+
+const recordFile = join(
+  programs,
+  'install.json',
+)
+const recordedProgram = (): string => JSON.parse(readFileSync(
+  recordFile,
+  'utf8',
+)).sha256
 
 const runningFile = join(
   process.env.OTHRYS_HOME!,
@@ -332,7 +342,13 @@ const isAlive = ({ pid }: { pid: number }) => {
   }
 }
 
-const upgradeProgram = async ({ restarting = false }: { restarting?: boolean } = {}) => {
+const upgradeProgram = async ({
+  restarting = false,
+  published = true,
+}: {
+  restarting?: boolean
+  published?: boolean
+} = {}) => {
   await call({
     path: 'download',
     method: 'POST',
@@ -377,7 +393,7 @@ const upgradeProgram = async ({ restarting = false }: { restarting?: boolean } =
     ),
     nextPayload,
   )
-  configure({
+  const publish = () => configure({
     changes: {
       artifacts: [
         {
@@ -395,6 +411,13 @@ const upgradeProgram = async ({ restarting = false }: { restarting?: boolean } =
       },
     },
   })
+
+  if (published) {
+    publish()
+  } else {
+    configure({ changes: { artifacts: [] } })
+  }
+
   service = createVoiceService({
     programPaths: [],
     version: {
@@ -403,7 +426,10 @@ const upgradeProgram = async ({ restarting = false }: { restarting?: boolean } =
     },
   })
 
-  return { next: nextAsset.sha256 }
+  return {
+    next: nextAsset.sha256,
+    publish,
+  }
 }
 
 test(
@@ -485,6 +511,10 @@ test(
       { force: true },
     ))
     await service!.updateProgram()
+    await until({
+      what: 'the new program to be recorded',
+      check: () => recordedProgram() === next,
+    })
     const press = async () => ((await call({
       path: 'warm',
       method: 'POST',
@@ -546,6 +576,125 @@ test(
   },
 )
 
+const dictate = async () => {
+  const warm = await call({
+    path: 'warm',
+    method: 'POST',
+  })
+  const { body } = await service!.request({
+    serverUrl: '',
+    path: '/v1/audio/transcriptions',
+    method: 'POST',
+    body: new FormData(),
+    signal: AbortSignal.timeout(10_000),
+  })
+
+  return {
+    server: (warm.body as VoiceStatus).server,
+    text: (body as { text?: string }).text,
+  }
+}
+
+const laterThanTheNextTry = () => vi.spyOn(
+  Date,
+  'now',
+).mockReturnValue(Date.parse('2100-01-01T00:00:00Z'))
+
+test(
+  'after an upgrade whose voice program does not exist yet, dictation goes on with the one there is until the new one appears',
+  async () => {
+    const {
+      next,
+      publish,
+    } = await upgradeProgram({ published: false })
+    await service!.resume()
+    const before = await dictate()
+    expect(before).toMatchObject({
+      server: {
+        installed: true,
+        available: true,
+        phase: 'ready',
+      },
+      text: 'Real proxy response',
+    })
+    expect(before.server?.error).toBeUndefined()
+    const earlier = runningPid()
+    publish()
+    laterThanTheNextTry()
+    expect((await dictate()).text).toBe('Real proxy response')
+    await until({
+      what: 'the new program to take over',
+      check: async () => ((await call()).body as VoiceStatus).server?.updating === undefined,
+    })
+    const after = await dictate()
+    expect(after).toMatchObject({
+      server: { installed: true },
+      text: 'Real proxy response',
+    })
+    expect(runningPid()).not.toBe(earlier)
+    expect(isAlive({ pid: earlier })).toBe(false)
+    expect(readdirSync(programs)).toEqual(expect.arrayContaining([next]))
+    expect(readdirSync(programs)).not.toContain(asset.sha256)
+  },
+)
+
+const silentFile = join(
+  process.env.OTHRYS_HOME!,
+  'fixture-voice-silent',
+)
+test.each([
+  {
+    program: 'with another API version',
+    change: () => writeFileSync(
+      recordFile,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(
+          recordFile,
+          'utf8',
+        )),
+        apiVersion: VOICE_API_VERSION + 1,
+      }),
+    ),
+  },
+  {
+    program: 'that cannot tell Othrys what it does',
+    change: () => writeFileSync(
+      silentFile,
+      '',
+    ),
+  },
+])(
+  'after an upgrade a voice program $program is not used, and one plain line says that voice is off until the new one is there',
+  async ({ change }) => {
+    onTestFinished(() => rmSync(
+      silentFile,
+      { force: true },
+    ))
+    const { publish } = await upgradeProgram({ published: false })
+    change()
+    const off = await dictate()
+    expect(off).toMatchObject({
+      server: {
+        installed: false,
+        error: 'Voice is off until the program for this version is ready.',
+      },
+    })
+    expect(off.text).toBeUndefined()
+    expect(existsSync(runningFile)).toBe(false)
+    rmSync(
+      silentFile,
+      { force: true },
+    )
+    publish()
+    laterThanTheNextTry()
+    expect((await dictate()).text).toBe('Real proxy response')
+    await until({
+      what: 'the new program to take over',
+      check: () => !readdirSync(programs).includes(asset.sha256),
+    })
+  },
+)
+
 test(
   'a process that is not the voice server this home started is neither used nor stopped',
   async () => {
@@ -567,7 +716,6 @@ test(
       home: realpathSync(process.env.OTHRYS_HOME!),
       url: 'http://127.0.0.1:9',
       checksum: asset.sha256,
-      apiVersion: VOICE_API_VERSION,
     }
 
     for (const changes of [
@@ -617,7 +765,7 @@ test(
 test.each([
   {
     changes: { artifacts: [] },
-    reason: 'No CI build is available',
+    reason: 'Voice is off until the program for this version is ready.',
   },
   {
     changes: {
@@ -628,7 +776,7 @@ test.each([
         },
       ],
     },
-    reason: 'No CI build is available',
+    reason: 'Voice is off until the program for this version is ready.',
   },
   {
     changes: {
@@ -650,7 +798,7 @@ test.each([
         },
       ],
     },
-    reason: 'No CI build is available',
+    reason: 'Voice is off until the program for this version is ready.',
   },
 ])(
   'an unavailable canary program reports a plain reason without downloading or compiling ($reason)',

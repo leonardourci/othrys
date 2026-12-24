@@ -62,6 +62,7 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
   let checkedAt = 0
   let installation: Promise<void> | undefined
   let updateTriedAt = 0
+  let earlierFailedAt = 0
   let unanswered = false
   let state: VoiceServerStatus = {
     installed: false,
@@ -257,23 +258,51 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
       })
   }
 
+  const earlier = async () => {
+    const failed = Date.now() - earlierFailedAt < UPDATE_RETRY_MS
+
+    return failed || local() ? undefined : (await cache.earlier())?.path
+  }
+
   return {
-    path: inspect,
-    outdated: cache.outdated,
-    async status() {
+    path: async () => await inspect() ?? await earlier(),
+    earlier,
+    earlierFailed({ error }: { error: unknown }) {
+      earlierFailedAt = Date.now()
+      log({
+        operation: 'voice.program.earlier',
+        level: 'warn',
+        code: 'VOICE_UNAVAILABLE',
+        error,
+      })
+    },
+    updating: () => state.updating === true,
+    async status({ earlierServes }: { earlierServes: boolean }) {
       try {
-        if (!await inspect() && !installation) {
+        if (!await inspect() && !installation && !earlierServes) {
           await discover()
         }
       } catch (error) {
         fail({ error })
       }
 
+      const updatePhase = state.phase === 'ready' ? 'verifying' : state.phase
+
+      if (earlierServes) {
+        return {
+          ...state,
+          installed: true,
+          available: true,
+          phase: state.updating ? updatePhase : 'ready',
+          error: undefined,
+        }
+      }
+
       if (state.updating) {
         return {
           ...state,
           installed: false,
-          phase: state.phase === 'ready' ? 'verifying' : state.phase,
+          phase: updatePhase,
         }
       }
 

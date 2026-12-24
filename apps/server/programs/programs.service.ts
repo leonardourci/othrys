@@ -5,7 +5,6 @@ type Address = { url: string }
 
 export interface ProgramDescription {
   name: string
-  apiVersion: number
   eventsPath: string
   observe({ line }: { line: string }): void
   installed(): Promise<string | undefined>
@@ -14,7 +13,6 @@ export interface ProgramDescription {
 
 export function connectProgram({
   name,
-  apiVersion,
   eventsPath,
   observe,
   installed,
@@ -60,11 +58,8 @@ export function connectProgram({
     const binary = await installed()
     const checksum = binary ? await fileChecksum({ path: binary }) : undefined
     const running = await findProcess({ name })
-    const fits = checksum === undefined
-      ? running?.apiVersion === apiVersion
-      : running?.checksum === checksum
 
-    if (running && fits) {
+    if (running && running.checksum === checksum) {
       try {
         const found = await follow(running)
         connected({
@@ -87,12 +82,15 @@ export function connectProgram({
     await stopProcess({ name })
     const started = await startProcess({
       name,
-      apiVersion,
       binary,
       checksum,
       signal: closing.signal,
     })
-    const followed = await follow(started)
+    const followed = await follow(started).catch(async error => {
+      await stopProcess({ name })
+
+      throw error
+    })
     connected({
       action: running ? 'replaced' : 'started',
       since,
@@ -178,6 +176,8 @@ export function connectProgram({
       path: string
       idle(): Promise<void>
     }) {
+      await connection?.catch(() => undefined)
+
       const running = await findProcess({ name })
 
       if (running && running.checksum !== await fileChecksum({ path })) {

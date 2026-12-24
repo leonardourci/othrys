@@ -6,8 +6,8 @@ const INPUTS = [
   'voice-server/Cargo.toml',
   'voice-server/Cargo.lock',
   'scripts/voice',
-  'server/voice/protocol.ts',
-  'server/cli/voice-inputs.ts',
+  'apps/server/voice/protocol.ts',
+  'apps/server/cli/voice-inputs.ts',
   '.github/workflows/voice-build.yml',
 ]
 

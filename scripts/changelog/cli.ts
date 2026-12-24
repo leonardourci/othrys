@@ -430,7 +430,7 @@ function release({ version }: { version?: string }) {
       last,
       'HEAD',
       '--',
-      'server/store/home-format.json',
+      'apps/server/store/home-format.json',
     ],
   })
   const minor = newFormat || notes.some(({ text }) => [
