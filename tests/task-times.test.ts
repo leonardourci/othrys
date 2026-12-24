@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, existsSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { titanFiles } from '#store/file-home.ts'
@@ -474,7 +474,7 @@ test(
 )
 
 test(
-  'without a task it lists what ran in the span on every Titan, for the command and the page, without opening a log',
+  'without a task it lists what ran in the span on every Titan, for the command and the page, from the small files',
   async () => {
     const titan = await app.titan()
     const other = await app.titan()
@@ -519,85 +519,70 @@ test(
         return line?.to === 'idle' && line
       },
     })
-    const logs = [
-      id,
-      quiet.id as string,
-      elsewhere.id as string,
-    ].flatMap(task => [
-      logOf({ task }),
-      join(
-        taskFolder({ task }),
-        'activity.log',
+    const small = timesFileOf({ task: id })
+    writeFileSync(
+      small,
+      readFileSync(
+        small,
+        'utf8',
+      ).replaceAll(
+        'turn started',
+        'said only here',
       ),
-    ])
+    )
     const ranIn = ({ answer }: { answer: Output }) => (answer.tasks as {
       task: string
       titan: string
       ms: number
     }[]).filter(row => row.task !== TITAN_CARD)
 
+    const span = [
+      '--from',
+      running.at,
+      '--to',
+      ended.at,
+    ]
+    const listed = await times({
+      titan,
+      args: span,
+    })
+    expect(ranIn({ answer: listed })).toEqual([
+      expect.objectContaining({
+        task: id,
+        title: 'Task busy',
+        titan: titan.id,
+        ms: Date.parse(ended.at) - Date.parse(running.at),
+        spans: [expect.objectContaining({ why: 'said only here' })],
+      }),
+    ])
+
+    const page = await other.page()
+
     try {
-      for (const log of logs) {
-        chmodSync(
-          log,
-          0,
-        )
-      }
-
-      const span = [
-        '--from',
-        running.at,
-        '--to',
-        ended.at,
-      ]
-      const listed = await times({
-        titan,
-        args: span,
-      })
-      expect(ranIn({ answer: listed })).toEqual([
-        expect.objectContaining({
-          task: id,
-          title: 'Task busy',
-          titan: titan.id,
-          ms: Date.parse(ended.at) - Date.parse(running.at),
-        }),
-      ])
-
-      const page = await other.page()
-
-      try {
-        const answer = await page.send({
-          name: 'task',
-          args: [
-            'times',
-            ...span,
-          ],
-        })
-        expect(answer).toMatchObject({ tasks: listed.tasks })
-      } finally {
-        page.close()
-      }
-
-      const everything = await times({
-        titan,
+      const answer = await page.send({
+        name: 'task',
         args: [
-          '--from',
-          new Date(0).toISOString(),
+          'times',
+          ...span,
         ],
       })
-      expect(ranIn({ answer: everything }).map(row => row.task)).toEqual(expect.arrayContaining([
-        id,
-        quiet.id,
-        elsewhere.id,
-      ]))
+      expect(answer).toMatchObject({ tasks: listed.tasks })
     } finally {
-      for (const log of logs) {
-        chmodSync(
-          log,
-          0o600,
-        )
-      }
+      page.close()
     }
+
+    const everything = await times({
+      titan,
+      args: [
+        '--from',
+        new Date(0).toISOString(),
+      ],
+    })
+    expect(ranIn({ answer: everything }).map(row => row.task)).toEqual(expect.arrayContaining([
+      id,
+      quiet.id,
+      elsewhere.id,
+    ]))
   },
 )
 
