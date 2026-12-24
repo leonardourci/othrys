@@ -119,12 +119,24 @@ async function heldTurn({
 }
 
 test.each([
-  { harness: 'claude' },
-  { harness: 'codex' },
-  { harness: 'pi' },
+  {
+    harness: 'claude',
+    launchTurns: 1,
+  },
+  {
+    harness: 'codex',
+    launchTurns: 2,
+  },
+  {
+    harness: 'pi',
+    launchTurns: 1,
+  },
 ] as const)(
   'a $harness worker saves each change of its state once, with its reason, and a restart adds none',
-  async ({ harness }) => {
+  async ({
+    harness,
+    launchTurns,
+  }) => {
     const titan = await app.titan()
     await titan.startTask({
       key: 'worked',
@@ -133,11 +145,11 @@ test.each([
     const { id } = await titan.task({ key: 'worked' })
     const path = logOf({ task: id })
     const settled = await until({
-      what: 'the last turn to be saved as ended',
+      what: 'every launch turn to be saved as ended',
       check: () => {
         const lines = stateLines({ path })
 
-        return lines.at(-1)?.to === 'idle' && lines
+        return lines.filter(line => line.to === 'idle').length === launchTurns && lines
       },
     })
     expect(steps({ lines: settled }).slice(
