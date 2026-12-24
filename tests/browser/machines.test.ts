@@ -13,6 +13,8 @@ beforeAll(async () => {
 
 type Vitals = Awaited<ReturnType<typeof fakeVitals>>
 
+const tabsOf = ({ usage }: { usage: Locator }) => usage.getByRole('tablist').boundingBox()
+
 async function openMachines({
   here,
   others = [],
@@ -58,6 +60,7 @@ async function openMachines({
     { name: 'Usage' },
   )
   const accounts = await usage.boundingBox()
+  const accountTabs = await tabsOf({ usage })
   await usage.getByRole(
     'tab',
     { name: 'Machines' },
@@ -67,6 +70,7 @@ async function openMachines({
     page,
     usage,
     accounts,
+    accountTabs,
   }
 }
 
@@ -114,6 +118,7 @@ for (const phone of [
       const {
         usage,
         accounts,
+        accountTabs,
       } = await openMachines({
         here,
         phone,
@@ -123,6 +128,7 @@ for (const phone of [
         { name: 'Open studio' },
       ).waitFor()
       const list = await usage.boundingBox()
+      expect(await tabsOf({ usage })).toEqual(accountTabs)
       await chooseTime({
         usage,
         name: '6 hours',
@@ -136,6 +142,7 @@ for (const phone of [
       expect(await chosenTime({ usage })).toBe('6 hours')
       expect(list).toEqual(accounts)
       expect(await usage.boundingBox()).toEqual(accounts)
+      expect(await tabsOf({ usage })).toEqual(accountTabs)
       const overflow = await usage.locator('.usage-body').evaluate(body => body.scrollWidth - body.clientWidth)
       expect(overflow).toBeLessThanOrEqual(0)
 
@@ -167,6 +174,9 @@ test(
     })
     await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
     const plot = await plotOf({ usage })
+    const moment = usage.locator('.machine-moment-time')
+    const now = await moment.boundingBox()
+    expect(await moment.innerText()).toBe('Now')
     await page.mouse.move(
       plot.x + 4,
       plot.y + 20,
@@ -177,6 +187,11 @@ test(
     })
     const before = await usage.locator('.machine-value').first()
       .innerText()
+    expect(await moment.innerText()).toMatch(/\d/)
+    expect(await moment.boundingBox()).toMatchObject({
+      x: now!.x,
+      y: now!.y,
+    })
 
     const counted = await page.evaluate(
       async ({
