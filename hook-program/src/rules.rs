@@ -1,3 +1,4 @@
+use crate::polis;
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -12,9 +13,9 @@ pub struct Rule {
     #[serde(skip)]
     pub hosted: bool,
     #[serde(skip)]
-    pub check: fn(&[u8]) -> bool,
+    pub session: bool,
     #[serde(skip)]
-    pub message: Option<&'static str>,
+    pub check: fn(&[u8]) -> Outcome,
 }
 
 const BOTH: &[&str] = &["claude", "codex"];
@@ -28,8 +29,8 @@ const fn report(harnesses: &'static [&'static str], event: &'static str) -> Rule
         matcher: None,
         only: &[],
         hosted: false,
-        check: |_| true,
-        message: None,
+        session: false,
+        check: |_| Outcome::Report,
     }
 }
 
@@ -38,7 +39,7 @@ const fn pull_request(harnesses: &'static [&'static str], only: &'static [&'stat
         matcher: Some("Bash"),
         only,
         hosted: true,
-        check: creates_pull_request,
+        check: pull_request_report,
         ..report(harnesses, "PostToolUse")
     }
 }
@@ -62,13 +63,19 @@ pub const RULES: &[Rule] = &[
     report(CODEX, "Interrupt"),
     report(BOTH, "SessionEnd"),
     report(CLAUDE, "PostModelSwitch"),
+    Rule {
+        hosted: true,
+        session: true,
+        check: polis::check,
+        ..report(CLAUDE, "PreToolUse")
+    },
 ];
 
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
     Nothing,
     Report,
-    Block(&'static str),
+    Block(String),
 }
 
 pub fn denial(message: &str) -> serde_json::Value {
@@ -85,12 +92,13 @@ impl Rule {
     pub fn covers(&self, harness: &str, event: &str) -> bool {
         self.event == event && self.harnesses.contains(&harness)
     }
+}
 
-    pub fn outcome(&self, payload: &[u8]) -> Outcome {
-        if !(self.check)(payload) {
-            return Outcome::Nothing;
-        }
-        self.message.map_or(Outcome::Report, Outcome::Block)
+fn pull_request_report(payload: &[u8]) -> Outcome {
+    if creates_pull_request(payload) {
+        Outcome::Report
+    } else {
+        Outcome::Nothing
     }
 }
 
@@ -139,13 +147,6 @@ mod tests {
     }
 
     #[test]
-    fn only_a_rule_before_a_tool_call_can_block() {
-        for rule in RULES.iter().filter(|rule| rule.message.is_some()) {
-            assert_eq!(rule.event, "PreToolUse");
-        }
-    }
-
-    #[test]
     fn session_events_are_reported_only_outside_othrys() {
         for (harness, event) in [
             ("claude", "SessionStart"),
@@ -165,7 +166,7 @@ mod tests {
             ("claude", "PostModelSwitch"),
         ] {
             let rule = rule(harness, event);
-            assert_eq!(rule.outcome(b"{}"), Outcome::Report, "{harness} {event}");
+            assert_eq!((rule.check)(b"{}"), Outcome::Report, "{harness} {event}");
             assert!(!rule.hosted, "{harness} {event}");
         }
     }
@@ -176,32 +177,22 @@ mod tests {
             let rule = rule(harness, "PostToolUse");
             let opened = br#"{"command":"git push && gh pr   create --fill"}"#;
             assert!(rule.hosted);
-            assert_eq!(rule.outcome(opened), Outcome::Report);
+            assert_eq!((rule.check)(opened), Outcome::Report);
             assert_eq!(
-                rule.outcome(br#"{"command":"gh pr list"}"#),
+                (rule.check)(br#"{"command":"gh pr list"}"#),
                 Outcome::Nothing
             );
             let tabbed = br#"{"command":"gh pr\tcreate"}"#;
-            assert_eq!(rule.outcome(tabbed), Outcome::Report);
-            assert_eq!(rule.outcome(b"prcreate"), Outcome::Nothing);
+            assert_eq!((rule.check)(tabbed), Outcome::Report);
+            assert_eq!((rule.check)(b"prcreate"), Outcome::Nothing);
             let words_apart = b"print the previous list, then create";
-            assert_eq!(rule.outcome(words_apart), Outcome::Nothing);
-            assert_eq!(rule.outcome(b"pr "), Outcome::Nothing);
+            assert_eq!((rule.check)(words_apart), Outcome::Nothing);
+            assert_eq!((rule.check)(b"pr "), Outcome::Nothing);
         }
     }
 
     #[test]
-    fn a_rule_with_a_message_blocks_only_when_its_check_holds() {
-        let rule = Rule {
-            check: |payload| payload == b"bad",
-            message: Some("Use the other folder."),
-            ..report(CLAUDE, "PreToolUse")
-        };
-        assert_eq!(
-            rule.outcome(b"bad"),
-            Outcome::Block("Use the other folder.")
-        );
-        assert_eq!(rule.outcome(b"good"), Outcome::Nothing);
+    fn a_refusal_is_the_harness_own_answer() {
         assert_eq!(
             denial("Use the \"other\" folder.").to_string(),
             r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Use the \"other\" folder."}}"#

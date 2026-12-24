@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useCovered } from '#web-shared/covered.tsx'
 
@@ -7,6 +7,7 @@ const THREE_PLACES_FROM = 2400
 const FLOATING_CARD = '[data-floating-card]'
 const MESSAGE_BOX = '.composer-text'
 const OWN_ESCAPE = 'dialog, [popover], [role=menu], [role=listbox]'
+const CARD_ENTRY = 'floatingCard'
 
 const Layer = createContext<HTMLElement | null>(null)
 
@@ -184,5 +185,78 @@ export function FloatingCard({
       {children}
     </div>,
     layer,
+  )
+}
+
+export function useBackClosesCard({
+  id,
+  close,
+}: {
+  id: string | null
+  close({ id }: { id: string }): void
+}) {
+  const closeOnBack = useEffectEvent(close)
+  const owned = useRef<string | null>(null)
+
+  useEffect(
+    () => {
+      const entry = history.state?.[CARD_ENTRY]
+
+      if (id === null) {
+        if (owned.current && entry === owned.current) {
+          history.back()
+        }
+
+        owned.current = null
+
+        return
+      }
+
+      owned.current = id
+
+      if (entry === id) {
+        return
+      }
+
+      const state = {
+        ...history.state,
+        [CARD_ENTRY]: id,
+      }
+
+      if (entry) {
+        history.replaceState(
+          state,
+          '',
+        )
+      } else {
+        history.pushState(
+          state,
+          '',
+        )
+      }
+    },
+    [id],
+  )
+  useEffect(
+    () => {
+      if (id === null) {
+        return
+      }
+
+      const controller = new AbortController()
+      window.addEventListener(
+        'popstate',
+        () => {
+          if (history.state?.[CARD_ENTRY] !== id) {
+            owned.current = null
+            closeOnBack({ id })
+          }
+        },
+        { signal: controller.signal },
+      )
+
+      return () => controller.abort()
+    },
+    [id],
   )
 }

@@ -1447,8 +1447,12 @@ export function createTitanConnection() {
     })
 
     if (replace) {
+      const kept = opensSettings || !history.state ? history.state : {
+        ...history.state,
+        settingsOrigin: undefined,
+      }
       history.replaceState(
-        opensSettings ? history.state : null,
+        kept,
         '',
         next,
       )
