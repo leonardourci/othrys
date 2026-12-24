@@ -1,13 +1,14 @@
 import { readEvents } from '#core/event-log.ts'
 import { randomUUID } from 'node:crypto'
 import type { Meta } from '#core/command-meta.ts'
-import { ownerActor, localAgentName } from '#core/actors.ts'
+import { OTHRYS_ACTOR, ownerActor, localAgentName } from '#core/actors.ts'
 import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import { agentRequest } from '#core/request-context.ts'
 import type { Writer } from '#core/writer.ts'
+import { unreadSettings } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Pause, PauseScope } from './model.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
@@ -97,18 +98,8 @@ const needsDivider = ({
   return waitingForWork({ card })
 }
 
-export function changePause({
-  writer,
-  scope,
-  resume,
-  meta,
-  ask,
-  message,
-  stopped = [],
-  sourceState,
-}: {
+interface PauseChange {
   writer: Writer
-  sourceState?: TitanState
   scope: PauseScope
   resume: boolean
   meta: Meta
@@ -118,20 +109,54 @@ export function changePause({
     task: string
     jobs: string[]
   }[]
-}): void {
+}
+
+export function changePause({
+  sourceState,
+  ...change
+}: PauseChange & { sourceState?: TitanState }): void {
+  const {
+    writer,
+    scope,
+    resume,
+    meta,
+    ask,
+    message,
+  } = change
   requirePauseAuthority({
     state: sourceState ?? writer.state,
     meta,
     ask,
     message,
   })
+  const unread = resume && 'titan' in scope && unreadSettings()
 
+  if (unread) {
+    throw new TitanError({
+      code: 'CONFLICT',
+      message: unread,
+    })
+  }
+
+  recordPause(change)
+}
+
+export function recordPause({
+  writer,
+  scope,
+  resume,
+  meta,
+  ask,
+  message,
+  stopped = [],
+}: PauseChange): void {
   if ('project' in scope) {
     scope = { project: projectFolderName({ name: scope.project }) }
   }
 
   const name = localAgentName({ actor: meta.actor }) ?? meta.actor
-  const notice = ask ? `Stopped by ${name}, you asked: ${ask}` : 'Stopped by you'
+  const by = meta.actor === OTHRYS_ACTOR ? 'Othrys' : 'you'
+  const notice = ask ? `Stopped by ${name}, you asked: ${ask}` : `Stopped by ${by}`
   const reason = meta.reason?.trim() || ask || notice
   const pause: Pause | null = resume ? null : {
     id: meta.id ?? randomUUID(),

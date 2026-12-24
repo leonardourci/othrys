@@ -31,17 +31,13 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { motion, useAnimationControls, useReducedMotion } from 'motion/react'
-import { DragPreview, dragSnapshot } from './drag-preview.tsx'
+import { DRAG_AUTO_SCROLL, DragPreview, dragSnapshot } from './drag-preview.tsx'
 import { HOVER_CLAIM } from './tooltip.tsx'
 import { HOLD_MS } from './controls.tsx'
 
 const ACTIVATION_DISTANCE = 6
 const TOUCH_TOLERANCE = 8
 const CONTROLS = 'button,input,textarea,[contenteditable],select,a,[popover]'
-const DRAG_EDGE_THRESHOLD = {
-  x: 0.02,
-  y: 0.08,
-}
 const MEASURING = { droppable: { strategy: MeasuringStrategy.Always } }
 
 // eslint-disable-next-line othrys/object-params -- dnd-kit supplies the activator event.
@@ -1363,7 +1359,7 @@ export function SortableWorkspace({
     <DndContext
       sensors={sensors}
       measuring={MEASURING}
-      autoScroll={{ threshold: DRAG_EDGE_THRESHOLD }}
+      autoScroll={DRAG_AUTO_SCROLL}
       collisionDetection={detect}
       onDragStart={start}
       onDragOver={hover}
