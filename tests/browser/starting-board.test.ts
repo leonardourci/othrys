@@ -65,7 +65,6 @@ test(
       gate.entered = () => resolve(true)
     })
     gate.armed = true
-    const ready = Promise.withResolvers<void>()
     const starting = app.start()
 
     try {
@@ -77,19 +76,6 @@ test(
         port,
         titanId: titan.id,
         engine: 'chromium',
-        beforeLoad: ({ page }) => page.routeWebSocket(
-          /\/ws/,
-          socket => {
-            const server = socket.connectToServer()
-            server.onMessage(async message => {
-              if (String(message).includes('"type":"latest"')) {
-                await ready.promise
-              }
-
-              socket.send(message)
-            })
-          },
-        ),
       })
       const workspace = page.locator('[data-titan-workspace][data-active=true]')
       await until({
@@ -215,17 +201,8 @@ test(
       expect(await workspace.getAttribute('data-starting')).toBe('true')
       expect(await reply.isEditable()).toBe(false)
 
-      const chat = workspace.locator('.titan-chat')
-      const savedPlace = await chat.boundingBox()
       release()
       await starting
-      await until({
-        what: 'the live board, before the Titan itself is ready',
-        check: async () => await workspace.getAttribute('data-starting') === null,
-      })
-      expect(await workspace.getAttribute('data-connected')).not.toBe('true')
-      expect(await chat.boundingBox()).toEqual(savedPlace)
-      ready.resolve()
       await until({
         what: 'live connection',
         check: async () => await workspace.getAttribute('data-connected') === 'true',
@@ -239,9 +216,83 @@ test(
         { exact: true },
       ).isVisible()).toBe(true)
     } finally {
-      ready.resolve()
       gate.armed = false
       release()
+      await starting
+    }
+  },
+)
+
+test(
+  'on a phone the chat stays where the saved one stood while its Titan gets ready',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Saved phone conversation',
+      ],
+    })
+    const port = app.port()
+    await app.stop()
+    const recovered = Promise.withResolvers<void>()
+    const titanReady = Promise.withResolvers<void>()
+    gate.wait = recovered.promise
+    gate.armed = true
+    const starting = app.start()
+
+    try {
+      const page = await openTitan({
+        port,
+        titanId: titan.id,
+        engine: 'chromium',
+        viewport: {
+          width: 390,
+          height: 844,
+        },
+        touch: true,
+        beforeLoad: ({ page }) => page.routeWebSocket(
+          /\/ws/,
+          socket => {
+            socket.connectToServer().onMessage(async message => {
+              if (String(message).includes('"type":"latest"')) {
+                await titanReady.promise
+              }
+
+              socket.send(message)
+            })
+          },
+        ),
+      })
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const chat = workspace.locator('.titan-chat')
+      await workspace.getByText(
+        'Saved phone conversation',
+        { exact: true },
+      ).first()
+        .waitFor()
+      const { y: savedTop } = (await chat.boundingBox())!
+
+      recovered.resolve()
+      await starting
+      await until({
+        what: 'the live board, before its Titan is ready',
+        check: async () => await workspace.getAttribute('data-starting') === null,
+      })
+      expect(await workspace.getAttribute('data-connected')).toBe('false')
+      expect((await chat.boundingBox())!.y).toBe(savedTop)
+
+      titanReady.resolve()
+      await until({
+        what: 'live connection',
+        check: async () => await workspace.getAttribute('data-connected') === 'true',
+      })
+    } finally {
+      gate.armed = false
+      recovered.resolve()
+      titanReady.resolve()
       await starting
     }
   },
