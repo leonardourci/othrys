@@ -2,21 +2,23 @@ use crate::{
     cache::{Cache, ModelInfo, MODEL_BYTES, MODEL_ID},
     engine::Engine,
     idle_expired,
-    telemetry::{emit, Event},
+    telemetry::{Event, Events},
 };
 use anyhow::{Context, Result};
 use axum::{
+    body::Body,
     extract::Request,
     extract::{DefaultBodyLimit, Multipart, State},
-    http::{HeaderMap, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     middleware::{self, Next},
-    response::IntoResponse,
+    response::{IntoResponse, Response},
     routing::{delete, get, post},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
+    convert::Infallible,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -28,6 +30,7 @@ use tokio::{sync::Mutex as AsyncMutex, task::JoinHandle};
 
 const LEASE_SECONDS: u64 = 60;
 const IDLE_CHECK_SECONDS: u64 = 10;
+const HEARTBEAT_SECONDS: u64 = 30;
 const NEVER: u64 = u64::MAX;
 
 type Failure = (StatusCode, Json<serde_json::Value>);
@@ -45,8 +48,25 @@ struct Progress {
     error: Option<String>,
 }
 
+struct Clients {
+    connected: usize,
+    changed: Instant,
+}
+
+impl Clients {
+    fn absent_for(&self) -> Duration {
+        if self.connected > 0 {
+            Duration::ZERO
+        } else {
+            self.changed.elapsed()
+        }
+    }
+}
+
 pub struct Service {
     cache: Cache,
+    events: Events,
+    clients: Mutex<Clients>,
     engine: AsyncMutex<Option<Engine>>,
     verified: AsyncMutex<Option<(PathBuf, SystemTime)>>,
     progress: Mutex<Progress>,
@@ -62,6 +82,23 @@ pub struct Service {
     worker: Option<PathBuf>,
 }
 
+struct Client(Arc<Service>);
+
+impl Client {
+    fn connect(service: Arc<Service>) -> Self {
+        service.clients.lock().unwrap().connected += 1;
+        Self(service)
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        let mut clients = self.0.clients.lock().unwrap();
+        clients.connected -= 1;
+        clients.changed = Instant::now();
+    }
+}
+
 struct ActiveEngine {
     engine: Option<Engine>,
     service: Arc<Service>,
@@ -72,7 +109,7 @@ impl Drop for ActiveEngine {
     fn drop(&mut self) {
         if self.engine.is_some() {
             self.engine.take();
-            emit(Event::Unload {
+            self.service.events.emit(Event::Unload {
                 reason: self.unload_reason,
             });
             self.service.phase("unloaded", None);
@@ -99,6 +136,11 @@ impl Service {
     pub fn new(cache: Cache) -> Arc<Self> {
         Arc::new(Self {
             cache,
+            events: Events::default(),
+            clients: Mutex::new(Clients {
+                connected: 0,
+                changed: Instant::now(),
+            }),
             engine: AsyncMutex::new(None),
             verified: AsyncMutex::new(None),
             progress: Mutex::new(Progress::default()),
@@ -113,6 +155,19 @@ impl Service {
             #[cfg(test)]
             worker: None,
         })
+    }
+
+    /// Resolves once no client has listened to the events for `limit`.
+    /// A client that leaves during a sleep is still absent for less than `limit` after it,
+    /// so the next sleep covers exactly what is left.
+    pub async fn abandoned(&self, limit: Duration) {
+        loop {
+            let absent = self.clients.lock().unwrap().absent_for();
+            if absent >= limit {
+                return;
+            }
+            tokio::time::sleep(limit - absent).await;
+        }
     }
 
     fn touch(&self) {
@@ -162,19 +217,19 @@ impl Service {
         if verified.as_ref() != Some(&identity) {
             self.phase("verifying", None);
             self.cache.verify(path.clone()).await.inspect_err(|_| {
-                emit(Event::Error { stage: "verify" });
+                self.events.emit(Event::Error { stage: "verify" });
             })?;
             *verified = Some(identity);
         }
         self.phase("loading", None);
-        emit(Event::LoadStart);
+        self.events.emit(Event::LoadStart);
         let started = Instant::now();
         let loaded = self.load_engine(&path).await;
-        emit(Event::LoadEnd {
+        self.events.emit(Event::LoadEnd {
             duration_ms: started.elapsed().as_secs_f64() * 1000.0,
         });
         *engine = Some(loaded.inspect_err(|_| {
-            emit(Event::Error { stage: "load" });
+            self.events.emit(Event::Error { stage: "load" });
         })?);
         self.touch();
         self.phase("ready", None);
@@ -210,7 +265,7 @@ impl Service {
         }
         if let Ok(mut engine) = self.engine.try_lock() {
             if engine.take().is_some() {
-                emit(Event::Unload {
+                self.events.emit(Event::Unload {
                     reason: if discard && milliseconds == 0 {
                         "discard"
                     } else {
@@ -242,6 +297,7 @@ pub fn router(service: Arc<Service>) -> Router {
     });
     Router::new()
         .route("/voice/status", get(status))
+        .route("/voice/events", post(events))
         .route("/voice/warm", post(warm))
         .route("/voice/download", post(download))
         .route("/voice/model", delete(remove))
@@ -282,6 +338,27 @@ async fn status(
         }
     }
     status_with_lease(&service, None)
+}
+
+/// One event per line while the client listens. Blank lines keep a quiet connection open.
+/// The stream ends for a client too slow to get every event.
+async fn events(State(service): State<Arc<Service>>) -> Response {
+    let events = service.events.subscribe();
+    let client = Client::connect(service);
+    let lines = futures_util::stream::unfold((events, client), |(mut events, client)| async move {
+        let heartbeat = Duration::from_secs(HEARTBEAT_SECONDS);
+        let line = match tokio::time::timeout(heartbeat, events.recv()).await {
+            Ok(Ok(line)) => line,
+            Ok(Err(_)) => return None,
+            Err(_) => String::new(),
+        };
+        Some((Ok::<_, Infallible>(format!("{line}\n")), (events, client)))
+    });
+    (
+        [(header::CONTENT_TYPE, "application/x-ndjson")],
+        Body::from_stream(lines),
+    )
+        .into_response()
 }
 
 fn idle_milliseconds(policy: &str) -> Result<u64, Failure> {
@@ -429,7 +506,7 @@ async fn download(State(service): State<Arc<Service>>) -> Result<Json<Status>, F
                     }
                 }
                 Err(_) => {
-                    emit(Event::Error { stage: "download" });
+                    app.events.emit(Event::Error { stage: "download" });
                     app.phase(
                         "error",
                         Some(
@@ -465,7 +542,7 @@ async fn remove(State(service): State<Arc<Service>>) -> Result<Json<Status>, Fai
         .try_lock()
         .map_err(|_| failure(StatusCode::CONFLICT, "VOICE_BUSY", "The model is in use."))?;
     if engine.take().is_some() {
-        emit(Event::Unload { reason: "delete" });
+        service.events.emit(Event::Unload { reason: "delete" });
     }
     service.verified.lock().await.take();
     service.cache.delete().await.map_err(|_| {
@@ -567,7 +644,7 @@ async fn transcribe(
     match outcome {
         Ok(transcription) => {
             if let Some(metrics) = transcription.metrics {
-                emit(Event::Transcription {
+                service.events.emit(Event::Transcription {
                     audio_seconds: metrics.audio_seconds,
                     decode_ms: metrics.decode_ms,
                     inference_ms: metrics.inference_ms,
@@ -580,7 +657,7 @@ async fn transcribe(
             Ok(Json(serde_json::json!({"text":transcription.text})))
         }
         Err(_) => {
-            emit(Event::Error {
+            service.events.emit(Event::Error {
                 stage: "transcribe",
             });
             active.unload_reason = "error";
@@ -702,6 +779,34 @@ mod tests {
             .await
             .unwrap();
         }
+    }
+    #[tokio::test]
+    async fn a_client_hears_the_model_load_and_stops_counting_when_it_leaves() {
+        let running = Running::new().await;
+        let mut events = running
+            .client
+            .post(format!("{}/voice/events", running.url))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        assert_eq!(running.service.clients.lock().unwrap().connected, 1);
+        running.warm(json!({})).await;
+        let mut heard = String::new();
+        while !heard.contains("voice.model.load.end") {
+            let chunk = events.chunk().await.unwrap().unwrap();
+            heard.push_str(std::str::from_utf8(&chunk).unwrap());
+        }
+        assert!(heard.starts_with("{\"operation\":\"voice.model.load.start\"}\n"));
+        drop(events);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while running.service.clients.lock().unwrap().connected > 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
     }
     #[tokio::test]
     async fn a_changed_idle_policy_unloads_a_ready_model_without_a_recording() {

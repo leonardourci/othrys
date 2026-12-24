@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { trackDictations } from './dictations.ts'
 import { observeVoiceLine } from './observability.ts'
 import { TitanError } from '#store/errors.ts'
 import { voiceProgram, type VoiceProgramOptions } from './program.ts'
@@ -268,7 +269,26 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
     }
   }
 
+  const updateProgram = () => program.update({
+    ready: async ({ signal }) => {
+      const answer = await upstream({
+        serverUrl: '',
+        path: '/voice/status',
+        method: 'GET',
+        signal,
+      })
+
+      if (answer.status !== 200 || !isVoiceStatus({ value: answer.body })) {
+        throw new Error('The updated voice server did not answer')
+      }
+
+      await program.removeOlder()
+    },
+  })
+
   return {
+    dictations: trackDictations(),
+    updateProgram,
     async request({ ...input }: Parameters<typeof upstream>[0]) {
       if (stopped) {
         throw new Error('Voice server is stopped')
@@ -276,6 +296,12 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
 
       if (input.serverUrl) {
         return upstream(input)
+      }
+
+      await updateProgram()
+
+      if (input.path === '/voice/warm' || input.path === '/v1/audio/transcriptions') {
+        await program.updated()
       }
 
       const server = await program.status()
@@ -297,6 +323,8 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
             if (downloading.status !== 200) {
               throw new Error('Model download could not start')
             }
+
+            await program.removeOlder()
           },
         })
       }

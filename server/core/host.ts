@@ -87,6 +87,14 @@ const midTurnChecks = new Set<() => boolean>()
 
 export const agentsMidTurn = () => [...midTurnChecks].some(check => check())
 
+export function holdRestarts({ busy }: { busy(): boolean }) {
+  midTurnChecks.add(busy)
+
+  return () => {
+    midTurnChecks.delete(busy)
+  }
+}
+
 let idleRestartPending = false
 let workerStartsPending = 0
 
@@ -1360,6 +1368,10 @@ export function createHost({
   const host: Host = {
     pause: pauseControl.pause,
     settingsChanged: () => {
+      background({
+        name: 'settings pause',
+        run: pauseControl.followSettings,
+      })
       const hidden = titanHidden({ titanId })
 
       if (hidden === wasHidden) {
@@ -1848,7 +1860,11 @@ export function createHost({
       }
     },
 
-    recover,
+    recover: async () => {
+      await pauseControl.holdForSettings()
+      await recover()
+      await pauseControl.followSettings()
+    },
 
     stopTools: async () => {
       await children.stopAll()
