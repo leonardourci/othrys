@@ -77,6 +77,14 @@ describe(
           expect(help.stdout).toContain(command)
         }
 
+        const one = await print({
+          args: [
+            'help',
+            'dispatch',
+          ],
+        })
+        expect(one.stdout).not.toContain('othrys task create')
+
         const unknown = await print({
           args: [
             'help',
