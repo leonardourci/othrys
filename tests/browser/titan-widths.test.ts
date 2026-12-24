@@ -403,6 +403,55 @@ test(
 )
 
 test(
+  'a grip dragged until its Titan passes the window stays under the pointer, and letting go brings the Titan in whole',
+  async () => {
+    const { second } = await neighbours()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: second.id,
+      viewport: LAPTOP,
+      reducedMotion: true,
+    })
+    const workspace = workspaceOf({
+      page,
+      titan: second,
+    })
+    const chat = workspace.locator('.workspace-chat')
+    const whole = () => wholeInWindow({
+      page,
+      workspace,
+    })
+    await workspace.locator('.composer-text').waitFor()
+    await until({
+      what: 'the last Titan whole at the right of the window',
+      check: async () => await whole()
+        && (await edges({ panel: workspace })).right === LAPTOP.width,
+    })
+    const { right } = await edges({ panel: chat })
+    await page.mouse.move(
+      right,
+      HEIGHT / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      right + 100,
+      HEIGHT / 2,
+      { steps: 5 },
+    )
+    await until({
+      what: 'the chat to end under the pointer',
+      check: async () => (await edges({ panel: chat })).right === right + 100,
+    })
+    expect(await whole()).toBe(false)
+    await page.mouse.up()
+    await until({
+      what: 'the whole Titan in the window',
+      check: whole,
+    })
+  },
+)
+
+test(
   'a phone gives the chat and the rows a screen each, whatever width the rows have on the computer',
   async () => {
     const titan = await othrys.titan()
