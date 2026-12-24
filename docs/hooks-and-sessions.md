@@ -45,6 +45,18 @@ A refusal names the polis and the agent's own folders. When a file of the same n
 
 Not covered: Codex, where a hook would run on every command in your own terminals too; Pi, which has no hooks; and the routine helper, which runs with hooks switched off.
 
+## Stopping programs by name
+
+On a Mac, `pkill` reads every word after the first pattern as one more pattern, so `pkill -f "deslop run" -u $USER -n` stops nearly everything the user runs. Agents that Othrys starts, Titans and workers on Claude Code, Codex and Pi, therefore find Othrys's own `pkill`, `killall` and `tmux` first in `PATH`, in `runtime/bin/` of the Othrys home. The server writes them each time it starts an agent, for the programs the computer has.
+
+- `pkill` and `killall` match what the real ones match, then signal only what the same task's agent started: programs below it, background programs that outlived their shell, and what runs in its tmux sessions. The shell that called them and the agent itself are spared. For `killall`, only the signal, user, ignore-case and pattern options count.
+- `tmux new-session` marks the session with the agent that started it. `tmux kill-server` ends the sessions carrying the agent's mark instead of the server everybody shares. Every other tmux command goes straight to tmux.
+- One line on stderr names what was signalled and what was left alone. The exit code is 0 when something was signalled and 1 when nothing was.
+
+An agent that means to stop something else uses `kill <pid>`, or the real program by its full path. Your own terminals keep the real programs.
+
+Othrys knows an agent's programs by `OTHRYS_AGENT` in their environment. macOS hides the environment of its own programs, such as `/bin/sleep`, so one of those that outlived its shell is left alone, and so is a tmux session started before this or on another tmux socket. The commands do not cover an agent that runs `kill` with the wrong process ID, a login shell the agent starts itself, or Codex with its `shell_snapshot` feature off: those shells put the system's folders first.
+
 ## Sessions and reply routes
 
 Attach a recorded session to a task in the UI. Inspect it in the UI or read its `task.log` and recorded transcript files and send a reply with `othrys send --task <task> --text "<message>" --titan <id>`. See [Provider sessions](provider-sessions.md) for hosted conversations and [Data and privacy](data.md) for retention.
