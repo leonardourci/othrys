@@ -45,6 +45,7 @@ import type { Card } from '#tasks/model.ts'
 import { waitingCardInput, type AgentRef, type AgentSession, type Attention, type SessionObservation } from '#workers/model.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
 import { liveTask } from '#tasks/select.ts'
+import { taskTempEnvironment } from '#tasks/temp-folder.ts'
 import { INTERRUPTED, sessionId, sessionTask } from '#workers/session-attachments.ts'
 import { polisFor, taskPolis } from '#poleis/poleis.service.ts'
 import { loadTitan } from './store.ts'
@@ -649,6 +650,7 @@ export function createHost({
       OTHRYS_WORKER_HOME: othrysHome(),
       OTHRYS_STEERING_WORKER: steeringWorker,
       ...untrackedBranches({ env: process.env }),
+      ...taskTempEnvironment({ task }),
     } : {}),
   })
 
