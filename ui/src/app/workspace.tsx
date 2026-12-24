@@ -1070,6 +1070,7 @@ export function TitanView({
           )}
           bar={({ navigation: phoneNavigation }) => (
             <PolisBar
+              surface={navigation.titanId}
               titans={edits.titans}
               poleis={poleis}
               selected={page === 'settings' ? undefined : navigation.titanId}

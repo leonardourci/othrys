@@ -6,6 +6,8 @@ import { TITAN_MARK } from '#titan/titan-names.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
+import { SortGroup } from '#web-shared/ui/sortable.tsx'
+import { useSortableProps } from '#web-shared/ui/sortable-chip.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { PolisLooks, polisTone } from './polis-looks.tsx'
 import { lastTitanIn, useRememberLastTitan } from './polis-last-titan.ts'
@@ -19,6 +21,8 @@ const FIT = {
   titanNameless: 5,
 }
 const MOST_FOLDED = FIT.titanNameless
+const SEGMENT_BUTTON = 'h-full min-h-0 touch-none gap-1.5 rounded-none px-2 py-0 font-bold any-pointer-coarse:touch-auto'
+const DRAGGED_SEGMENT = '[[data-drag-preview]_&]:rounded-full [[data-drag-preview]_&]:border [[data-drag-preview]_&]:border-line [[data-drag-preview]_&]:bg-surface'
 
 export interface PolisGroup {
   name: string
@@ -165,6 +169,7 @@ function useFitLevel({ content }: { content: string }) {
 
 function TitanSegment({
   titan,
+  polis,
   current,
   named,
   open,
@@ -172,6 +177,7 @@ function TitanSegment({
   navigation,
 }: {
   titan: TitanSummary
+  polis: string
   current: boolean
   named: boolean
   open({ titan }: { titan: string }): void
@@ -181,11 +187,22 @@ function TitanSegment({
   const fill = current ? 'bg-polis/18' : ''
   const opensNavigation = current && navigation
   const label = opensNavigation ? `${titanTitle(titan)}: open navigation` : titanTitle(titan)
+  const sortable = useSortableProps({
+    item: {
+      id: titan.id,
+      kind: 'titan',
+      scope: `titans:${polis}`,
+      titan: titan.id,
+    },
+    disabledSort: false,
+    // The drag preview copies this button alone, so there it draws its own pill.
+    className: `${SEGMENT_BUTTON} ${DRAGGED_SEGMENT}`,
+  })
 
   return (
     <span className={`titan-segment flex h-6.5 items-center border-l border-polis/30 ${fill}`}>
       <Button
-        className="h-full min-h-0 gap-1.5 rounded-none px-2 py-0 font-bold"
+        {...sortable}
         aria-current={current ? 'page' : undefined}
         aria-label={label}
         aria-haspopup={opensNavigation ? 'dialog' : undefined}
@@ -286,6 +303,7 @@ function PolisBadge({
   stop,
   changeLooks,
   navigation,
+  surface,
 }: {
   group: PolisGroup
   selected?: string
@@ -294,6 +312,7 @@ function PolisBadge({
   stop: ReactNode
   changeLooks: ChangeLooks
   navigation?: PhoneNavigation
+  surface: string
 }) {
   const current = group.titans.some(titan => titan.id === selected)
   const folded = !current && level >= FIT.othersFolded
@@ -320,17 +339,23 @@ function PolisBadge({
         open={open}
         changeLooks={changeLooks}
       />
-      {!folded && shown.map(titan => (
-        <TitanSegment
-          key={titan.id}
-          titan={titan}
-          current={titan.id === selected}
-          named={titan.id === selected ? level < FIT.titanNameless : level < FIT.hereNameless}
-          open={open}
-          stop={stop}
-          navigation={navigation}
-        />
-      ))}
+      {!folded && (
+        // One sort group per polis, so a drag reorders Titans only inside their own polis.
+        <SortGroup id={`polis-bar:${surface}:${group.name}`} items={shown.map(titan => titan.id)}>
+          {shown.map(titan => (
+            <TitanSegment
+              key={titan.id}
+              titan={titan}
+              polis={group.name}
+              current={titan.id === selected}
+              named={titan.id === selected ? level < FIT.titanNameless : level < FIT.hereNameless}
+              open={open}
+              stop={stop}
+              navigation={navigation}
+            />
+          ))}
+        </SortGroup>
+      )}
     </div>
   )
 }
@@ -344,6 +369,7 @@ export function PolisBar({
   create,
   changeLooks,
   navigation,
+  surface,
 }: {
   titans: TitanSummary[]
   poleis: Record<string, Polis>
@@ -353,6 +379,7 @@ export function PolisBar({
   create: ReactNode
   changeLooks: ChangeLooks
   navigation?: PhoneNavigation
+  surface: string
 }) {
   const groups = polisGroups({
     titans,
@@ -387,6 +414,7 @@ export function PolisBar({
     <nav
       ref={ref}
       data-fit={level}
+      data-sort-surface={`polis-bar:${surface}`}
       className="polis-bar flex min-w-0 flex-1 items-center gap-1.5 self-stretch overflow-hidden"
       aria-label="Titan navigation"
     >
@@ -400,6 +428,7 @@ export function PolisBar({
           stop={stop}
           changeLooks={changeLooks}
           navigation={navigation}
+          surface={surface}
         />
       ))}
       {create}

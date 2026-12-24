@@ -3,7 +3,7 @@ import { Chip } from './chip.tsx'
 import { Button } from './controls.tsx'
 import { useSortItem, type SortItem } from './sortable.tsx'
 
-function useSortableProps({
+export function useSortableProps({
   item,
   disabledSort,
   className,
