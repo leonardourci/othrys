@@ -2,11 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#core/diagnostics.ts'
+import { updateProgram } from '#machines/machines.service.ts'
 import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { fakeTailscale } from './setup/tailscale.ts'
-import { fakeVitals } from './setup/vitals.ts'
+import { fakeVitals, fakeVitalsProgram } from './setup/vitals.ts'
 
 const NOBODY = 'http://127.0.0.1:9'
 
@@ -410,5 +411,97 @@ test(
       address: homelab,
       system: 'Linux',
     })
+  },
+)
+
+const machine = ({ step }: { step: 'install' | 'uninstall' }) => ({
+  args: [
+    'machine',
+    `--${step}`,
+  ],
+})
+
+test(
+  'othrys-vitals is installed only when asked, and a start brings its newer copy only when it differs',
+  async () => {
+    const program = fakeVitalsProgram()
+    const titan = await useMachines({ here: '' })
+    await updateProgram()
+    expect(program.calls()).toEqual([])
+
+    await titan.owner(machine({ step: 'install' }))
+    expect(program.installed()).toBe(program.own())
+    await updateProgram()
+    expect(program.calls()).toEqual(['install'])
+
+    program.bring({ version: '0.10.0' })
+    await othrys.restart()
+    await until({
+      what: 'the copy this Othrys brings',
+      check: () => program.installed() === program.own(),
+    })
+    expect(program.calls()).toEqual([
+      'install',
+      'install',
+    ])
+
+    program.bring({ version: '0.9.0' })
+    await updateProgram()
+    expect(program.installed()).toContain('0.10.0')
+
+    await (await othrys.titan()).owner(machine({ step: 'uninstall' }))
+    expect(program.installed()).toBeUndefined()
+    await updateProgram()
+    expect(program.calls()).toEqual([
+      'install',
+      'install',
+      'uninstall',
+    ])
+  },
+)
+
+test(
+  'a failed install keeps the program’s own words, and a build without one for this computer says so',
+  async () => {
+    const program = fakeVitalsProgram()
+    const titan = await useMachines({ here: '' })
+    const shown = async () => (await titan.owner({ args: ['machines'] })).machines[0].program
+    program.refuse({ why: 'Port 4748 already has an answer.' })
+
+    expect(await titan.ownerRefused(machine({ step: 'install' }))).toMatchObject({
+      code: 'VITALS_FAILED',
+      error: expect.stringContaining('Port 4748'),
+    })
+    expect(await shown()).toEqual({
+      installed: false,
+      offered: true,
+    })
+
+    vi.stubEnv(
+      'OTHRYS_VITALS_PROGRAM',
+      '/no/such/program',
+    )
+    expect(await titan.ownerRefused(machine({ step: 'install' }))).toMatchObject({ code: 'NOT_FOUND' })
+    expect(await shown()).toEqual({
+      installed: false,
+      offered: false,
+    })
+  },
+)
+
+test(
+  'with an address of the owner’s own, Othrys leaves the program on this machine alone',
+  async () => {
+    const program = fakeVitalsProgram()
+    const vitals = await fakeVitals()
+    const titan = await useMachines({ here: '' })
+    await titan.owner(machine({ step: 'install' }))
+    await useMachines({ here: vitals.address })
+    program.bring({ version: '0.10.0' })
+    await updateProgram()
+
+    expect(program.calls()).toEqual(['install'])
+    expect(await titan.ownerRefused(machine({ step: 'install' }))).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect((await titan.owner({ args: ['machines'] })).machines[0].program).toBeUndefined()
   },
 )

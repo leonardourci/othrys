@@ -1,8 +1,8 @@
 import type { Locator, Page } from 'playwright-core'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
-import { fakeVitals } from '../setup/vitals.ts'
+import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
@@ -20,21 +20,22 @@ async function openMachines({
   others = [],
   phone = false,
 }: {
-  here: Vitals
+  // Without one, this machine answers where Othrys installs the program itself.
+  here?: Vitals
   others?: Vitals[]
   phone?: boolean
 }) {
   editSettings({
     change: ({ document }) => {
       document.global.machines = {
-        here: here.address,
+        here: here?.address ?? '',
         others: others.map(vitals => vitals.address),
       }
     },
   })
   await until({
     what: 'the machines in the page settings',
-    check: () => app.home().settings.settings.machines.here === here.address,
+    check: () => app.home().settings.settings.machines.here === (here?.address ?? ''),
   })
   const titan = await app.titan()
   const page = await openTitan({
@@ -457,5 +458,75 @@ test(
       .waitFor()
     expect(await rows.nth(1).innerText()).toContain('of 15 cores')
     expect(await rows.nth(0).innerText()).not.toContain('does not answer')
+  },
+)
+
+test(
+  'one click installs othrys-vitals and shows this machine, a failure stays in the window, and Remove asks first',
+  async () => {
+    const program = fakeVitalsProgram()
+    const vitals = await fakeVitals({ history: 'filled' })
+    const realFetch = fetch
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+    const reroutedFetch: typeof fetch = (
+      input,
+      init,
+    ) => realFetch(
+      String(input).replace(
+        'http://127.0.0.1:4748',
+        program.installed() ? vitals.address : 'http://127.0.0.1:9',
+      ),
+      init,
+    )
+    vi.stubGlobal(
+      'fetch',
+      reroutedFetch,
+    )
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const {
+      page,
+      usage,
+    } = await openMachines({})
+    const install = usage.getByRole(
+      'button',
+      { name: 'Install' },
+    )
+    program.refuse({ why: 'Port 4748 already has an answer.' })
+    await install.click()
+    await usage.getByRole('alert').getByText('Port 4748 already has an answer.')
+      .waitFor()
+    expect(await page.getByText('Port 4748 already has an answer.').count()).toBe(1)
+
+    program.accept()
+    await install.click()
+    await openMachine({ usage })
+    await usage.getByText('othrys-vitals 0.1.0').waitFor()
+    expect(await usage.getByRole('alert').count()).toBe(0)
+
+    const remove = usage.getByRole(
+      'button',
+      {
+        name: 'Remove',
+        exact: true,
+      },
+    )
+    const question = page.getByRole(
+      'dialog',
+      { name: 'Remove othrys-vitals?' },
+    )
+    await remove.click()
+    await question.getByRole(
+      'button',
+      { name: 'Keep' },
+    ).click()
+    expect(program.installed()).toBeDefined()
+
+    await remove.click()
+    await question.getByRole(
+      'button',
+      { name: 'Remove' },
+    ).click()
+    await install.waitFor()
+    expect(program.installed()).toBeUndefined()
   },
 )

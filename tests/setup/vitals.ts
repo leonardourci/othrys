@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { onTestFinished } from 'vitest'
+import { onTestFinished, vi } from 'vitest'
 import { readBody } from '#core/server-http.ts'
 
 const recorded = ({ name }: { name: string }) => JSON.parse(readFileSync(
@@ -173,5 +174,68 @@ export async function fakeVitals({ history = 'history' }: { history?: 'history' 
 
       return resolve
     },
+  }
+}
+
+// The program this Othrys brings along: it installs and removes itself as the real one does, in a scratch folder.
+export function fakeVitalsProgram() {
+  const folder = mkdtempSync(join(
+    tmpdir(),
+    'vitals-',
+  ))
+  const at = ({ name }: { name: string }) => join(
+    folder,
+    name,
+  )
+  const own = at({ name: 'othrys-vitals' })
+  const installed = at({ name: 'home/bin/othrys-vitals' })
+  const text = ({ file }: { file: string }) => existsSync(file) ? readFileSync(
+    file,
+    'utf8',
+  ) : undefined
+
+  const bring = ({ version }: { version: string }) => {
+    writeFileSync(
+      own,
+      `#!/bin/sh
+case "$1" in
+--version) echo "othrys-vitals ${version}"; exit 0;;
+esac
+echo "$1" >> "${folder}/calls"
+if [ -f "${folder}/refusal" ]; then cat "${folder}/refusal" >&2; exit 2; fi
+case "$1" in
+install) mkdir -p "${folder}/home/bin" && cp "$0" "${installed}.tmp" && mv "${installed}.tmp" "${installed}";;
+uninstall) rm -f "${installed}";;
+esac
+`,
+    )
+    chmodSync(
+      own,
+      0o755,
+    )
+  }
+
+  bring({ version: '0.2.0' })
+  vi.stubEnv(
+    'OTHRYS_VITALS_PROGRAM',
+    own,
+  )
+  vi.stubEnv(
+    'OTHRYS_VITALS_HOME',
+    at({ name: 'home' }),
+  )
+  onTestFinished(() => void vi.unstubAllEnvs())
+
+  return {
+    bring,
+    calls: () => text({ file: at({ name: 'calls' }) })?.trim()
+      .split('\n') ?? [],
+    installed: () => text({ file: installed }),
+    own: () => text({ file: own }),
+    refuse: ({ why }: { why: string }) => writeFileSync(
+      at({ name: 'refusal' }),
+      why,
+    ),
+    accept: () => rmSync(at({ name: 'refusal' })),
   }
 }
