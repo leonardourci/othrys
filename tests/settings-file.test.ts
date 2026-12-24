@@ -176,6 +176,13 @@ test(
     })
     expect(notice.text).toContain(settingsPath())
     expect(notice.text).toContain('settings-changes.jsonl')
+    const stoppedNotice = await until({
+      what: 'the stopped Titan’s chat to name the broken line',
+      check: () => loadTitan({ titanId: stopped.id }).state.titanMessages
+        ?.find(message => /\(line \d+ column \d+\)/.test(message.text)),
+    })
+    expect(stoppedNotice.text).toContain(settingsPath())
+    expect(stoppedNotice.text).toContain('settings-changes.jsonl')
 
     for (const client of [
       titan,

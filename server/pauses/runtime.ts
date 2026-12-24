@@ -26,8 +26,7 @@ import { markQuotaWaiting } from '#workers/quota-observation.ts'
 import { accountWait } from '#workers/quota-state.ts'
 
 const RESUME_DETAIL_CHARS = 160
-// Marks the pause of a start that could not read settings.json, which ends by itself.
-const SETTINGS_PAUSE = 'settings:'
+const UNREAD_SETTINGS_PAUSE_PREFIX = 'settings:'
 const commandInput = ({ text }: { text: string }) => text.trimStart().startsWith('/')
 
 export function createPauseControl({
@@ -240,10 +239,9 @@ export function createPauseControl({
     sourceTitan = titanId,
     input,
     ifPaused,
-    own = false,
+    automaticSettingsResume = false,
   }: Parameters<Host['pause']>[0] & {
-    // Othrys ends its own pause, which needs nobody's words.
-    own?: boolean
+    automaticSettingsResume?: boolean
   }): ReturnType<Host['pause']> => {
     const state = loadTitan({ titanId }).state
 
@@ -287,7 +285,7 @@ export function createPauseControl({
       return work ? [work] : []
     })
     await write({
-      fn: ({ writer }) => (own ? recordPause : changePause)({
+      fn: ({ writer }) => (automaticSettingsResume ? recordPause : changePause)({
         writer,
         scope,
         resume,
@@ -442,14 +440,26 @@ export function createPauseControl({
         pause,
         sessions = {},
       } = loadTitan({ titanId }).state
-      const stoppedByOwner = pause && !pause.id.startsWith(SETTINGS_PAUSE)
+      const stoppedByOwner = pause && !pause.id.startsWith(UNREAD_SETTINGS_PAUSE_PREFIX)
 
-      if (!unread || stoppedByOwner || pause?.reason === unread) {
+      if (!unread || pause?.reason === unread) {
         return
       }
 
       const at = new Date().toISOString()
-      const id = `${SETTINGS_PAUSE}${at}`
+      const id = `${UNREAD_SETTINGS_PAUSE_PREFIX}${at}`
+      if (stoppedByOwner) {
+        await titanNotice({
+          titanId,
+          id: `${id}:reason`,
+          at,
+          text: unread,
+          multiline: true,
+        })
+
+        return
+      }
+
       const cut = Object.values(sessions).filter(session => session.agent.host === 'othrys'
         && (session.sessionActivity ?? session.activity) === 'working')
       await write({
@@ -485,7 +495,7 @@ export function createPauseControl({
     fn: async () => {
       const { pause } = loadTitan({ titanId }).state
 
-      if (!pause?.id.startsWith(SETTINGS_PAUSE) || unreadSettings()) {
+      if (!pause?.id.startsWith(UNREAD_SETTINGS_PAUSE_PREFIX) || unreadSettings()) {
         return
       }
 
@@ -497,7 +507,7 @@ export function createPauseControl({
           at: new Date().toISOString(),
           actor: OTHRYS_ACTOR,
         },
-        own: true,
+        automaticSettingsResume: true,
       })
     },
   })

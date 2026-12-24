@@ -286,8 +286,7 @@ export function onHandEdit({ listener }: { listener: HandEdit }): () => void {
   return () => handEditListeners.delete(listener)
 }
 
-// The key of settings that stand in for a file that could not be read at the start.
-const UNREAD = 'unread'
+const UNREAD_AT_START = 'unread'
 
 let applied: {
   key: string
@@ -489,7 +488,7 @@ export function readSettingsFile(): SettingsFileRead {
       ? emptySettings()
       : checkSettingsDocument({ value: JSON.parse(text) as unknown })
 
-    if (previous && previous.key !== UNREAD && previous.text !== text) {
+    if (previous && previous.key !== UNREAD_AT_START && previous.text !== text) {
       const at = new Date().toISOString()
       recordChanges({
         before: previous.document,
@@ -532,7 +531,7 @@ export function readSettingsFile(): SettingsFileRead {
 
     if (!previous) {
       applied = {
-        key: UNREAD,
+        key: UNREAD_AT_START,
         revision: 0,
         text: '',
         document,
@@ -556,11 +555,10 @@ export function readSettingsFile(): SettingsFileRead {
   }
 }
 
-// Set when the start could not read settings.json and it is still wrong, so not even the last valid settings are known.
 export function unreadSettings(): string | undefined {
   const { issue } = readSettingsFile()
 
-  return issue && applied?.key === UNREAD
+  return issue && applied?.key === UNREAD_AT_START
     ? `Othrys starts no agent until ${settingsPath()} is right again. ${issue}. The last good values are in ${basename(settingsChangesPath())} beside it.`
     : undefined
 }
