@@ -1068,43 +1068,50 @@ export function TitanView({
               />
             </ProfileSurface>
           )}
-        >
-          <PolisBar
-            titans={edits.titans}
-            poleis={poleis}
-            selected={page === 'settings' ? undefined : navigation.titanId}
-            open={({ titan: id }) => {
-              navigate({ url: `/titan/${encodeURIComponent(id)}/` })
-                .catch((error: Error) => notify({ text: error.message }))
-            }}
-            stop={workspaceReady && !covered && (
-              <PauseControl
-                scope={{ titan: true }}
-                paused={Boolean(state.pause)}
-                command={command}
-                connected={connected}
-                notify={notify}
-                cards={state.cards}
-              />
-            )}
-            create={(
-              <NewMenu
-                titans={edits.titans}
-                poleis={poleis}
-                polis={shownTitan?.polis ?? DEFAULT_POLIS}
-                connected={connected}
-                command={command}
-                create={async ({ titan: created }) => {
-                  try {
-                    await titan.createTitan(created)
-                  } catch (error) {
-                    notify({ text: error instanceof Error ? error.message : String(error) })
-                  }
-                }}
-              />
-            )}
-          />
-        </Panel>
+          bar={({ openSheet }) => (
+            <PolisBar
+              titans={edits.titans}
+              poleis={poleis}
+              selected={page === 'settings' ? undefined : navigation.titanId}
+              open={({ titan: id }) => {
+                if (openSheet && id === navigation.titanId) {
+                  openSheet()
+
+                  return
+                }
+
+                navigate({ url: `/titan/${encodeURIComponent(id)}/` })
+                  .catch((error: Error) => notify({ text: error.message }))
+              }}
+              stop={workspaceReady && !covered && (
+                <PauseControl
+                  scope={{ titan: true }}
+                  paused={Boolean(state.pause)}
+                  command={command}
+                  connected={connected}
+                  notify={notify}
+                  cards={state.cards}
+                />
+              )}
+              create={(
+                <NewMenu
+                  titans={edits.titans}
+                  poleis={poleis}
+                  polis={shownTitan?.polis ?? DEFAULT_POLIS}
+                  connected={connected}
+                  command={command}
+                  create={async ({ titan: created }) => {
+                    try {
+                      await titan.createTitan(created)
+                    } catch (error) {
+                      notify({ text: error instanceof Error ? error.message : String(error) })
+                    }
+                  }}
+                />
+              )}
+            />
+          )}
+        />
         {titanFolded && (
           <Button
             className="titan-fold-strip flex h-full w-full items-center justify-start gap-1.5 px-0 py-2 font-brand text-workspace font-bold writing-vertical [&_.titan-label]:max-w-workspace-label"

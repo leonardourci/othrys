@@ -80,7 +80,7 @@ export function Panel({
   titan,
   waiting,
   sheet,
-  children,
+  bar,
 }: {
   shown: boolean
   connected: boolean
@@ -95,7 +95,8 @@ export function Panel({
   titan?: TitanSummary
   waiting: number
   sheet({ close }: { close(): void }): ReactNode
-  children: ReactNode
+  // A phone has no room for a separate navigation button, so its bar opens the sheet itself.
+  bar({ openSheet }: { openSheet?(): void }): ReactNode
 }) {
   const peeking = useTopEdgePeek({ enabled: shown && hidden && !phone })
   const [
@@ -182,18 +183,19 @@ export function Panel({
           {memory && (
             <IconButton label="Back" icon="chevron_left" onClick={() => navigate({ page: 'titan' })} />
           )}
-          {settings ? <span className="px-1.5 font-bold">Settings</span> : children}
-          <IconButton
-            className="phone-titan min-h-11 min-w-11"
-            label="Open navigation"
-            aria-haspopup="dialog"
-            aria-expanded={sheetOpen}
-            icon="chevron_down"
-            onClick={({ currentTarget }) => {
-              currentTarget.focus({ preventScroll: true })
-              setSheetOpen(true)
-            }}
-          />
+          {settings ? (
+            <IconButton
+              className="phone-titan min-h-11 min-w-11"
+              label="Open navigation"
+              aria-haspopup="dialog"
+              aria-expanded={sheetOpen}
+              icon="chevron_down"
+              onClick={({ currentTarget }) => {
+                currentTarget.focus({ preventScroll: true })
+                setSheetOpen(true)
+              }}
+            />
+          ) : bar({ openSheet: () => setSheetOpen(true) })}
           {offline && <span className="offline text-meta text-red" role="status">offline</span>}
           {connected && news}
           {mainPages}
@@ -219,7 +221,7 @@ export function Panel({
         offline={offline}
         news={news}
       />
-      {children}
+      {bar({})}
       {mainPages}
     </motion.header>,
     document.body,
