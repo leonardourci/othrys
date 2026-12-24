@@ -115,6 +115,43 @@ test(
 )
 
 test(
+  'the server calls GitHub only through its one entry point',
+  async () => {
+    const eslint = new ESLint()
+    const cases = [
+      {
+        source: "runFile({ command: 'gh', args: [], options: {} })",
+        errors: 1,
+      },
+      {
+        source: "execFileSync('gh-axi', ['pr', 'view'])",
+        errors: 1,
+      },
+      {
+        source: "githubApi({ args: ['/repos/o/shop'] })",
+        errors: 0,
+      },
+    ]
+
+    for (const {
+      source,
+      errors,
+    } of cases) {
+      const results = await eslint.lintText(
+        source,
+        { filePath: 'server/tasks/delivery/policy.ts' },
+      )
+      const rejected = results.flatMap(result => result.messages)
+        .filter(message => message.ruleId === 'no-restricted-syntax')
+      expect(
+        rejected,
+        source,
+      ).toHaveLength(errors)
+    }
+  },
+)
+
+test(
   'UI matches a modifier with a shortcut key only in the shortcut list, and leaves field keys such as Mod+Enter alone',
   async () => {
     const eslint = new ESLint()

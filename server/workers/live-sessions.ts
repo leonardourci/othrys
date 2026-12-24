@@ -1,3 +1,4 @@
+import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
 import { requireMayRun, runBlocker } from '#pauses/gate.ts'
 import { recordQuotaObservation } from './quota-observation.ts'
 import { finishQuotaProbe } from './account-waits.ts'
@@ -1490,6 +1491,14 @@ export function createLiveSessions({
     })
 
     const key = sessionId({ agent: card.agent })
+
+    if (!live.has(key)) {
+      requireWorkerInPolis({
+        titanId,
+        state: loadTitan({ titanId }).state,
+        card,
+      })
+    }
 
     for (const [
       previousKey,

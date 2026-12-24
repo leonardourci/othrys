@@ -197,7 +197,7 @@ export function Panel({
               setSheetOpen(true)
             }}
           >
-            {titanLabel}
+            {settings ? 'Settings' : titanLabel}
             <DisclosureChevron expanded={sheetOpen} />
           </Button>
           {offline && <span className="offline text-meta text-red" role="status">offline</span>}

@@ -380,16 +380,14 @@ export function MenuTitle({ titan }: { titan: TitanSummary }) {
   return <p className="px-2.5 pt-1 pb-1.5 text-meta font-bold tracking-eyebrow text-muted uppercase">{titanTitle(titan)}</p>
 }
 
-function OtherTitan({
+function OtherTitanMenu({
   titan,
   connected,
-  navigate,
   openProject,
   addProject,
 }: {
   titan: TitanSummary
   connected: boolean
-  navigate({ url }: { url: string }): Promise<void>
   openProject({
     titan,
     path,
@@ -400,21 +398,7 @@ function OtherTitan({
   addProject({ titan }: { titan: string }): void
 }) {
   return (
-    <TitanDropdown
-      label={`${titanTitle(titan)} projects`}
-      chip={({
-        expanded,
-        openFromKeyboard,
-      }) => (
-        <TitanChip
-          titan={titan}
-          current={false}
-          expanded={expanded}
-          onKeyDownCapture={openFromKeyboard}
-          onClick={() => navigate({ url: `/titan/${encodeURIComponent(titan.id)}/` })}
-        />
-      )}
-    >
+    <>
       <MenuTitle titan={titan} />
       <div className="project-list flex max-h-76.5 min-h-0 flex-col overflow-y-auto" role="group" aria-label="Projects">
         {titan.projects.map(project => (
@@ -445,13 +429,14 @@ function OtherTitan({
         <Icon name="plus" size={ICON_SIZE.inline} />
         <span>Add project</span>
       </Button>
-    </TitanDropdown>
+    </>
   )
 }
 
 export function TitanChips({
   titans,
-  current,
+  surface,
+  selected,
   connected,
   navigate,
   createTitan,
@@ -460,7 +445,8 @@ export function TitanChips({
   addProject,
 }: {
   titans: TitanSummary[]
-  current: string
+  surface: string
+  selected?: string
   connected: boolean
   navigate({ url }: { url: string }): Promise<void>
   createTitan(): unknown
@@ -475,8 +461,8 @@ export function TitanChips({
   addProject({ titan }: { titan: string }): void
 }) {
   return (
-    <nav data-sort-surface={`titan-chips:${current}`} className="titan-chips flex min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden" aria-label="Titan navigation">
-      <SortGroup id={`titan-chips:${current}`} items={titans.map(titan => titan.id)}>
+    <nav data-sort-surface={`titan-chips:${surface}`} className="titan-chips flex min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden" aria-label="Titan navigation">
+      <SortGroup id={`titan-chips:${surface}`} items={titans.map(titan => titan.id)}>
         {titans.map((
           titan,
           index,
@@ -484,41 +470,38 @@ export function TitanChips({
           const polis = titan.polis ?? 'shared'
           const previousPolis = titans[index - 1]?.polis ?? 'shared'
           const startsPolis = index > 0 && previousPolis !== polis
-          const chip = titan.id === current ? (
-            <TitanDropdown
-              label={`${titanTitle(titan)} menu`}
-              chip={({
-                expanded,
-                toggle,
-                openFromKeyboard,
-              }) => (
-                <TitanChip
-                  titan={titan}
-                  current
-                  expanded={expanded}
-                  onClick={toggle}
-                  onKeyDownCapture={openFromKeyboard}
-                >
-                  <DisclosureChevron expanded={expanded} />
-                </TitanChip>
-              )}
-            >
-              {menu}
-            </TitanDropdown>
-          ) : (
-            <OtherTitan
-              titan={titan}
-              connected={connected}
-              navigate={navigate}
-              openProject={openProject}
-              addProject={addProject}
-            />
-          )
+          const isSelected = titan.id === selected
 
           return (
             <Fragment key={titan.id}>
               {startsPolis && <span aria-hidden className="polis-gap w-2.5 flex-none" />}
-              {chip}
+              <TitanDropdown
+                label={`${titanTitle(titan)} ${isSelected ? 'menu' : 'projects'}`}
+                chip={({
+                  expanded,
+                  toggle,
+                  openFromKeyboard,
+                }) => (
+                  <TitanChip
+                    titan={titan}
+                    current={isSelected}
+                    expanded={expanded}
+                    onClick={isSelected ? toggle : () => navigate({ url: `/titan/${encodeURIComponent(titan.id)}/` })}
+                    onKeyDownCapture={openFromKeyboard}
+                  >
+                    {isSelected && <DisclosureChevron expanded={expanded} />}
+                  </TitanChip>
+                )}
+              >
+                {isSelected ? menu : (
+                  <OtherTitanMenu
+                    titan={titan}
+                    connected={connected}
+                    openProject={openProject}
+                    addProject={addProject}
+                  />
+                )}
+              </TitanDropdown>
             </Fragment>
           )
         })}

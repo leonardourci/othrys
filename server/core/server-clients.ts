@@ -3,7 +3,7 @@ import { titanChatQueue } from '#titan/chat-queue.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import { threadPath, type LatestMessage } from '#titan/transcripts-read.ts'
-import type { ViewPreferences } from '#preferences/model.ts'
+import type { SavedView } from '#preferences/model.ts'
 import { traces } from '#preferences/view.ts'
 import { effectiveView } from '#settings/store.ts'
 import type { Card } from '#tasks/model.ts'
@@ -27,7 +27,7 @@ const shownTraces = ({
   view,
   card,
 }: {
-  view: ViewPreferences
+  view: SavedView
   card: string
 }) => {
   const {

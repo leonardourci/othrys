@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { claudeProvider, transcriptPath } from '#workers/claude.ts'
 import { createRoutineHelper } from '#routine-helper/runner.ts'
 import { periodStart } from '#usage/spent.ts'
@@ -1384,6 +1384,33 @@ test(
       'ready',
     ))
     expect(await piState()).toBe('signed-out')
+  },
+)
+
+test(
+  'the sign-in command names the login folder only when it is not the default login',
+  async () => {
+    const titan = await othrys.titan()
+    vi.stubEnv(
+      'CODEX_HOME',
+      '',
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const signIn = async ({ folder }: { folder: string }) => (await titan.owner({
+      args: [
+        'account',
+        'sign-in',
+        '--provider',
+        'codex',
+        '--folder',
+        folder,
+      ],
+    })).command
+
+    expect(await signIn({ folder: '~/.codex' })).toBe('codex login')
+    expect(await signIn({ folder: '~/.codex-work' })).toBe('CODEX_HOME=~/.codex-work codex login')
   },
 )
 

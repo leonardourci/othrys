@@ -16,6 +16,8 @@ type FromSchema<S> = S extends {
     : S extends { type: 'string' } ? string
       : never
 
+export const DEFAULT_POLIS = 'shared'
+
 const HOME_OR_ABSOLUTE = /^(\/|~$|~\/)/
 
 const POLIS_SCHEMA = {
@@ -63,7 +65,7 @@ export type Polis = FromSchema<typeof POLIS_SCHEMA>
 
 export const POLEIS_SCHEMA: SettingSchema = {
   type: 'object',
-  description: 'Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. A task’s folder decides its polis, and a folder no polis lists uses the polis of its Titan. With no poleis at all, Othrys works them out from dispatch.workers, dispatch.projects and titans.<id>.dispatch.use.',
+  description: 'Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. A task’s folder decides its polis, and a folder no polis lists uses the polis of its Titan. With no poleis at all, every registered account may be used anywhere.',
   propertyNames: {
     type: 'string',
     pattern: POLIS_NAME.source,

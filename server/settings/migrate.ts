@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { titanIds } from '#core/home-migration.ts'
 import { readNativeTitan } from '#core/native-read.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -9,6 +10,8 @@ import { TitanError } from '#store/errors.ts'
 import { SETTING_KEYS, TITAN_SETTING_KEYS, type Settings } from '#settings/model.ts'
 import { defaultTitanSettings, readSettingsFile, settingsChangesPath, settingsPath, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
+import { readMemory, renamedPolisFiles, saveMemory } from '#memory/files.ts'
+import { withPoleis, type OldSettings } from '#poleis/poleis.service.ts'
 import { canonicalProjectPath, sameProjectPath } from '#projects/identity.ts'
 import { repoProjects } from '#projects/model.ts'
 import { freeName, githubLinks } from '#projects/settings.ts'
@@ -415,8 +418,6 @@ export async function finishSettingsMove({
           columns.find(project => project.repo === id)?.name ?? id
         const { workspace } = viewFor({ state: writer.state })
         const folded = workspace.foldedProjects.filter(id => columnId({ id }) !== id)
-        const widths = Object.entries(workspace.projectWidths)
-          .filter(([id]) => columnId({ id }) !== id)
         const layout = decideView({
           state: writer.state,
           patch: {
@@ -432,19 +433,6 @@ export async function finishSettingsMove({
                 ],
               ])),
               projectOrder: workspace.projectOrder.map(id => columnId({ id })),
-              projectWidths: Object.fromEntries(widths.flatMap(([
-                id,
-                width,
-              ]) => [
-                [
-                  id,
-                  null,
-                ],
-                [
-                  columnId({ id }),
-                  width,
-                ],
-              ])),
             },
           },
           meta: {
@@ -801,4 +789,74 @@ export function migrateDispatchLevels(): string | undefined {
   }
 
   return messages.join('. ') || undefined
+}
+
+export function migratePoleis(): string | undefined {
+  const read = readSettingsFile()
+
+  if (read.issue || !read.text) {
+    return undefined
+  }
+
+  const before = JSON.parse(read.text) as OldSettings
+  const after = withPoleis({ document: before })
+
+  if (isDeepStrictEqual(
+    before,
+    after,
+  )) {
+    return undefined
+  }
+
+  for (const {
+    from,
+    to,
+  } of renamedPolisFiles({
+      before: before.titans,
+      after: after.titans,
+    })) {
+    const text = readMemory({ file: from })
+
+    if (text && !readMemory({ file: to })) {
+      saveMemory({
+        file: to,
+        text,
+      })
+    }
+  }
+
+  replaceFile({
+    path: settingsPath(),
+    text: `${JSON.stringify(
+      after,
+      null,
+      2,
+    )}\n`,
+  })
+  const at = new Date().toISOString()
+
+  for (const key of [
+    'dispatch',
+    'titans',
+    'poleis',
+    'accounts',
+  ] as const) {
+    if (!isDeepStrictEqual(
+      before[key],
+      after[key],
+    )) {
+      appendJournal({
+        path: settingsChangesPath(),
+        entry: {
+          at,
+          actor: 'othrys',
+          key,
+          before: before[key],
+          after: after[key],
+        },
+      })
+    }
+  }
+
+  return `Wrote poleis ${Object.keys(after.poleis ?? {}).join(', ') || 'none'} in place of the account orders and use lists`
 }

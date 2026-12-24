@@ -30,11 +30,11 @@ import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
 import { agentsMidTurn, holdRestarts, reserveIdleRestart } from './host.ts'
-import { allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_ROOT, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
+import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_ROOT, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
 import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
-import { listTitans, nameUnnamedTitans } from './server-titans.ts'
+import { createTitan, listTitans, nameUnnamedTitans } from './server-titans.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from './server-http.ts'
 import { titanIds, titansDir } from './home-migration.ts'
 import { titanRemoval, upgradeCheck, localToken, titanIdentity, claimServer, infoPath, type ServerInfo } from './server-state.ts'
@@ -49,7 +49,7 @@ import { watchPath } from './watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
 import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
-import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, moveSettingsFile } from '#settings/migrate.ts'
+import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, migratePoleis, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
 import { comingChanges } from '#upgrade/coming.ts'
@@ -147,6 +147,7 @@ export async function startServer({
 
     resetSettingsReadCache()
     const renamed = migrateDevelopmentUpgradeChannel()
+    const poleisMigration = migratePoleis()
     const moved = await moveSettingsFile()
     const focusMigration = migrateFocusModeDefault()
     const levelsMigration = migrateDispatchLevels()
@@ -213,6 +214,7 @@ export async function startServer({
 
     for (const name of [
       renamed,
+      poleisMigration,
       moved,
       focusMigration,
       levelsMigration,
@@ -653,6 +655,20 @@ export async function startServer({
         302,
         { location: home },
       ).end()
+    }
+
+    if (SETTINGS_ROUTE.test(path)) {
+      return serveStatic({
+        req,
+        res,
+        path: '/',
+        home,
+        page: {
+          token: localToken(),
+          identity: titanIdentity({ titanId }),
+          base: `/titan/${titanId}/`,
+        },
+      })
     }
 
     serveStatic({
@@ -1173,6 +1189,20 @@ export async function startServer({
     return (await mount({ id })).url
   }
 
+  titanRemoval.replace = async ({
+    titanId: replacedId,
+    polis,
+  }) => {
+    const freshId = await createTitan({
+      name: '',
+      attempt: `replace-${replacedId}`,
+      polis,
+    })
+    await open({ id: freshId })
+
+    return freshId
+  }
+
   titanRemoval.close = async ({ titanId }) => {
     served.delete(titanId)
     const mounted = mounts.get(titanId)
@@ -1488,6 +1518,7 @@ export async function startServer({
     releaseRestarts()
     await voice.close()
     await runnerHub?.close()
+    titanRemoval.replace = undefined
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
     upgradeCheck.ask = undefined

@@ -199,6 +199,7 @@ export async function titanSend({
     const state = loadTitan({ titanId }).state
     const fromOwner = !agentRequest() && ownerActor({ actor: m.actor }) && !m.actor.startsWith('agent:')
     const chosen = withAccount({
+      state,
       agent: titanCandidate({
         state,
         dispatch: effective.dispatch,
@@ -277,6 +278,7 @@ export async function titanSend({
     const state = loadTitan({ titanId }).state
     finishQuotaProbe({
       account: withAccount({
+        state,
         agent: titanCandidate({
           state,
           dispatch: effective.dispatch,

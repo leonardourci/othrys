@@ -1,3 +1,4 @@
+import { fakeGithubTools } from './setup/github.ts'
 import { VOICE_API_VERSION } from '#voice/protocol.ts'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -197,9 +198,9 @@ beforeEach(() => {
     callsFile,
     '',
   )
-  process.env.OTHRYS_GH_AXI = join(
-    import.meta.dirname,
-    'setup/fixtures/upgrade-gh-axi.mjs',
+  Object.assign(
+    process.env,
+    fakeGithubTools({ ghAxi: 'upgrade-gh-axi.mjs' }),
   )
   process.env.OTHRYS_FAKE_UPGRADE_ARTIFACT = configFile
   delete process.env.OTHRYS_VOICE_SERVER

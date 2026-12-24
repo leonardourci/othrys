@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { fileOf, tests } from './test-files.ts'
+import { choosesNoTests, fileOf, tests } from './test-files.ts'
 
 type Scope = {
   always: string[]
@@ -95,7 +95,7 @@ const select = ({ paths }: { paths: string[] }) => {
   }
 
   for (const path of paths) {
-    if (path.endsWith('.md') && !path.startsWith('skills/')) {
+    if (choosesNoTests({ path })) {
       continue
     }
 

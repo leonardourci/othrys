@@ -1,11 +1,10 @@
-import { runFile, runProcess } from '#core/run-process.ts'
+import { ghAxi, githubApi, githubApiPages } from './api.ts'
+import { runProcess } from '#core/run-process.ts'
 import { log } from '#core/diagnostics.ts'
-import { resolve } from 'node:path'
 import type { SourceNote } from '#tasks/model.ts'
 import { failedChecks, pendingChecks, type LinkState, type PendingWorkflow } from '#tasks/delivery/model.ts'
 
 const VIEW_TIMEOUT_MS = 30_000
-const API_PAGE_SIZE = 100
 const BODY_MAX = 8000
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
 const PULL_REQUEST_QUERY = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){url title state isDraft mergeable baseRefName headRefName headRefOid headRepository{nameWithOwner} author{login} comments{totalCount} reviews{totalCount} commits(last:1){nodes{commit{oid statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}}}}}'
@@ -29,39 +28,6 @@ const SKIPPED_CHECK_STATES = new Set([
 const MERGEABLE_CONFLICTS: Record<string, boolean | undefined> = {
   MERGEABLE: false,
   CONFLICTING: true,
-}
-
-export function ghAxi() {
-  const override = process.env.OTHRYS_GH_AXI
-
-  return override ? resolve(override) : 'gh-axi'
-}
-
-export function ghAxiErrorCode({ error }: { error: unknown }): string | undefined {
-  if (!error || typeof error !== 'object') {
-    return undefined
-  }
-
-  const {
-    stdout,
-    stderr,
-  } = error as {
-    stdout?: unknown
-    stderr?: unknown
-  }
-
-  for (const output of [
-    stdout,
-    stderr,
-  ]) {
-    const code = typeof output === 'string' ? /^code: (\S+)[ \t]*\r?$/m.exec(output)?.[1] : undefined
-
-    if (code) {
-      return code
-    }
-  }
-
-  return undefined
 }
 
 // One `  key: value` field of gh-axi's TOON output; a quoted value is a JSON string.
@@ -223,77 +189,6 @@ function landingFromDetails({ details }: {
   }
 
   return landing
-}
-
-export async function githubApi({
-  args,
-  fresh = false,
-  body,
-}: {
-  args: string[]
-  fresh?: boolean
-  body?: unknown
-}): Promise<unknown> {
-  const readOnly = args.length === 1 && args[0]?.startsWith('/')
-  const { stdout } = await runFile({
-    command: ghAxi(),
-    args: [
-      'api',
-      ...args,
-      ...body === undefined ? [] : [
-        '--input',
-        '-',
-      ],
-      '--jq',
-      '{payload: tojson}',
-      '--full',
-    ],
-    input: body === undefined ? undefined : JSON.stringify(body),
-    cacheMs: readOnly && !fresh ? 0 : undefined,
-    options: { timeout: VIEW_TIMEOUT_MS },
-  })
-  const encoded = /^payload: (.+)$/m.exec(stdout)?.[1]
-
-  if (!encoded) {
-    throw new Error('gh-axi returned no API payload')
-  }
-
-  return JSON.parse(JSON.parse(encoded) as string) as unknown
-}
-
-export async function githubApiPages({
-  path,
-  key,
-}: {
-  path: string
-  key?: string
-}): Promise<unknown[]> {
-  const result: unknown[] = []
-  const separator = path.includes('?') ? '&' : '?'
-
-  for (let page = 1; ; page++) {
-    const pagePath = `${path}${separator}per_page=${API_PAGE_SIZE}&page=${page}`
-    const value = await githubApi({ args: [pagePath] })
-    let items: unknown = value
-
-    if (key) {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) {
-        throw new Error('expected a GitHub object')
-      }
-
-      items = (value as Record<string, unknown>)[key]
-    }
-
-    if (!Array.isArray(items)) {
-      throw new Error('expected a GitHub list')
-    }
-
-    result.push(...items)
-
-    if (items.length < API_PAGE_SIZE) {
-      return result
-    }
-  }
 }
 
 export interface PullRequestDetails {

@@ -8,6 +8,7 @@ import type { ObservedStatus } from './observed-status.ts'
 import { CardState } from './card-state.tsx'
 import { CardTitle } from './card-title.tsx'
 import { CardHeading } from './card-shell.tsx'
+import { cardLaunchLevel, LevelBars } from '#web-models/level-bars.tsx'
 
 export function cardTint({
   card,
@@ -63,6 +64,7 @@ export function CardSummary({
   agentDetails,
   heading,
   editing = false,
+  expanded = false,
   tabIndex = -1,
 }: {
   card: Card
@@ -77,9 +79,18 @@ export function CardSummary({
   agentDetails?: ReactNode
   heading?: ReactNode
   editing?: boolean
+  expanded?: boolean
   tabIndex?: number
 }) {
-  const agent = card.agent && <span className="card-agent ml-auto inline-flex text-muted" tabIndex={agentDetails ? 0 : undefined} aria-label={harnessName({ provider: card.agent.provider })}><Icon name={card.agent.provider} /></span>
+  const level = cardLaunchLevel({ card })
+  const agentName = card.agent && harnessName({ provider: card.agent.provider })
+  const agentLabel = level ? `${agentName}, level ${level}` : agentName
+  const agent = card.agent && (
+    <span className="card-agent ml-auto inline-flex items-center gap-1.25 text-muted" tabIndex={agentDetails ? 0 : undefined} aria-label={agentLabel}>
+      {level && <LevelBars level={level} />}
+      <Icon name={card.agent.provider} />
+    </span>
+  )
 
   return (
     <>
@@ -102,7 +113,7 @@ export function CardSummary({
         {heading ?? (!editing && (
           <CardTitle
             title={card.title}
-            expanded={false}
+            expanded={expanded}
             open={open ?? (() => {})}
             data-card={card.id}
             tabIndex={tabIndex}

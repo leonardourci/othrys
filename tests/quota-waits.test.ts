@@ -1104,12 +1104,12 @@ test(
       ],
     })
     await until({
-      what: 'the refused card input to wait for another owner attempt',
+      what: 'the refused card input to wait for another owner attempt and its worker to stop',
       check: () => {
         const state = loadTitan({ titanId: titan.id }).state
         const first = state.cards[midTask.id]?.replies?.find(reply => reply.id === 'quota-card-first')
 
-        return state.accountWaits?.['codex:test'] && first?.state === 'queued' && !first.worker?.session
+        return midWorker.closed && state.accountWaits?.['codex:test'] && first?.state === 'queued' && !first.worker?.session
       },
     })
     await titan.owner({
