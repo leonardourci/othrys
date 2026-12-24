@@ -23,6 +23,7 @@ import { ComposerExpand } from './composer-expand.tsx'
 import { ComposerShortcutHint } from './composer-shortcut-hint.tsx'
 import { useFieldVoice } from './composer-voice.ts'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
+import { isCapturing } from '#web-voice/voice-input.ts'
 import { replyArgs } from './chat-send.ts'
 import { keySendWay, SEND_WAY, SendControl, useEnterWay } from './composer-queue.tsx'
 
@@ -104,6 +105,8 @@ export function Composer({
     scope: form,
     fallback: card === TITAN_CARD,
   })
+
+  const recording = isCapturing({ phase: voice.phase })
 
   const write = ({
     text,
@@ -509,8 +512,8 @@ export function Composer({
             })()
           }}
         />
-        {settings}
-        {meter}
+        {!recording && settings}
+        {!recording && meter}
         {stop && (
           <ComposerAction
             kind="stop"

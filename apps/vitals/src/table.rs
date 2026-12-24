@@ -15,15 +15,17 @@ pub fn of(name: &str, minutes: &[Minute], from: DateTime<Utc>, to: DateTime<Utc>
     let row = row_length(to - from);
     text += "Time          Cores in use     Heat               Memory\n";
     let mut expected = None;
-    for rows in minutes.chunk_by(|one, other| {
-        row_of(one.at, row) == row_of(other.at, row) && other.at - one.at == TimeDelta::minutes(1)
-    }) {
+    for rows in minutes.chunk_by(|one, other| row_of(one.at, row) == row_of(other.at, row)) {
         let at = row_of(rows[0].at, row);
-        if expected.is_some_and(|expected| rows[0].at > expected) {
+        if expected.is_some_and(|expected| at > expected) {
             text += "              nothing read: asleep or off\n";
         }
-        expected = Some(rows[rows.len() - 1].at + TimeDelta::minutes(1));
-        let _ = writeln!(text, "{}  {}", local(at), summary(rows));
+        expected = Some(at + row);
+        let _ = write!(text, "{}  {}", local(at), summary(rows));
+        if (rows.len() as i64) < row.num_minutes() {
+            let _ = write!(text, ", {} min watched", rows.len());
+        }
+        text += "\n";
     }
     text + &heat_summary(minutes)
 }

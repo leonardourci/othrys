@@ -34,7 +34,7 @@ pub fn names(home: &Home) -> Names {
 
 fn saved(home: &Home) -> Option<String> {
     let name = fs::read_to_string(home.path(FILE)).ok()?;
-    clean(&name).ok().flatten()
+    clean(name.trim()).ok().flatten()
 }
 
 pub fn save(home: &Home, name: &str) -> Result<(), Refusal> {
