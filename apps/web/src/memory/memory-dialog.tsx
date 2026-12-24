@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { MemoryFile } from '#memory/files.ts'
 import type { Command } from '#web-app/connection.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -7,6 +7,7 @@ import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
+import { DocumentPlaceContext } from '#web-titan/document-place.ts'
 import { useMemoryText } from './use-memory-text.ts'
 
 const VIEWS = [
@@ -22,11 +23,20 @@ const VIEWS = [
   },
 ]
 
+// The list a document is opened from shows what its header says.
+const withoutHeader = ({ text }: { text: string }) => text.replace(
+  /^---\n[\s\S]*?\n---\n/,
+  '',
+)
+
 export interface OpenMemory {
   file: string
   name: string
   icon: string
 }
+
+// A page is written in HTML, which Markdown would show as its code.
+const isPage = ({ file }: { file: string }) => file.endsWith('.html')
 
 export function MemoryDialog({
   memory,
@@ -34,13 +44,16 @@ export function MemoryDialog({
   command,
   connected,
   notify,
+  openDocument,
   close,
 }: {
   memory: OpenMemory
+  // What the home says about a memory file; a document has none.
   entry?: MemoryFile
   command: Command
   connected: boolean
   notify({ text }: { text: string }): void
+  openDocument({ file }: { file: string }): void
   close(): void
 }) {
   const {
@@ -63,11 +76,27 @@ export function MemoryDialog({
     connected,
     notify,
   })
-  const isEmpty = !entry?.bytes
+  const isDocumentFile = file.startsWith('documents/')
+  const isEmpty = !isDocumentFile && !entry?.bytes
   const [
     view,
     setView,
-  ] = useState(isEmpty ? 'raw' : 'markdown')
+  ] = useState(isEmpty || isPage({ file }) ? 'raw' : 'markdown')
+
+  const place = useMemo(
+    () => isDocumentFile ? {
+      folder: file.slice(
+        0,
+        file.lastIndexOf('/'),
+      ),
+      open: openDocument,
+    } : undefined,
+    [
+      file,
+      isDocumentFile,
+      openDocument,
+    ],
+  )
 
   const finishAndClose = () => {
     finish()
@@ -83,7 +112,7 @@ export function MemoryDialog({
         </span>
       )}
       className="h-dialog-height w-dialog-wide"
-      actions={(
+      actions={!isPage({ file }) && (
         <Segmented
           label="Show the memory as"
           value={view}
@@ -119,7 +148,9 @@ export function MemoryDialog({
             tabIndex={0}
             className="min-h-0 flex-1 overflow-y-auto rounded-md border border-control px-4 py-3"
           >
-            {text && <RichText text={text} />}
+            <DocumentPlaceContext value={place}>
+              {text && <RichText text={isDocumentFile ? withoutHeader({ text }) : text} />}
+            </DocumentPlaceContext>
           </div>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanSummary } from '#core/server-titans.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import { ARCHIVE_FILE, OWNER_FILE, WORKERS_FILE } from '#memory/names.ts'
@@ -20,6 +20,7 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { AddFolder } from './add-folder.tsx'
+import { DocumentsDialog } from './documents-dialog.tsx'
 import { LooksDialog } from './looks-dialog.tsx'
 import { MemoryTiles } from './memory-tiles.tsx'
 import { AddAccount, NameChips } from './polis-chips.tsx'
@@ -59,6 +60,11 @@ type Opened = {
 } | {
   kind: 'memory'
   memory: OpenMemory
+  // The polis whose list of documents it was opened from.
+  from?: string
+} | {
+  kind: 'documents'
+  polis: string
 }
 
 function polisMemories({
@@ -188,6 +194,48 @@ export function PoleisSettings({
     kind: 'memory',
     memory,
   })
+  const [
+    counts,
+    setCounts,
+  ] = useState<Record<string, number>>({})
+  useEffect(
+    () => {
+      if (connected) {
+        command({
+          name: 'documents',
+          args: ['count'],
+        }).then(
+          receipt => setCounts(receipt.counts as Record<string, number>),
+          (error: Error) => notify({ text: error.message }),
+        )
+      }
+    },
+    [connected],
+  )
+  const documentsOf = ({ polis }: { polis: string }) => counts[polis] ? {
+    count: counts[polis],
+    open: () => setOpened({
+      kind: 'documents',
+      polis,
+    }),
+  } : undefined
+  const openDocument = ({
+    file,
+    title,
+    from,
+  }: {
+    file: string
+    title?: string
+    from: string
+  }) => setOpened({
+    kind: 'memory',
+    memory: {
+      file,
+      name: title ?? file.slice(file.lastIndexOf('/') + 1),
+      icon: 'file',
+    },
+    from,
+  })
   const groups = polisGroups({
     titans,
     poleis,
@@ -229,6 +277,28 @@ export function PoleisSettings({
           command={command}
           connected={connected}
           notify={notify}
+          openDocument={({ file }) => openDocument({
+            file,
+            from: opened.from ?? '',
+          })}
+          close={opened.from === undefined ? close : () => setOpened({
+            kind: 'documents',
+            polis: opened.from!,
+          })}
+        />
+      )
+    }
+
+    if (opened?.kind === 'documents') {
+      return (
+        <DocumentsDialog
+          polis={opened.polis}
+          titanName={({ id }) => titans.find(titan => titan.id === id)?.name ?? id}
+          command={command}
+          open={({ document }) => openDocument({
+            ...document,
+            from: opened.polis,
+          })}
           close={close}
         />
       )
@@ -331,13 +401,14 @@ export function PoleisSettings({
   return (
     <div ref={section} tabIndex={-1} className="outline-none">
       <PolisSection name="Shared by all" icon={<Icon name="file" size={ICON_SIZE.heading} />}>
-        <PolisRow label="Memories">
+        <PolisRow label="Memories and documents">
           <MemoryTiles
             memories={[
               ...SHARED,
               ...unclaimed,
             ]}
             files={files}
+            documents={documentsOf({ polis: '' })}
             open={openMemory}
           />
         </PolisRow>
@@ -451,8 +522,13 @@ export function PoleisSettings({
               )}
             </NameChips>
           </PolisRow>
-          <PolisRow label="Memories">
-            <MemoryTiles memories={group.memories} files={files} open={openMemory} />
+          <PolisRow label="Memories and documents">
+            <MemoryTiles
+              memories={group.memories}
+              files={files}
+              documents={documentsOf({ polis: group.name })}
+              open={openMemory}
+            />
           </PolisRow>
         </PolisSection>
       ))}
