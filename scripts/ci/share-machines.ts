@@ -5,8 +5,7 @@ import { githubApi, githubRefused } from '#integrations/github/api.ts'
 
 const REPOSITORY = 'leonardourci/othrys'
 const ENVIRONMENT = 'ci'
-// GitHub Free runs this many jobs at once for the whole account.
-const MACHINES = 20
+const GITHUB_FREE_CONCURRENT_JOBS = 20
 const CHECK_EVERY_MS = 60_000
 const REFUSED_WAIT_MS = 5 * 60_000
 const MAIN_FIRST_LIMIT_MS = 4 * 60_000
@@ -45,10 +44,10 @@ const isBusy = ({ status }: Job) => status === 'IN_PROGRESS' || status === 'QUEU
 
 function freeMachines({ jobs }: { jobs: Jobs }): number {
   const all = [...jobs.values()].flat()
-  const working = all.some(job => job.status === 'IN_PROGRESS')
+  const anyInProgress = all.some(job => job.status === 'IN_PROGRESS')
+  const jobsHoldingMachines = anyInProgress ? all.filter(isBusy).length : 0
 
-  // Jobs that are only queued may be left over in GitHub's answer; nothing holds a machine then.
-  return working ? MACHINES - all.filter(isBusy).length : MACHINES
+  return GITHUB_FREE_CONCURRENT_JOBS - jobsHoldingMachines
 }
 
 export function mainWaits({
