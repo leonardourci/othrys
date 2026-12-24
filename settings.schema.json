@@ -1309,7 +1309,7 @@
           },
           "icon": {
             "type": "string",
-            "description": "The icon the page shows for the polis; leave it out for none.",
+            "description": "The icon the page shows for the polis: temple, walls, harbour, column, theatre, amphora, trireme, lighthouse, acropolis, stoa, lyre, owl. Leave it out for none.",
             "minLength": 1
           },
           "color": {
