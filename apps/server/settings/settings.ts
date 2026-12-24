@@ -1,3 +1,4 @@
+import { DEFAULT_MACHINES } from '#machines/model.ts'
 import { DEFAULT_VOICE } from '#voice/model.ts'
 import { DEFAULT_VIEW } from '#preferences/view.ts'
 import { DEFAULT_DONE_HOURS } from '#tasks/retention-rules.ts'
@@ -18,6 +19,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quotaWarningPercent: 10,
   ...pickView({ view: DEFAULT_VIEW }),
   voice: DEFAULT_VOICE,
+  machines: DEFAULT_MACHINES,
   agents: {},
   doneAfterHours: DEFAULT_DONE_HOURS,
   reviewMinutes: DEFAULT_REVIEW_MINUTES,

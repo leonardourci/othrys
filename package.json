@@ -15,7 +15,7 @@
   "imports": {
     "#desktop/*": "./shells/desktop/*",
     "#shell-scripts/*": "./scripts/shells/*",
-    "#web-*": "./ui/src/*",
+    "#web-*": "./apps/web/src/*",
     "#*.ts": {
       "source": "./apps/server/*.ts",
       "default": "./dist/*.js"
@@ -25,11 +25,11 @@
   },
   "scripts": {
     "build": "node --conditions=source scripts/build/build.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p ui && tsc --noEmit -p shells",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web && tsc --noEmit -p shells",
     "lint": "pnpm run typecheck && eslint . && pnpm run lint:css && pnpm run changelog check && node scripts/ci/test-scope.ts --check",
     "test": "pnpm run build && vitest run",
     "test:quick": "node scripts/ci/quick-tests.ts",
-    "web:dev": "NODE_OPTIONS=--conditions=source vite --configLoader native --config ui/vite.config.ts",
+    "web:dev": "NODE_OPTIONS=--conditions=source vite --configLoader native --config apps/web/vite.config.ts",
     "dev": "OTHRYS_HOME=${OTHRYS_DEV_HOME:-$HOME/.othrys-dev} pnpm run \"/^(dev:server|web:dev)$/\"",
     "dev:server": "node --conditions=source --watch apps/server/cli/othrys.ts serve --titan dev --port ${OTHRYS_DEV_PORT:-4319}",
     "lint:fix": "eslint --fix . && pnpm run changelog check --fix",

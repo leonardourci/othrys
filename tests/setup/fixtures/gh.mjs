@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { join } from 'node:path'
 
 const REASONS = {
   200: 'OK',
@@ -15,24 +15,28 @@ const REASONS = {
 const CODES = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
+  VALIDATION_ERROR: 422,
 }
 const NOT_LOGGED_IN = 4
 const args = process.argv.slice(2)
-const path = args.at(-1)
+const body = args.includes('--input') ? readFileSync(
+  0,
+  'utf8',
+) : undefined
+const method = args.includes('--method') ? args[args.indexOf('--method') + 1] : 'GET'
+const [
+  path,
+  ...fields
+] = args.includes('--method') ? args.slice(args.indexOf('--method') + 2) : args.slice(-1)
 const known = args.find(arg => arg.startsWith('If-None-Match: '))?.slice('If-None-Match: '.length)
 const root = process.env.OTHRYS_FAKE_GITHUB
-
-if (args[0] !== 'api' || args[1] !== '-i') {
-  console.error(`unsupported gh command: ${args.join(' ')}`)
-  process.exit(1)
-}
 
 const answer = ({
   status,
   headers = {},
   body = '',
 }) => {
-  if (root && existsSync(root)) {
+  if (method === 'GET' && root && existsSync(root)) {
     appendFileSync(
       join(
         root,
@@ -73,32 +77,45 @@ const refusal = root && existsSync(refusalFile) ? JSON.parse(readFileSync(
   'utf8',
 )) : undefined
 
-const answerFromFake = () => {
-  const command = process.env.OTHRYS_GH_AXI ?? 'false'
-  const script = extname(command) === '.mjs'
-  const request = [
-    'api',
-    path,
-    '--full',
-  ]
-  const { stdout } = spawnSync(
-    script ? process.execPath : command,
-    script ? [
-      command,
+const askFake = ({ request }) => {
+  const script = process.env.OTHRYS_FAKE_GH_ANSWERS
+
+  return script ? spawnSync(
+    process.execPath,
+    [
+      script,
       ...request,
-    ] : request,
+    ],
     {
       encoding: 'utf8',
+      input: body,
       maxBuffer: Infinity,
     },
-  )
-  const encoded = /^payload: (.+)$/m.exec(stdout ?? '')?.[1]
+  ).stdout ?? '' : ''
+}
+
+const notLoggedIn = () => {
+  console.error('To get started with GitHub CLI, please run:  gh auth login')
+  process.exitCode = NOT_LOGGED_IN
+}
+
+const answerFromFake = () => {
+  const stdout = askFake({
+    request: [
+      'api',
+      ...method === 'GET' ? [] : [method],
+      path,
+      ...fields,
+      '--full',
+    ],
+  })
+  const encoded = /^payload: (.+)$/m.exec(stdout)?.[1]
 
   if (encoded) {
     const body = JSON.parse(encoded)
     const etag = `W/"${createHash('sha256').update(body)
       .digest('hex')}"`
-    const unchanged = known === etag
+    const unchanged = method === 'GET' && known === etag
     answer({
       status: unchanged ? 304 : 200,
       headers: { Etag: etag },
@@ -108,14 +125,34 @@ const answerFromFake = () => {
     return
   }
 
-  const code = /^code: (\S+)$/m.exec(stdout ?? '')?.[1]
-  const status = Number(/\bHTTP (\d{3})\b/.exec(stdout ?? '')?.[1] ?? CODES[code])
+  const code = /^code: (\S+)$/m.exec(stdout)?.[1]
+  const status = Number(/\bHTTP (\d{3})\b/.exec(stdout)?.[1] ?? CODES[code])
+
+  const message = /^error: (.+)$/m.exec(stdout)?.[1]
+
+  if (path === 'graphql' && code === 'NOT_FOUND') {
+    answer({
+      status: 200,
+      body: JSON.stringify({
+        data: { repository: null },
+        errors: [
+          {
+            type: code,
+            message,
+          },
+        ],
+      }),
+    })
+    process.exitCode = 1
+
+    return
+  }
 
   if (status) {
     answer({
       status,
       body: JSON.stringify({
-        message: /^error: (.+)$/m.exec(stdout)?.[1] ?? REASONS[status],
+        message: message ?? REASONS[status],
         status: String(status),
       }),
     })
@@ -124,8 +161,7 @@ const answerFromFake = () => {
   }
 
   if (code === 'AUTH_REQUIRED') {
-    console.error('To get started with GitHub CLI, please run:  gh auth login')
-    process.exitCode = NOT_LOGGED_IN
+    notLoggedIn()
 
     return
   }
@@ -134,7 +170,21 @@ const answerFromFake = () => {
   process.exitCode = 1
 }
 
-if (refusal && path.includes(refusal.path)) {
+const runOther = () => {
+  const stdout = askFake({ request: args })
+  const code = /^code: (\S+)$/m.exec(stdout)?.[1]
+
+  if (code === 'AUTH_REQUIRED') {
+    notLoggedIn()
+  } else if (/^error: /m.test(stdout)) {
+    console.error(stdout)
+    process.exitCode = 1
+  }
+}
+
+if (args[0] !== 'api') {
+  runOther()
+} else if (refusal && path.includes(refusal.path)) {
   answer({
     status: refusal.status,
     headers: refusal.headers,

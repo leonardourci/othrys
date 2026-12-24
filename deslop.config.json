@@ -96,7 +96,7 @@
     {
       "name": "UI",
       "match": [
-        "ui/**"
+        "apps/web/**"
       ],
       "commands": [
         "format"

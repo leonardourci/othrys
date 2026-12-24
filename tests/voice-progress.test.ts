@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { downloadProgress, type VoiceStatus } from '../ui/src/voice/voice-api.ts'
+import { downloadProgress, type VoiceStatus } from '../apps/web/src/voice/voice-api.ts'
 
 const model = {
   id: 'm',
