@@ -110,6 +110,7 @@ export function SettingsJson({
     typed,
     setTyped,
   ] = useState(unsaved ?? '')
+  const [first] = useState(typed)
   const [
     mistakes,
     setMistakes,
@@ -129,6 +130,10 @@ export function SettingsJson({
     setSaved(next)
     setTyped(next.text)
     setMistakes(next.mistakes)
+
+    if (field.current && field.current.value !== next.text) {
+      field.current.value = next.text
+    }
   }
 
   const read = async () => {
@@ -272,6 +277,10 @@ export function SettingsJson({
   }
 
   const status = () => {
+    if (!saved) {
+      return error ? '' : 'Reading settings.json…'
+    }
+
     if (mistakes.length) {
       return `${dirty ? 'Not saved: ' : ''}${countOf({
         count: mistakes.length,
@@ -357,7 +366,8 @@ export function SettingsJson({
               aria-label="settings.json text"
               aria-invalid={mistakes.length > 0}
               className="absolute inset-0 size-full resize-none overflow-hidden border-0 bg-transparent px-3 py-0 font-mono text-code leading-5 whitespace-pre text-transparent caret-ink outline-none"
-              value={typed}
+              // The browser keeps the text, so its undo takes back whole changes and not single letters.
+              defaultValue={first}
               disabled={saved === undefined}
               spellCheck={false}
               autoCapitalize="off"
