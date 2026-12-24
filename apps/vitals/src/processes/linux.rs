@@ -1,0 +1,53 @@
+use super::Process;
+use std::{fs, time::Duration};
+
+pub fn all() -> Vec<Process> {
+    let system = |name| unsafe { libc::sysconf(name) }.unsigned_abs();
+    let (ticks_per_second, page_bytes) =
+        (system(libc::_SC_CLK_TCK).max(1), system(libc::_SC_PAGESIZE));
+    fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let id = entry.ok()?.file_name().to_str()?.parse().ok()?;
+            let stat = fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
+            process(id, &stat, ticks_per_second, page_bytes)
+        })
+        .collect()
+}
+
+/// The name in brackets may hold spaces and brackets, so the fields count from its end.
+fn process(id: u32, stat: &str, ticks_per_second: u64, page_bytes: u64) -> Option<Process> {
+    let (_, after_name) = stat.rsplit_once(')')?;
+    let fields: Vec<&str> = after_name.split_whitespace().collect();
+    let number = |place: usize| fields.get(place)?.parse::<u64>().ok();
+    let (user, system) = (number(11)?, number(12)?);
+    let (children_user, children_system) = (number(13)?, number(14)?);
+    let ticks = user + system + children_user + children_system;
+    Some(Process {
+        id,
+        parent: number(1)?.try_into().ok()?,
+        started: number(19)?,
+        cpu: Duration::from_millis(ticks * 1000 / ticks_per_second),
+        memory_bytes: number(21)? * page_bytes,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_with_brackets_does_not_move_the_fields() {
+        let stat = "812 (a) b (c) S 700 812 700 34816 812 4194560 900 1200 0 0 \
+                    150 50 900 100 20 0 1 0 5551 10485760 256 18446744073709551615";
+        let expected = Process {
+            id: 812,
+            parent: 700,
+            started: 5551,
+            cpu: Duration::from_secs(12),
+            memory_bytes: 256 * 4096,
+        };
+        assert_eq!(process(812, stat, 100, 4096), Some(expected));
+    }
+}

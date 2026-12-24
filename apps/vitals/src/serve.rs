@@ -4,6 +4,8 @@ use crate::{
     log::{Line, Repeats},
     name::{self, names, Names},
     points::{self, Points},
+    processes::Processes,
+    runs::{self, Runs, Told},
     watch::{Watch, EVERY},
     Sensors,
 };
@@ -20,18 +22,21 @@ use tiny_http::{Header, Method, Request, Response, Server};
 
 pub const PORT: u16 = 4748;
 const READERS: usize = 4;
-const LARGEST_BODY: u64 = 1024;
+const LARGEST_BODY: u64 = 16 * 1024;
 const TOO_SLOW: Duration = Duration::from_secs(1);
-const ADDRESSES: [&str; 4] = [
+const ADDRESSES: [&str; 6] = [
     "GET /v1/now",
     "GET /v1/day",
     "GET /v1/history?from=<time>&to=<time>&points=<number>",
     "PUT /v1/name",
+    "GET /v1/runs?from=<time>&to=<time>",
+    "POST /v1/runs",
 ];
 
 struct Service {
     home: Home,
     watch: Mutex<Watch>,
+    runs: Mutex<Runs>,
     repeats: Repeats,
 }
 
@@ -53,9 +58,11 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
     for sample in crate::two_samples(&sensors) {
         watch.add(sample, &home);
     }
+    let runs = Runs::open(&home);
     let service = Arc::new(Service {
         home,
         watch: Mutex::new(watch),
+        runs: Mutex::new(runs),
         repeats: Repeats::default(),
     });
     stop_on_signal(&service)?;
@@ -79,6 +86,7 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
         thread::sleep(EVERY.to_std().unwrap_or_default());
         let started = Instant::now();
         service.watch().add(sensors.sample(), &service.home);
+        service.look_at_runs();
         service.warn_when_slow("vitals.sample", None, started);
     }
 }
@@ -104,6 +112,22 @@ fn stop_on_signal(service: &Arc<Service>) -> io::Result<()> {
 impl Service {
     fn watch(&self) -> MutexGuard<'_, Watch> {
         self.watch.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn runs(&self) -> MutexGuard<'_, Runs> {
+        self.runs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn look_at_runs(&self) {
+        let mut runs = self.runs();
+        if !runs.needs_processes() {
+            return;
+        }
+        let looked = runs.look(Utc::now(), &Processes::now(), &self.home);
+        if let Err(error) = looked {
+            self.repeats
+                .write(Line::error("vitals.runs", &error), &self.home);
+        }
     }
 
     fn answer(&self, mut request: Request) {
@@ -157,6 +181,12 @@ impl Service {
                 }
             }
             (Method::Put, "/v1/name") => self.rename(request),
+            (Method::Get, "/v1/runs") => {
+                let from = time(query, "from")?.unwrap_or(to - TimeDelta::days(1));
+                let to = time(query, "to")?.unwrap_or(to);
+                Ok(runs_between(&self.home, from, to))
+            }
+            (Method::Post, "/v1/runs") => self.tell_run(request),
             (_, path) if address(path) == UNKNOWN => Err(Refused {
                 status: 404,
                 why: "There is no such address. GET / lists them.".to_owned(),
@@ -169,21 +199,7 @@ impl Service {
     }
 
     fn rename(&self, request: &mut Request) -> Result<Value, Refused> {
-        let json = header(request, "Content-Type")
-            .is_some_and(|kind| kind.split(';').next().unwrap_or("").trim() == "application/json");
-        if !json {
-            return Err(Refused {
-                status: 415,
-                why: "Send the name as application/json.".to_owned(),
-            });
-        }
-        let mut body = String::new();
-        request
-            .as_reader()
-            .take(LARGEST_BODY)
-            .read_to_string(&mut body)
-            .map_err(|_| Refused::bad("The body could not be read."))?;
-        let body: Value = serde_json::from_str(&body).unwrap_or_default();
+        let body: Value = json_body(request)?;
         let name = match body.get("name") {
             Some(Value::String(name)) => name,
             Some(Value::Null) => "",
@@ -202,6 +218,23 @@ impl Service {
             why: refusal.to_string(),
         })?;
         Ok(json!(names(&self.home)))
+    }
+
+    fn tell_run(&self, request: &mut Request) -> Result<Value, Refused> {
+        refuse_other_computers(request)?;
+        let told: Told = json_body(request)?;
+        self.runs()
+            .tell(told, Utc::now(), Processes::now, &self.home)
+            .map(|run| json!(run))
+            .map_err(|refusal| Refused {
+                status: match refusal {
+                    runs::Refusal::Wrong(_) => 400,
+                    runs::Refusal::Unknown => 404,
+                    runs::Refusal::TooMany => 409,
+                    runs::Refusal::NotSaved(_) => 500,
+                },
+                why: refusal.to_string(),
+            })
     }
 
     fn warn_when_slow(
@@ -226,6 +259,12 @@ impl Service {
 pub fn span(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
     let mut answer = heading(home, from, to);
     answer["minutes"] = json!(history::between(home, from, to).collect::<Vec<_>>());
+    answer
+}
+
+pub fn runs_between(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
+    let mut answer = heading(home, from, to);
+    answer["runs"] = json!(runs::between(home, from, to));
     answer
 }
 
@@ -270,6 +309,38 @@ impl Refused {
     }
 }
 
+fn json_body<T: serde::de::DeserializeOwned>(request: &mut Request) -> Result<T, Refused> {
+    let is_json = header(request, "Content-Type")
+        .is_some_and(|kind| kind.split(';').next().unwrap_or("").trim() == "application/json");
+    if !is_json {
+        return Err(Refused {
+            status: 415,
+            why: "Send it as application/json.".to_owned(),
+        });
+    }
+    let mut body = String::new();
+    request
+        .as_reader()
+        .take(LARGEST_BODY)
+        .read_to_string(&mut body)
+        .map_err(|_| Refused::bad("The body could not be read."))?;
+    serde_json::from_str(&body)
+        .map_err(|_| Refused::bad("The body is not the JSON of this address."))
+}
+
+/// `tailscale serve` passes on who asked, so what ran here is told only from here.
+fn refuse_other_computers(request: &Request) -> Result<(), Refused> {
+    let passed_on = header(request, "X-Forwarded-For").is_some()
+        || header(request, "Host").is_some_and(|host| host.contains(".ts.net"));
+    if passed_on {
+        return Err(Refused {
+            status: 403,
+            why: "Only programs on this computer can say what runs here.".to_owned(),
+        });
+    }
+    Ok(())
+}
+
 fn refuse_web_pages(request: &Request) -> Result<(), Refused> {
     let from_a_page =
         header(request, "Origin").is_some() || header(request, "Sec-Fetch-Site").is_some();
@@ -303,6 +374,7 @@ fn address(path: &str) -> &'static str {
         "/v1/day" => "/v1/day",
         "/v1/history" => "/v1/history",
         "/v1/name" => "/v1/name",
+        "/v1/runs" => "/v1/runs",
         _ => UNKNOWN,
     }
 }

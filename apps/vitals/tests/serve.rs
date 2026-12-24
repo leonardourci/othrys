@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
-    net::TcpStream,
+    net::{TcpListener, TcpStream},
     path::Path,
     process::{Child, Command, Output, Stdio},
 };
@@ -293,6 +293,119 @@ fn a_taken_port_is_said_and_logged() {
     let log = vitals.log();
     assert_eq!(log[1]["operation"], "vitals.start");
     assert_eq!(log[1]["code"], "IO_ADDRINUSE");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_command_runs_as_if_typed_alone_and_is_kept_with_what_it_used() {
+    let vitals = Vitals::serving();
+    let port = vitals.address.rsplit(':').next().unwrap();
+    let busy = "i=0; while [ $i -lt 300000 ]; do i=$((i+1)); done";
+    let script = format!("sh -c '{busy}'; echo out; echo err >&2; exit 3");
+    let output = vitals.run(&[
+        "run",
+        "--port",
+        port,
+        "--name",
+        "A busy loop",
+        "--ref",
+        "task-1",
+        "--",
+        "sh",
+        "-c",
+        &script,
+    ]);
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(output.stdout, b"out\n");
+    assert_eq!(output.stderr, b"err\n");
+
+    let runs = vitals.get("/v1/runs")["runs"].clone();
+    let [run] = &runs.as_array().unwrap()[..] else {
+        panic!("{runs}");
+    };
+    assert_eq!(run["name"], "A busy loop");
+    assert_eq!(
+        (&run["kind"], &run["ref"]),
+        (&json!("command"), &json!("task-1"))
+    );
+    assert_eq!(
+        (&run["state"], &run["exitCode"]),
+        (&json!("ended"), &json!(3))
+    );
+    assert!(run["cores"]["average"].as_f64().unwrap() > 0.0, "{run}");
+    assert!(run["memory"]["mostBytes"].as_u64().unwrap() > 0, "{run}");
+    let text = String::from_utf8(vitals.run(&["runs"]).stdout).unwrap();
+    assert!(text.contains("A busy loop, exit code 3"), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_command_runs_also_when_nobody_keeps_it() {
+    let home = tempfile::tempdir().unwrap();
+    let nobody = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = nobody.local_addr().unwrap().port().to_string();
+    drop(nobody);
+    let run = |command: &[&str]| {
+        let args = [&["run", "--port", &port, "--"], command].concat();
+        self::command(home.path(), &args).output().unwrap()
+    };
+    let output = run(&["sh", "-c", "echo out; exit 4"]);
+    assert_eq!(output.status.code(), Some(4));
+    assert_eq!(output.stdout, b"out\n");
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(error.contains("is not kept"), "{error}");
+    assert_eq!(run(&["no-such-program"]).status.code(), Some(127));
+}
+
+#[cfg(unix)]
+#[test]
+fn stopping_the_run_stops_its_command() {
+    let vitals = Vitals::serving();
+    let port = vitals.address.rsplit(':').next().unwrap();
+    let args = [
+        "run",
+        "--port",
+        port,
+        "--",
+        "sh",
+        "-c",
+        "echo ready; exec sleep 600",
+    ];
+    let mut run = command(vitals.home.path(), &args)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    let mut output = BufReader::new(run.stdout.take().unwrap());
+    output.read_line(&mut ready).unwrap();
+    let stop = format!("kill {}", run.id());
+    assert!(Command::new("sh")
+        .args(["-c", &stop])
+        .status()
+        .unwrap()
+        .success());
+    assert_eq!(run.wait().unwrap().code(), Some(128 + 15));
+    assert_eq!(output.read_line(&mut ready).unwrap(), 0);
+    assert_eq!(vitals.get("/v1/runs")["runs"][0]["exitCode"], 143);
+}
+
+#[test]
+fn only_programs_on_this_computer_say_what_runs_here() {
+    let vitals = Vitals::serving();
+    let json = "Content-Type: application/json";
+    let body = r#"{"id":"1","name":"Taken over"}"#;
+    for headers in [
+        [json, "Host: homelab.tail1234.ts.net"],
+        [json, "X-Forwarded-For: 100.64.0.9"],
+        [json, "Origin: https://page.example"],
+    ] {
+        assert_eq!(vitals.ask("POST /v1/runs", &headers, body).0, 403);
+    }
+    let answer = vitals.get("/v1/runs");
+    assert_eq!(answer["runs"], json!([]));
+    let (status, _) = vitals.ask("GET /v1/runs", &["Host: homelab.tail1234.ts.net"], "");
+    assert_eq!(status, 200);
+    assert_eq!(vitals.ask("POST /v1/runs", &[json], body).0, 200);
 }
 
 /// The same fields everywhere; what one computer does not know may be null.

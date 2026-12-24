@@ -1,0 +1,248 @@
+use chrono::{DateTime, TimeDelta, Utc};
+use othrys_vitals::{
+    home::Home,
+    processes::{Process, Processes},
+    runs::{self, Cores, Memory, Refusal, Run, Runs, State, Told},
+};
+use std::time::Duration;
+
+const SHELL: u32 = 100;
+const MEGABYTE: u64 = 1024 * 1024;
+
+fn time(text: &str) -> DateTime<Utc> {
+    format!("2026-12-24T{text}Z").parse().unwrap()
+}
+
+fn process(id: u32, parent: u32, cpu_seconds: u64, megabytes: u64) -> Process {
+    Process {
+        id,
+        parent,
+        started: 1,
+        cpu: Duration::from_secs(cpu_seconds),
+        memory_bytes: megabytes * MEGABYTE,
+    }
+}
+
+struct Computer {
+    folder: tempfile::TempDir,
+    runs: Runs,
+}
+
+impl Computer {
+    fn new() -> Self {
+        Self {
+            folder: tempfile::tempdir().unwrap(),
+            runs: Runs::default(),
+        }
+    }
+
+    fn home(&self) -> Home {
+        Home::at(self.folder.path())
+    }
+
+    fn tell(&mut self, at: &str, told: Told, all: Vec<Process>) -> Result<Run, Refusal> {
+        let home = self.home();
+        self.runs.tell(told, time(at), || Processes::of(all), &home)
+    }
+
+    fn start(&mut self, at: &str, all: Vec<Process>) {
+        self.tell(at, build(), all).unwrap();
+    }
+
+    fn look(&mut self, at: &str, all: Vec<Process>) {
+        let home = self.home();
+        self.runs
+            .look(time(at), &Processes::of(all), &home)
+            .unwrap();
+    }
+
+    fn day(&self) -> Vec<Run> {
+        runs::between(&self.home(), time("00:00:00"), time("23:59:59"))
+    }
+}
+
+fn build() -> Told {
+    Told {
+        id: "build-1".to_owned(),
+        name: Some("Android build".to_owned()),
+        pid: Some(SHELL),
+        ..Told::default()
+    }
+}
+
+fn end(exit_code: i64) -> Told {
+    Told {
+        id: "build-1".to_owned(),
+        exit_code: Some(exit_code),
+        ..Told::default()
+    }
+}
+
+#[test]
+fn a_run_is_measured_with_everything_it_started() {
+    let mut computer = Computer::new();
+    computer.start("10:00:00", vec![process(SHELL, 1, 5, 10)]);
+    computer.look(
+        "10:00:10",
+        vec![
+            process(SHELL, 1, 5, 10),
+            process(200, SHELL, 20, 300),
+            process(300, 200, 10, 90),
+            process(999, 1, 500, 9_000),
+        ],
+    );
+    let after = vec![process(SHELL, 1, 45, 10)];
+    let run = computer.tell("10:00:20", end(3), after).unwrap();
+    assert_eq!((run.state, run.exit_code), (State::Ended, Some(3)));
+    assert_eq!(run.end, Some(time("10:00:20")));
+    let cores = Cores {
+        average: 2.0,
+        most: 3.0,
+    };
+    assert_eq!(run.cores, Some(cores));
+    let memory = Memory {
+        average_bytes: 140 * MEGABYTE,
+        most_bytes: 400 * MEGABYTE,
+    };
+    assert_eq!(run.memory, Some(memory));
+    assert_eq!(computer.day(), [run]);
+}
+
+#[test]
+fn saying_the_same_again_changes_nothing() {
+    let mut computer = Computer::new();
+    let all = || vec![process(SHELL, 1, 5, 10)];
+    computer.start("10:00:00", all());
+    let again = computer.tell("10:01:00", build(), all()).unwrap();
+    assert_eq!(again.start, time("10:00:00"));
+    assert_eq!(again.state, State::Running);
+
+    let ended = computer.tell("10:02:00", end(0), all()).unwrap();
+    assert_eq!(computer.tell("10:03:00", end(1), all()).unwrap(), ended);
+    assert_eq!(computer.tell("10:04:00", build(), all()).unwrap(), ended);
+    assert_eq!(computer.day(), [ended]);
+}
+
+#[test]
+fn an_exit_code_told_after_the_process_is_gone_still_counts() {
+    let mut computer = Computer::new();
+    computer.start("10:00:00", vec![process(SHELL, 1, 5, 10)]);
+    computer.look("10:00:05", vec![process(SHELL, 1, 6, 10)]);
+    computer.look("10:00:10", vec![]);
+    assert_eq!(computer.day()[0].state, State::Running);
+    let run = computer.tell("10:00:11", end(2), vec![]).unwrap();
+    assert_eq!(run.exit_code, Some(2));
+}
+
+#[test]
+fn a_run_ends_by_itself_when_its_process_is_gone_or_another_took_its_id() {
+    for later in [
+        vec![],
+        vec![Process {
+            started: 2,
+            ..process(SHELL, 1, 900, 10)
+        }],
+    ] {
+        let mut computer = Computer::new();
+        computer.start("10:00:00", vec![process(SHELL, 1, 5, 10)]);
+        computer.look("10:00:05", vec![process(SHELL, 1, 10, 10)]);
+        computer.look("10:00:10", later.clone());
+        computer.look("10:01:30", later);
+        let run = computer.day().remove(0);
+        assert_eq!((run.state, run.exit_code), (State::Ended, None));
+        assert_eq!(run.end, Some(time("10:00:05")));
+        assert_eq!(run.cores.unwrap().average, 1.0);
+    }
+}
+
+#[test]
+fn a_restart_keeps_the_runs_that_go_on() {
+    let mut computer = Computer::new();
+    computer.start("10:00:00", vec![process(SHELL, 1, 0, 10)]);
+    computer.look("10:00:10", vec![process(SHELL, 1, 20, 10)]);
+    computer.runs.save_active(&computer.home()).unwrap();
+    computer.runs = Runs::open(&computer.home());
+    let after = vec![process(SHELL, 1, 40, 10)];
+    let run = computer.tell("10:00:20", end(0), after).unwrap();
+    assert_eq!(run.start, time("10:00:00"));
+    assert_eq!(run.cores.unwrap().average, 2.0);
+}
+
+#[test]
+fn a_sleep_does_not_thin_out_what_a_run_used() {
+    let mut computer = Computer::new();
+    computer.start("10:00:00", vec![process(SHELL, 1, 0, 10)]);
+    computer.look("10:00:10", vec![process(SHELL, 1, 20, 10)]);
+    computer.look("11:00:00", vec![process(SHELL, 1, 21, 10)]);
+    let after = vec![process(SHELL, 1, 41, 10)];
+    let run = computer.tell("11:00:10", end(0), after).unwrap();
+    assert_eq!(run.cores.unwrap().average, 2.0);
+}
+
+#[test]
+fn a_run_missed_while_the_program_was_off_can_be_told_later_once() {
+    let mut computer = Computer::new();
+    let missed = || Told {
+        id: "turn-7".to_owned(),
+        name: Some("Titan's turn".to_owned()),
+        reference: Some("task-5cc0e461".to_owned()),
+        start: Some("2026-12-22T23:50:00Z".parse().unwrap()),
+        end: Some("2026-12-23T00:10:00Z".parse().unwrap()),
+        ..Told::default()
+    };
+    let run = computer.tell("10:00:00", missed(), vec![]).unwrap();
+    assert_eq!(run.state, State::Ended);
+    assert_eq!((run.cores, run.memory), (None, None));
+    computer.tell("10:00:01", missed(), vec![]).unwrap();
+    let day = TimeDelta::days(1);
+    for (days_ago, count) in [(0, 0), (1, 1), (2, 1), (3, 0)] {
+        let from = time("00:00:00") - day * days_ago;
+        let found = runs::between(&computer.home(), from, from + day);
+        assert_eq!(found.len(), count, "{days_ago} days ago");
+    }
+    let both = runs::between(
+        &computer.home(),
+        time("00:00:00") - day * 2,
+        time("00:00:00"),
+    );
+    assert_eq!(both, [run]);
+}
+
+#[test]
+fn a_call_that_makes_no_sense_is_refused() {
+    let mut computer = Computer::new();
+    let mut refused = |told: Told| computer.tell("10:00:00", told, vec![]).unwrap_err();
+    assert!(matches!(refused(end(0)), Refusal::Unknown));
+    let without_name = Told {
+        name: None,
+        ..build()
+    };
+    assert!(matches!(refused(without_name), Refusal::Wrong(_)));
+    let without_id = Told {
+        id: String::new(),
+        ..build()
+    };
+    assert!(matches!(refused(without_id), Refusal::Wrong(_)));
+    let backwards = Told {
+        start: Some(time("09:00:00")),
+        end: Some(time("08:00:00")),
+        ..build()
+    };
+    assert!(matches!(refused(backwards), Refusal::Wrong(_)));
+    assert_eq!(computer.day(), []);
+}
+
+#[test]
+fn the_newest_run_comes_first() {
+    let mut computer = Computer::new();
+    for (at, id) in [("10:00:00", "a"), ("12:00:00", "b"), ("11:00:00", "c")] {
+        let told = Told {
+            id: id.to_owned(),
+            pid: None,
+            ..build()
+        };
+        computer.tell(at, told, vec![]).unwrap();
+    }
+    let ids: Vec<String> = computer.day().into_iter().map(|run| run.id).collect();
+    assert_eq!(ids, ["b", "c", "a"]);
+}

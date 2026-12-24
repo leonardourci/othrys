@@ -1,7 +1,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 #[cfg(windows)]
 use othrys_vitals::login;
-use othrys_vitals::{history, home::Home, install, log, name, serve, table};
+use othrys_vitals::{history, home::Home, install, log, name, run_command, runs, serve, table};
 use serde_json::json;
 use std::process::ExitCode;
 
@@ -15,6 +15,10 @@ Usage: othrys-vitals [command] [--json]
   history --from <time> [--to <time>] [--points <number>]
                                     any time it was watched, such as 2026-12-24T15:00:00Z;
                                     with --points and --json as at most so many points
+  runs [--from <time>] [--to <time>]
+                                    what ran, how long and what it used; without times the last day
+  run [--name <name>] [--kind <kind>] [--ref <text>] -- <command>
+                                    run a command and keep what it used; ends with its exit code
   name                              the name this computer goes by
   name <new name>                   give it another name
   name --reset                      go back to the computer's own name
@@ -23,7 +27,7 @@ Usage: othrys-vitals [command] [--json]
   uninstall                         stop it and take it away; the history stays
   logs                              what the program itself did, one JSON line for each action
 
-  --json      now, day, history and name as JSON
+  --json      now, day, history, runs and name as JSON
   --version   the version of this program
   --help      this text";
 
@@ -31,6 +35,15 @@ type Failure = Box<dyn std::error::Error>;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|command| command == "run") {
+        return match run_command(args) {
+            Ok(code) => ExitCode::from(code as u8),
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::from(127)
+            }
+        };
+    }
     match run(args) {
         Ok(text) => {
             print!("{text}");
@@ -82,6 +95,20 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
                 None => Ok(history(&home, from, to, as_json)),
             }
         }
+        "runs" => {
+            let now = Utc::now();
+            let from = take_value(&mut args, "--from")?;
+            let to = take_value(&mut args, "--to")?;
+            nothing_left(&args)?;
+            let a_day_ago = now - TimeDelta::days(1);
+            let from = from.map_or(Ok(a_day_ago), |from| serve::parse_time(&from))?;
+            let to = to.map_or(Ok(now), |to| serve::parse_time(&to))?;
+            Ok(if as_json {
+                format!("{}\n", serve::runs_between(&home, from, to))
+            } else {
+                table::of_runs(&runs::between(&home, from, to), now)
+            })
+        }
         "name" => {
             let reset = take_flag(&mut args, "--reset");
             match (args.is_empty(), reset) {
@@ -98,12 +125,7 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
             })
         }
         "serve" => {
-            let port = match take_value(&mut args, "--port")? {
-                Some(port) => port
-                    .parse()
-                    .map_err(|_| format!("--port cannot be {port}."))?,
-                None => serve::PORT,
-            };
+            let port = port(&mut args)?;
             #[cfg(windows)]
             if take_flag(&mut args, "--background") {
                 nothing_left(&args)?;
@@ -130,6 +152,31 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
         "--version" => Ok(format!("othrys-vitals {}\n", env!("CARGO_PKG_VERSION"))),
         "--help" | "-h" | "help" => Ok(format!("{HELP}\n")),
         _ => Err(format!("Unknown command: {command}\n\n{HELP}").into()),
+    }
+}
+
+fn run_command(mut args: Vec<String>) -> Result<i32, Failure> {
+    let dashes = args.iter().position(|arg| arg == "--");
+    let dashes = dashes.ok_or("Say what to run after two dashes: run -- <command>.")?;
+    let command = args.split_off(dashes + 1);
+    let mut options = args[1..dashes].to_vec();
+    let wanted = run_command::Wanted {
+        port: port(&mut options)?,
+        name: take_value(&mut options, "--name")?,
+        kind: take_value(&mut options, "--kind")?,
+        reference: take_value(&mut options, "--ref")?,
+        command,
+    };
+    nothing_left(&options)?;
+    Ok(run_command::run(wanted)?)
+}
+
+fn port(args: &mut Vec<String>) -> Result<u16, Failure> {
+    match take_value(args, "--port")? {
+        Some(port) => port
+            .parse()
+            .map_err(|_| format!("--port cannot be {port}.").into()),
+        None => Ok(serve::PORT),
     }
 }
 
