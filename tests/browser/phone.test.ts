@@ -413,7 +413,10 @@ for (const engine of ENGINES) {
         })
         await until({
           what: `the chat to be as wide as its box at ${width}px`,
-          check: () => messages.evaluate(element => element.clientWidth > 0 && element.scrollWidth === element.clientWidth),
+          check: () => messages.evaluate(({
+            clientWidth,
+            scrollWidth,
+          }) => clientWidth > 0 && scrollWidth === clientWidth),
         })
       }
     },
