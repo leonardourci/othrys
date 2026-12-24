@@ -21,6 +21,9 @@ const EVENTS = [
   },
   {
     operation: 'voice.transcription',
+    at: new Date(Date.now() - 60_000).toISOString(),
+    level: 'warn',
+    pid: 4242,
     audioSeconds: 10,
     decodeMs: 20,
     inferenceMs: 40,
@@ -33,6 +36,8 @@ const EVENTS = [
   {
     operation: 'voice.error',
     action: 'transcribe',
+    level: 'error',
+    code: 'IO_NOTFOUND',
     message: 'PRIVATE_ERROR_MUST_NOT_APPEAR',
   },
   {

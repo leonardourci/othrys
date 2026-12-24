@@ -46,7 +46,23 @@ export function connectProgram({
     error,
   })
 
+  const connected = ({
+    action,
+    since,
+    pid,
+  }: {
+    action: 'started' | 'found' | 'replaced'
+    since: number
+    pid: number
+  }) => log({
+    operation: `${name}.process.connect`,
+    action,
+    pid,
+    ms: performance.now() - since,
+  })
+
   const connect = async () => {
+    const since = performance.now()
     const binary = await installed()
     const checksum = binary ? await fileChecksum({ path: binary }) : undefined
     const running = await findProcess({ name })
@@ -56,7 +72,14 @@ export function connectProgram({
 
     if (running && fits) {
       try {
-        return await follow(running)
+        const found = await follow(running)
+        connected({
+          action: 'found',
+          since,
+          pid: running.pid,
+        })
+
+        return found
       } catch (error) {
         failed({ error })
       }
@@ -68,16 +91,22 @@ export function connectProgram({
 
     const takeOver = running ? await handOver?.(running) : undefined
     await stopProcess({ name })
-    const started = await follow(await startProcess({
+    const started = await startProcess({
       name,
       apiVersion,
       binary,
       checksum,
       signal: closing.signal,
-    }))
-    await takeOver?.(started)
+    })
+    const followed = await follow(started)
+    connected({
+      action: running ? 'replaced' : 'started',
+      since,
+      pid: started.pid,
+    })
+    await takeOver?.(followed)
 
-    return started
+    return followed
   }
 
   const url = (): Promise<string> => {
@@ -165,8 +194,18 @@ export function connectProgram({
       closing.abort()
       await connection?.catch(() => undefined)
 
-      if (!restarting) {
+      const running = await findProcess({ name })
+
+      if (running && !restarting) {
         await stopProcess({ name })
+      }
+
+      if (running) {
+        log({
+          operation: `${name}.process.leave`,
+          action: restarting ? 'kept' : 'stopped',
+          pid: running.pid,
+        })
       }
     },
   }

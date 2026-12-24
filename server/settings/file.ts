@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, rmSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#core/command-meta.ts'
 import { log } from '#core/diagnostics.ts'
@@ -286,6 +286,8 @@ export function onHandEdit({ listener }: { listener: HandEdit }): () => void {
   return () => handEditListeners.delete(listener)
 }
 
+const UNREAD_AT_START = 'unread'
+
 let applied: {
   key: string
   revision: number
@@ -486,7 +488,7 @@ export function readSettingsFile(): SettingsFileRead {
       ? emptySettings()
       : checkSettingsDocument({ value: JSON.parse(text) as unknown })
 
-    if (previous && previous.text !== text) {
+    if (previous && previous.key !== UNREAD_AT_START && previous.text !== text) {
       const at = new Date().toISOString()
       recordChanges({
         before: previous.document,
@@ -529,7 +531,7 @@ export function readSettingsFile(): SettingsFileRead {
 
     if (!previous) {
       applied = {
-        key: 'unread',
+        key: UNREAD_AT_START,
         revision: 0,
         text: '',
         document,
@@ -551,6 +553,14 @@ export function readSettingsFile(): SettingsFileRead {
       issue,
     }
   }
+}
+
+export function unreadSettings(): string | undefined {
+  const { issue } = readSettingsFile()
+
+  return issue && applied?.key === UNREAD_AT_START
+    ? `Othrys starts no agent until ${settingsPath()} is right again. ${issue}. The last good values are in ${basename(settingsChangesPath())} beside it.`
+    : undefined
 }
 
 export function settingsReplacement({ value }: { value: unknown }): {
