@@ -2,6 +2,7 @@ import { readEvents } from '#core/event-log.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { sqlite } from '#store/sqlite.ts'
 import { loadTitan } from '#core/store.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,6 +11,7 @@ import { transcriptPath } from '#workers/claude.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { WorkerOptions } from 'node:worker_threads'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
+import { taskFolder } from './setup/task-folder.ts'
 import { git } from './setup/upgrade.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { createProject } from './setup/projects.ts'
@@ -368,6 +370,70 @@ test(
       )
       expect(await found()).toEqual(['Renew the passport'])
     }
+  },
+)
+
+test(
+  'a search after a finished turn keeps what it indexed, though the logs end in chat and state lines',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'indexed' })
+    const { id } = await titan.task({ key: 'indexed' })
+    const session = await titan.chat({ text: 'hello' })
+    await until({
+      what: 'the logs to end in lines that are no records',
+      check: () => {
+        const ending = readFileSync(
+          join(
+            taskFolder({ task: id }),
+            'task.log',
+          ),
+          'utf8',
+        ).trimEnd()
+          .split('\n')
+          .slice(-1)
+          .map(line => (JSON.parse(line) as { t: string }).t)
+
+        return session.answered === 1 && [
+          'chat',
+          'state',
+        ].includes(ending[0]!)
+      },
+    })
+    const query = () => search({
+      titan,
+      text: 'hello',
+    })
+    await query()
+    const db = new (sqlite().DatabaseSync)(join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+      'oracle.db',
+    ))
+    onTestFinished(() => db.close())
+    const sources = [
+      `task:${id}`,
+      `titan:${titan.id}`,
+    ]
+
+    for (const source of sources) {
+      db.prepare(`INSERT INTO docs(card, kind, at, text, source, pos, part)
+        VALUES('kept', 'note', '2026-01-05T10:00:00.000Z', 'kept', ?, 0, 99)`).run(source)
+    }
+
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'indexed',
+        '--text',
+        'hello again',
+      ],
+    })
+    await query()
+    expect(db.prepare('SELECT source FROM docs WHERE card=\'kept\' ORDER BY source').all()
+      .map(row => row.source)).toEqual(sources)
   },
 )
 

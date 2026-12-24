@@ -21,6 +21,7 @@ beforeAll(async () => {
 })
 
 interface StateLine {
+  v: number
   at: string
   by: string
   from: string
@@ -167,6 +168,7 @@ test.each([
       index,
       line,
     ] of settled.entries()) {
+      expect(line.v).toBe(2)
       expect(line.from).toBe(settled[index - 1]?.to ?? 'not started')
     }
 
