@@ -1,16 +1,21 @@
-import { useState } from 'react'
-import { clock, fullTime } from '#web-shared/time.ts'
+import { useState, type ReactNode } from 'react'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
 
-export function TouchLineTime({ at }: { at: string }) {
+export function TouchLineDetail({
+  detail,
+  children,
+}: {
+  detail: ReactNode
+  children: ReactNode
+}) {
   const [
-    full,
-    setFull,
+    open,
+    setOpen,
   ] = useState(false)
 
   return (
-    <InlineButton aria-expanded={full} onClick={() => setFull(!full)}>
-      <time dateTime={at}>{full ? fullTime({ at }) : clock({ at })}</time>
+    <InlineButton aria-expanded={open} onClick={() => setOpen(!open)}>
+      {open ? detail : children}
     </InlineButton>
   )
 }
