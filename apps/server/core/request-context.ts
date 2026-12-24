@@ -10,6 +10,7 @@ type Request = {
   stdin?: string
   invocation: {
     name?: string
+    plain?: boolean
   }
   exitCode?: number
 }

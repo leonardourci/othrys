@@ -24,6 +24,7 @@ import { pullRequestColumn } from '#tasks/delivery/link-column.ts'
 import { log } from './diagnostics.ts'
 import { background } from './background.ts'
 import { durableEvent } from './event-policy.ts'
+import { queueStateLines } from '#tasks/state-lines.ts'
 import { appendActivity, isTurnRecord, turnFact, turnSession } from './activity-log.ts'
 import type { LogFact } from '#store/log.ts'
 import { enqueueSteering } from '#workers/inbox.ts'
@@ -789,6 +790,15 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
       }
 
       for (const stage of stages) {
+        stage.committed.push(() => queueStateLines({
+          home,
+          titan: stage.id,
+          before: stage.initial,
+          after: stage.held.state,
+          events: stage.pending,
+          movedIn: stage.incoming,
+        }))
+
         for (const run of stage.committed) {
           try {
             run()

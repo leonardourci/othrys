@@ -5,7 +5,7 @@ import { hash } from 'node:crypto'
 import { join } from 'node:path'
 import { TitanError } from './errors.ts'
 import { readHomeFilesSteps, type FileLog, type TitanFiles } from './file-home.ts'
-import { CHAT_KIND, plainJson, prepareLog, type LogEntry, type LogFact, type LogPosition } from './log.ts'
+import { CHAT_KIND, STATE_KIND, plainJson, prepareLog, type LogEntry, type LogFact, type LogPosition } from './log.ts'
 import type { FileSnapshot } from './snapshot.ts'
 import { taskFolderIn } from './task-index.ts'
 
@@ -220,6 +220,18 @@ export function applyFileFacts<Value>({
     next.value = plainJson({ value })
     next.position = prepared.position
 
+    if (fact.t === STATE_KIND) {
+      appended.push(fact)
+      receipts.push({
+        id: fact.id,
+        n: entry.n,
+        at: entry.at,
+        digest: '',
+        duplicate: false,
+      })
+      continue
+    }
+
     Object.assign(
       next,
       workerOffset({
@@ -431,6 +443,14 @@ function* replayFileSteps<Value>({
           id,
         }),
       })
+
+      // KEEP: a state line is no record of its own: numbering it would shift the numbers other records get at a restart.
+      if (entry.t === STATE_KIND) {
+        replayed += 1
+        yield
+        continue
+      }
+
       accepted.set(
         entry.id,
         {
