@@ -5916,7 +5916,6 @@ test(
       check: async () => (await links({ key })).includes(url),
     })
 
-    // GitHub lists the fork's request first.
     publish({
       number: 300,
       branch: first.branch,
