@@ -125,9 +125,15 @@ fn heat_after_sleep_starts_a_new_period() {
     computer.run(180, Some(98.0), HeatState::Hot);
     computer.run(65, Some(70.0), HeatState::Normal);
     let log = computer.log();
-    let hot: Vec<_> = log.iter().filter(|line| line["operation"] == "vitals.hot").collect();
+    let hot: Vec<_> = log
+        .iter()
+        .filter(|line| line["operation"] == "vitals.hot")
+        .collect();
     assert_eq!(hot.len(), 2);
-    let cool = log.iter().find(|line| line["operation"] == "vitals.cool").unwrap();
+    let cool = log
+        .iter()
+        .find(|line| line["operation"] == "vitals.cool")
+        .unwrap();
     assert_eq!(cool["ms"], 180_000);
 }
 
