@@ -1,9 +1,9 @@
 import { fakeGithubTools } from './setup/github.ts'
 import { VOICE_API_VERSION } from '#voice/protocol.ts'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { VoiceStatus } from '#voice/model.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { VOICE_CANARY_MANIFEST, voiceAssetFilename, voiceCanaryArtifactName } from '#voice/asset-source.ts'
@@ -60,17 +60,31 @@ const asset = {
   sha256: createHash('sha256').update(payload)
     .digest('hex'),
 }
+const programs = join(
+  process.env.OTHRYS_HOME!,
+  'voice/server',
+  `${target.platform}-${target.architecture}`,
+)
+const modelFile = join(
+  process.env.OTHRYS_HOME!,
+  'fixture-voice-model.json',
+)
 let service: ReturnType<typeof createVoiceService> | undefined
 const network = fetch
+let firstAnswer: Promise<void> | undefined
 
 // eslint-disable-next-line othrys/object-params -- Fetch owns this callback signature.
-const localFetch: typeof fetch = (
+const localFetch: typeof fetch = async (
   input,
   options,
 ) => {
   if (new URL(String(input)).hostname !== '127.0.0.1') {
     throw new Error('Unexpected network request in canary fixture')
   }
+
+  const held = firstAnswer
+  firstAnswer = undefined
+  await held
 
   return network(
     input,
@@ -146,10 +160,7 @@ beforeEach(() => {
     ),
   })
   rmSync(
-    join(
-      process.env.OTHRYS_HOME!,
-      'fixture-voice-model.json',
-    ),
+    modelFile,
     { force: true },
   )
   mkdirSync(
@@ -230,9 +241,7 @@ test(
     })
     const record = JSON.parse(readFileSync(
       join(
-        process.env.OTHRYS_HOME!,
-        'voice/server',
-        `${target.platform}-${target.architecture}`,
+        programs,
         'install.json',
       ),
       'utf8',
@@ -277,12 +286,213 @@ test(
         voiceProgram: 'e'.repeat(64),
       },
     })
+    await until({
+      what: 'the missing update to give its reason',
+      check: async () => ((await call()).body as VoiceStatus).server?.error?.includes('GitHub login is unavailable'),
+    })
     expect((await call()).body).toMatchObject({
       server: {
         installed: false,
         available: false,
       },
     })
+    expect(existsSync(join(
+      programs,
+      asset.sha256,
+    ))).toBe(true)
+  },
+)
+
+const brokenFile = join(
+  process.env.OTHRYS_HOME!,
+  'fixture-voice-broken',
+)
+
+const upgradeProgram = async () => {
+  await call({
+    path: 'download',
+    method: 'POST',
+  })
+  await until({
+    what: 'the first program and model',
+    check: async () => ((await call()).body as VoiceStatus).model.installed,
+  })
+  await service!.close()
+  const nextFingerprint = 'e'.repeat(64)
+  const nextPayload = Buffer.concat([
+    payload,
+    Buffer.from(`\nif (existsSync(${JSON.stringify(brokenFile)})) process.exit(1)\n`),
+  ])
+  const nextAsset = {
+    ...asset,
+    bytes: nextPayload.length,
+    sha256: createHash('sha256').update(nextPayload)
+      .digest('hex'),
+  }
+  const nextName = voiceCanaryArtifactName({
+    fingerprint: nextFingerprint,
+    ...target,
+  })
+  writeFileSync(
+    join(
+      metadata,
+      VOICE_CANARY_MANIFEST,
+    ),
+    JSON.stringify({
+      v: 1,
+      apiVersion: VOICE_API_VERSION,
+      fingerprint: nextFingerprint,
+      commit,
+      asset: nextAsset,
+    }),
+  )
+  writeFileSync(
+    join(
+      binary,
+      asset.file,
+    ),
+    nextPayload,
+  )
+  configure({
+    changes: {
+      artifacts: [
+        {
+          name: nextName,
+          expired: false,
+        },
+        {
+          name: `${nextName}-manifest`,
+          expired: false,
+        },
+      ],
+      artifactDirectories: {
+        [nextName]: binary,
+        [`${nextName}-manifest`]: metadata,
+      },
+    },
+  })
+  service = createVoiceService({
+    programPaths: [],
+    version: {
+      ...version,
+      voiceProgram: nextFingerprint,
+    },
+  })
+
+  return { next: nextAsset.sha256 }
+}
+
+test(
+  'after an upgrade the new voice program installs by itself, without asking for the model again, and older downloads go once it answers',
+  async () => {
+    const { next } = await upgradeProgram()
+    const model = readFileSync(
+      modelFile,
+      'utf8',
+    )
+    const interrupted = `${'d'.repeat(64)}.partial`
+
+    for (const file of [
+      interrupted,
+      'notes.txt',
+    ]) {
+      writeFileSync(
+        join(
+          programs,
+          file,
+        ),
+        'not a program',
+      )
+    }
+
+    const answer = Promise.withResolvers<void>()
+    onTestFinished(() => answer.resolve())
+    firstAnswer = answer.promise
+    await service!.updateProgram()
+    await until({
+      what: 'the new program on disk',
+      check: () => existsSync(join(
+        programs,
+        next,
+      )),
+    })
+    expect((await call()).body).toMatchObject({
+      server: {
+        installed: false,
+        updating: true,
+      },
+    })
+    expect(readdirSync(programs)).toEqual(expect.arrayContaining([
+      asset.sha256,
+      interrupted,
+    ]))
+    answer.resolve()
+    const warm = await call({
+      path: 'warm',
+      method: 'POST',
+    })
+    expect(warm.body).toMatchObject({
+      server: { installed: true },
+      model: { installed: true },
+    })
+    expect(((await call()).body as VoiceStatus).server?.updating).toBeUndefined()
+    expect(readdirSync(programs).sort()).toEqual([
+      'install.json',
+      'notes.txt',
+      next,
+    ].sort())
+    expect(readFileSync(
+      modelFile,
+      'utf8',
+    )).toBe(model)
+  },
+)
+
+test(
+  'an updated voice program that does not start says so, keeps the older one and is tried again at the next voice request',
+  async () => {
+    const { next } = await upgradeProgram()
+    writeFileSync(
+      brokenFile,
+      '',
+    )
+    onTestFinished(() => rmSync(
+      brokenFile,
+      { force: true },
+    ))
+    await service!.updateProgram()
+    const press = async () => ((await call({
+      path: 'warm',
+      method: 'POST',
+    })).body as VoiceStatus).server
+    expect(await press()).toMatchObject({
+      installed: false,
+      available: false,
+      error: expect.stringContaining('did not start'),
+    })
+    expect(readdirSync(programs)).toContain(asset.sha256)
+    rmSync(brokenFile)
+    const recovered = await press()
+    expect(recovered).toMatchObject({ installed: true })
+    expect(recovered?.error).toBeUndefined()
+    expect(readdirSync(programs)).toContain(next)
+    expect(readdirSync(programs)).not.toContain(asset.sha256)
+  },
+)
+
+test(
+  'a home that never installed a voice program is asked before any download, also after an upgrade',
+  async () => {
+    await service!.updateProgram()
+    expect((await call()).body).toMatchObject({
+      server: {
+        installed: false,
+        available: true,
+      },
+    })
+    expect(((await call()).body as VoiceStatus).server?.updating).toBeUndefined()
+    expect(calls().filter(args => args[0] === 'run')
+      .map(args => args[args.indexOf('--name') + 1])).toEqual([`${name}-manifest`])
   },
 )
 
@@ -341,10 +551,7 @@ test.each([
     })
     expect(JSON.stringify(status.body)).not.toContain('PRIVATE_GITHUB_ERROR')
     expect(calls().some(args => args[0] === 'run')).toBe(false)
-    expect(existsSync(join(
-      process.env.OTHRYS_HOME!,
-      'fixture-voice-model.json',
-    ))).toBe(false)
+    expect(existsSync(modelFile)).toBe(false)
   },
 )
 
@@ -371,10 +578,7 @@ test(
       check: async () => ((await call()).body as VoiceStatus).server?.phase === 'error',
     })
     expect(((await call()).body as VoiceStatus).server?.installed).toBe(false)
-    expect(existsSync(join(
-      process.env.OTHRYS_HOME!,
-      'fixture-voice-model.json',
-    ))).toBe(false)
+    expect(existsSync(modelFile)).toBe(false)
   },
 )
 

@@ -31,6 +31,7 @@ import type { SocketCursor } from '#core/socket-history.ts'
 import { log, setLogMode, startPageLog, takeFrames } from './log.ts'
 import { pendingTitan } from './pending-state.ts'
 import { shouldReload } from './view.ts'
+import { hasUnfinishedDictation } from '#web-voice/unfinished.ts'
 import { shareUnchangedBranches } from '#web-shared/stable.ts'
 
 const HEARTBEAT_INTERVAL_MS = 10_000
@@ -46,6 +47,25 @@ const PERMANENT_SCOPE_ERRORS = new Set([
   'UNAUTHORIZED',
   'OWNER_ONLY',
 ])
+
+const RELOAD_RETRY_MS = 1000
+let reloadTimer: ReturnType<typeof setInterval> | undefined
+
+const reloadForBuild = () => {
+  if (!hasUnfinishedDictation()) {
+    clearInterval(reloadTimer)
+    location.reload()
+
+    return true
+  }
+
+  reloadTimer ??= setInterval(
+    reloadForBuild,
+    RELOAD_RETRY_MS,
+  )
+
+  return false
+}
 
 const routePage = () => {
   if (location.pathname.endsWith('/memory/')) {
@@ -1021,9 +1041,7 @@ export function createTitanConnection() {
       if (shouldReload({
         loaded: document.querySelector<HTMLMetaElement>('meta[name=othrys-build]')?.content,
         server: message.build,
-      })) {
-        location.reload()
-
+      }) && reloadForBuild()) {
         return
       }
     } else if (message.type === 'scope-error') {

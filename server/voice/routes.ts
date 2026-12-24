@@ -113,10 +113,12 @@ export async function voiceRoute({
     'close',
     disconnected,
   )
+  const transcribed = path.endsWith('/transcribe') ? service.dictations.transcribing() : undefined
 
   try {
     const settings = readSettings().settings.voice
     let body: FormData | string | undefined
+    let releasing = false
 
     if (path.endsWith('/transcribe')) {
       const type = req.headers['content-type'] ?? ''
@@ -208,6 +210,14 @@ export async function voiceRoute({
         })
       }
 
+      if (typeof input.lease === 'string' && input.release === true) {
+        releasing = true
+        service.dictations.recorded({
+          lease: input.lease,
+          discarded: input.discard === true,
+        })
+      }
+
       body = JSON.stringify({
         lease: input.lease,
         release: input.release,
@@ -262,6 +272,12 @@ export async function voiceRoute({
       })
     }
 
+    const lease = path.endsWith('/warm') && result.status === 200 && !releasing ? (result.body as { lease?: unknown }).lease : undefined
+
+    if (typeof lease === 'string') {
+      service.dictations.recording({ lease })
+    }
+
     if (path.endsWith('/transcribe') && result.status === 200 && typeof (result.body as { text?: unknown })?.text !== 'string') {
       return reply({
         res,
@@ -299,6 +315,7 @@ export async function voiceRoute({
       })
     }
   } finally {
+    transcribed?.()
     res.off(
       'close',
       disconnected,
