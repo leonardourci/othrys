@@ -13,7 +13,7 @@ import { logFiles } from '#diagnostics/log-files.ts'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { syncBuiltinESMExports } from 'node:module'
-import fs, { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
+import fs, { chmodSync, existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -1416,7 +1416,7 @@ test(
 )
 
 test(
-  'setup check names gh as missing until it is a file that can run',
+  'setup check names gh as missing until it runs and is signed in',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'gh-check' })
@@ -1449,10 +1449,23 @@ test(
       folder,
       file,
     ]) {
-      expect(await missing({ gh })).toContain('gh')
+      expect((await missing({ gh })).filter((name: string) => name === 'gh')).toEqual(['gh'])
     }
 
-    expect(await missing({ gh: process.execPath })).not.toContain('gh')
+    writeFileSync(
+      file,
+      '#!/bin/sh\n[ "$*" = "auth status" ] && [ -e "$0.signed-in" ]\n',
+    )
+    chmodSync(
+      file,
+      0o755,
+    )
+    expect(await missing({ gh: file })).toContain('gh')
+    writeFileSync(
+      `${file}.signed-in`,
+      '',
+    )
+    expect(await missing({ gh: file })).not.toContain('gh')
   },
 )
 

@@ -213,15 +213,6 @@ export function setupCheck({
     })
   }
 
-  if (!ghInstalled()) {
-    items.push({
-      name: 'gh',
-      missing: 'gh executable not found, so Othrys cannot follow or merge pull requests',
-      by: 'owner',
-      fix: 'install gh (https://cli.github.com) and sign in with `gh auth login`',
-    })
-  }
-
   // ponytail: an installed job counts as running, since launchd or systemd keeps it alive; ask them if that proves too loose.
   if ((process.platform === 'darwin' || process.platform === 'linux') && !existsSync(serviceFile().path)) {
     items.push({
@@ -386,26 +377,29 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const tools = [
     [
       'git',
+      'git',
       ['--version'],
       process.platform === 'darwin' ? 'install Git (xcode-select --install)' : 'install Git with your Linux package manager',
     ],
     [
       'gh',
+      gh(),
       [
         'auth',
         'status',
       ],
-      'install GitHub CLI and run `gh auth login`',
+      'install GitHub CLI (https://cli.github.com) and run `gh auth login`',
     ],
   ] as const
 
   const toolChecks = tools.map(async ([
     name,
+    command,
     args,
     fix,
   ]) => {
     if (!await probeTool({
-      name,
+      name: command,
       args,
     })) {
       return {
