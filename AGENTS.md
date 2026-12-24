@@ -6,17 +6,17 @@ Vocabulary: Othrys is the app, a **Titan** holds its tasks (always say Titan), a
 
 ## Platform code
 
-Share one UI in `ui/` across platforms. Use platform-specific code only when needed.
+Share one UI in `apps/web/` across platforms. Use platform-specific code only when needed.
 
 | When | Rule |
 | --- | --- |
 | A platform needs a separate implementation | Put `.web.ts`, `.android.ts`, `.ios.ts` or `.desktop.ts` variants beside the base `.ts` file and give them the same public contract. Use `.tsx` for components and `.desktop` for Electron. Import the base path including its extension, for example `./device-feedback.ts`. |
-| A line or a few props vary by platform | Keep the difference inline and put all platform detection in `ui/src/core/platform.ts`. |
+| A line or a few props vary by platform | Keep the difference inline and put all platform detection in `apps/web/src/core/platform.ts`. |
 | Layout changes with screen size | Choose the layout by width through one shared hook. |
 | A control appears on hover | Keep the control visible when hover is unavailable and make it usable by touch. |
-| A platform needs a native shell | Put Electron in `shells/desktop/` and Capacitor in `shells/mobile/`. Limit shells to host integration and keep screens and components in `ui/`. |
+| A platform needs a native shell | Put Electron in `shells/desktop/` and Capacitor in `shells/mobile/`. Limit shells to host integration and keep screens and components in `apps/web/`. |
 
-Othrys runs in the browser, in a Mac Electron app that bundles or attaches to the local server, and in a Capacitor Android shell that loads the interface from the owner’s server. The shared connection/offline page lives in `ui/src/shell/`; shell folders hold only host integration. Build with `pnpm shell:desktop` or `pnpm shell:android`; see [App shells](docs/shells.md). iOS, `ui/src/core/platform.ts` and platform file resolution are still unimplemented. Add them only when needed and verify that imports select the correct implementation.
+Othrys runs in the browser, in a Mac Electron app that bundles or attaches to the local server, and in a Capacitor Android shell that loads the interface from the owner’s server. The shared connection/offline page lives in `apps/web/src/shell/`; shell folders hold only host integration. Build with `pnpm shell:desktop` or `pnpm shell:android`; see [App shells](docs/shells.md). iOS, `apps/web/src/core/platform.ts` and platform file resolution are still unimplemented. Add them only when needed and verify that imports select the correct implementation.
 
 ## Build and test
 
@@ -72,8 +72,8 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/upgrade/` | `/upgrade`: the queue, runner and restart |
 | `apps/server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
 | `apps/server/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `apps/server/integrations/cli.ts` |
-| `ui/` | the React + Vite + Tailwind Titan: its page shell in `ui/src/app/`, shared UI primitives in `ui/src/shared/ui/`, and one folder per feature beside them |
-| `shells/` | Electron desktop and Capacitor Android hosts; UI stays in `ui/` |
+| `apps/web/` | the React + Vite + Tailwind Titan: its page shell in `apps/web/src/app/`, shared UI primitives in `apps/web/src/shared/ui/`, and one folder per feature beside them |
+| `shells/` | Electron desktop and Capacitor Android hosts; UI stays in `apps/web/` |
 | `hook-program/` | the hook Othrys installs in Claude Code and Codex, one small Rust program |
 | `setup/` | example account and dispatch settings |
 | `skills/` | the agent skills shipped with the CLI: `othrys-use-cli`, `othrys-report-progress`, and Titan's `othrys-orchestrate` contract with its detail skills (`othrys-manage-workers`, `othrys-arrange-columns`, `inscribe`, `othrys-set-up`, `othrys-set-up-remote-access`, `othrys-change-settings`) |
@@ -90,7 +90,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 
 Repo skills for contributors live in `.agents/skills/`; `.claude/skills` links to it. Before adding or changing a hook, read [othrys-write-hooks](.agents/skills/othrys-write-hooks/SKILL.md). Before adding or changing a log line, read [write-logs](.agents/skills/write-logs/SKILL.md). For pull requests, follow [write-pull-request](.agents/skills/write-pull-request/SKILL.md). When the owner asks for a release, follow [ship-release](.agents/skills/ship-release/SKILL.md). Run `pnpm deslop` on committed work pushed to an open PR before readiness. It reviews and fixes the branch with the instructions in `deslop.config.json`, runs the quick local checks, waits for required CI and marks the commit; see [Development](docs/development.md#verification).
 
-Every review, your own pre-PR pass included, has three parts that all block the merge: bugs, tests (each test fails when its behaviour breaks, nothing user-facing uncovered) and simpler (the clearest way to get the result: no copy of what exists, no dead code, one place for each rule, nothing the stack already provides, nothing that needs a comment to follow). A "looks off" item you can't prove still blocks: fix it or write in the PR why it stays. `write-front-end` also applies to changes under `ui/`, with the rules in [UI standards](docs/ui-standards.md).
+Every review, your own pre-PR pass included, has three parts that all block the merge: bugs, tests (each test fails when its behaviour breaks, nothing user-facing uncovered) and simpler (the clearest way to get the result: no copy of what exists, no dead code, one place for each rule, nothing the stack already provides, nothing that needs a comment to follow). A "looks off" item you can't prove still blocks: fix it or write in the PR why it stays. `write-front-end` also applies to changes under `apps/web/`, with the rules in [UI standards](docs/ui-standards.md).
 
 CodeRabbit is the on-request challenger before merge, replacing a separate agent challenger review, and reviews all three parts. Once a PR is green and ready for review, only the owner or Titan requests it; resolve or answer its comments. The configured review skills still apply. Follow the [CodeRabbit review flow](CONTRIBUTING.md#coderabbit-challenger-review); `pnpm deslop` neither requests nor requires CodeRabbit.
 

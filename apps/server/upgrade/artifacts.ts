@@ -487,7 +487,7 @@ async function verifyAndInstall({
 
   await readFile(join(
     staged,
-    'ui/index.html',
+    'apps/web/index.html',
   ))
 
   if (manifest.runtimeLayout !== RUNTIME_LAYOUT) {

@@ -72,7 +72,7 @@ function connectLocal() {
 
 const bootstrap = pathToFileURL(join(
   import.meta.dirname,
-  'ui/index.html',
+  'apps/web/index.html',
 )).href
 const ABORTED_NAVIGATION = -3
 const preferences = () => join(
