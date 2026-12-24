@@ -30,7 +30,7 @@ export function NameChips({
             run: () => remove({ name }),
           }}
         >
-          <span className="truncate font-mono">{labelOf({ name })}</span>
+          {labelOf({ name })}
         </Chip>
       ))}
       {children}

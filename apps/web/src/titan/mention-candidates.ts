@@ -147,7 +147,7 @@ export const fileItem = ({
   key: `file:${path}`,
   kind: 'file',
   title: name,
-  detail: path,
+  detail: '',
   icons: ['file'],
   group: 'Files',
   insert: reference({

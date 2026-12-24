@@ -9,7 +9,7 @@ interface Draft {
   base: string
 }
 
-const draftsOverChangedFiles = new Map<string, Draft>()
+const unsavedDrafts = new Map<string, Draft>()
 
 export function useMemoryText({
   file,
@@ -31,7 +31,7 @@ export function useMemoryText({
   const [
     draft,
     setDraft,
-  ] = useState(() => draftsOverChangedFiles.get(file))
+  ] = useState(() => unsavedDrafts.get(file))
   const [
     saving,
     setSaving,
@@ -80,15 +80,13 @@ export function useMemoryText({
     ],
   )
 
-  const isClosed = useRef(false)
+  const draftAtClose = useRef<Draft>(undefined)
   const changedUnderEdits = !!draft && loaded !== undefined && loaded !== draft.base
 
-  const save = async ({ base }: { base: string }) => {
-    if (!draft || saving) {
-      return
-    }
-
-    const { text } = draft
+  const save = async ({
+    text,
+    base,
+  }: Draft) => {
     setSaving(true)
     setError('')
 
@@ -102,30 +100,37 @@ export function useMemoryText({
           base,
         ],
       })
-      draftsOverChangedFiles.delete(file)
+      unsavedDrafts.delete(file)
       setLoaded(text)
       setDraft(current => !current || current.text === text ? undefined : {
         ...current,
         base: text,
       })
+      const typedDuringSave = draftAtClose.current
+
+      if (typedDuringSave && typedDuringSave.text !== text) {
+        await save({
+          text: typedDuringSave.text,
+          base: text,
+        })
+      }
     } catch (failure) {
       const {
         message,
         code,
       } = failure as Error & { code?: string }
+      unsavedDrafts.set(
+        file,
+        {
+          text: draftAtClose.current?.text ?? text,
+          base,
+        },
+      )
 
-      if (code === 'REVISION_CONFLICT') {
-        draftsOverChangedFiles.set(
-          file,
-          draft,
-        )
-
-        if (isClosed.current) {
-          notify({ text: `${message}. Open it again to keep your text or take the new one.` })
-        }
-      } else {
+      if (draftAtClose.current) {
+        notify({ text: `${message}. Open it again to find your text.` })
+      } else if (code !== 'REVISION_CONFLICT') {
         setError(message)
-        notify({ text: message })
       }
     } finally {
       setSaving(false)
@@ -156,7 +161,10 @@ export function useMemoryText({
     text: draft?.text ?? loaded,
     error,
     changedUnderEdits,
-    keepMine: () => save({ base: loaded ?? '' }),
+    keepMine: () => draft && !saving && save({
+      text: draft.text,
+      base: loaded ?? '',
+    }),
     edit({ text }: { text: string }) {
       setError('')
       setDraft(current => text === loaded && !saving ? undefined : {
@@ -165,22 +173,24 @@ export function useMemoryText({
       })
     },
     takeFile() {
-      draftsOverChangedFiles.delete(file)
+      unsavedDrafts.delete(file)
       setDraft(undefined)
     },
     finish() {
-      isClosed.current = true
-
       if (!draft) {
+        unsavedDrafts.delete(file)
+
         return
       }
 
+      draftAtClose.current = draft
+
       if (changedUnderEdits) {
-        draftsOverChangedFiles.set(
+        unsavedDrafts.set(
           file,
           draft,
         )
-      } else {
+      } else if (!saving) {
         void save(draft)
       }
     },

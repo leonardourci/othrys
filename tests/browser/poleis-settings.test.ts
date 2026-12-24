@@ -86,15 +86,16 @@ test(
       { name: 'Folder' },
     )
     await field.fill(`${dirname(added)}/`)
-    const choice = ({ name }: { name: string }) => page.getByRole(
+    const choice = ({ name }: { name: string | RegExp }) => page.getByRole(
       'option',
       { name },
     )
-    await choice({ name: '/added' }).waitFor()
-    expect(await choice({ name: '/theirs' }).isDisabled()).toBe(true)
-    expect(await choice({ name: '/mine' }).isDisabled()).toBe(true)
+    await choice({ name: /^added/ }).waitFor()
+    expect(await choice({ name: /^added/ }).textContent()).toBe(`added${dirname(added)}/`)
+    expect(await choice({ name: /^theirs/ }).isDisabled()).toBe(true)
+    expect(await choice({ name: /^mine/ }).isDisabled()).toBe(true)
     await field.fill(`${dirname(added)}/add`)
-    await choice({ name: '/mine' }).waitFor({ state: 'detached' })
+    await choice({ name: /^mine/ }).waitFor({ state: 'detached' })
     await field.press('Enter')
     const folders = () => savedSettings().poleis!.mine?.folders ?? []
     await until({
