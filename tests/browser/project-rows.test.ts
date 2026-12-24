@@ -267,6 +267,7 @@ test(
         width: 1160,
         height: 900,
       },
+      reducedMotion: true,
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
     const cardsOf = ({ column }: { column: string }) =>
@@ -286,17 +287,17 @@ test(
         .boundingBox(),
     ])
 
-    expect(second!.y).toBe(first!.y)
-    expect(alone!.width).toBeCloseTo(first!.width)
+    if (!alone || !first || !second) {
+      throw new Error('A project card is hidden')
+    }
+
+    expect(second.y).toBe(first.y)
+    expect(alone.width).toBeCloseTo(first.width)
 
     await cardsOf({ column: alpha }).first()
       .focus()
     await page.keyboard.press('Enter')
     await page.locator('[data-floating-card]').waitFor()
-    await nextFrames({
-      page,
-      count: SETTLING_FRAMES,
-    })
     expect(await cardsOf({ column: alpha }).first()
       .boundingBox()).toEqual(first)
     expect(await cardsOf({ column: alpha }).nth(1)
