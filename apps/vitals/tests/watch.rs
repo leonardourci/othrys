@@ -118,6 +118,26 @@ fn heat_is_logged_when_it_begins_and_when_it_ends() {
 }
 
 #[test]
+fn heat_after_sleep_starts_a_new_period() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(125, Some(98.0), HeatState::Hot);
+    computer.sleep(60);
+    computer.run(180, Some(98.0), HeatState::Hot);
+    computer.run(65, Some(70.0), HeatState::Normal);
+    let log = computer.log();
+    let hot: Vec<_> = log
+        .iter()
+        .filter(|line| line["operation"] == "vitals.hot")
+        .collect();
+    assert_eq!(hot.len(), 2);
+    let cool = log
+        .iter()
+        .find(|line| line["operation"] == "vitals.cool")
+        .unwrap();
+    assert_eq!(cool["ms"], 180_000);
+}
+
+#[test]
 fn hot_since_reaches_back_to_the_first_hot_minute() {
     let mut computer = Computer::starting("2026-12-24T10:00:00Z");
     computer.run(120, Some(98.0), HeatState::Hot);

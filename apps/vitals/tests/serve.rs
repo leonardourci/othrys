@@ -150,6 +150,7 @@ fn a_web_page_can_neither_read_nor_rename() {
     for headers in [
         ["Origin: https://page.example", json],
         ["Sec-Fetch-Site: cross-site", json],
+        ["Sec-Fetch-Site: none", json],
         ["Host: page.example", json],
         ["Host: page.example:4748", json],
     ] {

@@ -33,6 +33,7 @@ impl Watch {
         let last = self.samples.last().map(|last| last.at);
         if last.is_some_and(|last| !(TimeDelta::zero()..=GAP).contains(&(sample.at - last))) {
             self.samples.clear();
+            self.hot_minutes = 0;
         }
         self.notice_sensors(&sample, home);
         let running = self.samples.last().map(|last| minute_of(last.at));
