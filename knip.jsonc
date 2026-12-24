@@ -4,6 +4,8 @@
   "entry": [
     // Worker URLs select the source or built extension at runtime.
     "server/oracle/search-worker.ts",
+    // Commands the server writes into the home run this file.
+    "server/workers/own-stops/main.ts",
     "shells/desktop/main.ts",
     "shells/mobile/capacitor.config.ts",
     "ui/shell.vite.config.ts",

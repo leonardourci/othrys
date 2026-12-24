@@ -3,6 +3,7 @@ import { createPauseControl } from '#pauses/runtime.ts'
 import { watchAccountQuota } from '#workers/account-waits.ts'
 import { quotaNoticesPending, recordQuotaNotices } from '#workers/quota-observation.ts'
 import { workerTaskDir } from '#workers/worker-log.ts'
+import { ownStopsFolder } from '#workers/own-stops/folder.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
 import { markMessagesStopped, stopTitanInputs } from '#titan/stop-inputs.ts'
 import { titanChatQueue } from '#titan/chat-queue.ts'
@@ -23,6 +24,7 @@ import { watchAgent } from '#workers/agent-memory.ts'
 import { pendingSteering, steeringHeld } from '#workers/steering.ts'
 import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
 import { randomUUID } from 'node:crypto'
+import { delimiter } from 'node:path'
 import { claudeProvider, type QueryFn } from '#workers/claude.ts'
 import { codexProvider, type SpawnCodex } from '#workers/codex.ts'
 import { commandProvider } from '#workers/agent/command.ts'
@@ -638,6 +640,11 @@ export function createHost({
     OTHRYS_TITAN: titanId,
     OTHRYS_HOSTED: titan ? 'titan' : 'worker',
     OTHRYS_POLIS: agentPolis({ task }),
+    OTHRYS_AGENT: `${encodeURIComponent(othrysHome())}:${task ?? titanId}`,
+    PATH: [
+      ownStopsFolder(),
+      process.env.PATH,
+    ].filter(Boolean).join(delimiter),
     ...(titan ? {
       OTHRYS_ACTOR: TITAN_ACTOR,
     } : task ? {
