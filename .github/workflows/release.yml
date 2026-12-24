@@ -130,8 +130,8 @@ jobs:
         with:
           name: mac-${{ matrix.architecture }}
           path: |
-            shells/desktop/build/Othrys-darwin-${{ matrix.architecture }}/Othrys-mac-${{ matrix.architecture }}.dmg
-            shells/desktop/build/Othrys-darwin-${{ matrix.architecture }}/Othrys-mac-${{ matrix.architecture }}.zip
+            apps/desktop/build/Othrys-darwin-${{ matrix.architecture }}/Othrys-mac-${{ matrix.architecture }}.dmg
+            apps/desktop/build/Othrys-darwin-${{ matrix.architecture }}/Othrys-mac-${{ matrix.architecture }}.zip
           if-no-files-found: error
 
   linux:
@@ -188,7 +188,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.architecture }}
-          path: shells/desktop/build/Othrys-linux-${{ matrix.architecture }}.AppImage
+          path: apps/desktop/build/Othrys-linux-${{ matrix.architecture }}.AppImage
           if-no-files-found: error
 
   voice-windows:
@@ -268,6 +268,6 @@ jobs:
           EOF
           } > "$RUNNER_TEMP/notes.md"
 
-          node scripts/shells/prepare-release.ts release-assets "$version" "$downloads"
+          node scripts/desktop/prepare-release.ts release-assets "$version" "$downloads"
           node --conditions=source scripts/voice/assets.ts manifest release-assets "$version"
           gh release create "$TAG" release-assets/* --verify-tag --latest --title "$title" --notes-file "$RUNNER_TEMP/notes.md"

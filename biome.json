@@ -8,9 +8,9 @@
       "!!dist.next.*",
       "!!dist.old",
       "!!.vitest",
-      "!!shells/.build",
-      "!!shells/desktop/build",
-      "!!shells/mobile/android"
+      "!!apps/.build",
+      "!!apps/desktop/build",
+      "!!apps/mobile/android"
     ]
   },
   "formatter": {

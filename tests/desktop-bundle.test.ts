@@ -6,7 +6,7 @@ import { expect, test } from 'vitest'
 const SDK = '@anthropic-ai/claude-agent-sdk'
 const bundler = join(
   import.meta.dirname,
-  '../scripts/shells/bundle-server.ts',
+  '../scripts/desktop/bundle-server.ts',
 )
 
 test(
