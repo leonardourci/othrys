@@ -791,10 +791,19 @@ test(
       'Poseidon',
     ])
 
+    const dragging = () => page.locator('.workspace-axis').getAttribute('data-dragging')
     await segment({ name: 'Artemis' }).focus()
     await page.keyboard.press('Space')
+    await until({
+      what: 'Space to pick Artemis up',
+      check: async () => await dragging() === 'titan',
+    })
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('Space')
+    await until({
+      what: 'Space to put Artemis down',
+      check: async () => await dragging() === null,
+    })
     await until({
       what: 'the keyboard move to put Artemis back after Poseidon',
       check: () => savedOrder({ titans: ours }).join() === 'Poseidon,Artemis',

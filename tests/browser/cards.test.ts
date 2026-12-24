@@ -1168,7 +1168,7 @@ test(
     });
     const renameFits = await page.eval(() => { const field = document.querySelector('[aria-label="Titan name"]'); return field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1; });
     await page.press('Enter');
-    await page.wait('nav[aria-label="Titan navigation"] [aria-label="${name}"]');
+    await page.wait('nav[aria-label="Titan navigation"] [aria-current="page"][aria-label^="${name}"]');
     ${fillComposer({
       selector: `[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]`,
       text: prose,
