@@ -1011,7 +1011,7 @@ test(
       await control.scrollIntoViewIfNeeded()
       const controlBox = await control.boundingBox()
       const chipBox = await chip.boundingBox()
-      // A tap snaps to the nearest control in Chrome; a click lands on the exact point.
+      // KEEP: a tap snaps to the nearest control in Chrome; a click lands on the exact point.
       await page.mouse.click(
         controlBox!.x + controlBox!.width / 2,
         chipBox!.y - 2,

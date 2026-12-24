@@ -10,7 +10,6 @@ const LOOKS = {
   selected: 'border-gold-line bg-gold-wash text-ink',
   empty: 'border-dashed border-line bg-transparent text-muted',
 }
-// Reaches past the chip for a finger; ChipList leaves the room between its rows.
 const TOUCH_CLASSES = 'touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-1.5'
 const ROUND_TOUCH_CLASSES = 'touch:before:absolute touch:before:-inset-1.5'
 
@@ -92,7 +91,6 @@ export function ChipLink({
   )
 }
 
-// The + that adds to a list of chips; its name is for screen readers and the tooltip.
 export function AddChip({ ...props }: ComponentProps<typeof Button>) {
   return (
     <Button {...props} className={`relative size-chip min-h-0 flex-none rounded-full border-line bg-raised p-0 text-ink ${ROUND_TOUCH_CLASSES}`}>
@@ -101,7 +99,6 @@ export function AddChip({ ...props }: ComponentProps<typeof Button>) {
   )
 }
 
-// The part of a chip that opens its menu, for a Popover inside a Chip.
 export function ChipTrigger({ ...props }: ComponentProps<typeof Button>) {
   return <Button {...props} className={`relative h-full min-h-0 min-w-0 gap-1 border-0 p-0 text-meta ${TOUCH_CLASSES}`} />
 }

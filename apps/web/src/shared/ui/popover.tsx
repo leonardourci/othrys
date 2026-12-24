@@ -19,7 +19,6 @@ export function Popover({
   defaultOpen = false,
 }: {
   label: string
-  // The button that opens it, such as AddChip, which draws itself and needs no trigger.
   as?: ComponentType<ComponentProps<typeof Button>>
   trigger?: ReactNode
   chevronSize?: number
