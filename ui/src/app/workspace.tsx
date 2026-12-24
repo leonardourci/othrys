@@ -1118,7 +1118,7 @@ export function TitanView({
     >
       <div
         ref={setLayer}
-        className="app titan-workspace group/workspace flex h-full w-screen flex-none snap-start flex-col overflow-clip border-line text-ui leading-normal not-first:border-l data-[collapsed=true]:w-10 data-[collapsed=true]:min-w-0 max-phone:w-max max-phone:min-w-screen max-phone:border-l-0 max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0"
+        className="app titan-workspace group/workspace flex h-full w-screen flex-none snap-start flex-col overflow-clip border-r border-line text-ui leading-normal data-[collapsed=true]:w-10 data-[collapsed=true]:min-w-0 max-phone:w-max max-phone:min-w-screen max-phone:border-r-0 max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0"
         data-ui-surface="workspace"
         data-titan-workspace={navigation.titanId}
         data-active={active}
