@@ -421,6 +421,11 @@ test(
       titan,
       key: 'busy',
     })
+    const cutOff = 'node_modules.0b1f3c1e-5f0e-4c59-9d5b-0a8f5f4c2f11.removing/pkg/index.js'
+    write({
+      root: task.folder,
+      files: [cutOff],
+    })
     const child = spawn(
       process.execPath,
       [
@@ -448,6 +453,7 @@ test(
     const line = await cleanupLine({ task: task.id })
     expect(line.status).toBe('skipped: a running process uses its folder')
     expect(existsSync(task.packages)).toBe(true)
+    expect(existsSync(join(task.folder, cutOff))).toBe(true)
   },
 )
 

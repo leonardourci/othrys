@@ -253,12 +253,19 @@ const removeFolder = ({
 async function finishCutOffRemovals({
   root,
   runQuietly,
+  names,
+  due,
 }: {
   root: string
   runQuietly: RunQuietly
-}): Promise<void> {
-  for (const name of await readdir(root)) {
+  names: string[]
+  due(): boolean
+}): Promise<boolean> {
+  for (const name of names) {
     if (REMOVING.test(name)) {
+      if (!due()) {
+        return false
+      }
       await removeFolder({
         path: join(
           root,
@@ -268,6 +275,7 @@ async function finishCutOffRemovals({
       })
     }
   }
+  return true
 }
 
 export async function cleanFolder({
@@ -286,16 +294,13 @@ export async function cleanFolder({
   const kept: string[] = []
   const removed: string[] = []
   let bytes = 0
-  await finishCutOffRemovals({
-    root,
-    runQuietly,
-  })
+  const names = await readdir(root)
   const folders = await removableFolders({
     root,
     runQuietly,
   })
 
-  if (!folders.length) {
+  if (!folders.length && !names.some(name => REMOVING.test(name))) {
     return {
       count: 0,
       bytes,
@@ -319,6 +324,17 @@ export async function cleanFolder({
 
   if ((await processPaths()).some(path => path.includes(runtimeFolder) || path.includes(root))) {
     return { skipped: 'a running process uses its folder' }
+  }
+
+  const finishedRemovals = await finishCutOffRemovals({
+    root,
+    runQuietly,
+    names,
+    due,
+  })
+
+  if (!finishedRemovals) {
+    return { skipped: 'the task is active again' }
   }
 
   const lines = await linesLinkingTo({
