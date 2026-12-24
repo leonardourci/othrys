@@ -262,3 +262,33 @@ test(
     })).toBe('')
   },
 )
+
+test.each([
+  { source: 'export const Probe = () => <span className="rounded-full border border-line bg-raised px-2 text-meta">pi</span>' },
+  { source: 'export const Probe = () => <Button className="rounded-full border-line px-2 text-meta">pi</Button>' },
+  { source: "const LOOK = 'inline-flex rounded-full border px-2'\nexport const Probe = () => <span className={LOOK} />" },
+  { source: 'export const Probe = ({ tone }) => <span className={`rounded-full border px-2 ${tone}`} />' },
+])(
+  'a chip written by hand is rejected and names the shared one: $source',
+  async ({ source }) => {
+    expect(await messagesFor({ source })).toMatch(/ChipButton.*shared\/ui\/chip\.tsx/)
+  },
+)
+
+test(
+  'round dots, icon buttons and borderless pills are not chips',
+  async () => {
+    const messages = await messagesFor({
+      source: `export const Probe = () => (
+  <>
+    <i className="size-2 rounded-full border border-current" />
+    <button className="size-7 rounded-full border-0 p-0" />
+    <span className="rounded-full bg-raised px-2" />
+  </>
+)
+`,
+    })
+
+    expect(messages).toBe('')
+  },
+)
