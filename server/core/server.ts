@@ -72,11 +72,8 @@ export interface TitanMountOptions {
   retryDelays?: number[]
   followDelay?: number
   queueDelay?: number
-  // How long hook reports collect before they are read together.
   spoolDelay?: number
-  // How often the worker.log of a task no agent works on is read.
   quietLogDelay?: number
-  // How long a stopped command agent has before it is killed.
   stopGrace?: number
   recoveryPause?: number
   reminderScheduler?: ReminderScheduler

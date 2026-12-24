@@ -113,7 +113,6 @@ export async function startServer({
     delay: number
     limit: number
   }
-  // How long the setup check waits for each tool's answer.
   probeTimeout?: number
   taskFilesRecheckMs?: number
   voice?: VoiceProgramOptions
