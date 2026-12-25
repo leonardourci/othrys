@@ -9,6 +9,7 @@ const EXCERPT_LENGTH = 110
 const EXCERPT_BEFORE = 24
 const GAP = '…'
 const TAGS = /<!--[\s\S]*?-->|<(script|style|svg)\b[\s\S]*?<\/\1>|<[^>]+>/gi
+const TABLE_RULES_AND_IMAGE_SIGNS = /^(?=.*---)[ \t|:-]+$|!(?=\[)/gm
 const LINK_ADDRESS = /\]\([^)\s]*\)/g
 const MARKUP = /[*`#|>[\]\s]+/g
 const ENTITIES: Record<string, string> = {
@@ -66,12 +67,16 @@ const plainText = ({
   )
 
   return words.replace(
-    LINK_ADDRESS,
+    TABLE_RULES_AND_IMAGE_SIGNS,
     '',
   ).replace(
-    MARKUP,
-    ' ',
+    LINK_ADDRESS,
+    '',
   )
+    .replace(
+      MARKUP,
+      ' ',
+    )
     .trim()
     .normalize('NFC')
 }
