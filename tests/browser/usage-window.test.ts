@@ -741,6 +741,65 @@ test(
 )
 
 test(
+  'Settings Models gives an account the reset of the limit its percent comes from, not of a limit for one model',
+  async () => {
+    const titan = await app.titan()
+    const login = savedSettings().accounts['claude:test']!.folder
+    const answers = {
+      percent: '60',
+      windows: JSON.stringify([
+        {
+          label: 'session',
+          percentRemaining: 60,
+          resetsAt: '2099-01-01T21:00:00Z',
+        },
+        {
+          label: 'Fable week',
+          kind: 'model',
+          percentRemaining: 5,
+          resetsAt: '2099-01-03T21:00:00Z',
+        },
+      ]),
+    }
+
+    for (const [
+      name,
+      text,
+    ] of Object.entries(answers)) {
+      const file = join(
+        login,
+        name,
+      )
+      writeFileSync(
+        file,
+        text,
+      )
+      onTestFinished(() => rmSync(
+        file,
+        { force: true },
+      ))
+    }
+
+    onTestFinished(forgetQuota)
+    await titan.owner({
+      args: [
+        'usage',
+        '--refresh',
+      ],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      timezone: 'UTC',
+    })
+    onTestFinished(() => page.close())
+    await page.goto(`http://127.0.0.1:${app.port()}/settings/models/`)
+    const status = page.locator('#settings-models [data-account="claude:test"] .account-status')
+    await expect.poll(() => status.textContent()).toMatch(/^60% left · resets Thu/)
+  },
+)
+
+test(
   'a newer quota-axi is offered under the accounts, and one click updates it',
   async () => {
     const titan = await app.titan()
