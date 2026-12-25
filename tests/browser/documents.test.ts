@@ -65,13 +65,15 @@ const headed = ({
 
 const inPoleis = async () => {
   const kept = savedSettings().poleis
+  const mine = await othrys.titan()
+  const theirs = await othrys.titan()
   onTestFinished(() => editSettings({
     change: ({ document }) => {
       document.poleis = kept
+      delete document.titans[mine.id]!.polis
+      delete document.titans[theirs.id]!.polis
     },
   }))
-  const mine = await othrys.titan()
-  const theirs = await othrys.titan()
   editSettings({
     change: ({ document }) => {
       document.poleis = Object.fromEntries([
