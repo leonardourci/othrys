@@ -230,9 +230,9 @@ test(
     })
     const next = othrys.codex.sessions.find(session => session.cwd === folder)!
     const previous = loadTitan({ titanId: titan.id }).state.sessions?.[`claude-code:${worker.id}`]
-    expect(next.received[0]).toContain(`Read the previous session "claude-code:${worker.id}" completely before continuing.`)
+    expect(next.received[0]).toContain(`Continue the work of the previous session "claude-code:${worker.id}".`)
     expect(previous?.agent.transcriptPath).toEqual(expect.any(String))
-    expect(next.received[0]).toContain(`Its recorded transcript is ${JSON.stringify(previous?.agent.transcriptPath)}.`)
+    expect(next.received[0]).toContain(`Its transcript ${JSON.stringify(previous?.agent.transcriptPath)} can be very long: look there only for what is still missing, newest part first`)
     expect(next.received[0]).toContain('task.log')
     expect(next.received[0]).not.toContain('othrys task chat')
     expect(next.received[0]).toContain('Continue with the regression fix')

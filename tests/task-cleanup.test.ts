@@ -380,6 +380,7 @@ test(
         'du',
       ),
       `#!/bin/sh
+case "$*" in *${task.id}*) ;; *) exec /usr/bin/du "$@";; esac
 touch '${held}'
 polls=0
 while [ ! -f '${release}' ] && [ $polls -lt ${HOLD_POLLS} ]; do sleep 0.05; polls=$((polls + 1)); done
@@ -459,6 +460,97 @@ test(
       task.folder,
       cutOff,
     ))).toBe(true)
+  },
+)
+
+test(
+  'a finished task keeps a build that holds a phone app\'s release files and loses its other builds',
+  async () => {
+    await cleanAfter({ hours: 0 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'release',
+    })
+    const app = join(
+      task.folder,
+      'app',
+    )
+    write({
+      root: app,
+      files: [
+        'build/shop.aab',
+        'dist/index.js',
+      ],
+    })
+    writeFileSync(
+      join(
+        app,
+        '.gitignore',
+      ),
+      'build\ndist\n',
+    )
+    git({
+      cwd: app,
+      args: [
+        'init',
+        '-q',
+      ],
+    })
+    await finish({
+      titan,
+      key: 'release',
+    })
+    const line = await cleanupLine({ task: task.id })
+    expect(existsSync(join(
+      app,
+      'build/shop.aab',
+    ))).toBe(true)
+    expect(existsSync(join(
+      app,
+      'dist/index.js',
+    ))).toBe(false)
+    expect(line.status).toContain('app/build: it holds a phone app\'s release files')
+  },
+)
+
+test(
+  'a finished task waits while a program started elsewhere has a file of its folder open',
+  async () => {
+    await cleanAfter({ hours: 0 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'open-file',
+    })
+    const reader = spawn(
+      process.execPath,
+      [
+        '--eval',
+        "process.stdin.once('data', path => { require('node:fs').openSync(String(path)); process.stdout.write('ready') })",
+      ],
+      { cwd: titan.folder({ name: 'elsewhere' }) },
+    )
+    const closed = once(
+      reader,
+      'close',
+    )
+    onTestFinished(async () => {
+      reader.kill()
+      await closed
+    })
+    reader.stdin.write(task.packages)
+    await once(
+      reader.stdout,
+      'data',
+    )
+    await finish({
+      titan,
+      key: 'open-file',
+    })
+    const line = await cleanupLine({ task: task.id })
+    expect(line.status).toBe('skipped: a running process uses its folder')
+    expect(existsSync(task.packages)).toBe(true)
   },
 )
 

@@ -42,6 +42,8 @@ pub struct Line {
     #[serde(skip_serializing_if = "Option::is_none")]
     ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    correlation_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     repeat_count: Option<u32>,
 }
 
@@ -58,6 +60,7 @@ impl Line {
             action: None,
             code: None,
             ms: None,
+            correlation_id: None,
             repeat_count: None,
         }
     }
@@ -92,6 +95,11 @@ impl Line {
 
     pub fn ms(mut self, took: Duration) -> Self {
         self.ms = u64::try_from(took.as_millis()).ok();
+        self
+    }
+
+    pub fn correlation_id(mut self, id: &str) -> Self {
+        self.correlation_id = Some(id.to_owned());
         self
     }
 
