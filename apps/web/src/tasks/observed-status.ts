@@ -109,7 +109,8 @@ export function observedStatus({
   if ((pending || startingWorker) && !active) {
     const openSession = card?.agent && activity === 'finished'
     const harness = harnessOf({ provider: card?.agent?.provider })
-    const text = openSession ? `waiting for ${PROVIDERS[harness].usageName}…` : 'starting…'
+    const received = openSession ? `waiting for ${PROVIDERS[harness].usageName}…` : 'starting…'
+    const text = pending?.sending ? 'sending…' : received
 
     return {
       kind: 'working',
