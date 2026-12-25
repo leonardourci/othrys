@@ -17,10 +17,10 @@ Run:
 
 ```sh
 pnpm test                                   # builds, then runs everything
-pnpm exec vitest run tests/chat.test.ts     # one file, after a build
+pnpm exec vitest run tests/chat/chat.test.ts     # one file, after a build
 pnpm exec vitest run --project integration  # the integration suite
 pnpm exec vitest run --project browser      # targeted browser checks
-pnpm exec vitest run tests/browser/status.test.ts # shared status across the page and CLI
+pnpm exec vitest run tests/tasks/status.browser.test.ts # shared status across the page and CLI
 pnpm exec vitest run -t "outside hooks"         # tests whose name matches
 ```
 
@@ -69,7 +69,7 @@ A part that passed counts for later runs of the same pull request, even when its
 To see a mistake before the full run ends, push your branch and name the test files to run, or check only the types:
 
 ```sh
-pnpm test:quick tests/chat.test.ts tests/browser/cards.test.ts
+pnpm test:quick tests/chat/chat.test.ts tests/tasks/cards.browser.test.ts
 pnpm test:quick --types
 ```
 
@@ -129,7 +129,7 @@ Rules:
 - A browser check in `browser/` earns its place only for what needs a real page, such as rendering or scrolling, and guards one behaviour. It waits on real state: the page's rows, its socket frames or a number of painted frames, never a timer.
 - A wait on one of the server's intervals shortens that interval through the server's option (`followDelay`, `queueDelay`, `stopGrace`), never by raising the wait's bound.
 - Nothing outside the test's scratch folders: never a real home, agent, terminal or GitHub.
-- A test that pins a known bug is wrong; skip it with a note naming the task that fixes the bug. `tests/hooks.test.ts` holds one such skipped case.
+- A test that pins a known bug is wrong; skip it with a note naming the task that fixes the bug. `tests/hooks/hooks.test.ts` holds one such skipped case.
 - A hook, or any command a harness waits on, is judged by its outcome (it ended by itself, exit code, output), never by a wall-clock bound.
 
 ESLint enforces what it can see on the lines a branch adds or changes in test files against `origin/main`; untracked and new files count as changed throughout, and untouched lines of older tests stay as they are. It rejects the real clock (`Date.now()`, `performance.now()`, `new Date()` without a value), sleeps (`setTimeout`, `setInterval`, `waitForTimeout`), fake timers set up in a test instead of through `useFakeClock` from `tests/setup/clock.ts`, `vi.mock` of Othrys's own modules, and raised time limits (a test's or hook's timeout, `timeoutMs` on `until`, `timeout` on `expect.poll`, `vi.waitFor` or a Playwright wait). Each message says what to do instead. Lint cannot see shared state between tests, order, randomness, the network, waiting on a side effect instead of the recorded outcome, `vi.spyOn` on Othrys code, or reading internals or the newest instance of something: the review's test audit covers those.

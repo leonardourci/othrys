@@ -38,6 +38,6 @@ The agent waits for every hook, in every session on the computer. Each one has t
 ## Prove it
 
 - [ ] Add a test for the rule in `rules.rs`: an event it acts on, a near miss it leaves alone and an event it cannot read.
-- [ ] Add a case to `tests/hooks.test.ts` when the server does something new with the report.
+- [ ] Add a case to `tests/hooks/hooks.test.ts` when the server does something new with the report.
 - [ ] Measure the time per call before and after, and put both numbers in the pull request.
 - [ ] Update the event table in [Hooks and sessions](../../../docs/hooks-and-sessions.md). A changed Codex rule needs an Upgrade note: Codex skips a changed hook until its owner reviews it in `/hooks`.

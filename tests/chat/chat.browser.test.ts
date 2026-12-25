@@ -1,0 +1,2632 @@
+// Runs for: apps/server/chat, apps/web/src/chat, apps/web/src/pauses, apps/web/src/tasks
+// Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode keeps tool names out of the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command.
+import { loadTitan } from '#store/store.ts'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import type { Locator, Page } from 'playwright-core'
+import { othrys as runCli, startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
+import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { commentReply } from '#web-chat/chat.ts'
+import { taskFolder } from '../setup/task-folder.ts'
+import { nextFrames, openTitan } from '../setup/browser/page.ts'
+import { chatLog, jumps, lastSampledFrame, offEnd, recordChatFrames } from '../setup/browser/chat-frames.ts'
+
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+test(
+  'named local agents send to Titan and worker chats with their sender preserved',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'agent-recipient' })
+    const env = {
+      ...process.env,
+      OTHRYS_ACTOR: 'agent:claude-cli',
+    }
+
+    const titanSend = await runCli({
+      args: [
+        'send',
+        '--titan',
+        titan.id,
+        '--text',
+        'Local agent to Titan',
+      ],
+      env,
+    })
+    expect(
+      titanSend.status,
+      titanSend.stderr,
+    ).toBe(0)
+    await until({
+      what: 'Titan to receive the named local agent message',
+      check: () => othrys.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(message => message.includes('From agent:claude-cli:') && message.endsWith('Local agent to Titan'))),
+    })
+    const workerSend = await runCli({
+      args: [
+        'send',
+        '--titan',
+        titan.id,
+        '--task',
+        'agent-recipient',
+        '--text',
+        'Local agent to worker',
+      ],
+      env,
+    })
+    expect(
+      workerSend.status,
+      workerSend.stderr,
+    ).toBe(0)
+    await until({
+      what: 'worker to receive the named local agent message',
+      check: () => worker.received.some(message => message.includes('Local agent to worker')),
+    })
+    const card = await titan.task({ key: 'agent-recipient' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      reducedMotion: true,
+    })
+    const titanMessage = page.getByText(
+      'Local agent to Titan',
+      { exact: true },
+    )
+    await page.locator('.titan-chat .message-row').filter({ has: titanMessage })
+      .getByText(
+        'via claude-cli',
+        { exact: true },
+      )
+      .waitFor()
+    await page.locator(`[data-task="${card.id}"]`).getByText(
+      'Task agent-recipient',
+      { exact: true },
+    )
+      .click()
+    const workerMessage = page.getByText(
+      'Local agent to worker',
+      { exact: true },
+    )
+    await page.locator(`[data-task="${card.id}"] .message-row`).filter({ has: workerMessage })
+      .getByText(
+        'via claude-cli',
+        { exact: true },
+      )
+      .waitFor()
+    const titanFolder = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+    )
+    expect(readFileSync(
+      join(
+        titanFolder,
+        'titan.log',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('Local agent to Titan')))
+      .toContainEqual(expect.stringContaining('agent:claude-cli'))
+    expect(readFileSync(
+      join(
+        taskFolder({ task: card.id }),
+        'task.log',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('Local agent to worker')))
+      .toContainEqual(expect.stringContaining('agent:claude-cli'))
+
+    for (const actor of [
+      'agent:',
+      'agent:has space',
+      'agent:bad/name',
+      `agent:${'a'.repeat(65)}`,
+    ]) {
+      const refused = await runCli({
+        args: [
+          'send',
+          '--titan',
+          titan.id,
+          '--text',
+          'Invalid sender',
+        ],
+        env: {
+          ...env,
+          OTHRYS_ACTOR: actor,
+        },
+      })
+      expect(refused.status).not.toBe(0)
+      expect(refused.stdout + refused.stderr).toContain('VALIDATION_ERROR')
+    }
+  },
+)
+
+const EXCHANGES = 12
+const WORKER_MESSAGES = 40
+const SETTLING_FRAMES = 10
+const ARRIVAL_FRAMES = 2
+const SHORT_VIEWPORT_HEIGHT = 600
+const PHONE = {
+  width: 390,
+  height: 844,
+}
+const tallParagraph = ({
+  label,
+  lines = 6,
+}: {
+  label: string
+  lines?: number
+}) => `${label}\n\n${'A line of the release notes that fills the width. '.repeat(lines)}`
+const PAGED_REPLY_LINES = 500
+const PAGED_NOTE_LINES = 100
+
+const framesOf = async ({
+  page,
+  label,
+}: {
+  page: Page
+  label: string
+}) => (await chatLog({
+  page,
+  label,
+})).frames
+
+const latestFrame = async ({
+  page,
+  label,
+}: {
+  page: Page
+  label: string
+}) => {
+  const latest = (await framesOf({
+    page,
+    label,
+  })).at(-1)
+
+  if (!latest) {
+    throw new Error(`${label} painted no frame`)
+  }
+
+  return latest
+}
+
+test(
+  'plain task ids, exact titles and card links open live task chips in both chats',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'mentions' })
+    const task = await titan.task({ key: 'mentions' })
+    const prose = `Check ${task.id}, Task mentions and [the card](othrys-task:${task.id}).`
+    const text = `${prose}\n\n\`Task mentions\`\n\n\`\`\`\n${task.id}\n\`\`\``
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Show the references',
+      reply: text,
+    })
+    await titan.chat({ text: 'Show the references' })
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: text,
+        },
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.setViewportSize({
+          ...page.viewportSize()!,
+          height: SHORT_VIEWPORT_HEIGHT,
+        })
+      },
+    })
+    const titanChat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+    await titanChat.getByText(
+      'Check',
+      { exact: false },
+    ).waitFor()
+    // WebKit otherwise promotes later chat rows into the scrolling code blocks' overlap layers.
+    expect(await titanChat.locator('.message-row').first()
+      .evaluate(row => getComputedStyle(row).isolation)).toBe('isolate')
+    expect(await titanChat.locator(`[data-task-ref="${task.id}"]`).count()).toBe(3)
+    const unmatched = 'Send this @zzzznomatchingtaskzzzz'
+    othrys.claude.plan({
+      titan: titan.id,
+      text: unmatched,
+      reply: 'Received the unmatched reference.',
+    })
+    const composer = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    const draft = 'Keep this draft when Enter repeats'
+    await composer.fill(draft)
+    await composer.dispatchEvent(
+      'keydown',
+      {
+        key: 'Enter',
+        repeat: true,
+      },
+    )
+    expect(await composer.textContent()).toBe(draft)
+    await composer.dispatchEvent(
+      'keydown',
+      {
+        key: 'Enter',
+        keyCode: 229,
+      },
+    )
+    expect(await composer.textContent()).toBe(draft)
+    await composer.fill(unmatched)
+    await page.getByText(
+      'Nothing in this Titan matches.',
+      { exact: true },
+    ).waitFor()
+    await page.keyboard.press('Enter')
+    await titanChat.getByText(
+      unmatched,
+      { exact: true },
+    ).waitFor()
+    expect(await composer.textContent()).toBe('')
+    const copied = await titanChat.evaluate(chat => {
+      const paragraph = [...chat.querySelectorAll('p')].find(p => p.textContent?.startsWith('Check'))!
+      const range = document.createRange()
+      range.selectNodeContents(paragraph)
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+      const clipboard = new DataTransfer()
+      paragraph.dispatchEvent(new ClipboardEvent(
+        'copy',
+        {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: clipboard,
+        },
+      ))
+      selection.removeAllRanges()
+
+      return clipboard.getData('text/plain')
+    })
+    expect(copied).toBe(prose)
+    await titanChat.getByText(
+      'Received the unmatched reference.',
+      { exact: true },
+    ).waitFor()
+    expect(await titanChat.locator('article.message[title]').count()).toBe(0)
+    await titanChat.evaluate(async chat => {
+      const messages = chat.querySelector<HTMLElement>('.messages')!
+      const chip = messages.querySelector<HTMLElement>('[data-task-ref]')!
+      messages.focus({ preventScroll: true })
+      const fromEnd = chip.getBoundingClientRect().height
+      const end = chat.scrollHeight - chat.clientHeight
+
+      if (end <= fromEnd) {
+        throw new Error('The conversation must scroll to exercise focus transfer')
+      }
+
+      const readingPosition = end - fromEnd
+
+      if (chat.scrollTop === readingPosition) {
+        return
+      }
+
+      await new Promise<void>(resolve => {
+        chat.addEventListener(
+          'scroll',
+          () => resolve(),
+          { once: true },
+        )
+        chat.scrollTop = readingPosition
+      })
+    })
+    await titanChat.locator(`[data-task-ref="${task.id}"]`).first()
+      .click()
+    const taskChat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: 'Task mentions conversation' },
+    )
+    await taskChat.getByText(
+      'Check',
+      { exact: false },
+    ).waitFor()
+    expect(await taskChat.locator(`[data-task-ref="${task.id}"]`).count()).toBe(3)
+    expect(await taskChat.locator(`[data-task-ref="${task.id}"]`).first()
+      .getAttribute('aria-label')).toContain('Task mentions;')
+    await titan.owner({
+      args: [
+        'task',
+        'rename',
+        task.id,
+        '--title',
+        'Renamed task',
+      ],
+    })
+    await titanChat.locator(`[data-task-ref="${task.id}"][aria-label^="Open task Renamed task;"]`)
+      .first()
+      .waitFor()
+  },
+)
+
+const shownText = ({
+  page,
+  chat,
+  text,
+}: {
+  page: Page
+  chat: string
+  text: string
+}) => page.locator('[data-titan-workspace][data-active=true]').getByRole(
+  'region',
+  { name: chat },
+)
+  .getByText(text)
+  .filter({ visible: true })
+  .waitFor()
+
+const exchange = async ({
+  titan,
+  number,
+  lines,
+}: {
+  titan: Titan
+  number: number
+  lines?: number
+}) => {
+  othrys.claude.plan({
+    titan: titan.id,
+    text: `question ${number}`,
+    reply: tallParagraph({
+      label: `answer ${number}`,
+      lines,
+    }),
+  })
+  const session = await titan.chat({ text: `question ${number}` })
+  const turn = session.received.findLastIndex(text => text.includes(`question ${number}`))
+  await until({
+    what: `answer ${number}`,
+    check: () => session.answered > turn,
+  })
+}
+
+async function titanWithLongConversation({
+  exchanges = EXCHANGES,
+  tieLast = false,
+  lines,
+}: {
+  exchanges?: number
+  tieLast?: boolean
+  lines?: number
+} = {}) {
+  const titan = await othrys.titan()
+
+  for (let number = 1; number <= exchanges; number++) {
+    if (tieLast && number === exchanges) {
+      vi.useFakeTimers({ toFake: ['Date'] })
+    }
+
+    await exchange({
+      titan,
+      number,
+      lines,
+    })
+  }
+
+  return titan
+}
+
+const workerNotes = ({
+  from,
+  count,
+  lines,
+}: {
+  from: number
+  count: number
+  lines?: number
+}) => Array.from(
+  { length: count },
+  (
+    _,
+    index,
+  ) => ({
+    type: 'assistant' as const,
+    content: tallParagraph({
+      label: `worker note ${from + index}`,
+      lines,
+    }),
+  }),
+)
+
+const setFocusMode = ({
+  titan,
+  on,
+}: {
+  titan: Titan
+  on: boolean
+}) => titan.owner({
+  args: [
+    'settings',
+    'set',
+    '--json',
+    JSON.stringify({ focusMode: on }),
+  ],
+})
+
+test(
+  'Titan\'s chat and a task\'s chat open on their latest row, hold still and keep the end in view as rows arrive, in a floating card as tall as its place beside the rows',
+  async () => {
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const titan = await titanWithLongConversation({ tieLast: true })
+    const { worker } = await titan.startTask({ key: 'notes' })
+    await appendRecords({
+      session: worker,
+      records: workerNotes({
+        from: 1,
+        count: WORKER_MESSAGES,
+      }),
+    })
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(recordChatFrames)
+      },
+    })
+    await shownText({
+      page,
+      chat: 'Titan conversation',
+      text: `answer ${EXCHANGES}`,
+    })
+    vi.useRealTimers()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const opened = await framesOf({
+      page,
+      label: 'Titan conversation',
+    })
+    expect(opened.at(-1)?.scrolls).toBe(true)
+    expect(offEnd({ frames: opened })).toEqual([])
+    expect(jumps({
+      frames: opened,
+      direction: 'still',
+      edge: 'fromBottom',
+    })).toEqual([])
+
+    await exchange({
+      titan,
+      number: EXCHANGES + 1,
+    })
+    await shownText({
+      page,
+      chat: 'Titan conversation',
+      text: `answer ${EXCHANGES + 1}`,
+    })
+    await nextFrames({
+      page,
+      count: ARRIVAL_FRAMES,
+    })
+    expect(offEnd({
+      frames: await framesOf({
+        page,
+        label: 'Titan conversation',
+      }),
+    })).toEqual([])
+
+    const card = page.locator('[data-titan-workspace][data-active=true] [data-task]').filter({ hasText: 'Task notes' })
+    await card.getByText(
+      'Task notes',
+      { exact: true },
+    ).click()
+    await shownText({
+      page,
+      chat: 'Task notes conversation',
+      text: `worker note ${WORKER_MESSAGES}`,
+    })
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const taskOpened = await framesOf({
+      page,
+      label: 'Task notes conversation',
+    })
+    expect(taskOpened.at(-1)?.scrolls).toBe(true)
+    expect(offEnd({ frames: taskOpened })).toEqual([])
+    expect(jumps({
+      frames: taskOpened,
+      direction: 'still',
+      edge: 'fromBottom',
+    })).toEqual([])
+    await appendRecords({
+      session: worker,
+      records: workerNotes({
+        from: WORKER_MESSAGES + 1,
+        count: 1,
+      }),
+    })
+    await shownText({
+      page,
+      chat: 'Task notes conversation',
+      text: `worker note ${WORKER_MESSAGES + 1}`,
+    })
+    await nextFrames({
+      page,
+      count: ARRIVAL_FRAMES,
+    })
+    expect(offEnd({
+      frames: await framesOf({
+        page,
+        label: 'Task notes conversation',
+      }),
+    })).toEqual([])
+  },
+)
+
+test.each([
+  {
+    device: 'phone',
+    touch: true,
+    viewport: PHONE,
+  },
+  {
+    device: 'desktop',
+    touch: false,
+    viewport: undefined,
+  },
+])(
+  'on $device, pressing a reply at the end of Titan\'s chat keeps the chat at the end as new replies arrive',
+  async ({
+    touch,
+    viewport,
+  }) => {
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const titan = await titanWithLongConversation({ tieLast: true })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      viewport,
+      touch,
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(recordChatFrames)
+      },
+    })
+    await shownText({
+      page,
+      chat: 'Titan conversation',
+      text: `answer ${EXCHANGES}`,
+    })
+    vi.useRealTimers()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const reply = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+      .getByText(
+        `answer ${EXCHANGES}`,
+        { exact: true },
+      )
+
+    if (touch) {
+      await reply.tap()
+    } else {
+      await reply.click()
+    }
+
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const tapped = (await framesOf({
+      page,
+      label: 'Titan conversation',
+    })).length
+
+    await exchange({
+      titan,
+      number: EXCHANGES + 1,
+    })
+    await shownText({
+      page,
+      chat: 'Titan conversation',
+      text: `answer ${EXCHANGES + 1}`,
+    })
+    await nextFrames({
+      page,
+      count: ARRIVAL_FRAMES,
+    })
+    const arrivalFrames = (await framesOf({
+      page,
+      label: 'Titan conversation',
+    })).slice(tapped)
+    expect(arrivalFrames.length).toBeGreaterThan(0)
+    expect(offEnd({ frames: arrivalFrames })).toEqual([])
+  },
+)
+
+test(
+  'send and legacy reply traces link to the task',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'labels' })
+    const task = await titan.task({ key: 'labels' })
+    await setFocusMode({
+      titan,
+      on: false,
+    })
+
+    try {
+      const session = await titan.chat({ text: 'Review the work' })
+      await until({
+        what: 'Titan to finish its first reply',
+        check: () => session.answered === session.received.length,
+      })
+      const calls = [
+        `othrys send --task ${task.id} --text "Check it"`,
+        `othrys-axi reply ${task.id} --text "Earlier call"`,
+        `othrys send --task ${task.id} --file message.txt`,
+      ]
+      await appendRecords({
+        session,
+        records: calls.flatMap((
+          command,
+          index,
+        ) => [
+          {
+            type: 'assistant' as const,
+            content: [
+              {
+                type: 'tool_use',
+                id: `toolu_labels_${index}`,
+                name: 'Bash',
+                input: { command },
+              },
+            ],
+          },
+          {
+            type: 'user' as const,
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: `toolu_labels_${index}`,
+                content: 'ok',
+              },
+            ],
+          },
+        ]),
+      })
+
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+      })
+      const conversation = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+        'region',
+        { name: 'Titan conversation' },
+      )
+      const taskLink = /^Open task Task labels;/
+      const progress = conversation.locator('.turn-actions > .disclosure').filter({
+        has: page.locator('.trace-label').getByRole(
+          'button',
+          {
+            name: taskLink,
+            includeHidden: true,
+          },
+        ),
+      })
+      await progress.locator(':scope > summary').click()
+      const traces = progress.locator('[data-progress-kind="tool"]')
+      const labels = traces.locator('.trace-label')
+      await expect.poll(() => labels.getByRole(
+        'button',
+        { name: taskLink },
+      ).count()).toBe(calls.length)
+
+      await expect.poll(() => labels.filter({ hasText: /^Sending/ }).count()).toBe(3)
+      await expect.poll(() => traces.nth(calls.length - 1).locator('.trace-label')
+        .textContent()).toMatch(/’s worker$/)
+      const fileCall = traces.nth(calls.length - 1)
+      await expect.poll(() => fileCall.textContent()).not.toContain('message.txt')
+      await fileCall.locator(':scope > summary').click({
+        position: {
+          x: 4,
+          y: 8,
+        },
+      })
+      await expect.poll(() => fileCall.getByRole(
+        'group',
+        { name: 'Input' },
+      ).textContent()).toContain(calls.at(-1))
+      await expect.poll(() => fileCall.getByRole(
+        'group',
+        { name: 'Output' },
+      ).textContent()).toContain('ok')
+      await labels.first().getByRole(
+        'button',
+        { name: taskLink },
+      )
+        .click()
+      await page.locator(`[data-floating-card="${task.id}"]`).waitFor()
+    } finally {
+      await setFocusMode({
+        titan,
+        on: true,
+      })
+    }
+  },
+)
+
+test(
+  'with Focus mode on, a running tool call is named in neither Titan\'s nor a task\'s working line, and a card\'s status never names one',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'build' })
+    await setFocusMode({
+      titan,
+      on: false,
+    })
+    const build = ({ id }: { id: string }) => ({
+      id,
+      name: 'Bash',
+      input: { command: 'pnpm build' },
+    })
+    const titanTurn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Check the build',
+      reply: 'The build passes.',
+      tool: build({ id: 'toolu_titan_build' }),
+      hold: true,
+    })
+    const workerTurn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Run the build'),
+      reply: 'Built.',
+      tool: build({ id: 'toolu_worker_build' }),
+      hold: true,
+    })
+
+    try {
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+      })
+      await titan.chat({ text: 'Check the build' })
+      await titan.owner({
+        args: [
+          'reply',
+          'build',
+          '--text',
+          'Run the build',
+        ],
+      })
+      await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+        'Task build',
+        { exact: true },
+      )
+        .click()
+      const working = [
+        page.locator('[data-titan-workspace][data-active=true] .titan-chat .chat-running-status'),
+        page.locator('[data-titan-workspace][data-active=true] [data-task] .chat-running-status'),
+      ]
+
+      for (const line of working) {
+        await line.getByText('Running a command').waitFor()
+      }
+
+      const activeTask = page.locator('[data-titan-workspace][data-active=true] [data-task]')
+      const status = activeTask.locator('.agent-activity')
+      const toolDetails = /Running a command|Bash|pnpm build/
+      expect(await status.textContent() ?? '').not.toMatch(toolDetails)
+      expect(await status.getAttribute('aria-label') ?? '').not.toMatch(toolDetails)
+
+      await setFocusMode({
+        titan,
+        on: true,
+      })
+      await until({
+        what: 'both working lines to stop naming the tool',
+        check: async () => {
+          const labelsOnly = await Promise.all(working.map(async line => {
+            const text = await line.textContent()
+            const labelVisible = await line.getByText(
+              'Working',
+              { exact: true },
+            ).isVisible()
+
+            return labelVisible && text !== null && !text.includes('Running a command')
+          }))
+
+          return labelsOnly.every(Boolean)
+        },
+      })
+      expect(await status.textContent() ?? '').not.toMatch(toolDetails)
+      expect(await status.getAttribute('aria-label') ?? '').not.toMatch(toolDetails)
+    } finally {
+      titanTurn.release()
+      workerTurn.release()
+      await setFocusMode({
+        titan,
+        on: true,
+      })
+    }
+  },
+)
+
+test(
+  'reading back, older messages load above the ones on screen without moving them, a failed load says why and Retry reads it again, and Jump returns to the latest',
+  async () => {
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const titan = await titanWithLongConversation({
+      tieLast: true,
+      exchanges: 80,
+      lines: PAGED_REPLY_LINES,
+    })
+    const titanSession = othrys.claude.sessions.findLast(session =>
+      session.env.OTHRYS_TITAN === titan.id)!
+    const { worker } = await titan.startTask({ key: 'older-notes' })
+    const card = await titan.task({ key: 'older-notes' })
+    await appendRecords({
+      session: worker,
+      records: workerNotes({
+        from: 1,
+        count: 190,
+        lines: PAGED_NOTE_LINES,
+      }),
+    })
+    let refusedFirstOlderRead = false
+    let dropCard: string | undefined
+    let dropped = false
+    let resyncs = 0
+    const epochs = new Map<string, string>()
+    const olderReads = new Set<string>()
+    const heldOlderAnswers: (() => void)[] = []
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(recordChatFrames)
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message)) as {
+                type?: string
+                scope?: string
+                id: string
+                name?: string
+                args?: string[]
+              }
+
+              if (sent.type === 'resync') {
+                resyncs++
+              }
+
+              const cursor = sent.args?.length === 2 ? sent.args[1] : undefined
+              const olderRead = sent.name === 'thread' && cursor !== undefined && !cursor.startsWith('--')
+
+              if (olderRead && !refusedFirstOlderRead) {
+                refusedFirstOlderRead = true
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope: sent.scope,
+                  id: sent.id,
+                  code: 'THREAD_UNAVAILABLE',
+                  error: 'The transcript is unavailable',
+                }))
+
+                return
+              }
+
+              if (olderRead) {
+                olderReads.add(sent.id)
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => {
+              const answer = JSON.parse(String(message)) as {
+                id?: string
+                type?: string
+                thread?: {
+                  card: string
+                  epoch?: string
+                }
+                delta?: {
+                  page: {
+                    card: string
+                    epoch?: string
+                  }
+                }
+              }
+              const frame = answer.thread ?? answer.delta?.page
+
+              if (frame?.epoch) {
+                epochs.set(
+                  frame.card,
+                  frame.epoch,
+                )
+              }
+
+              if (answer.type === 'thread.delta' && answer.delta?.page.card === dropCard) {
+                dropCard = undefined
+                dropped = true
+
+                return
+              }
+
+              if (answer.id !== undefined && olderReads.has(answer.id)) {
+                heldOlderAnswers.push(() => socket.send(message))
+              } else {
+                socket.send(message)
+              }
+            })
+          },
+        )
+      },
+    })
+    await shownText({
+      page,
+      chat: 'Titan conversation',
+      text: 'answer 80',
+    })
+    vi.useRealTimers()
+
+    for (const label of [
+      'Titan conversation',
+      'Task older-notes conversation',
+    ]) {
+      if (label === 'Task older-notes conversation') {
+        await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+          'Task older-notes',
+          { exact: true },
+        )
+          .click()
+        await shownText({
+          page,
+          chat: label,
+          text: 'worker note 190',
+        })
+      }
+
+      const conversation = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+        'region',
+        { name: label },
+      )
+
+      let totalMovement = 0
+
+      for (let olderPage = 0; olderPage < 3; olderPage++) {
+        const loadedBefore = await conversation.locator('[data-entry-id]').count()
+        await conversation.hover()
+        const pastTheTop = await conversation.evaluate(chat => chat.scrollTop + chat.clientHeight)
+        await page.mouse.wheel(
+          0,
+          -pastTheTop,
+        )
+
+        if (label === 'Titan conversation' && olderPage === 0) {
+          await conversation.getByRole('alert').filter({ hasText: 'Earlier messages did not load: The transcript is unavailable' })
+            .getByRole(
+              'button',
+              { name: 'Retry' },
+            )
+            .click()
+        }
+
+        await until({
+          what: 'the older page response',
+          check: () => heldOlderAnswers.length > 0,
+        })
+
+        if (olderPage === 0) {
+          await conversation.locator('..').getByRole(
+            'button',
+            { name: 'Jump to latest' },
+          )
+            .click()
+          await conversation.evaluate(chat => {
+            chat.scrollTop = 0
+            const row = chat.querySelector('[data-entry-id]')
+
+            if (!row) {
+              throw new Error('No message to select')
+            }
+
+            const range = document.createRange()
+            range.selectNodeContents(row)
+            window.getSelection()?.removeAllRanges()
+            window.getSelection()?.addRange(range)
+            document.dispatchEvent(new Event('selectionchange'))
+          })
+        }
+
+        await nextFrames({
+          page,
+          count: ARRIVAL_FRAMES,
+        })
+        const anchorId = await conversation.evaluate(chat => {
+          const top = chat.getBoundingClientRect().top
+          const firstVisible = [...chat.querySelectorAll<HTMLElement>('[data-entry-id]')]
+            .find(row => row.getBoundingClientRect().bottom > top)
+
+          return firstVisible?.dataset.entryId
+        })
+
+        if (!anchorId) {
+          throw new Error('No visible message before loading older history')
+        }
+
+        const anchor = conversation.locator(`[data-entry-id="${anchorId}"]`)
+        const anchorBefore = await anchor.evaluate(row => row.getBoundingClientRect().top)
+        const lastFrameAtAnchor = await lastSampledFrame({ page })
+        await until({
+          what: 'a frame painted after choosing the reading anchor',
+          check: async () => (await latestFrame({
+            page,
+            label,
+          })).index > lastFrameAtAnchor,
+        })
+        heldOlderAnswers.splice(0).forEach(release => release())
+        await until({
+          what: 'older messages above the reading position',
+          check: async () => (await latestFrame({
+            page,
+            label,
+          })).loaded > loadedBefore,
+        })
+        await nextFrames({
+          page,
+          count: SETTLING_FRAMES,
+        })
+        const { frames } = await chatLog({
+          page,
+          label,
+          since: lastFrameAtAnchor + 1,
+        })
+        expect(
+          jumps({
+            frames,
+            direction: 'still',
+            edge: 'fromBottom',
+          }),
+          JSON.stringify(frames),
+        ).toEqual([])
+        expect(frames.length).toBeGreaterThan(0)
+        expect(frames.every(frame => frame.rows.some(row => row.id === anchorId))).toBe(true)
+        const anchorAfter = await anchor.evaluate(row => row.getBoundingClientRect().top)
+        const movement = anchorAfter - anchorBefore
+        totalMovement += movement
+        // scrollTop rounds fractional geometry; total drift stays within one pixel across prepends.
+        expect(Math.abs(totalMovement)).toBeLessThanOrEqual(1)
+
+        if (olderPage === 0) {
+          await page.evaluate(() => {
+            window.getSelection()?.removeAllRanges()
+
+            if (document.activeElement instanceof HTMLElement) {
+              document.activeElement.blur()
+            }
+          })
+        }
+      }
+
+      const readingAnchor = await conversation.evaluateHandle(({ firstElementChild }) => {
+        const chat = firstElementChild?.parentElement
+
+        if (!chat) {
+          throw new Error('Conversation has no rows')
+        }
+
+        const top = chat.getBoundingClientRect().top
+
+        const row = [...chat.querySelectorAll<HTMLElement>('[data-entry-id]')]
+          .find(row => row.getBoundingClientRect().bottom > top)
+
+        if (!row) {
+          throw new Error('Conversation has no visible reading anchor')
+        }
+
+        return row
+      })
+      const anchorBeforeRecovery = await readingAnchor.evaluate(row => {
+        const chat = row.closest('.chat-messages')!
+
+        return row.getBoundingClientRect().top - chat.getBoundingClientRect().top
+      })
+      const loadedRows = await conversation.locator('[data-entry-id]').count()
+      const session = label === 'Titan conversation' ? titanSession : worker
+      const priorResyncs = resyncs
+      dropped = false
+      dropCard = label === 'Titan conversation' ? TITAN_CARD : card.id
+      await appendRecords({
+        session,
+        records: [
+          {
+            type: 'assistant',
+            content: 'Reply in a dropped patch',
+          },
+        ],
+      })
+      await until({
+        what: 'the deliberately dropped chat delta',
+        check: () => dropped,
+      })
+      await appendRecords({
+        session,
+        records: [
+          {
+            type: 'assistant',
+            content: 'Reply after the dropped patch',
+          },
+        ],
+      })
+      await until({
+        what: 'the complete native reply recovered across the gap',
+        check: async () => resyncs > priorResyncs
+          && await conversation.getByText(
+            'Reply in a dropped patch',
+            { exact: true },
+          ).count() === 1
+          && await conversation.getByText(
+            'Reply after the dropped patch',
+            { exact: true },
+          ).count() === 1,
+      })
+      expect(await readingAnchor.evaluate(row => row.isConnected)).toBe(true)
+      expect(await conversation.locator('[data-entry-id]').count()).toBeGreaterThanOrEqual(loadedRows)
+      expect(Math.abs(
+        await readingAnchor.evaluate(row => {
+          const chat = row.closest('.chat-messages')!
+
+          return row.getBoundingClientRect().top - chat.getBoundingClientRect().top
+        }) - anchorBeforeRecovery,
+      ))
+        .toBeLessThanOrEqual(1)
+      const recoveringCard = label === 'Titan conversation' ? TITAN_CARD : card.id
+      const beforeEpoch = epochs.get(recoveringCard)
+      expect(beforeEpoch).toBeDefined()
+      await othrys.restart()
+      await appendRecords({
+        session,
+        records: [
+          {
+            type: 'assistant',
+            content: 'Reply written after daemon restart',
+          },
+        ],
+      })
+      await until({
+        what: 'the retained chat range after a new daemon epoch',
+        check: async () => {
+          const epoch = epochs.get(recoveringCard)
+
+          if (epoch === undefined || epoch === beforeEpoch) {
+            return false
+          }
+
+          return await conversation.getByText(
+            'Reply written after daemon restart',
+            { exact: true },
+          ).count() === 1 && await conversation.getByText(
+            'Reply in a dropped patch',
+            { exact: true },
+          ).count() === 1 && await conversation.getByText(
+            'Reply after the dropped patch',
+            { exact: true },
+          ).count() === 1 && await conversation.locator('[data-entry-id]').count() >= loadedRows
+        },
+      })
+      expect(await readingAnchor.evaluate(row => row.isConnected)).toBe(true)
+      expect(Math.abs(
+        await readingAnchor.evaluate(row => {
+          const chat = row.closest('.chat-messages')!
+
+          return row.getBoundingClientRect().top - chat.getBoundingClientRect().top
+        }) - anchorBeforeRecovery,
+      ))
+        .toBeLessThanOrEqual(1)
+
+      expect(await conversation.getByText('The transcript is unavailable').count()).toBe(0)
+      await conversation.locator('..').getByRole(
+        'button',
+        { name: 'Jump to latest' },
+      )
+        .click()
+      await nextFrames({
+        page,
+        count: ARRIVAL_FRAMES,
+      })
+      expect((await latestFrame({
+        page,
+        label,
+      })).fromBottom).toBeLessThanOrEqual(1)
+    }
+  },
+)
+
+test.each([
+  { target: 'Titan' },
+  { target: 'worker' },
+] as const)(
+  'a $target sent message stays as one owner row while held and through its answer',
+  async ({ target }) => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'lakes' })
+    const compact = othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      hold: true,
+    })
+    onTestFinished(() => compact.release())
+    let session = worker
+
+    if (target === 'Titan') {
+      session = await titan.chat({ text: '/compact' })
+    } else {
+      await titan.owner({
+        args: [
+          'reply',
+          'lakes',
+          '--text',
+          '/compact',
+        ],
+      })
+      await until({
+        what: 'the worker to begin compaction',
+        check: () => worker.received.some(text => text.endsWith('/compact')),
+      })
+    }
+
+    const label = target === 'Titan' ? 'Titan conversation' : 'Task lakes conversation'
+    const field = target === 'Titan' ? 'Reply to Titan' : 'Message worker'
+    const answer = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('List three lakes'),
+      reply: 'Titicaca, Baikal and Victoria.',
+      hold: true,
+    })
+    onTestFinished(() => answer.release())
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+
+    if (target === 'worker') {
+      await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+        'Task lakes',
+        { exact: true },
+      )
+        .click()
+    }
+
+    const chat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: label },
+    )
+    await chat.waitFor()
+    await page.evaluate(
+      ({ label }) => {
+        const counts: number[] = []
+        Object.assign(
+          window,
+          { ownerRows: counts },
+        )
+
+        const frame = () => {
+          const chat = document.querySelector(`[data-titan-workspace][data-active=true] [aria-label="${label}"]`)
+          const rows = [...chat?.querySelectorAll('[data-entry-id][aria-label="You"]') ?? []]
+          counts.push(rows.filter(row => row.textContent?.includes('List three lakes')).length)
+          requestAnimationFrame(frame)
+        }
+
+        requestAnimationFrame(frame)
+      },
+      { label },
+    )
+    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'textbox',
+      { name: field },
+    )
+      .fill('List three lakes')
+    await page.keyboard.press('Enter')
+    await chat.getByText(
+      'List three lakes',
+      { exact: true },
+    ).waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    expect(session.received.some(text => text.includes('List three lakes'))).toBe(false)
+    compact.release()
+    await until({
+      what: 'the agent to take the message',
+      check: () => session.received.some(text => text.includes('List three lakes')),
+    })
+    expect(await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: label },
+    )
+      .locator('[data-entry-id][aria-label="You"]')
+      .filter({ hasText: 'List three lakes' })
+      .count()).toBe(1)
+    answer.release()
+    await chat.getByText('Titicaca, Baikal and Victoria.').filter({ visible: true })
+      .waitFor()
+    await nextFrames({
+      page,
+      count: ARRIVAL_FRAMES,
+    })
+    const counts = await page.evaluate(() => (window as unknown as { ownerRows: number[] })
+      .ownerRows)
+    const sent = counts.findIndex(count => count > 0)
+    expect(sent).toBeGreaterThanOrEqual(0)
+    expect(new Set(counts.slice(sent))).toEqual(new Set([1]))
+  },
+)
+
+test.each([
+  { harness: 'claude' },
+  { harness: 'codex' },
+] as const)(
+  '$harness sends join running turns, Stop Titan leaves the worker running, Stop adds no text and Stop everything records its pause',
+  async ({ harness }) => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({
+      key: 'interrupt',
+      harness,
+    })
+    const socket = await titan.page()
+    await socket.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness })],
+    })
+    socket.close()
+    const turn = othrys[harness].plan({
+      titan: titan.id,
+      text: 'Keep working',
+      partial: 'Working on it',
+      hold: true,
+      folds: true,
+    })
+    const titanSession = await titan.chat({ text: 'Keep working' })
+    const workerTurn = othrys[harness].plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep working too'),
+      partial: 'Working too',
+      hold: true,
+      folds: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'interrupt',
+        '--harness',
+        harness,
+        '--text',
+        'Keep working too',
+      ],
+    })
+    onTestFinished(() => {
+      turn.release()
+      workerTurn.release()
+    })
+    await until({
+      what: 'the worker to take its first held input',
+      check: () => worker.received.some(input => input.includes('Keep working too')),
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+      'Task interrupt',
+      { exact: true },
+    )
+      .click()
+
+    for (const [
+      field,
+      chat,
+      session,
+      text,
+      stop,
+    ] of [
+        [
+          'Reply to Titan',
+          'Titan conversation',
+          titanSession,
+          'Answer this instead',
+          'Stop Titan',
+        ],
+        [
+          'Message worker',
+          'Task interrupt conversation',
+          worker,
+          'Answer this too',
+          'Stop worker',
+        ],
+      ] as const) {
+      const conversation = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+        'region',
+        { name: chat },
+      )
+      const answeredBeforeSend = session.answered
+      await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+        'textbox',
+        {
+          name: field,
+          exact: true,
+        },
+      )
+        .fill(text)
+      await page.keyboard.press('Enter')
+      await until({
+        what: 'the new input to reach the running turn',
+        check: () => session.received.some(input => input.includes(text)),
+      })
+      expect(session.answered).toBe(answeredBeforeSend)
+      await conversation.getByText(
+        text,
+        { exact: true },
+      ).waitFor()
+      await nextFrames({
+        page,
+        count: ARRIVAL_FRAMES,
+      })
+      expect(await conversation.getByRole(
+        'button',
+        { name: 'Send now' },
+      ).count()).toBe(0)
+      expect(await conversation.locator('[aria-label="You"]').filter({ hasText: text })
+        .count()).toBe(1)
+      const rows = await conversation.locator('[data-entry-id]').count()
+      const stopButton = page.locator('[data-titan-workspace][data-active=true] .composer').getByRole(
+        'button',
+        {
+          name: stop,
+          exact: true,
+        },
+      )
+      await stopButton.click()
+      await until({
+        what: 'the stopped turn to end',
+        check: () => session.answered === session.received.length,
+      })
+      await stopButton.waitFor({ state: 'hidden' })
+      await nextFrames({
+        page,
+        count: SETTLING_FRAMES,
+      })
+
+      if (stop === 'Stop Titan') {
+        expect(worker.closed).toBe(false)
+        expect(worker.answered).toBeLessThan(worker.received.length)
+        expect(loadTitan({ titanId: titan.id }).state.pause).toBeUndefined()
+      }
+
+      expect(await conversation.locator('[data-entry-id]').count()).toBe(rows)
+      expect(await conversation.locator('.chat-error').count()).toBe(0)
+      expect(await conversation.locator('[aria-label="You"]').filter({ hasText: text })
+        .count()).toBe(1)
+    }
+
+    const lastTurn = othrys[harness].plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep working once more'),
+      partial: 'Working once more',
+      hold: true,
+    })
+    onTestFinished(() => {
+      lastTurn.release()
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'interrupt',
+        '--harness',
+        harness,
+        '--text',
+        'Keep working once more',
+      ],
+    })
+    await until({
+      what: 'the worker to start the turn that Stop everything stops',
+      check: () => worker.received.some(input => input.includes('Keep working once more')),
+    })
+    const titanChat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+    await page.locator('header[aria-label="Othrys navigation"]').getByRole(
+      'button',
+      {
+        name: 'Stop everything',
+        exact: true,
+      },
+    )
+      .click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Stop everything?' },
+    ).getByRole(
+      'button',
+      {
+        name: 'Stop everything',
+        exact: true,
+      },
+    )
+      .click()
+    const pauseNotice = titanChat.getByRole(
+      'separator',
+      {
+        name: 'Stopped by you',
+        exact: true,
+      },
+    )
+    await pauseNotice.waitFor()
+    expect(await pauseNotice.count()).toBe(1)
+    expect(loadTitan({ titanId: titan.id }).state.pause).toBeDefined()
+    const workerChat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: 'Task interrupt conversation' },
+    )
+    const workerNotice = workerChat.getByRole(
+      'separator',
+      {
+        name: 'Stopped by you',
+        exact: true,
+      },
+    )
+    await workerNotice.waitFor()
+    expect(await workerNotice.count()).toBe(1)
+    await page.reload()
+    await pauseNotice.waitFor()
+    expect(await pauseNotice.count()).toBe(1)
+    await workerNotice.waitFor()
+    expect(await workerNotice.count()).toBe(1)
+    await page.locator('header[aria-label="Othrys navigation"]').getByRole(
+      'button',
+      {
+        name: 'Resume',
+        exact: true,
+      },
+    )
+      .click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Resume everything?' },
+    ).getByRole(
+      'button',
+      {
+        name: 'Resume',
+        exact: true,
+      },
+    )
+      .click()
+    const resumed = titanChat.getByRole(
+      'separator',
+      {
+        name: 'Resumed',
+        exact: true,
+      },
+    )
+    const workerResumed = workerChat.getByRole(
+      'separator',
+      {
+        name: 'Resumed',
+        exact: true,
+      },
+    )
+    await resumed.waitFor()
+    await workerResumed.waitFor()
+    await until({
+      what: 'Titan to receive the Othrys resume recap',
+      check: () => othrys[harness].sessions.some(session =>
+        session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan'
+        && session.received.some(input => input.includes('Work resumed.'))),
+    })
+    await page.reload()
+    await resumed.waitFor()
+    await workerResumed.waitFor()
+    expect(await resumed.count()).toBe(1)
+    expect(await workerResumed.count()).toBe(1)
+    expect(await titanChat.locator('[aria-label="You"]')
+      .filter({ hasText: 'Work resumed.' })
+      .count()).toBe(0)
+  },
+)
+
+test(
+  'a message still being sent when the page reloads reaches Titan once, whether or not the server had it',
+  async () => {
+    const titan = await othrys.titan()
+    let losing: {
+      text: string
+      part: 'message' | 'answer'
+      id?: string
+      lost?: boolean
+    } | undefined
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message)) as {
+                id?: string
+                name?: string
+                args?: string[]
+              }
+
+              const target = losing
+              const carriesText = target && sent.args?.some(arg => arg.includes(target.text))
+
+              if (target && carriesText && !target.id && sent.name !== 'draft') {
+                target.id = sent.id
+
+                if (target.part === 'message') {
+                  target.lost = true
+
+                  return
+                }
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => {
+              const answer = JSON.parse(String(message)) as { id?: string }
+
+              if (losing && !losing.lost && answer.id !== undefined && answer.id === losing.id) {
+                losing.lost = true
+
+                return
+              }
+
+              socket.send(message)
+            })
+          },
+        )
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const composer = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    const arrived = ({ text }: { text: string }) => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(received => received.includes(text)).length
+
+    const send = async ({ text }: { text: string }) => {
+      await composer.fill(text)
+      await workspace.locator('[aria-label="Send reply"]:enabled').waitFor()
+      await composer.press('Enter')
+    }
+
+    const texts = {
+      message: 'The server never got this one',
+      answer: 'The server had this one',
+    }
+
+    for (const part of [
+      'message',
+      'answer',
+    ] as const) {
+      const text = texts[part]
+      losing = {
+        text,
+        part,
+      }
+      await send({ text })
+      await until({
+        what: `the ${part} to get lost`,
+        check: () => losing?.lost === true,
+      })
+      await page.reload()
+      await until({
+        what: 'the message to reach Titan',
+        check: () => arrived({ text }) > 0,
+      })
+    }
+
+    await send({ text: 'Sent after both reloads' })
+    await until({
+      what: 'the next message to reach Titan',
+      check: () => arrived({ text: 'Sent after both reloads' }) > 0,
+    })
+
+    for (const text of Object.values(texts)) {
+      expect(arrived({ text })).toBe(1)
+      expect(await workspace.locator('.message-row').filter({ hasText: text })
+        .count()).toBe(1)
+    }
+  },
+)
+
+test(
+  'a message the server did not take is still there with its reason after a reload, and Retry sends it once',
+  async () => {
+    const titan = await othrys.titan()
+    const text = 'Keep me until I am sent'
+    const reason = 'Titan cannot take this now'
+    let refusals = 0
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const {
+                id,
+                scope,
+                name,
+                args,
+              } = JSON.parse(String(message)) as {
+                id?: string
+                scope?: string
+                name?: string
+                args?: string[]
+              }
+
+              if (!refusals && name !== 'draft' && args?.some(arg => arg.includes(text))) {
+                refusals += 1
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope,
+                  id,
+                  code: 'CONFLICT',
+                  error: reason,
+                  saved: false,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    ).fill(text)
+    await page.keyboard.press('Enter')
+    const row = workspace.locator('.message-row').filter({ hasText: text })
+    const refused = row.getByRole('alert').filter({ hasText: reason })
+    await refused.waitFor()
+    await page.reload()
+    await refused.waitFor()
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).click()
+    const arrived = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(received => received.includes(text)).length
+    await until({
+      what: 'the retried message to reach Titan',
+      check: () => arrived() > 0,
+    })
+    await refused.waitFor({ state: 'detached' })
+    expect(await row.count()).toBe(1)
+    expect(arrived()).toBe(1)
+  },
+)
+
+test.each([
+  { target: 'Titan' },
+  { target: 'worker' },
+])(
+  'a refused $target send shows its error on the same bubble, also after a reload, and Retry delivers the same id once',
+  async ({ target }) => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'retry-input',
+      harness: 'codex',
+    })
+    const socket = await titan.page()
+    await socket.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    socket.close()
+    const text = `Retry the ${target} input`
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text: input }) => input.includes(text),
+      refuse: true,
+    })
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+
+    if (target === 'worker') {
+      await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+        'Task retry-input',
+        { exact: true },
+      )
+        .click()
+    }
+
+    const label = target === 'Titan' ? 'Titan conversation' : 'Task retry-input conversation'
+    const field = target === 'Titan' ? 'Reply to Titan' : 'Message worker'
+    const conversation = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: label },
+    )
+    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'textbox',
+      {
+        name: field,
+        exact: true,
+      },
+    )
+      .fill(text)
+    await page.keyboard.press('Enter')
+    const row = conversation.locator('.message-row').filter({ hasText: text })
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await row.getByRole('alert').textContent()).toContain('refused')
+    const id = await row.locator('[data-entry-id]').getAttribute('data-entry-id')
+
+    if (target === 'Titan') {
+      await othrys.restart()
+      await row.getByRole(
+        'button',
+        {
+          name: 'Retry',
+          exact: true,
+        },
+      ).waitFor()
+      expect(await row.getByRole('alert').textContent()).toContain('refused')
+    }
+
+    await page.reload()
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await row.getByRole('alert').textContent()).toContain('refused')
+
+    const bubble = await row.locator('[data-entry-id]').elementHandle()
+
+    if (!bubble) {
+      throw new Error('No sent bubble before Retry')
+    }
+
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text: input }) => input.includes(text),
+      refuse: true,
+      refusalReason: 'the app-server refused the retry',
+    })
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the repeated refusal to reach the provider',
+      check: () => othrys.codex.sessions.flatMap(session => session.received)
+        .filter(input => input.includes(text)).length === 2,
+    })
+    await row.getByRole('alert').filter({ hasText: 'refused the retry' })
+      .waitFor()
+    expect(await bubble.evaluate(node => node.isConnected)).toBe(true)
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).click()
+    const expectedAttempts = 3
+    await until({
+      what: 'the successful Retry turn to finish',
+      check: () => {
+        const sessions = othrys.codex.sessions.filter(session => session.received
+          .some(input => input.includes(text)))
+        const attempts = sessions.flatMap(session => session.received)
+          .filter(input => input.includes(text))
+        const latest = sessions.at(-1)
+
+        return attempts.length === expectedAttempts && latest?.answered === latest?.received.length
+      },
+    })
+    expect(await bubble.evaluate(node => node.isConnected)).toBe(true)
+    expect(await row.count()).toBe(1)
+    expect(await row.locator('[data-entry-id]').getAttribute('data-entry-id')).toBe(id)
+    await row.getByRole('alert').waitFor({ state: 'hidden' })
+    const attempts = othrys.codex.sessions.flatMap(session => session.received)
+      .filter(input => input.includes(text))
+    expect(attempts).toHaveLength(expectedAttempts)
+    expect(await row.locator('time').count()).toBe(1)
+  },
+)
+
+test.each([
+  { harness: 'claude' },
+  { harness: 'codex' },
+] as const)(
+  '$harness native replies keep the same mounted row when saved, repeated and reloaded in either chat',
+  async ({ harness }) => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'native-replies',
+      harness,
+    })
+    const socket = await titan.page()
+    await socket.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness })],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+      'Task native-replies',
+      { exact: true },
+    )
+      .click()
+    const paragraph = `Native reply ${'all the recorded words survive. '.repeat(80)}`.trimEnd()
+    const reply = `${paragraph}\n\n\`\`\`text\nEND_NATIVE_REPLY\n\`\`\``
+    const identities: string[] = []
+
+    const replyMetadata = async ({ bubble }: { bubble: Locator }) => {
+      const row = bubble.locator('..')
+      expect(await row.locator('time').count()).toBe(1)
+      const at = await row.locator('time').getAttribute('datetime')
+      expect.assert(at)
+      expect(Number.isNaN(Date.parse(at))).toBe(false)
+      expect(at).toBe(await bubble.locator('[data-message-at]').first()
+        .getAttribute('data-message-at'))
+      expect(await row.getByRole(
+        'button',
+        {
+          name: 'Copy reply',
+          exact: true,
+        },
+      ).isVisible()).toBe(true)
+    }
+
+    for (const scope of [
+      'Titan conversation',
+      'Task native-replies conversation',
+    ]) {
+      const conversation = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+        'region',
+        {
+          name: scope,
+          exact: true,
+        },
+      )
+
+      const send = async ({ text }: { text: string }) => {
+        if (scope === 'Titan conversation') {
+          await titan.chat({ text })
+        } else {
+          await titan.owner({
+            args: [
+              'task',
+              'send',
+              'native-replies',
+              '--harness',
+              harness,
+              '--text',
+              text,
+            ],
+          })
+        }
+      }
+
+      for (const text of [
+        'First native request',
+        'Second native request',
+      ]) {
+        const turn = othrys[harness].plan({
+          titan: titan.id,
+          match: ({ text: input }) => input.endsWith(text),
+          reply,
+          splitReply: true,
+          partial: 'Native reply',
+          hold: true,
+        })
+        onTestFinished(() => turn.release())
+        await send({ text })
+        const partial = conversation.locator('[data-entry-id][data-streaming]').filter({ hasText: 'Native reply' })
+        await partial.waitFor()
+        await replyMetadata({ bubble: partial })
+        const id = await partial.getAttribute('data-entry-id')
+        expect(id).toBeTruthy()
+        expect(identities).not.toContain(id)
+        identities.push(id!)
+        const mounted = await partial.elementHandle()
+        turn.release()
+        const saved = conversation.locator(`[data-entry-id="${id}"]`)
+        await saved.getByText(
+          paragraph,
+          { exact: true },
+        ).waitFor()
+        expect((await saved.locator('pre code').textContent())?.trim()).toBe('END_NATIVE_REPLY')
+        await until({
+          what: 'the native reply to settle under its mounted key',
+          check: async () => await saved.getAttribute('data-streaming') === null,
+        })
+        expect(await mounted.evaluate(({ isConnected }) => isConnected)).toBe(true)
+        await replyMetadata({ bubble: saved })
+        const copies = conversation.locator('[data-entry-id]').filter({ hasText: paragraph })
+        const perTurn = harness === 'claude' ? 2 : 1
+        expect(await copies.count()).toBe((text === 'First native request' ? 1 : 2) * perTurn)
+
+        if (harness === 'claude') {
+          const copiedIds: string[] = []
+
+          for (const row of await copies.all()) {
+            copiedIds.push((await row.getAttribute('data-entry-id'))!)
+          }
+
+          expect(new Set(copiedIds).size).toBe(copiedIds.length)
+          identities.push(...copiedIds.filter(key => !identities.includes(key)))
+        }
+
+        expect(await conversation.getByText(
+          text,
+          { exact: true },
+        ).count()).toBe(1)
+      }
+    }
+
+    await page.reload()
+
+    for (const id of identities) {
+      await page.locator(`[data-titan-workspace][data-active=true] [data-entry-id="${id}"]`)
+        .getByText(
+          paragraph,
+          { exact: true },
+        )
+        .waitFor()
+      await replyMetadata({
+        bubble: page.locator(`[data-titan-workspace][data-active=true] [data-entry-id="${id}"]`),
+      })
+      expect((await page.locator(`[data-titan-workspace][data-active=true] [data-entry-id="${id}"] pre code`)
+        .textContent())?.trim()).toBe('END_NATIVE_REPLY')
+    }
+
+    socket.close()
+  },
+)
+
+test(
+  'a comment typed over a selected reply goes out with the next message, removing one keeps focus in the chat, and Mod+L reaches the composer from anywhere',
+  async () => {
+    const titan = await othrys.titan()
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Say something',
+      reply: 'Here is the reply to read.',
+    })
+    const session = await titan.chat({ text: 'Say something' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const reply = workspace.getByText(
+      'Here is the reply to read.',
+      { exact: true },
+    )
+    await reply.waitFor()
+    const broadFocusSelectors = await page.evaluate(() => {
+      const selectors: string[] = []
+
+      const visit = ({ rules }: { rules: CSSRuleList }) => {
+        for (const rule of rules) {
+          if (rule instanceof CSSStyleRule) {
+            const selector = rule.selectorText
+            const traceCopy = selector.includes('.trace-copy') || selector.includes('.group\\/trace')
+            const disclosureChevron = selector.includes('.disclosure-chevron')
+            const compoundFocus = /:(?:is|has)\([^)]*:focus-within/.test(selector)
+
+            if ((traceCopy || disclosureChevron) && compoundFocus) {
+              selectors.push(selector)
+            }
+          }
+
+          if ('cssRules' in rule) {
+            visit({ rules: (rule as CSSGroupingRule).cssRules })
+          }
+        }
+      }
+
+      for (const sheet of document.styleSheets) {
+        visit({ rules: sheet.cssRules })
+      }
+
+      return selectors
+    })
+    // These compound focus selectors make WebKit walk the full chat before focus lands.
+    expect(broadFocusSelectors).toEqual([])
+    const composer = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    const composerFocus = () => composer.evaluate(field => {
+      const selection = getSelection()!
+      const before = document.createRange()
+      before.setStart(
+        field,
+        0,
+      )
+      before.setEnd(
+        selection.focusNode!,
+        selection.focusOffset,
+      )
+
+      return {
+        focused: field === document.activeElement,
+        caret: before.toString().length,
+      }
+    })
+    await composer.fill('Draft')
+    await composer.evaluate(field => getSelection()?.collapse(
+      field,
+      0,
+    ))
+    const note = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Comment on selected text',
+        exact: true,
+      },
+    )
+
+    const selectReply = async () => {
+      const line = await reply.boundingBox()
+
+      if (!line) {
+        throw new Error('The reply has no box on screen')
+      }
+
+      const middle = line.y + line.height / 2
+      await page.mouse.move(
+        line.x + 1,
+        middle,
+      )
+      await page.mouse.down()
+      await page.mouse.move(
+        line.x + line.width - 1,
+        middle,
+        { steps: 4 },
+      )
+      await page.mouse.up()
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Comment on selection',
+          exact: true,
+        },
+      ).waitFor()
+    }
+
+    await selectReply()
+    await page.keyboard.type('dropped')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Remove comment',
+        exact: true,
+      },
+    ).press('Enter')
+    await note.waitFor({ state: 'detached' })
+    expect(await workspace.getByRole(
+      'document',
+      {
+        name: 'Messages',
+        exact: true,
+      },
+    ).evaluate(list => list === document.activeElement)).toBe(true)
+    await selectReply()
+    await page.keyboard.type('looks right')
+    expect(await note.textContent()).toBe('looks right')
+    await page.keyboard.press('ControlOrMeta+l')
+    expect(await composerFocus()).toEqual({
+      focused: true,
+      caret: 'Draft'.length,
+    })
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await page.keyboard.press('ControlOrMeta+l')
+    expect(await composerFocus()).toEqual({
+      focused: true,
+      caret: 'Draft'.length,
+    })
+    await page.keyboard.press('Enter')
+    await until({
+      what: 'the comment to go out with the message',
+      check: () => session.received.some(text => text.includes('> Here is the reply to read.')
+        && text.includes('looks right') && text.includes('Draft') && !text.includes('dropped')),
+    })
+  },
+)
+
+test(
+  'a chat read cut by a dropped socket reads again on reconnect and never shows an error in the chat',
+  async () => {
+    const titan = await titanWithLongConversation({ exchanges: 2 })
+    let cut = false
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          const shown: string[] = []
+          Object.assign(
+            window,
+            { chatErrors: shown },
+          )
+          new MutationObserver(() => {
+            for (const error of document.querySelectorAll('.chat-error')) {
+              shown.push(error.textContent ?? '')
+            }
+          }).observe(
+            document,
+            {
+              subtree: true,
+              childList: true,
+              characterData: true,
+            },
+          )
+        })
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message)) as {
+                name?: string
+                args?: string[]
+              }
+
+              if (!cut && sent.name === 'thread' && sent.args?.[0] === TITAN_CARD) {
+                cut = true
+                server.close()
+                void socket.close()
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    await shownText({
+      page,
+      chat: 'Titan conversation',
+      text: 'answer 2',
+    })
+    expect(cut).toBe(true)
+    const shown = await page.evaluate(() =>
+      (window as unknown as { chatErrors: string[] }).chatErrors)
+    expect(shown).toEqual([])
+  },
+)
+
+test(
+  'a reply copy button reports failure and confirms a successful retry',
+  async () => {
+    const titan = await othrys.titan()
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Say something to copy',
+      reply: 'A reply to copy.',
+    })
+    await titan.chat({ text: 'Say something to copy' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => Object.defineProperty(
+          navigator,
+          'clipboard',
+          {
+            configurable: true,
+            value: undefined,
+          },
+        ))
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const copy = workspace.getByRole(
+      'button',
+      { name: /^(Copy reply|Could not copy)$/ },
+    )
+    await copy.click()
+    await workspace.getByRole(
+      'button',
+      { name: 'Could not copy' },
+    ).waitFor({ timeout: 5000 })
+    await page.evaluate(() => {
+      const clipboard = new DataTransfer()
+      Object.defineProperty(
+        navigator,
+        'clipboard',
+        {
+          value: {
+            writeText: clipboard.setData.bind(
+              clipboard,
+              'text/plain',
+            ),
+            readText: () => Promise.resolve(clipboard.getData('text/plain')),
+          },
+        },
+      )
+    })
+    await copy.click()
+    await workspace.getByRole(
+      'button',
+      { name: 'Copied' },
+    ).waitFor({ timeout: 5000 })
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('A reply to copy.')
+  },
+)
+
+const recordClipboard = async ({ page }: { page: Page }) => {
+  await page.addInitScript(() => Object.defineProperty(
+    navigator,
+    'clipboard',
+    {
+      value: {
+        // eslint-disable-next-line othrys/object-params -- The Clipboard API owns this signature.
+        writeText: async (text: string) => {
+          document.body.dataset.pasted = text
+        },
+        // eslint-disable-next-line othrys/object-params -- The Clipboard API owns this signature.
+        write: async (items: ClipboardItem[]) => {
+          const [item] = items
+
+          if (!item) {
+            throw new Error('No clipboard item was supplied.')
+          }
+
+          const blob = await item.getType('text/plain')
+          document.body.dataset.pasted = await blob.text()
+        },
+      },
+    },
+  ))
+}
+
+test(
+  'a closed tool row copies its command, not the tool name',
+  async () => {
+    const titan = await othrys.titan()
+    await setFocusMode({
+      titan,
+      on: false,
+    })
+    onTestFinished(async () => {
+      await setFocusMode({
+        titan,
+        on: true,
+      })
+    })
+    const session = await titan.chat({ text: 'Run it' })
+    await until({
+      what: 'Titan to finish its first reply',
+      check: () => session.answered === session.received.length,
+    })
+    await appendToolCalls({
+      session,
+      tools: 1,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: recordClipboard,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.locator('.turn-actions > .disclosure > summary').click()
+    const tool = workspace.locator('details[data-progress-kind=tool]')
+    await tool.getByRole(
+      'button',
+      {
+        name: 'Copy',
+        exact: true,
+      },
+    ).click()
+    await tool.getByRole(
+      'button',
+      {
+        name: 'Copied',
+        exact: true,
+      },
+    ).waitFor()
+    await expect.poll(() => page.evaluate(() => document.body.dataset.pasted)).toBe('echo 0')
+  },
+)
+
+const numberedLines = ({ name }: { name: string }) => Array.from(
+  { length: 12 },
+  (
+    _,
+    line,
+  ) => `${name} line ${line + 1}`,
+)
+
+test(
+  'a sent reply with comments to two messages and Titan’s earlier messages in a turn show in full, and copy keeps the original text',
+  async () => {
+    const titan = await othrys.titan()
+    const comment = ({
+      messageId,
+      lines,
+    }: {
+      messageId: string
+      lines: string[]
+    }) => ({
+      id: `comment-${messageId}`,
+      messageId,
+      reference: `claude-code:session:${messageId}`,
+      block: 0,
+      offset: 0,
+      quote: `Quote from message ${messageId}`,
+      text: lines.join('\n\n'),
+      at: `2026-12-23T18:51:${messageId}.930Z`,
+    })
+    const first = numberedLines({ name: 'First' })
+    const second = numberedLines({ name: 'Second' })
+    const message = numberedLines({ name: 'Message' })
+    const text = commentReply({
+      draft: message.join('\n\n'),
+      titanId: titan.id,
+      comments: [
+        comment({
+          messageId: '12',
+          lines: first,
+        }),
+        comment({
+          messageId: '34',
+          lines: second,
+        }),
+      ],
+    })
+    const session = await titan.chat({ text })
+    await until({
+      what: 'Titan to answer the comments',
+      check: () => session.answered === session.received.length,
+    })
+    const earlier = numberedLines({ name: 'Earlier' })
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: earlier.join('\n\n'),
+        },
+        {
+          type: 'assistant',
+          content: 'All done',
+        },
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: recordClipboard,
+    })
+    const conversation = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+    await conversation.getByText(
+      'All done',
+      { exact: true },
+    ).waitFor()
+    await conversation.locator('.turn-actions > .disclosure > summary').last()
+      .click()
+
+    for (const line of [
+      ...first,
+      ...second,
+      ...message,
+      ...earlier,
+    ]) {
+      await conversation.getByText(
+        line,
+        { exact: true },
+      ).waitFor()
+    }
+
+    expect(await conversation.getByRole(
+      'button',
+      { name: 'Show more' },
+    ).count()).toBe(0)
+    expect(await conversation.getByText(/^(2 comments:|Comment \d|Message$)/).count()).toBe(0)
+
+    await conversation.getByRole(
+      'button',
+      { name: 'Copy message' },
+    ).click()
+    await expect.poll(() => page.evaluate(() => document.body.dataset.pasted)).toBe(text)
+  },
+)
