@@ -13,6 +13,7 @@ const STEPS: Record<string, number> = {
 interface AddMenuProps {
   label: string
   field: string
+  icon?: string
   placeholder?: string
   items: PickerItem[]
   query: string
@@ -26,6 +27,7 @@ interface AddMenuProps {
 
 function Choices({
   field: fieldLabel,
+  icon,
   placeholder = fieldLabel,
   items,
   query,
@@ -116,6 +118,7 @@ function Choices({
       <SearchBar
         inputRef={field}
         label={fieldLabel}
+        icon={icon}
         combobox={{
           expanded: true,
           controls: id,
