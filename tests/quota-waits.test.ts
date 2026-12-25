@@ -3423,6 +3423,38 @@ test(
 )
 
 test(
+  'an owner pause still holds a stopped task whose start names an account with room',
+  async () => {
+    const titan = await app.titan()
+    addSecondAccount({ titan })
+    const { folder } = await stoppedByLimit({
+      titan,
+      key: 'paused-too',
+    })
+    const { id } = await titan.task({ key: 'paused-too' })
+    await titan.owner({
+      args: [
+        'pause',
+        '--task',
+        id,
+      ],
+    })
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'paused-too',
+        '--harness',
+        'claude',
+        '--account',
+        SECOND_ACCOUNT,
+      ],
+    })).code).toBe('PAUSED')
+    expect(sessionsIn({ folder })).toHaveLength(1)
+  },
+)
+
+test(
   'a start by level moves a task its limit stopped to the next account of the level that has room',
   async () => {
     const titan = await app.titan()
