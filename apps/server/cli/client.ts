@@ -43,6 +43,12 @@ const alive = ({ pid }: { pid: number }) => {
   }
 }
 
+export const serverRuns = (): boolean => {
+  const server = record()
+
+  return server !== undefined && alive(server)
+}
+
 // The command's stdin, only when it reads `--file -`; anything else leaves stdin alone.
 const stdinText = ({ argv }: { argv: string[] }) => argv.some((
   arg,
@@ -258,7 +264,8 @@ export async function forward({ argv }: { argv: string[] }): Promise<void> {
           argv,
           stdin,
         })
-        const stream = answer.exitCode === 0 ? process.stdout : process.stderr
+        const refused = answer.refused ?? answer.exitCode !== 0
+        const stream = refused ? process.stderr : process.stdout
         stream.write(answer.stdout)
         process.exitCode = answer.exitCode
 

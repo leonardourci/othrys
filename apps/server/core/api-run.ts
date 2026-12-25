@@ -18,6 +18,8 @@ type RunRequest = {
 export type RunAnswer = {
   stdout: string
   exitCode: number
+  // Whether stdout holds an error; a setup check answers with exit code 1 and is no error.
+  refused?: boolean
 }
 
 const strings = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(item => typeof item === 'string')
@@ -75,7 +77,8 @@ export async function runForRequest({
   }
 
   let stdout = ''
-  const sink = new Writable({
+  let refused = false
+  const sink = ({ error }: { error: boolean }) => new Writable({
     // eslint-disable-next-line othrys/object-params -- Node's Writable owns the write signature.
     write(
       chunk,
@@ -83,6 +86,7 @@ export async function runForRequest({
       done,
     ) {
       stdout += String(chunk)
+      refused ||= error
       done()
     },
   })
@@ -96,7 +100,8 @@ export async function runForRequest({
       const titanId = namedTitan({ argv })
       await runCli({
         argv,
-        stdout: sink,
+        stdout: sink({ error: false }),
+        stderr: sink({ error: true }),
         remote: true,
         beforeCommand: () => waitForTitanRestore({ titanId }),
       })
@@ -117,6 +122,7 @@ export async function runForRequest({
       return {
         stdout,
         exitCode,
+        refused,
       }
     },
   })
