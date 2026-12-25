@@ -14,21 +14,23 @@ import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 test(
-  'a home without poleis shows its first one with every account, and the first change to it saves it without shutting an account out',
+  'a home without poleis shows the one its Titan is in with both accounts of a harness, and its first folder saves it with both',
   async () => {
+    settingsKeptAfter()
     editSettings({
       change: ({ document }) => {
         delete document.poleis
+        delete document.titans[titan.id]!.polis
       },
     })
-    const accounts = Object.keys(savedSettings().accounts).toSorted()
+    const bothClaudeAccounts = [
+      'claude:test',
+      'claude:work',
+    ]
     await until({
-      what: 'the page to show the first polis',
-      check: () => {
-        const first = othrys.home().settings.settings.poleis.shared
-
-        return first?.accounts.toSorted().join() === accounts.join()
-      },
+      what: 'the page to show the polis',
+      check: () => bothClaudeAccounts.every(account =>
+        othrys.home().settings.settings.poleis.shared?.accounts.includes(account)),
     })
     expect(savedSettings().poleis).toBeUndefined()
     const folder = titan.folder({ name: 'first-folder' })
@@ -43,7 +45,7 @@ test(
     })
     const saved = savedSettings().poleis!.shared!
     expect(saved.folders).toEqual([folder])
-    expect(saved.accounts.toSorted()).toEqual(accounts)
+    expect(saved.accounts).toEqual(expect.arrayContaining(bothClaudeAccounts))
   },
 )
 
