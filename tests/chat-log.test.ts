@@ -1,4 +1,4 @@
-import fs, { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
@@ -565,20 +565,24 @@ test(
   },
 )
 
+// KEEP: the server's writer keeps the numbering of a log it has opened, so a prepared log is written beside it first.
+const useLog = ({
+  titan,
+  directory,
+}: {
+  titan: Titan
+  directory: string
+}) => cpSync(
+  directory,
+  chatDir({ titanId: titan.id }),
+  { recursive: true },
+)
+
 test(
   'replaying a complete last record without its newline makes it visible to forward paging exactly once',
   async () => {
     const titan = await othrys.titan()
-    const directory = join(
-      othrysHome(),
-      'titans',
-      titan.id,
-      'chat',
-    )
-    mkdirSync(
-      directory,
-      { recursive: true },
-    )
+    const directory = titan.folder({ name: 'replayed-log' })
     const entry = {
       id: 'last-reply',
       at: '2026-01-01T00:00:00.000Z',
@@ -604,6 +608,10 @@ test(
         }),
       ].join('\n'),
     )
+    useLog({
+      titan,
+      directory,
+    })
     const beforeReplay = await chat({
       titan,
       args: [
@@ -613,8 +621,12 @@ test(
     })
     expect(words({ output: beforeReplay })).toEqual(['Saved reply'])
     await appendChat({
-      dir: chatDir({ titanId: titan.id }),
+      dir: directory,
       entries: [entry],
+    })
+    useLog({
+      titan,
+      directory,
     })
     const page = await chat({
       titan,
@@ -1505,16 +1517,7 @@ test.each([
     numbers,
   }) => {
     const titan = await othrys.titan()
-    const directory = join(
-      othrysHome(),
-      'titans',
-      titan.id,
-      'chat',
-    )
-    mkdirSync(
-      directory,
-      { recursive: true },
-    )
+    const directory = titan.folder({ name: 'long-log' })
     const padding = 'x'.repeat(280)
     const largeTool = oversized ? 'x'.repeat(5 * 1024 * 1024) : undefined
     const lines = Array.from(
@@ -1539,7 +1542,7 @@ test.each([
     )
 
     await appendChat({
-      dir: chatDir({ titanId: titan.id }),
+      dir: directory,
       entries: [
         {
           id: 'old-15999',
@@ -1562,6 +1565,10 @@ test.each([
       ],
     })
 
+    useLog({
+      titan,
+      directory,
+    })
     const page = await chat({
       titan,
       args: [
