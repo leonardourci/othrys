@@ -1,4 +1,5 @@
-import { watch, watchFile, unwatchFile, statSync, readdirSync, type FSWatcher } from 'node:fs'
+import { watch, watchFile, unwatchFile, type FSWatcher, type Stats } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { background } from './background.ts'
 import { log } from './diagnostics.ts'
@@ -111,6 +112,7 @@ function follow({
   let polling: ReturnType<typeof setInterval> | undefined
   let previous: string | undefined
   let notificationFailed = false
+  let reading = false
 
   const notify = ({ filename }: { filename?: string } = {}) => {
     if (!closed) {
@@ -140,14 +142,16 @@ function follow({
     }
   }
 
-  const readStat = ({ target }: { target: string }) => {
+  const missing = ({ error }: { error: unknown }) => [
+    'ENOENT',
+    'ENOTDIR',
+  ].includes((error as NodeJS.ErrnoException).code ?? '')
+
+  const readStat = async ({ target }: { target: string }): Promise<Stats | undefined> => {
     try {
-      return statSync(target)
+      return await stat(target)
     } catch (error) {
-      if ([
-        'ENOENT',
-        'ENOTDIR',
-      ].includes((error as NodeJS.ErrnoException).code ?? '')) {
+      if (missing({ error })) {
         return undefined
       }
 
@@ -155,58 +159,74 @@ function follow({
     }
   }
 
-  const fingerprint = ({ stat }: { stat: ReturnType<typeof readStat> }): string => {
-    if (!stat) {
+  const fingerprint = ({ stats }: { stats?: Stats }): string => {
+    if (!stats) {
       return ''
     }
 
-    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
+    return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`
   }
 
-  const pollChanged = () => {
-    if (closed) {
+  const readFolder = async (): Promise<string> => {
+    try {
+      const names = await readdir(
+        path,
+        {
+          encoding: 'utf8',
+          recursive,
+        },
+      )
+      const files = await Promise.all(names.sort().map(async filename => {
+        const target = join(
+          path,
+          filename,
+        )
+
+        return `\n${filename}:${fingerprint({ stats: await readStat({ target }) })}`
+      }))
+
+      return files.join('')
+    } catch (error) {
+      if (missing({ error })) {
+        return ''
+      }
+
+      throw error
+    }
+  }
+
+  const readCurrent = async (): Promise<string> => {
+    const stats = await readStat({ target: path })
+    const folder = stats?.isDirectory() ? await readFolder() : ''
+
+    return fingerprint({ stats }) + folder
+  }
+
+  const pollChanged = async () => {
+    if (closed || reading) {
       return
     }
 
-    const stat = readStat({ target: path })
-    let current = fingerprint({ stat })
+    reading = true
 
-    if (stat?.isDirectory()) {
-      try {
-        current += readdirSync(
-          path,
-          {
-            encoding: 'utf8',
-            recursive,
-          },
-        ).sort()
-          .map(filename => {
-            const target = join(
-              path,
-              filename,
-            )
+    try {
+      const current = await readCurrent()
+      const changed = notificationFailed || current !== previous
+      notificationFailed = false
+      previous = current
 
-            return `\n${filename}:${fingerprint({ stat: readStat({ target }) })}`
-          })
-          .join('')
-      } catch (error) {
-        if (![
-          'ENOENT',
-          'ENOTDIR',
-        ].includes((error as NodeJS.ErrnoException).code ?? '')) {
-          throw error
-        }
+      if (changed) {
+        notify()
       }
-    }
-
-    const changed = notificationFailed || current !== previous
-    notificationFailed = false
-    previous = current
-
-    if (changed) {
-      notify()
+    } finally {
+      reading = false
     }
   }
+
+  const pollSoon = () => background({
+    name: `watch poll ${path}`,
+    run: pollChanged,
+  })
 
   const poll = () => {
     if (closed || polling) {
@@ -214,20 +234,14 @@ function follow({
     }
 
     polling = setInterval(
-      () => background({
-        name: `watch poll ${path}`,
-        run: pollChanged,
-      }),
+      pollSoon,
       interval,
     )
     polling.unref()
-    pollChanged()
+    pollSoon()
   }
 
-  background({
-    name: `watch baseline ${path}`,
-    run: pollChanged,
-  })
+  pollSoon()
 
   if (!pollingOnly && native.size < NATIVE_LIMIT) {
     try {
@@ -258,10 +272,7 @@ function follow({
         }),
       )
     } catch (error) {
-      if (![
-        'ENOENT',
-        'ENOTDIR',
-      ].includes((error as NodeJS.ErrnoException).code ?? '')) {
+      if (!missing({ error })) {
         log({
           level: 'warn',
           operation: 'watch',

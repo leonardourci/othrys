@@ -8,6 +8,7 @@ use crate::{
     processes::Processes,
     reading,
     runs::{self, Found, Page, Runs, Told},
+    share::{self, Share},
     watch::{Watch, EVERY},
     Sensors,
 };
@@ -15,7 +16,7 @@ use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 use serde_json::{json, Value};
 use std::{
     io::{self, Read},
-    net::{IpAddr, Ipv4Addr, TcpListener},
+    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
@@ -44,6 +45,8 @@ struct Service {
     runs: Mutex<Runs>,
     /// Locked after `runs`, never before, or two requests wait for each other.
     line: Mutex<WaitingLine>,
+    share: Mutex<Share>,
+    port: u16,
     repeats: Repeats,
 }
 
@@ -72,6 +75,11 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
         watch: Mutex::new(watch),
         runs: Mutex::new(runs),
         line: Mutex::new(line),
+        share: Mutex::default(),
+        port: server
+            .server_addr()
+            .to_ip()
+            .map_or(port, |address| address.port()),
         repeats: Repeats::default(),
     });
     stop_on_signal(&service)?;
@@ -93,6 +101,7 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
     }
     let mut last_look = Instant::now();
     loop {
+        follow_tailscale(&service);
         thread::sleep(EVERY.to_std().unwrap_or_default());
         let started = Instant::now();
         let since_last_look = started - last_look;
@@ -101,6 +110,15 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
         service.look_at_processes(line::looks_in(since_last_look));
         service.warn_when_slow("vitals.sample", None, started);
     }
+}
+
+fn follow_tailscale(service: &Arc<Service>) {
+    let wanted = share::is_chosen(&service.home).then(share::addresses);
+    let answering = service.clone();
+    let answer = move |request| answering.answer(request);
+    service
+        .share()
+        .follow(wanted, service.port, &service.home, answer);
 }
 
 fn listen(port: u16) -> io::Result<Server> {
@@ -132,6 +150,10 @@ impl Service {
 
     fn line(&self) -> MutexGuard<'_, WaitingLine> {
         self.line.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn share(&self) -> MutexGuard<'_, Share> {
+        self.share.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn look_at_processes(&self, looks: u32) {
@@ -189,6 +211,7 @@ impl Service {
     }
 
     fn route(&self, request: &mut Request, path: &str, query: &str) -> Result<Value, Refused> {
+        refuse_strangers(request)?;
         refuse_web_pages(request)?;
         let method = request.method().clone();
         let to = Utc::now();
@@ -196,6 +219,7 @@ impl Service {
             (Method::Get, "/") => Ok(json!({
                 "program": "othrys-vitals",
                 "version": env!("CARGO_PKG_VERSION"),
+                "sharedAt": self.share().urls(self.port),
                 "addresses": ADDRESSES,
             })),
             (Method::Get, "/v1/now") => {
@@ -461,8 +485,25 @@ fn json_body<T: serde::de::DeserializeOwned>(request: &mut Request) -> Result<T,
         .map_err(|_| Refused::bad("The body is not the JSON of this address."))
 }
 
+fn caller(request: &Request) -> Option<IpAddr> {
+    request.remote_addr().map(SocketAddr::ip)
+}
+
+fn refuse_strangers(request: &Request) -> Result<(), Refused> {
+    let is_known = |caller: IpAddr| caller.is_loopback() || share::is_in_a_tailnet(&caller);
+    if caller(request).is_some_and(is_known) {
+        return Ok(());
+    }
+    Err(Refused {
+        status: 403,
+        why: "Only your own computers on Tailscale can ask this one.".to_owned(),
+    })
+}
+
+/// `tailscale serve` calls from this computer and says for whom in its headers.
 fn is_from_another_computer(request: &Request) -> bool {
-    header(request, "X-Forwarded-For").is_some()
+    !caller(request).is_some_and(|caller| caller.is_loopback())
+        || header(request, "X-Forwarded-For").is_some()
         || header(request, "Host").is_some_and(|host| host.contains(".ts.net"))
 }
 

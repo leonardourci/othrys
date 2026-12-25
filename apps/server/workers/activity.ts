@@ -4,15 +4,27 @@ import { rootSessionId } from './session-attachments.ts'
 
 export const REFUSED_TURN = 'hook:turn-refused:'
 
-export function findSessionsWithWorkingChild({
-  sessions,
-}: {
-  sessions: Record<string, AgentSession>
-}): Set<string> {
+type Sessions = Record<string, AgentSession>
+
+const parentsWithWorkingChildBySessions = new WeakMap<Sessions, ReadonlySet<string>>()
+
+// KEEP: the result is cached per sessions object, so every session change must replace that object, never edit it in place.
+function findSessionsWithWorkingChild({ sessions }: { sessions: Sessions }): ReadonlySet<string> {
+  const known = parentsWithWorkingChildBySessions.get(sessions)
+
+  if (known) {
+    return known
+  }
+
   const workingChildren = Object.values(sessions).filter(child =>
     child.agent.agentId && (child.sessionActivity ?? child.activity) === 'working')
+  const found = new Set(workingChildren.map(child => rootSessionId({ agent: child.agent })))
+  parentsWithWorkingChildBySessions.set(
+    sessions,
+    found,
+  )
 
-  return new Set(workingChildren.map(child => rootSessionId({ agent: child.agent })))
+  return found
 }
 
 // A worker whose session ended is stopped, so a dead job never reads as active.
@@ -20,13 +32,11 @@ export function agentActivity({
   card,
   cards,
   sessions,
-  sessionsWithWorkingChild,
   ownSessionOnly = false,
 }: {
   card: Card
   cards?: Record<string, Card>
   sessions?: Record<string, AgentSession>
-  sessionsWithWorkingChild?: ReadonlySet<string>
   ownSessionOnly?: boolean
 }): 'working' | 'finished' | 'stopped' | undefined {
   const agent = card.agent
@@ -46,7 +56,7 @@ export function agentActivity({
     && agentActivity({ card: child }) === 'working')
   const parent = rootSessionId({ agent })
   const observedChildWorking = sessions
-    ? (sessionsWithWorkingChild ?? findSessionsWithWorkingChild({ sessions })).has(parent)
+    ? findSessionsWithWorkingChild({ sessions }).has(parent)
     : card.facts?.childWorking ?? childSeen()
   const childWorking = !agent.agentId && !ownSessionOnly && observedChildWorking
 

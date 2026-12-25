@@ -1,4 +1,5 @@
-import { requireMayRun } from '#pauses/gate.ts'
+import { requireNotPaused } from '#pauses/gate.ts'
+import { endAccountTry, tryAccount } from './account-waits.ts'
 import { nativeIdle } from './native-session.ts'
 import { taskChildren, taskController } from '#core/task-runtime.ts'
 import { inform } from '#core/command-notices.ts'
@@ -286,11 +287,9 @@ export function createWorkerStarts({
       },
     })
 
-    requireMayRun({
+    requireNotPaused({
       state: loadTitan({ titanId }).state,
       card: target,
-      account: dispatch?.account,
-      model: settings.model,
     })
 
     if (duplicate) {
@@ -333,8 +332,16 @@ export function createWorkerStarts({
       throw new Error('Othrys is stopping')
     }
 
+    const firstInput = inputId ?? `${id}:launch-input`
     starting.add(target.id)
     const finishStart = trackStart()
+    tryAccount({
+      account: dispatch?.account,
+      model: settings.model,
+      titanId,
+      task: target.id,
+      inputs: [firstInput],
+    })
     let session: HostedSession | undefined
     let entry: Live | undefined
 
@@ -396,11 +403,9 @@ export function createWorkerStarts({
       } : undefined
 
       const claim = ({ writer }: { writer: Writer }) => {
-        requireMayRun({
+        requireNotPaused({
           state: writer.state,
           card: writer.state.cards[target.id],
-          account: dispatch?.account,
-          model: settings.model,
         })
         const card = findCard({
           state: writer.state,
@@ -696,7 +701,7 @@ export function createWorkerStarts({
         command: {
           kind: 'send',
           input: {
-            id: inputId ?? `${id}:launch-input`,
+            id: firstInput,
             text: prompt,
           },
         },
@@ -714,6 +719,11 @@ export function createWorkerStarts({
       }
     } catch (error) {
       session?.close()
+      endAccountTry({
+        account: dispatch?.account,
+        titanId,
+        task: target.id,
+      })
       throw error
     } finally {
       finishStart()
@@ -744,7 +754,7 @@ export function createWorkerStarts({
           ref: task,
         })
 
-        requireMayRun({
+        requireNotPaused({
           state: writer.state,
           card,
         })
