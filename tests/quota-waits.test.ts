@@ -230,7 +230,10 @@ async function sendCardRefused({
       const onCard = app.claude.sessions.filter(session => session.cwd === card?.folder)
       const stopped = onCard.every(session => session.closed)
 
-      return card?.interruptedWork && reply?.state === 'queued' && !reply.worker?.session && stopped
+      const refused = onCard.some(session => session.refused?.some(index =>
+        session.received[index]?.includes(text)))
+
+      return refused && card?.interruptedWork && reply?.state === 'queued' && !reply.worker?.session && stopped
     },
   })
 }
@@ -2269,10 +2272,9 @@ test(
       key: 'older-marks',
       resetsAt: '2026-12-24T02:00:00Z',
     })
-    await sendRefused({
-      titan,
-      text: 'Sent during the limit',
-      resetsAt: '2026-12-24T02:00:00Z',
+    await appendOldMessages({
+      titanId: titan.id,
+      texts: ['Sent during the limit'],
     })
     await markEveryOldMessage({ titanId: titan.id })
     await app.restart({
@@ -2309,7 +2311,7 @@ test(
 )
 
 test(
-  'messages held together behind a compaction after a reset arrive once and each get their receipt',
+  'messages that wait while Titan compacts over a reset arrive once and each get their receipt',
   async () => {
     const clock = useFakeClock({
       now: '2026-12-24T01:00:00Z',
@@ -2327,7 +2329,6 @@ test(
       resetsAt: '2026-12-24T01:00:01Z',
     })
     const texts = [
-      '/compact',
       'first behind the compaction',
       'second behind the compaction',
     ]
@@ -2347,12 +2348,16 @@ test(
       hold: true,
     })
     onTestFinished(() => compacting.release())
-    clock.set({ at: '2026-12-24T01:01:00Z' })
-    await until({
-      what: 'the block to wait behind the compaction',
-      check: () => app.home().scopes[titan.id]?.queue?.chat?.compactInputs
-        .some(input => input.text.includes('second behind the compaction')),
+    await send({
+      titan,
+      text: '/compact',
     })
+    await until({
+      what: 'Titan to compact while the messages wait',
+      check: () => loadTitan({ titanId: titan.id }).state.cards.$titan?.compaction?.operations
+        .some(operation => operation.state === 'running'),
+    })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
     compacting.release()
     await until({
       what: 'a receipt for every message of the block',
