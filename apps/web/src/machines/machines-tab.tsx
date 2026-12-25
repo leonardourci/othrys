@@ -7,7 +7,7 @@ import { InstallOffer } from './install-offer.tsx'
 import { MachineList } from './machine-list.tsx'
 import { MachinePage } from './machine-page.tsx'
 import { RanHere } from './ran-here.tsx'
-import type { OpenRow } from './ran-rows.tsx'
+import type { RowActions } from './row-details.tsx'
 import { RangeChoice } from './range-choice.tsx'
 import type { RangeId } from './ranges.ts'
 import type { Machines } from './use-machines.ts'
@@ -22,7 +22,7 @@ export function MachinesTab({
   setRange,
   opened,
   open,
-  openRow,
+  rowActions,
   leave,
 }: {
   command: Command
@@ -31,7 +31,7 @@ export function MachinesTab({
   setRange({ range }: { range: RangeId }): void
   opened?: string
   open({ address }: { address: string }): void
-  openRow: OpenRow
+  rowActions: RowActions
   leave(): void
 }) {
   const [
@@ -48,7 +48,7 @@ export function MachinesTab({
         machine={machine}
         range={range}
         setRange={setRange}
-        openRow={openRow}
+        rowActions={rowActions}
         renamed={() => read({ address: machine.address })}
         removed={async () => {
           await read({ address: machine.address })
@@ -100,7 +100,7 @@ export function MachinesTab({
           command={command}
           address={missing.address}
           range={range}
-          openRow={openRow}
+          rowActions={rowActions}
         />
       )}
     </section>

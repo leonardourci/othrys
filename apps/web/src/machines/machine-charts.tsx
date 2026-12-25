@@ -3,7 +3,7 @@ import type { MachineReading } from '#machines/model.ts'
 import { Chart, ChartScale, type Measure } from './chart.tsx'
 import type { MachineMeasures } from './measures.ts'
 import { momentIn, timeMarks, type RangeId, type TimeMark } from './ranges.ts'
-import type { OpenRow } from './ran-rows.tsx'
+import type { RowActions } from './row-details.tsx'
 import { memoryGb } from './readings.ts'
 import { Timeline } from './timeline.tsx'
 import type { HistoryView, ShownPoint } from './use-history.ts'
@@ -129,7 +129,7 @@ export function MachineCharts({
   drag,
   ran,
   ranPale,
-  open,
+  rowActions,
 }: {
   view: HistoryView
   range: RangeId
@@ -141,7 +141,7 @@ export function MachineCharts({
   drag?({ ms }: { ms: number }): void
   ran?: RanView
   ranPale: boolean
-  open: OpenRow
+  rowActions: RowActions
 }) {
   const marks = useMemo(
     () => timeMarks({
@@ -179,7 +179,7 @@ export function MachineCharts({
       drag={drag}
       ran={ran}
       ranPale={ranPale}
-      open={open}
+      rowActions={rowActions}
     >
       <ChartRow
         view={view}

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
-import { RanRows, runningAt, runningText, type OpenRow } from './ran-rows.tsx'
+import { RanRows, runningAt, runningText } from './ran-rows.tsx'
 import { momentIn, momentText, type RangeId, type Span, type TimeMark } from './ranges.ts'
+import type { RowActions } from './row-details.tsx'
 import { usePointerTime } from './use-pointer-time.ts'
 import type { RanView } from './use-ran.ts'
 
@@ -37,7 +38,7 @@ export function Timeline({
   drag,
   ran,
   ranPale,
-  open,
+  rowActions,
   children,
 }: {
   span: Span
@@ -49,7 +50,7 @@ export function Timeline({
   drag?({ ms }: { ms: number }): void
   ran?: RanView
   ranPale: boolean
-  open: OpenRow
+  rowActions: RowActions
   children?: ReactNode
 }) {
   const pointer = usePointerTime({
@@ -67,9 +68,10 @@ export function Timeline({
     range,
   })
   const rows = ran?.rows ?? []
+  const shownAt = chosen ?? span.to - 1
   const running = runningAt({
     rows,
-    at: chosen ?? span.to - 1,
+    at: shownAt,
   })
   const momentLine = rows.length ? `${time} · ${runningText({ running })}` : time
 
@@ -90,7 +92,9 @@ export function Timeline({
           ran={ran}
           running={running}
           pale={ranPale && !pale}
-          open={open}
+          at={shownAt}
+          range={range}
+          actions={rowActions}
         />
       )}
       <div className="pointer-events-none absolute inset-0 grid grid-cols-machine-chart overflow-hidden max-phone:grid-cols-machine-chart-phone" aria-hidden="true">
