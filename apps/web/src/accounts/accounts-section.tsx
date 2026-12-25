@@ -49,17 +49,15 @@ export function AccountsSection({
     <section className={`flex flex-col ${sectionClass}`} aria-label="Accounts">
       <span className="flex items-center justify-between">
         <h3 className="eyebrow">Accounts</h3>
-        {!adding && (
-          <IconButton
-            className="add-account"
-            size="small"
-            icon="plus"
-            iconSize={ICON_SIZE.inline}
-            label="Add account"
-            disabled={!writes.ready}
-            onClick={() => setNewId(crypto.randomUUID())}
-          />
-        )}
+        <IconButton
+          className="add-account"
+          size="small"
+          icon="plus"
+          iconSize={ICON_SIZE.inline}
+          label="Add account"
+          disabled={adding || !writes.ready}
+          onClick={() => setNewId(crypto.randomUUID())}
+        />
       </span>
       {error && <p className="text-ui text-red" role="alert">{error}</p>}
       {!accounts && !error && <p className="text-ui text-muted">Reading accounts…</p>}

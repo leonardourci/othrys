@@ -1199,6 +1199,13 @@ test(
         exact: true,
       },
     ).click()
+    expect(await accounts.getByRole(
+      'button',
+      {
+        name: 'Add account',
+        exact: true,
+      },
+    ).isDisabled()).toBe(true)
     await accounts.getByRole(
       'combobox',
       {
