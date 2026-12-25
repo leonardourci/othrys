@@ -497,7 +497,21 @@ fn busy() {
     thread::sleep(Duration::from_secs(6));
     eprintln!("{}", computer.line());
     assert_eq!(computer.line()["waiting"][0]["waitsFor"], "cores");
-    computer.until_noted("start patient");
+    while started.elapsed() < Duration::from_secs(900) {
+        if computer.notes().contains(&"start patient".to_owned()) {
+            break;
+        }
+        thread::sleep(Duration::from_secs(60));
+        let asked = Instant::now();
+        let line = computer.line();
+        let took = asked.elapsed();
+        eprintln!("{:?}: {took:?} {}", started.elapsed(), line["waiting"]);
+        let saved = fs::read_to_string(computer.folder.path().join("home").join("line.json"));
+        eprintln!("saved: {saved:?}");
+        for line in computer.log() {
+            eprintln!("{line}");
+        }
+    }
     eprintln!("started after {:?}", started.elapsed());
     for line in computer.log() {
         eprintln!("{line}");
