@@ -603,7 +603,8 @@ export function SettingsPage({
   const names = searching && poleisHaveName({
     titans,
     poleis,
-    projects: Object.keys(projects),
+    projects,
+    files: memory,
     query,
   }) ? query : ''
   const matches = names && found.every(({ entry }) => entry.id !== 'titanList')

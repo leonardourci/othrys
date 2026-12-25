@@ -1,6 +1,8 @@
+import { rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { memoryPath, saveMemory } from '#memory/files.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
@@ -466,7 +468,7 @@ test(
 )
 
 test(
-  'the search of Settings finds a project, a Titan and its memory by name, and shows only these, without changing what is saved',
+  'the search of Settings finds a project, a Titan and its memory by name, also a memory nothing uses any more, and shows only these, without changing what is saved',
   async () => {
     const titan = await othrys.titan()
     const kept = savedSettings()
@@ -501,6 +503,12 @@ test(
         }
       },
     })
+    const leftOver = 'projects/long-gone.md'
+    saveMemory({
+      file: leftOver,
+      text: '# Long gone\n',
+    })
+    onTestFinished(() => rmSync(memoryPath({ file: leftOver })))
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -546,6 +554,14 @@ test(
       { name: 'Folders' },
     )
       .count()).toBe(0)
+
+    await search.fill('gone long')
+    await polis({ name: 'Shared by all' }).getByRole(
+      'button',
+      { name: /^projects\/long-gone\.md/ },
+    )
+      .waitFor()
+    expect(await polis({ name: 'garden' }).count()).toBe(0)
 
     await search.fill('harbour')
     await polis({ name: 'harbour' }).getByRole(

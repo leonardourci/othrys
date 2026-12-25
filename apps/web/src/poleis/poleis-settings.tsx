@@ -113,6 +113,62 @@ function polisMemories({
   ]
 }
 
+interface PageContent {
+  titans: TitanSummary[]
+  poleis: Record<string, Polis>
+  projects: ReturnType<typeof usePageProjects>
+  files: MemoryFile[]
+}
+
+function contentOf({
+  titans,
+  poleis,
+  projects: allProjects,
+  files,
+}: PageContent) {
+  const groups = polisGroups({
+    titans,
+    poleis,
+  }).map(group => {
+    const icon = polisIconId({ icon: group.icon ?? 'temple' })
+    const projects = Object.entries(allProjects).flatMap(([
+      name,
+      { poleis },
+    ]) => poleis.includes(group.name) ? [name] : [])
+
+    return {
+      ...group,
+      iconId: icon,
+      projects,
+      settings: poleis[group.name] ?? NO_POLIS,
+      memories: polisMemories({
+        polis: group.name,
+        icon,
+        titans: group.titans,
+        projects,
+        files,
+      }),
+    }
+  })
+  const known = new Set([
+    ...SHARED,
+    ...groups.flatMap(({ memories }) => memories),
+  ].map(({ file }) => file))
+  const unclaimed = files.filter(({ file }) => !known.has(file)).map(({ file }) => ({
+    file,
+    name: file,
+    icon: 'file',
+  }))
+
+  return {
+    groups,
+    sharedMemories: [
+      ...SHARED,
+      ...unclaimed,
+    ],
+  }
+}
+
 const hasName = ({
   name,
   query,
@@ -124,25 +180,32 @@ const hasName = ({
   query,
 }).length > 0
 
-export const poleisHaveName = ({
-  titans,
-  poleis,
-  projects,
+export function poleisHaveName({
   query,
-}: {
-  titans: TitanSummary[]
-  poleis: Record<string, Polis>
-  projects: string[]
-  query: string
-}) => [
-  ...SHARED.map(({ name }) => name),
-  ...titans.map(titanTitle),
-  ...Object.keys(poleis),
-  ...projects,
-].some(name => hasName({
-  name,
-  query,
-}))
+  ...content
+}: PageContent & { query: string }): boolean {
+  const {
+    groups,
+    sharedMemories,
+  } = contentOf(content)
+
+  return [
+    ...sharedMemories.map(({ name }) => name),
+    ...Object.keys(content.projects),
+    ...groups.flatMap(({
+      name,
+      titans,
+      memories,
+    }) => [
+      name,
+      ...titans.map(titanTitle),
+      ...memories.map(memory => memory.name),
+    ]),
+  ].some(name => hasName({
+    name,
+    query,
+  }))
+}
 
 export function PoleisSettings({
   query,
@@ -285,48 +348,21 @@ export function PoleisSettings({
   })
   const allProjects = usePageProjects()
   const projectRows = Object.entries(allProjects)
-  const groups = polisGroups({
+  const {
+    groups,
+    sharedMemories: allSharedMemories,
+  } = contentOf({
     titans,
     poleis,
-  }).map(group => {
-    const icon = polisIconId({ icon: group.icon ?? 'temple' })
-    const projects = projectRows.flatMap(([
-      name,
-      { poleis },
-    ]) => poleis.includes(group.name) ? [name] : [])
-
-    return {
-      ...group,
-      iconId: icon,
-      projects,
-      settings: poleis[group.name] ?? NO_POLIS,
-      memories: polisMemories({
-        polis: group.name,
-        icon,
-        titans: group.titans,
-        projects,
-        files,
-      }),
-    }
+    projects: allProjects,
+    files,
   })
-  const known = new Set([
-    ...SHARED,
-    ...groups.flatMap(({ memories }) => memories),
-  ].map(({ file }) => file))
-  const unclaimed = files.filter(({ file }) => !known.has(file)).map(({ file }) => ({
-    file,
-    name: file,
-    icon: 'file',
-  }))
 
   const isShown = ({ name }: { name: string }) => hasName({
     name,
     query,
   })
-  const sharedMemories = [
-    ...SHARED,
-    ...unclaimed,
-  ].filter(isShown)
+  const sharedMemories = allSharedMemories.filter(isShown)
   const shownProjects = projectRows.filter(([name]) => isShown({ name }))
   const shownGroups = groups.map(group => {
     const whole = isShown(group)
