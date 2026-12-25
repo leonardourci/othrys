@@ -1,3 +1,4 @@
+import { openNewestDrawing } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { showTitan } from '#web-titan/titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
@@ -1097,7 +1098,13 @@ export function TitanView({
         icon,
       }),
       projectRequested: () => setProjectRequest(false),
-      openTask: revealTask,
+      openTask: ({ id }: { id: string }) => {
+        openNewestDrawing({
+          titanId: navigation.titanId,
+          task: id,
+        })
+        void revealTask({ id })
+      },
     },
   })
 
