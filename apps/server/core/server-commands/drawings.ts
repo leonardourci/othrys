@@ -1,11 +1,12 @@
 import { localToken } from '#core/server-state.ts'
 import { drawingAddress } from '#drawings/files.ts'
+import { seeDrawing } from '#drawings/see.ts'
 import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { TitanState } from '#core/model.ts'
 import type { CommandRequest } from './dispatch.ts'
 
-export function drawingsCommand({
+export async function drawingsCommand({
   ws,
   id,
   args,
@@ -15,14 +16,39 @@ export function drawingsCommand({
 }: Omit<CommandRequest, 'fail'> & {
   state: TitanState
   titanId: string
-}): void {
-  const [ref] = args
+}): Promise<void> {
+  const [
+    action,
+    ref,
+    name,
+    number,
+  ] = args
+  const listing = action === 'addresses' && args.length === 2
+  const seeing = action === 'seen' && args.length === 4
 
-  if (!ref || args.length !== 1) {
+  if (!ref || (!listing && !seeing)) {
     throw new TitanError({
-      message: 'drawings expects one task',
+      message: 'drawings expects addresses <task>, or seen <task> <name> <version>',
       code: 'VALIDATION_ERROR',
     })
+  }
+
+  if (seeing) {
+    await seeDrawing({
+      titanId,
+      task: ref,
+      name: name!,
+      number: Number(number),
+    })
+    send({
+      ws,
+      message: {
+        type: 'receipt',
+        id,
+      },
+    })
+
+    return
   }
 
   const card = findCard({

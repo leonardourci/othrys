@@ -356,7 +356,7 @@ export function createServerCommands({
             send,
           })
         } else if (name === 'drawings') {
-          drawingsCommand({
+          await drawingsCommand({
             ws,
             id,
             args,
