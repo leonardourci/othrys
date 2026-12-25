@@ -425,7 +425,7 @@ export async function githubQuery({
   variables,
 }: {
   query: string
-  variables?: Record<string, string | number>
+  variables?: Record<string, string | string[] | number>
 }): Promise<unknown> {
   assertAnswering({ allowance: 'graphql' })
 
