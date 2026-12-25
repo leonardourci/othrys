@@ -1,7 +1,8 @@
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { integer, meta } from '#core/cli-support.ts'
 import { requestEnv } from '#core/request-context.ts'
-import { addMachine, findMachines, installProgram, machineHistory, readMachines, removeProgram, renameMachine } from '#machines/machines.service.ts'
+import { addMachine, findMachines, installProgram, machineHistory, ranOnMachine, readMachines, removeProgram, renameMachine } from '#machines/machines.service.ts'
+import { timeOf } from '#tasks/times.ts'
 
 const DEFAULT_POINTS = 24
 const MOST_POINTS = 2_000
@@ -35,6 +36,10 @@ export const machinesCommand = defineCommand({
       placeholder: '<n>',
       description: `At most this many readings, each the average and the highest of its part of the time; ${DEFAULT_POINTS} when left out, ${MOST_POINTS} at most.`,
     },
+    ran: {
+      type: 'boolean',
+      description: 'What ran there in that time instead of its readings: one row for each task, the longest first. Then --points leaves out pauses shorter than one such part of the time.',
+    },
     find: {
       type: 'boolean',
       description: 'List your machines on Tailscale instead and whether othrys-vitals answers there.',
@@ -49,9 +54,11 @@ export const machinesCommand = defineCommand({
       })
     }
 
-    if (input.from === undefined && (input.to !== undefined || input.points !== undefined)) {
+    const needsFrom = input.to !== undefined || input.points !== undefined || input.ran
+
+    if (input.from === undefined && needsFrom) {
       throw new UsageError({
-        message: '--to and --points need --from',
+        message: '--to, --points and --ran need --from',
         fix: 'add --from with the time the readings begin',
       })
     }
@@ -68,6 +75,23 @@ export const machinesCommand = defineCommand({
   run: async ({ input }) => {
     if (input.find) {
       return findMachines()
+    }
+
+    if (input.address !== undefined && input.from !== undefined && input.ran) {
+      return {
+        ran: await ranOnMachine({
+          address: input.address,
+          from: timeOf({
+            value: input.from,
+            flag: '--from',
+          })!,
+          to: timeOf({
+            value: input.to ?? new Date().toISOString(),
+            flag: '--to',
+          })!,
+          parts: input.points === undefined ? undefined : pointsOf(input),
+        }),
+      }
     }
 
     if (input.address !== undefined && input.from !== undefined) {

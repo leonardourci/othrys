@@ -111,6 +111,32 @@ function readingsRisingAndFalling({
   }
 }
 
+export interface Ran {
+  name: string
+  ref?: string
+  start: string
+  end?: string
+}
+
+const fullRunAnswer = ({
+  id,
+  run,
+}: {
+  id: number
+  run: Ran
+}) => ({
+  id: `run-${id}`,
+  kind: null,
+  ref: null,
+  pid: null,
+  state: run.end === undefined ? 'running' : 'ended',
+  end: null,
+  exitCode: null,
+  cores: null,
+  memory: null,
+  ...run,
+})
+
 export async function fakeVitals({
   history = 'points',
   watchedMs,
@@ -124,6 +150,7 @@ export async function fakeVitals({
   let name = 'studio'
   let awake = true
   let held: Promise<void> | undefined
+  let keptRuns: Ran[] | undefined
 
   const server = createServer(async (
     req,
@@ -168,6 +195,23 @@ export async function fakeVitals({
       })
     }
 
+    if (req.url?.startsWith('/v1/runs')) {
+      return keptRuns ? answer({
+        body: {
+          runs: keptRuns.map((
+            run,
+            id,
+          ) => fullRunAnswer({
+            id,
+            run,
+          })),
+        },
+      }) : answer({
+        status: 404,
+        body: { error: 'There is no such address. GET / lists them.' },
+      })
+    }
+
     if (!req.url?.startsWith('/v1/history')) {
       return answer({
         body: {
@@ -205,6 +249,9 @@ export async function fakeVitals({
   return {
     address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     asked,
+    keepRuns: ({ runs }: { runs: Ran[] }) => {
+      keptRuns = runs
+    },
     sleep: () => {
       awake = false
     },

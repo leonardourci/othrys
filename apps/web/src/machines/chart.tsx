@@ -3,7 +3,7 @@ import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import type { HistoryView, ShownPoint } from './use-history.ts'
 import { momentText, type RangeId, type Span, type TimeMark } from './ranges.ts'
 
-const WIDTH = 1000
+export const WIDTH = 1000
 const HEIGHT = 72
 const ROOM_ABOVE = 9
 const UNWATCHED_PAUSE_IN_POINTS = 1.5
@@ -49,7 +49,7 @@ const topOf = ({
   return HEIGHT - 1 - share * (HEIGHT - ROOM_ABOVE)
 }
 
-const placeIn = ({
+export const placeIn = ({
   at,
   span,
 }: {

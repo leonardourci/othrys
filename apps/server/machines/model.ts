@@ -104,3 +104,17 @@ export interface MachineHistory {
   }
   since: string | null
 }
+
+export interface RanRow {
+  id: string
+  title: string
+  opens?: {
+    titan: string
+    task?: string
+  }
+  ms: number
+  spans: {
+    from: string
+    to: string
+  }[]
+}

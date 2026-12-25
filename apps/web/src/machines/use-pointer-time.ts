@@ -3,6 +3,9 @@ import type { Span } from './ranges.ts'
 
 const PLOT = '[data-plot]'
 
+const isOnButton = ({ target }: { target: EventTarget | null }) =>
+  target instanceof Element && target.closest('button') !== null
+
 const plotOf = ({ target }: { target: EventTarget | null }) =>
   target instanceof Element ? target.closest(PLOT) : null
 
@@ -133,7 +136,7 @@ export function usePointerTime({
         currentTarget,
         pointerId,
       }: PointerEvent) => {
-        if (drag && measure({ target })) {
+        if (drag && !isOnButton({ target }) && measure({ target })) {
           heldAt.current = clientX
           currentTarget.setPointerCapture(pointerId)
         } else {

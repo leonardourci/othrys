@@ -205,7 +205,7 @@ function mayHaveRun({
   return running || !lastChange || lastChange >= period.from
 }
 
-async function ranBetween({
+export async function ranBetween({
   period,
   now,
 }: {
@@ -410,7 +410,7 @@ const ranText = ({ ran }: { ran: RanBetween }): Output => ({
   commands: ran.commands.map(command => `${commandText({ command })} (${command.task})`),
 })
 
-function timeOf({
+export function timeOf({
   value,
   flag,
 }: {

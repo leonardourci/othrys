@@ -46,6 +46,14 @@ export interface Span {
   to: number
 }
 
+export const momentIn = ({
+  at,
+  span,
+}: {
+  at?: number
+  span: Span
+}) => at !== undefined && at >= span.from && at < span.to ? at : undefined
+
 export const rangeOf = ({ id }: { id: RangeId }): Range => RANGES.find(range => range.value === id)!
 
 export const isLong = ({ id }: { id: RangeId }) => id === 'month' || id === 'all'
