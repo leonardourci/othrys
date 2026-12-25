@@ -1,7 +1,7 @@
 import { log } from '#core/diagnostics.ts'
 import { replaceFile, privateDir } from '#store/storage.ts'
 import { dirname } from 'node:path'
-import { githubApi } from './api.ts'
+import { githubQuery } from './api.ts'
 import { REPO_LIST_LIMIT, repoStatePath, reviewState, validRepoState, type RepoState } from './repo-state-file.ts'
 
 const QUERY = 'query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){'
@@ -38,17 +38,12 @@ async function fetchRepoState({ repository }: { repository: string }): Promise<R
     owner,
     repo,
   ] = repository.split('/')
-  const response = await githubApi({
-    args: [
-      'POST',
-      'graphql',
-      '--field',
-      `query=${QUERY}`,
-      '--field',
-      `owner=${owner}`,
-      '--field',
-      `repo=${repo}`,
-    ],
+  const response = await githubQuery({
+    query: QUERY,
+    variables: {
+      owner: owner!,
+      repo: repo!,
+    },
   }) as { data?: { repository?: Record<string, { nodes?: unknown } | undefined> } }
   const found = response?.data?.repository
 
