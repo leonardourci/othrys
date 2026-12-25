@@ -4,7 +4,7 @@ import { requestEnv } from '#core/request-context.ts'
 import { titanExists } from '#core/store.ts'
 import { polisFile } from '#memory/files.ts'
 import { POLIS_COLORS, POLIS_ICONS } from '#poleis/looks.ts'
-import { removePolis, renamePolis, savePolis, type PolisChange } from '#poleis/poleis.service.ts'
+import { removePolis, renamePolis, savePolis, saveProjectPolis, type PolisChange } from '#poleis/poleis.service.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 
 const LIST = ({ text }: { text?: string }) => text === undefined ? undefined : text.split(',').map(item => item.trim())
@@ -12,7 +12,7 @@ const LIST = ({ text }: { text?: string }) => text === undefined ? undefined : t
 
 export const polisCommand = defineCommand({
   name: 'polis',
-  summary: 'Makes a polis, changes one, renames it or removes it: its folders, the accounts its agents may use, its icon and its color, kept in settings.json.',
+  summary: 'Makes a polis, changes one, renames it or removes it: its folders, its projects, the accounts its agents may use, its icon and its color, kept in settings.json.',
   example: 'othrys polis --new --name athens --folders ~/projects --accounts claude:default,codex:default --icon owl --color teal',
   flags: {
     name: {
@@ -32,6 +32,16 @@ export const polisCommand = defineCommand({
     remove: {
       type: 'boolean',
       description: 'Take the polis out of settings.json once no Titan is in it. Its memory file stays.',
+    },
+    attach: {
+      type: 'string',
+      placeholder: '<project>',
+      description: 'Attach a project to the polis, by its name in settings.json. It stays in the poleis it is in.',
+    },
+    detach: {
+      type: 'string',
+      placeholder: '<project>',
+      description: 'Take a project off the polis. Nothing is deleted, and tasks that started keep their polis.',
     },
     folders: {
       type: 'string',
@@ -75,11 +85,18 @@ export const polisCommand = defineCommand({
       input.color,
     ].every(value => value === undefined)
 
-    if (input.rename !== undefined || input.remove) {
-      if (input.new || !nothing || (input.rename !== undefined && input.remove)) {
+    const alone = [
+      input.rename,
+      input.remove || undefined,
+      input.attach,
+      input.detach,
+    ].filter(value => value !== undefined)
+
+    if (alone.length) {
+      if (input.new || !nothing || alone.length > 1) {
         throw new UsageError({
-          message: '--rename and --remove each go alone',
-          fix: 'run one command for the name and another for the other fields',
+          message: '--rename, --remove, --attach and --detach each go alone',
+          fix: 'run one command for each of them and another for the other fields',
         })
       }
 
@@ -97,7 +114,7 @@ export const polisCommand = defineCommand({
     if (!input.new && nothing) {
       throw new UsageError({
         message: 'nothing to change',
-        fix: 'add --folders, --accounts, --icon, --color, --rename or --remove, or --new to make the polis',
+        fix: 'add --folders, --accounts, --icon, --color, --attach, --detach, --rename or --remove, or --new to make the polis',
       })
     }
   },
@@ -124,6 +141,26 @@ export const polisCommand = defineCommand({
 
       return {
         removed: input.name,
+        changed,
+        revision,
+      }
+    }
+
+    const project = input.attach ?? input.detach
+
+    if (project !== undefined) {
+      const {
+        changed,
+        revision,
+      } = saveProjectPolis({
+        ...write,
+        project,
+        attached: input.attach !== undefined,
+      })
+
+      return {
+        polis: input.name,
+        project,
         changed,
         revision,
       }

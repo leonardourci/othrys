@@ -2,7 +2,7 @@ import type { TitanState } from '#core/model.ts'
 import { join, relative } from 'node:path'
 import { sourceFolder } from '#projects/git-folder.ts'
 import { projectRepo } from '#projects/read.ts'
-import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
+import { readSettingsFile, type ProjectSettings, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { within } from '#store/paths.ts'
 import type { Card } from '#tasks/model.ts'
@@ -10,6 +10,53 @@ import { realFolder } from './folders.ts'
 import { inPolis, type PolisLimit } from './limit.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import type { Polis } from './schema.ts'
+
+const sourceOf = ({ path }: { path: string }) => {
+  const source = sourceFolder({ path: realFolder({ path }) })
+
+  return realFolder({ path: source })
+}
+
+const polisCovering = ({
+  poleis,
+  folder,
+}: {
+  poleis: Record<string, Polis>
+  folder: string
+}) => Object.entries(poleis).find(([
+  , { folders },
+]) => folders.some(root => within({
+  root: realFolder({ path: root }),
+  path: folder,
+})))?.[0]
+
+export function poleisOfProject({
+  document,
+  project,
+}: {
+  document: SettingsDocument
+  project: ProjectSettings
+}): string[] {
+  const { poleis = {} } = document
+  const attached = (project.poleis ?? []).filter(polis => poleis[polis])
+
+  if (attached.length) {
+    return attached
+  }
+
+  const ofFolder = project.repo && polisCovering({
+    poleis,
+    folder: sourceOf({ path: project.repo }),
+  })
+
+  if (ofFolder) {
+    return [ofFolder]
+  }
+
+  const titans = project.titans.flatMap(id => document.titans[id] ?? [])
+
+  return [...new Set(titans.map(({ polis = DEFAULT_POLIS }) => polis))]
+}
 
 function attachedProjectLimit({
   projects,
@@ -98,7 +145,7 @@ export function polisFor({
       continue
     }
 
-    const real = realFolder({ path: sourceFolder({ path: realFolder({ path: folder }) }) })
+    const real = sourceOf({ path: folder })
     const ofProject = attachedProjectLimit({
       projects: document.projects,
       poleis,
@@ -111,18 +158,16 @@ export function polisFor({
       return ofProject
     }
 
-    const covering = Object.entries(poleis).find(([
-      , { folders: roots },
-    ]) => roots.some(root => within({
-      root: realFolder({ path: root }),
-      path: real,
-    })))
+    const covering = polisCovering({
+      poleis,
+      folder: real,
+    })
 
     if (covering) {
       return {
-        polis: covering[0],
+        polis: covering,
         folder: real,
-        accounts: covering[1].accounts,
+        accounts: poleis[covering]!.accounts,
       }
     }
   }
