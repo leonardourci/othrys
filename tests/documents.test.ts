@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, renameSync, symlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, renameSync, symlinkSync, utimesSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -53,6 +53,40 @@ const write = ({
     text,
   )
 }
+
+test(
+  'a started server removes the packed pages kept for more than 30 days',
+  async () => {
+    const othrys = await startOthrys()
+    const kept = ({ name }: { name: string }) => join(
+      process.env.OTHRYS_HOME!,
+      'runtime',
+      'document-pages',
+      name,
+    )
+
+    for (const name of [
+      'old.html',
+      'recent.html',
+    ]) {
+      write({
+        path: kept({ name }),
+        text: '<p>Packed</p>',
+      })
+    }
+
+    const longAgo = new Date('2026-01-05T10:00:00Z')
+    utimesSync(
+      kept({ name: 'old.html' }),
+      longAgo,
+      longAgo,
+    )
+
+    await othrys.restart()
+    await expect.poll(() => existsSync(kept({ name: 'old.html' }))).toBe(false)
+    expect(existsSync(kept({ name: 'recent.html' }))).toBe(true)
+  },
+)
 
 test(
   'a started server creates documents/ with the header template',

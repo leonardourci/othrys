@@ -433,6 +433,7 @@ test(
     )
     const one = await address({ file: 'documents/locked/one.html' })
     const two = await address({ file: 'documents/locked/two.html' })
+    expect(await ask({ file: 'documents/locked/one.html' })).toMatchObject({ whole: true })
     const opened = await fetch(one)
     const policy = opened.headers.get('content-security-policy')
     expect(await opened.text()).toContain('The first')
@@ -980,14 +981,15 @@ test.for([
       viewport,
       touch,
     })
-    const frame = page.locator('iframe')
+    const frame = page.locator('iframe').last()
     const inside = frame.contentFrame()
+    const hasPicture = () => expect.poll(() => inside.getByAltText('A dot').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
     await page.getByRole(
       'button',
       { name: 'A page' },
     ).click()
     await inside.getByText('Written by its script').waitFor()
-    await expect.poll(() => inside.getByAltText('A dot').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
+    await hasPicture()
 
     await page.getByRole(
       'radio',
@@ -1011,6 +1013,7 @@ test.for([
       path,
       'utf8',
     )).toContain('once more')
+    await hasPicture()
     await inside.getByText('Written once more').click()
     await page.keyboard.press('Escape')
     await frame.waitFor({ state: 'detached' })
@@ -1024,6 +1027,92 @@ test.for([
       { name: 'the page' },
     ).click()
     await inside.getByText('Written once more').waitFor()
+  },
+)
+
+test(
+  'a page with a picture beside it can be read before the picture is packed, stays where it was read when the picture comes, and is packed again only after a change',
+  async () => {
+    const { mine } = await inPoleis()
+    const packer = fakeLavish()
+    const picture = write({
+      file: 'long/dot.png',
+      content: PIXEL,
+    })
+    const lines = Array.from(
+      { length: 80 },
+      (
+        _,
+        index,
+      ) => `<p>Line ${index}.</p>`,
+    )
+    write({
+      file: 'long/page.html',
+      content: `<!--\n${headed({
+        title: 'A long page',
+        titan: mine.id,
+        date: '2027-01-03',
+      })}--><nav style="position: fixed; top: 0; width: 100%; height: 20px"></nav><img src="dot.png" alt="A dot" style="display: block; width: 300px">${lines.join('')}`,
+    })
+    const { page } = await openDocuments({ titanId: mine.id })
+    const frames = page.locator('iframe')
+    const row = page.getByRole(
+      'button',
+      { name: 'A long page' },
+    )
+
+    const open = async () => {
+      await row.click()
+      const shown = frames.last().contentFrame()
+      await shown.getByText('Line 40.').waitFor()
+
+      return shown
+    }
+
+    const close = async () => {
+      await page.keyboard.press('Escape')
+      await frames.last().waitFor({ state: 'detached' })
+    }
+
+    const pictureHeight = () => frames.last().contentFrame()
+      .getByAltText('A dot')
+      .evaluate(image => image.getBoundingClientRect().height)
+    const place = () => frames.last().contentFrame()
+      .getByText('Line 40.')
+      .evaluate(line => Math.round(line.getBoundingClientRect().top))
+
+    packer.hold()
+    const plain = await open()
+    await plain.getByText('Line 40.').evaluate(line => line.scrollIntoView())
+    await expect.poll(place).toBeLessThan(5)
+    const readAt = await place()
+    expect(await pictureHeight()).toBeLessThan(300)
+    await expect.poll(packer.packings).toBe(1)
+    packer.letGo()
+    await expect.poll(async () => [
+      await frames.count(),
+      await pictureHeight(),
+    ]).toEqual([
+      1,
+      300,
+    ])
+    expect(await place()).toBe(readAt)
+    await close()
+
+    await open()
+    expect(await pictureHeight()).toBe(300)
+    expect(packer.packings()).toBe(1)
+    await close()
+
+    const changed = new Date('2026-01-05T10:00:00Z')
+    utimesSync(
+      picture,
+      changed,
+      changed,
+    )
+    await open()
+    await expect.poll(packer.packings).toBe(2)
+    await expect.poll(pictureHeight).toBe(300)
   },
 )
 
