@@ -4,7 +4,9 @@ Nothing.
 
 ## Improved
 
-- **Less work for every event.** Othrys looks for new events faster and no longer stops for the files of all tasks or for old failed messages.
+- **Fewer freezes while agents work.** Othrys looks only at what changed after each event, so messages, clicks and streamed text wait less.
+- **Old Titans stay quick.** Saving, counting tokens and refreshing a chat no longer go through a Titan's whole history each time.
+- **A busy disk holds up less.** Othrys checks its files on the side and takes short turns when it goes over the files of all tasks.
 
 ## Fixed
 
