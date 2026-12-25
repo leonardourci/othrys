@@ -5,7 +5,6 @@ const KEPT_ROWS = 100
 const KEPT_SCREENS = 8
 const ROW_IN_USE = ':focus-within, :has(.comment-card, .disclosure[open], .trace[data-opened])'
 
-// A hidden chat has no heights, so only the row count and the rows in use decide there.
 function idsAboveKeptRows({ scroller }: { scroller: HTMLElement }): Set<string | undefined> {
   const keptFrom = scroller.getBoundingClientRect().bottom - KEPT_SCREENS * scroller.clientHeight
   const rows = [...scroller.querySelectorAll<HTMLElement>('[data-entry-id]')]
