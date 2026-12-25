@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { ESLint } from 'eslint'
 import { expect, test } from 'vitest'
 
@@ -357,10 +357,24 @@ test(
         repo,
         'tests/added.test.ts',
       )
+      const moved = join(
+        repo,
+        'tests/tasks/moved.test.ts',
+      )
+      const movedText = 'const started = Date.now()\nawait page.waitForTimeout(500)\nexpect(started).toBe(1)\n'
       writeFileSync(
         old,
         `vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useRealTimers\n  ()\n${mockOf({ path: '#store/store.ts' })}`,
       )
+
+      writeFileSync(
+        join(
+          repo,
+          'tests/before.test.ts',
+        ),
+        movedText,
+      )
+      mkdirSync(dirname(moved))
 
       for (const args of [
         [
@@ -381,9 +395,19 @@ test(
           'refs/remotes/origin/main',
           'HEAD',
         ],
+        [
+          'mv',
+          'tests/before.test.ts',
+          moved,
+        ],
       ]) {
         git({ args })
       }
+
+      writeFileSync(
+        moved,
+        `${movedText}const today = new Date()\n`,
+      )
 
       writeFileSync(
         old,
@@ -406,6 +430,7 @@ test(
       }).lintFiles([
         old,
         added,
+        moved,
       ])
       const linesFor = ({ filePath }: { filePath: string }) => results
         .find(result => result.filePath === filePath)
@@ -420,6 +445,7 @@ test(
       expect(results.map(result => result.fatalErrorCount)).toEqual([
         0,
         0,
+        0,
       ])
       expect(linesFor({ filePath: old })).toEqual([
         3,
@@ -427,6 +453,7 @@ test(
         15,
       ])
       expect(linesFor({ filePath: added })).toEqual(rejectedLines)
+      expect(linesFor({ filePath: moved })).toEqual([4])
     } finally {
       rmSync(
         repo,

@@ -6,44 +6,81 @@ const MODULE_PATH = "'#[^']+'"
 const MOVED_MOCK = `^ *(${MODULE_PATH},|const [A-Za-z]+ = await vi\\.importActual<typeof import\\(${MODULE_PATH}\\)>\\(${MODULE_PATH}\\))$`
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm
 
+const RENAME_FIELDS = 3
+const renamesSeenFrom = new Map()
+
 const git = ({
-  file,
+  folder,
   args,
 }) => execFileSync(
   'git',
-  [
-    ...args,
-    '--',
-    `:(literal)${basename(file)}`,
-  ],
+  args,
   {
     encoding: 'utf8',
-    cwd: dirname(file),
+    cwd: folder,
   },
 )
 
+const pathBeforeMove = ({ file }) => {
+  const folder = dirname(file)
+
+  if (!renamesSeenFrom.has(folder)) {
+    renamesSeenFrom.set(
+      folder,
+      git({
+        folder,
+        args: [
+          'diff',
+          '--merge-base',
+          '--find-renames',
+          '--diff-filter=R',
+          '--name-status',
+          '-z',
+          'origin/main',
+        ],
+      }).split('\0'),
+    )
+  }
+
+  return renamesSeenFrom.get(folder).find((
+    _field,
+    index,
+    fields,
+  ) => index % RENAME_FIELDS === 1 && file.endsWith(`/${fields[index + 1]}`))
+}
+
 export default function changedLines({ file }) {
+  const folder = dirname(file)
+  const here = `:(literal)${basename(file)}`
+
   if (git({
-    file,
+    folder,
     args: [
       'ls-files',
       '--others',
       '--exclude-standard',
+      '--',
+      here,
     ],
   })) {
     return 'all'
   }
 
+  const before = pathBeforeMove({ file })
   const diff = git({
-    file,
+    folder,
     args: [
       'diff',
       '--merge-base',
+      '--find-renames',
       '-U0',
       '--no-color',
       '--no-ext-diff',
       `--ignore-matching-lines=${MOVED_MOCK}`,
       'origin/main',
+      '--',
+      here,
+      ...before ? [`:(top,literal)${before}`] : [],
     ],
   })
 
