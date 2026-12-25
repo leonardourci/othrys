@@ -134,8 +134,7 @@ export function jsonCopyReusing({
 
 const lastingCopies = new WeakMap<object, unknown>()
 
-// Only for a value that is replaced, never changed in place: its copy is made once and then kept.
-export function jsonCopyOnce({
+export function jsonCopyOfReplacedValue({
   previous,
   value,
 }: {

@@ -5,7 +5,7 @@ import type { Card } from '#tasks/model.ts'
 import type { AgentSession } from '#workers/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { cardReference } from './card-reference.ts'
-import { jsonCopyOnce } from './json-copy.ts'
+import { jsonCopyOfReplacedValue } from './json-copy.ts'
 import { isManagedTask, knownCards, liveTask } from '#tasks/select.ts'
 
 export interface PageInterest {
@@ -31,7 +31,6 @@ function ownerMessage({ messages }: {
 
 const pageCards = new WeakMap<Card, Card>()
 
-// One page card per card, so a card that did not change is not copied for the page again.
 function pageCard({ card }: { card: Card }): Card {
   const known = pageCards.get(card)
 
@@ -144,7 +143,7 @@ function copyEach<Values extends object>({
     key,
     value,
   ]) => {
-    const copy = jsonCopyOnce({
+    const copy = jsonCopyOfReplacedValue({
       previous: previous?.[key as keyof Values],
       value,
     })
@@ -158,7 +157,6 @@ function copyEach<Values extends object>({
   })) as Values
 }
 
-// Titan state is replaced, never changed in place, so only the tasks, sessions and fields that changed are copied.
 export function pageStateCopies({ state }: { state(): TitanState }): () => PageState {
   let latest: {
     state: TitanState

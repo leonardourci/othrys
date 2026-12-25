@@ -134,18 +134,18 @@ test(
 
     const live = () => {
       const { state } = loadTitan({ titanId: titan.id })
+      const withNewTaskObjects = {
+        ...state,
+        cards: Object.fromEntries(Object.entries(state.cards).map(([
+          id,
+          card,
+        ]) => [
+          id,
+          { ...card },
+        ])),
+      }
       const page = pageState({
-        // The page keeps its copy of a task, so new task objects are needed to see what they hold now.
-        state: {
-          ...state,
-          cards: Object.fromEntries(Object.entries(state.cards).map(([
-            id,
-            card,
-          ]) => [
-            id,
-            { ...card },
-          ])),
-        },
+        state: withNewTaskObjects,
         interest: {
           cards: [],
           hidden: true,
