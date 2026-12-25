@@ -256,7 +256,7 @@ const TASK_DOCUMENT = /^tasks\/([^/]+)\/(documents\/.+)$/
 export const isDocumentFile = ({ file }: { file: string }) =>
   file.startsWith(DOCUMENTS) || TASK_DOCUMENT.test(file)
 
-interface OpenedDocument {
+export interface OpenedDocument {
   file: string
   titanId: string
 }
@@ -307,7 +307,7 @@ function findDocument({
   return isDocument && isOwnFolder ? path : undefined
 }
 
-function documentPath({ ...opened }: OpenedDocument): string {
+export function documentPath({ ...opened }: OpenedDocument): string {
   const path = findDocument(opened)
 
   if (!path) {

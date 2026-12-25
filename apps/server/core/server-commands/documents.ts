@@ -1,4 +1,6 @@
 import { countDocuments, documentTitle, listDocuments } from '#documents/list.ts'
+import { documentPageAddress } from '#documents/page.ts'
+import { localToken } from '#core/server-state.ts'
 import { TitanError } from '#store/errors.ts'
 import type { CommandRequest } from './dispatch.ts'
 
@@ -34,6 +36,23 @@ export async function documentsCommand({
     return
   }
 
+  if (action === 'page' && args.length === 2) {
+    send({
+      ws,
+      message: {
+        type: 'receipt',
+        id,
+        address: documentPageAddress({
+          token: localToken(),
+          file: args[1]!,
+          titanId,
+        }),
+      },
+    })
+
+    return
+  }
+
   const offset = Number(after)
   const validOffset = Number.isInteger(offset) && offset >= 0
 
@@ -52,7 +71,7 @@ export async function documentsCommand({
 
   if (!listing || !validOffset || polis === undefined) {
     throw new TitanError({
-      message: 'documents expects count, title <file>, or list <polis> <how many it already has> [words to search for]',
+      message: 'documents expects count, title <file>, page <file>, or list <polis> <how many it already has> [words to search for]',
       code: 'VALIDATION_ERROR',
     })
   }

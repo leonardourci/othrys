@@ -8,20 +8,30 @@ import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { DocumentPlaceContext, isInDocuments } from '#web-chat/document-place.ts'
+import { DocumentPage } from './document-page.tsx'
 import { useMemoryText } from './use-memory-text.ts'
 import { usePaste } from './use-paste.ts'
 
+const RAW = {
+  value: 'raw',
+  label: 'Raw',
+  icon: 'code',
+}
 const VIEWS = [
   {
     value: 'markdown',
     label: 'Markdown',
     icon: 'show',
   },
+  RAW,
+]
+const PAGE_VIEWS = [
   {
-    value: 'raw',
-    label: 'Raw',
-    icon: 'code',
+    value: 'page',
+    label: 'Page',
+    icon: 'show',
   },
+  RAW,
 ]
 
 const withoutHeader = ({ text }: { text: string }) => text.replace(
@@ -61,6 +71,7 @@ export function MemoryDialog({
   } = memory
   const {
     text,
+    saved,
     error,
     changedUnderEdits,
     keepMine,
@@ -88,7 +99,7 @@ export function MemoryDialog({
   const [
     view,
     setView,
-  ] = useState(isEmpty || isPage({ file }) ? 'raw' : 'markdown')
+  ] = useState(isEmpty ? 'raw' : isPage({ file }) ? 'page' : 'markdown')
 
   const place = useMemo(
     () => isDocumentFile ? {
@@ -119,11 +130,11 @@ export function MemoryDialog({
         </span>
       )}
       className="h-dialog-height w-dialog-wide"
-      actions={!isPage({ file }) && (
+      actions={(
         <Segmented
           label="Show the memory as"
           value={view}
-          options={VIEWS}
+          options={isPage({ file }) ? PAGE_VIEWS : VIEWS}
           iconsOnPhone
           onChange={({ value }) => setView(value)}
         />
@@ -139,7 +150,17 @@ export function MemoryDialog({
           </div>
         )}
         {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
-        {view === 'raw' ? (
+        {view === 'page' && saved !== undefined && (
+          <DocumentPage
+            key={saved}
+            file={file}
+            name={name}
+            command={command}
+            connected={connected}
+            close={finishAndClose}
+          />
+        )}
+        {view === 'raw' && (
           <Textarea
             ref={field}
             className="min-h-0 flex-1 overflow-y-auto font-mono"
@@ -149,7 +170,8 @@ export function MemoryDialog({
             spellCheck={false}
             onChange={event => edit({ text: event.currentTarget.value })}
           />
-        ) : (
+        )}
+        {view === 'markdown' && (
           <div
             ref={shown}
             role="document"

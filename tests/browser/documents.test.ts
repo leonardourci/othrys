@@ -4,6 +4,8 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { DocumentEntry } from '#documents/list.ts'
 import { memoryPath, saveMemory } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
+import { localToken } from '#core/server-state.ts'
+import { fakeLavish } from '../setup/lavish.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { removeScratch } from '../setup/scratch.ts'
 import { taskFolder } from '../setup/task-folder.ts'
@@ -370,14 +372,9 @@ test(
       'button',
       { name: 'the page' },
     ).click()
-    const rawPage = page.getByRole(
-      'textbox',
-      { name: 'page.html text' },
-    )
-    await until({
-      what: 'the page to open as raw text',
-      check: async () => await rawPage.inputValue() === '<p>Written as a page</p>',
-    })
+    await page.locator('iframe').contentFrame()
+      .getByText('Written as a page')
+      .waitFor()
     await page.keyboard.press('Escape')
 
     await rows.first().getByRole('button')
@@ -398,6 +395,52 @@ test(
         'utf8',
       ) === 'Changed in Othrys',
     })
+  },
+)
+
+test(
+  'the address of an HTML document opens that one only, locked in, and without the packer the page still shows',
+  async () => {
+    const { mine } = await inPoleis()
+    write({
+      file: 'locked/one.html',
+      content: '<title>Page one</title><p>The first</p>',
+    })
+    write({
+      file: 'locked/two.html',
+      content: '<title>Page two</title><p>The second</p>',
+    })
+    const page = await mine.page()
+    const ask = ({ file }: { file: string }) => page.send({
+      name: 'documents',
+      args: [
+        'page',
+        file,
+      ],
+    })
+    const address = async ({ file }: { file: string }) => new URL(
+      (await ask({ file })).address as string,
+      `http://127.0.0.1:${othrys.port()}`,
+    )
+    const one = await address({ file: 'documents/locked/one.html' })
+    const two = await address({ file: 'documents/locked/two.html' })
+    const opened = await fetch(one)
+    const policy = opened.headers.get('content-security-policy')
+    expect(await opened.text()).toContain('The first')
+    expect(policy).toMatch(/^sandbox [^;]*allow-scripts/)
+    expect(policy).not.toContain('allow-same-origin')
+    expect(policy).toContain("default-src 'none'")
+    expect(one.href).not.toContain(localToken())
+
+    two.searchParams.set(
+      'key',
+      one.searchParams.get('key')!,
+    )
+    expect((await fetch(two)).status).toBe(401)
+    two.searchParams.delete('key')
+    expect((await fetch(two)).status).toBe(401)
+    expect(await ask({ file: 'documents/../settings.json' })).toMatchObject({ type: 'error' })
+    page.close()
   },
 )
 
@@ -894,18 +937,23 @@ test.for([
     touch: true,
   },
 ])(
-  '$name: an HTML document shows its text, opened from the list and from a link in another document',
+  '$name: an HTML document shows as its page with the picture beside it, its text one press away, opened from the list and from a link in another document',
   async ({
     viewport,
     touch,
   }) => {
     const { mine } = await inPoleis()
+    fakeLavish()
     const source = `<!--\n${headed({
       title: 'A page',
       titan: mine.id,
       date: '2027-01-02',
-    })}--><p>Written as a page</p>`
+    })}--><p>Written by hand</p><img src="dot.png" alt="A dot"><script>document.querySelector('p').textContent = 'Written by its script'</script>`
     write({
+      file: 'pages/dot.png',
+      content: PIXEL,
+    })
+    const path = write({
       file: 'pages/page.html',
       content: source,
     })
@@ -923,18 +971,40 @@ test.for([
       viewport,
       touch,
     })
-    const text = page.getByRole(
-      'textbox',
-      { name: /text$/ },
-    )
-    const shown = () => text.inputValue()
+    const frame = page.locator('iframe')
+    const inside = frame.contentFrame()
     await page.getByRole(
       'button',
       { name: 'A page' },
     ).click()
-    await expect.poll(shown).toContain('Written as a page')
+    await inside.getByText('Written by its script').waitFor()
+    await expect.poll(() => inside.getByAltText('A dot').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
+
+    await page.getByRole(
+      'radio',
+      { name: 'Raw' },
+    ).click()
+    const text = page.getByRole(
+      'textbox',
+      { name: 'A page text' },
+    )
+    expect(await text.inputValue()).toBe(source)
+    await text.fill(source.replace(
+      'by its script',
+      'once more',
+    ))
+    await page.getByRole(
+      'radio',
+      { name: 'Page' },
+    ).click()
+    await inside.getByText('Written once more').waitFor()
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toContain('once more')
+    await inside.getByText('Written once more').click()
     await page.keyboard.press('Escape')
-    await text.waitFor({ state: 'detached' })
+    await frame.waitFor({ state: 'detached' })
 
     await page.getByRole(
       'button',
@@ -944,6 +1014,6 @@ test.for([
       'button',
       { name: 'the page' },
     ).click()
-    await expect.poll(shown).toContain('Written as a page')
+    await inside.getByText('Written once more').waitFor()
   },
 )
