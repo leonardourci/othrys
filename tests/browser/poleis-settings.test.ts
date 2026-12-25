@@ -164,6 +164,58 @@ test(
 )
 
 test(
+  'two accounts removed from a polis one right after the other are both gone',
+  async () => {
+    const { accounts } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = accounts
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:spare'] = {
+          provider: 'claude',
+          folder: `${accounts['claude:test']!.folder}-spare`,
+        }
+      },
+    })
+    const { page } = await openPoleis({
+      change: () => ({
+        mine: {
+          folders: [],
+          accounts: [
+            'claude:test',
+            'codex:test',
+            'claude:spare',
+          ],
+        },
+      }),
+    })
+    const crosses = card({
+      page,
+      name: 'mine',
+    }).getByRole(
+      'button',
+      { name: /^Remove (claude|codex):test$/ },
+    )
+    await crosses.nth(1).waitFor()
+    // One step of the page holds both clicks, so no answer can arrive between them.
+    await crosses.evaluateAll(({
+      0: first,
+      1: second,
+    }) => {
+      (first as HTMLElement).click();
+      (second as HTMLElement).click()
+    })
+    await until({
+      what: 'both accounts to leave the polis',
+      check: () => savedSettings().poleis!.mine?.accounts.join() === 'claude:spare',
+    })
+  },
+)
+
+test(
   'a polis no Titan is in can be removed from its icon, after asking, and one with a Titan cannot',
   async () => {
     const { page } = await openPoleis({
