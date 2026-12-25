@@ -162,6 +162,7 @@ export function DocumentsDialog({
                       {[
                         document.titan && titanName({ id: document.titan }),
                         document.project,
+                        document.task,
                         document.date,
                       ].filter(Boolean).join(' · ')}
                     </span>
