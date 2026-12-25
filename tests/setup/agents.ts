@@ -51,6 +51,7 @@ export interface AgentSession {
   // Received messages whose turn ended.
   answered: number
   closed: boolean
+  die?({ code }?: { code?: number }): Promise<void>
   model?: string
   effort?: string
   // Provider options Othrys supplied when opening the session.
@@ -409,6 +410,28 @@ export function fakeClaude() {
       permission_denials: [],
     }) as unknown as SDKMessage
 
+    const died = Promise.withResolvers<never>()
+    died.promise.catch(() => {})
+
+    session.die = async ({ code = 143 } = {}) => {
+      const child = options.spawnClaudeCodeProcess!({
+        command: 'sh',
+        args: [
+          '-c',
+          `exit ${code}`,
+        ],
+        cwd: session.cwd,
+        env: session.env,
+        signal: new AbortController().signal,
+      })
+      await new Promise<void>(resolve => child.once(
+        'exit',
+        () => resolve(),
+      ))
+      session.closed = true
+      died.reject(new Error(`Claude Code process exited with code ${code}`))
+    }
+
     async function* run(): AsyncGenerator<SDKMessage> {
       for (;;) {
         const message = session.closed ? undefined : waiting.shift()
@@ -420,9 +443,12 @@ export function fakeClaude() {
             return
           }
 
-          await new Promise<void>(resolve => {
-            nudge = resolve
-          })
+          await Promise.race([
+            new Promise<void>(resolve => {
+              nudge = resolve
+            }),
+            died.promise,
+          ])
           continue
         }
 
@@ -472,6 +498,7 @@ export function fakeClaude() {
         const held = plan ? Promise.race([
           plan.wait,
           stopped,
+          died.promise,
         ]) : undefined
 
         if (plan?.earlierTurnEndsBeforeReceivingInput) {
@@ -934,29 +961,49 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
       id: string
       cancelled: boolean
     } | undefined
+
+    const exit = ({
+      code,
+      signal,
+    }: {
+      code: number | null
+      signal: NodeJS.Signals | null
+    }) => {
+      if (!exited) {
+        exited = true
+        session.closed = true
+        requests.close()
+
+        if (activeReplay) {
+          activeReplay.cancelled = true
+        }
+
+        stdout.end()
+        setImmediate(() => child.emit(
+          'exit',
+          code,
+          signal,
+        ))
+      }
+    }
+
+    session.die = async ({ code = 0 } = {}) => exit({
+      code,
+      signal: null,
+    })
     const child = Object.assign(
       new EventEmitter(),
       {
         stdin,
         stdout,
         stderr,
+        killed: false,
         kill: () => {
-          if (!exited) {
-            exited = true
-            session.closed = true
-            requests.close()
-
-            if (activeReplay) {
-              activeReplay.cancelled = true
-            }
-
-            stdout.end()
-            setImmediate(() => child.emit(
-              'exit',
-              null,
-              'SIGTERM',
-            ))
-          }
+          child.killed = true
+          exit({
+            code: null,
+            signal: 'SIGTERM',
+          })
 
           return true
         },

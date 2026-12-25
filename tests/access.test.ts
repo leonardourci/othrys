@@ -1,5 +1,9 @@
 import { readEvents } from '#core/event-log.ts'
-import { withWriter } from '#core/writer.ts'
+import { recoverOwnerCommands } from '#core/confirmations.ts'
+import { applyDecision } from '#core/decision.ts'
+import { loadTitan } from '#core/store.ts'
+import { withWriter, type Writer } from '#core/writer.ts'
+import { titanEvent } from '#titan/titan.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request, type IncomingHttpHeaders } from 'node:http'
@@ -463,6 +467,110 @@ test(
         'confirm-saved-command',
       ],
     })).toMatchObject({ event: 'none: proposal already resolved or missing' })
+  },
+)
+
+test(
+  'an approval that a stop of the server cut reads failed after the start, but not one that finished meanwhile',
+  async () => {
+    const titan = await othrys.titan()
+    const progress = ({
+      token,
+      status,
+    }: {
+      token: string
+      status: 'applying' | 'failed'
+    }) => ({ writer }: { writer: Writer }) => applyDecision({
+      writer,
+      decision: titanEvent({
+        state: writer.state,
+        cardId: '$titan',
+        meta: {
+          at: '2026-01-05T10:00:00Z',
+          actor: 'cli',
+        },
+        change: {
+          type: 'titan.dispatch-progress',
+          data: {
+            token,
+            status,
+            ...(status === 'failed' ? { error: 'Refused by the command itself' } : {}),
+          },
+        },
+      }),
+    })
+
+    for (const token of [
+      'cut',
+      'finished-meanwhile',
+    ]) {
+      await withWriter({
+        titanId: titan.id,
+        fn: ({ writer }) => {
+          applyDecision({
+            writer,
+            decision: titanEvent({
+              state: writer.state,
+              cardId: '$titan',
+              meta: {
+                at: '2026-01-05T10:00:00Z',
+                actor: 'titan',
+              },
+              change: {
+                type: 'titan.dispatch-proposed',
+                data: {
+                  token,
+                  kind: 'command',
+                  shared: false,
+                  before: '',
+                  value: '{}',
+                  summary: `The ${token} approval`,
+                },
+              },
+            }),
+          })
+          progress({
+            token,
+            status: 'applying',
+          })({ writer })
+        },
+      })
+    }
+
+    const errorOf = ({ token }: { token: string }) => {
+      const { dispatchProposals } = loadTitan({ titanId: titan.id }).state
+
+      return dispatchProposals?.find(proposal => proposal.token === token)?.error
+    }
+
+    const finishWhileRecoveryWaits = withWriter({
+      titanId: titan.id,
+      fn: progress({
+        token: 'finished-meanwhile',
+        status: 'failed',
+      }),
+    })
+    const recovery = recoverOwnerCommands({ titanId: titan.id })
+    await Promise.all([
+      finishWhileRecoveryWaits,
+      recovery,
+    ])
+    expect(errorOf({ token: 'finished-meanwhile' })).toBe('Refused by the command itself')
+    expect(errorOf({ token: 'cut' })).toContain('The server stopped before recording the result')
+
+    await withWriter({
+      titanId: titan.id,
+      fn: progress({
+        token: 'cut',
+        status: 'applying',
+      }),
+    })
+    expect(errorOf({ token: 'cut' })).toBeUndefined()
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the cut approval to read failed after the start',
+      check: () => errorOf({ token: 'cut' })?.includes('The server stopped before recording the result'),
+    })
   },
 )
 

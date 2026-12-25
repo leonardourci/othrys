@@ -230,6 +230,15 @@ const COMMAND_REGISTRY = {
   clean: {
     scope: { reads: [''] },
   },
+  voice: {
+    repeatable: true,
+    scope: {
+      reads: [
+        '',
+        'status',
+      ],
+    },
+  },
   oracle: {
     scope: { reads: [''] },
   },

@@ -17,6 +17,8 @@ Files keep their name when a folder moves, so take the old path and change its s
 
 In imports these moves changed nothing: `#tasks/model.ts` is `apps/server/tasks/model.ts` and `#web-tasks/card.tsx` is `apps/web/src/tasks/card.tsx`.
 
+Git does not move files it ignores. If you build the Android app and keep its SDK path in `shells/mobile/android/local.properties`, copy that file to `apps/mobile/android/`.
+
 ## Folders taken apart
 
 Here the files of one folder went to several, and the imports with them: `#web-titan/composer.tsx` is now `#web-chat/composer.tsx`. A file keeps its name, so `git ls-files '*/composer.tsx'` finds it.
@@ -25,6 +27,8 @@ Here the files of one folder went to several, and the imports with them: `#web-t
 |---|---|
 | `apps/web/src/titan/` | `apps/web/src/chat/`, except `titan-agent.tsx`, `titan-head.tsx` and `titan-title.tsx`, which stay |
 | `apps/server/integrations/` | `github/` to `apps/server/github/`, `hooks/` to `apps/server/hooks/`, `command/run.ts` to `apps/server/agents/run-command.ts`, `cli.ts` to `apps/server/setup/integrations-cli.ts` |
+| `apps/web/src/models/`, `apps/web/src/usage/` | `apps/web/src/accounts/` |
+| `apps/web/src/workers/` | the account and model pickers, dispatch and usage to `apps/web/src/accounts/`; what shows an agent and its settings to `apps/web/src/agents/` |
 
 ## Open branches
 

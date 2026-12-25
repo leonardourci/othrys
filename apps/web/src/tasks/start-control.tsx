@@ -8,7 +8,7 @@ import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Composer } from '#web-chat/composer.tsx'
 import type { ChatDrafts } from '#web-chat/chat-drafts.ts'
 import type { Command } from '#web-app/connection.ts'
-import { useAgentLabel } from '#web-workers/agent-label.ts'
+import { useAgentLabel } from '#web-agents/agent-label.ts'
 
 const PREVIEW_LENGTH = 60
 

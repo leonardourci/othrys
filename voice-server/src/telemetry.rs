@@ -1,5 +1,11 @@
+use crate::{engine::Metrics, log_files::LogFiles};
 use serde::Serialize;
-use std::{collections::VecDeque, io::Write, sync::Mutex, time::SystemTime};
+use std::{
+    collections::VecDeque,
+    io::Write,
+    sync::Mutex,
+    time::{Instant, SystemTime},
+};
 use tokio::sync::broadcast;
 
 const LIVE_LINES: usize = 64;
@@ -61,7 +67,20 @@ pub enum Event {
     },
 }
 
+pub fn milliseconds_since(started: Instant) -> f64 {
+    started.elapsed().as_secs_f64() * 1000.0
+}
+
 impl Event {
+    pub fn transcription(metrics: &Metrics) -> Self {
+        Self::Transcription {
+            audio_seconds: metrics.audio_seconds,
+            decode_ms: metrics.decode_ms,
+            inference_ms: metrics.inference_ms,
+            duration_ms: metrics.decode_ms + metrics.inference_ms,
+        }
+    }
+
     fn level(&self) -> &'static str {
         match self {
             Self::Error { .. } => "error",
@@ -110,23 +129,35 @@ struct Line {
 pub struct Events {
     live: broadcast::Sender<String>,
     kept: Mutex<VecDeque<String>>,
-}
-
-impl Default for Events {
-    fn default() -> Self {
-        Self {
-            live: broadcast::channel(LIVE_LINES).0,
-            kept: Mutex::default(),
-        }
-    }
+    files: Option<LogFiles>,
+    prints: bool,
 }
 
 impl Events {
+    fn new(files: Option<LogFiles>, prints: bool) -> Self {
+        Self {
+            live: broadcast::channel(LIVE_LINES).0,
+            kept: Mutex::default(),
+            files,
+            prints,
+        }
+    }
+
+    pub fn for_a_server(files: Option<LogFiles>) -> Self {
+        Self::new(files, true)
+    }
+
+    pub fn for_a_command() -> Self {
+        Self::new(LogFiles::standard(), false)
+    }
+
     pub fn emit(&self, event: Event) {
+        let at = SystemTime::now();
+        let level = event.level();
         let line = Line {
             v: 1,
-            at: humantime::format_rfc3339_millis(SystemTime::now()).to_string(),
-            level: event.level(),
+            at: humantime::format_rfc3339_millis(at).to_string(),
+            level,
             source: "voice-server",
             pid: std::process::id(),
             event,
@@ -134,8 +165,13 @@ impl Events {
         let Ok(line) = serde_json::to_string(&line) else {
             return;
         };
-        let _ = writeln!(std::io::stderr(), "{line}");
+        if self.prints {
+            let _ = writeln!(std::io::stderr(), "{line}");
+        }
         let mut kept = self.kept.lock().unwrap();
+        if let Some(files) = &self.files {
+            let _ = files.append(at, level, &line);
+        }
         if self.live.receiver_count() > 0 {
             let _ = self.live.send(line);
             return;
@@ -158,17 +194,16 @@ mod tests {
     use anyhow::Context;
 
     fn transcription(audio_seconds: f64, duration_ms: f64) -> Event {
-        Event::Transcription {
+        Event::transcription(&Metrics {
             audio_seconds,
             decode_ms: 1.0,
             inference_ms: duration_ms - 1.0,
-            duration_ms,
-        }
+        })
     }
 
     #[test]
     fn lines_wait_for_a_client_in_order_and_then_arrive_live() {
-        let events = Events::default();
+        let events = Events::for_a_server(None);
         events.emit(Event::Load { duration_ms: 1.0 });
         events.emit(Event::Unload {
             reason: "idle_policy",

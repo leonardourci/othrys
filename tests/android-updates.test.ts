@@ -1,6 +1,7 @@
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { expect, test } from 'vitest'
-import { rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startOthrys } from './setup/othrys.ts'
 import { androidVersionCode } from '../scripts/mobile/android-version.ts'
@@ -136,5 +137,108 @@ test(
       minor: 0,
       patch: 0,
     })).toThrow()
+  },
+)
+
+test.each([
+  {
+    lacks: 'signing key',
+    tools: {
+      sdk: true,
+      java: '21.0.1',
+    },
+    reason: 'Android signing key is missing. Restore the original keystore before building.',
+  },
+  {
+    lacks: 'SDK',
+    tools: {
+      key: true,
+      java: '21.0.1',
+    },
+    reason: 'The Android SDK was not found. Set ANDROID_HOME, or put sdk.dir in apps/mobile/android/local.properties.',
+  },
+  {
+    lacks: 'Java',
+    tools: {
+      key: true,
+      sdk: true,
+    },
+    reason: 'The phone app needs Java 21, but java does not run. Set JAVA_HOME to a JDK 21.',
+  },
+  {
+    lacks: 'a new enough Java',
+    tools: {
+      key: true,
+      sdk: true,
+      java: '17.0.9',
+    },
+    reason: 'The phone app needs Java 21, but java is version 17. Set JAVA_HOME to a JDK 21.',
+  },
+])(
+  'a phone app build without its $lacks says so in one line and starts nothing',
+  ({
+    lacks,
+    tools,
+    reason,
+  }) => {
+    const folder = join(
+      process.env.TMPDIR!,
+      `android-tools-${lacks.replaceAll(
+        ' ',
+        '-',
+      )}`,
+    )
+    const bin = join(
+      folder,
+      'bin',
+    )
+    const keystore = join(
+      folder,
+      'debug.keystore',
+    )
+    mkdirSync(
+      bin,
+      { recursive: true },
+    )
+
+    if (tools.key) {
+      writeFileSync(
+        keystore,
+        '',
+      )
+    }
+
+    if (tools.java) {
+      writeFileSync(
+        join(
+          bin,
+          'java',
+        ),
+        `#!/bin/sh\necho 'openjdk version "${tools.java}"' >&2\n`,
+        { mode: 0o755 },
+      )
+    }
+
+    const build = spawnSync(
+      process.execPath,
+      [
+        '--conditions=source',
+        join(
+          import.meta.dirname,
+          '../scripts/mobile/build-android.ts',
+        ),
+      ],
+      {
+        cwd: folder,
+        env: {
+          PATH: bin,
+          OTHRYS_ANDROID_KEYSTORE: keystore,
+          ANDROID_HOME: tools.sdk ? folder : '',
+        },
+        encoding: 'utf8',
+      },
+    )
+    expect(build.status).toBe(1)
+    expect(build.stdout + build.stderr).toBe(`${reason}\n`)
   },
 )

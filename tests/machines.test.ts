@@ -635,16 +635,25 @@ test(
         away.address,
       ],
     })
+
+    const roundsPassed = ({ rounds }: { rounds: number }) => {
+      const before = awake.asked.length
+
+      return until({
+        what: `${rounds} more rounds`,
+        check: () => awake.asked.length >= before + rounds,
+      })
+    }
+
+    const waitForRoundsBegunBeforeThePause = () => roundsPassed({ rounds: 2 })
+
     await titan.owner({ args: ['machines'] })
+    await waitForRoundsBegunBeforeThePause()
     const heard = {
       startedByHand: startedByHand.asked.length,
-      awake: awake.asked.length,
       away: away.asked.length,
     }
-    await until({
-      what: 'several rounds',
-      check: () => awake.asked.length > heard.awake + 4,
-    })
+    await roundsPassed({ rounds: 4 })
 
     expect(program.installed()).toBeUndefined()
     expect(startedByHand.asked).toHaveLength(heard.startedByHand)
