@@ -294,3 +294,64 @@ test(
     expect(savedSettings().projects['shared-app']).not.toHaveProperty('poleis')
   },
 )
+
+test(
+  'the choice of a keeper names only the Titans of one polis, not one of another polis that shows the project too',
+  async () => {
+    const kept = savedSettings().projects
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.projects = kept
+      },
+    }))
+    const {
+      page,
+      titan,
+    } = await openPoleis({
+      change: () => ({
+        mine: {
+          folders: [],
+          accounts: ['claude:test'],
+        },
+        theirs: {
+          folders: [],
+          accounts: ['claude:test'],
+        },
+      }),
+    })
+    const second = await othrys.titan()
+    const elsewhere = await othrys.titan()
+    editSettings({
+      change: ({ document }) => {
+        document.titans[second.id]!.polis = 'theirs'
+        document.titans[elsewhere.id]!.polis = 'theirs'
+        document.projects['shared-app'] = {
+          repo: titan.folder({ name: 'shared-app' }),
+          titans: [
+            titan.id,
+            elsewhere.id,
+          ],
+        }
+      },
+    })
+    await card({
+      page,
+      name: 'theirs',
+    }).getByText('shared-app')
+      .first()
+      .waitFor()
+    const keepers = page.getByRole(
+      'button',
+      { name: /^Keep shared-app in / },
+    )
+    expect(await keepers.count()).toBe(0)
+
+    editSettings({
+      change: ({ document }) => {
+        document.projects['shared-app']!.titans.push(second.id)
+      },
+    })
+    await keepers.first().waitFor()
+    expect(await keepers.count()).toBe(2)
+  },
+)

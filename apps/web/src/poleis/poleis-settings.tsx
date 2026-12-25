@@ -574,11 +574,14 @@ export function PoleisSettings({
           </PolisRow>
         </PolisSection>
       ))}
-      <RepositoryOwnership
-        titans={titans}
-        commandFor={commandFor}
-        connected={connected}
-      />
+      {groups.map(group => (
+        <RepositoryOwnership
+          key={group.name}
+          titans={group.titans}
+          commandFor={commandFor}
+          connected={connected}
+        />
+      ))}
       {list !== undefined && (
         <DocumentsDialog
           key={list}
