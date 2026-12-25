@@ -1,0 +1,154 @@
+{
+  "generatedAt": "2026-12-25T06:58:11.688Z",
+  "schemaVersion": 5,
+  "providers": [
+    {
+      "provider": "claude",
+      "label": "Claude",
+      "source": "oauth",
+      "windows": [
+        {
+          "id": "five_hour",
+          "label": "session",
+          "kind": "session",
+          "percentUsed": 45,
+          "percentRemaining": 55,
+          "resetsAt": "2026-12-25T09:28:11.413Z",
+          "windowSeconds": 18000,
+          "pace": {
+            "status": "behind",
+            "timeRemainingPercent": 49.9985,
+            "elapsedPercent": 50.0015,
+            "reservePercentPoints": 5.0015,
+            "cycleBasis": "window_seconds",
+            "cycleSeconds": 18000,
+            "burnMultiple": 0.9,
+            "projectedExhaustedAt": "2026-12-25T10:01:32.024Z",
+            "projectionConfidence": "established"
+          }
+        },
+        {
+          "id": "seven_day",
+          "label": "week",
+          "kind": "weekly",
+          "percentUsed": 50,
+          "percentRemaining": 50,
+          "resetsAt": "2026-12-28T18:58:11.413Z",
+          "windowSeconds": 604800,
+          "pace": {
+            "status": "on_pace",
+            "timeRemainingPercent": 50,
+            "elapsedPercent": 50,
+            "reservePercentPoints": 0,
+            "cycleBasis": "window_seconds",
+            "cycleSeconds": 604800,
+            "burnMultiple": 1,
+            "projectedExhaustedAt": "2026-12-28T18:58:11.963Z",
+            "projectionConfidence": "established"
+          }
+        },
+        {
+          "id": "model:fable",
+          "label": "Fable week",
+          "kind": "model",
+          "percentUsed": 0,
+          "percentRemaining": 100,
+          "resetsAt": "2026-12-28T18:58:11.413Z",
+          "windowSeconds": 604800,
+          "pace": {
+            "status": "behind",
+            "timeRemainingPercent": 50,
+            "elapsedPercent": 50,
+            "reservePercentPoints": 50,
+            "cycleBasis": "window_seconds",
+            "cycleSeconds": 604800,
+            "burnMultiple": 0
+          }
+        }
+      ],
+      "state": {
+        "status": "fresh",
+        "stale": false,
+        "sourcesTried": [
+          "snapshot"
+        ],
+        "refreshedAt": "2026-12-25T06:58:11.413Z",
+        "reused": true
+      },
+      "plan": "max",
+      "quotaSemantics": {
+        "status": "known",
+        "description": "Claude account windows bound every model. A model-specific window is an additional bound, so that model's effective remaining percentage is the minimum across the named windows.",
+        "effectiveAvailability": [
+          {
+            "scope": "all_models",
+            "status": "known",
+            "effectivePercentRemaining": 50,
+            "boundedBy": [
+              "five_hour",
+              "seven_day"
+            ],
+            "limitingWindowIds": [
+              "seven_day"
+            ],
+            "pace": {
+              "status": "behind",
+              "behindWindowIds": [
+                "five_hour"
+              ],
+              "onPaceWindowIds": [
+                "seven_day"
+              ],
+              "worstReservePercentPoints": 0,
+              "worstReserveWindowId": "seven_day"
+            },
+            "runway": {
+              "status": "through_reset",
+              "projectionConfidence": "established"
+            },
+            "selection": {
+              "status": "known",
+              "spendPriority": 0.0058
+            }
+          },
+          {
+            "scope": "model:fable",
+            "status": "known",
+            "effectivePercentRemaining": 50,
+            "boundedBy": [
+              "five_hour",
+              "seven_day",
+              "model:fable"
+            ],
+            "limitingWindowIds": [
+              "seven_day"
+            ],
+            "pace": {
+              "status": "behind",
+              "behindWindowIds": [
+                "five_hour",
+                "model:fable"
+              ],
+              "onPaceWindowIds": [
+                "seven_day"
+              ],
+              "worstReservePercentPoints": 0,
+              "worstReserveWindowId": "seven_day"
+            },
+            "runway": {
+              "status": "through_reset",
+              "projectionConfidence": "established"
+            },
+            "selection": {
+              "status": "known",
+              "spendPriority": 0.9883
+            }
+          }
+        ]
+      },
+      "accountKeys": [
+        "default"
+      ]
+    }
+  ]
+}

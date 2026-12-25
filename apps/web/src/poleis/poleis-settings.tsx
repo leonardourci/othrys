@@ -24,6 +24,7 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { Place } from '#web-shared/ui/suggestion-picker.tsx'
 import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
+import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { AddFolder } from './add-folder.tsx'
 import { DocumentsDialog } from './documents-dialog.tsx'
 import { LooksDialog } from './looks-dialog.tsx'
@@ -225,21 +226,6 @@ export function PoleisSettings({
     }
   }
 
-  const setList = ({
-    name,
-    field,
-    list,
-  }: {
-    name: string
-    field: 'folders' | 'accounts'
-    list: string[]
-  }) => void changePolis({
-    name,
-    args: [
-      `--${field}`,
-      list.join(','),
-    ],
-  })
   const openMemory = ({ memory }: { memory: OpenMemory }) => setOpened({
     kind: 'memory',
     memory,
@@ -609,10 +595,12 @@ export function PoleisSettings({
                 label="Folders"
                 names={group.settings.folders}
                 icon="project"
-                remove={({ name }) => setList({
+                remove={({ name }) => void changePolis({
                   name: group.name,
-                  field: 'folders',
-                  list: group.settings.folders.filter(folder => folder !== name),
+                  args: [
+                    '--drop',
+                    name,
+                  ],
                 })}
               >
                 {group.saved && (
@@ -621,11 +609,10 @@ export function PoleisSettings({
                     poleis={poleis}
                     polis={group.name}
                     connected={connected}
-                    add={({ folder }) => setList({
+                    add={({ folder }) => void changePolis({
                       name: group.name,
-                      field: 'folders',
-                      list: [
-                        ...group.settings.folders,
+                      args: [
+                        '--add',
                         folder,
                       ],
                     })}
@@ -640,10 +627,12 @@ export function PoleisSettings({
                 label="Accounts"
                 names={group.settings.accounts}
                 labelOf={accountLabel}
-                remove={group.settings.accounts.length > 1 ? ({ name }) => setList({
+                remove={group.settings.accounts.length > 1 ? ({ name }) => void changePolis({
                   name: group.name,
-                  field: 'accounts',
-                  list: group.settings.accounts.filter(account => account !== name),
+                  args: [
+                    '--drop',
+                    name,
+                  ],
                 }) : undefined}
               >
                 {group.saved && group.addable.length > 0 && (
@@ -651,11 +640,10 @@ export function PoleisSettings({
                     accounts={group.addable}
                     labelOf={accountLabel}
                     connected={connected}
-                    add={({ account }) => setList({
+                    add={({ account }) => void changePolis({
                       name: group.name,
-                      field: 'accounts',
-                      list: [
-                        ...group.settings.accounts,
+                      args: [
+                        '--add',
                         account,
                       ],
                     })}
@@ -690,7 +678,28 @@ export function PoleisSettings({
           polis={list}
           titanName={({ id }) => titans.find(titan => titan.id === id)?.name ?? id}
           command={command}
-          open={({ document }) => openDocument(document)}
+          open={({ document }) => {
+            if (!document.drawing) {
+              openDocument(document)
+
+              return
+            }
+
+            const {
+              titan,
+              task,
+              name,
+            } = document.drawing
+            openDrawing({
+              titanId: titan,
+              task,
+              name,
+            })
+            openCard({
+              titanId: titan,
+              id: task,
+            })
+          }}
           close={close}
         />
       )}

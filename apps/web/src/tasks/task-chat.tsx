@@ -31,7 +31,7 @@ import { useComposerSources } from '#web-chat/composer-sources.tsx'
 import { useChatThread } from '#web-chat/chat-thread.ts'
 import { Running } from '#web-chat/running-indicator.tsx'
 import { Composer } from '#web-chat/composer.tsx'
-import { useChatDrafts, useDraftSnapshot } from '#web-chat/chat-drafts.ts'
+import { useChatDrafts, useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { useOthrysLookup } from '#web-chat/othrys-action.ts'
 import { quoteInto } from '#web-chat/chat.ts'
 import { Icon } from '#web-shared/icons.tsx'
@@ -64,12 +64,14 @@ function workerQueue({
   card,
   outside,
   answeringTitan,
+  drafts,
   command,
   notify,
 }: {
   card: Card
   outside: boolean
   answeringTitan: boolean
+  drafts: ChatDrafts
   command: Command
   notify({ text }: { text: string }): void
 }) {
@@ -92,6 +94,7 @@ function workerQueue({
         card={card.id}
         messages={messages}
         held={card.messageQueue?.held?.reason}
+        drafts={drafts}
         command={command}
         notify={notify}
       />
@@ -439,6 +442,7 @@ export function TaskChat({
     card,
     outside,
     answeringTitan,
+    drafts,
     command,
     notify,
   })

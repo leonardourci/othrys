@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serverOperation } from './operations.ts'
-import { afterAll, expect, onTestFinished } from 'vitest'
+import { afterAll, TestRunner } from 'vitest'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { startServer } from '#core/server-daemon.ts'
 import { closeNativeHomes } from '#core/native-home.ts'
@@ -282,12 +282,15 @@ if (existsSync(join(folder, 'rate-limited'))) {
   console.log(JSON.stringify({ schemaVersion: 5, providers: [{ provider, plan: 'max', state: { status: 'rate_limited', stale: false, error: 'Claude quota endpoint rate limited retry after ' + retryAfter, retryAfter }, windows: [] }] }))
   process.exit(0)
 }
+if (existsSync(join(folder, 'answer.json')) && !process.argv.includes('models')) {
+  console.log(readFileSync(join(folder, 'answer.json'), 'utf8'))
+  process.exit(0)
+}
 const spent = existsSync(join(folder, 'exhausted'))
 const percent = existsSync(join(folder, 'percent')) ? Number(readFileSync(join(folder, 'percent'), 'utf8')) : undefined
 const remaining = spent ? 0 : percent
 const windows = existsSync(join(folder, 'windows')) ? JSON.parse(readFileSync(join(folder, 'windows'), 'utf8')) : undefined
 const reading = { scope: 'all_models', status: 'known', effectivePercentRemaining: remaining }
-if (existsSync(join(folder, 'priority'))) reading.selection = { status: 'known', spendPriority: Number(readFileSync(join(folder, 'priority'), 'utf8')) }
 const effectiveAvailability = remaining === undefined ? [] : [reading]
 if (existsSync(join(folder, 'unknown'))) effectiveAvailability.push({ scope: 'all_models', status: 'unknown' })
 if (process.argv.includes('models')) console.log('{}')
@@ -350,6 +353,7 @@ export interface OthrysOptions {
   probeTimeout?: number
   taskFilesRecheckMs?: number
   heatCheckMs?: number
+  accountCheckMs?: number
   build?: string
   keepHelperOff?: boolean
 }
@@ -372,6 +376,7 @@ export async function startOthrys({
   probeTimeout,
   taskFilesRecheckMs,
   heatCheckMs,
+  accountCheckMs,
   build,
   keepHelperOff = true,
 }: OthrysOptions = {}) {
@@ -436,6 +441,7 @@ export async function startOthrys({
       probeTimeout,
       taskFilesRecheckMs,
       heatCheckMs,
+      accountCheckMs,
       calmAfterStartMs,
       build,
       keepHelperOff,
@@ -468,10 +474,14 @@ export async function startOthrys({
 
   testServerStops.push(stop)
 
-  const finishedTitans = new Set<string>()
+  const testOfTitan = new Map<string, ReturnType<typeof TestRunner.getCurrentTest>>()
+
+  // KEEP: read from the test itself: its result is set before afterEach, while onTestFinished runs after it.
+  const testPassed = ({ id }: { id: string }) => testOfTitan.get(id)?.result?.state === 'pass'
 
   const forgetFinishedTitans = () => {
-    for (const id of finishedTitans) {
+    for (const id of [...testOfTitan.keys()].filter(id => testPassed({ id }))) {
+      testOfTitan.delete(id)
       removeScratch({
         path: join(
           home,
@@ -480,8 +490,6 @@ export async function startOthrys({
         ),
       })
     }
-
-    finishedTitans.clear()
   }
 
   const sessions = () => [
@@ -535,7 +543,7 @@ export async function startOthrys({
       id?: string
       create?: boolean
     } = {}) => {
-      const finished = finishedTitans.delete(id)
+      const finished = testPassed({ id })
       const titan = titanClient({
         titanId: id,
         root,
@@ -557,12 +565,13 @@ export async function startOthrys({
 
       await server!.open({ id })
 
-      if ((create || finished) && expect.getState().currentTestName) {
-        onTestFinished(({ task }) => {
-          if (task.result?.state === 'pass') {
-            finishedTitans.add(id)
-          }
-        })
+      const test = TestRunner.getCurrentTest()
+
+      if ((create || finished) && test) {
+        testOfTitan.set(
+          id,
+          test,
+        )
       }
 
       return titan

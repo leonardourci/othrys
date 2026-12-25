@@ -1,5 +1,6 @@
 import { applyDecision } from '#core/decision.ts'
 import type { TitanState } from '#core/model.ts'
+import { readableTitans } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import type { Card } from '#tasks/model.ts'
@@ -10,7 +11,6 @@ import type { TitanMessage } from '#titan/model.ts'
 import { agentActivity } from '#workers/activity.ts'
 import { heatLineText } from './heat-text.ts'
 import { machineName, type Machine, type MachineReading } from './model.ts'
-import { readableTitans } from './ran.ts'
 
 const HOUR_MS = 60 * 60_000
 const HEAT_LINE_ID_PREFIX = 'machine-heat:'

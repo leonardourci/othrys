@@ -54,19 +54,21 @@ export function drawingShown({
     : card.drawings?.find(({ name }) => name === open.name)
 }
 
-export const openDrawingInTheNews = ({
+export const openDrawing = ({
   titanId,
   task,
+  name,
 }: {
   titanId: string
   task: string
+  name?: string
 }) => sessionView<OpenDrawing | null>({
   key: drawingKey({
     titanId,
     task,
   }),
   initial: null,
-}).set({})
+}).set({ name })
 
 export const useOpenDrawing = ({
   titanId,

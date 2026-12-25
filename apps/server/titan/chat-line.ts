@@ -7,11 +7,13 @@ export const decideChatLine = ({
   id,
   text,
   task,
+  quotaAccount,
 }: {
   state: TitanState
   id: string
   text: string
   task?: string
+  quotaAccount?: string
 }): Decision => titanEvent({
   state,
   cardId: TITAN_CARD,
@@ -28,6 +30,7 @@ export const decideChatLine = ({
       text,
       titan: state.config!.titan.id,
       ...(task === undefined ? {} : { task }),
+      ...(quotaAccount === undefined ? {} : { quotaAccount }),
     },
   },
 })

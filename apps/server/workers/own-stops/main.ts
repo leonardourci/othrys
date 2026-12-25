@@ -436,22 +436,34 @@ function stopSessions({ agent }: { agent?: string }): number {
   const own = sessions.filter(session => session.own)
   const others = sessions.filter(session => !session.own)
 
-  for (const { id } of own) {
-    read({
-      command: real,
-      args: [
-        'kill-session',
-        '-t',
-        id,
-      ],
-    })
-  }
+  const tmux = ({ args }: { args: string[] }) => read({
+    command: real,
+    args,
+  }).status === 0
+
+  const stayed = own.filter(({ id }) => !tmux({
+    args: [
+      'kill-session',
+      '-t',
+      id,
+    ],
+  }) && tmux({
+    args: [
+      'has-session',
+      '-t',
+      id,
+    ],
+  }))
 
   report({
     done: 'ended',
-    own: own.map(session => session.name),
+    own: own.filter(session => !stayed.includes(session)).map(session => session.name),
     others: others.map(session => session.name),
   })
+
+  if (stayed.length) {
+    throw new Refused(`could not end ${stayed.map(session => session.name).join(', ')}`)
+  }
 
   return 0
 }

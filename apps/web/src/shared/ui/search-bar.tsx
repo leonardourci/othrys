@@ -69,6 +69,7 @@ function Badge({
 // The Oracle's eye, filter badges inside the field, the query and a result count; Settings and the Oracle share it.
 export function SearchBar({
   label,
+  icon = 'oracle',
   query,
   setQuery,
   badges = [],
@@ -81,6 +82,7 @@ export function SearchBar({
   onKeyDown,
 }: {
   label: string
+  icon?: string
   query: string
   setQuery({ query }: { query: string }): void
   badges?: SearchBadge[]
@@ -101,7 +103,7 @@ export function SearchBar({
 
   return (
     <div className="search-bar flex min-h-10.5 flex-wrap items-center gap-1.5 rounded-card border border-line bg-surface px-2.5 py-1.5 focus-within:border-gold-line focus-within:shadow-search-focus" role="search" aria-label={label}>
-      <span className="search-bar-eye inline-flex flex-none text-gold"><Icon name="oracle" size={ICON_SIZE.heading} /></span>
+      <span className="search-bar-eye inline-flex flex-none text-gold"><Icon name={icon} size={ICON_SIZE.heading} /></span>
       {badges.map(badge => (
         <Badge
           key={badge.id}
