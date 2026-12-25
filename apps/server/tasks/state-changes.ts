@@ -4,7 +4,7 @@ import type { TitanEvent, TitanState } from '#core/model.ts'
 import { author, type NativeFact } from '#core/native-state.ts'
 import { STATE_KIND } from '#store/log.ts'
 import { projectPause } from '#pauses/gate.ts'
-import { failedTurn, findSessionsWithWorkingChild } from '#workers/activity.ts'
+import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 import { cardStatus, neverStarted, type CardStatus } from './card-status.ts'
 import type { Card } from './model.ts'
 
@@ -62,12 +62,10 @@ function turnReason({
   to,
   card,
   state,
-  turn,
 }: {
   to: string
   card: Card
   state: TitanState
-  turn: TitanEvent
 }): string {
   if (card.interruptedWork?.id.startsWith(QUOTA_STOP)) {
     return 'account out'
@@ -82,7 +80,7 @@ function turnReason({
     return PAUSED
   }
 
-  if (failedTurn({ id: turn.id })) {
+  if (card.stopCause === 'failed' || card.stopCause === 'died') {
     return 'turn failed'
   }
 
@@ -150,7 +148,6 @@ function changeReason({
         to,
         card,
         state,
-        turn,
       }),
       cause: turn,
     }

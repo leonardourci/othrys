@@ -224,7 +224,7 @@ export interface AgentSession {
   turnStartedAt?: string
   turnEndedSeq?: number
   turnEndedAt?: string
-  turnFailed?: true
+  stopCause?: import('./activity.ts').StopCause
   id: string
   agent: AgentRef
   launch?: AgentLaunch

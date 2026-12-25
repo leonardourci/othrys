@@ -72,7 +72,7 @@ export function cardStatus({
     }
   }
 
-  if (activity === 'finished' && card.turnFailed) {
+  if (activity === 'finished' && card.stopCause) {
     return {
       kind: 'stopped',
       text: 'ended',

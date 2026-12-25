@@ -1,4 +1,4 @@
-import { failedTurn } from '#workers/activity.ts'
+import { stopCause, type StopCause } from './activity.ts'
 import { statSync } from 'node:fs'
 import { decided } from '#core/decision.ts'
 import type { Decision, TitanEvent, TitanState, SourceRef, SessionRun } from '#core/model.ts'
@@ -74,19 +74,19 @@ function sessionActivity({
   activity,
   at,
   seq,
-  failed = false,
+  cause,
 }: {
-  target: Pick<Card, 'activity' | 'sessionActivity' | 'workingSince' | 'turnStartedAt' | 'turnEndedSeq' | 'turnEndedAt' | 'turnFailed' | 'stoppedAt'>
+  target: Pick<Card, 'activity' | 'sessionActivity' | 'workingSince' | 'turnStartedAt' | 'turnEndedSeq' | 'turnEndedAt' | 'stopCause' | 'stoppedAt'>
   activity: string
   at: string
   seq: number
-  failed?: boolean
+  cause?: StopCause
 }): void {
   target.activity = activity
 
   if (activity === 'working') {
     delete target.turnEndedAt
-    delete target.turnFailed
+    delete target.stopCause
 
     if (target.sessionActivity !== 'working' || !target.workingSince) {
       target.workingSince = at
@@ -100,9 +100,7 @@ function sessionActivity({
 
     delete target.workingSince
 
-    if (failed) {
-      target.turnFailed = true
-    }
+    target.stopCause ??= cause
   }
 
   if (activity === 'ended') {
@@ -504,7 +502,11 @@ export function applySessionFacts({
       activity: fields.activity,
       at: event.at,
       seq: event.seq,
-      failed: failedTurn({ id: event.id }),
+      cause: stopCause({
+        id: event.id,
+        actor: event.actor,
+        activity: fields.activity,
+      }),
     })
     session.activityObservedAt = activityAt
 

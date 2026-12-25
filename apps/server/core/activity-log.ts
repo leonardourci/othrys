@@ -1,4 +1,4 @@
-import { failedTurn, REFUSED_TURN } from '#workers/activity.ts'
+import { REFUSED_TURN, stopCause } from '#workers/activity.ts'
 import { migrateLegacyQuestions } from '#store/legacy-questions.ts'
 import { finishLoading } from '#store/loading.ts'
 import { lstatSync } from 'node:fs'
@@ -23,7 +23,7 @@ const RESTORED_TURN_FIELDS = [
   'turnStartedAt',
   'turnEndedSeq',
   'turnEndedAt',
-  'turnFailed',
+  'stopCause',
   'transcriptPos',
   'activity',
   'sessionActivity',
@@ -227,8 +227,11 @@ export function restoreTurns({
 
       if (!working) {
         session.turnEndedAt ??= entry.at
-        const failed = session.sessionActivity === 'finished' && failedTurn({ id: entry.id })
-        session.turnFailed ??= failed || latest.get(id)?.session.turnFailed ? true : undefined
+        session.stopCause ??= latest.get(id)?.session.stopCause ?? stopCause({
+          id: entry.id,
+          actor: entry.event.actor,
+          activity: session.sessionActivity,
+        })
       }
 
       latest.set(

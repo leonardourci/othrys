@@ -244,7 +244,7 @@ export function projectSession({
       turnStartedAt: session.turnStartedAt,
       turnEndedSeq: session.turnEndedSeq,
       turnEndedAt: session.turnEndedAt,
-      turnFailed: session.turnFailed,
+      stopCause: session.stopCause,
       stoppedAt: session.stoppedAt,
     },
   })
@@ -346,7 +346,7 @@ export function applyAttachment({
     delete old.sessionActivity
     delete old.turnStartedAt
     delete old.turnEndedAt
-    delete old.turnFailed
+    delete old.stopCause
     delete old.turnEndedSeq
     delete old.workingSince
     delete old.stoppedAt

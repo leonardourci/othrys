@@ -1,10 +1,40 @@
 import type { AgentSession } from './model.ts'
 import type { Card } from '#tasks/model.ts'
 import { rootSessionId } from './session-attachments.ts'
+import { ownerActor, TITAN_ACTOR } from '#core/actors.ts'
 
 export const REFUSED_TURN = 'hook:turn-refused:'
 
-export const failedTurn = ({ id }: { id: string }) => id.endsWith(':failed')
+export type StopCause = 'owner' | 'titan' | 'failed' | 'died'
+
+// What cut a turn short, from the event that ended it; undefined when it ended by itself or nothing saved says more.
+export function stopCause({
+  id,
+  actor,
+  activity,
+}: {
+  id: string
+  actor?: string
+  activity?: string
+}): StopCause | undefined {
+  if (id.endsWith(':died')) {
+    return 'died'
+  }
+
+  if (id.endsWith(':failed')) {
+    return 'failed'
+  }
+
+  if (activity !== 'interrupted' || !actor) {
+    return undefined
+  }
+
+  if (actor === TITAN_ACTOR) {
+    return 'titan'
+  }
+
+  return ownerActor({ actor }) ? 'owner' : undefined
+}
 
 export function findSessionsWithWorkingChild({
   sessions,
