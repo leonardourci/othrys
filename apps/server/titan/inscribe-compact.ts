@@ -16,8 +16,6 @@ export const inscribeCompactCommand = ({ text }: { text: string }) =>
 
 const ASK_PREFIX = 'inscribe:compact:'
 
-export const inscribeAskInput = ({ id }: { id: string }) => id.startsWith(ASK_PREFIX)
-
 export function inscribeAskId({ message }: { message: Pick<TitanMessage, 'id' | 'attempt'> }) {
   const attempt = message.attempt ? `:retry:${message.attempt}` : ''
 
@@ -32,24 +30,17 @@ export function heldInscribeCompact({ state }: { state: TitanState }) {
 export function inscribeOutcome({
   state,
   message,
+  untaken,
 }: {
   state: TitanState
   message: string
+  untaken: readonly string[]
 }): { state: 'running' } | { state: 'finished' } | {
   state: 'failed'
   error: string
 } {
   const command = state.titanMessages?.find(item => item.id === message) ?? { id: message }
   const ask = inscribeAskId({ message: command })
-  const failure = state.titanMessages?.find(item => item.id === ask)?.failure
-
-  if (failure) {
-    return {
-      state: 'failed',
-      error: failure,
-    }
-  }
-
   const asked = state.eventIds[titanDeliveryId({ message: { id: ask } })]
 
   if (asked === undefined) {
@@ -70,9 +61,7 @@ export function inscribeOutcome({
     }
   }
 
-  const askTurnReceived = `${ask}:received` in state.eventIds
-
-  return titanWorking({ state }) || !askTurnReceived ? { state: 'running' } : {
+  return titanWorking({ state }) || untaken.includes(ask) ? { state: 'running' } : {
     state: 'failed',
     error: NO_PASS_ERROR,
   }
