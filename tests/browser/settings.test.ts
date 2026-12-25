@@ -1001,10 +1001,26 @@ test(
   },
 )
 
-const claudeLevel = ({ models }: { models: string[] }) => ({
+// A level takes each harness and account only once, so every model here has a pair of its own.
+const LEVEL_MODELS = {
+  'opus': { harness: 'claude' as const },
+  'sonnet': {
+    harness: 'claude' as const,
+    account: 'claude:test',
+  },
+  'gpt-6-luna': { harness: 'codex' as const },
+  'gpt-6.1-sol': {
+    harness: 'codex' as const,
+    account: 'codex:test',
+  },
+}
+
+type LevelModel = keyof typeof LEVEL_MODELS
+
+const levelOf = ({ models }: { models: LevelModel[] }) => ({
   effort: 'medium',
   models: models.map(model => ({
-    harness: 'claude' as const,
+    ...LEVEL_MODELS[model],
     model,
   })),
 })
@@ -1013,17 +1029,17 @@ const setLevels = ({
   hard,
   simple,
 }: {
-  hard: string[]
-  simple?: string[]
+  hard: LevelModel[]
+  simple?: LevelModel[]
 }) => editSettings({
   change: ({ document }) => {
     document.dispatch.levels = {
       ...document.dispatch.levels,
-      hard: claudeLevel({ models: hard }),
+      hard: levelOf({ models: hard }),
     }
 
     if (simple) {
-      document.dispatch.levels.simple = claudeLevel({ models: simple })
+      document.dispatch.levels.simple = levelOf({ models: simple })
     }
   },
 })
@@ -1069,7 +1085,7 @@ const openLevels = async ({
       model,
     }: {
       level: 'hard' | 'simple'
-      model: string
+      model: LevelModel
     }) => page.locator(`#settings-models .level-row[data-level="${level}"] .model-chip[data-model="${model}"]`),
     says: ({ text }: { text: string }) => page.getByText(text).filter({ visible: true })
       .first()
@@ -1105,7 +1121,7 @@ test(
         )
       },
     })
-    const remove = ({ model }: { model: string }) => chip({
+    const remove = ({ model }: { model: LevelModel }) => chip({
       level: 'hard',
       model,
     }).getByRole(
@@ -1121,22 +1137,22 @@ test(
 
     setLevels({
       hard: [
-        'haiku',
+        'gpt-6-luna',
         'sonnet',
       ],
     })
     await remove({ model: 'opus' })
     await says({ text: 'opus is no longer in hard' })
-    expect(modelsIn({ level: 'hard' })).toBe('haiku,sonnet')
+    expect(modelsIn({ level: 'hard' })).toBe('gpt-6-luna,sonnet')
 
     setLevels({
       hard: [
         'sonnet',
         'opus',
-        'haiku',
+        'gpt-6-luna',
       ],
     })
-    await remove({ model: 'haiku' })
+    await remove({ model: 'gpt-6-luna' })
     await until({
       what: 'the removed model to leave the level',
       check: () => modelsIn({ level: 'hard' }) === 'sonnet,opus',
@@ -1157,7 +1173,7 @@ test(
           'opus',
           'sonnet',
         ],
-        simple: ['haiku'],
+        simple: ['gpt-6-luna'],
       },
     })
 
@@ -1166,7 +1182,7 @@ test(
       model,
     }: {
       level: 'hard' | 'simple'
-      model: string
+      model: LevelModel
     }) => {
       const box = await chip({
         level,
@@ -1183,7 +1199,7 @@ test(
       }
     }
 
-    const lift = async ({ model }: { model: string }) => {
+    const lift = async ({ model }: { model: LevelModel }) => {
       const {
         x,
         y,
@@ -1203,44 +1219,44 @@ test(
       )
     }
 
-    const dropBeforeHaiku = async () => {
+    const dropBeforeLuna = async () => {
       const {
         x,
         y,
       } = await pointOn({
         level: 'simple',
-        model: 'haiku',
+        model: 'gpt-6-luna',
       })
       await page.mouse.move(
         x,
         y,
         { steps: 5 },
       )
-      await page.locator('[data-drop-before]').filter({ has: page.locator('[data-model="haiku"]') })
+      await page.locator('[data-drop-before]').filter({ has: page.locator('[data-model="gpt-6-luna"]') })
         .waitFor()
       await page.mouse.up()
     }
 
     await chip({
       level: 'simple',
-      model: 'haiku',
+      model: 'gpt-6-luna',
     }).waitFor()
     await lift({ model: 'opus' })
     setLevels({
       hard: [
-        'fable',
+        'gpt-6.1-sol',
         'sonnet',
         'opus',
       ],
     })
     await chip({
       level: 'hard',
-      model: 'fable',
+      model: 'gpt-6.1-sol',
     }).waitFor()
-    await dropBeforeHaiku()
+    await dropBeforeLuna()
     await until({
       what: 'the dragged model to land in the other level',
-      check: () => modelsIn({ level: 'simple' }) === 'opus,haiku' && modelsIn({ level: 'hard' }) === 'fable,sonnet',
+      check: () => modelsIn({ level: 'simple' }) === 'opus,gpt-6-luna' && modelsIn({ level: 'hard' }) === 'gpt-6.1-sol,sonnet',
     })
 
     await chip({
@@ -1248,15 +1264,15 @@ test(
       model: 'opus',
     }).waitFor({ state: 'detached' })
     await lift({ model: 'sonnet' })
-    setLevels({ hard: ['fable'] })
+    setLevels({ hard: ['gpt-6.1-sol'] })
     await chip({
       level: 'hard',
       model: 'sonnet',
     }).waitFor({ state: 'detached' })
-    await dropBeforeHaiku()
+    await dropBeforeLuna()
     await says({ text: 'sonnet is no longer in hard' })
-    expect(modelsIn({ level: 'simple' })).toBe('opus,haiku')
-    expect(modelsIn({ level: 'hard' })).toBe('fable')
+    expect(modelsIn({ level: 'simple' })).toBe('opus,gpt-6-luna')
+    expect(modelsIn({ level: 'hard' })).toBe('gpt-6.1-sol')
   },
 )
 
