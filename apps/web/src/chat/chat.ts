@@ -280,6 +280,14 @@ const cutComment = ({ text }: { text: string }) => {
   return `${words}…`
 }
 
+const plainMarkdown = ({ text }: { text: string }) => text.replace(
+  /\s+/g,
+  ' ',
+).replace(
+  /[\\`*_[\]<>#]/g,
+  '\\$&',
+)
+
 export function commentReplySummary({ text }: { text: string }) {
   const sent = sentComments({ text })
 
@@ -305,7 +313,7 @@ export function commentReplySummary({ text }: { text: string }) {
         const sameAsBefore = drawing?.title === before?.title
           && drawing?.version === before?.version
 
-        return drawing && !sameAsBefore ? `*${drawing.title}, version ${drawing.version}*\n\n${comment.text}` : comment.text
+        return drawing && !sameAsBefore ? `*${plainMarkdown({ text: drawing.title })}, version ${drawing.version}*\n\n${comment.text}` : comment.text
       }),
       message,
     ].filter(Boolean),

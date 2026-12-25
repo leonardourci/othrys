@@ -1,8 +1,9 @@
 export const COMMENTS_HEADING = '## Comments on your reply from '
 export const COMMENT_HEADING = '### Comment '
 const DRAWING_HEADING = '## Comments on your drawing '
-const DRAWING_LINE = /^## Comments on your drawing "(.*)", version (\d+)$/
-const PLACE_LINE = /^- (\d+): `(.+)`$/
+// The title and the places come from a page an agent wrote, so both stand as JSON strings and cannot end their line.
+const DRAWING_LINE = /^## Comments on your drawing ("(?:[^"\\]|\\.)*"), version (\d+)$/
+const PLACE_LINE = /^- (\d+): ("(?:[^"\\]|\\.)*")$/
 export const MESSAGE_SECTION = '## Message\n'
 const COMMENT_LINE = new RegExp(`^${COMMENT_HEADING}\\d+$`)
 const ESCAPED_LINE = /^(\s*)\\([>#])/
@@ -29,11 +30,11 @@ export const drawingSection = ({
   version: number
   selectors: string[]
 }) => [
-  `${DRAWING_HEADING}"${title}", version ${version}`,
+  `${DRAWING_HEADING}${JSON.stringify(title)}, version ${version}`,
   `Places in the page:\n${selectors.map((
     selector,
     index,
-  ) => `- ${index + 1}: \`${selector}\``).join('\n')}`,
+  ) => `- ${index + 1}: ${JSON.stringify(selector)}`).join('\n')}`,
 ].join('\n\n')
 
 export const commentsOnDrawing = ({ text }: { text: string }) =>
@@ -93,7 +94,7 @@ function sentSections({ text }: { text: string }): {
       comment = undefined
       places = new Map()
       drawing = title === undefined ? undefined : {
-        title,
+        title: JSON.parse(title) as string,
         version: Number(version),
       }
     } else if (COMMENT_LINE.test(line)) {
@@ -116,7 +117,7 @@ function sentSections({ text }: { text: string }): {
       if (number && selector) {
         places.set(
           number,
-          selector,
+          JSON.parse(selector) as string,
         )
       }
     }

@@ -6,6 +6,8 @@ import { localToken } from '#core/server-state.ts'
 import { loadTitan } from '#core/store.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/storage.ts'
+import { sentComments } from '#titan/comment-message.ts'
+import { taskStateLines } from '#titan/digest.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { useFakeClock } from './setup/clock.ts'
 import { fakeLavish } from './setup/lavish.ts'
@@ -193,7 +195,18 @@ test(
   },
 )
 
-async function drawnTask({ key }: { key: string }) {
+const AWKWARD_TITLE = 'Limits "of"\nan account, version 9'
+const AWKWARD_SELECTOR = '#b`c > [title="x\\\\y"]'
+
+async function drawnTask({
+  key,
+  title = 'Limits of an account',
+  selector = '#b',
+}: {
+  key: string
+  title?: string
+  selector?: string
+}) {
   fakeLavish()
   const titan = await othrys.titan()
   const { worker } = await titan.startTask({ key })
@@ -223,9 +236,9 @@ async function drawnTask({ key }: { key: string }) {
         text: 'This one',
         drawing: {
           name: key,
-          title: 'Limits of an account',
+          title,
           version: 1,
-          selector: '#b',
+          selector,
         },
       },
     ],
@@ -245,10 +258,11 @@ async function drawnTask({ key }: { key: string }) {
     what: 'a new session of the task to receive the comment',
     check: () => othrys.claude.sessions.some(session => session.cwd === worker.cwd
       && session !== worker
-      && session.received.some(received => received.includes('This one') && received.includes('`#b`'))),
+      && session.received.some(received => received.includes('This one') && received.includes(JSON.stringify(selector)))),
   })
 
   return {
+    text,
     titan,
     comment,
     laterSessionHearsIt,
@@ -299,5 +313,40 @@ test(
     expect(loadTitan({ titanId: titan.id }).state.cards[id]?.replies?.at(-1)?.text).toContain('This one')
     clock.set({ at: '2026-12-24T01:01:00Z' })
     await laterSessionHearsIt()
+  },
+)
+
+test(
+  'a title and a place with quotes, backticks and line breaks reach the worker and Titan as they are',
+  async () => {
+    const {
+      text,
+      titan,
+      comment,
+      laterSessionHearsIt,
+    } = await drawnTask({
+      key: 'awkward',
+      title: AWKWARD_TITLE,
+      selector: AWKWARD_SELECTOR,
+    })
+    expect(sentComments({ text })?.comments).toEqual([
+      expect.objectContaining({
+        words: 'This one',
+        drawing: {
+          title: AWKWARD_TITLE,
+          version: 1,
+          selector: AWKWARD_SELECTOR,
+        },
+      }),
+    ])
+    await othrys.restart()
+    await comment()
+    await laterSessionHearsIt()
+    const { state } = loadTitan({ titanId: titan.id })
+    const { id } = await titan.task({ key: 'awkward' })
+    expect(taskStateLines({
+      state,
+      card: state.cards[id]!,
+    })).toContain('owner: on "B" in the drawing Limits "of" an account, version 9, version 1: This one')
   },
 )
