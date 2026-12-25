@@ -10,7 +10,7 @@ import { applyCompaction } from '#workers/compaction/state.ts'
 import { applyUpgrade } from '#upgrade/state.ts'
 import { applyExternalSource } from '#task-sources/state.ts'
 import { applySteering } from '#workers/steering.ts'
-import { applyDrawing } from '#drawings/reduce.ts'
+import { applyDrawing, seeAnsweredDrawings } from '#drawings/reduce.ts'
 import { applyDependencies } from '#tasks/dependencies.ts'
 import { applyQueue } from '#workers/queue.ts'
 import { applyReminder, stopReminders } from '#tasks/reminders.ts'
@@ -85,6 +85,11 @@ function apply({
   })
 
   applyMessageQueue({
+    state,
+    event,
+  })
+
+  seeAnsweredDrawings({
     state,
     event,
   })
