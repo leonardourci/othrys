@@ -357,6 +357,67 @@ test(
   },
 )
 
+test(
+  'a memory far larger than a chat message saves from its window',
+  async () => {
+    const file = 'projects/large.md'
+    const path = memoryFilePath({ file })
+    const large = 'A "quoted" line\n'.repeat(5000)
+    mkdirSync(
+      dirname(path),
+      { recursive: true },
+    )
+    writeFileSync(
+      path,
+      large,
+    )
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: (await othrys.titan()).id,
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Memory',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      { name: /^projects\/large\.md/ },
+    ).click()
+    const dialog = page.getByRole(
+      'dialog',
+      { name: file },
+    )
+    await dialog.getByRole(
+      'radio',
+      { name: 'Raw' },
+    ).click()
+    const field = dialog.getByRole(
+      'textbox',
+      { name: `${file} text` },
+    )
+    await expect.poll(() => field.inputValue()).toBe(large)
+    await field.focus()
+    await field.evaluate(element => {
+      const input = element as HTMLTextAreaElement
+      input.setSelectionRange(
+        input.value.length,
+        input.value.length,
+      )
+    })
+    await page.keyboard.insertText('and one more')
+    await until({
+      what: 'the large text on disk',
+      check: () => readFileSync(
+        path,
+        'utf8',
+      ) === `${large}and one more`,
+    })
+  },
+)
+
 const paste = ({
   page,
   text,

@@ -38,7 +38,7 @@ import { createSocketHistory, type SocketCursor, type SocketFrame } from './sock
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges, type TitanPage } from './socket-state.ts'
 import { agentsMidTurn, holdRestarts, reserveIdleRestart } from './host.ts'
 import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_ROOT, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
-import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
+import { MAX_SAVE_BYTES, messageLimit } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
 import { createTitan, listTitans, nameUnnamedTitans } from './server-titans.ts'
@@ -73,6 +73,7 @@ import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 const SOCKET_DEFLATE_MIN_BYTES = 1024
+const MESSAGE_TOO_BIG = 1009
 const HEAT_CHECK_MS = 30_000
 const CALM_AFTER_START_MS = 60_000
 
@@ -278,7 +279,7 @@ export async function startServer({
 
   const wss = new WebSocketServer({
     noServer: true,
-    maxPayload: MAX_MESSAGE_BYTES,
+    maxPayload: MAX_SAVE_BYTES,
     perMessageDeflate: {
       serverNoContextTakeover: true,
       threshold: SOCKET_DEFLATE_MIN_BYTES,
@@ -1041,7 +1042,14 @@ export async function startServer({
           ws.on(
             'message',
             data => {
-              const message = parseMessage({ text: data.toString() })
+              const text = data.toString()
+              const message = parseMessage({ text })
+
+              if (Buffer.byteLength(text) > messageLimit({ name: message?.name })) {
+                ws.close(MESSAGE_TOO_BIG)
+
+                return
+              }
 
               if (message?.type === 'ping') {
                 send({ message: { type: 'pong' } })
