@@ -1,7 +1,11 @@
+import { createHash } from 'node:crypto'
 import { isDocumentFile, readDocument, saveDocument } from '#documents/list.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { TitanError } from '#store/errors.ts'
 import type { CommandRequest } from './dispatch.ts'
+
+const sha256 = ({ text }: { text: string }) => createHash('sha256').update(text)
+  .digest('hex')
 
 export function memoryCommand({
   ws,
@@ -14,14 +18,14 @@ export function memoryCommand({
     action,
     file,
     text,
-    base,
+    replacedHash,
   ] = args
   const reading = action === 'read' && args.length === 2
   const saving = action === 'save' && args.length === 4 && text !== undefined
 
   if (file === undefined || !(reading || saving)) {
     throw new TitanError({
-      message: 'memory expects read <file>, or save <file> <text> <the text it replaces>',
+      message: 'memory expects read <file>, or save <file> <text> <SHA-256 of the text it replaces>',
       code: 'VALIDATION_ERROR',
     })
   }
@@ -43,7 +47,7 @@ export function memoryCommand({
   }
 
   if (saving) {
-    if (read(opened) !== base) {
+    if (sha256({ text: read(opened) }) !== replacedHash) {
       throw new TitanError({
         message: `${file} changed since you opened it`,
         code: 'REVISION_CONFLICT',

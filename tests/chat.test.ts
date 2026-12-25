@@ -2171,6 +2171,12 @@ test(
     })
     onTestFinished(() => turn.release())
     await titan.chat({ text })
+    const reply = 'The photos are in the new album.'
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text: received }) => received.includes('restart cut your last turn'),
+      reply,
+    })
     const { cards } = loadTitan({ titanId: titan.id }).state
     const transcript = cards[TITAN_CARD]!.agent!.transcriptPath!
     const lastRecord = () => readFileSync(
@@ -2214,18 +2220,28 @@ test(
     const { id } = loadTitan({ titanId: titan.id }).state.titanMessages!
       .find(message => message.text === text)!
     expect(told).toContain(`Read owner message ${JSON.stringify(id)}`)
-    await until({
-      what: 'Titan to answer after the restart',
-      check: () => resumed.answered > 0,
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
     })
-    const { lines } = await titan.owner({
-      args: [
-        'titan',
-        'chat',
-      ],
+    const shown = await until({
+      what: 'the answer after the restart in the chat',
+      check: async () => {
+        const { lines = [] } = await titan.owner({
+          args: [
+            'titan',
+            'chat',
+          ],
+        })
+        const chat = lines.join('\n')
+
+        return chat.includes(reply) && chat
+      },
     })
-    expect(lines.join('\n')).toContain(text)
-    expect(lines.join('\n')).not.toContain('No response requested.')
+    expect(shown).toContain(text)
+    expect(shown).not.toContain('No response requested.')
   },
 )
 
