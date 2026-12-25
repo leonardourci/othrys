@@ -2,8 +2,7 @@ import { generatedSeq } from '#store/ids.ts'
 
 export class NativePositions extends Map<string, number> {
   #newest = new Map<number, string>()
-  // Only the positions that more than one id has.
-  #shared = new Map<number, Set<string>>()
+  #idsAtSharedPositions = new Map<number, Set<string>>()
   // KEEP: built at the first move onto a taken position, because most instances never need it.
   #ages?: Map<string, number>
   #nextAge = 0
@@ -98,7 +97,7 @@ export class NativePositions extends Map<string, number> {
     this.revision += 1
     super.clear()
     this.#newest.clear()
-    this.#shared.clear()
+    this.#idsAtSharedPositions.clear()
     this.#ages = undefined
     this.memoryOnly.clear()
   }
@@ -127,8 +126,8 @@ export class NativePositions extends Map<string, number> {
     const holder = this.#newest.get(position)
 
     if (holder !== undefined) {
-      const ids = this.#shared.get(position) ?? new Set([holder])
-      this.#shared.set(
+      const ids = this.#idsAtSharedPositions.get(position) ?? new Set([holder])
+      this.#idsAtSharedPositions.set(
         position,
         ids.add(id),
       )
@@ -149,11 +148,11 @@ export class NativePositions extends Map<string, number> {
     id: string
     position: number
   }): void {
-    const others = this.#shared.get(position)
+    const others = this.#idsAtSharedPositions.get(position)
     others?.delete(id)
 
     if (others?.size === 1) {
-      this.#shared.delete(position)
+      this.#idsAtSharedPositions.delete(position)
     }
 
     if (this.#newest.get(position) !== id) {
