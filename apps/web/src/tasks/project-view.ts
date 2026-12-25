@@ -1,6 +1,6 @@
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
-import type { CurrentAction } from '#titan/calls.ts'
+import type { CurrentAction } from '#chat/calls.ts'
 import { knownCards } from '#tasks/select.ts'
 import { projectGroup } from '#projects/groups.ts'
 import { compareTasks, taskProjectGroup } from '#tasks/order.ts'

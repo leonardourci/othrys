@@ -1,4 +1,4 @@
-// Runs for: apps/server/store, apps/server/titan
+// Runs for: apps/server/chat, apps/server/messages, apps/server/store, apps/server/titan
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'

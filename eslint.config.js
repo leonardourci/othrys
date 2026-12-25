@@ -67,13 +67,13 @@ const HOT_PATH_RESTRICTIONS = [
 ]
 
 const HOT_PATH = [
-  'apps/server/titan/send-cli.ts',
-  'apps/server/titan/chat-queue.ts',
-  'apps/server/titan/chat-messages.ts',
-  'apps/server/chat/capture.ts',
-  'apps/server/chat/read.ts',
-  'apps/server/chat/rows.ts',
-  'apps/server/chat/cli.ts',
+  'apps/server/messages/send-cli.ts',
+  'apps/server/messages/chat-queue.ts',
+  'apps/server/chat/chat-messages.ts',
+  'apps/server/chat/log-capture.ts',
+  'apps/server/chat/log-read.ts',
+  'apps/server/chat/log-rows.ts',
+  'apps/server/chat/log-cli.ts',
   'apps/server/core/server-state.ts',
 ]
 

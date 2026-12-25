@@ -18,8 +18,8 @@ import {
   type Link,
 } from '#tasks/delivery/model.ts'
 import { taskDone } from '#tasks/select.ts'
-import { taskMention } from './mentions.ts'
-import { ownerWords } from './owner-words.ts'
+import { taskMention } from '#chat/mentions.ts'
+import { ownerWords } from '#chat/owner-words.ts'
 import { doneCheckText } from '#tasks/delivery/done-check-text.ts'
 
 export type WakeKind = 'declared' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'

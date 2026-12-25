@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
-import { imageLine, imagePaths } from '#titan/images.ts'
+import { imageLine, imagePaths } from '#chat/images.ts'
 import { checkImages, uploadImage } from './image-upload.ts'
 import { isPendingImage, pendingImage, placeImages, settleImage, withoutPendingImages } from './draft.ts'
 import { selectionRange } from './composer-editable.ts'

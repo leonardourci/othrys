@@ -1,4 +1,4 @@
-// Runs for: apps/server/settings, apps/server/task-sources, apps/server/titan, apps/server/workers
+// Runs for: apps/server/chat, apps/server/messages, apps/server/settings, apps/server/task-sources, apps/server/titan, apps/server/workers
 // Holds: workers can change other tasks and settings with scope notices, whichever way they were started, and retain their own reporting and read access.
 import { taskFolder } from './setup/task-folder.ts'
 import { readEvents } from '#core/event-log.ts'

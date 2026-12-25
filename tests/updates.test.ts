@@ -1,4 +1,4 @@
-// Runs for: apps/server/routine-helper, apps/server/titan
+// Runs for: apps/server/chat, apps/server/messages, apps/server/routine-helper, apps/server/titan
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { agentCli, startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'

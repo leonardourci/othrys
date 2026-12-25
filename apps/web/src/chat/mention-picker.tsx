@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import type { RowMatch } from '#titan/suggestion-matches.ts'
+import type { RowMatch } from '#chat/suggestion-matches.ts'
 import { SuggestionPicker, type PickerItem } from '#web-shared/ui/suggestion-picker.tsx'
 import type { ChipKind } from './draft.ts'
 

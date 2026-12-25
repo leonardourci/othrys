@@ -1,8 +1,8 @@
 import { INSCRIBE_SKILL, SET_UP_SKILL } from '#setup/skill-names.ts'
 import { skillPrefix } from '#workers/providers.ts'
 import { isServerCommand, UPGRADE_SUGGESTION, RESTART_SUGGESTION } from '#upgrade/model.ts'
-import { TITAN_CARD } from './identity.ts'
-import { INSCRIBE_COMPACT_COMMAND } from './inscribe-compact.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { INSCRIBE_COMPACT_COMMAND } from '#memory/inscribe-compact.ts'
 import type { Catalog, Suggestion } from './transcripts-catalog.ts'
 
 // Add project, typed inline: the composer turns it into its request with a project and folder picker.

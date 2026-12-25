@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { appendNote } from '#hooks/harvest.ts'
 import { ownerActor } from '#core/actors.ts'
 import { liveTask } from '#tasks/select.ts'
-import { taggedParagraphs, taskMentions } from '#titan/mentions.ts'
+import { taggedParagraphs, taskMentions } from '#chat/mentions.ts'
 import { redact } from '#oracle/text.ts'
 import type { Writer } from '#core/writer.ts'
 

@@ -1,13 +1,13 @@
-import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_SECTION, sentComments, type SentPlace } from '#titan/comment-message.ts'
-import { messageLookupCommand } from '#titan/message-reference.ts'
-import { taskMention } from '#titan/mentions.ts'
+import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_SECTION, sentComments, type SentPlace } from '#chat/comment-message.ts'
+import { messageLookupCommand } from '#chat/message-reference.ts'
+import { taskMention } from '#chat/mentions.ts'
 import type { TitanStatus } from '#titan/model.ts'
-import type { ThreadEntry } from '#titan/transcripts-read.ts'
+import type { ThreadEntry } from '#chat/transcripts-read.ts'
 import { clock } from '#web-shared/time.ts'
 import type { Compaction } from '#workers/compaction/model.ts'
 
-export type { DraftComment as ChatComment } from '#titan/drafts/model.ts'
-import type { DraftComment as ChatComment } from '#titan/drafts/model.ts'
+export type { DraftComment as ChatComment } from '#chat/drafts/model.ts'
+import type { DraftComment as ChatComment } from '#chat/drafts/model.ts'
 
 const SHORT_QUOTE_WORDS = 3
 const MESSAGE_REFERENCE = 'Message reference: '

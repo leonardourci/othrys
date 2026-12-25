@@ -4,7 +4,7 @@ import { ownerActor } from '#core/actors.ts'
 import type { RepliedEvent } from './model.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import { reportActor } from '#titan/titan.ts'
-import { taskMentions } from '#titan/mentions.ts'
+import { taskMentions } from '#chat/mentions.ts'
 
 // Updates and the CLI history name a brief change the same way; a rewritten Intent is never folded as bookkeeping.
 export const briefChange = ({ data }: {

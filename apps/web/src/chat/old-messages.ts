@@ -1,4 +1,4 @@
-import type { ThreadEntry, ThreadPage } from '#titan/transcripts-read.ts'
+import type { ThreadEntry, ThreadPage } from '#chat/transcripts-read.ts'
 
 export const ROWS_BEFORE_LETTING_GO = 100
 const KEPT_ROWS = 100

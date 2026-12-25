@@ -1,4 +1,4 @@
-import { TITAN_CARD } from './identity.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 
 const COMMENT_CONTEXT_MESSAGES = 3
 

@@ -1,7 +1,7 @@
-import { readSkillReference } from '#titan/transcripts-skill-reference.ts'
-import { IMAGE, imageNames, imagePaths } from '#titan/images.ts'
-import { FILE_BLOCK } from '#titan/attachments.ts'
-import { CHIP_CHARACTER, decodeValue, REFERENCE, referenceLabel, type ReferenceKind } from '#titan/mentions.ts'
+import { readSkillReference } from '#chat/transcripts-skill-reference.ts'
+import { IMAGE, imageNames, imagePaths } from '#chat/images.ts'
+import { FILE_BLOCK } from '#chat/attachments.ts'
+import { CHIP_CHARACTER, decodeValue, REFERENCE, referenceLabel, type ReferenceKind } from '#chat/mentions.ts'
 
 export type ChipKind = ReferenceKind
 

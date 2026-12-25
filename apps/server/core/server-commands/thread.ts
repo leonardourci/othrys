@@ -1,6 +1,6 @@
 import { asRecord, invalid } from '#core/command-validation.ts'
-import type { ThreadBoundary } from '#titan/thread-history.ts'
-import { THREAD_CURSOR, threadPath } from '#titan/transcripts-read.ts'
+import type { ThreadBoundary } from '#chat/thread-history.ts'
+import { THREAD_CURSOR, threadPath } from '#chat/transcripts-read.ts'
 import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { TitanState } from '#core/model.ts'

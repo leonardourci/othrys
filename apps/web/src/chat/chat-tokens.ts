@@ -1,4 +1,4 @@
-import type { Suggestion } from '#titan/transcripts-catalog.ts'
+import type { Suggestion } from '#chat/transcripts-catalog.ts'
 import { isServerCommand } from '#upgrade/model.ts'
 
 function knownCommands({

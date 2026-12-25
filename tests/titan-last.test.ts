@@ -1,4 +1,4 @@
-// Runs for: apps/server/titan, apps/web/src/titan
+// Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/web/src/titan
 // Holds: removing the last Titan, from the page over its own connection or from the CLI, leaves a fresh one with its polis and agent that answers after a restart and keeps the polis and its memory file, and removing every Titan at once still leaves one.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'

@@ -1,6 +1,6 @@
 import { pollPath, type PathWatch } from '#core/watch.ts'
 import { background } from '#core/background.ts'
-import { TITAN_CARD } from './identity.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanProject } from '#projects/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { readCatalog, type Catalog, type CatalogLocations } from './transcripts-catalog.ts'
