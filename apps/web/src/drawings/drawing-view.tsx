@@ -121,6 +121,7 @@ export function DrawingView({
   task,
   drawing,
   version,
+  place,
   address,
   phone,
   showVersion,
@@ -132,6 +133,10 @@ export function DrawingView({
   task: string
   drawing: Drawing
   version?: number
+  place?: {
+    selector: string
+    at: number
+  }
   address({ version }: { version: number }): string | undefined
   phone: boolean
   showVersion({ version }: { version?: number }): void
@@ -309,6 +314,7 @@ export function DrawingView({
             }}
             className={`h-full ${narrow ? 'w-drawing-phone border-x border-line' : ''} ${wide ? 'w-drawing-computer flex-none' : ''} ${narrow || wide ? '' : 'w-full'}`}
             coversBottom={phone}
+            shownPlace={place}
             onPlace={comment}
             onAnswer={answer}
             onEscape={close}

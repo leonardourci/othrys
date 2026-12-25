@@ -364,7 +364,7 @@ test.for([
     touch: true,
   },
 ])(
-  '$name: marked places wait for one Send, which answers Titan’s question and reaches the worker, and a new version waits for them',
+  '$name: marked places wait for one Send, which answers Titan’s question and reaches the worker, a new version waits for them, and a sent note leads back to its place',
   async ({
     viewport,
     touch,
@@ -456,6 +456,12 @@ test.for([
       'Limits of an account, version 1',
       { exact: true },
     ).waitFor()
+    await card.getByRole(
+      'button',
+      { name: 'Show Pick A in the drawing' },
+    ).click()
+    await view.getByText('You are looking at version 1.').waitFor()
+    await inside.getByText('First').waitFor()
     await until({
       what: 'the worker to receive both notes',
       check: () => worker.received.some(text => text.includes('This one') && text.includes('Not this')

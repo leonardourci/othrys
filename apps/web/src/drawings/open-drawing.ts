@@ -8,6 +8,11 @@ interface OpenDrawing {
   name?: string
   // KEEP: Left out, the newest version shows, also one that arrives while the drawing is open.
   version?: number
+  // The place of a sent note to lead back to; the time makes a second press count.
+  place?: {
+    selector: string
+    at: number
+  }
 }
 
 const drawingKey = ({

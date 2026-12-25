@@ -103,11 +103,18 @@ export const IN_THE_PAGE = `<script>
     const shown = base.reveal && find(base.reveal)
     const root = document.documentElement
     if (!commenting) root.style.minHeight = ''
-    if (shown) {
-      const top = Math.max(0, shown.getBoundingClientRect().top + scrollY - 24)
+    if (!shown) return
+    const place = shown.getBoundingClientRect()
+    if (base.coversBottom) {
+      const top = Math.max(0, place.top + scrollY - 24)
       if (top + innerHeight > root.scrollHeight) root.style.minHeight = top + innerHeight + 'px'
       scrollTo({ top, behavior: 'smooth' })
-    }
+    } else if (place.top < 0 || place.bottom > innerHeight) shown.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (marks.some(({ selector }) => selector === base.reveal)) return
+    if (!layer.isConnected) root.append(layer)
+    cover(near, shown)
+    near.hidden = false
+    setTimeout(() => { near.hidden = true }, 2400)
   })
 
   window.lavish ??= {
