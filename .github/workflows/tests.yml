@@ -170,33 +170,22 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: node --conditions=source scripts/changelog/cli.ts check --pr "$PR" --base HEAD^1
 
-  test:
-    name: Lint, build and tests
+  first:
+    name: Lint, build and part 1
     needs: scope
-    # A failed scope runs tests; a docs-only skip still satisfies branch protection.
-    if: ${{ !cancelled() && !github.event.repository.private && (github.event_name == 'push' || needs.scope.result != 'success' || needs.scope.outputs.tests != 'none') }}
-    environment: ${{ github.event_name == 'pull_request' && needs.scope.outputs.covered != 'true' && 'ci' || '' }}
+    if: ${{ needs.scope.outputs.covered != 'true' && (github.event_name == 'push' || needs.scope.outputs.tests != 'none') }}
+    environment: ${{ github.event_name == 'pull_request' && 'ci' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    permissions:
-      contents: read
-      actions: read
     env:
       PART: 1
-      TESTS: ${{ fromJSON(needs.scope.result == 'success' && needs.scope.outputs.parts || '{"1":"all"}')['1'] }}
-      OTHERS: ${{ needs.scope.result == 'success' && needs.scope.outputs.others || '[]' }}
-      CODE: ${{ needs.scope.result == 'success' && needs.scope.outputs.code || '' }}
-      COVERED: ${{ needs.scope.outputs.covered == 'true' }}
-      FINGERPRINT: ${{ github.event_name == 'pull_request' && needs.scope.outputs.fingerprint || '' }}
+      CODE: ${{ needs.scope.outputs.code }}
+      TESTS: ${{ fromJSON(needs.scope.outputs.parts)['1'] }}
     steps:
-      - name: Covered by an earlier green run
-        if: env.COVERED == 'true'
-        run: echo "An earlier green run of this pull request tested the same changes."
-
       - &earlier
         id: earlier
         name: Find these tests in an earlier run of the same code
-        if: env.COVERED != 'true' && env.CODE != ''
+        if: env.CODE != ''
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/test-reports
@@ -204,41 +193,35 @@ jobs:
 
       - &checkout
         uses: actions/checkout@v4
-        if: env.COVERED != 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - &node
         uses: actions/setup-node@v4
-        if: env.COVERED != 'true'
         with:
           node-version: 24
 
       - &corepack
-        if: env.COVERED != 'true'
         run: corepack enable
 
       - &install
-        if: env.COVERED != 'true'
         run: pnpm install --frozen-lockfile
 
       - &browsers
         name: Install Playwright browsers
-        if: env.COVERED != 'true' && steps.earlier.outputs.cache-hit != 'true'
+        if: steps.earlier.outputs.cache-hit != 'true'
         uses: ./.github/actions/playwright
         timeout-minutes: 5
 
       - &hook-program
         name: Take the hook program from the cache
-        if: env.COVERED != 'true'
         uses: actions/cache/restore@v4
         with:
           path: apps/hook/built
           key: hook-program-${{ hashFiles('apps/hook/src/**', 'apps/hook/Cargo.toml', 'apps/hook/Cargo.lock', 'apps/hook/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
 
       - name: Lint and build
-        if: env.COVERED != 'true'
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
         run: |
@@ -252,12 +235,11 @@ jobs:
           exit "$failed"
 
       - name: Unused code and dependencies
-        if: env.COVERED != 'true'
         run: pnpm run knip
 
       - &tests
         name: Tests
-        if: env.COVERED != 'true' && steps.earlier.outputs.cache-hit != 'true'
+        if: steps.earlier.outputs.cache-hit != 'true'
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
           REPORTS: ${{ runner.temp }}/test-reports
@@ -277,7 +259,7 @@ jobs:
 
       - &passed
         name: Record that these tests passed
-        if: env.COVERED != 'true' && steps.earlier.outputs.cache-hit != 'true' && env.CODE != ''
+        if: steps.earlier.outputs.cache-hit != 'true' && env.CODE != ''
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/test-reports
@@ -296,7 +278,7 @@ jobs:
 
       - &report
         name: Keep the test report
-        if: ${{ !cancelled() && env.COVERED != 'true' }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: test-report-${{ env.PART }}
@@ -304,53 +286,6 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
           overwrite: true
-
-      - name: Wait for the other parts
-        if: env.COVERED != 'true' && env.OTHERS != '[]'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          expected=$(jq length <<< "$OTHERS")
-          for attempt in $(seq 1 180); do
-            parts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("Tests part")) | {name, status, conclusion}]') || parts='[]'
-            if jq --exit-status --argjson expected "$expected" 'length == $expected and all(.status == "completed")' <<< "$parts" > /dev/null; then
-              jq --raw-output '.[] | "\(.name): \(.conclusion)"' <<< "$parts"
-              jq --exit-status 'all(.conclusion == "success")' <<< "$parts" > /dev/null
-              exit
-            fi
-            sleep 10
-          done
-          echo "The other parts did not finish in 30 minutes: $parts" >&2
-          exit 1
-
-      - name: Collect the test reports
-        if: env.COVERED != 'true'
-        uses: actions/download-artifact@v4
-        with:
-          pattern: test-report-*
-          path: ${{ runner.temp }}/part-reports
-
-      - name: Add part 1 test report
-        if: env.COVERED != 'true'
-        run: |
-          mkdir -p "$RUNNER_TEMP/part-reports/test-report-1"
-          cp "$RUNNER_TEMP/test-reports/first.json" "$RUNNER_TEMP/part-reports/test-report-1/first.json"
-
-      - name: Check that every test file ran once
-        if: env.COVERED != 'true'
-        env:
-          CHOSEN: ${{ github.event_name == 'pull_request' && needs.scope.result == 'success' && needs.scope.outputs.tests || 'all' }}
-        run: node scripts/ci/test-parts.ts check "$RUNNER_TEMP/part-reports" "$CHOSEN"
-
-      - name: Record that these changes passed
-        if: env.COVERED != 'true' && env.FINGERPRINT != ''
-        run: mkdir -p tests-passed && echo "$FINGERPRINT" > tests-passed/fingerprint
-
-      - if: env.COVERED != 'true' && env.FINGERPRINT != ''
-        uses: actions/cache/save@v4
-        with:
-          path: tests-passed
-          key: tests-passed-${{ env.FINGERPRINT }}
 
   part:
     name: Tests part
@@ -383,6 +318,65 @@ jobs:
       - *passed
       - *test-files
       - *report
+
+  result:
+    name: Lint, build and tests
+    needs: [scope, first, part]
+    # GitHub counts a skipped required check as passed, so only a change that needs no tests skips this job.
+    if: ${{ !cancelled() && !github.event.repository.private && (github.event_name == 'push' || needs.scope.result != 'success' || needs.scope.outputs.tests != 'none') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      COVERED: ${{ needs.scope.outputs.covered == 'true' }}
+      FINGERPRINT: ${{ github.event_name == 'pull_request' && needs.scope.outputs.fingerprint || '' }}
+    steps:
+      - name: Check that every part passed
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          FIRST: ${{ needs.first.result }}
+          OTHERS: ${{ needs.part.result }}
+          EXPECTED_FIRST: ${{ needs.scope.outputs.covered == 'true' && 'skipped' || 'success' }}
+          EXPECTED_OTHERS: ${{ (needs.scope.outputs.covered == 'true' || needs.scope.outputs.others == '[]') && 'skipped' || 'success' }}
+        run: |
+          echo "Test scope: $SCOPE. Part 1: $FIRST, expected $EXPECTED_FIRST. Other parts: $OTHERS, expected $EXPECTED_OTHERS."
+          [ "$SCOPE" = success ] && [ "$FIRST" = "$EXPECTED_FIRST" ] && [ "$OTHERS" = "$EXPECTED_OTHERS" ]
+
+      - name: Covered by an earlier green run
+        if: env.COVERED == 'true'
+        run: echo "An earlier green run of this pull request tested the same changes."
+
+      - uses: actions/checkout@v4
+        if: env.COVERED != 'true'
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        if: env.COVERED != 'true'
+        with:
+          node-version: 24
+
+      - name: Collect the test reports
+        if: env.COVERED != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: test-report-*
+          path: ${{ runner.temp }}/part-reports
+
+      - name: Check that every test file ran once
+        if: env.COVERED != 'true'
+        env:
+          CHOSEN: ${{ github.event_name == 'pull_request' && needs.scope.outputs.tests || 'all' }}
+        run: node scripts/ci/test-parts.ts check "$RUNNER_TEMP/part-reports" "$CHOSEN"
+
+      - name: Record that these changes passed
+        if: env.COVERED != 'true' && env.FINGERPRINT != ''
+        run: mkdir -p tests-passed && echo "$FINGERPRINT" > tests-passed/fingerprint
+
+      - if: env.COVERED != 'true' && env.FINGERPRINT != ''
+        uses: actions/cache/save@v4
+        with:
+          path: tests-passed
+          key: tests-passed-${{ env.FINGERPRINT }}
 
   hook-checks:
     name: Hook program on ${{ matrix.runner }}

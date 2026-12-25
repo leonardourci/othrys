@@ -512,12 +512,6 @@ function connection({
 
           // The account's windows are not about one thread.
           if (event.method === 'account/rateLimits/updated') {
-            const quota = codexQuota({ rateLimits: event.rateLimits })
-
-            if (quota) {
-              yield quota
-            }
-
             yield codexLimits({ rateLimits: event.rateLimits })
             continue
           }
@@ -746,24 +740,16 @@ function codexQuota({
   const info = object({ value: error })
   const details = object({ value: info.data })
   const code = info.codexErrorInfo ?? details.codexErrorInfo
-  const refused = code === 'usageLimitExceeded'
-  const blocked = refused || typeof limits.rateLimitReachedType === 'string' || limits.spendControlReached === true
+
+  if (code !== 'usageLimitExceeded') {
+    return
+  }
+
   const windows = [
     limits.primary,
     limits.secondary,
   ].map(value => object({ value }))
   const exhausted = windows.filter(window => typeof window.usedPercent === 'number' && window.usedPercent >= 100)
-  const currentWindows = windows.filter(window => typeof window.usedPercent === 'number'
-    && (typeof window.resetsAt !== 'number' || window.resetsAt * 1000 > Date.now()))
-  const credits = object({ value: limits.credits })
-  const available = limits.rateLimitReachedType === null && limits.spendControlReached !== true
-    && (credits.hasCredits === true || credits.unlimited === true
-      || currentWindows.length > 0 && exhausted.length === 0)
-
-  if (!blocked && !available) {
-    return
-  }
-
   const resets = exhausted.map(window => window.resetsAt).filter((reset): reset is number => typeof reset === 'number')
   const resetKnown = resets.length > 0 && resets.length === exhausted.length
   const until = resetKnown ? new Date(Math.max(...resets) * 1000).toISOString() : undefined
@@ -777,8 +763,8 @@ function codexQuota({
 
   return {
     type: 'quota',
-    blocked,
-    limit: blocked ? limit : 'account',
+    blocked: true,
+    limit,
     ...(until ? { until } : {}),
   }
 }
@@ -1482,7 +1468,7 @@ export function codexProvider({
                   } catch (error) {
                     const quota = rpc.quota({ error })
 
-                    if (quota?.blocked) {
+                    if (quota) {
                       yield quota
                       emit({
                         event: {

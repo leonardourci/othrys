@@ -4,6 +4,7 @@ import { mayRun } from '#pauses/gate.ts'
 import { recordQuotaObservation } from '#workers/quota-observation.ts'
 import { recordQuotaWarnings } from '#workers/quota-warning.ts'
 import { accountWait } from '#workers/quota-state.ts'
+import { accountAnswered, accountOut, endAccountTry, quietlyTryAccount } from '#workers/account-waits.ts'
 import { harnessAccount } from '#workers/account-choice.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import type { Harness } from '#workers/providers.ts'
@@ -48,6 +49,7 @@ type Completion = {
   tasks: string[]
 }
 
+const HELPER_TRY = '$helper'
 const WRITE_ATTEMPTS = 5
 const WRITE_RETRY_MS = 250
 const DIALOG_MESSAGES = 20
@@ -519,6 +521,7 @@ export function createRoutineHelper({
     const usage: HelperUsage = {}
     let quotaAccount: string | null = null
     let quotaModel: string | undefined
+    const turnStartedAt = Date.now()
 
     const canRun = () => {
       const state = loadTitan({ titanId }).state
@@ -526,9 +529,7 @@ export function createRoutineHelper({
       return batch.tasks.every(task => mayRun({
         state,
         card: state.cards[task],
-        account: quotaAccount,
-        model: quotaModel,
-        inputs: [],
+        account: null,
       }))
     }
 
@@ -536,7 +537,7 @@ export function createRoutineHelper({
       const state = loadTitan({ titanId }).state
 
       if (!canRun()) {
-        return
+        throw new Error('Helper turn was stopped')
       }
 
       const current = await configuredAgent({ state })
@@ -853,6 +854,12 @@ export function createRoutineHelper({
         deadlineAt = undefined
       }
 
+      accountAnswered({
+        account: quotaAccount ?? undefined,
+        model: quotaModel,
+        turnStartedAt,
+      })
+
       await persistCompletion({
         tasks: batch.tasks,
         change: {
@@ -952,6 +959,11 @@ export function createRoutineHelper({
           }
         }
       } finally {
+        endAccountTry({
+          account: quotaAccount ?? undefined,
+          titanId,
+          task: HELPER_TRY,
+        })
         active = undefined
         abort = undefined
         busy = false
@@ -1012,11 +1024,20 @@ export function createRoutineHelper({
         throw error
       }
 
-      if (!candidate || !mayRun({
-        state: loadTitan({ titanId }).state,
+      const refused = candidate?.account !== undefined && accountOut({
         account: candidate.account,
         model: candidate.model,
-        inputs: [],
+      })
+      const waits = refused && !quietlyTryAccount({
+        account: candidate?.account,
+        model: candidate?.model,
+        titanId,
+        task: HELPER_TRY,
+      })
+
+      if (!candidate || waits || !mayRun({
+        state: loadTitan({ titanId }).state,
+        account: null,
       })) {
         busy = false
 
@@ -1191,9 +1212,7 @@ export function createRoutineHelper({
       if (!batch || batch.tasks.every(task => mayRun({
         state,
         card: state.cards[task],
-        account: batch.agent?.account ?? null,
-        model: batch.agent?.model,
-        inputs: [],
+        account: null,
       }))) {
         return
       }

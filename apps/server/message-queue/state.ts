@@ -9,6 +9,7 @@ import { titanInputDispatched } from '#titan/received.ts'
 import { titanEvent } from '#titan/titan.ts'
 import type { Card } from '#tasks/model.ts'
 import type { Reply } from '#workers/model.ts'
+import { waitsForQuota } from '#pauses/gate.ts'
 import { queuedCardReplies } from './order.ts'
 
 export interface MessageQueueState {
@@ -222,7 +223,11 @@ export function nextBatch({ state }: { state: TitanState }): TitanMessage[] | un
   const queue = queuedTitanMessages({ state })
   const first = queue[0]
 
-  if (titanQueueHeld({ state }) || state.messageQueue?.handed?.length || !first) {
+  const leavesRefusedToNextTry = queue.some(message => waitsForQuota({ message }))
+
+  const handed = state.messageQueue?.handed?.length
+
+  if (titanQueueHeld({ state }) || handed || leavesRefusedToNextTry || !first) {
     return undefined
   }
 

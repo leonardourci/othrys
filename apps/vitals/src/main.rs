@@ -5,12 +5,12 @@ use othrys_vitals::{
     client, history,
     home::Home,
     install,
-    line::{Asked, Needs, Shown},
+    line::{Action, Asked, Change, Needs, Shown},
     log, name, run_command,
     runs::Runs,
-    serve, table, when,
+    serve, share, table, when,
 };
-use serde_json::json;
+use serde_json::{json, Value};
 use std::process::ExitCode;
 
 const HELP: &str = "\
@@ -33,12 +33,17 @@ Usage: othrys-vitals [command] [--json]
                                     wait in line until that much is free, such as --cpu 4 --memory 6G,
                                     then run the command; ends with its exit code
   line                              what runs from the line, what waits and what for
+  line start <id>                   start a waiting job now
+  line front <id>                   move it to the front
+  line before <id> <other id>       move it before another one
+  line remove <id>                  take it out; its command does not run
   name                              the name this computer goes by
   name <new name>                   give it another name
   name --reset                      go back to the computer's own name
   serve [--port 4748]               watch the computer, keep the history and answer over HTTP
-  install                           copy this program to a fixed place, start it now and at every login
+  install [--share]                 copy this program to a fixed place, start it now and at every login
   uninstall                         stop it and take it away; the history stays
+  share [--off]                     let your other computers on Tailscale ask this one, or stop that
   logs                              what the program itself did, one JSON line for each action
 
   --json      now, day, history, runs, line and name as JSON
@@ -129,14 +134,21 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
         }
         "line" => {
             let port = port(&mut args)?;
-            nothing_left(&args)?;
-            let answer = client::ask(port, "GET", "/v1/line", "");
-            let Ok((200, answer)) = answer else {
+            let change = line_change(&args)?;
+            let (method, body) = match &change {
+                Some(change) => ("PUT", serde_json::to_string(change)?),
+                None => ("GET", String::new()),
+            };
+            let Ok((status, answer)) = client::ask(port, method, "/v1/line", &body) else {
                 return Err(format!(
                     "othrys-vitals does not answer on port {port}, so there is no line."
                 )
                 .into());
             };
+            if status != 200 {
+                let refusal: Value = serde_json::from_str(&answer)?;
+                return Err(refusal["error"].as_str().unwrap_or(&answer).into());
+            }
             let line: Shown = serde_json::from_str(&answer)?;
             Ok(if as_json {
                 format!("{}\n", json!(line))
@@ -173,12 +185,29 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
             Ok(String::new())
         }
         "install" => {
+            let is_shared = take_flag(&mut args, "--share");
             nothing_left(&args)?;
-            Ok(install::install(&home)?)
+            let installed = install::install(&home)?;
+            let shared = if is_shared {
+                share::on(&home)?
+            } else {
+                String::new()
+            };
+            Ok(installed + &shared)
         }
         "uninstall" => {
             nothing_left(&args)?;
+            share::choose(&home, false)?;
             Ok(install::uninstall(&home)?)
+        }
+        "share" => {
+            let is_off = take_flag(&mut args, "--off");
+            nothing_left(&args)?;
+            Ok(if is_off {
+                share::off(&home)?
+            } else {
+                share::on(&home)?
+            })
         }
         "logs" => {
             nothing_left(&args)?;
@@ -232,6 +261,23 @@ fn run_a_command(mut args: Vec<String>) -> Result<i32, Failure> {
         position: None,
     };
     Ok(when::run(asked, wanted)?)
+}
+
+fn line_change(args: &[String]) -> Result<Option<Change>, Failure> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (id, action) = match words[..] {
+        [] => return Ok(None),
+        ["start", id] => (id, Action::StartNow),
+        ["front", id] => (id, Action::ToFront),
+        ["remove", id] => (id, Action::Remove),
+        ["before", id, other] => {
+            let before = other.to_owned();
+            (id, Action::MoveBefore { before })
+        }
+        _ => return nothing_left(args).map(|()| None),
+    };
+    let id = id.to_owned();
+    Ok(Some(Change { id, action }))
 }
 
 struct LineOptions {

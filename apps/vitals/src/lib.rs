@@ -18,6 +18,7 @@ pub mod runs;
 pub mod sample;
 pub mod serve;
 pub mod settings;
+pub mod share;
 #[cfg(target_os = "macos")]
 pub mod smc;
 pub mod table;

@@ -39,8 +39,8 @@ export function HideDone({
   return (
     <SettingStack >
       <Switch
+        quiet
         label="Hide Done cards"
-        caption="Hide them"
         checked={hours !== 'off'}
         onChange={({ value }) => save({ patch: { doneAfterHours: value ? DEFAULT_DONE_HOURS : 'off' } })}
       />

@@ -68,7 +68,7 @@ othrys serve [--port <n>]
 othrys runner start --hub <host:port> [--name <runner>]
 othrys export --out <file>
 othrys restore <file> [--apply]
-othrys setup [check|remote|hooks|skills] [--preview]
+othrys setup [check|remote|hooks|skills|quota-axi] [--preview]
 othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]
@@ -556,7 +556,9 @@ export async function runCli({
 
     const localCommand = localCommandOf({ command })
 
-    if (remote && (command === 'setup' || localCommand)) {
+    const changesSetup = command === 'setup' && args[1] !== 'check'
+
+    if (remote && (changesSetup || localCommand)) {
       throw new TitanError({
         message: `${command} must run in the local CLI`,
         code: 'VALIDATION_ERROR',

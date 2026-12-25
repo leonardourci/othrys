@@ -252,6 +252,7 @@ export interface Live {
   sentAt?: number
   // A setting this process could not take: it is replaced once its turn is over.
   stale?: boolean
+  refused?: boolean
   toolResume?: string
   toolsRevision?: string
   // The owner stopped the running turn, so a new message waits for it to end.

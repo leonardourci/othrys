@@ -11,7 +11,7 @@ export const EXTENSIONS = [
 ]
 const HEAD_BYTES = 4096
 const SETTLED_MS = 1000
-const HEADER = /^(?:<!--\s*)?---\n([\s\S]*?)\n---/
+export const HEADER = /^(?:<!--\s*)?---\n([\s\S]*?)\n---/
 const TITLE = /^# (.+)$|<title>([^<]+)<\/title>/m
 
 interface Head {
@@ -24,6 +24,7 @@ interface Head {
 
 export interface DocumentFile {
   file: string
+  key: string
   changed: number
   head: Head
 }
@@ -208,16 +209,18 @@ export function* documentFileSteps(): Generator<void, DocumentFile[]> {
     )
 
     if (stat) {
+      const key = `${stat.size}:${stat.mtimeMs}`
       files.push({
         file: `${DOCUMENTS}${relative(
           root,
           path,
         ).split(sep)
           .join('/')}`,
+        key,
         changed: stat.mtimeMs,
         head: headOf({
           path,
-          key: `${stat.size}:${stat.mtimeMs}`,
+          key,
         }),
       })
       yield

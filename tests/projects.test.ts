@@ -1570,8 +1570,9 @@ test(
     })
     const unread = await noticeAfterReads({
       number: 72,
-      reason: 'AUTH_REQUIRED',
+      reason: 'GitHub is signed out',
     })
+    expect(unread).toMatchObject({ clear: 'gh auth login' })
     expect(failedReads()).toBeGreaterThanOrEqual(3)
     expect(await notices()).toEqual([unread])
 
@@ -1598,8 +1599,9 @@ test(
     })
     const otherNotice = await noticeAfterReads({
       number: 720,
-      reason: 'reads failed',
+      reason: 'GitHub can’t be reached, trying again',
     })
+    expect(otherNotice).toMatchObject({ clear: '' })
     expect(await notices()).toEqual([
       unread,
       otherNotice,
@@ -1611,7 +1613,7 @@ test(
     })
     const stopped = await noticeAfterReads({
       number: 72,
-      reason: 'stopped following it',
+      reason: 'GitHub has no pull request at this link',
     })
     expect(stopped.since).toBe(unread.since)
     expect(await notices()).toEqual([
@@ -5785,7 +5787,7 @@ test(
 )
 
 test(
-  'branch discovery asks GitHub once for every due copy of a repository, links each task to its own pull request but never to a fork’s, and sees a copy change branch',
+  'branch discovery asks GitHub once for every due copy of a repository, links each task to its own pull request but never to a fork’s, and sees a copy change to a branch and a repository named only with digits',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -5922,7 +5924,7 @@ test(
 
     publish({
       number: 303,
-      branch: 'discover-renamed',
+      branch: '1234',
     })
     git({
       cwd: first.cwd,
@@ -5930,7 +5932,7 @@ test(
         'checkout',
         '-q',
         '-b',
-        'discover-renamed',
+        '1234',
       ],
     })
     await titan.owner({
@@ -5946,16 +5948,16 @@ test(
     })
 
     publish({
-      repository: 'other',
+      repository: '2048',
       number: 304,
-      branch: 'discover-renamed',
+      branch: '1234',
     })
     git({
       cwd: project,
       args: [
         'config',
         'remote.origin.url',
-        'https://github.com/o/other.git',
+        'https://github.com/o/2048.git',
       ],
     })
     await titan.owner({
@@ -5967,7 +5969,7 @@ test(
     })
     await linked({
       key: first.key,
-      url: 'https://github.com/o/other/pull/304',
+      url: 'https://github.com/o/2048/pull/304',
     })
   },
 )

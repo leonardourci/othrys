@@ -7,15 +7,18 @@ import type { DoneAfterHours } from '#settings/model.ts'
 import { readSettings } from '#settings/store.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
-import { cleanFolder } from './cleanup-folder.ts'
+import { cleanTask, putBackCutOffMove } from './cleanup-folder.ts'
 import type { Card } from './model.ts'
 import { finishedDeadline, HOUR_MS } from './retention-rules.ts'
 import { quietRunner } from './run-quietly.ts'
 
 const CLEANED_FILE = 'cleaned.json'
+// KEEP: raise it when the cleanup learns to remove more, so tasks closed before are cleaned once more.
+const CLEANED_COVERS = 2
 const RETRY_MS = HOUR_MS
+const FIRST_PASS_DELAY_MS = 10 * 60 * 1000
 
-async function cleanedFor({ folder }: { folder: string }): Promise<string | undefined> {
+export async function cleanedFor({ folder }: { folder: string }): Promise<string | undefined> {
   try {
     const saved = JSON.parse(await readFile(
       join(
@@ -23,9 +26,12 @@ async function cleanedFor({ folder }: { folder: string }): Promise<string | unde
         CLEANED_FILE,
       ),
       'utf8',
-    )) as { doneAt?: string }
+    )) as {
+      doneAt?: string
+      covers?: number
+    }
 
-    return saved.doneAt
+    return saved.covers === CLEANED_COVERS ? saved.doneAt : undefined
   } catch {
     return undefined
   }
@@ -55,12 +61,16 @@ export function createTaskCleanup({
   state,
   changed,
   closing,
+  firstPassDelay = FIRST_PASS_DELAY_MS,
 }: {
   titanId: string
   state(): TitanState
   changed(): void
   closing: AbortSignal
+  firstPassDelay?: number
 }) {
+  putBackCutOffMove()
+  const firstPassAt = Date.now() + firstPassDelay
   const cleaned = new Map<string, string>()
   const retries = new Map<string, {
     at: number
@@ -90,6 +100,7 @@ export function createTaskCleanup({
           at: Math.max(
             deadline,
             retries.get(card.id)?.at ?? 0,
+            firstPassAt,
           ),
         })
       }
@@ -102,10 +113,14 @@ export function createTaskCleanup({
     task,
     reason,
     error,
+    count = 0,
+    bytes = 0,
   }: {
     task: string
     reason: string
     error?: unknown
+    count?: number
+    bytes?: number
   }) => {
     const known = retries.get(task)
     retries.set(
@@ -116,7 +131,7 @@ export function createTaskCleanup({
       },
     )
 
-    if (known?.reason === reason) {
+    if (known?.reason === reason && !count) {
       return
     }
 
@@ -124,7 +139,9 @@ export function createTaskCleanup({
       operation: 'task.cleanup',
       titanId,
       taskId: task,
-      status: `skipped: ${reason}`,
+      status: count ? `cleaned in part, later: ${reason}` : `skipped: ${reason}`,
+      count,
+      bytes,
     }
 
     log(error === undefined ? line : {
@@ -170,9 +187,9 @@ export function createTaskCleanup({
         return
       }
 
-      const result = await cleanFolder({
+      const result = await cleanTask({
         titanId,
-        task,
+        card: state().cards[task]!,
         due,
         runQuietly,
       })
@@ -181,10 +198,12 @@ export function createTaskCleanup({
         return
       }
 
-      if ('skipped' in result) {
+      if (result.later) {
         skip({
           task,
-          reason: result.skipped,
+          reason: result.later,
+          count: result.count,
+          bytes: result.bytes,
         })
 
         return
@@ -195,7 +214,10 @@ export function createTaskCleanup({
           folder,
           CLEANED_FILE,
         ),
-        text: JSON.stringify({ doneAt }),
+        text: JSON.stringify({
+          doneAt,
+          covers: CLEANED_COVERS,
+        }),
       })
       cleaned.set(
         task,

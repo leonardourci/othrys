@@ -3,7 +3,6 @@ import type { EventBase } from '#store/events.ts'
 export interface ViewPreferences {
   workspace: import('./workspace.ts').WorkspaceLayout
   focusMode: boolean
-  lastMessageOnCards: boolean
   defaultTitanWidth: number
   theme: 'light' | 'dark' | 'system'
   fontSize: number

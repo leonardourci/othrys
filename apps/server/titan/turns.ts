@@ -1,4 +1,5 @@
-import { mayRun, runBlocker } from '#pauses/gate.ts'
+import { mayRun, runBlocker, waitsForQuota } from '#pauses/gate.ts'
+import { accountOut, endAccountTry, tryAccount } from '#workers/account-waits.ts'
 import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
@@ -26,7 +27,7 @@ import type { TitanMessage } from './model.ts'
 import type { createTitanOperations, createTitanOutage } from './operations.ts'
 import type { createWakeQueue } from './wake-queue.ts'
 import { currentWakeText, ownerWaitingText, REPLY_RULES, sealed } from './wakes.ts'
-import { ownerActor } from '#core/actors.ts'
+import { ownerActor, triesAtOnce } from '#core/actors.ts'
 import { showTitan, titanHidden } from '#settings/store.ts'
 import { log } from '#core/diagnostics.ts'
 import { TITAN_COMMANDS } from '#core/command-registry.ts'
@@ -575,10 +576,19 @@ export function createTitanTurns({
       return Promise.resolve({ state: 'cancelled' })
     }
 
-    const keepsLastAgent = !ownerActor({ actor }) && !startsFromSummary({ state: queuedState })
+    const mayKeepLastAgent = !ownerActor({ actor }) && !startsFromSummary({ state: queuedState })
+    const lastAgent = mayKeepLastAgent && queuedState.titanAgent ? withAccount({
+      state: queuedState,
+      agent: queuedState.titanAgent,
+    }) : undefined
+    const lastAgentIsOut = lastAgent?.account !== undefined && accountOut({
+      account: lastAgent.account,
+      model: lastAgent.model,
+    })
+    const keptAgent = lastAgentIsOut ? undefined : lastAgent
     const chosenAgent = withAccount({
       state: queuedState,
-      agent: selected ?? (keepsLastAgent ? queuedState.titanAgent : undefined) ?? titanCandidate({
+      agent: selected ?? keptAgent ?? titanCandidate({
         state: queuedState,
         dispatch: effectiveDispatch().dispatch,
       }),
@@ -613,6 +623,20 @@ export function createTitanTurns({
         id,
         ...carried,
       ]
+      const bringsNewMessage = state.titanMessages?.some(message => inputs.includes(message.id)
+        && triesAtOnce({ actor: message.actor }) && !waitsForQuota({ message }))
+
+      if (bringsNewMessage) {
+        tryAccount({
+          account: chosenAgent.account,
+          model: chosenAgent.model,
+          titanId,
+          task: TITAN_CARD,
+          inputs,
+        })
+        state = loadTitan({ titanId }).state
+      }
+
       const blocked = runBlocker({
         state,
         account: chosenAgent.account,
@@ -1257,14 +1281,11 @@ export function createTitanTurns({
           return { state: 'failed' }
         }
 
-        if (error instanceof TitanError && error.code === 'OUT_OF_QUOTA') {
-          await write({
-            fn: ({ writer }) => markQuotaWaiting({
-              writer,
-              inputs: handed,
-            }),
-          })
-        }
+        endAccountTry({
+          account: chosenAgent.account,
+          titanId,
+          task: TITAN_CARD,
+        })
 
         return await startFailed({
           error,
