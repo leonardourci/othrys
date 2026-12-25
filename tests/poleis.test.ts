@@ -1427,6 +1427,64 @@ test(
 )
 
 test(
+  'the first polis takes no account from the Titans already there, and once the last one is removed any account may be used again',
+  async () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        delete document.poleis
+        delete document.titans[titan.id]!.polis
+      },
+    })
+    await titan.owner({
+      args: [
+        'polis',
+        '--new',
+        '--name',
+        'athens',
+        '--accounts',
+        'claude:work',
+      ],
+    })
+    expect(savedSettings().poleis!.athens!.accounts).toEqual(['claude:work'])
+    expect(savedSettings().poleis!.shared!.accounts).toEqual(expect.arrayContaining([
+      'claude:test',
+      'claude:work',
+    ]))
+    const first = titan.folder({ name: 'after-first-polis' })
+    await created({
+      key: 'after-first-polis',
+      folder: first,
+    })
+    await titan.owner({
+      args: startArgs({
+        key: 'after-first-polis',
+        extra: [
+          '--account',
+          'claude:test',
+        ],
+      }),
+    })
+    expect(await loginOf({ cwd: first })).toBe(personalLogin)
+
+    editSettings({
+      change: ({ document }) => {
+        document.poleis = { athens: document.poleis!.athens! }
+      },
+    })
+    await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'athens',
+        '--remove',
+      ],
+    })
+    expect(savedSettings().poleis).toBeUndefined()
+  },
+)
+
+test(
   'othrys polis makes a polis and changes one, a create sent again changes nothing, and what settings.json refuses is refused with nothing saved',
   async () => {
     settingsKeptAfter()

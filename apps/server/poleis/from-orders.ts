@@ -321,6 +321,45 @@ function registerOwnLogins({
   }
 }
 
+// Without poleis every account may be used anywhere, so the first polis takes none of them from the Titans already there.
+export function poleisInUse({ document }: { document: OldSettings }): {
+  accounts: Record<string, Account>
+  poleis: Record<string, Polis>
+} {
+  const registered = accountsOf({ document })
+  const ownLogins = HARNESSES.filter(harness => harness !== 'agent'
+    && !Object.values(registered).some(({ provider }) => provider === harness))
+    .map(provider => fallbackAccount({ provider }))
+  const names = Object.values(document.titans ?? {}).map(titan => titan.polis ?? DEFAULT_POLIS)
+
+  const withAccounts = ({ accounts }: { accounts: string[] }) => Object.fromEntries(names.map(
+    name => [
+      name,
+      {
+        folders: [],
+        accounts,
+      },
+    ],
+  ))
+
+  const accounts = registerOwnLogins({
+    accounts: document.accounts ?? {},
+    poleis: withAccounts({ accounts: ownLogins }),
+  })
+
+  return {
+    accounts,
+    poleis: withAccounts({
+      accounts: Object.keys(accountsOf({
+        document: {
+          ...document,
+          accounts,
+        },
+      })),
+    }),
+  }
+}
+
 export function withPoleis<Document extends OldSettings>({
   document,
 }: { document: Document }): Document {
