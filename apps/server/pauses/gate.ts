@@ -154,7 +154,9 @@ export function requireMayRun({ ...input }: Parameters<typeof runBlocker>[0]): v
     throw new TitanError({
       code: pause.account ? 'OUT_OF_QUOTA' : 'PAUSED',
       message: pause.account ? pause.reason : `Work is paused: ${pause.reason}`,
-      help: [`Resume ${scope} or send a message; a project or Titan pause must also be resumed`],
+      help: pause.account && scope !== TITAN_CARD
+        ? [`Start it on an account with room: \`othrys task start ${scope} --account <name>\`, or leave it to go on once this one is back`]
+        : [`Resume ${scope} or send a message; a project or Titan pause must also be resumed`],
     })
   }
 }
