@@ -336,7 +336,7 @@ function separateHistory({
     const name = path.join('.')
     const file = `${name}.jsonl`
     const list = Array.isArray(value)
-    const count = Array.isArray(value) ? value.length : Object.keys(value).length
+    const count = list ? value.length : Object.keys(value).length
 
     const historyPath = join(
       dir,
