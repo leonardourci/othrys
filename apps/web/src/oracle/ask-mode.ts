@@ -1,4 +1,4 @@
-import type { Receipt } from '#web-app/connection.ts'
+import type { Receipt } from '#web-connection/connection.ts'
 import { composing } from '#web-shared/ime.ts'
 import { type Dispatch,type KeyboardEvent,type RefObject,type SetStateAction } from 'react'
 import { askAttempt,askKey,askStart,settledSend,type AskAttempt,type AskKey,type AskTarget } from './ask.ts'

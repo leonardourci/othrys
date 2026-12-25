@@ -1,4 +1,4 @@
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, EffectiveDispatch } from '#workers/dispatch-config.ts'
 import type { HelperModels, HelperSetting } from '#settings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { draftValue, type ComposerDraft } from '#titan/drafts/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { log } from '#web-app/log.ts'
 import { createDraftStore, watchDraftLifecycle } from './draft-store.ts'
 import { cachedDraft } from './draft-cache.ts'

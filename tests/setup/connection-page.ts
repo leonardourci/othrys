@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { WebSocket } from 'ws'
 import type { ServerMessage } from '#core/server-transport.ts'
 import { titanIdentity, localToken } from '#core/server-state.ts'
-import { createTitanConnection } from '#web-app/connection-store.ts'
+import { createTitanConnection } from '#web-connection/connection-store.ts'
 
 type PageSocket = {
   socket: WebSocket

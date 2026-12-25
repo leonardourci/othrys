@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { SettingsText } from '#settings/text.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { matchesShortcut, REDO_LABEL, shortcutLabel, UNDO_LABEL } from '#web-shared/shortcuts.ts'
 import { useTouch } from '#web-shared/screen.ts'

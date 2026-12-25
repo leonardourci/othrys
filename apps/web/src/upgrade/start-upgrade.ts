@@ -1,5 +1,5 @@
 import { UPGRADE_COMMAND } from '#upgrade/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 
 export function useStartUpgrade({
   command,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, Harness } from '#workers/dispatch-config.ts'
 import type { ModelOption } from '#workers/provider.ts'
 import { hasIcon, ICON_SIZE } from '#web-shared/icons.tsx'

@@ -2,7 +2,7 @@ import { USAGE_TONE } from './usage-ui.tsx'
 import { useCallback, useEffect, useState } from 'react'
 import { Tooltip, TooltipPanel } from '#web-shared/ui/tooltip.tsx'
 import type { Card } from '#tasks/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { log } from '#web-app/log.ts'
 import { Usage, usagePercent, usageTone } from './usage.tsx'
 

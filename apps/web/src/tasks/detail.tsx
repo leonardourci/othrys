@@ -3,7 +3,7 @@ import { Prerequisites } from './prerequisites.tsx'
 import { TaskUpdates } from './task-updates.tsx'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 
 export function Detail({
   card,

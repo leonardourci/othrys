@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { SetupItem } from '#setup/check.ts'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
