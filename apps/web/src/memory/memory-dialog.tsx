@@ -47,6 +47,8 @@ export interface OpenMemory {
 
 const isPage = ({ file }: { file: string }) => file.endsWith('.html')
 
+const readingView = ({ file }: { file: string }) => isPage({ file }) ? 'page' : 'markdown'
+
 export function MemoryDialog({
   memory,
   entry,
@@ -98,7 +100,7 @@ export function MemoryDialog({
   const [
     view,
     setView,
-  ] = useState(isEmpty ? 'raw' : isPage({ file }) ? 'page' : 'markdown')
+  ] = useState(isEmpty ? 'raw' : readingView({ file }))
 
   const place = useMemo(
     () => isDocumentFile ? {
