@@ -697,6 +697,6 @@ export function changelogData({ root }: { root: string }): Changelog {
 
   return changelogOf({
     files: Object.fromEntries(files),
-    merged: mergeDays({ log: mergeLog({ root }) }),
+    merged: new Map(),
   })
 }

@@ -135,7 +135,8 @@ export async function comingChanges({
         'HEAD',
       ],
     })
-    const merged = mergeDays({
+    const merged = new Map<number, string>()
+    mergeDays({
       log: await git({
         root,
         args: [
