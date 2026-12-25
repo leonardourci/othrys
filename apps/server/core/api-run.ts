@@ -85,6 +85,7 @@ export async function runForRequest({
       done,
     ) {
       stdout += String(chunk)
+
       if (error) {
         stdoutHoldsError = true
       }
