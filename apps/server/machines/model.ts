@@ -9,6 +9,19 @@ export const DEFAULT_MACHINES: MachinesSettings = {
 }
 
 export const VITALS_PORT = 4748
+
+const HOUR_MS = 60 * 60_000
+
+export const RANGE_MS = {
+  hour: HOUR_MS,
+  sixHours: 6 * HOUR_MS,
+  day: 24 * HOUR_MS,
+  month: 30 * 24 * HOUR_MS,
+}
+export const CHART_POINTS = {
+  list: 75,
+  page: 300,
+}
 export const TAILNET_NAME = '.ts.net'
 const HERE = `http://127.0.0.1:${VITALS_PORT}`
 
@@ -47,7 +60,9 @@ export interface Machine {
   address: string
   reach: 'here' | 'tailscale' | 'address'
   program?: MachineProgram
+  asking?: true
   reading?: MachineReading
+  history?: MachineHistory
 }
 
 const reachOf = ({ address }: { address: string }): Machine['reach'] =>
@@ -133,4 +148,13 @@ export interface RanRow {
     from: string
     to: string
   }[]
+}
+
+export interface RanAnswer {
+  ran: RanRow[]
+  total: number
+  running?: {
+    all: number[]
+    tasks: number[]
+  }
 }

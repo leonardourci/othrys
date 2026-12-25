@@ -17,7 +17,6 @@ export function MachinesTab({
   machines: {
     machines,
     read,
-    noteWatched,
   },
   range,
   setRange,
@@ -55,11 +54,10 @@ export function MachinesTab({
         startAt={startAt}
         range={range}
         setRange={setRange}
-        noteWatched={noteWatched}
         rowActions={rowActions}
-        renamed={() => read({ address: machine.address })}
+        renamed={() => read({ range })}
         removed={async () => {
-          await read({ address: machine.address })
+          await read({ range })
           leave()
         }}
       />
@@ -94,14 +92,13 @@ export function MachinesTab({
         <InstallOffer
           command={command}
           program={missing.program}
-          changed={() => read({ address: missing.address })}
+          changed={() => read({ range })}
         />
       )}
       <MachineList
         command={command}
         machines={shown}
         range={range}
-        noteWatched={noteWatched}
         open={open}
       />
       {missing && (
