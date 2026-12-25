@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
 import { AddChip } from '#web-shared/ui/chip.tsx'
-import { Input } from '#web-shared/ui/controls.tsx'
 import { Popover } from '#web-shared/ui/popover.tsx'
+import { SearchBar } from '#web-shared/ui/search-bar.tsx'
 import { SuggestionPicker, type PickerItem } from '#web-shared/ui/suggestion-picker.tsx'
 
 const STEPS: Record<string, number> = {
@@ -26,7 +26,7 @@ interface AddMenuProps {
 
 function Choices({
   field: fieldLabel,
-  placeholder,
+  placeholder = fieldLabel,
   items,
   query,
   filter = '',
@@ -113,17 +113,18 @@ function Choices({
 
   return (
     <div className="flex flex-col gap-2">
-      <Input
-        ref={field}
-        aria-label={fieldLabel}
-        aria-controls={id}
-        aria-activedescendant={marked && `${id}-${active}`}
+      <SearchBar
+        inputRef={field}
+        label={fieldLabel}
+        combobox={{
+          expanded: true,
+          controls: id,
+          activeDescendant: marked && `${id}-${active}`,
+        }}
         placeholder={placeholder}
-        className="rounded-none border-0 border-b bg-transparent px-1 outline-none focus:border-gold"
-        spellCheck={false}
-        value={query}
-        onChange={event => type({ text: event.target.value })}
-        onKeyDown={event => keys({ event })}
+        query={query}
+        setQuery={({ query }) => type({ text: query })}
+        onKeyDown={keys}
       />
       <SuggestionPicker
         id={id}

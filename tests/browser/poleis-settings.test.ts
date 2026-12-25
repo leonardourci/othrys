@@ -82,7 +82,7 @@ test(
     )
     await add.click()
     const field = page.getByRole(
-      'textbox',
+      'combobox',
       { name: 'Folder' },
     )
     await field.fill(`${dirname(added)}/`)
@@ -289,9 +289,9 @@ test(
     )
       .click()
     await page.getByRole(
-      'textbox',
-      { name: 'Project' },
-    ).fill('shared')
+      'combobox',
+      { name: 'Search projects' },
+    ).fill('app shared')
     await page.getByRole(
       'option',
       { name: /^shared-app.*theirs$/ },
