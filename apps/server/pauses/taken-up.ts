@@ -25,7 +25,7 @@ export function workTakenUp({
     return
   }
 
-  // KEEP: no fixed event id, or the second stop by one limit stays: a repeated id is dropped.
+  // KEEP: no fixed event id. A second stop by the same limit would reuse it, the repeat would be dropped and the mark would stay.
   applyDecision({
     writer,
     decision: titanEvent({
