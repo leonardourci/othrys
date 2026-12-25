@@ -8,12 +8,8 @@ type Sessions = Record<string, AgentSession>
 
 const parentsWithWorkingChildBySessions = new WeakMap<Sessions, ReadonlySet<string>>()
 
-// KEEP: the cache is only right while sessions is replaced, never changed in place, on every change.
-function findSessionsWithWorkingChild({
-  sessions,
-}: {
-  sessions: Record<string, AgentSession>
-}): ReadonlySet<string> {
+// KEEP: the result is cached per sessions object, so every session change must replace that object, never edit it in place.
+function findSessionsWithWorkingChild({ sessions }: { sessions: Sessions }): ReadonlySet<string> {
   const known = parentsWithWorkingChildBySessions.get(sessions)
 
   if (known) {
