@@ -1,5 +1,6 @@
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -389,6 +390,23 @@ test(
   'on a phone no settings page moves sideways, and a switch that is off has no word that says it is on',
   async () => {
     const titan = await othrys.titan()
+    const longFolder = `${homedir()}/${'a-long-folder-name/'.repeat(6)}claude`
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:long',
+        '--provider',
+        'claude',
+        '--folder',
+        longFolder,
+      ],
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.accounts['claude:long']
+      },
+    }))
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -398,14 +416,27 @@ test(
       },
     })
 
-    for (const section of [
-      'poleis',
-      'cards',
-      'about',
-    ]) {
+    const texts = {
+      models: longFolder.replace(
+        homedir(),
+        '~',
+      ),
+      poleis: 'Attached projects',
+      cards: 'Focus mode',
+      about: 'Version and upgrade',
+    }
+
+    for (const [
+      section,
+      text,
+    ] of Object.entries(texts)) {
       await page.goto(`http://127.0.0.1:${othrys.port()}/settings/${section}/`)
       const content = page.locator('.settings-content')
-      await content.waitFor()
+      await content.getByText(
+        text,
+        { exact: true },
+      ).first()
+        .waitFor()
       await content.hover()
       await page.mouse.wheel(
         200,
