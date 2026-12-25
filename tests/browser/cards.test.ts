@@ -671,7 +671,7 @@ test(
         what: 'the older-page response to be pending',
         check: () => failOlder,
       })
-      expect(await region.getAttribute('aria-busy')).toBe('true')
+      await expect.poll(() => region.getAttribute('aria-busy')).toBe('true')
       await region.getByRole('status').waitFor()
       failOlder = undefined
       fail()
