@@ -233,7 +233,6 @@ export function Oracle({
       now: filterNow,
     }),
   })
-  // The list belongs to the last answered search, so nothing moves in it while the next one runs.
   const answered = useRef({
     text,
     badges,
