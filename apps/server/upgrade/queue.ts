@@ -1,4 +1,5 @@
 import { TitanError } from '#store/errors.ts'
+import { shortHome } from '#store/paths.ts'
 import type { TitanState } from '#core/model.ts'
 import type { UpgradeOperation } from './model.ts'
 import { runUpgrade } from './runner.ts'
