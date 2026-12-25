@@ -275,6 +275,8 @@ fn pages_lead_through_every_run_once() {
             "2026-12-21T23:00:00Z",
             "2026-12-23T01:00:00Z",
         ),
+        ("days-1", "2026-12-21T22:00:00Z", "2026-12-24T01:00:00Z"),
+        ("days-2", "2026-12-21T22:30:00Z", "2026-12-24T02:00:00Z"),
         ("b", "2026-12-23T10:00:00Z", "2026-12-23T10:01:00Z"),
         ("same-start", "2026-12-23T10:00:00Z", "2026-12-23T10:02:00Z"),
         ("c", "2026-12-24T08:00:00Z", "2026-12-24T08:01:00Z"),
@@ -295,7 +297,16 @@ fn pages_lead_through_every_run_once() {
     computer.tell("10:00:00", goes_on, vec![]).unwrap();
 
     let (from, to) = (time("00:00:00") - TimeDelta::days(9), time("23:00:00"));
-    let all = ["build-1", "c", "same-start", "b", "over/midnight", "a"];
+    let all = [
+        "build-1",
+        "c",
+        "same-start",
+        "b",
+        "over/midnight",
+        "days-2",
+        "days-1",
+        "a",
+    ];
     for limit in 1..=all.len() {
         let mut page = Page {
             limit: Some(limit),

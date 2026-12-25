@@ -348,7 +348,8 @@ fn an_old_day(computer: &Computer) -> std::path::PathBuf {
     let file = folder.join("2026-11-01.jsonl");
     let text = minute("10:58", 2.0, 60.0, "normal")
         + &minute("10:59", 8.0, 95.0, "hot")
-        + &minute("13:00", 1.0, 50.0, "normal");
+        + &minute("13:00", 1.0, 50.0, "normal")
+        + &minute("14:00", 1.0, 50.0, "normal");
     fs::write(&file, text).unwrap();
     file
 }
@@ -378,6 +379,13 @@ fn an_older_day_goes_on_as_hours_for_ever() {
             "heat": { "celsius": 50.0, "mostCelsius": 50.0, "hotMinutes": 0 },
             "memory": { "totalBytes": 100, "usedBytes": 40 },
         },
+        {
+            "at": "2026-11-01T14:00:00Z",
+            "minutes": 1,
+            "cores": { "total": 8, "inUse": 1.0, "most": 1.0 },
+            "heat": { "celsius": 50.0, "mostCelsius": 50.0, "hotMinutes": 0 },
+            "memory": { "totalBytes": 100, "usedBytes": 40 },
+        },
     ]);
     assert_eq!(json!(day(&computer.home())), expected);
     let since = history::since(&computer.home()).unwrap();
@@ -391,10 +399,10 @@ fn an_older_day_goes_on_as_hours_for_ever() {
         to,
     );
     let rows: Vec<&str> = text.lines().skip(2).collect();
-    assert_eq!(rows.len(), 4, "{text}");
+    assert_eq!(rows.len(), 5, "{text}");
     assert!(rows[0].contains("5.0 (most 8)"), "{text}");
     assert!(rows[0].ends_with(", 2 min watched"), "{text}");
-    assert!(rows[3].starts_with("Hot for 1 minutes"), "{text}");
+    assert!(rows[4].starts_with("Hot for 1 minutes"), "{text}");
 }
 
 #[test]
@@ -408,7 +416,7 @@ fn hours_that_are_saved_are_not_replaced_or_counted_twice() {
     fs::write(&left_behind, &fs::read(&left_behind).unwrap()[..200]).unwrap();
     let from = "2026-11-01T00:00:00Z".parse().unwrap();
     let day = history::saved(&computer.home(), from, from + TimeDelta::days(1));
-    assert_eq!((day.hours.len(), day.minutes.count()), (2, 0));
+    assert_eq!((day.hours.len(), day.minutes.count()), (3, 0));
 
     computer.watch = Watch::default();
     computer.run(5, Some(60.0), HeatState::Normal);
