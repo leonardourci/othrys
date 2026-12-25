@@ -1047,8 +1047,9 @@ test(
   'Stop while a task\'s queue is handed over keeps the rest of it in the queue until the owner writes again',
   async () => {
     const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'harbour' })
     const key = 'harbour'
+    const { worker } = await titan.startTask({ key })
+    const { id } = await titan.task({ key })
     const busy = othrys.claude.plan({
       titan: titan.id,
       hold: true,
@@ -1076,7 +1077,7 @@ test(
     }
 
     const page = await titan.page()
-    const stopped = Promise.withResolvers<void>()
+    const stopped = Promise.withResolvers<Awaited<ReturnType<typeof page.send>>>()
     othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => {
@@ -1089,7 +1090,7 @@ test(
               'stop',
               key,
             ],
-          }).then(() => stopped.resolve())
+          }).then(stopped.resolve)
         }
 
         return handingOver
@@ -1097,11 +1098,11 @@ test(
       hold: true,
     })
     busy.release()
-    await stopped.promise
+    expect(await stopped.promise).toMatchObject({ type: 'receipt' })
     const last = `Unload crate ${QUEUED_CRATES}.`
     await until({
       what: 'the rest to be back in the queue',
-      check: async () => (await titan.task({ key })).messageQueue?.held?.reason === 'stopped',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.messageQueue?.held?.reason === 'stopped',
     })
     expect(heardBy({
       worker,
