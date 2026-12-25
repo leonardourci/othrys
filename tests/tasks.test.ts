@@ -9,6 +9,7 @@ import { readEvents } from '#core/event-log.ts'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { useFakeClock } from './setup/clock.ts'
 import { operation, startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -1520,6 +1521,119 @@ test(
 )
 
 test(
+  'a due reminder shows in the chat with its task and does not wake Titan, and a repeating one comes again',
+  async () => {
+    const clock = useFakeClock({
+      now: '2099-01-01T08:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Remind me of the invoice' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'invoice',
+        '--title',
+        'Pay the invoice',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'remind',
+        'invoice',
+        '2099-01-01T09:00:00Z',
+        '--every',
+        '1 hour',
+        '--until',
+        'task-done',
+      ],
+    })
+    const reminders = () => loadTitan({ titanId: titan.id }).state.titanMessages
+      ?.filter(message => message.text.includes('Reminder: ') && message.text.includes('Pay the invoice')).length ?? 0
+    expect(reminders()).toBe(0)
+
+    for (const [
+      count,
+      at,
+    ] of [
+        '2099-01-01T09:00:01Z',
+        '2099-01-01T10:00:01Z',
+      ].entries()) {
+      clock.set({ at })
+      await titan.owner({
+        args: [
+          'task',
+          'rename',
+          'invoice',
+          '--title',
+          `Pay the invoice ${count}`,
+        ],
+      })
+      await until({
+        what: `reminder ${count + 1} in the chat`,
+        check: () => reminders() === count + 1,
+      })
+    }
+
+    expect(session.received.some(text => text.includes('Reminder: '))).toBe(false)
+  },
+)
+
+test(
+  'a done task leaves the board once the chosen hours are over',
+  async () => {
+    const clock = useFakeClock({
+      now: '2099-02-01T08:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const { doneAfterHours } = (await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).settings
+    const create = async ({ key }: { key: string }) => (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        key,
+        '--title',
+        key,
+      ],
+    })).card.id as string
+    const finished = await create({ key: 'finished' })
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished',
+        'done',
+      ],
+    })
+    const hidden = () => Boolean(loadTitan({ titanId: titan.id }).state.cards[finished]!.hidden)
+    const later = ({ hours }: { hours: number }) => new Date(Date.parse('2099-02-01T08:00:00Z') + hours * 3_600_000).toISOString()
+
+    clock.set({ at: later({ hours: doneAfterHours - 1 }) })
+    await create({ key: 'before' })
+    await othrys.restart({ restored: titan })
+    expect(hidden()).toBe(false)
+
+    clock.set({ at: later({ hours: doneAfterHours + 1 }) })
+    await create({ key: 'after' })
+    await until({
+      what: 'the done task to leave the board',
+      check: hidden,
+    })
+  },
+)
+
+test(
   'a reminder-only task stays out of project and Titan waiting counts',
   async () => {
     const id = 'reminder-summary'
@@ -1831,37 +1945,13 @@ test(
 )
 
 test(
-  'detaching without a target places the child at the end of its project roots',
+  'a refused root placement changes neither parent nor rank, raw pushes cannot supply rank, and detaching without a target puts the child last',
   async () => {
     const {
       titan,
       parent,
-      order,
-    } = await placementFamily()
-    await titan.owner({
-      args: [
-        'task',
-        'parent',
-        'child',
-        'none',
-      ],
-    })
-    expect(order()).toEqual([
-      'last',
-      'parent',
-      'first',
-      'child',
-    ])
-    expect(order({ parent })).toEqual(['sibling'])
-  },
-)
-
-test(
-  'a refused root placement changes neither parent nor rank and raw pushes cannot supply rank',
-  async () => {
-    const {
-      titan,
       child,
+      order,
     } = await placementFamily()
     const repository = titan.folder({ name: 'Other-project' })
     await titan.owner({
@@ -1925,6 +2015,22 @@ test(
       }),
     })).code).toBe('VALIDATION_ERROR')
     expect(snapshot()).toEqual(before)
+
+    await titan.owner({
+      args: [
+        'task',
+        'parent',
+        'child',
+        'none',
+      ],
+    })
+    expect(order()).toEqual([
+      'last',
+      'parent',
+      'first',
+      'child',
+    ])
+    expect(order({ parent })).toEqual(['sibling'])
   },
 )
 
@@ -2056,6 +2162,23 @@ test(
       ],
       input: JSON.stringify({ title: 'Unrelated write' }),
     })).code).toBe('IDEMPOTENCY_CONFLICT')
+    const activity = {
+      args: [
+        'push',
+        '--key',
+        'observed',
+        '--event-id',
+        'activity-only',
+        '--file',
+        '-',
+      ],
+      input: JSON.stringify({ activity: 'working' }),
+    }
+    const seen = await titan.owner(activity)
+    expect(await titan.owner(activity)).toMatchObject({
+      duplicate: 'event id already applied; nothing appended',
+      event: seen.event,
+    })
     const result = await titan.owner({
       args: [
         'task',

@@ -38,7 +38,7 @@ const CONFIG_FILES: Record<HookHarness, string> = {
 
 const IGNORE_HOOK_FAILURE = ' 2>/dev/null || true'
 
-function quote({ value }: { value: string }): string {
+export function quote({ value }: { value: string }): string {
   return `'${value.replace(
     /'/g,
     '\'\\\'\'',

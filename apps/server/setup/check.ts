@@ -3,8 +3,8 @@ import { poleisWarnings } from '#poleis/poleis.service.ts'
 import { projectsFor } from '#projects/read.ts'
 
 import { SET_UP_SKILL } from './skill-names.ts'
-import { accessSync, constants, existsSync, statSync } from 'node:fs'
-import { delimiter, join, sep } from 'node:path'
+import { existsSync } from 'node:fs'
+import { findProgram } from '#core/find-program.ts'
 import { gh } from '#github/api.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
@@ -29,40 +29,8 @@ export interface SetupItem {
   fix: string
 }
 
-function executableAvailable({ command }: { command: string }): boolean {
-  const candidates = command.includes(sep) ? [command] : (process.env.PATH ?? '').split(delimiter)
-    .map(directory => join(
-      directory,
-      command,
-    ))
-
-  return candidates.some(path => {
-    try {
-      if (!statSync(path).isFile()) {
-        return false
-      }
-
-      accessSync(
-        path,
-        constants.X_OK,
-      )
-
-      return true
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code
-
-      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EACCES' || code === 'EPERM'
-        || code === 'ELOOP' || code === 'ENAMETOOLONG') {
-        return false
-      }
-
-      throw error
-    }
-  })
-}
-
 export function ghInstalled(): boolean {
-  return executableAvailable({ command: gh() })
+  return findProgram({ command: gh() }) !== undefined
 }
 
 const SIGN_IN: Record<Harness, string> = {
@@ -205,7 +173,7 @@ export function setupCheck({
     })
   }
 
-  if (!executableAvailable({ command: 'quota-axi' })) {
+  if (!findProgram({ command: 'quota-axi' })) {
     items.push({
       name: 'quota-axi',
       missing: 'quota-axi not on PATH, so dispatch cannot rank accounts by quota',
@@ -415,7 +383,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const availableHarnesses = ([
     'claude',
     'codex',
-  ] as const).filter(command => executableAvailable({ command }))
+  ] as const).filter(command => findProgram({ command }))
 
   const authenticated = ({
     name,
