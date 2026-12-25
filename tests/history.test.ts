@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { WORKER_RESUME } from '#workers/host.ts'
 import { loadTitan } from '#core/store.ts'
+import { EventIndex, type IndexedEvent } from '#core/event-index.ts'
 import { readEvents } from '#core/event-log.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { type NativeFact } from '#core/native-state.ts'
@@ -187,6 +188,92 @@ async function longTitan() {
     replySeq: ({ k }: { k: number }) => loadTitan({ titanId: titan.id }).state.eventIds[`bulk${replyAfter({ k }) + 1}`]!,
   }
 }
+
+test(
+  'events since a time leave out older ones, also when a moved task gave old events new numbers',
+  () => {
+    const index = new EventIndex()
+    const add = ({
+      seq,
+      at,
+    }: {
+      seq: number
+      at: string
+    }) => index.addFirstCopy({
+      row: {
+        head: {
+          id: `event-${seq}`,
+          seq,
+          at,
+          actor: 'titan',
+          cardId: 'task',
+          type: 'task.brief',
+        },
+        entry: {},
+        scope: 'task',
+        departure: false,
+        precedence: 0,
+      } as unknown as IndexedEvent,
+    })
+    const sinceEleven = () => index.select({
+      selection: {
+        titanId: 'default',
+        actor: 'titan',
+        atOrAfter: '11:00',
+      },
+    }).map(({ head }) => head.seq)
+
+    for (const [
+      seq,
+      at,
+    ] of [
+        [
+          1,
+          '10:00',
+        ],
+        [
+          2,
+          '12:00',
+        ],
+        [
+          3,
+          '08:00',
+        ],
+        [
+          4,
+          '09:00',
+        ],
+        [
+          6,
+          '13:00',
+        ],
+      ] as const) {
+      add({
+        seq,
+        at,
+      })
+    }
+
+    expect(sinceEleven()).toEqual([
+      2,
+      6,
+    ])
+
+    add({
+      seq: 5,
+      at: '11:00',
+    })
+    add({
+      seq: 7,
+      at: '07:00',
+    })
+    expect(sinceEleven()).toEqual([
+      2,
+      5,
+      6,
+    ])
+  },
+)
 
 test(
   'an undo receipt belongs to the edit it reversed',
