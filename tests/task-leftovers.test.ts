@@ -1,18 +1,33 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { createProject } from './setup/projects.ts'
+import { editSettings } from './setup/settings-file.ts'
 import { git } from './setup/upgrade.ts'
 
 const CACHE_MARK = 'Signature: 8a477f597d28d172789f06886806bc55\n'
+// The clones name https://example.test/, which Git reads from this folder.
+const remotes = join(
+  process.env.TMPDIR!,
+  'remotes',
+)
 let othrys: Othrys
 
 beforeAll(async () => {
   othrys = await startOthrys()
+  git({
+    cwd: process.env.TMPDIR!,
+    args: [
+      'config',
+      '--global',
+      `url.${remotes}/.insteadOf`,
+      'https://example.test/',
+    ],
+  })
 })
 
 const write = ({
@@ -127,12 +142,25 @@ const listed = async ({
 const pushedClone = ({
   path,
   files = {},
-  remote = 'https://example.test/o/shop.git',
+  remote = `https://example.test/${basename(path)}.git`,
 }: {
   path: string
   files?: Record<string, string>
   remote?: string
 }) => {
+  const bare = join(
+    remotes,
+    `${basename(path)}.git`,
+  )
+  git({
+    cwd: process.env.TMPDIR!,
+    args: [
+      'init',
+      '-q',
+      '--bare',
+      bare,
+    ],
+  })
   write({
     root: path,
     files: {
@@ -165,6 +193,12 @@ const pushedClone = ({
       remote,
     ],
     [
+      'push',
+      '-q',
+      bare,
+      '+pr-media',
+    ],
+    [
       'update-ref',
       'refs/remotes/origin/pr-media',
       'HEAD',
@@ -194,8 +228,8 @@ test(
       root: folder,
       files: {
         'node_modules/pkg/index.js': 'code',
-        'rust/out/CACHEDIR.TAG': CACHE_MARK,
-        'rust/out/debug/app': 'binary',
+        'rust/target/CACHEDIR.TAG': CACHE_MARK,
+        'rust/target/debug/app': 'binary',
         'fake/CACHEDIR.TAG': 'my notes',
         'tools/env/pyvenv.cfg': 'home = /usr/bin',
         'notes/plan.md': 'plan',
@@ -283,7 +317,7 @@ test(
         'clones/pushed',
         'node_modules',
         'phone/web/build',
-        'rust/out',
+        'rust/target',
         'tools/env',
       ],
       stays: {
@@ -414,39 +448,78 @@ test(
   },
 )
 
+const startCopy = async ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => {
+  const project = await createProject({
+    titan,
+    landing: 'branch',
+    name: key,
+  })
+  await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--title',
+      `Copy ${key}`,
+      '--key',
+      key,
+      '--project',
+      project,
+    ],
+  })
+  const copy = (await titan.owner({
+    args: [
+      'task',
+      'start',
+      key,
+    ],
+  })).agent.folder as string
+  const worker = await titan.agent({ cwd: copy })
+  await until({
+    what: 'the first turn',
+    check: () => worker.answered === 1,
+  })
+
+  return copy
+}
+
+const closeKeepingCopy = async ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => {
+  await close({
+    titan,
+    key,
+  })
+  await until({
+    what: 'the copy to be kept',
+    check: async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        key,
+        '--full',
+      ],
+    })).task.copy.state === 'flagged',
+  })
+}
+
 test(
   'the kept copy of a closed task may lose its packages but not its work, and none while another copy links to them',
   async () => {
     const titan = await othrys.titan()
-    const project = await createProject({
+    const copy = await startCopy({
       titan,
-      landing: 'branch',
-      name: 'kept',
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Copy kept',
-        '--key',
-        'kept',
-        '--project',
-        project,
-      ],
-    })
-    const copy = (await titan.owner({
-      args: [
-        'task',
-        'start',
-        'kept',
-      ],
-    })).agent.folder as string
-    const worker = await titan.agent({ cwd: copy })
-    await until({
-      what: 'the first turn',
-      check: () => worker.answered === 1,
+      key: 'kept',
     })
     write({
       root: copy,
@@ -458,20 +531,9 @@ test(
         'src/new.ts': 'unsaved',
       },
     })
-    await close({
+    await closeKeepingCopy({
       titan,
       key: 'kept',
-    })
-    await until({
-      what: 'the copy to be kept',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'kept',
-          '--full',
-        ],
-      })).task.copy.state === 'flagged',
     })
     const list = () => listed({
       titan,
@@ -532,5 +594,201 @@ test(
       stays: {},
       whole: 'another task uses its folder',
     })
+  },
+)
+
+test(
+  'the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer',
+  async () => {
+    const titan = await othrys.titan()
+    const copy = await startCopy({
+      titan,
+      key: 'cleaned',
+    })
+    const { id } = await titan.task({ key: 'cleaned' })
+    const folder = join(
+      process.env.OTHRYS_HOME!,
+      'runtime/tasks',
+      id,
+    )
+    const temp = tempFolderPath({ task: id })
+    write({
+      root: copy,
+      files: {
+        '.gitignore': 'node_modules\nbuild\n.env\n',
+        '.env': 'KEY=1',
+        'android/build/shop.aab': 'store package',
+        'build/index.js': 'built',
+        'node_modules/pkg/index.js': 'code',
+        'src/new.ts': 'unsaved',
+      },
+    })
+    write({
+      root: folder,
+      files: {
+        'node_modules/pkg/index.js': 'code',
+        'notes/plan.md': 'plan',
+        'rust/target/CACHEDIR.TAG': CACHE_MARK,
+        'rust/target/debug/app': 'binary',
+        'tools/env/pyvenv.cfg': 'home = /usr/bin',
+      },
+    })
+    pushedClone({
+      path: join(
+        folder,
+        'pictures',
+      ),
+    })
+    pushedClone({
+      path: join(
+        folder,
+        'drafts',
+      ),
+      files: { 'after.png': 'new picture' },
+    })
+    write({
+      root: temp,
+      files: {
+        'run.log': 'log',
+        'scratch/data.json': '{}',
+      },
+    })
+    pushedClone({
+      path: join(
+        temp,
+        'baseline',
+      ),
+      files: { 'fix.ts': 'unsaved' },
+    })
+    const deletedThere = join(
+      folder,
+      'closed-pr',
+    )
+    const silent = join(
+      temp,
+      'silent',
+    )
+    pushedClone({ path: deletedThere })
+    pushedClone({ path: silent })
+    await closeKeepingCopy({
+      titan,
+      key: 'cleaned',
+    })
+    const { goes } = await titan.owner({
+      args: [
+        'clean',
+        '--task',
+        'cleaned',
+      ],
+    }) as {
+      goes: {
+        path: string
+        from: string
+      }[]
+    }
+    const allFiles = () => [
+      copy,
+      folder,
+      temp,
+    ].flatMap(root => readdirSync(
+      root,
+      {
+        recursive: true,
+        withFileTypes: true,
+      },
+    ).filter(entry => entry.isFile() && !entry.parentPath.includes('/.git'))
+      .map(entry => join(
+        entry.parentPath,
+        entry.name,
+      )))
+      .filter(path => path !== join(
+        folder,
+        'cleaned.json',
+      ))
+      .sort()
+    const before = allFiles()
+    expect(goes.map(({ path }) => path).sort()).toEqual([
+      join(
+        copy,
+        'build',
+      ),
+      join(
+        copy,
+        'node_modules',
+      ),
+      deletedThere,
+      join(
+        folder,
+        'node_modules',
+      ),
+      join(
+        folder,
+        'pictures',
+      ),
+      join(
+        folder,
+        'rust/target',
+      ),
+      join(
+        folder,
+        'tools/env',
+      ),
+      join(
+        temp,
+        'run.log',
+      ),
+      join(
+        temp,
+        'scratch',
+      ),
+      silent,
+    ].sort())
+    expect(goes.filter(({ from }) => from.endsWith('asks the remote first')).map(({ path }) => path)
+      .sort()).toEqual([
+      deletedThere,
+      join(
+        folder,
+        'pictures',
+      ),
+      silent,
+    ].sort())
+
+    git({
+      cwd: join(
+        remotes,
+        'closed-pr.git',
+      ),
+      args: [
+        'update-ref',
+        '-d',
+        'refs/heads/pr-media',
+      ],
+    })
+    rmSync(
+      join(
+        remotes,
+        'silent.git',
+      ),
+      { recursive: true },
+    )
+    const stayed = [
+      deletedThere,
+      silent,
+    ]
+    const gone = goes.map(({ path }) => path).filter(path => !stayed.includes(path))
+
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 0
+      },
+    })
+    await until({
+      what: 'the cleanup to finish',
+      check: () => existsSync(join(
+        folder,
+        'cleaned.json',
+      )),
+    })
+    expect(allFiles()).toEqual(before.filter(file => !gone.some(path => file === path || file.startsWith(`${path}/`))))
   },
 )

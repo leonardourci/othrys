@@ -1,4 +1,4 @@
-// A real server process with fake AI providers, so a checkout hook can kill it mid-handoff.
+// A real server process with fake AI providers, so a test can kill it mid-handoff or mid-cleanup.
 import { afterHandoffSync } from '../handoff-sync.ts'
 import { startServer } from '#core/server-daemon.ts'
 import { fakeClaude, fakeCodex } from '../agents.ts'
@@ -51,6 +51,7 @@ const server = await startServer({
   query: claude.query,
   spawnCodex: codex.spawnCodex,
   queueDelay: 100,
+  cleanupDelay: 0,
   recoveryPause: 100,
 })
 await server.open({ id: titanId })
