@@ -979,7 +979,7 @@ test(
       '**/api/voice/transcribe',
       async route => {
         const form = await new Response(
-          route.request().postDataBuffer(),
+          new Uint8Array(route.request().postDataBuffer() ?? []),
           { headers: { 'content-type': route.request().headers()['content-type']! } },
         ).formData()
         recordings.push(Buffer.from(await (form.get('audio') as File).arrayBuffer()))
