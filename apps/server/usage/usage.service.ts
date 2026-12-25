@@ -3,12 +3,15 @@ import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { accountLabel } from '#workers/account-choice.ts'
 import { observeAccountReading } from '#workers/account-waits.ts'
+import { readSettingsFile } from '#settings/file.ts'
+import { TitanError } from '#store/errors.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
 import { loginStatus, piReady } from './login-status.ts'
 import { storedLoginModels } from '#workers/model-catalog.ts'
-import { keepUsage, keptUsage } from '#workers/quota-store.ts'
-import type { AccountReading } from './reading.ts'
+import { keepReading, keepUsage, keptReading, keptUsage } from '#workers/quota-store.ts'
+import { accountView, type AccountUsage, type AccountView } from './account-view.ts'
+import { USAGE_MS, type AccountReading } from './reading.ts'
 import { queueSpend, type SpendJob } from './spend-ledger.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -16,10 +19,10 @@ import { memoryOnlySession } from '#workers/session-attachments.ts'
 import type { AgentSession } from '#workers/model.ts'
 import type { Card } from '#tasks/model.ts'
 
-export type { AccountReading, EffectiveQuota, ModelQuota } from './reading.ts'
+export { accountView } from './account-view.ts'
+export { USAGE_MS, type AccountReading, type EffectiveQuota, type ModelQuota } from './reading.ts'
 
 const MINUTE_MS = 60_000
-export const USAGE_MS = 5 * MINUTE_MS
 const READABLE: Harness[] = [
   'claude',
   'codex',
@@ -45,6 +48,26 @@ interface Kept {
 }
 
 const kept = new Map<string, Kept>()
+const listeners = new Set<() => void>()
+let version = 0
+
+export const accountsVersion = () => version
+
+export const accountsChanged = () => {
+  version++
+
+  for (const changed of listeners) {
+    changed()
+  }
+}
+
+export function onAccountsChanged({ changed }: { changed(): void }): () => void {
+  listeners.add(changed)
+
+  return () => {
+    listeners.delete(changed)
+  }
+}
 
 const LOGIN_FILES: Partial<Record<Harness, string>> = {
   claude: '.credentials.json',
@@ -88,6 +111,7 @@ function followLogin({
           entry.readAt = undefined
           entry.retryAt = undefined
           entry.failures = 0
+          accountsChanged()
         }
       },
     )
@@ -267,6 +291,7 @@ export async function forgetReadings(): Promise<void> {
 
   followed.clear()
   kept.clear()
+  accountsChanged()
 }
 
 const keyOf = ({ account }: { account: Account }) =>
@@ -363,13 +388,7 @@ async function read({
   return reading
 }
 
-export async function readAccount({
-  account,
-  maxAgeMs,
-}: {
-  account: Account
-  maxAgeMs: number
-}): Promise<AccountReading> {
+function entryFor({ account }: { account: Account }): Kept {
   const key = keyOf({ account })
   followLogin({
     key,
@@ -388,22 +407,48 @@ export async function readAccount({
     })
   }
 
+  return entry
+}
+
+function nextRead({
+  entry,
+  maxAgeMs,
+}: {
+  entry: Kept
+  maxAgeMs: number
+}): number {
+  const now = Date.now()
+
+  if (entry.until !== undefined && now < entry.until) {
+    return entry.until
+  }
+
+  const clockMovedBack = entry.reading !== undefined && now < entry.reading.readAt
+
+  if (maxAgeMs === 0 || clockMovedBack) {
+    return 0
+  }
+
+  return entry.retryAt ?? (entry.readAt === undefined ? 0 : entry.readAt + maxAgeMs)
+}
+
+export async function readAccount({
+  account,
+  maxAgeMs,
+}: {
+  account: Account
+  maxAgeMs: number
+}): Promise<AccountReading> {
+  const entry = entryFor({ account })
+
   if (entry.pending) {
     return entry.pending
   }
 
-  const now = Date.now()
-
-  if (entry.until !== undefined && now < entry.until && entry.reading) {
-    return entry.reading
-  }
-
-  const age = entry.readAt === undefined ? undefined : now - entry.readAt
-  const fresh = entry.retryAt === undefined && age !== undefined && age >= 0 && age < maxAgeMs
-  const waiting = maxAgeMs > 0 && entry.retryAt !== undefined && entry.reading !== undefined
-    && now >= entry.reading.readAt && now < entry.retryAt
-
-  if ((fresh || waiting) && entry.reading) {
+  if (entry.reading && Date.now() < nextRead({
+    entry,
+    maxAgeMs,
+  })) {
     return entry.reading
   }
 
@@ -413,6 +458,7 @@ export async function readAccount({
     reuse: maxAgeMs > 0,
   }).finally(() => {
     entry.pending = undefined
+    accountsChanged()
   })
 
   return entry.pending
@@ -420,46 +466,196 @@ export async function readAccount({
 
 export const readAccountModels = readQuotaAxiModels
 
-export interface AccountUsage {
+export const lastReading = ({ account }: { account: Account }): AccountReading | undefined =>
+  existsSync(loginFolder({ account })) ? entryFor({ account }).reading : signedOut()
+
+async function readModelWindows({
+  name,
+  account,
+  reading,
+}: {
   name: string
-  label: string
-  provider: Harness
-  folder: string
-  reading?: AccountReading
+  account: Account
+  reading: AccountReading
+}): Promise<void> {
+  const login = {
+    account: name,
+    folder: loginFolder({ account }),
+    provider: account.provider,
+  }
+  const saved = keptReading(login)
+  const upToDate = saved && Date.parse(saved.readAt) >= reading.readAt
+
+  if (reading.failed || !reading.effective || upToDate) {
+    return
+  }
+
+  const read = await readAccountModels({
+    account,
+    reuse: true,
+  })
+  keepReading({
+    ...login,
+    reading: {
+      auth: reading.auth,
+      effective: reading.effective,
+      models: read?.models ?? saved?.models,
+    },
+    at: new Date(reading.readAt),
+  })
 }
+
+const signedOut = (): AccountReading => ({
+  auth: 'signed-out',
+  windows: [],
+  readAt: Date.now(),
+})
+
+const readable = ({ account }: { account: Account }) => READABLE.includes(account.provider)
+
+const usageOf = ({
+  name,
+  account,
+}: {
+  name: string
+  account: Account
+}): AccountUsage => ({
+  name,
+  label: accountLabel({
+    name,
+    account,
+  }),
+  provider: account.provider,
+  folder: account.folder,
+})
 
 export async function accountsUsage({
   refresh = false,
 }: { refresh?: boolean } = {}): Promise<AccountUsage[]> {
-  return Promise.all(Object.entries(effectiveDispatch().accounts).map(async ([
+  const usages = await Promise.all(Object.entries(effectiveDispatch().accounts).map(async ([
     name,
     account,
   ]): Promise<AccountUsage> => {
-    const usage: AccountUsage = {
+    const usage = usageOf({
       name,
-      label: accountLabel({
-        name,
-        account,
-      }),
-      provider: account.provider,
-      folder: account.folder,
-    }
+      account,
+    })
 
-    if (!READABLE.includes(account.provider)) {
+    if (!readable({ account })) {
       return usage
     }
 
-    usage.reading = existsSync(loginFolder({ account })) ? await readAccount({
+    if (!existsSync(loginFolder({ account }))) {
+      usage.reading = signedOut()
+
+      return usage
+    }
+
+    usage.reading = await readAccount({
       account,
       maxAgeMs: refresh ? 0 : USAGE_MS,
-    }) : {
-      auth: 'signed-out',
-      windows: [],
-      readAt: Date.now(),
-    }
+    })
+    await readModelWindows({
+      name,
+      account,
+      reading: usage.reading,
+    })
 
     return usage
   }))
+  accountsChanged()
+
+  return usages
+}
+
+export const keptUsages = (): AccountUsage[] =>
+  Object.entries(effectiveDispatch().accounts).map(([
+    name,
+    account,
+  ]) => {
+    const usage = usageOf({
+      name,
+      account,
+    })
+
+    if (readable({ account })) {
+      usage.reading = lastReading({ account })
+    }
+
+    return usage
+  })
+
+export interface PageAccount extends Omit<AccountView, 'state'> {
+  state: AccountView['state'] | 'reading'
+  dueAt?: number
+}
+
+export interface PageAccounts {
+  list: PageAccount[]
+  error?: string
+}
+
+const pageAccount = ({ usage }: { usage: AccountUsage }): PageAccount => {
+  const account: Account = {
+    provider: usage.provider,
+    folder: usage.folder,
+  }
+  const view = accountView({ usage })
+
+  if (!readable({ account })) {
+    return view
+  }
+
+  if (!existsSync(loginFolder({ account }))) {
+    return {
+      ...view,
+      dueAt: 0,
+    }
+  }
+
+  return {
+    ...view,
+    state: usage.reading ? view.state : 'reading',
+    dueAt: nextRead({
+      entry: entryFor({ account }),
+      maxAgeMs: USAGE_MS,
+    }),
+  }
+}
+
+let shownAccounts: {
+  key: string
+  accounts: PageAccounts
+} | undefined
+
+export function pageAccounts(): PageAccounts {
+  const key = `${readSettingsFile().revision} ${version}`
+
+  if (shownAccounts?.key === key) {
+    return shownAccounts.accounts
+  }
+
+  let accounts: PageAccounts
+
+  try {
+    accounts = { list: keptUsages().map(usage => pageAccount({ usage })) }
+  } catch (error) {
+    if (!(error instanceof TitanError)) {
+      throw error
+    }
+
+    accounts = {
+      list: [],
+      error: error.message,
+    }
+  }
+
+  shownAccounts = {
+    key,
+    accounts,
+  }
+
+  return accounts
 }
 
 const TURN_ENDS = new Set([

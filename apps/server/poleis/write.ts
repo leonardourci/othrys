@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#core/command-meta.ts'
+import { inform } from '#core/command-notices.ts'
 import { archiveFile, memoryPath, polisFile, readMemory, saveMemory } from '#memory/files.ts'
 import { DEFAULT_POLIS, POLIS_NAME } from '#memory/owner-polis.ts'
 import { agentAccounts, readSettingsFile, updateSettingsFile, type SettingsDocument } from '#settings/file.ts'
@@ -8,6 +9,7 @@ import { issuesText } from '#settings/schema-check.ts'
 import { TitanError } from '#store/errors.ts'
 import { poleisIssues } from './check.ts'
 import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
+import { poleisOfProject } from './rule.ts'
 import type { Polis } from './schema.ts'
 
 export type PolisChange = Partial<Pick<Polis, 'folders' | 'accounts' | 'icon' | 'color'>>
@@ -199,6 +201,96 @@ export function savePolis({
   })
 }
 
+export const saveProjectPolis = ({
+  name,
+  project,
+  attached,
+  meta,
+  ifRevision,
+}: PolisWrite & {
+  project: string
+  attached: boolean
+}): SavedPolis => writePoleisOncePerEventId({
+  name,
+  meta,
+  ifRevision,
+  update: ({ document }) => {
+    requirePolis({
+      document,
+      name,
+    })
+    const entry = document.projects[project] ?? refuse({
+      message: `there is no project ${project}`,
+      help: `Use one of ${Object.keys(document.projects).join(', ') || 'none yet'}`,
+    })
+    const unattached = { ...entry }
+    delete unattached.poleis
+    const before = poleisOfProject({
+      document,
+      project: entry,
+    })
+    const byItself = poleisOfProject({
+      document,
+      project: unattached,
+    })
+    const others = before.filter(polis => polis !== name)
+    const withName = before.includes(name) ? before : [
+      ...before,
+      name,
+    ]
+    const after = attached ? withName : others
+
+    if (!attached && !after.length && byItself.includes(name)) {
+      inform({
+        reason: `Project ${project} stays in polis ${name}: its folder or a Titan that shows it belongs there`,
+        clear: 'Attach it to another polis first; then it can leave this one',
+      })
+
+      return document
+    }
+
+    const isByItself = !after.length || isDeepStrictEqual(
+      new Set(after),
+      new Set(byItself),
+    )
+
+    return {
+      ...document,
+      projects: {
+        ...document.projects,
+        [project]: isByItself ? unattached : {
+          ...unattached,
+          poleis: after,
+        },
+      },
+    }
+  },
+})
+
+const projectsWith = ({
+  document,
+  change,
+}: {
+  document: SettingsDocument
+  change({ poleis }: { poleis: string[] }): string[]
+}): SettingsDocument['projects'] => Object.fromEntries(Object.entries(document.projects).map(([
+  name,
+  {
+    poleis,
+    ...project
+  },
+]) => {
+  const changed = poleis && change({ poleis })
+
+  return [
+    name,
+    changed?.length ? {
+      ...project,
+      poleis: changed,
+    } : project,
+  ]
+}))
+
 export function renamePolis({
   name,
   to,
@@ -284,6 +376,10 @@ export function renamePolis({
           known === name ? to : known,
           polis,
         ])),
+        projects: projectsWith({
+          document,
+          change: ({ poleis }) => poleis.map(polis => polis === name ? to : polis),
+        }),
       }
     },
   })
@@ -335,6 +431,10 @@ export const removePolis = ({
       ...document,
       poleis: Object.fromEntries(Object.entries(document.poleis ?? {})
         .filter(([known]) => known !== name)),
+      projects: projectsWith({
+        document,
+        change: ({ poleis }) => poleis.filter(polis => polis !== name),
+      }),
     }
   },
 })

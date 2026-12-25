@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import type { Machine } from '#machines/model.ts'
 import type { Command } from '#web-app/connection.ts'
+import type { RowActions } from '#web-machines/row-details.tsx'
 import { MachinesTab } from '#web-machines/machines-tab.tsx'
-import type { RangeId } from '#web-machines/ranges.ts'
+import { rangeReaching, type RangeId } from '#web-machines/ranges.ts'
 import { isHot } from '#web-machines/readings.ts'
 import { useMachines } from '#web-machines/use-machines.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -14,6 +16,7 @@ import { closeUsage, useUsageOpen } from './usage-open.ts'
 const PREFIX = 'usage'
 const ACCOUNTS = 'accounts'
 const MACHINES = 'machines'
+const HERE: Machine['reach'] = 'here'
 
 function MachinesLabel({ hot }: { hot: boolean }) {
   return (
@@ -24,8 +27,27 @@ function MachinesLabel({ hot }: { hot: boolean }) {
   )
 }
 
-export function UsageWindow({ command }: { command: Command }) {
-  const open = useUsageOpen()
+export function UsageWindow({
+  command,
+  connected,
+  openCard,
+  commandFor,
+}: {
+  command: Command
+  commandFor: RowActions['commandFor']
+  connected: boolean
+  openCard({
+    titanId,
+    id,
+  }: {
+    titanId: string
+    id?: string
+  }): void
+}) {
+  const {
+    open,
+    moment,
+  } = useUsageOpen()
   const [
     tab,
     setTab,
@@ -38,6 +60,24 @@ export function UsageWindow({ command }: { command: Command }) {
     opened,
     setOpened,
   ] = useState<string>()
+  const [
+    shownMoment,
+    setShownMoment,
+  ] = useState<number>()
+
+  if (moment !== shownMoment) {
+    setShownMoment(moment)
+
+    if (moment !== undefined) {
+      setTab(MACHINES)
+      setOpened(HERE)
+      setRange(rangeReaching({
+        at: moment,
+        now: Date.now(),
+      }))
+    }
+  }
+
   const machines = useMachines({
     command,
     active: open,
@@ -45,6 +85,7 @@ export function UsageWindow({ command }: { command: Command }) {
 
   const accounts = useAccounts({
     command,
+    connected,
     active: open,
   })
 
@@ -53,6 +94,18 @@ export function UsageWindow({ command }: { command: Command }) {
   }
 
   const showsMachines = tab === MACHINES
+
+  const rowActions: RowActions = {
+    commandFor,
+    open: ({ opens }) => {
+      closeUsage()
+      openCard({
+        titanId: opens.titan,
+        id: opens.task,
+      })
+    },
+  }
+
   const back = (
     <IconButton
       size="small"
@@ -114,10 +167,12 @@ export function UsageWindow({ command }: { command: Command }) {
             range={range}
             setRange={({ range: next }) => setRange(next)}
             opened={opened}
+            startAt={opened === HERE ? moment : undefined}
             open={({ address }) => setOpened(address)}
+            rowActions={rowActions}
             leave={() => setOpened(undefined)}
           />
-        ) : <AccountsTab command={command} accounts={accounts} />}
+        ) : <AccountsTab command={command} connected={connected} accounts={accounts} />}
       </div>
     </Dialog>
   )

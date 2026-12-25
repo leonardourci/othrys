@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
+import type { PageAccount } from '#usage/usage.service.ts'
 import type { PlanWindow } from '#workers/provider.ts'
 import { RefreshButton } from '#web-shared/ui/refresh-button.tsx'
 import { Tooltip, TooltipPanel } from '#web-shared/ui/tooltip.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
-import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { AccountsAndLevels } from '#web-models/accounts-and-levels.tsx'
-import { checksAgain, quotaTone, TONE_BAR, useQuotaWarning, type AccountView } from '#web-models/account-status.tsx'
+import { checksAgain, quotaTone, TONE_BAR, useQuotaWarning } from '#web-models/account-status.tsx'
+import { useAccountReadings } from '#web-models/use-account-readings.ts'
+import { useCachedList } from '#web-shared/cached-list.ts'
 import { SpentLists, type Spent } from './spent.tsx'
 import { HelperSpentBlock } from './helper-spent.tsx'
 import { Bar, bindingWindow, PlanWindowList } from './plan-windows.tsx'
@@ -37,7 +39,7 @@ function PlanWindows({ windows }: { windows: PlanWindow[] }) {
   )
 }
 
-function PlanBar({ account }: { account: AccountView }) {
+function PlanBar({ account }: { account: PageAccount }) {
   const warnAt = useQuotaWarning()
   const touch = useTouch()
   const binding = bindingWindow({ windows: account.windows })
@@ -64,7 +66,7 @@ function PlanBar({ account }: { account: AccountView }) {
   )
 }
 
-function AccountPlan({ account }: { account: AccountView }) {
+function AccountPlan({ account }: { account: PageAccount }) {
   return (
     <>
       <PlanBar account={account} />
@@ -75,16 +77,16 @@ function AccountPlan({ account }: { account: AccountView }) {
 
 export function useAccounts({
   command,
+  connected,
   active,
 }: {
   command: Command
+  connected: boolean
   active: boolean
 }) {
-  const latestLoad = useRef(0)
-  const [
-    accounts,
-    setAccounts,
-  ] = useState<AccountView[]>()
+  const readings = useAccountReadings()
+  const labels = readings?.list.map(account => account.label).join('\n')
+  const spentLabels = useRef(labels)
   const [
     error,
     setError,
@@ -93,93 +95,61 @@ export function useAccounts({
     period,
     setPeriod,
   ] = useState('week')
-  const [
-    spent,
-    setSpent,
-  ] = useState<Spent>()
+  const spent = useCachedList<Spent>({
+    key: `usage-spent:${period}`,
+    connected: connected && active,
+    open: active,
+    fetch: async () => (await command({
+      name: 'usage',
+      args: [
+        '--kept',
+        '--period',
+        period,
+      ],
+    })).spent as Spent,
+  })
 
-  const load = useCallback(
-    async ({ refresh = false }: { refresh?: boolean } = {}) => {
-      const loadId = ++latestLoad.current
-
-      try {
-        const receipt = await command({
-          name: 'usage',
-          args: [
-            '--period',
-            period,
-            ...refresh ? ['--refresh'] : [],
-          ],
-        })
-
-        if (loadId === latestLoad.current) {
-          setAccounts(receipt.accounts as AccountView[])
-          setSpent(receipt.spent as Spent)
-          setError(undefined)
-        }
-      } catch (failure) {
-        if (loadId === latestLoad.current) {
-          setError(failure instanceof Error ? failure.message : String(failure))
-        }
-      }
+  useEffect(
+    () => {
+      setError(undefined)
     },
-    [
-      command,
-      period,
-    ],
+    [readings],
   )
 
   useEffect(
     () => {
-      if (active) {
-        void load()
+      if (active && spentLabels.current !== labels) {
+        spent.reload()
       }
+
+      spentLabels.current = labels
     },
     [
       active,
-      load,
+      labels,
     ],
   )
 
-  useEffect(
-    () => {
-      if (!active) {
-        return
-      }
-
-      const reload = () => void load()
-      window.addEventListener(
-        DISPATCH_CHANGED,
-        reload,
-      )
-
-      return () => window.removeEventListener(
-        DISPATCH_CHANGED,
-        reload,
-      )
-    },
-    [
-      active,
-      load,
-    ],
-  )
+  const refresh = async () => {
+    try {
+      await command({
+        name: 'usage',
+        args: ['--refresh'],
+      })
+      setError(undefined)
+      spent.reload()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
 
   return {
-    accounts,
-    error,
+    error: error ?? spent.error,
     period,
-    spent,
+    spent: spent.value,
     showError: ({ text }: { text: string }) => setError(text),
-    refresh: () => load({ refresh: true }),
-    choosePeriod: ({ value }: { value: string }) => {
-      if (value === period) {
-        return
-      }
-
-      latestLoad.current++
-      setSpent(undefined)
-      setPeriod(value)
-    },
+    refresh,
+    choosePeriod: ({ value }: { value: string }) => setPeriod(value),
   }
 }
 
@@ -214,22 +184,22 @@ export function AccountsActions({
 
 export function AccountsTab({
   command,
+  connected,
   accounts: {
-    accounts,
     error,
     spent,
     showError,
   },
 }: {
   command: Command
+  connected: boolean
   accounts: Accounts
 }) {
   return (
     <>
       <AccountsAndLevels
         command={command}
-        connected
-        accounts={accounts}
+        connected={connected}
         error={error}
         notify={showError}
         accountDetails={({ account }) => <AccountPlan account={account} />}

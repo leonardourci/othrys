@@ -96,6 +96,7 @@ const COMMAND_REGISTRY = {
         'list',
         'show',
         'history',
+        'times',
         'updates',
         'messages',
         'chat',
@@ -117,6 +118,7 @@ const COMMAND_REGISTRY = {
         'list',
         'show',
         'history',
+        'times',
         'chat',
         'messages',
         'sessions',
@@ -166,7 +168,6 @@ const COMMAND_REGISTRY = {
         'list',
         'show',
         'schema',
-        'now',
       ],
     },
     agentNotices: ({ args }) => [

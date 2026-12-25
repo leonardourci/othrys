@@ -10,6 +10,7 @@ othrys-vitals day                                  # the last 24 hours
 othrys-vitals history --from 2026-12-24T15:00:00Z  # any time it was watched; --to ends it
 othrys-vitals name "Homelab"                       # the name shown for this computer
 othrys-vitals serve                                # watch, keep the history and answer over HTTP
+othrys-vitals install                              # start it now and at every login
 othrys-vitals logs                                 # what the program itself did
 ```
 
@@ -34,6 +35,18 @@ Dec 23 15:00  1.2 (most 6)     61 °C (most 83)    12 GB
 Dec 24 09:00  4.8 (most 8)     78 °C (most 92)    19 GB, 41 min watched
 Hot for 14 minutes, last at Dec 24 09:32
 ```
+
+## Keep it running
+
+`othrys-vitals install` copies the program to `~/.othrys-vitals/bin`, starts `serve` and lets it start again by itself whenever you sign in. Nobody needs admin rights for it. Run it again with a newer program to update; the history stays. `othrys-vitals uninstall` stops it and takes the program away, but leaves the history, the name and the settings.
+
+| System | What starts it |
+| --- | --- |
+| Mac | the LaunchAgent `local.othrys.vitals`. macOS tells you once that an item was added |
+| Linux | the systemd user service `othrys-vitals`. To start it with the computer, before anybody signs in, run `loginctl enable-linger` |
+| Windows | the entry `othrys-vitals` in your user's `Run` key. A window may show for a moment when you sign in |
+
+It runs at normal priority. With low priority a Mac under load read up to 20 seconds late and lost minutes, and a busy moment is the one worth looking back at.
 
 ## The JSON
 
@@ -71,6 +84,31 @@ Hot for 14 minutes, last at Dec 24 09:32
 
 `day`, `history`, `GET /v1/day` and `GET /v1/history` answer `version`, `name`, `computer`, `from`, `to` and `minutes`: one entry for each minute, with `at` (when it began), `cores` (`total` and `inUse`), `heat`, `memory`, `disk` and `battery`. **A minute that is missing was not watched**, because the computer slept or the program was off. Draw a gap there, not a line.
 
+### A long span as few points
+
+A month has 43,200 minutes, more than any screen can draw. With `points=300` (`--points 300 --json`) a history answers `points` instead of `minutes`: at most 300 entries, or up to 2,000 if you ask for them.
+
+```json
+{
+  "points": [
+    {
+      "at": "2026-12-24T19:05:00Z",
+      "minutes": 5,
+      "cores": { "total": 15, "inUse": 7.5, "most": 10.2 },
+      "heat": { "celsius": 92.9, "mostCelsius": 101.0, "hotMinutes": 2 },
+      "memory": { "totalBytes": 51539607552, "usedBytes": 35060170752 }
+    }
+  ],
+  "hottest": { "at": "2026-12-24T19:09:00Z", "celsius": 101.0 },
+  "hot": { "times": 1, "minutes": 14, "first": "2026-12-24T19:08:00Z" },
+  "since": "2026-12-24T19:03:00Z"
+}
+```
+
+Points lie on an even grid that starts at `from`, and each covers the same number of whole minutes. `minutes` says how many of them were watched; a stretch that nobody watched has no point. `inUse`, `celsius` and `usedBytes` are averages of the minutes in it, and `most` and `mostCelsius` the highest minute. `hotMinutes` is `null` when the computer has no word for heat.
+
+`hottest` and `hot` count every minute of the span, so they do not depend on how many points you ask for. `times` is how often heat began, and a pause begins a new time. `since` is the first minute this computer has at all.
+
 What the computer does not say is `null`. A later version may add fields. Renaming or removing one means new addresses under `/v2`, so what you build on `/v1` keeps working.
 
 ## Ask it over HTTP
@@ -82,7 +120,7 @@ What the computer does not say is `null`. A later version may add fields. Renami
 | `GET /` | the program, its version and these addresses |
 | `GET /v1/now` | the last minute; core use is from the last five seconds |
 | `GET /v1/day` | the last 24 hours |
-| `GET /v1/history?from=<time>&to=<time>` | any span; without `to` until now |
+| `GET /v1/history?from=<time>&to=<time>` | any span; without `to` until now; with `&points=<number>` as at most so many points |
 | `PUT /v1/name` | takes `{"name": "Homelab"}` and answers `name` and `computer`; `null` or an empty name goes back to the computer's own |
 
 ```sh
@@ -113,6 +151,7 @@ The program repeats what the computer says and never compares the degrees with a
 | Linux on Intel | `coretemp` | the processor slowed itself down because of heat for at least a tenth of the time, or stays at its own limit |
 | Linux on AMD | `k10temp`: the real temperature on Ryzen and newer. Older processors only offer the value their fans follow | no word, so `null` |
 | Linux on ARM | the processor's thermal zone | the system holds the processor back to cool it |
+| Windows | none: reading them needs admin rights and a driver deep in the system | no word, so `null` |
 | Virtual machine | usually none | usually no word |
 
 ## What it saves
@@ -153,7 +192,7 @@ othrys-vitals logs | jq -c 'select(.level != "info")'
 - Apple does not document its sensor chip, so a new macOS can take the degrees away. The word for heat does not depend on it.
 - A Mac does not say at how many degrees it slows down, so `limitCelsius` is `null` there.
 - In a container it shows the whole computer, not the container's share. Docker hides the slowdown count, so `heat.state` is `null` there on Intel.
-- `serve` runs until you stop it. It does not start again by itself after a restart of the computer yet.
+- On Windows only the build, the tests and the install on GitHub's machines have been tried, not a real computer at a desk. With more than 64 processors, which Windows splits into groups, it may show only some of them.
 
 ## Build and test
 
@@ -164,6 +203,6 @@ cargo build --release   # target/release/othrys-vitals, under one megabyte
 cargo test
 ```
 
-The tests replay readings recorded on real computers, in `tests/recorded/`. The laptop's files are the output of `grep -H .` on the kernel's files, so another computer is added the same way.
+The tests replay readings recorded on real computers, in `tests/recorded/`. The laptop's files are the output of `grep -H .` on the kernel's files, so another computer is added the same way. `tests/recorded/answers/` holds real answers of this program for others to test against, and a test here fails when an answer loses or gains a field.
 
 Othrys and this program are licensed under Apache-2.0. Memory and disk come from [sysinfo](https://github.com/GuillaumeGomez/sysinfo) (MIT), the HTTP server is [tiny_http](https://github.com/tiny-http/tiny-http) (MIT or Apache-2.0).

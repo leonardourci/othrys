@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
-import { runCommand } from '#integrations/command/run.ts'
+import { runCommand } from '#agents/run-command.ts'
 import { until } from './setup/until.ts'
 
 afterEach(() => vi.unstubAllEnvs())

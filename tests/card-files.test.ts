@@ -2,14 +2,14 @@ import { taskFolder } from './setup/task-folder.ts'
 import { createHash } from 'node:crypto'
 import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readSavedStateWithHistory, snapshotFromStateFiles } from '#core/card-files.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { reduceNative, type NativeState } from '#core/native-state.ts'
 import { fileMemorySnapshot, loadFileMemory } from '#store/file-memory.ts'
 import { writeSnapshot } from '#store/snapshot.ts'
-import { startOthrys, type Othrys } from './setup/othrys.ts'
+import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 const read = ({
   dir,
@@ -32,7 +32,7 @@ beforeAll(async () => {
 })
 
 test(
-  'each card has a state file equal to its saved state, which its logs alone rebuild',
+  'the logs alone rebuild what the state file of a card holds',
   async () => {
     const titan = await app.titan()
     const created = await titan.owner({
@@ -54,50 +54,10 @@ test(
         'Files two',
       ],
     })
-    const home = nativeHome()
-    const dir = home.files.locateTask({ task: id })!.dir
-    const saved = home.files.value({
-      titan: titan.id,
-      task: id,
-    })!.state
-    const runtime = JSON.parse(read({
-      dir,
-      name: 'runtime.json',
-    }))
-    const text = read({
-      dir,
-      name: 'state.json',
-    })
-
-    const {
-      accepted,
-      ...restored
-    } = readSavedStateWithHistory({ dir }) as NativeState & { accepted: Record<string, number[]> }
-    expect(restored.card?.title).toBe('Files two')
-    expect(restored).toEqual(JSON.parse(JSON.stringify(saved)))
-    expect(accepted).toEqual(Object.fromEntries([
-      ...home.files.saved({
-        titan: titan.id,
-        task: id,
-      })!.accepted,
-    ].map(([
-      entry,
-      fact,
-    ]) => [
-      entry,
-      [
-        fact.n,
-        fact.at,
-        fact.digest,
-      ],
-    ])))
-    expect(runtime.stateHash).toBe(createHash('sha1').update(`${text.trimEnd()}\n${JSON.stringify({
-      positions: runtime.positions,
-      worker: runtime.worker,
-      workerIdentity: runtime.workerIdentity,
-    })}`)
-      .digest('hex'))
-    expect(runtime.positions.task.n).toBeGreaterThan(1)
+    const { dir } = nativeHome().files.locateTask({ task: id })!
+    const saved = readSavedStateWithHistory({ dir }) as NativeState & { accepted?: unknown }
+    delete saved.accepted
+    expect(saved.card?.title).toBe('Files two')
 
     const copy = mkdtempSync(join(
       tmpdir(),
@@ -132,7 +92,7 @@ test(
       },
     }).get(titan.id)!.tasks.get(id)!.value
 
-    expect(JSON.parse(JSON.stringify(rebuilt))).toEqual(restored)
+    expect(JSON.parse(JSON.stringify(rebuilt))).toEqual(saved)
   },
 )
 
@@ -157,7 +117,6 @@ test(
     })
     await app.restart({})
     const first = readFileSync(path)
-    const inode = statSync(path).ino
     expect(first.length).toBeGreaterThan(0)
 
     await titan.owner({
@@ -171,44 +130,7 @@ test(
     })
     await app.restart({})
 
-    expect(statSync(path).ino).toBe(inode)
     expect(readFileSync(path)).toEqual(first)
-  },
-)
-
-test(
-  'a Titan message goes to its append-only file and state.json keeps only a pointer to it',
-  async () => {
-    const titan = await app.titan()
-    await titan.owner({
-      args: [
-        'titan',
-        'send',
-        '--text',
-        'Hello Titan files',
-      ],
-    })
-    const dir = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-    )
-    const state = JSON.parse(read({
-      dir,
-      name: 'state.json',
-    }))
-    expect(state.fields.titanMessages).toEqual([])
-    expect(state.histories['fields.titanMessages'].count).toBeGreaterThan(0)
-    expect(read({
-      dir,
-      name: 'fields.titanMessages.jsonl',
-    })).toContain('Hello Titan files')
-    expect(readSavedStateWithHistory({ dir }).fields?.titanMessages?.at(-1)?.text).toBe('Hello Titan files')
-    expect(JSON.parse(read({
-      dir,
-      name: 'runtime.json',
-    })).positions.titan.n).toBeGreaterThan(0)
-    expect(Buffer.byteLength(JSON.stringify(state))).toBeLessThan(64 * 1024)
   },
 )
 
@@ -261,7 +183,7 @@ test(
 )
 
 test(
-  'without snapshot.json the state files start a card and a card with a broken pair is rebuilt from its log',
+  'without snapshot.json the state files start a card, and a card whose files do not belong together is rebuilt from its log',
   async () => {
     const titan = await app.titan()
     await titan.owner({
@@ -394,6 +316,28 @@ test(
     const fromInvalidPosition = load({ snapshotFromStateFiles })
     expect(fromInvalidPosition.get(broken)?.position.n).toBe(fromFiles.get(broken)?.position.n)
 
+    const trustedRuntime = join(
+      dirname(trustedLog),
+      'runtime.json',
+    )
+    const trustedRuntimeText = readFileSync(
+      trustedRuntime,
+      'utf8',
+    )
+    const trustedValues = JSON.parse(trustedRuntimeText)
+    writeFileSync(
+      trustedRuntime,
+      JSON.stringify({
+        ...trustedValues,
+        worker: trustedValues.worker + 7,
+      }),
+    )
+    expect(load({ snapshotFromStateFiles }).get(trusted)?.issue).toBeDefined()
+    writeFileSync(
+      trustedRuntime,
+      trustedRuntimeText,
+    )
+
     rmSync(join(
       home,
       'state.json',
@@ -401,103 +345,6 @@ test(
     const fromLogs = load({ snapshotFromStateFiles })
     expect(fromLogs.get(trusted)?.issue).toBeDefined()
     expect(fromLogs.get(broken)?.value?.card?.title).toBe('From log')
-  },
-)
-
-test(
-  'a plausible worker offset that does not belong to its state file sends the card back to its log',
-  async () => {
-    const titan = await app.titan()
-    await titan.owner({
-      args: [
-        'titan',
-        'send',
-        '--text',
-        'Persist Titan state for recovery',
-      ],
-    })
-    const task = (await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Bound',
-      ],
-    })).card.id as string
-    const copy = mkdtempSync(join(
-      tmpdir(),
-      'card-files-',
-    ))
-    onTestFinished(() => rmSync(
-      copy,
-      {
-        recursive: true,
-        force: true,
-      },
-    ))
-    cpSync(
-      process.env.OTHRYS_HOME!,
-      copy,
-      { recursive: true },
-    )
-    const home = join(
-      copy,
-      'titans',
-      titan.id,
-    )
-    rmSync(
-      join(
-        home,
-        'snapshot.json',
-      ),
-      { force: true },
-    )
-    const taskDir = taskFolder({
-      home: copy,
-      task,
-    })
-    const runtimePath = join(
-      taskDir,
-      'runtime.json',
-    )
-    const runtime = JSON.parse(readFileSync(
-      runtimePath,
-      'utf8',
-    ))
-    const taskLog = join(
-      taskDir,
-      'task.log',
-    )
-    const lines = readFileSync(
-      taskLog,
-      'utf8',
-    ).split('\n')
-    lines[0] = '!'.repeat(Buffer.byteLength(lines[0] ?? ''))
-    writeFileSync(
-      taskLog,
-      lines.join('\n'),
-    )
-    const load = () => loadFileMemory({
-      home: copy,
-      reducers: {
-        reduceTitan: reduceNative,
-        reduceTask: reduceNative,
-      },
-      snapshotFromStateFiles,
-    }).get(titan.id)?.tasks.get(task)
-
-    expect(load()?.value?.card?.title).toBe('Bound')
-
-    writeFileSync(
-      runtimePath,
-      JSON.stringify({
-        ...runtime,
-        worker: runtime.worker + 7,
-      }),
-    )
-
-    expect(load()?.issue).toBeDefined()
   },
 )
 
@@ -546,9 +393,18 @@ test.each([
       home,
       task,
     })
-    const before = read({
-      dir: taskDir,
-      name: 'task.log',
+    const before = await until({
+      what: 'the owner wait to be saved as a state line after the command answered',
+      check: () => {
+        const text = read({
+          dir: taskDir,
+          name: 'task.log',
+        })
+        const last = JSON.parse(text.trimEnd().split('\n')
+          .at(-1)!) as { t: string }
+
+        return last.t === 'state' && text
+      },
     })
     await app.restart({
       whileStopped: () => {

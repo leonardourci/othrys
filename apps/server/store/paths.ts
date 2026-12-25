@@ -48,6 +48,12 @@ export function within({
   return !isAbsolute(part) && part !== '..' && !part.startsWith(`..${sep}`)
 }
 
+export function shortHome({ path }: { path: string }): string {
+  const home = homedir()
+
+  return path === home || path.startsWith(home + sep) ? `~${path.slice(home.length)}` : path
+}
+
 export function expandHome({
   path,
   home = homedir(),
