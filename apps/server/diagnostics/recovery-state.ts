@@ -150,7 +150,7 @@ export function recoveryCandidates({
       reason = 'native ownership is unknown'
     }
 
-    if (reason === undefined && session) {
+    if (reason === undefined && session?.work) {
       replies ??= firstReplies({ events: lazyEvents() })
       const original = replies.get(recoveryKey({
         task: card.id,
