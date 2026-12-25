@@ -49,6 +49,8 @@ function stateOf({ machine }: { machine: Machine }): ShownMachine['state'] {
   return machine.asking ? 'asking' : 'away'
 }
 
+const watchedSinceOf = ({ history: { since } }: { history: MachineHistory }) => since === null ? null : Date.parse(since)
+
 function newerAnswer({
   old,
   machine,
@@ -75,7 +77,7 @@ function newerAnswer({
       ...old.charts,
       [rangeOf({ id: range }).last]: history,
     } : old.charts,
-    watchedSince: history ? history.since && Date.parse(history.since) : old.watchedSince,
+    watchedSince: history ? watchedSinceOf({ history }) : old.watchedSince,
   }
 }
 
