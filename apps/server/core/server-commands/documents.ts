@@ -1,4 +1,4 @@
-import { countDocuments, listDocuments } from '#documents/list.ts'
+import { countDocuments, documentTitle, listDocuments } from '#documents/list.ts'
 import { TitanError } from '#store/errors.ts'
 import type { CommandRequest } from './dispatch.ts'
 
@@ -7,7 +7,8 @@ export async function documentsCommand({
   id,
   args,
   send,
-}: Omit<CommandRequest, 'fail'>) {
+  titanId,
+}: Omit<CommandRequest, 'fail'> & { titanId: string }) {
   const [
     action,
     polis,
@@ -15,6 +16,22 @@ export async function documentsCommand({
   ] = args
   const counting = action === 'count' && args.length === 1
   const listing = action === 'list' && args.length === 3
+
+  if (action === 'title' && args.length === 2) {
+    send({
+      ws,
+      message: {
+        type: 'receipt',
+        id,
+        title: documentTitle({
+          file: args[1]!,
+          titanId,
+        }),
+      },
+    })
+
+    return
+  }
 
   const offset = Number(after)
   const validOffset = Number.isInteger(offset) && offset >= 0
@@ -34,7 +51,7 @@ export async function documentsCommand({
 
   if (!listing || !validOffset || polis === undefined) {
     throw new TitanError({
-      message: 'documents expects count, or list <polis> <how many it already has>',
+      message: 'documents expects count, title <file>, or list <polis> <how many it already has>',
       code: 'VALIDATION_ERROR',
     })
   }
