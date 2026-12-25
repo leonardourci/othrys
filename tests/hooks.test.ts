@@ -980,6 +980,13 @@ test(
       process.env.TMPDIR!,
       'without-logs-',
     ))
+    onTestFinished(() => rmSync(
+      homeWithoutLogs,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
 
     for (const name of [
       'settings.json',
@@ -994,12 +1001,21 @@ test(
           homeWithoutLogs,
           name,
         ),
-        {
-          recursive: true,
-          // eslint-disable-next-line othrys/object-params -- Node owns the argument signature.
-          filter: source => !source.endsWith('.log'),
-        },
+        { recursive: true },
       )
+    }
+
+    for (const name of readdirSync(
+      homeWithoutLogs,
+      {
+        recursive: true,
+        encoding: 'utf8',
+      },
+    ).filter(name => name.endsWith('.log'))) {
+      rmSync(join(
+        homeWithoutLogs,
+        name,
+      ))
     }
 
     expect(execFileSync(
