@@ -427,27 +427,46 @@ test(
       ],
     }).every(change => change.splice)).toBe(true)
 
-    for (const after of [
-      [
-        'a',
-        'b',
-        'c',
-        'd',
-      ],
-      [
-        'a',
-        'x',
-        'c',
-      ],
+    for (const {
+      after,
+      splice,
+    } of [
+      {
+        after: [
+          'a',
+          'b',
+          'c',
+          'd',
+        ],
+        splice: {
+          at: 3,
+          remove: 0,
+          values: ['d'],
+        },
+      },
+      {
+        after: [
+          'a',
+          'x',
+          'c',
+        ],
+        splice: {
+          at: 1,
+          remove: 1,
+          values: ['x'],
+        },
+      },
     ]) {
-      expect(record({
+      const changes = record({
         from: [
           'a',
           'b',
           'c',
         ],
         after,
-      })).toHaveLength(1)
+      })
+      expect(changes).toHaveLength(1)
+      expect(changes[0]?.splice).toEqual(splice)
     }
   },
 )
