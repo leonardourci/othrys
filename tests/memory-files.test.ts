@@ -1,4 +1,5 @@
 import { memoryFilePath } from './setup/memory-path.ts'
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -29,11 +30,14 @@ const write = ({
   )
 }
 
+const sha256 = ({ text }: { text: string }) => createHash('sha256').update(text)
+  .digest('hex')
+
 const listed = ({ file }: { file: string }) =>
   othrys.home().memory.find(entry => entry.file === file)
 
 test(
-  'the page lists the memory files on disk, reads one and saves it, and refuses a path outside the memory folder',
+  'the page lists the memory files on disk, reads one and saves it, also a large one, and refuses a path outside the memory folder or another command that large',
   async () => {
     write({
       file: 'projects/listing.md',
@@ -83,7 +87,7 @@ test(
         'save',
         'titans/saved.md',
         '# Saved from the phone\n',
-        '',
+        sha256({ text: '' }),
       ],
     })).toMatchObject({ type: 'receipt' })
     expect(await page.send({
@@ -92,7 +96,7 @@ test(
         'save',
         'titans/saved.md',
         'typed over an older text',
-        '',
+        sha256({ text: '' }),
       ],
     })).toMatchObject({
       type: 'error',
@@ -115,6 +119,21 @@ test(
       check: () => listed({ file: 'titans/saved.md' })?.bytes === Buffer.byteLength('edited on disk'),
     })
 
+    const large = 'A "quoted" line\n'.repeat(120_000)
+    expect(await page.send({
+      name: 'memory',
+      args: [
+        'save',
+        'titans/saved.md',
+        large,
+        sha256({ text: 'edited on disk' }),
+      ],
+    })).toMatchObject({ type: 'receipt' })
+    expect(readFileSync(
+      memoryFilePath({ file: 'titans/saved.md' }),
+      'utf8',
+    )).toBe(large)
+
     for (const file of [
       '../settings.md',
       'projects/../owner.md',
@@ -132,6 +151,14 @@ test(
       })
     }
 
+    await expect(page.send({
+      name: 'task',
+      args: [
+        'create',
+        '--title',
+        'x'.repeat(70_000),
+      ],
+    })).rejects.toThrow('closed while waiting')
     page.close()
   },
 )

@@ -101,6 +101,36 @@ describe(
     )
 
     test(
+      'leaves out the line Claude Code writes itself when it resumes, and keeps its error messages',
+      () => {
+        const { context: resumed } = readConversation({
+          records: [
+            'No response requested.',
+            'API Error: 529 Overloaded',
+          ].map(text => ({
+            type: 'assistant',
+            message: {
+              id: text,
+              model: '<synthetic>',
+              content: [
+                {
+                  type: 'text',
+                  text,
+                },
+              ],
+            },
+          })),
+        })
+        expect(resumed).toMatchObject([
+          {
+            role: 'assistant',
+            blocks: [{ text: 'API Error: 529 Overloaded' }],
+          },
+        ])
+      },
+    )
+
+    test(
       'joins records of one message and keeps full tool arguments and results paired by id',
       () => {
         expect(entries[2]).toMatchObject({

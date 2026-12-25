@@ -4,8 +4,48 @@ import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { vi } from 'vitest'
 
 const CANARY_REF = 'refs/othrys/canary'
+const RELEASES = 'https://github.com/leonardourci/othrys/releases'
+
+export function fakeReleases({
+  asset = () => new Response(
+    null,
+    { status: 404 },
+  ),
+  unpublished = new Set(),
+}: {
+  asset?({ url }: { url: string }): Response
+  unpublished?: ReadonlySet<string>
+} = {}): void {
+  const originalFetch = globalThis.fetch
+
+  // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+  const fetchRelease: typeof fetch = async (
+    input,
+    init,
+  ) => {
+    const url = String(input)
+
+    if (url.startsWith(`${RELEASES}/tag/`)) {
+      return new Response(
+        null,
+        { status: unpublished.has(url.slice(`${RELEASES}/tag/`.length)) ? 404 : 200 },
+      )
+    }
+
+    return url.startsWith(`${RELEASES}/download/`) ? asset({ url }) : originalFetch(
+      input,
+      init,
+    )
+  }
+
+  vi.spyOn(
+    globalThis,
+    'fetch',
+  ).mockImplementation(fetchRelease)
+}
 
 export const git = ({
   cwd,
