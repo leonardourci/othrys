@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { TitanError } from '#store/errors.ts'
 import type { ReplyRoute } from './reply-route.ts'
-import { pressKey, typeInto, type Delivery } from '#integrations/hooks/terminal.ts'
+import { pressKey, typeInto, type Delivery } from '#hooks/terminal.ts'
 import { askHost } from '#core/server-state.ts'
 import type { ReplyRequest } from './reply.ts'
 

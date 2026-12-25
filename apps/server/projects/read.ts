@@ -8,6 +8,7 @@ import { landingRule } from '#tasks/delivery/model.ts'
 import { titanConfig } from '#titan/config.ts'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
+import { ownerPolis } from '#memory/owner-polis.ts'
 
 export function projectsFor({ state }: { state: TitanState }): TitanProject[] {
   return [...state.projects ?? []].sort((
@@ -160,11 +161,14 @@ export function sharingTitans({
   titanId: string
   name: string
 }) {
+  const polis = ownerPolis({ state: loadTitan({ titanId }).state })
+
   return titanIds().filter(id => id !== titanId)
     .flatMap(id => {
       const state = loadTitan({ titanId: id }).state
+      const showsProject = projectsFor({ state }).some(p => !p.detached && p.name === name)
 
-      if (!projectsFor({ state }).some(p => !p.detached && p.name === name)) {
+      if (!showsProject || ownerPolis({ state }) !== polis) {
         return []
       }
 

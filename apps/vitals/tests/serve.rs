@@ -7,6 +7,9 @@ use std::{
     process::{Child, Command, Output, Stdio},
 };
 
+#[cfg(unix)]
+const LONGEST_LIFE_SECONDS: u32 = 120;
+
 struct Vitals {
     home: tempfile::TempDir,
     server: Child,
@@ -16,8 +19,23 @@ struct Vitals {
 fn command(home: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_othrys-vitals"));
     command.args(args).env("OTHRYS_VITALS_HOME", home);
+    end_by_itself(&mut command);
     command
 }
+
+/// A test that is killed cannot clean up, so the system ends what it started.
+#[cfg(unix)]
+fn end_by_itself(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    let set_alarm = || {
+        unsafe { libc::alarm(LONGEST_LIFE_SECONDS) };
+        Ok(())
+    };
+    unsafe { command.pre_exec(set_alarm) };
+}
+
+#[cfg(windows)]
+fn end_by_itself(_command: &mut Command) {}
 
 impl Vitals {
     fn serving() -> Self {
@@ -225,11 +243,14 @@ fn any_span_of_the_history_can_be_asked_for() {
     let printed = vitals.run(&[&args[..], &["--points", "1", "--json"]].concat());
     let printed: Value = serde_json::from_slice(&printed.stdout).unwrap();
     assert_eq!(printed, thinned);
+    assert!(!vitals
+        .run(&[&args[..], &["--points", "1"]].concat())
+        .status
+        .success());
     for points in ["0", "2001", "many"] {
         let path = format!("GET {span}&points={points}");
         assert_eq!(vitals.ask(&path, &[], "").0, 400);
     }
-
     let text = String::from_utf8(vitals.run(&args).stdout).unwrap();
     assert!(text.contains("2.7 (most 3)"), "{text}");
     assert!(text.contains("Hot for 2 minutes"), "{text}");
@@ -404,9 +425,10 @@ impl Drop for Stopped {
 #[test]
 fn a_run_shows_its_use_while_it_goes_on_and_after_a_restart() {
     let mut vitals = Vitals::serving();
-    let script = "while :; do sleep 0.05; done";
-    let busy = Command::new("sh").args(["-c", script]).spawn().unwrap();
-    let busy = Stopped(busy);
+    let mut busy = Command::new("sh");
+    busy.args(["-c", "while :; do sleep 0.05; done"]);
+    end_by_itself(&mut busy);
+    let busy = Stopped(busy.spawn().unwrap());
     let start = json!({ "id": "1", "name": "Busy", "pid": busy.0.id() }).to_string();
     let json = "Content-Type: application/json";
     assert_eq!(vitals.ask("POST /v1/runs", &[json], &start).0, 200);
@@ -445,7 +467,6 @@ fn only_programs_on_this_computer_say_what_runs_here() {
     assert_eq!(vitals.ask("POST /v1/runs", &[json], body).0, 200);
 }
 
-/// The same fields everywhere; what one computer does not know may be null.
 fn same_shape(recorded: &Value, given: &Value, place: &str) {
     match (recorded, given) {
         (Value::Null, _) | (_, Value::Null) => {}

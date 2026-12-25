@@ -1,18 +1,30 @@
 import { useSyncExternalStore } from 'react'
 
-let open = false
+interface UsageOpen {
+  open: boolean
+  moment?: number
+}
+
+let current: UsageOpen = { open: false }
 const listeners = new Set<() => void>()
 
-const setOpen = ({ value }: { value: boolean }) => {
-  open = value
+const show = ({ next }: { next: UsageOpen }) => {
+  current = next
 
   for (const listener of listeners) {
     listener()
   }
 }
 
-export const openUsage = () => setOpen({ value: true })
-export const closeUsage = () => setOpen({ value: false })
+export const openUsage = () => show({ next: { open: true } })
+export const closeUsage = () => show({ next: { open: false } })
+
+export const openMachineAt = ({ at }: { at: string }) => show({
+  next: {
+    open: true,
+    moment: Date.parse(at),
+  },
+})
 
 // eslint-disable-next-line othrys/object-params -- React owns the subscribe signature.
 const subscribe: Parameters<typeof useSyncExternalStore>[0] = listener => {
@@ -25,5 +37,5 @@ const subscribe: Parameters<typeof useSyncExternalStore>[0] = listener => {
 
 export const useUsageOpen = () => useSyncExternalStore(
   subscribe,
-  () => open,
+  () => current,
 )

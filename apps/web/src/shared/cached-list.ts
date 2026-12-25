@@ -154,6 +154,47 @@ function read<T>({
   entry.reading = reading
 }
 
+function useList<T>({ entry }: { entry: Entry }): CachedList<T> {
+  const subscribe = useCallback(
+    // eslint-disable-next-line othrys/object-params -- React owns the subscribe signature.
+    (listener: () => void) => {
+      entry.listeners.add(listener)
+
+      return () => entry.listeners.delete(listener)
+    },
+    [entry],
+  )
+
+  return useSyncExternalStore(
+    subscribe,
+    () => entry.list,
+  ) as CachedList<T>
+}
+
+export function receiveValue({
+  key,
+  value,
+}: {
+  key: string
+  value: unknown
+}): void {
+  const entry = entryFor({ key })
+
+  if (entry.list.value !== value) {
+    publish({
+      key,
+      entry,
+      list: {
+        value,
+        reloading: false,
+      },
+    })
+  }
+}
+
+export const useReceivedValue = <T>({ key }: { key: string }): T | undefined =>
+  useList<T>({ entry: entryFor({ key }) }).value
+
 export function useCachedList<T>({
   key,
   connected,
@@ -172,19 +213,7 @@ export function useCachedList<T>({
     savedCopyValid,
   })
   const latest = useStableActions({ actions: { fetch } })
-  const subscribe = useCallback(
-    // eslint-disable-next-line othrys/object-params -- React owns the subscribe signature.
-    (listener: () => void) => {
-      entry.listeners.add(listener)
-
-      return () => entry.listeners.delete(listener)
-    },
-    [entry],
-  )
-  const list = useSyncExternalStore(
-    subscribe,
-    () => entry.list,
-  ) as CachedList<T>
+  const list = useList<T>({ entry })
 
   useEffect(
     () => {

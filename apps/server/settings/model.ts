@@ -6,7 +6,7 @@ import type { ViewPreferences } from '#preferences/model.ts'
 import type { UpgradeChannel } from '#upgrade/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { SeenChanges } from '#changelog/seen.ts'
-import type { Polis } from '#poleis/poleis.service.ts'
+import type { PageProject, Polis } from '#poleis/poleis.service.ts'
 
 export const SHARED_VIEW_KEYS = [
   'theme',
@@ -89,6 +89,7 @@ export interface Settings extends SharedView {
 export type PageSettings = Settings & {
   titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>>
   poleis: Record<string, Polis>
+  projects: Record<string, PageProject>
 }
 
 export const SETTING_KEYS = [

@@ -19,7 +19,7 @@ import { SettingsJson } from './settings-json.tsx'
 import { SettingsLayout } from './settings-layout.tsx'
 import { lastSection, POLEIS_SECTION, rememberSection } from './section-route.ts'
 import { About } from '#web-app/about.tsx'
-import { NewPolisForm } from '#web-app/new-menu.tsx'
+import { NewPolisForm, type CreateTitan } from '#web-app/new-menu.tsx'
 import { Button, NumberField, Switch } from '#web-shared/ui/controls.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { SearchBar } from '#web-shared/ui/search-bar.tsx'
@@ -33,7 +33,7 @@ import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, Cod
 import { Help, HideDone } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
-import { SEND_WAY } from '#web-titan/composer-queue.tsx'
+import { SEND_WAY } from '#web-chat/composer-queue.tsx'
 import { keysInText, SETTINGS_SECTIONS, searchSettings, type SettingEntry } from './entries.ts'
 
 const UNITS: Record<string, string> = {
@@ -508,6 +508,7 @@ function Empty({
 
 export function SettingsPage({
   titans,
+  createTitan,
   workspaces,
   memory,
   commandFor,
@@ -529,6 +530,7 @@ export function SettingsPage({
   showAsJson,
 }: Saving & {
   titans: TitanSummary[]
+  createTitan: CreateTitan
   workspaces: TitanWorkspace[]
   memory: MemoryFile[]
   commandFor({ id }: { id: string }): Command
@@ -749,6 +751,7 @@ export function SettingsPage({
                   <PoleisSettings
                     key={match.entry.id}
                     titans={titans}
+                    createTitan={createTitan}
                     poleis={poleis}
                     workspaces={workspaces}
                     hidden={settings.hiddenTitans}

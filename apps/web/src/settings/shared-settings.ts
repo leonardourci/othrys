@@ -35,6 +35,7 @@ const titanSettings = ({
 }
 
 const NO_POLEIS: PageSettings['poleis'] = {}
+const NO_PROJECTS: PageSettings['projects'] = {}
 
 const resources = new Map<string, ReturnType<typeof createShared>>()
 
@@ -62,6 +63,7 @@ const applied = ({
     helperTurnMinutes: settings.helperTurnMinutes,
     reviewMinutes: settings.reviewMinutes,
     poleis: settings.poleis,
+    projects: settings.projects,
     titans: titanId && own ? {
       ...settings.titans,
       [titanId]: {
@@ -201,4 +203,8 @@ export function saveSharedSettings({
     },
     targets: Object.keys(patch),
   })
+}
+
+export function usePageProjects(): PageSettings['projects'] {
+  return useSharedSettingsState()?.settings.projects ?? NO_PROJECTS
 }

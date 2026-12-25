@@ -1,9 +1,9 @@
 import { readFileSync, realpathSync } from 'node:fs'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
-import { polisFor } from '#poleis/poleis.service.ts'
+import { poleisOfProject } from '#poleis/poleis.service.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
@@ -15,6 +15,7 @@ import { documentFileSteps, DOCUMENTS, EXTENSIONS, type DocumentFile } from './f
 import { documentsDir } from './folder.ts'
 
 const PAGE = 40
+const FOLDERS_BELOW = 1
 const NAMED = /documents\/[\w./-]+?\.(?:md|html)/g
 
 export interface DocumentEntry {
@@ -47,7 +48,7 @@ const polisOfTitan = ({
   return settings && (settings.polis ?? DEFAULT_POLIS)
 }
 
-function poleisOfProject({
+function poleisOfNamedProject({
   document,
   project,
 }: {
@@ -59,16 +60,11 @@ function poleisOfProject({
     , settings,
   ] = Object.entries(document.projects)
     .find(([name]) => projectFolderName({ name }) === folder) ?? []
-  const covering = settings?.repo ? polisFor({ folders: [settings.repo] }) : undefined
 
-  if (covering?.folder) {
-    return [covering.polis]
-  }
-
-  return (settings?.titans ?? []).flatMap(titan => polisOfTitan({
+  return settings ? poleisOfProject({
     document,
-    titan,
-  }) ?? [])
+    project: settings,
+  }) : []
 }
 
 // KEEP: a card that did not change stays the same object, so each is searched once.
@@ -109,10 +105,18 @@ function* titansNamingDocuments(): Generator<void, Map<string, string>> {
   return found
 }
 
+const isNearTop = ({ file }: { file: string }) => dirname(file).split('/').length <= 1 + FOLDERS_BELOW
+
+const isListed = ({
+  file,
+  head,
+}: DocumentFile) => head.hasHeader || isNearTop({ file })
+
 const namesNobody = ({ head }: DocumentFile) => !head.titan && !head.project
 
 function* listedSteps(): Generator<void, Listed[]> {
-  const files = yield* documentFileSteps()
+  const all = yield* documentFileSteps()
+  const files = all.filter(isListed)
   const needsNaming = files.some(namesNobody)
   const naming = needsNaming ? yield* titansNamingDocuments() : undefined
   const { document } = readSettingsFile()
@@ -120,7 +124,7 @@ function* listedSteps(): Generator<void, Listed[]> {
   const projects = [...new Set(files.flatMap(({ head }) => head.project ?? []))]
   const ofProjects = new Map(projects.map(project => [
     project,
-    poleisOfProject({
+    poleisOfNamedProject({
       document,
       project,
     }),

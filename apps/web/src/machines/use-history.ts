@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo } from 'react'
 import type { HistoryPoint, MachineHistory } from '#machines/model.ts'
 import type { Command } from '#web-app/connection.ts'
-import { failureText } from '#web-models/account-row.tsx'
-import { MINUTE_MS, rangeOf, type RangeId, type Span } from './ranges.ts'
+import { MINUTE_MS, type RangeId, type Span } from './ranges.ts'
+import { useLastShown, usePages } from './use-pages.ts'
 
 export interface ShownPoint extends HistoryPoint {
   from: number
@@ -23,33 +23,6 @@ export interface HistoryView {
     first?: number
   }
   since?: number
-}
-
-const minuteNow = () => Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS
-
-function pagesOf({
-  range,
-  newest,
-  back,
-}: {
-  range: RangeId
-  newest: number
-  back: number
-}): Span[] {
-  const length = rangeOf({ id: range }).ms
-  const first = Math.floor(back / length)
-  const last = Math.ceil((back + length) / length) - 1
-
-  return Array.from(
-    { length: last - first + 1 },
-    (
-      _,
-      index,
-    ) => ({
-      from: newest - (first + index + 1) * length,
-      to: newest - (first + index) * length,
-    }),
-  ).reverse()
 }
 
 function shownPoints({ histories }: { histories: MachineHistory[] }): ShownPoint[] {
@@ -172,139 +145,40 @@ export function useHistory({
   pale: boolean
   error?: string
 } {
-  const [
-    newest,
-    setNewest,
-  ] = useState(minuteNow)
-  const [
-    histories,
-    setHistories,
-  ] = useState<ReadonlyMap<string, MachineHistory>>(new Map())
-  const [
-    shown,
-    setShown,
-  ] = useState<{
-    address: string
-    range: RangeId
-    view: HistoryView
-  }>()
-  const [
+  const {
+    span,
+    pages,
+    answers,
     error,
-    setError,
-  ] = useState<string>()
-  const asked = useRef(new Set<string>())
-  const moves = range !== 'all'
-
-  useEffect(
-    () => {
-      if (!moves) {
-        return
-      }
-
-      const timer = setInterval(
-        () => setNewest(minuteNow()),
-        MINUTE_MS,
-      )
-
-      return () => clearInterval(timer)
-    },
-    [moves],
-  )
-
-  const wanted = useMemo(
-    () => pagesOf({
-      range,
-      newest,
-      back,
-    }).map(page => ({
-      page,
-      key: `${address} ${page.from} ${page.to}`,
-    })),
-    [
-      address,
-      back,
-      newest,
-      range,
-    ],
-  )
-
-  useEffect(
-    () => {
-      for (const {
-        page,
-        key,
-      } of wanted) {
-        if (histories.has(key) || asked.current.has(key)) {
-          continue
-        }
-
-        asked.current.add(key)
-        command({
-          name: 'machines',
-          args: [
-            '--address',
-            address,
-            '--from',
-            new Date(page.from).toISOString(),
-            '--to',
-            new Date(page.to).toISOString(),
-            '--points',
-            String(points),
-          ],
-        }).then(
-          ({ history }) => {
-            setHistories(old => new Map(moves ? [] : old).set(
-              key,
-              history as MachineHistory,
-            ))
-            setError(undefined)
-          },
-          (failure: unknown) => setError(failureText({ error: failure })),
-        )
-          .finally(() => asked.current.delete(key))
-      }
-    },
-    [
-      address,
-      command,
-      histories,
-      moves,
-      points,
-      wanted,
-    ],
-  )
-
+  } = usePages<MachineHistory>({
+    command,
+    address,
+    range,
+    back,
+    parts: points,
+    wanted: 'history',
+  })
   const view = useMemo(
     () => viewOf({
-      span: {
-        from: newest - back - rangeOf({ id: range }).ms,
-        to: newest - back,
-      },
-      pages: wanted.map(({ page }) => page),
-      answers: wanted.map(({ key }) => histories.get(key)),
+      span,
+      pages,
+      answers,
     }),
     [
-      back,
-      histories,
-      newest,
-      range,
-      wanted,
+      answers,
+      pages,
+      span,
     ],
   )
-
-  if (view && view !== shown?.view) {
-    setShown({
-      address,
-      range,
-      view,
-    })
-  }
-
-  const last = shown?.address === address ? shown : undefined
+  const shown = useLastShown({
+    value: view,
+    address,
+    range,
+  })
 
   return {
-    view: view ?? last?.view,
-    pale: !view && (last?.range !== range || !moves),
+    view: shown.value,
+    pale: shown.pale,
     error: view ? undefined : error,
   }
 }

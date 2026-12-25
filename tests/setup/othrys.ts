@@ -330,6 +330,7 @@ export interface OthrysOptions {
   stopGrace?: number
   probeTimeout?: number
   taskFilesRecheckMs?: number
+  heatCheckMs?: number
   build?: string
   keepHelperOff?: boolean
 }
@@ -351,6 +352,7 @@ export async function startOthrys({
   stopGrace,
   probeTimeout,
   taskFilesRecheckMs,
+  heatCheckMs,
   build,
   keepHelperOff = true,
 }: OthrysOptions = {}) {
@@ -411,6 +413,7 @@ export async function startOthrys({
       stopGrace,
       probeTimeout,
       taskFilesRecheckMs,
+      heatCheckMs,
       build,
       keepHelperOff,
     })
@@ -423,12 +426,14 @@ export async function startOthrys({
     return server
   }
 
-  const stop = async () => {
+  const close = async ({ restarting }: { restarting: boolean }) => {
     homePage?.close()
     homePage = undefined
-    await server?.close()
+    await server?.close({ restarting })
     server = undefined
   }
+
+  const stop = () => close({ restarting: false })
 
   try {
     await start()
@@ -481,7 +486,7 @@ export async function startOthrys({
       followDelay?: number
       restored?: { id: string }
     } = {}) => {
-      await stop()
+      await close({ restarting: true })
       await closeNativeHomes()
       forgetFinishedTitans()
       await whileStopped?.()

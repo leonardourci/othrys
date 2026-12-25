@@ -73,6 +73,15 @@ fn exit_without_clients_requires_a_duration() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("requires a number of seconds"));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_request_to_stop_right_after_the_start_ends_it_cleanly() {
+    let cache = tempfile::tempdir().unwrap();
+    let (mut running, _url) = start(cache.path(), &[]);
+    unsafe { libc::kill(running.0.id() as i32, libc::SIGTERM) };
+    assert!(running.0.wait().unwrap().success());
+}
+
 #[tokio::test]
 async fn it_stays_while_a_client_listens_and_exits_by_itself_once_none_does() {
     let cache = tempfile::tempdir().unwrap();
