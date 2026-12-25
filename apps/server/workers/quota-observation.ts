@@ -313,7 +313,8 @@ function quotaNotices({ state }: { state: TitanState }) {
       return `${card.id} (${card.title})${reset}`
     })
     const text = `${reason}. Waiting cards: ${descriptions.join(', ')}.`
-    const existing = state.contextNotes?.find(note => note.quotaAccount === account)
+    const existing = state.contextNotes?.find(note =>
+      note.quotaAccount === account && !runsOutNote({ note }))
     const newEpisode = state.eventIds[`${episode}:workers`] === undefined
     const changed = existing && existing.text !== text
 

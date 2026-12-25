@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { useFakeClock } from './setup/clock.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -9,6 +10,11 @@ import { editSettings } from './setup/settings-file.ts'
 
 const START = '2026-01-05T10:00:00Z'
 const HALF_AN_HOUR_LATER = '2026-01-05T10:30:00Z'
+const FIVE_HOURS_USED_UP = {
+  status: 'rejected',
+  rateLimitType: 'five_hour',
+  resetsAt: Date.parse('2099-01-01T21:00:00Z') / 1000,
+} as const
 
 let othrys: Othrys
 
@@ -70,15 +76,18 @@ async function startAtWork({
   titan,
   key,
   account,
+  refused = false,
 }: {
   titan: Titan
   key: string
   account: string
+  refused?: boolean
 }): Promise<string> {
   const turn = othrys.claude.plan({
     titan: titan.id,
     match: ({ text }) => text.includes(`Brief for ${key}`),
     hold: true,
+    ...(refused ? { quota: FIVE_HOURS_USED_UP } : {}),
   })
   onTestFinished(turn.release)
   const { card } = await titan.owner({
@@ -171,6 +180,65 @@ test(
     expect(moved.received[0]).toContain(command[2]!)
     expect(before[0]!.closed).toBe(true)
     expect(loadTitan({ titanId: titan.id }).state.cards[task]?.agent?.account).toBe('claude:roomy')
+  },
+)
+
+test(
+  'an account that stops after Titan heard that it runs out is announced once, also when Titan is done with that line',
+  async () => {
+    const titan = await othrys.titan()
+    login({
+      name: 'stopping',
+      answer: 'five-hours-going',
+    })
+    login({
+      name: 'titans-own',
+      answer: 'week-only',
+    })
+    usePolis({
+      titan,
+      accounts: [
+        'claude:titans-own',
+        'claude:stopping',
+      ],
+    })
+    const session = await titan.chat({ text: 'Good morning' })
+    await startAtWork({
+      titan,
+      key: 'goes-on',
+      account: 'claude:stopping',
+    })
+    await until({
+      what: 'Titan to hear that the account runs out',
+      check: () => session.received.some(text => text.includes('claude:stopping runs out of the 5 hours')),
+    })
+    await startAtWork({
+      titan,
+      key: 'cut-off',
+      account: 'claude:stopping',
+      refused: true,
+    })
+    await until({
+      what: 'Titan to hear that the account stopped',
+      check: () => session.received.some(text => text.includes('claude:stopping refused the last try')) && session.answered === session.received.length,
+    })
+    const stops = () => readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    }).filter(event => event.type === 'titan.message' && event.data.text.startsWith('claude:stopping refused the last try'))
+    await titan.as({ session }).run({
+      args: [
+        'titan',
+        'processed',
+        stops()[0]!.id,
+      ],
+    })
+    await titan.chat({ text: 'Anything new?' })
+    await until({
+      what: 'Titan to answer after it was done with the line',
+      check: () => session.received.some(text => text.includes('Anything new?')) && session.answered === session.received.length,
+    })
+    expect(stops()).toHaveLength(1)
   },
 )
 
