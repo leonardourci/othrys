@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { DocumentEntry } from '#documents/list.ts'
 import { memoryPath, saveMemory } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -408,7 +408,7 @@ test(
 )
 
 test(
-  'the address of an HTML document opens that one only, locked in, and without the packer the page still shows',
+  'the address of an HTML document opens that one only and is locked in',
   async () => {
     const { mine } = await inPoleis()
     write({
@@ -450,6 +450,56 @@ test(
     two.searchParams.delete('key')
     expect((await fetch(two)).status).toBe(401)
     expect(await ask({ file: 'documents/../settings.json' })).toMatchObject({ type: 'error' })
+    page.close()
+  },
+)
+
+test(
+  'without the packer a page with a picture beside it is refused its packed form and still shows as it is',
+  async () => {
+    const { mine } = await inPoleis()
+    vi.stubEnv(
+      'PATH',
+      mkdtempSync(join(
+        tmpdir(),
+        'no-packer-',
+      )),
+    )
+    onTestFinished(() => vi.unstubAllEnvs())
+    write({
+      file: 'unpacked/dot.png',
+      content: PIXEL,
+    })
+    write({
+      file: 'unpacked/page.html',
+      content: '<p>Plain words</p><img src="dot.png" alt="A dot">',
+    })
+    const page = await mine.page()
+    const ask = ({ args }: { args: string[] }) => page.send({
+      name: 'documents',
+      args: [
+        'page',
+        'documents/unpacked/page.html',
+        ...args,
+      ],
+    })
+    const plain = await ask({ args: [] }) as unknown as {
+      address: string
+      whole: boolean
+    }
+    expect(plain.whole).toBe(false)
+    expect(await ask({ args: ['packed'] })).toMatchObject({ type: 'error' })
+    expect(await ask({
+      args: [
+        'packed',
+        'extra',
+      ],
+    })).toMatchObject({ type: 'error' })
+    const opened = await fetch(new URL(
+      plain.address,
+      `http://127.0.0.1:${othrys.port()}`,
+    ))
+    expect(await opened.text()).toContain('Plain words')
     page.close()
   },
 )
