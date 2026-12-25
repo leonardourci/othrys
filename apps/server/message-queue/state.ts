@@ -223,10 +223,9 @@ export function nextBatch({ state }: { state: TitanState }): TitanMessage[] | un
   const queue = queuedTitanMessages({ state })
   const first = queue[0]
 
-  // Refused messages go out again with the account's next try, so the queue must not hand them over itself.
-  const refused = queue.some(message => waitsForQuota({ message }))
+  const leavesRefusedToNextTry = queue.some(message => waitsForQuota({ message }))
 
-  if (titanQueueHeld({ state }) || state.messageQueue?.handed?.length || refused || !first) {
+  if (titanQueueHeld({ state }) || state.messageQueue?.handed?.length || leavesRefusedToNextTry || !first) {
     return undefined
   }
 
