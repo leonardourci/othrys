@@ -5,6 +5,8 @@ import { useCachedList } from '#web-shared/cached-list.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
+import { MatchedText } from '#web-shared/ui/matched-text.tsx'
+import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 
 const ROWS_BEFORE_END = '400px'
@@ -27,16 +29,19 @@ export function DocumentsDialog({
   open({ document }: { document: DocumentEntry }): void
   close(): void
 }) {
+  const search = useListSearch()
+  const query = search.query.trim()
   const read = async ({ after }: { after: number }) => await command({
     name: 'documents',
     args: [
       'list',
       polis,
       String(after),
+      query,
     ],
   }) as unknown as DocumentsPage
   const newest = useCachedList<DocumentsPage>({
-    key: `documents:${polis}`,
+    key: `documents:${polis}:${query}`,
     connected: true,
     open: true,
     fetch: () => read({ after: 0 }),
@@ -54,7 +59,17 @@ export function DocumentsDialog({
   ] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const loading = useRef(false)
-  const first = newest.value
+  const [
+    shown,
+    setShown,
+  ] = useState(newest.value)
+
+  if (newest.value && newest.value !== shown) {
+    setShown(newest.value)
+  }
+
+  const first = newest.value ?? shown
+  const pending = !newest.value && !newest.error
   const documents = [
     ...first?.documents ?? [],
     ...older.below === first ? older.documents : [],
@@ -63,7 +78,7 @@ export function DocumentsDialog({
   const more = !first || documents.length < first.total
 
   const load = async () => {
-    if (loading.current || !first) {
+    if (loading.current || pending || !first) {
       return
     }
 
@@ -118,29 +133,46 @@ export function DocumentsDialog({
 
   return (
     <Dialog title={polis ? `Documents of ${polis}` : 'Documents shared by all'} className="h-dialog-height w-dialog-wide" close={close}>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
-        {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
-        <ul>
-          {documents.map(document => (
-            <li key={document.file}>
-              <Button variant="menu-choice" className="w-full enabled:hover:bg-hover" onClick={() => open({ document })}>
-                <Icon name="file" size={ICON_SIZE.control} />
-                <span className="flex flex-col gap-0.5">
-                  <b>{document.title}</b>
-                  <span className="text-meta text-muted">
-                    {[
-                      document.titan && titanName({ id: document.titan }),
-                      document.project,
-                      document.date,
-                    ].filter(Boolean).join(' · ')}
+      <SearchedList
+        label="Search documents"
+        search={search}
+        hits={first && documents.length}
+        pending={pending}
+        open={({ index }) => open({ document: documents[index]! })}
+      >
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2 pt-0">
+          {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
+          <ul>
+            {documents.map((
+              document,
+              index,
+            ) => (
+              <li key={document.file}>
+                <Button
+                  {...search.row({ index })}
+                  variant="menu-choice"
+                  className="w-full enabled:hover:bg-hover data-marked:bg-hover"
+                  onClick={() => open({ document })}
+                >
+                  <Icon name="file" size={ICON_SIZE.control} />
+                  <span className="flex flex-col gap-0.5 [&_mark]:rounded-xs [&_mark]:bg-gold-wash [&_mark]:text-inherit">
+                    <b><MatchedText text={document.title} ranges={document.titleRanges ?? []} /></b>
+                    {document.excerpt && <span className="truncate text-meta"><MatchedText {...document.excerpt} /></span>}
+                    <span className="text-meta text-muted">
+                      {[
+                        document.titan && titanName({ id: document.titan }),
+                        document.project,
+                        document.date,
+                      ].filter(Boolean).join(' · ')}
+                    </span>
                   </span>
-                </span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-        <div ref={end} role="status" className="px-2 text-muted">{more && !error ? 'Loading documents…' : ''}</div>
-      </div>
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <div ref={end} role="status" className="px-2 text-muted">{more && !error ? 'Loading documents…' : ''}</div>
+        </div>
+      </SearchedList>
     </Dialog>
   )
 }
