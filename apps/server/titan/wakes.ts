@@ -5,7 +5,8 @@ import { recordContext } from './file-context.ts'
 import { WAKE_TURN } from './wake-ids.ts'
 import { sessionFields } from '#workers/session-facts.ts'
 import type { TitanState } from '#core/model.ts'
-import { QUIET_REPLY, reportActor } from './titan.ts'
+import { isCommand, queuedTitanMessages } from '#message-queue/state.ts'
+import { QUIET_REPLY, reportActor, titanDelivery } from './titan.ts'
 import { ownerActor } from '#core/actors.ts'
 import { taskMention } from './mentions.ts'
 import type { AgentRef } from '#workers/model.ts'
@@ -152,6 +153,7 @@ export function findTitanTurnToResume({
 }): {
   resumeAttemptId: string
   resumeMessage: string
+  carried: string[]
 } | undefined {
   const session = state.sessions?.[sessionId({ agent })]
   const lastFinishedSeq = session?.turnFinishedSeq ?? 0
@@ -230,6 +232,8 @@ export function findTitanTurnToResume({
     finishedThrough ?? lastFinishedTurn?.seq ?? 0,
     source ? source.seq - 1 : Infinity,
   )
+  const handed = queuedTitanMessages({ state })
+    .filter(message => state.messageQueue?.handed?.includes(message.id) && !isCommand({ message }))
   const notForThisTurn = new Set((state.titanMessages ?? [])
     .filter(message => message.stopped || message.queued && !message.received)
     .map(message => message.id))
@@ -262,7 +266,7 @@ export function findTitanTurnToResume({
   const isStallCheck = /^(stall|wait|unconfirmed):/.test(cutTitanTurn.id)
   const unfinishedWork: string[] = []
 
-  if (unansweredMessages.length) {
+  if (unansweredMessages.length || handed.length) {
     unfinishedWork.push('the owner messages listed below')
   }
 
@@ -277,8 +281,10 @@ export function findTitanTurnToResume({
   }
 
   const interruptedWork = unfinishedWork.join(' and ') || 'a turn'
-  const ownerReads = unansweredMessages.map(id =>
-    `Read owner message ${JSON.stringify(id)} in titan.log in full.`)
+  const ownerReads = [
+    ...unansweredMessages.map(id => `Read owner message ${JSON.stringify(id)} in titan.log in full.`),
+    ...handed.map(message => `Owner message:\n${sealed({ text: titanDelivery({ message }) })}`),
+  ]
 
   const {
     cut,
@@ -293,6 +299,7 @@ export function findTitanTurnToResume({
 
   return {
     resumeAttemptId,
+    carried: handed.map(message => message.id),
     resumeMessage: `<othrys-wake>${cut} cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and ${tell}.\n${[...ownerReads].join('\n')}\n${ownerWaitingText({ state })}\n${REPLY_RULES}</othrys-wake>`,
   }
 }

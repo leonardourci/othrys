@@ -458,6 +458,52 @@ test(
 )
 
 test(
+  'a queued message Titan was working on when a restart cut its turn comes back in the resumed turn and not again after it',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Open the pier' })
+    await idle({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Paint the railing'),
+      hold: true,
+    })
+    await queueMessage({
+      titan,
+      text: 'Paint the railing',
+    })
+    await until({
+      what: 'Titan to work on the message',
+      check: () => inputsWith({
+        titan,
+        text: 'Paint the railing',
+      }).length === 1,
+    })
+    await queueMessage({
+      titan,
+      text: 'Sweep the pier',
+    })
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the message behind it to follow the resumed turn',
+      check: () => inputsWith({
+        titan,
+        text: 'Sweep the pier',
+      }).length === 1,
+    })
+    const [
+      , again,
+      ...more
+    ] = inputsWith({
+      titan,
+      text: 'Paint the railing',
+    })
+    expect(again).toContain('restart cut your last turn')
+    expect(more).toEqual([])
+  },
+)
+
+test(
   'a queued /inscribe-compact goes alone: the inscribe, then the compaction, then the messages queued after it together',
   async () => {
     const titan = await othrys.titan()
