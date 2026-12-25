@@ -1,8 +1,8 @@
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import type { Scheme } from './drawing-page.tsx'
 
-export type Mode = 'play' | 'comment'
-export type Width = 'computer' | 'phone'
+type Mode = 'play' | 'comment'
+type Width = 'computer' | 'phone'
 
 export interface Base {
   mode: Mode
