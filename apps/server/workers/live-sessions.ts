@@ -1541,6 +1541,10 @@ export function createLiveSessions({
     }
 
     const fail = async () => {
+      if (currentOwner().live.has(key)) {
+        return
+      }
+
       if (cutTurn) {
         await recordTurnOutcome({ outcome: cutTurn })
 
