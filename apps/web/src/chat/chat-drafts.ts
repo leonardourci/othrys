@@ -59,6 +59,17 @@ export function receiveDrafts({
   }
 }
 
+export const openDrafts = ({
+  titanId,
+  chat,
+}: {
+  titanId: string
+  chat: string
+}): ChatDrafts | undefined => entries.get(draftKey({
+  titanId,
+  chat,
+}))?.drafts
+
 export function useDraftSnapshot({ drafts }: { drafts: ChatDrafts }) {
   return useStore(drafts.settled)
 }

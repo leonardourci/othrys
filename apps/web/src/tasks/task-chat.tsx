@@ -1,4 +1,6 @@
 import { ChatConnectedContext, ChatPlaceContext } from '#web-chat/chat-pictures.ts'
+import { commentsOnDrawing } from '#titan/comment-message.ts'
+import { DrawingNotes } from '#web-drawings/drawing-notes.tsx'
 import { joinMessageParts } from '#titan/history.ts'
 import { liveStatusLabel, observedStatus } from './observed-status.ts'
 import type { PendingTurn } from '#web-agents/pending-turns.ts'
@@ -329,7 +331,8 @@ export function TaskChat({
     queue?: boolean
   }) => {
     const existing = resource.snapshot().intents.find(intent => intent.id === id)
-    const toTitan = existing ? existing.patch.toTitan === true : answeringTitan
+    const toTitan = existing ? existing.patch.toTitan === true
+      : answeringTitan && !commentsOnDrawing({ text })
     const queued = existing ? existing.patch.queued === true : queue
 
     if (existing && existing.stage !== 'confirmed') {
@@ -467,6 +470,10 @@ export function TaskChat({
     </Running>
   )
 
+  const notesOnDrawing = draft.comments.some(({ drawing }) => drawing)
+  const receiver = !answeringTitan ? 'worker' : notesOnDrawing ? 'worker and Titan' : 'Titan'
+  const firstWords = neverStarted({ card }) ? 'What should the agent do first?' : `Message ${receiver}…`
+
   return (
     <section className={`task-chat flex min-h-0 min-w-0 flex-col border-l border-line ${CHAT_FRAME}`} aria-label={`Worker chat for ${card.title}`}>
       <ChatPlaceContext value={place}>
@@ -556,6 +563,7 @@ export function TaskChat({
           />
         </div>
       )}
+      <DrawingNotes drafts={drafts} />
       <Composer
         showFocusShortcut
         titanId={titanId}
@@ -577,9 +585,9 @@ export function TaskChat({
         stopLabel="Stop worker"
         queue={queue}
         stopTitle="Stop worker’s turn"
-        fieldLabel={answeringTitan ? 'Message Titan' : 'Message worker'}
-        placeholder={answeringTitan ? 'Message Titan…' : neverStarted({ card }) ? 'What should the agent do first?' : 'Message worker…'}
-        sendLabel={answeringTitan ? 'Send to Titan' : 'Send to worker'}
+        fieldLabel={`Message ${receiver}`}
+        placeholder={answeringTitan ? `Message ${receiver}…` : firstWords}
+        sendLabel={`Send to ${receiver}`}
         unavailable={!connected || assigning || card.createdSeq === 0}
         loadComment={thread.loadComment}
         command={async ({

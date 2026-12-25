@@ -1,3 +1,4 @@
+import { log } from '#web-app/log.ts'
 import { useRememberedScroll } from '#web-app/remembered-scroll.ts'
 import { forgetSessionView, useSessionView } from '#web-app/session-view.ts'
 import { taskViewKey } from './task-view.ts'
@@ -11,6 +12,7 @@ import { CardSummary, TaskLabels, cardTint } from './card-summary.tsx'
 import { AgentDetails } from '#web-agents/agent-details.tsx'
 import { memo, useCallback, useMemo, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ReminderEditor, ReminderLabel, type ReminderDraft } from './reminder.tsx'
+import type { SentPlace } from '#titan/comment-message.ts'
 import type { Card as CardData, SavedLabelColor } from '#tasks/model.ts'
 import { OwnTask } from './task-reference.tsx'
 import { shortModel } from '#web-accounts/model-chip.tsx'
@@ -35,6 +37,11 @@ import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Icon } from '#web-shared/icons.tsx'
 import { relativeTime } from './brief.ts'
 import { CardLinks } from './card-links.tsx'
+import { DrawingTile } from '#web-drawings/drawing-tile.tsx'
+import { DrawingView } from '#web-drawings/drawing-view.tsx'
+import { drawingShown, useOpenDrawing } from '#web-drawings/open-drawing.ts'
+import { ShowPlaceContext } from '#web-drawings/show-place.ts'
+import { useDrawingAddresses } from '#web-drawings/use-addresses.ts'
 import { TaskTotals } from './task-totals.tsx'
 import { KeptCopy } from './kept-copy.tsx'
 import { CardState } from './card-state.tsx'
@@ -323,6 +330,78 @@ export const TitanCard = memo(function TitanCard({
     },
     [selected],
   )
+  const [
+    openDrawing,
+    setOpenDrawing,
+  ] = useOpenDrawing({
+    titanId,
+    task: card.id,
+  })
+  const [
+    chatOverDrawing,
+    setChatOverDrawing,
+  ] = useState(false)
+  const wasSelected = useRef(selected)
+  useEffect(
+    () => {
+      if (wasSelected.current && !selected) {
+        setOpenDrawing(null)
+      }
+
+      wasSelected.current = selected
+    },
+    [selected],
+  )
+  const drawing = selected ? drawingShown({
+    open: openDrawing,
+    card,
+  }) : undefined
+  // KEEP: Opened by name from here on, so it stays open once this look has made it old news.
+  const asked = selected && openDrawing !== null && openDrawing.name !== drawing?.name
+  useEffect(
+    () => {
+      if (asked) {
+        setOpenDrawing(drawing ? { name: drawing.name } : null)
+      }
+    },
+    [asked],
+  )
+  const showPlace = useCallback(
+    ({ place }: { place: SentPlace }) => {
+      const marked = card.drawings?.find(({
+        title,
+        versions,
+      }) => title === place.title && versions.some(({ number }) => number === place.version))
+
+      if (!marked || !place.selector) {
+        notify({ text: 'This place is no longer on the card’s drawings' })
+
+        return
+      }
+
+      setChatOverDrawing(false)
+      setOpenDrawing({
+        name: marked.name,
+        version: marked.versions.at(-1)?.number === place.version ? undefined : place.version,
+        place: {
+          selector: place.selector,
+          at: performance.now(),
+        },
+      })
+    },
+    [
+      card.drawings,
+      notify,
+      setOpenDrawing,
+    ],
+  )
+  const drawingAddress = useDrawingAddresses({
+    card,
+    titanId,
+    command,
+    connected,
+    wanted: selected,
+  })
   const contextScroll = useRememberedScroll({
     key: taskViewKey({
       titanId,
@@ -341,7 +420,7 @@ export const TitanCard = memo(function TitanCard({
   })
   const visibleTab = !phoneTabs && tab === 'chat' ? 'context' : tab
   const chatTab = visibleTab === 'chat'
-  const chatOnly = !editing && (phoneTabs ? chatTab : prefersChatOnly)
+  const chatOnly = !editing && (!!drawing || (phoneTabs ? chatTab : prefersChatOnly))
   const openLayout = cardLayout({
     chatOnly,
     phoneTabs,
@@ -775,8 +854,8 @@ export const TitanCard = memo(function TitanCard({
             </>
           )}
           {floating && (
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              {(phoneTabs || !chatOnly) && !editing && (
+            <div className={`flex min-w-0 items-center justify-between gap-2 ${drawing ? 'hidden' : ''}`}>
+              {!drawing && (phoneTabs || !chatOnly) && !editing && (
                 <Tabs
                   divider={false}
                   prefix={tabsId}
@@ -796,7 +875,7 @@ export const TitanCard = memo(function TitanCard({
                     onClick={toggleChildren}
                   />
                 )}
-                {!phoneTabs && (
+                {!phoneTabs && !drawing && (
                   <IconButton
                     icon={chatOnly ? 'summary_show' : 'summary_hide'}
                     label={chatOnly ? 'Show task summary' : 'Focus on chat'}
@@ -805,12 +884,14 @@ export const TitanCard = memo(function TitanCard({
                     onClick={toggleChatOnly}
                   />
                 )}
-                <IconButton
-                  icon="close"
-                  label="Close"
-                  aria-keyshortcuts="Escape"
-                  onClick={menuActions.close}
-                />
+                {!drawing && (
+                  <IconButton
+                    icon="close"
+                    label="Close"
+                    aria-keyshortcuts="Escape"
+                    onClick={menuActions.close}
+                  />
+                )}
               </div>
             </div>
           )}
@@ -877,6 +958,22 @@ export const TitanCard = memo(function TitanCard({
                   />
                 )}
                 <TaskTotals card={card} now={now} />
+                {!!card.drawings?.length && (
+                  <CardSection heading={card.drawings.length === 1 ? 'Drawing' : 'Drawings'}>
+                    {card.drawings.map(shown => (
+                      <DrawingTile
+                        key={shown.name}
+                        drawing={shown}
+                        address={drawing ? undefined : drawingAddress({
+                          name: shown.name,
+                          version: shown.versions.length,
+                        })}
+                        now={now}
+                        open={() => setOpenDrawing({ name: shown.name })}
+                      />
+                    ))}
+                  </CardSection>
+                )}
                 <CardLinks links={card.links} expanded />
                 {!editing && card.brief?.trim() && <CardSection heading="Description"><CardText card={card} text={card.brief} /></CardSection>}
                 {card.needsYou && (
@@ -925,7 +1022,7 @@ export const TitanCard = memo(function TitanCard({
                 )}
               </CardPanel>
             </div>
-            {chat}
+            <ShowPlaceContext value={showPlace}>{chat}</ShowPlaceContext>
           </div>
         )}
         {reminding && floating === selected && (
@@ -957,7 +1054,15 @@ export const TitanCard = memo(function TitanCard({
           />
         )}
       </CardContent>
-      {floating === selected && (
+      {floating && drawing && phoneTabs && (
+        <IconButton
+          icon="close"
+          label="Close chat"
+          className="absolute top-1.5 right-1.5 z-2"
+          onClick={() => setChatOverDrawing(false)}
+        />
+      )}
+      {floating === selected && !drawing && (
         <>
           <span className={`card-actions-trigger absolute top-1.5 right-1.5 z-2 hidden bg-card-fill touch:flex ${floating ? 'max-phone:top-screen-card-actions' : ''}`}>
             <IconButton
@@ -977,7 +1082,49 @@ export const TitanCard = memo(function TitanCard({
     <ProfileSurface name="task" titanId={titanId}>
       {cardShell({ floating: false })}
       {selected && (
-        <FloatingCard id={card.id} title={card.title}>
+        <FloatingCard
+          id={card.id}
+          title={card.title}
+          chatShown={chatOverDrawing}
+          drawing={drawing && (
+            <DrawingView
+              key={drawing.name}
+              titanId={titanId}
+              task={card.id}
+              drawing={drawing}
+              version={openDrawing?.version}
+              place={openDrawing?.place}
+              address={({ version }) => drawingAddress({
+                name: drawing.name,
+                version,
+              })}
+              phone={phoneTabs}
+              showVersion={({ version }) => setOpenDrawing({
+                name: drawing.name,
+                version,
+              })}
+              showChat={() => setChatOverDrawing(true)}
+              seen={({ version }) => {
+                command({
+                  name: 'drawings',
+                  args: [
+                    'seen',
+                    card.id,
+                    drawing.name,
+                    String(version),
+                  ],
+                }).catch(error => log({
+                  level: 'warn',
+                  operation: 'page.drawing-seen',
+                  titanId,
+                  taskId: card.id,
+                  error,
+                }))
+              }}
+              close={() => setOpenDrawing(null)}
+            />
+          )}
+        >
           {cardShell({ floating: true })}
         </FloatingCard>
       )}

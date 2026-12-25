@@ -298,6 +298,7 @@ export type RepliedEvent = EventBase & {
     control?: boolean
     taskMessage?: boolean
     resumes?: boolean
+    answersTitan?: true
     // When the agent's harness took the message, not only when Othrys handed it over.
     received?: string
   }

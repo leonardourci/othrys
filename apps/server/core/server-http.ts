@@ -281,6 +281,8 @@ export function serveStatic({
           {
             'content-type': MIME['.html'],
             'cache-control': 'no-store',
+            // A drawing's frame can never leave Othrys for another site.
+            'content-security-policy': "frame-src 'self'",
           },
         ).end(html)
 
