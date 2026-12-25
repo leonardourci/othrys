@@ -67,6 +67,11 @@ const STATE_TEXT: Record<Exclude<PageAccount['state'], 'usable'>, string> = {
   'reading': 'Reading…',
 }
 
+export const PALE = 'opacity-60'
+
+export const showsLastNumbers = ({ account }: { account: PageAccount }) => account.state === 'unreadable'
+  && (account.left !== undefined || account.windows.length > 0)
+
 const readyWithoutPlan = ({ account }: { account: PageAccount }) => account.provider === 'pi' && (account.state === 'usable' || account.state === 'not read')
 
 export function AccountStatus({ account }: { account: PageAccount }) {
@@ -75,6 +80,13 @@ export function AccountStatus({ account }: { account: PageAccount }) {
 
   if (readyWithoutPlan({ account })) {
     return <span className="account-status shrink-0 text-ui text-muted">Ready</span>
+  }
+
+  if (showsLastNumbers({ account }) && account.readAt) {
+    const read = `read ${when({ at: account.readAt })}`
+    const text = account.left === undefined ? read : `${account.left}% left · ${read}`
+
+    return <span className={`account-status shrink-0 text-ui whitespace-nowrap ${PALE}`}>{text}</span>
   }
 
   if (account.state !== 'usable') {
