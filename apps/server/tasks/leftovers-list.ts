@@ -5,7 +5,7 @@ import { doneSince } from '#tasks/delivery/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
 import { cleanedFor, cleanupDeadline } from './cleanup.ts'
-import { folderInUse, leftoversIn, linksTo, taskFolders } from './leftovers.ts'
+import { folderInUse, isClone, leftoversIn, linksTo, taskFolders } from './leftovers.ts'
 import type { Card } from './model.ts'
 import { findCard } from './push-rules.ts'
 import { quietRunner } from './run-quietly.ts'
@@ -126,7 +126,7 @@ export async function listLeftovers({
         kind,
         bytes,
         keep,
-        clones,
+        checkouts,
       } of found) {
         const listed = {
           task: card.id,
@@ -143,7 +143,7 @@ export async function listLeftovers({
         } else {
           goes.push({
             ...listed,
-            from: clones.length ? `${from}, asks the remote first` : from,
+            from: checkouts.some(path => isClone({ path })) ? `${from}, asks the remote first` : from,
           })
         }
       }

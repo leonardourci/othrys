@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
@@ -651,7 +651,30 @@ test(
       files: {
         'run.log': 'log',
         'scratch/data.json': '{}',
+        'go/mod/pkg.go': 'package pkg',
       },
+    })
+    chmodSync(
+      join(
+        temp,
+        'go/mod',
+      ),
+      0o555,
+    )
+    const worktree = join(
+      temp,
+      'side',
+    )
+    git({
+      cwd: copy,
+      args: [
+        'worktree',
+        'add',
+        '-q',
+        '-b',
+        'side-work',
+        worktree,
+      ],
     })
     pushedClone({
       path: join(
@@ -741,7 +764,12 @@ test(
         temp,
         'scratch',
       ),
+      join(
+        temp,
+        'go',
+      ),
       silent,
+      worktree,
     ].sort())
     expect(goes.filter(({ from }) => from.endsWith('asks the remote first')).map(({ path }) => path)
       .sort()).toEqual([
@@ -790,5 +818,12 @@ test(
       )),
     })
     expect(allFiles()).toEqual(before.filter(file => !gone.some(path => file === path || file.startsWith(`${path}/`))))
+    expect(git({
+      cwd: copy,
+      args: [
+        'worktree',
+        'list',
+      ],
+    })).not.toContain(worktree)
   },
 )

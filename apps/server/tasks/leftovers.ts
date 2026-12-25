@@ -50,8 +50,8 @@ export interface Leftover {
   kind: LeftoverKind
   bytes: number
   keep?: string
-  // The clones in it, whose remote is asked right before they go.
-  clones: string[]
+  // The clones and worktrees that go with it.
+  checkouts: string[]
 }
 
 export interface TaskFolder {
@@ -66,6 +66,13 @@ const isDirectory = ({ path }: { path: string }) => lstatSync(
   path,
   { throwIfNoEntry: false },
 )?.isDirectory() === true
+
+export const isClone = ({ path }: { path: string }): boolean => isDirectory({
+  path: join(
+    path,
+    '.git',
+  ),
+})
 
 export function runtimeFolder({ task }: { task: string }): TaskFolder {
   const path = taskRuntimeDir({ task })
@@ -593,12 +600,7 @@ export async function leftoversIn({
       items.push({
         path,
         kind: 'temp files',
-        clones: checkouts.filter(checkout => isDirectory({
-          path: join(
-            checkout,
-            '.git',
-          ),
-        })),
+        checkouts,
         keep: await tempReason({
           path,
           checkouts,
@@ -633,7 +635,7 @@ export async function leftoversIn({
       items.push({
         path,
         kind: 'cut-off cleanup',
-        clones: [],
+        checkouts: [],
       })
       continue
     }
@@ -644,7 +646,7 @@ export async function leftoversIn({
       items.push({
         path,
         kind,
-        clones: [],
+        checkouts: [],
         keep: await reasonToKeep({
           folder,
           path,
@@ -653,16 +655,11 @@ export async function leftoversIn({
           runQuietly,
         }),
       })
-    } else if (isDirectory({
-      path: join(
-        path,
-        '.git',
-      ),
-    })) {
+    } else if (isClone({ path })) {
       items.push({
         path,
         kind: 'clone',
-        clones: [path],
+        checkouts: [path],
         keep: await cloneReason({ path }),
       })
     }

@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { log } from '#core/diagnostics.ts'
 import { programsInUse } from '#core/process-paths.ts'
+import { git } from '#projects/git.ts'
 import { othrysHome, taskRuntimeDir } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
-import { candidates, folderInUse, leftoversIn, linksTo, REMOVING, taskFolders, type Leftover, type TaskFolder } from './leftovers.ts'
+import { candidates, folderInUse, isClone, leftoversIn, linksTo, REMOVING, taskFolders, type Leftover, type TaskFolder } from './leftovers.ts'
 import type { Card } from './model.ts'
 import type { RunQuietly } from './run-quietly.ts'
 import { missingOnRemote } from './unsaved-work.ts'
@@ -96,19 +97,56 @@ export function putBackCutOffMove(): void {
   }
 }
 
-const deleteAside = ({
+// Says whether the folder is gone. One that cannot be deleted never holds up the others.
+async function deleteAside({
   move,
+  due,
   runQuietly,
 }: {
   move: Move
+  due(): boolean
   runQuietly: RunQuietly
-}) => runQuietly({
-  command: 'rm',
-  args: [
-    '-rf',
-    move.removing,
-  ],
-})
+}): Promise<boolean> {
+  const remove = () => runQuietly({
+    command: 'rm',
+    args: [
+      '-rf',
+      move.removing,
+    ],
+  })
+
+  try {
+    try {
+      await remove()
+    } catch {
+      // Some tools, such as Go, keep their downloads in read-only folders.
+      await runQuietly({
+        command: 'chmod',
+        args: [
+          '-R',
+          'u+w',
+          move.removing,
+        ],
+      })
+      await remove()
+    }
+  } catch (error) {
+    if (!due()) {
+      throw error
+    }
+
+    log({
+      level: 'error',
+      operation: 'task.cleanup-delete',
+      file: move.removing,
+      error,
+    })
+  }
+
+  forgetMove()
+
+  return !exists({ path: move.removing })
+}
 
 async function changedSince({
   path,
@@ -169,10 +207,14 @@ async function removeLeftover({
   runQuietly: RunQuietly
 }): Promise<string | undefined> {
   const id = randomUUID()
+  const name = leftover.path.replace(
+    REMOVING,
+    '',
+  )
   const move: Move = {
     from: leftover.path,
-    checking: `${leftover.path}.${id}.checking`,
-    removing: `${leftover.path}.${id}.removing`,
+    checking: `${name}.${id}.checking`,
+    removing: `${name}.${id}.removing`,
   }
   replaceFile({
     path: movePath(),
@@ -212,17 +254,17 @@ async function removeLeftover({
     move.checking,
     move.removing,
   )
-  await deleteAside({
+  const deleted = await deleteAside({
     move,
+    due,
     runQuietly,
   })
-  forgetMove()
 
-  return undefined
+  return deleted ? undefined : 'it could not be deleted'
 }
 
 async function clonesStay({ leftover }: { leftover: Leftover }): Promise<string | undefined> {
-  for (const path of leftover.clones) {
+  for (const path of leftover.checkouts.filter(path => isClone({ path }))) {
     const reason = await missingOnRemote({ path })
 
     if (reason) {
@@ -233,17 +275,25 @@ async function clonesStay({ leftover }: { leftover: Leftover }): Promise<string 
   return undefined
 }
 
-function removeEmptyFolder({ path }: { path: string }): void {
-  try {
-    rmdirSync(path)
-  } catch (error) {
-    if (![
-      'ENOTEMPTY',
-      'EEXIST',
-    ].includes((error as NodeJS.ErrnoException).code ?? '')) {
-      throw error
+// A repository keeps a record of each worktree, and the record of a deleted one keeps its branch from being checked out.
+async function worktreeRecords({ leftover }: { leftover: Leftover }): Promise<string[]> {
+  const records: string[] = []
+
+  for (const path of leftover.checkouts.filter(path => !isClone({ path }))) {
+    const record = await git({
+      cwd: path,
+      args: [
+        'rev-parse',
+        '--absolute-git-dir',
+      ],
+    })
+
+    if (record.ok && basename(dirname(record.out)) === 'worktrees') {
+      records.push(record.out)
     }
   }
+
+  return records
 }
 
 async function holdsSomething({
@@ -286,9 +336,9 @@ async function clean({
   if (cutOff && exists({ path: cutOff.removing })) {
     await deleteAside({
       move: cutOff,
+      due,
       runQuietly,
     })
-    forgetMove()
   }
 
   if (card.copy?.state === 'active') {
@@ -357,6 +407,7 @@ async function clean({
         continue
       }
 
+      const records = await worktreeRecords({ leftover })
       const stayed = due() ? await removeLeftover({
         leftover,
         started,
@@ -376,12 +427,22 @@ async function clean({
         continue
       }
 
+      for (const record of records) {
+        rmSync(
+          record,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+      }
+
       result.count++
       result.bytes += leftover.bytes
     }
 
     if (folder.temp && !readdirSync(folder.path).length) {
-      removeEmptyFolder({ path: folder.path })
+      rmdirSync(folder.path)
     }
   }
 
