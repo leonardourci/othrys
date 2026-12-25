@@ -16,6 +16,10 @@ const SWEEP_POLL_MS = 50
 const STOP_GRACE_MS = 2000
 const CHILD_CLOSE_GRACE_MS = 5000
 
+const asked = new WeakSet<ChildProcess>()
+
+export const askedToStop = ({ child }: { child: ChildProcess }) => child.killed || asked.has(child)
+
 export function stopChild({
   child,
   grace = CHILD_CLOSE_GRACE_MS,
@@ -23,6 +27,8 @@ export function stopChild({
   child: ChildProcess
   grace?: number
 }): void {
+  asked.add(child)
+
   const send = ({ signal }: { signal: NodeJS.Signals }) => {
     if (child.pid) {
       signalTree({

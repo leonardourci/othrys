@@ -535,7 +535,7 @@ if (args[0] === 'api') {
             ref: pr.branch ?? 'feature',
             repo: { full_name: pr.headRepo ?? pulls[1] },
           },
-          base: { ref: 'main' },
+          base: { ref: pr.base ?? 'main' },
           user: { login: 'author' },
           mergeable: pr.state === 'open' && pr.conflicts !== null ? !pr.conflicts : null,
           merged,
@@ -548,6 +548,27 @@ if (args[0] === 'api') {
         },
       })
     }
+  } else if (query.includes('markPullRequestReadyForReview')) {
+    const [
+      owner,
+      name,
+      number,
+    ] = args.find(arg => arg.startsWith('id=')).slice(3)
+      .split('/')
+    const file = join(
+      root,
+      owner,
+      name,
+      `${number}.json`,
+    )
+    writeRecord({
+      file,
+      content: JSON.stringify({
+        ...read({ file }),
+        draft: false,
+      }),
+    })
+    payload({ value: { data: {} } })
   } else if (args.includes('graphql') && query.includes('issues(')) {
     payload({
       value: {
@@ -607,13 +628,15 @@ if (args[0] === 'api') {
       value: {
         data: {
           repository: {
+            defaultBranchRef: { name: 'main' },
             pullRequest: {
+              id: `${repo}/${number}`,
               url: pr.url ?? `https://github.com/${repo}/pull/${number}`,
               title: pr.title ?? `Pull request ${number}`,
               state: String(pr.state).toUpperCase(),
               isDraft: Boolean(pr.draft),
               mergeable: mergeableState({ pr }),
-              baseRefName: 'main',
+              baseRefName: pr.base ?? 'main',
               headRefName: pr.branch ?? 'feature',
               headRefOid: pr.pushAfterView?.head ?? head,
               headRepository: { nameWithOwner: repo },
