@@ -1086,8 +1086,7 @@ test(
   },
 )
 
-// A level takes each harness and account only once, so every model here has a pair of its own.
-const LEVEL_MODELS = {
+const MODELS_WITH_OWN_HARNESS_ACCOUNT_PAIR = {
   'opus': { harness: 'claude' as const },
   'sonnet': {
     harness: 'claude' as const,
@@ -1100,12 +1099,12 @@ const LEVEL_MODELS = {
   },
 }
 
-type LevelModel = keyof typeof LEVEL_MODELS
+type LevelModel = keyof typeof MODELS_WITH_OWN_HARNESS_ACCOUNT_PAIR
 
 const levelOf = ({ models }: { models: LevelModel[] }) => ({
   effort: 'medium',
   models: models.map(model => ({
-    ...LEVEL_MODELS[model],
+    ...MODELS_WITH_OWN_HARNESS_ACCOUNT_PAIR[model],
     model,
   })),
 })
