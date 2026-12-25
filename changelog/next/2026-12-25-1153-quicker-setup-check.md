@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-`othrys setup check` reports the tools and sign-ins the running server uses, not those of your terminal. Output and exit code are unchanged.
+- `othrys setup check` reports the tools and sign-ins the running server uses, not those of your terminal. Output and exit code are unchanged.
 
 ## Internal
 
