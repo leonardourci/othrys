@@ -94,7 +94,9 @@ export function observeWakeEvent({
       continue
     }
 
-    const aboutNoTask = reason.kind === 'slot free' || !reason.card && event.cardId === TITAN_CARD
+    const titanOwnFact = !reason.card && event.cardId === TITAN_CARD
+    const aboutNoTask = reason.kind === 'slot free' || titanOwnFact
+
     upsertWakeItem({
       state,
       note: {
