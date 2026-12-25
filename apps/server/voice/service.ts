@@ -1,14 +1,15 @@
-import { spawn, type ChildProcess } from 'node:child_process'
-import { trackDictations } from './dictations.ts'
-import { observeVoiceLine } from './observability.ts'
+import { setTimeout as delay } from 'node:timers/promises'
+import { connectProgram } from '#programs/programs.service.ts'
 import { TitanError } from '#store/errors.ts'
-import { voiceProgram, type VoiceProgramOptions } from './program.ts'
+import { trackDictations } from './dictations.ts'
 import { isVoiceStatus, VOICE_MODEL, type VoiceStatus } from './model.ts'
+import { observeVoiceLine } from './observability.ts'
+import { voiceProgram, type VoiceProgramOptions } from './program.ts'
 
-const START_TIMEOUT_MS = 20_000
 const REQUEST_TIMEOUT_MS = 120_000
 const MAX_REPLY_BYTES = 1024 * 1024
-const MAX_READY_BYTES = 4096
+const SWITCH_WAIT_MS = 15 * 60_000
+const SWITCH_POLL_MS = 500
 
 function missingStatus(): VoiceStatus {
   const model = {
@@ -35,158 +36,46 @@ function missingStatus(): VoiceStatus {
   }
 }
 
+async function isDownloadingModel({ url }: { url: string }): Promise<boolean> {
+  try {
+    const response = await fetch(
+      `${url}/voice/status`,
+      { signal: AbortSignal.timeout(5000) },
+    )
+
+    return (await response.json() as VoiceStatus).phase === 'downloading'
+  } catch {
+    return false
+  }
+}
+
 export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
   const program = voiceProgram(options)
-  let child: ChildProcess | undefined
-  let starting: Promise<string> | undefined
-  let stopped = false
+  const dictations = trackDictations()
+  const server = connectProgram({
+    name: 'voice',
+    eventsPath: '/voice/events',
+    observe: observeVoiceLine,
+    installed: program.path,
+    handOver: async ({ url: earlier }) => await isDownloadingModel({ url: earlier })
+      ? ({ url }) => fetch(
+        `${url}/voice/download`,
+        { method: 'POST' },
+      )
+      : undefined,
+  })
+  let closed = false
 
-  const managedUrl = (): Promise<string> => {
-    if (starting) {
-      return starting
+  const dictationsEnd = async ({ signal }: { signal: AbortSignal }) => {
+    const deadline = Date.now() + SWITCH_WAIT_MS
+
+    while (dictations.active() && Date.now() < deadline) {
+      await delay(
+        SWITCH_POLL_MS,
+        undefined,
+        { signal },
+      )
     }
-
-    const binary = program.path()
-
-    if (stopped) {
-      throw new Error('Voice server is stopped')
-    }
-
-    if (!binary) {
-      throw new Error('Voice server is not installed')
-    }
-
-    const startup = new Promise<string>((
-      resolve,
-      reject,
-    ) => {
-      const launched = spawn(
-        binary,
-        [
-          '--port',
-          '0',
-          '--parent-stdin',
-        ],
-        {
-          windowsHide: true,
-          stdio: [
-            'pipe',
-            'pipe',
-            'pipe',
-          ],
-        },
-      )
-      let events = ''
-      launched.stderr.on(
-        'data',
-        (bytes: Buffer) => {
-          events += bytes.toString()
-          let newline = events.indexOf('\n')
-
-          while (newline >= 0) {
-            observeVoiceLine({
-              line: events.slice(
-                0,
-                newline,
-              ),
-            })
-            events = events.slice(newline + 1)
-            newline = events.indexOf('\n')
-          }
-
-          if (events.length > MAX_READY_BYTES) {
-            events = ''
-          }
-        },
-      )
-      child = launched
-      let text = ''
-      const timer = setTimeout(
-        () => {
-          launched.kill()
-          reject(new Error('voice server startup timed out'))
-        },
-        START_TIMEOUT_MS,
-      )
-      launched.once(
-        'error',
-        () => {
-          clearTimeout(timer)
-          reject(new Error('voice server is not installed; build or install the voice server'))
-        },
-      )
-      launched.once(
-        'exit',
-        () => {
-          clearTimeout(timer)
-
-          if (child === launched) {
-            child = undefined
-            starting = undefined
-          }
-
-          reject(new Error('voice server stopped'))
-        },
-      )
-      launched.stdout.on(
-        'data',
-        (bytes: Buffer) => {
-          text += bytes.toString()
-
-          const newline = text.indexOf('\n')
-          const readyBytes = newline < 0 ? text.length : newline
-
-          if (readyBytes > MAX_READY_BYTES) {
-            clearTimeout(timer)
-            launched.kill()
-            reject(new Error('invalid voice server startup response'))
-
-            return
-          }
-
-          if (newline < 0) {
-            return
-          }
-
-          const line = text.slice(
-            0,
-            newline,
-          )
-          launched.stdout.removeAllListeners('data')
-          launched.stdout.resume()
-
-          try {
-            const ready = JSON.parse(line) as { url: string }
-            const url = new URL(ready.url)
-
-            if (url.hostname !== '127.0.0.1' || url.protocol !== 'http:') {
-              throw new Error('invalid listener')
-            }
-
-            clearTimeout(timer)
-            resolve(url.href.replace(
-              /\/$/,
-              '',
-            ))
-          } catch {
-            clearTimeout(timer)
-            launched.kill()
-            reject(new Error('invalid voice server startup response'))
-          }
-        },
-      )
-    }).catch(error => {
-      if (starting === startup) {
-        child = undefined
-        starting = undefined
-      }
-
-      throw error
-    })
-
-    starting = startup
-
-    return startup
   }
 
   const upstream = async ({
@@ -204,7 +93,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
     signal: AbortSignal
     idleUnload?: string
   }) => {
-    if (stopped) {
+    if (closed) {
       throw new Error('voice server is stopped')
     }
 
@@ -218,7 +107,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
       headers['x-othrys-idle-unload'] = idleUnload
     }
 
-    const base = serverUrl || await managedUrl()
+    const base = serverUrl || await server.url()
     const response = await fetch(
       `${base.replace(
         /\/$/,
@@ -270,7 +159,14 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
   }
 
   const updateProgram = () => program.update({
-    ready: async ({ signal }) => {
+    ready: async ({
+      path,
+      signal,
+    }) => {
+      await server.replace({
+        path,
+        idle: () => dictationsEnd({ signal }),
+      })
       const answer = await upstream({
         serverUrl: '',
         path: '/voice/status',
@@ -286,11 +182,35 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
     },
   })
 
+  const usesEarlierProgram = async () => {
+    if (server.isServing() && program.updating()) {
+      return true
+    }
+
+    if (!await program.earlier()) {
+      return false
+    }
+
+    try {
+      await server.url()
+
+      return true
+    } catch (error) {
+      program.earlierFailed({ error })
+
+      return false
+    }
+  }
+
   return {
-    dictations: trackDictations(),
+    dictations,
     updateProgram,
+    async resume() {
+      await server.reconnect()
+      await updateProgram()
+    },
     async request({ ...input }: Parameters<typeof upstream>[0]) {
-      if (stopped) {
+      if (closed) {
         throw new Error('Voice server is stopped')
       }
 
@@ -298,23 +218,29 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
         return upstream(input)
       }
 
+      await server.reconnect()
       await updateProgram()
+      const dictating = input.path === '/voice/warm' || input.path === '/v1/audio/transcriptions'
 
-      if (input.path === '/voice/warm' || input.path === '/v1/audio/transcriptions') {
+      const earlierServes = await usesEarlierProgram()
+
+      if (dictating && !earlierServes) {
         await program.updated()
       }
 
-      const server = await program.status()
+      const installation = await program.status({ earlierServes })
+      const installing = input.path === '/voice/download' && !earlierServes
 
-      if (input.path === '/voice/download') {
-        if (!server.installed && child) {
-          child.kill()
-          child = undefined
-          starting = undefined
-        }
-
+      if (installing) {
         program.download({
-          ready: async ({ signal }) => {
+          ready: async ({
+            path,
+            signal,
+          }) => {
+            await server.replace({
+              path,
+              idle: () => dictationsEnd({ signal }),
+            })
             const downloading = await upstream({
               ...input,
               signal,
@@ -329,27 +255,27 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
         })
       }
 
-      if (!server.installed) {
-        const phase = server.phase === 'downloading' || server.phase === 'verifying' || server.phase === 'error' ? server.phase : 'missing'
+      if (!installation.installed) {
+        const phase = installation.phase === 'downloading' || installation.phase === 'verifying' || installation.phase === 'error' ? installation.phase : 'missing'
         const status = {
           ...missingStatus(),
           phase,
-          server,
-          error: server.error,
+          server: installation,
+          error: installation.error,
           capabilities: {
             warm: false,
-            download: server.available,
+            download: installation.available,
             delete: false,
           },
         }
 
         if (input.path === '/v1/audio/transcriptions') {
           return {
-            status: server.available ? 409 : 503,
+            status: installation.available ? 409 : 503,
             body: {
               ...status,
-              error: server.error ?? 'Download the voice model first.',
-              code: server.available ? 'MODEL_MISSING' : 'VOICE_UNAVAILABLE',
+              error: installation.error ?? 'Download the voice model first.',
+              code: installation.available ? 'MODEL_MISSING' : 'VOICE_UNAVAILABLE',
             },
           }
         }
@@ -371,7 +297,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
         }
       }
 
-      const result = await upstream(input.path === '/voice/download' ? {
+      const result = await upstream(installing ? {
         ...input,
         path: '/voice/status',
         method: 'GET',
@@ -382,7 +308,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
         const status = result.body as VoiceStatus
         const decorated = {
           ...status,
-          server,
+          server: installation,
           model: {
             ...status.model,
             checked: true,
@@ -396,7 +322,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
               ...decorated,
               status: {
                 ...(status as VoiceStatus & { status: VoiceStatus }).status,
-                server,
+                server: installation,
               },
             },
           }
@@ -410,11 +336,12 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
 
       return result
     },
-    async close() {
-      stopped = true
-      child?.stdin?.end()
-      child?.kill()
-      await program.close()
+    async close({ restarting }: { restarting?: boolean } = {}) {
+      closed = true
+      await Promise.all([
+        program.close(),
+        server.close({ restarting }),
+      ])
     },
   }
 }

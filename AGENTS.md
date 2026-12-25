@@ -60,6 +60,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/machines/` | the owner's machines: `machines.service.ts` reads each one from the `othrys-vitals` on it, and finds, adds and names them; it saves only their addresses, in `settings.json` |
 | `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `apps/server/documents/` | the shared `documents/` folder, its header template and the migration from `research/` |
+| `apps/server/programs/` | programs Othrys starts as processes of their own, such as the voice server: `programs.service.ts` starts one, finds it again after a restart, follows its events, replaces it when its file changed and stops it |
 | `apps/server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
 | `apps/server/poleis/` | poleis: the folders, accounts, icon and color of each, their settings definition and checks; other features import `poleis.service.ts` |
 | `apps/server/preferences/` | view and layout preferences and their commands |
@@ -81,6 +82,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `skills/` | the agent skills shipped with the CLI: `othrys-use-cli`, `othrys-report-progress`, and Titan's `othrys-orchestrate` contract with its detail skills (`othrys-manage-workers`, `othrys-arrange-columns`, `inscribe`, `othrys-set-up`, `othrys-set-up-remote-access`, `othrys-change-settings`) |
 | `scripts/build/` | `pnpm run build`, which builds beside `dist` and replaces it only after the build passed |
 | `scripts/hook/` | puts the hook program's copies in a build |
+| `scripts/vitals/` | puts the copies of `othrys-vitals` in a build |
 | `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `apps/server/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
 | `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, `code-fingerprint.ts`, which tells whether the code changed since tests passed, `name-retried-tests.ts`, which names in CI the tests that passed only when run again, and `share-machines.ts`, which approves waiting pull requests as machines get free |

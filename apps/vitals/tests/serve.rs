@@ -217,6 +217,22 @@ fn any_span_of_the_history_can_be_asked_for() {
     let printed = vitals.run(&[&args[..], &["--json"]].concat());
     let printed: Value = serde_json::from_slice(&printed.stdout).unwrap();
     assert_eq!(printed["minutes"], answer["minutes"]);
+    let thinned = vitals.get(&format!("{span}&points=1"));
+    assert_eq!(thinned["points"].as_array().unwrap().len(), 1);
+    assert_eq!(thinned["points"][0]["minutes"], 2);
+    assert_eq!(thinned["hot"]["minutes"], 2);
+    assert_eq!(thinned["since"], "2026-12-01T23:58:00Z");
+    let printed = vitals.run(&[&args[..], &["--points", "1", "--json"]].concat());
+    let printed: Value = serde_json::from_slice(&printed.stdout).unwrap();
+    assert_eq!(printed, thinned);
+    assert!(!vitals
+        .run(&[&args[..], &["--points", "1"]].concat())
+        .status
+        .success());
+    for points in ["0", "2001", "many"] {
+        let path = format!("GET {span}&points={points}");
+        assert_eq!(vitals.ask(&path, &[], "").0, 400);
+    }
     let text = String::from_utf8(vitals.run(&args).stdout).unwrap();
     assert!(text.contains("2.7 (most 3)"), "{text}");
     assert!(text.contains("Hot for 2 minutes"), "{text}");
@@ -280,4 +296,53 @@ fn a_taken_port_is_said_and_logged() {
     let log = vitals.log();
     assert_eq!(log[1]["operation"], "vitals.start");
     assert_eq!(log[1]["code"], "IO_ADDRINUSE");
+}
+
+fn same_shape(recorded: &Value, given: &Value, place: &str) {
+    match (recorded, given) {
+        (Value::Null, _) | (_, Value::Null) => {}
+        (Value::Object(recorded), Value::Object(given)) => {
+            let names = |fields: &serde_json::Map<String, Value>| {
+                let mut names: Vec<String> = fields.keys().cloned().collect();
+                names.sort();
+                names
+            };
+            assert_eq!(names(recorded), names(given), "{place}");
+            for (name, value) in recorded {
+                same_shape(value, &given[name], &format!("{place}.{name}"));
+            }
+        }
+        (Value::Array(recorded), Value::Array(given)) => {
+            if let (Some(recorded), Some(given)) = (recorded.first(), given.first()) {
+                same_shape(recorded, given, &format!("{place}[]"));
+            }
+        }
+        _ => assert_eq!(
+            std::mem::discriminant(recorded),
+            std::mem::discriminant(given),
+            "{place}"
+        ),
+    }
+}
+
+#[test]
+fn answers_keep_the_fields_that_others_test_against() {
+    let vitals = Vitals::serving();
+    let folder = vitals.home.path().join("history");
+    fs::create_dir(&folder).unwrap();
+    let minute = include_str!("recorded/answers/minute.jsonl");
+    fs::write(folder.join("2026-12-24.jsonl"), minute).unwrap();
+    let span = "/v1/history?from=2026-12-24T00:00:00Z&to=2026-12-25T00:00:00Z";
+    for (path, recorded) in [
+        ("/", include_str!("recorded/answers/root.json")),
+        ("/v1/now", include_str!("recorded/answers/now.json")),
+        (span, include_str!("recorded/answers/minutes.json")),
+        (
+            &format!("{span}&points=100"),
+            include_str!("recorded/answers/points.json"),
+        ),
+    ] {
+        let recorded = serde_json::from_str(recorded).unwrap();
+        same_shape(&recorded, &vitals.get(path), path);
+    }
 }

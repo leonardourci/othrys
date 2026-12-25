@@ -35,3 +35,26 @@ export async function processStart({
     throw error
   }
 }
+
+export async function processOwner({ pid }: { pid: number }): Promise<number | null> {
+  try {
+    const { stdout } = await runFile({
+      command: '/bin/ps',
+      args: [
+        '-o',
+        'uid=',
+        '-p',
+        String(pid),
+      ],
+      options: { timeout: 2000 },
+    })
+
+    return Number(stdout.trim())
+  } catch (error) {
+    if ((error as { code?: number }).code === 1) {
+      return null
+    }
+
+    throw error
+  }
+}

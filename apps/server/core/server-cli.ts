@@ -86,7 +86,7 @@ export async function serve({
     }
   })
 
-  await server.close()
+  await server.close({ restarting: signal === RESTART_SIGNAL })
 
   if (workLeftRunning()) {
     setTimeout(
