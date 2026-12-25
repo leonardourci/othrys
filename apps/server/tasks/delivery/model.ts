@@ -47,6 +47,8 @@ export interface Link {
   checks?: string
   pendingChecksSince?: string
   checksHead?: string
+  // The last cancelled run its worker was told about, as run:check.
+  cancelledRun?: string
   checksVerificationUnavailable?: boolean
   pendingWorkflows?: PendingWorkflow[]
   workflowTimingUnavailable?: boolean
@@ -251,13 +253,14 @@ export function cardLanding({
   return project ? landingRule({ project }) : undefined
 }
 
-// The checks line ("3 passed, 1 failed, 1 skipped, 6 total"), counted.
+// The checks line ("3 passed, 1 failed, 1 cancelled, 1 skipped, 6 total"), counted.
 function checkTally({ checks }: { checks?: string }) {
   const count = ({ word }: { word: string }) => Number(new RegExp(`(\\d+) ${word}`).exec(checks ?? '')?.[1] ?? 0)
 
   return {
     passed: count({ word: 'passed' }),
     failed: count({ word: 'failed' }),
+    cancelled: count({ word: 'cancelled' }),
     skipped: count({ word: 'skipped' }),
     total: count({ word: 'total' }),
   }
@@ -267,29 +270,50 @@ export function failedChecks({ checks }: { checks?: string }): number {
   return checkTally({ checks }).failed
 }
 
-// Whatever is neither passed, failed nor skipped is still running.
+// Whatever is neither passed, failed, cancelled nor skipped is still running.
 export function pendingChecks({ checks }: { checks?: string }): number {
   const {
     passed,
     failed,
+    cancelled,
     skipped,
     total,
   } = checkTally({ checks })
 
   return Math.max(
     0,
-    total - passed - failed - skipped,
+    total - passed - failed - cancelled - skipped,
   )
 }
 
-// At least one check passed or failed, so the line reports a real run rather than none or only skips.
+// At least one check passed, failed or was cancelled, so the line reports a real run rather than none or only skips.
 export function ranChecks({ checks }: { checks?: string }): boolean {
   const {
     passed,
     failed,
+    cancelled,
   } = checkTally({ checks })
 
-  return passed + failed > 0
+  return passed + failed + cancelled > 0
+}
+
+// Every check ended, none failed and at least one was cancelled.
+export function checksCancelled({ checks }: { checks?: string }): boolean {
+  const {
+    failed,
+    cancelled,
+  } = checkTally({ checks })
+
+  return cancelled > 0 && failed === 0 && pendingChecks({ checks }) === 0
+}
+
+export function checksGreen({ checks }: { checks?: string }): boolean {
+  const {
+    failed,
+    cancelled,
+  } = checkTally({ checks })
+
+  return ranChecks({ checks }) && failed + cancelled + pendingChecks({ checks }) === 0
 }
 
 export type LinkedEvent = EventBase & {
