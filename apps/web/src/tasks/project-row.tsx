@@ -150,9 +150,6 @@ export function ProjectRow({
   })
   const ideasArmed = !!dropProject && !dragging.shift && over?.zone === 'project'
   const armedLook = outdentArmed || ideasArmed ? 'bg-gold-wash ring-2 ring-gold ring-inset' : ''
-  const showHint = dragging.active?.kind === 'task'
-    && dragging.active.titan === titanId && dragging.active.column === column.id
-    && !dragging.active.hasChildren
 
   return (
     <SortablePanel
@@ -178,7 +175,6 @@ export function ProjectRow({
       <ProjectRowHeader
         column={column}
         open={open}
-        hint={showHint}
         drag={sort}
         movable={!pinned}
         toggle={toggle}

@@ -1,4 +1,4 @@
-import { runtimeStyle, type RuntimeStyle } from './runtime-style.ts'
+import { applyRuntimeStyle, runtimeStyle, type RuntimeStyle } from './runtime-style.ts'
 import { layoutBox } from './layout-box.ts'
 import { useKept } from '#web-shared/stable.ts'
 import { trackUIDrag } from '#web-app/ui-metrics.ts'
@@ -16,6 +16,7 @@ import {
   closestCenter,
   pointerWithin,
   defaultDropAnimationSideEffects,
+  useDndMonitor,
   useDroppable,
   useSensor,
   useSensors,
@@ -488,6 +489,41 @@ export function nestingRefusal({
   return null
 }
 
+const TAG_EDGE = 8
+
+function DragTag({ children }: { children: ReactNode }) {
+  const tag = useRef<HTMLDivElement>(null)
+  const shift = useRef(0)
+  useDndMonitor({
+    onDragMove: () => {
+      const element = tag.current
+
+      if (!element) {
+        return
+      }
+
+      const {
+        left,
+        right,
+      } = element.getBoundingClientRect()
+      const inward = Math.min(
+        0,
+        innerWidth - TAG_EDGE - (right - shift.current),
+      )
+      shift.current = Math.max(
+        inward,
+        TAG_EDGE - (left - shift.current),
+      )
+      applyRuntimeStyle({
+        element,
+        values: { translate: `${shift.current}px` },
+      })
+    },
+  })
+
+  return <div ref={tag} className="absolute -top-3 right-2">{children}</div>
+}
+
 function DragNestHint() {
   const {
     active,
@@ -503,7 +539,7 @@ function DragNestHint() {
     return <span data-drag-nest-refusal className="inline-flex max-w-full rounded border border-line bg-surface px-1.5 py-0.5 text-meta font-medium text-muted">{refusal}</span>
   }
 
-  if (active?.hasChildren) {
+  if (active?.hasChildren || over?.kind !== 'task') {
     return null
   }
 
@@ -588,7 +624,7 @@ function DragGhost({
       >
         {snapshot && (!compact || item.kind !== 'task') ? <DragPreview snapshot={snapshot} /> : item.overlay}
       </motion.div>
-      {canNest && <div className="absolute -top-3 right-2"><DragNestHint /></div>}
+      {canNest && <DragTag><DragNestHint /></DragTag>}
     </motion.div>
   )
 }

@@ -63,7 +63,7 @@ type ProcessInput = {
   args: string[]
   cwd?: string
   env?: NodeJS.ProcessEnv
-  input?: string
+  input?: string | Buffer
   timeout?: number
   cacheMs?: number
 }
@@ -160,7 +160,7 @@ async function executeFile({
   command: string
   args: string[]
   options: ExecFileOptions
-  input?: string
+  input?: string | Buffer
 }): Promise<Output> {
   const started = performance.now()
   let exitCode = 0
@@ -238,7 +238,7 @@ export function runFile({
   command: string
   args: string[]
   options: ExecFileOptions
-  input?: string
+  input?: string | Buffer
   cacheMs?: number
 }): Promise<Output> {
   const managed = [
