@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, time::Duration};
 
 const MOST: usize = 5;
-const QUIET: f64 = 0.05;
 
 /// A program by its name only, never with arguments or a path.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -27,7 +26,7 @@ pub fn between(before: &Processes, after: &Processes, passed: Duration) -> Vec<P
             name: name.to_owned(),
             cores: rounded(cores(used), 1),
         })
-        .filter(|program| program.cores >= QUIET)
+        .filter(|program| program.cores > 0.0)
         .collect();
     programs.sort_by(|one, other| {
         let by_cores = other.cores.total_cmp(&one.cores);
