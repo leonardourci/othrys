@@ -23,6 +23,7 @@ import { titanNotice } from '#titan/settings-notice.ts'
 import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import { titanDelivery } from '#titan/titan.ts'
+import { queuedTitanMessages } from '#message-queue/state.ts'
 import { heldByCompaction, titanInputDispatched, untakenInputs } from '#titan/received.ts'
 import { leaveWorkToAccount, markQuotaWaiting } from '#workers/quota-observation.ts'
 import { accountWait } from '#workers/quota-state.ts'
@@ -677,8 +678,14 @@ export function createPauseControl({
       const work = titan?.interruptedWork
       const interrupted = stoppedByLimit({ card: titan })
       const held = heldByCompaction({ state })
+      const queue = queuedTitanMessages({ state }).map(message => message.id)
+      // Queued messages go in the owner's order, after the ones sent directly.
       const pending = (state.titanMessages ?? []).filter(message => waitsForQuota({ message })
         && !held.has(message.id) && !quotaInputs.has(message.id))
+        .toSorted((
+          a,
+          b,
+        ) => queue.indexOf(a.id) - queue.indexOf(b.id))
       const paused = !mayRun({
         state,
         card: titan,
