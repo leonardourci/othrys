@@ -4,6 +4,7 @@ import { readSettings, saveSettings } from '#settings/store.ts'
 import { tailnetStatus, type TailnetStatus } from '#setup/tailscale.ts'
 import { TitanError } from '#store/errors.ts'
 import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading, type RanRow } from './model.ts'
+import { isSlowed, noteHeat } from './heat.ts'
 import { installProgram as installOwnProgram, machineProgram } from './program.ts'
 import { ranOn } from './ran.ts'
 import { tellRuns, tellRunsOfBefore } from './tell-runs.ts'
@@ -14,6 +15,8 @@ const VITALS_SYSTEM_NAMES: Partial<Record<string, string>> = {
   macOS: 'macOS',
   windows: 'Windows',
 }
+
+const AFTER_SILENCE_MS = 5 * 60_000
 
 const knownMachines = () => machinesIn({ settings: readSettings().settings.machines })
 
@@ -82,6 +85,10 @@ async function readMachine({ machine: known }: { machine: Machine }): Promise<Ma
   try {
     const reading = await askNow({ address: machine.address })
     noteAnswer({ machine })
+    noteHeat({
+      machine,
+      reading,
+    })
 
     return {
       ...machine,
@@ -92,6 +99,7 @@ async function readMachine({ machine: known }: { machine: Machine }): Promise<Ma
       machine,
       error,
     })
+    noteHeat({ machine })
 
     return machine
   }
@@ -100,6 +108,29 @@ async function readMachine({ machine: known }: { machine: Machine }): Promise<Ma
 export const readMachines = ({ address }: { address?: string }): Promise<Machine[]> =>
   Promise.all((address === undefined ? knownMachines() : [knownMachine({ address })])
     .map(machine => readMachine({ machine })))
+
+export const hotMachines = (): string[] => knownMachines().map(machine => machine.address)
+  .filter(address => isSlowed({ address }))
+
+const quietUntil = new Map<string, number>()
+
+export async function checkHeat(): Promise<void> {
+  const now = Date.now()
+  const due = knownMachines().filter(machine => {
+    const missing = machine.reach === 'here' && machineProgram()?.installed === false
+    const quiet = now < (quietUntil.get(machine.address) ?? 0)
+
+    return !quiet && (!missing || isSlowed(machine))
+  })
+
+  await Promise.all(due.map(async machine => {
+    const { reading } = await readMachine({ machine })
+    quietUntil.set(
+      machine.address,
+      reading ? 0 : now + AFTER_SILENCE_MS,
+    )
+  }))
+}
 
 export const machineHistory = ({
   address,
@@ -140,6 +171,8 @@ export const renameMachine = ({
 
 export { removeProgram, updateProgram } from './program.ts'
 export { tellRunsOfBefore } from './tell-runs.ts'
+export { onHeatChange } from './heat.ts'
+export { unreadHeatLines } from './heat-lines.ts'
 
 export async function installProgram(): Promise<void> {
   await installOwnProgram()
