@@ -77,11 +77,13 @@ fn tell(port: u16, told: &Told) -> bool {
     match client::ask(port, "POST", "/v1/runs", &body) {
         Ok((200, _)) => true,
         Ok((_, answer)) => {
-            eprintln!("othrys-vitals did not keep this run: {answer}");
+            client::say(format!("othrys-vitals did not keep this run: {answer}"));
             false
         }
         Err(_) => {
-            eprintln!("othrys-vitals does not answer on port {port}, so this run is not kept.");
+            client::say(format!(
+                "othrys-vitals does not answer on port {port}, so this run is not kept."
+            ));
             false
         }
     }
