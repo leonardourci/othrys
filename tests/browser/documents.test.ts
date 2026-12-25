@@ -660,6 +660,10 @@ const openDocuments = async ({
 }: {
   titanId: string
   touch?: boolean
+  viewport?: {
+    width: number
+    height: number
+  }
 }) => {
   const page = await openTitan({
     port: othrys.port(),
@@ -869,5 +873,77 @@ test(
       'Plan',
       'ready',
     ])
+  },
+)
+
+test.for([
+  {
+    name: 'computer',
+    viewport: {
+      width: 1440,
+      height: 900,
+    },
+    touch: false,
+  },
+  {
+    name: 'phone',
+    viewport: {
+      width: 390,
+      height: 844,
+    },
+    touch: true,
+  },
+])(
+  '$name: an HTML document shows its text, opened from the list and from a link in another document',
+  async ({
+    viewport,
+    touch,
+  }) => {
+    const { mine } = await inPoleis()
+    const source = `<!--\n${headed({
+      title: 'A page',
+      titan: mine.id,
+      date: '2027-01-02',
+    })}--><p>Written as a page</p>`
+    write({
+      file: 'pages/page.html',
+      content: source,
+    })
+    write({
+      file: 'pages/guide.md',
+      content: headed({
+        title: 'A guide',
+        titan: mine.id,
+        date: '2027-01-01',
+        text: 'See [the page](page.html).',
+      }),
+    })
+    const { page } = await openDocuments({
+      titanId: mine.id,
+      viewport,
+      touch,
+    })
+    const text = page.getByRole(
+      'textbox',
+      { name: /text$/ },
+    )
+    const shown = () => text.inputValue()
+    await page.getByRole(
+      'button',
+      { name: 'A page' },
+    ).click()
+    await expect.poll(shown).toContain('Written as a page')
+    await page.keyboard.press('Escape')
+    await text.waitFor({ state: 'detached' })
+
+    await page.getByRole(
+      'button',
+      { name: 'A guide' },
+    ).click()
+    await page.getByRole(
+      'button',
+      { name: 'the page' },
+    ).click()
+    await expect.poll(shown).toContain('Written as a page')
   },
 )

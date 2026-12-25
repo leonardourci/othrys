@@ -1,5 +1,32 @@
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { touch } from '#tasks/touch.ts'
+import { ownerActor } from '#core/actors.ts'
+
+function cardTheOwnerWroteOn({ event }: { event: TitanEvent }): string | undefined {
+  if (!ownerActor({ actor: event.actor })) {
+    return undefined
+  }
+
+  if (event.type === 'titan.message') {
+    return event.data.toOwner ? undefined : event.data.task
+  }
+
+  return event.type === 'card.replied' && event.data.worker ? event.cardId : undefined
+}
+
+export function seeAnsweredDrawings({
+  state,
+  event,
+}: {
+  state: TitanState
+  event: TitanEvent
+}): void {
+  const task = cardTheOwnerWroteOn({ event })
+
+  for (const drawing of (task && state.cards[task]?.drawings) || []) {
+    drawing.seen = drawing.versions.at(-1)?.number
+  }
+}
 
 export function applyDrawing({
   state,
@@ -8,6 +35,16 @@ export function applyDrawing({
   state: TitanState
   event: TitanEvent
 }): boolean {
+  if (event.type === 'task.drawing-seen') {
+    const seen = state.cards[event.cardId]?.drawings?.find(({ name }) => name === event.data.name)
+
+    if (seen) {
+      seen.seen = event.data.number
+    }
+
+    return true
+  }
+
   if (event.type !== 'task.drawing') {
     return false
   }
@@ -26,6 +63,7 @@ export function applyDrawing({
   const drawings = card.drawings ?? []
   const known = drawings.find(drawing => drawing.name === name)
   const drawing = {
+    ...known,
     name,
     title,
     versions: [

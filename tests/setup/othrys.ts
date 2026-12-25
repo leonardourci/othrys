@@ -397,9 +397,11 @@ export async function startOthrys({
   const start = async ({
     queueDelay: resumedQueueDelay = queueDelay,
     followDelay = 100,
+    calmAfterStartMs = 0,
   }: {
     queueDelay?: number
     followDelay?: number
+    calmAfterStartMs?: number
   } = {}) => {
     server = await startServer({
       voice,
@@ -434,6 +436,7 @@ export async function startOthrys({
       probeTimeout,
       taskFilesRecheckMs,
       heatCheckMs,
+      calmAfterStartMs,
       build,
       keepHelperOff,
     })
@@ -499,11 +502,13 @@ export async function startOthrys({
       whileStopped,
       queueDelay,
       followDelay,
+      calmAfterStartMs,
       restored,
     }: {
       whileStopped?(): void | Promise<void>
       queueDelay?: number
       followDelay?: number
+      calmAfterStartMs?: number
       restored?: { id: string }
     } = {}) => {
       await close({ restarting: true })
@@ -513,6 +518,7 @@ export async function startOthrys({
       const restarted = await start({
         queueDelay,
         followDelay,
+        calmAfterStartMs,
       })
 
       if (restored) {

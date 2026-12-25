@@ -15,6 +15,7 @@ import type { createFileIndex } from '#projects/file-index.ts'
 import { cliCommand } from './cli-command.ts'
 import { compactCommand } from './compact.ts'
 import { documentsCommand } from './documents.ts'
+import { drawingsCommand } from './drawings.ts'
 import { filesCommand } from './files.ts'
 import { memoryCommand } from './memory.ts'
 import { settingsTextCommand } from './settings-text.ts'
@@ -258,6 +259,7 @@ export function createServerCommands({
       'files',
       'memory',
       'documents',
+      'drawings',
       'settings-text',
       'draft',
       'compact',
@@ -359,6 +361,15 @@ export function createServerCommands({
             id,
             args,
             send,
+            titanId,
+          })
+        } else if (name === 'drawings') {
+          await drawingsCommand({
+            ws,
+            id,
+            args,
+            send,
+            state: state(),
             titanId,
           })
         } else if (name === 'settings-text') {

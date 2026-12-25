@@ -36,6 +36,7 @@ export const requestExitCode = () => current.getStore()?.exitCode
 // The variables a client sends with each command: who it is, and the terminal or task it runs in.
 export const IDENTITY = [
   'OTHRYS_ACTOR',
+  'OTHRYS_HELPER',
   'OTHRYS_TASK',
   'OTHRYS_TITAN',
   'OTHRYS_STEERING_WORKER',
@@ -49,6 +50,15 @@ export const requestEnv = (): NodeJS.ProcessEnv => current.getStore()?.env ?? pr
 
 export const titanActor = ({ actor }: { actor?: string }) =>
   actor === TITAN_ACTOR || requestEnv().OTHRYS_ACTOR === TITAN_ACTOR
+
+// A helper sometimes makes up its own name; OTHRYS_HELPER holds the one its grant and lease use.
+export const trueHelper = ({
+  actor,
+  env = requestEnv(),
+}: {
+  actor?: string
+  env?: NodeJS.ProcessEnv
+}) => env.OTHRYS_HELPER && actor?.startsWith('helper:') ? env.OTHRYS_HELPER : actor
 
 export const requestCwd = (): string => current.getStore()?.cwd ?? process.cwd()
 
@@ -71,6 +81,13 @@ export function runForClient<T>({
     if (typeof identity[name] === 'string') {
       env[name] = identity[name]
     }
+  }
+
+  if (env.OTHRYS_ACTOR !== undefined) {
+    env.OTHRYS_ACTOR = trueHelper({
+      actor: env.OTHRYS_ACTOR,
+      env,
+    })
   }
 
   return current.run(

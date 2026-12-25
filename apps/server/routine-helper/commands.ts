@@ -11,7 +11,7 @@ import { loadTitan } from '#core/store.ts'
 import { helperGrant } from './route.ts'
 import { HELPER_TASK_WRITES, helperReads } from '#core/command-registry.ts'
 import { isHelper, taskLease } from './leases.ts'
-import { requestEnv } from '#core/request-context.ts'
+import { requestEnv, trueHelper } from '#core/request-context.ts'
 
 const TASK_READS = helperReads({ name: 'task' })
 const TASK_WRITES = HELPER_TASK_WRITES
@@ -52,7 +52,11 @@ function commandLease({
     allowPositionals: true,
     strict: false,
   })
-  const actor = env.OTHRYS_ACTOR ?? String(values.actor ?? 'cli')
+  const requestedActor = trueHelper({
+    actor: values.actor?.toString(),
+    env,
+  })
+  const actor = env.OTHRYS_ACTOR ?? requestedActor ?? 'cli'
   const helper = isHelper({ actor })
 
   if (reportActor({ actor })) {
@@ -64,7 +68,6 @@ function commandLease({
   let task: string | undefined
 
   if (helper) {
-    const requestedActor = values.actor
     const sameActor = requestedActor === undefined || requestedActor === actor
 
     if (titanId !== env.OTHRYS_TITAN || !sameActor || args.some(arg => /^--wait(?:=|$)/.test(arg))) {

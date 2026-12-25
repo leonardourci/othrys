@@ -19,6 +19,7 @@ export function RanHere({
   const {
     ran,
     pale,
+    loadMore,
   } = useRan({
     command,
     address,
@@ -47,6 +48,7 @@ export function RanHere({
         setAt={({ at: moment }) => setAt(moment)}
         ran={ran}
         ranPale={pale}
+        loadMore={loadMore}
         rowActions={rowActions}
       />
     </section>
