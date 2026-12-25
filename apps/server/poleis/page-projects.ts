@@ -1,7 +1,9 @@
 import type { SettingsDocument } from '#settings/file.ts'
+import { shortHome } from '#store/paths.ts'
 import { poleisOfProject } from './rule.ts'
 
 export interface PageProject {
+  folder?: string
   poleis: string[]
   byItself: boolean
 }
@@ -38,6 +40,7 @@ export function pageProjects({
     return [
       name,
       {
+        folder: project.repo && shortHome({ path: project.repo }),
         poleis,
         byItself: poleis.length === 1 && poleis[0] === polisWithoutList,
       },
