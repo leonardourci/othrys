@@ -726,7 +726,7 @@ async function chooseCandidate({
         account: logins[name]!,
       }),
     ] as const)))
-    // KEEP: nothing below waits, so of starts at the same moment each one counts those before it.
+    // KEEP: nothing awaits between this count and startChosen, so starts at the same moment each count the ones chosen before them.
     const agentsOn = agentsOnAccounts()
 
     for (const key of order) {
