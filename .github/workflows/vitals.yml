@@ -56,6 +56,8 @@ jobs:
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
       - name: Install for real, ask it and take it away
         run: cargo test --locked --test install -- --ignored
+      - name: Stay within the limits of what it may use itself
+        run: cargo test --release --locked --test serve -- --ignored --nocapture
       - name: What this machine says
         run: cargo run --locked --quiet -- --json
 

@@ -1,3 +1,5 @@
+use chrono::{TimeDelta, Utc};
+use othrys_vitals::processes;
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -5,6 +7,7 @@ use std::{
     net::TcpStream,
     path::Path,
     process::{Child, Command, Output, Stdio},
+    time::{Duration, Instant},
 };
 
 #[cfg(unix)]
@@ -39,7 +42,10 @@ fn end_by_itself(_command: &mut Command) {}
 
 impl Vitals {
     fn serving() -> Self {
-        let home = tempfile::tempdir().unwrap();
+        Self::serving_from(tempfile::tempdir().unwrap())
+    }
+
+    fn serving_from(home: tempfile::TempDir) -> Self {
         let mut server = command(home.path(), &["serve", "--port", "0"])
             .stdout(Stdio::piped())
             .spawn()
@@ -64,7 +70,7 @@ impl Vitals {
     fn ask(&self, request: &str, headers: &[&str], body: &str) -> (u16, Value) {
         let mut stream = TcpStream::connect(&self.address).unwrap();
         let mut head = vec![
-            format!("{request} HTTP/1.1"),
+            format!("{request} HTTP/1.0"),
             "Connection: close".to_owned(),
         ];
         if !headers.iter().any(|header| header.starts_with("Host:")) {
@@ -588,4 +594,128 @@ fn answers_keep_the_fields_that_others_test_against() {
         let recorded = serde_json::from_str(recorded).unwrap();
         same_shape(&recorded, &vitals.get(path), path);
     }
+}
+
+const RUNS_AT_ONCE: usize = 50;
+const MOST_CORES: f64 = 0.02;
+const MOST_MEMORY_BYTES: u64 = 40 * 1024 * 1024;
+const MOST_WRITTEN_BYTES_A_DAY: f64 = 200.0 * 1024.0 * 1024.0;
+const SLOWEST_YEAR: Duration = Duration::from_secs(2);
+
+/// Everything a computer that ran all year has: minutes, hours and what ran.
+fn a_year(home: &Path) {
+    let day = |days_ago: i64| Utc::now().date_naive() - TimeDelta::days(days_ago);
+    let save = |folder: &str, days_ago: i64, lines: String| {
+        fs::create_dir_all(home.join(folder)).unwrap();
+        fs::write(
+            home.join(folder).join(format!("{}.jsonl", day(days_ago))),
+            lines,
+        )
+        .unwrap();
+    };
+    let minute = include_str!("recorded/answers/minute.jsonl").trim();
+    for days_ago in 1..=30 {
+        let at = |minute: i64| format!("{}T{:02}:{:02}", day(days_ago), minute / 60, minute % 60);
+        let line = |number: i64| minute.replace("2026-12-24T19:03", &at(number)) + "\n";
+        save("history", days_ago, (0..1440).map(line).collect());
+    }
+    let points = include_str!("recorded/answers/points.json");
+    let hour: Value = serde_json::from_str(points).unwrap();
+    for days_ago in 31..=365 {
+        let line = |number: i64| {
+            let mut hour = hour["points"][0].clone();
+            hour["at"] = json!(format!("{}T{number:02}:00:00Z", day(days_ago)));
+            format!("{hour}\n")
+        };
+        save("hours", days_ago, (0..24).map(line).collect());
+    }
+    for days_ago in 1..=365 {
+        let line = |number: i64| {
+            let at = format!("{}T10:{number:02}:00Z", day(days_ago));
+            let run =
+                json!({ "id": at, "name": "Tests", "state": "ended", "start": at, "end": at });
+            format!("{run}\n")
+        };
+        save("runs", days_ago, (0..50).map(line).collect());
+    }
+}
+
+/// Run it as a release build: `cargo test --release --test serve -- --ignored --nocapture`.
+#[test]
+#[ignore = "watches for more than a minute, and only a release build shows the true cost"]
+fn it_stays_within_its_limits_with_a_year_of_history_and_fifty_runs() {
+    let home = tempfile::tempdir().unwrap();
+    a_year(home.path());
+    let launched = Instant::now();
+    let vitals = Vitals::serving_from(home);
+    let mut programs: Vec<Child> = (0..RUNS_AT_ONCE).map(|_| idle_program()).collect();
+    for program in &programs {
+        let id = program.id();
+        let run = json!({ "id": id.to_string(), "name": "Idle", "pid": id }).to_string();
+        let json = "Content-Type: application/json";
+        assert_eq!(vitals.ask("POST /v1/runs", &[json], &run).0, 200);
+    }
+
+    let used = || processes::used_by(vitals.server.id()).unwrap();
+    let (before, started) = (used(), Instant::now());
+    while started.elapsed() < Duration::from_secs(65) {
+        vitals.get("/v1/now");
+        std::thread::sleep(Duration::from_secs(5));
+    }
+    let (after, seconds) = (used(), started.elapsed().as_secs_f64());
+    let says = vitals.get("/")["self"].clone();
+    let running = launched.elapsed().as_secs_f64();
+
+    let year = format!(
+        "{}T00:00:00Z",
+        Utc::now().date_naive() - TimeDelta::days(365)
+    );
+    let asked = Instant::now();
+    let points = vitals.get(&format!("/v1/history?from={year}&points=300"));
+    let runs = vitals.get(&format!("/v1/runs?from={year}&limit=100"));
+    let year_took = asked.elapsed();
+    let memory_bytes = after.memory_bytes.max(used().memory_bytes);
+    for program in &mut programs {
+        let _ = program.kill();
+        let _ = program.wait();
+    }
+
+    assert!(points["points"].as_array().unwrap().len() > 290);
+    assert_eq!(runs["runs"].as_array().unwrap().len(), 100);
+    let cores = (after.cpu - before.cpu).as_secs_f64() / seconds;
+    let written = after.written_bytes.unwrap() - before.written_bytes.unwrap();
+    let written_a_day = written as f64 / seconds * 86_400.0;
+    println!(
+        "{cores:.4} cores, {memory_bytes} bytes of memory, {written_a_day:.0} bytes written a day, \
+         a year in {year_took:?}"
+    );
+    assert!(cores <= MOST_CORES, "{cores} cores");
+    assert!(memory_bytes <= MOST_MEMORY_BYTES, "{memory_bytes} bytes");
+    assert!(written_a_day <= MOST_WRITTEN_BYTES_A_DAY, "{written_a_day}");
+    assert!(year_took <= SLOWEST_YEAR, "{year_took:?}");
+
+    let says = |field: &str| says[field].as_f64().unwrap();
+    let written_in_all = says("writtenBytesPerDay") / 86_400.0 * running;
+    let system_counts = after.written_bytes.unwrap() as f64;
+    about_the_same(written_in_all, system_counts, 1.0);
+    let system_counts = after.cpu.as_secs_f64() / running;
+    about_the_same(says("cores"), system_counts, 0.0005);
+}
+
+fn about_the_same(said: f64, counted: f64, rounding: f64) {
+    let most = counted * 0.25 + rounding;
+    assert!((said - counted).abs() <= most, "{said} is not {counted}");
+}
+
+fn idle_program() -> Child {
+    let mut program = if cfg!(windows) {
+        let mut ping = Command::new("ping");
+        ping.args(["-n", "120", "127.0.0.1"]);
+        ping
+    } else {
+        let mut sleep = Command::new("sleep");
+        sleep.arg("120");
+        sleep
+    };
+    program.stdout(Stdio::null()).spawn().unwrap()
 }
