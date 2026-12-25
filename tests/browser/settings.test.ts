@@ -1591,6 +1591,105 @@ test(
   },
 )
 
+test(
+  'while dispatch.helper runs for every Titan, Settings Models shows that helper and changes it',
+  async () => {
+    const titan = await othrys.titan()
+    const { dispatch } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = dispatch
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.helper = {
+          effort: 'low',
+          models: [
+            {
+              harness: 'claude',
+              model: 'claude-haiku-5-5',
+            },
+            {
+              harness: 'codex',
+              model: 'gpt-6-luna',
+            },
+          ],
+        }
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/models/`)
+    const helper = page.getByRole(
+      'region',
+      { name: 'Routine helper' },
+    )
+    const remove = ({ model }: { model: string }) => helper.getByRole(
+      'button',
+      { name: `Remove ${model} from the routine helper` },
+    ).click()
+    const saved = () => savedSettings().dispatch.helper
+
+    await remove({ model: 'haiku-5-5' })
+    await until({
+      what: 'the removed model to leave the helper that runs',
+      check: () => JSON.stringify(saved()) === JSON.stringify({
+        effort: 'low',
+        models: [
+          {
+            harness: 'codex',
+            model: 'gpt-6-luna',
+          },
+        ],
+      }),
+    })
+    await remove({ model: 'gpt-6-luna' })
+    await until({
+      what: 'the helper without models to be automatic',
+      check: () => saved() === 'auto',
+    })
+
+    await helper.getByRole(
+      'button',
+      { name: /^Choose the routine helper/ },
+    ).click()
+
+    for (const name of [
+      'Claude Code',
+      'claude:test',
+      /Haiku/,
+    ]) {
+      await page.getByRole(
+        'option',
+        { name },
+      ).first()
+        .getByRole('button')
+        .click()
+    }
+
+    await until({
+      what: 'the chosen model to be the helper that runs',
+      check: () => typeof saved() === 'object',
+    })
+    expect(saved()).toEqual({
+      effort: 'medium',
+      models: [
+        {
+          harness: 'claude',
+          model: expect.stringMatching(/haiku/),
+          account: 'claude:test',
+        },
+      ],
+    })
+    expect(savedSettings().titans[titan.id]?.helper).toBe('off')
+  },
+)
+
 const pageFlows = ({ titanId }: { titanId: string }) => readdirSync(logsDir())
   .filter(file => file.endsWith('.jsonl'))
   .flatMap(file => readFileSync(
