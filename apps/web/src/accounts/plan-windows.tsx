@@ -10,8 +10,7 @@ export const when = ({ at }: { at: string }) => new Date(at).toLocaleString(
   },
 )
 
-// The time alone when it is today, else with its day.
-export const whenShort = ({ at }: { at: string }) => {
+export const timeOrDay = ({ at }: { at: string }) => {
   const date = new Date(at)
   const today = date.toDateString() === new Date().toDateString()
 

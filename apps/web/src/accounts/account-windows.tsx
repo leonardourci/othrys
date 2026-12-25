@@ -2,7 +2,7 @@ import type { PageAccount } from '#usage/usage.service.ts'
 import type { QuotaWindow } from '#usage/reading.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { quotaTone, showsLastNumbers, TONE_BAR, useQuotaWarning } from './account-status.tsx'
-import { Bar, whenShort } from './plan-windows.tsx'
+import { Bar, timeOrDay } from './plan-windows.tsx'
 
 const FULL_PERCENT = 100
 const HOURS_PER_DAY = 24
@@ -21,6 +21,11 @@ export const showsWindows = ({ account }: { account: PageAccount }) => {
   return hasNumbers && accountLimits({ account }).length > 0
 }
 
+const percentLeft = ({ limit }: { limit: QuotaWindow }) => Math.max(
+  0,
+  Math.round(FULL_PERCENT - limit.used),
+)
+
 function rateText({
   perHour,
   hours,
@@ -37,8 +42,8 @@ function rateText({
 }
 
 function LimitText({ limit }: { limit: QuotaWindow }) {
-  const left = Math.round(FULL_PERCENT - limit.used)
-  const out = left <= 0
+  const left = percentLeft({ limit })
+  const out = left === 0
   const rate = out || limit.emptyAt ? undefined : rateText(limit)
 
   return (
@@ -47,21 +52,18 @@ function LimitText({ limit }: { limit: QuotaWindow }) {
       {!out && limit.emptyAt && (
         <>
           {' · '}
-          <b className="text-red">empty {whenShort({ at: limit.emptyAt })}</b>
+          <b className="text-red">empty {timeOrDay({ at: limit.emptyAt })}</b>
         </>
       )}
       {rate && <span className="text-muted"> · {rate}</span>}
-      {limit.resetsAt && <span className="text-muted"> · resets {whenShort({ at: limit.resetsAt })}</span>}
+      {limit.resetsAt && <span className="text-muted"> · resets {timeOrDay({ at: limit.resetsAt })}</span>}
     </span>
   )
 }
 
 function Limit({ limit }: { limit: QuotaWindow }) {
   const warnAt = useQuotaWarning()
-  const left = Math.max(
-    0,
-    Math.round(FULL_PERCENT - limit.used),
-  )
+  const left = percentLeft({ limit })
   const name = LIMIT_NAMES[limit.label] ?? limit.label
   const tone = limit.emptyAt ? 'out' : quotaTone({
     left,
