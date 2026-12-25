@@ -193,7 +193,7 @@ test(
   'a fact that adds something other than plain JSON to the state is refused, wherever it adds it',
   () => {
     const kept = { title: 'Unchanged' }
-    const after = ({ change }: { change: object }) => applyFileFacts({
+    const after = ({ change }: { change: object }) => applyFileFacts<object>({
       segment: {
         ...emptyFileSegment<object>(),
         value: {

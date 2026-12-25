@@ -146,7 +146,7 @@ export function* writeTaskStateSteps({
 }: {
   home: string
   titan: string
-  // Asked again for each task: steps may pause, and an older text must not replace a newer one.
+  // KEEP: asked again for each task: steps may pause, and an older text must not replace a newer one.
   state(): TitanState | undefined
   written: Map<string, string>
   limit?: number

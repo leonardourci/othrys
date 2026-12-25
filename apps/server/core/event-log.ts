@@ -613,6 +613,61 @@ export function scanEventFacts({ ...selection }: Omit<EventSelection, 'limit'>):
   })
 }
 
+interface ReadThrough {
+  index: EventIndex
+  count: number
+  through: number
+}
+
+export function followEventFacts({
+  titanId,
+  types,
+}: {
+  titanId: string
+  types: string[]
+}): () => {
+  events: TitanEvent[]
+  restarted: boolean
+} {
+  let last: ReadThrough | undefined
+
+  return () => {
+    let restarted = false
+    const events = measuredRead({
+      name: 'follow',
+      selection: { titanId },
+      read: () => {
+        const index = refreshEventIndex({ titanId })
+        const previous = last
+        const unchanged = previous !== undefined && previous.index === index
+          && index.progress({
+            types,
+            seq: previous.through,
+          }).count === previous.count
+        restarted = !unchanged
+        const after = unchanged ? previous.through : undefined
+        last = {
+          index,
+          ...index.progress({ types }),
+        }
+
+        return index.select({
+          selection: {
+            titanId,
+            types,
+            after,
+          },
+        }).map(row => row.head)
+      },
+    })
+
+    return {
+      events,
+      restarted,
+    }
+  }
+}
+
 export function* scanEvents({ ...selection }: Omit<EventSelection, 'limit'>): Generator<TitanEvent> {
   yield* measuredRead({
     name: 'scan',

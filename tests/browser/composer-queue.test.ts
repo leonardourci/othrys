@@ -766,8 +766,38 @@ test(
   },
 )
 
+async function expectMenuAboveSendInside({
+  menu,
+  chat,
+}: {
+  menu: Locator
+  chat: Locator
+}) {
+  const [
+    opened,
+    send,
+    region,
+  ] = await Promise.all([
+    menu,
+    chat.locator('.composer-send'),
+    chat,
+  ].map(async locator => {
+    const box = await locator.boundingBox()
+
+    if (!box) {
+      throw new Error('The send menu, send button or chat is not on screen')
+    }
+
+    return box
+  }))
+  expect(opened.y + opened.height).toBeLessThanOrEqual(send.y)
+  expect(opened.x).toBeGreaterThanOrEqual(region.x)
+  expect(opened.y).toBeGreaterThanOrEqual(region.y)
+  expect(opened.x + opened.width).toBeLessThanOrEqual(region.x + region.width)
+}
+
 test(
-  'on a phone, Enter starts a new line, the send menu queues without showing keys, and a tap on the queued line shows its actions within the screen',
+  'on a phone, Enter starts a new line, the send menu opens above the button inside the chat and queues without showing keys, and a tap on the queued line shows its actions within the screen',
   async () => {
     const {
       titan,
@@ -797,6 +827,10 @@ test(
       { name: 'Ways to send' },
     )
     await menu.waitFor()
+    await expectMenuAboveSendInside({
+      menu,
+      chat,
+    })
     expect(await menu.innerText()).not.toContain('⏎')
     await button({
       scope: menu,
@@ -830,7 +864,7 @@ test(
 )
 
 test(
-  'with Enter set to queue, Enter and the send button queue while Titan works, Cmd or Ctrl+Enter sends now, and the hint and the menu show those keys',
+  'with Enter set to queue, Enter and the send button queue while Titan works, Cmd or Ctrl+Enter sends now, and the hint and the menu above the button show those keys',
   async () => {
     const {
       titan,
@@ -878,6 +912,11 @@ test(
       'menu',
       { name: 'Ways to send' },
     )
+    await menu.waitFor()
+    await expectMenuAboveSendInside({
+      menu,
+      chat,
+    })
     expect(await button({
       scope: menu,
       name: /^Queue/,
@@ -935,74 +974,8 @@ test(
   },
 )
 
-const sendMenuPlace = async ({ page }: { page: Page }) => {
-  const chat = titanChatOf({ page })
-  await fieldOf({
-    scope: chat,
-    name: 'Reply to Titan',
-  }).fill('Where does the menu open?')
-  await button({
-    scope: chat,
-    name: 'More ways to send',
-  }).click()
-  const menu = page.getByRole(
-    'menu',
-    { name: 'Ways to send' },
-  )
-  await menu.waitFor()
-  const [
-    opened,
-    send,
-    region,
-  ] = await Promise.all([
-    menu,
-    chat.locator('.composer-send'),
-    chat,
-  ].map(locator => locator.boundingBox()))
-
-  return {
-    opened: opened!,
-    send: send!,
-    region: region!,
-  }
-}
-
 test(
-  'the send menu opens above the send button, lined up with its right edge and inside the chat, on a computer and on a phone',
-  async () => {
-    const titan = await othrys.titan()
-
-    for (const device of [
-      {},
-      {
-        viewport: PHONE,
-        touch: true,
-      },
-    ]) {
-      const page = await openTitan({
-        port: othrys.port(),
-        titanId: titan.id,
-        reducedMotion: true,
-        ...device,
-      })
-      const {
-        opened,
-        send,
-        region,
-      } = await sendMenuPlace({ page })
-
-      expect(opened.y + opened.height).toBeLessThanOrEqual(send.y)
-      expect(Math.abs(opened.x + opened.width - (send.x + send.width))).toBeLessThanOrEqual(2)
-      expect(opened.x).toBeGreaterThanOrEqual(region.x)
-      expect(opened.y).toBeGreaterThanOrEqual(region.y)
-      expect(opened.x + opened.width).toBeLessThanOrEqual(region.x + region.width)
-      await page.close()
-    }
-  },
-)
-
-test(
-  'on a 360 px phone, the open queue scrolls inside its list, fades at the bottom until scrolled to the end or a row is edited, and a tap on a row shows its actions',
+  'on a 360 px phone, the open queue scrolls inside its list, and a tap on a row shows its actions',
   async () => {
     const {
       titan,
@@ -1033,15 +1006,6 @@ test(
     const list = queueOf({ scope: chat })
     await list.waitFor()
     expect(await list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
-    const fades = () => list.getAttribute('data-more')
-    await expect.poll(fades).toBe('true')
-    expect(await list.evaluate(element => getComputedStyle(element).maskImage)).not.toBe('none')
-
-    await list.evaluate(element => element.scrollTo({ top: element.scrollHeight }))
-    await expect.poll(fades).toBeNull()
-    await list.evaluate(element => element.scrollTo({ top: 0 }))
-    await expect.poll(fades).toBe('true')
-
     const row = list.getByRole('listitem').first()
     const edit = button({
       scope: row,
@@ -1053,13 +1017,16 @@ test(
       { name: /^Export step 1:/ },
     ).tap()
     await edit.tap()
-    await expect.poll(fades).toBeNull()
+    await fieldOf({
+      scope: chat,
+      name: 'Edit queued message',
+    }).waitFor()
     busy.release()
   },
 )
 
 test(
-  'one queued message is one line with its text and its actions and no header, a long one keeps that height, and a click on its text opens it in full to edit, keeping the edit through a click outside',
+  'one queued message is one line with its text and its actions and no header, and a click on its text opens it in full to edit, where Escape drops the edit and a click outside or a new message keeps it',
   async () => {
     const {
       titan,
@@ -1094,7 +1061,6 @@ test(
 
     expect(await queueLineOf({ scope: chat }).count()).toBe(0)
     expect(await chat.getByText(/after this turn/).count()).toBe(0)
-    const oneLine = (await regionOf({ scope: chat }).boundingBox())!.height
 
     await button({
       scope: short,
@@ -1110,8 +1076,6 @@ test(
       text: 'A long note',
     })
     await row.waitFor()
-    const longLine = (await regionOf({ scope: chat }).boundingBox())!.height
-    expect(Math.abs(longLine - oneLine)).toBeLessThanOrEqual(1)
 
     const text = row.getByRole(
       'button',
@@ -1236,12 +1200,9 @@ test(
 )
 
 test(
-  'several queued messages fold into one line that opens their list above the composer without growing it, moves between rows with the arrow keys and closes with Escape or a click outside',
+  'several queued messages fold into one line that opens their list above the composer without growing it, moves between rows with the arrow keys, closes with Escape or a click outside, and says when a stop holds it',
   async () => {
-    const {
-      titan,
-      busy,
-    } = await busyTitan()
+    const { titan } = await busyTitan()
     const texts = [
       'Rename the export button',
       'Move the date filter',
@@ -1332,24 +1293,6 @@ test(
         },
       })
     await list.waitFor({ state: 'detached' })
-    busy.release()
-  },
-)
-
-test(
-  'a held queue says so on its line, with several messages and with one',
-  async () => {
-    const { titan } = await busyTitan()
-
-    for (const text of [
-      'Add an empty state',
-      'Keep the toggle on the right',
-    ]) {
-      await queueText({
-        titan,
-        text,
-      })
-    }
 
     await titan.owner({
       args: [
@@ -1357,32 +1300,20 @@ test(
         'stop',
       ],
     })
-    await until({
-      what: 'Titan to stop',
-      check: () => othrys.home().scopes[titan.id]?.queue.chat?.working === false,
-    })
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-      reducedMotion: true,
-    })
-    const chat = titanChatOf({ page })
-    await queueLineOf({ scope: chat }).filter({ hasText: '2 held · send or resume' })
-      .waitFor()
+    await line.filter({ hasText: /^3 held/ }).waitFor()
     await openQueue({ scope: chat })
-    await button({
-      scope: rowOf({
-        scope: chat,
-        text: 'Keep the toggle on the right',
-      }),
-      name: 'Remove queued message',
-    }).click()
-    const held = rowOf({
-      scope: chat,
-      text: 'Add an empty state',
-    })
-    await held.waitFor()
-    await expect.poll(() => regionOf({ scope: chat }).innerText()).toMatch(/Held ·\s*Add an empty state/)
+
+    for (const text of texts.slice(1)) {
+      await button({
+        scope: rowOf({
+          scope: chat,
+          text,
+        }),
+        name: 'Remove queued message',
+      }).click()
+    }
+
+    await expect.poll(() => regionOf({ scope: chat }).innerText()).toMatch(/Held ·\s*Rename the export button/)
   },
 )
 

@@ -131,7 +131,7 @@ export function createDiagnosticRecovery({
     sessions: sessions(),
     enabled: enabled(),
     now: clock.now(),
-    events: current.originals,
+    lazyEvents: current.originals,
   })
 
   const record = async ({

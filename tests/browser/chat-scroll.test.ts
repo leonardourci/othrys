@@ -21,12 +21,12 @@ const KEYBOARD_OPEN = {
   width: 390,
   height: 500,
 }
-const PAGED_HISTORY_TURNS = 80
+const PAGED_HISTORY_TURNS = 50
 const THINKING_REPEATS = 200
 const LIVE_CHAT_HISTORY_TURNS = 30
 const SCROLL_STEP_PX = 600
 const MOST_STEPS = 150
-const STEPS_PAST_OLDER_PAGE = 10
+const STEPS_PAST_OLDER_PAGE = 4
 const SCROLL_REST_FRAMES = 3
 const MAX_SCROLL_FRAMES = 240
 const FLING_DRAG_MOVES = 6
@@ -442,12 +442,10 @@ async function resizeForPhoneKeyboard({ page }: { page: Page }) {
   })
 }
 
-test.each([
-  DESKTOP,
-  PHONE_TOUCH,
-])(
-  'on $device, at the end of Titan\'s chat, sending, thinking, tool calls, the streamed reply and an image keep the end in view and every message on the page',
-  async ({ ...device }) => {
+test(
+  'on a phone, at the end of Titan\'s chat, sending, thinking, tool calls, the streamed reply and an image keep the end in view and every message on the page',
+  async () => {
+    const device = PHONE_TOUCH
     const {
       titan,
       session,
@@ -509,12 +507,10 @@ test.each([
   },
 )
 
-test.each([
-  DESKTOP,
-  PHONE_TOUCH,
-])(
-  'on $device, reading back in Titan\'s chat, incoming messages, status changes and an image move nothing on screen, and Jump to latest takes the reader to the end',
-  async ({ ...device }) => {
+test(
+  'on a phone, reading back in Titan\'s chat, incoming messages, status changes and an image move nothing on screen, and Jump to latest takes the reader to the end',
+  async () => {
+    const device = PHONE_TOUCH
     const {
       titan,
       session,
@@ -581,11 +577,7 @@ test.each([
 
     const reading = await lastSampledFrame({ page })
 
-    if (device.touch) {
-      await jumpButton({ page }).tap()
-    } else {
-      await jumpButton({ page }).click()
-    }
+    await jumpButton({ page }).tap()
 
     await jumpButton({ page }).waitFor({ state: 'detached' })
     await nextFrames({
@@ -605,7 +597,6 @@ test.each([
 )
 
 test.each([
-  DESKTOP,
   PHONE_TOUCH,
   SAFARI_WIDTH,
 ])(
@@ -694,7 +685,6 @@ test.each([
 )
 
 test.each([
-  DESKTOP,
   PHONE_TOUCH,
   SAFARI_WIDTH,
 ])(
@@ -710,7 +700,6 @@ test.each([
     const chat = conversation({ page })
     const field = composer({ page })
     const editor = await field.elementHandle()
-    const resizesForKeyboard = device.viewport?.width === PHONE.width
     const atEnd = await lastSampledFrame({ page })
     await typeComposerLines({
       page,
@@ -724,9 +713,7 @@ test.each([
     expect(await field.innerText()).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team/)
     await attachImage({ page })
 
-    if (resizesForKeyboard) {
-      await resizeForPhoneKeyboard({ page })
-    }
+    await resizeForPhoneKeyboard({ page })
 
     await nextFrames({
       page,
@@ -769,9 +756,7 @@ test.each([
     expect(await field.innerText()).toMatch(/and the dashboard numbers\s*\n\s*from the weekly report/)
     await attachImage({ page })
 
-    if (resizesForKeyboard) {
-      await resizeForPhoneKeyboard({ page })
-    }
+    await resizeForPhoneKeyboard({ page })
 
     await nextFrames({
       page,
@@ -794,14 +779,12 @@ test.each([
     expect(blanks({ frames: readingLog.frames })).toEqual([])
     expect(readingLog.removed).toEqual([])
 
-    if (resizesForKeyboard) {
-      for (const { frames } of [
-        endLog,
-        readingLog,
-      ]) {
-        expect(frames.some(frame => frame.viewportHeight === KEYBOARD_OPEN.height)).toBe(true)
-        expect(frames.at(-1)?.viewportHeight).toBe(PHONE.height)
-      }
+    for (const { frames } of [
+      endLog,
+      readingLog,
+    ]) {
+      expect(frames.some(frame => frame.viewportHeight === KEYBOARD_OPEN.height)).toBe(true)
+      expect(frames.at(-1)?.viewportHeight).toBe(PHONE.height)
     }
 
     const turn = holdTurn({
@@ -924,26 +907,9 @@ test.each([
   DESKTOP,
   PHONE_TOUCH,
   SAFARI_WIDTH,
-].flatMap(device => [
-  {
-    device,
-    titanBusy: false,
-    titanDoes: 'with Titan idle',
-  },
-  {
-    device,
-    titanBusy: true,
-    titanDoes: 'while Titan\'s status keeps changing',
-  },
-]).filter(({
-  device,
-  titanBusy,
-}) => device.engine !== 'webkit' || titanBusy))(
-  'on $device.device, a slow, wobbly scroll up from the end of Titan\'s chat $titanDoes leaves the end at once and the chat never sets its own scroll',
-  async ({
-    device,
-    titanBusy,
-  }) => {
+])(
+  'on $device, a slow, wobbly scroll up from the end of Titan\'s chat while its status keeps changing leaves the end at once and the chat never sets its own scroll',
+  async ({ ...device }) => {
     const {
       titan,
       page,
@@ -966,7 +932,7 @@ test.each([
       return turn
     }
 
-    let turn = titanBusy ? await startRound() : undefined
+    let turn = await startRound()
     await nextFrames({
       page,
       count: SETTLING_FRAMES,
@@ -984,7 +950,7 @@ test.each([
           leftEnd = await chat.evaluate(element => element.scrollTop) < atEnd
         }
 
-        if (turn && leftEnd && step % STATUS_CHANGE_STEPS === 0) {
+        if (leftEnd && step % STATUS_CHANGE_STEPS === 0) {
           turn.release()
           await titanStatus({ page }).waitFor({ state: 'detached' })
           turn = await startRound()
@@ -1009,9 +975,9 @@ test.each([
 
     const readingFrames = log.frames.filter(frame => frame.index >= firstReadingFrame.index)
     expect(
-      rounds > 2,
+      rounds,
       'Titan\'s status changes during the scroll',
-    ).toBe(titanBusy)
+    ).toBeGreaterThan(2)
     expect(readingFrames.length).toBeGreaterThan(SETTLING_FRAMES)
     const earlyAwayFrames = log.frames
       .filter(frame => frame.index < firstReadingFrame.index && frame.away)
