@@ -1,6 +1,6 @@
 import { definedCommand } from '#cli/commands/index.ts'
 import { TitanError } from '#store/errors.ts'
-import { integrationsCommand } from '#integrations/cli.ts'
+import { integrationsCommand } from '#setup/integrations-cli.ts'
 import { followUpSteering } from '#workers/inbox-follow-up.ts'
 import { agent } from '#workers/agent-cli.ts'
 import { reply } from '#workers/reply-cli.ts'

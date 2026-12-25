@@ -6,7 +6,7 @@ import { OTHRYS_ROOT } from '#store/installation.ts'
 import { TitanError } from '#store/errors.ts'
 import { configuredHome } from '#store/paths.ts'
 import { defaultLogin, loginFolder } from '#workers/dispatch-config.ts'
-import type { Harness } from '#integrations/hooks/observe.ts'
+import type { Harness } from '#hooks/observe.ts'
 import { hookProgramPath, hookRules, installHookProgram } from './hook-program.ts'
 
 // KEEP: Worktree hooks would replace Claude Code's built-in worktree handling.
