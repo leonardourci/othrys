@@ -4,15 +4,29 @@ import { rootSessionId } from './session-attachments.ts'
 
 export const REFUSED_TURN = 'hook:turn-refused:'
 
-export function findSessionsWithWorkingChild({
+const foundIn = new WeakMap<Record<string, AgentSession>, ReadonlySet<string>>()
+
+// Sessions are replaced, never changed in place, so one search serves every task asked about.
+function findSessionsWithWorkingChild({
   sessions,
 }: {
   sessions: Record<string, AgentSession>
-}): Set<string> {
+}): ReadonlySet<string> {
+  const known = foundIn.get(sessions)
+
+  if (known) {
+    return known
+  }
+
   const workingChildren = Object.values(sessions).filter(child =>
     child.agent.agentId && (child.sessionActivity ?? child.activity) === 'working')
+  const found = new Set(workingChildren.map(child => rootSessionId({ agent: child.agent })))
+  foundIn.set(
+    sessions,
+    found,
+  )
 
-  return new Set(workingChildren.map(child => rootSessionId({ agent: child.agent })))
+  return found
 }
 
 // A worker whose session ended is stopped, so a dead job never reads as active.
@@ -20,13 +34,11 @@ export function agentActivity({
   card,
   cards,
   sessions,
-  sessionsWithWorkingChild,
   ownSessionOnly = false,
 }: {
   card: Card
   cards?: Record<string, Card>
   sessions?: Record<string, AgentSession>
-  sessionsWithWorkingChild?: ReadonlySet<string>
   ownSessionOnly?: boolean
 }): 'working' | 'finished' | 'stopped' | undefined {
   const agent = card.agent
@@ -46,7 +58,7 @@ export function agentActivity({
     && agentActivity({ card: child }) === 'working')
   const parent = rootSessionId({ agent })
   const observedChildWorking = sessions
-    ? (sessionsWithWorkingChild ?? findSessionsWithWorkingChild({ sessions })).has(parent)
+    ? findSessionsWithWorkingChild({ sessions }).has(parent)
     : card.facts?.childWorking ?? childSeen()
   const childWorking = !agent.agentId && !ownSessionOnly && observedChildWorking
 
