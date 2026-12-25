@@ -36,7 +36,8 @@ export async function documentsCommand({
     return
   }
 
-  const opening = action === 'page' && (args.length === 2 || args[2] === 'packed')
+  const packed = args.length === 3 && args[2] === 'packed'
+  const opening = action === 'page' && (args.length === 2 || packed)
 
   if (opening) {
     send({
@@ -48,7 +49,7 @@ export async function documentsCommand({
           token: localToken(),
           file: args[1]!,
           titanId,
-          packed: args.length === 3,
+          packed,
         }),
       },
     })

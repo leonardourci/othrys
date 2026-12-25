@@ -54,11 +54,11 @@ export function filesBeside({
         folder,
         decoded({ name }),
       )
-      const isNew = !found.has(path) && within({
+      const isUnseenInsideFolder = !found.has(path) && within({
         root,
         path,
       })
-      const stat = isNew ? statSync(
+      const stat = isUnseenInsideFolder ? statSync(
         path,
         { throwIfNoEntry: false },
       ) : undefined
