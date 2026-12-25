@@ -15,6 +15,8 @@ import type { Card } from '#tasks/model.ts'
 import { sessionId } from './session-attachments.ts'
 import { loadTitan } from '#core/store.ts'
 
+export const CONTINUE_STOPPED_WORK = 'Read the current task state and continue the work that was stopped.'
+
 const TITAN_SKILL = join(
   OTHRYS_ROOT,
   'skills',

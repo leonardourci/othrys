@@ -1,3 +1,4 @@
+import { COMMENT_HEADING, COMMENTS_HEADING, MESSAGE_SECTION, sentComments } from '#titan/comment-message.ts'
 import { messageLookupCommand } from '#titan/message-reference.ts'
 import { taskMention } from '#titan/mentions.ts'
 import type { TitanStatus } from '#titan/model.ts'
@@ -9,14 +10,9 @@ export type { DraftComment as ChatComment } from '#titan/drafts/model.ts'
 import type { DraftComment as ChatComment } from '#titan/drafts/model.ts'
 
 const SHORT_QUOTE_WORDS = 3
-const COMMENTS_HEADING = '## Comments on your reply from '
-const COMMENT_HEADING = '### Comment '
-const MESSAGE_SECTION = '## Message\n'
 const MESSAGE_REFERENCE = 'Message reference: '
 const SURROUNDING_MESSAGES = 'Read surrounding messages: '
 const COMMENT_PREVIEW = 48
-const COMMENT_LINE = new RegExp(`^${COMMENT_HEADING}\\d+$`)
-const ESCAPED_LINE = /^(\s*)\\([>#])/
 
 // Edits read the newest list and write through, so a removed comment stays removed and back-to-back edits all land.
 export function commentUpdates({
@@ -280,61 +276,24 @@ const cutComment = ({ text }: { text: string }) => {
   return `${words}…`
 }
 
-const commentParts = ({ text }: { text: string }) => {
-  const parts: string[][] = []
-  let part: string[] | undefined
-
-  for (const line of text.split('\n')) {
-    if (line.startsWith(COMMENTS_HEADING)) {
-      part = undefined
-    } else if (COMMENT_LINE.test(line)) {
-      part = []
-      parts.push(part)
-    } else {
-      part?.push(line)
-    }
-  }
-
-  return parts
-}
-
 export function commentReplySummary({ text }: { text: string }) {
-  if (!text.startsWith(COMMENTS_HEADING)) {
+  const sent = sentComments({ text })
+
+  if (!sent) {
     return undefined
   }
 
-  const messageAt = text.indexOf(`\n\n${MESSAGE_SECTION}`)
-  const comments = commentParts({
-    text: messageAt < 0 ? text : text.slice(
-      0,
-      messageAt,
-    ),
-  })
-  const [firstComment] = comments
-
-  if (!firstComment) {
-    return undefined
-  }
-
-  const message = messageAt < 0 ? '' : text.slice(messageAt + `\n\n${MESSAGE_SECTION}`.length)
-  const firstWords = firstComment.filter(line => !line.startsWith('>'))
-    .map(line => line.replace(
-      ESCAPED_LINE,
-      '$1$2',
-    ))
-    .join(' ')
-    .replace(
-      /\s+/g,
-      ' ',
-    )
-    .trim()
+  const {
+    comments,
+    message,
+  } = sent
   const noun = comments.length === 1 ? 'comment' : 'comments'
 
   return {
-    line: `${comments.length} ${noun}: "${cutComment({ text: firstWords })}"`,
+    line: `${comments.length} ${noun}: "${cutComment({ text: comments[0].words })}"`,
     parts: [
-      ...comments.map(lines => lines.join('\n').trim()),
-      message.trim(),
+      ...comments.map(comment => comment.text),
+      message,
     ].filter(Boolean),
   }
 }

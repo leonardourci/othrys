@@ -18,6 +18,7 @@ const GUARDED = [
   'tailscale',
   'othrys',
   'quota-axi',
+  'lavish-axi',
   'launchctl',
   'systemctl',
   'brew',

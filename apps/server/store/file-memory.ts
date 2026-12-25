@@ -145,6 +145,63 @@ function workerOffset({
   return next
 }
 
+function plainRecord({ value }: { value: unknown }): Record<string, unknown> | undefined {
+  const isPlain = value !== null && typeof value === 'object'
+    && Object.getPrototypeOf(value) === Object.prototype
+    && !Object.getOwnPropertySymbols(value).length
+
+  return isPlain ? value as Record<string, unknown> : undefined
+}
+
+function plainJsonChange<Value>({
+  provenPlain,
+  after,
+}: {
+  provenPlain: unknown
+  after: Value
+}): Value {
+  if (after !== undefined && Object.is(
+    provenPlain,
+    after,
+  )) {
+    return after
+  }
+
+  if (Array.isArray(provenPlain) && Array.isArray(after)) {
+    return Array.from(
+      after,
+      (
+        item,
+        at,
+      ) => plainJsonChange({
+        provenPlain: provenPlain[at],
+        after: item,
+      }),
+    ) as Value
+  }
+
+  const earlier = plainRecord({ value: provenPlain })
+  const current = plainRecord({ value: after })
+
+  if (earlier && current) {
+    return Object.fromEntries(Object.entries(current).map(([
+      key,
+      value,
+    ]) => [
+      key,
+      plainJsonChange({
+        provenPlain: Object.hasOwn(
+          earlier,
+          key,
+        ) ? earlier[key] : undefined,
+        after: value,
+      }),
+    ])) as Value
+  }
+
+  return plainJson({ value: after })
+}
+
 export function applyFileFacts<Value>({
   segment,
   facts,
@@ -217,7 +274,10 @@ export function applyFileFacts<Value>({
       entry: structuredClone(entry),
       id,
     })
-    next.value = plainJson({ value })
+    next.value = plainJsonChange({
+      provenPlain: next.value,
+      after: value,
+    })
     next.position = prepared.position
 
     if (fact.t === STATE_KIND) {
@@ -436,8 +496,9 @@ function* replayFileSteps<Value>({
         throw new Error(`duplicate native id ${entry.id}`)
       }
 
-      value = plainJson({
-        value: reduce({
+      value = plainJsonChange({
+        provenPlain: value,
+        after: reduce({
           state: value,
           entry: structuredClone(entry),
           id,

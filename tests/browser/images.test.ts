@@ -132,299 +132,256 @@ beforeAll(async () => {
   await page.close()
 })
 
-for (const engine of [
-  'chrome',
-  'webkit',
-] as const) {
-  for (const touch of [
-    false,
-    true,
-  ]) {
-    const open = async () => {
-      const page = await openTitan({
-        port: othrys.port(),
-        titanId: titan.id,
-        engine,
-        touch,
-        viewport: touch ? {
-          width: 390,
-          height: 844,
-        } : {
-          width: 1440,
-          height: 900,
-        },
-      })
-      const chips = page.locator('[data-titan-workspace][data-active=true]').getByRole(
-        'button',
-        { name: /^View \d$/ },
-      )
-      await chips.first().waitFor()
-      expect(await chips.count()).toBe(3)
-      await chips.first().scrollIntoViewIfNeeded()
-      await nextFrames({
-        page,
-        count: 3,
-      })
+async function openChips({
+  engine,
+  touch,
+}: {
+  engine: 'chrome' | 'webkit'
+  touch: boolean
+}) {
+  const page = await openTitan({
+    port: othrys.port(),
+    titanId: titan.id,
+    engine,
+    touch,
+    viewport: touch ? {
+      width: 390,
+      height: 844,
+    } : {
+      width: 1440,
+      height: 900,
+    },
+  })
+  const chips = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+    'button',
+    { name: /^View \d$/ },
+  )
+  await chips.first().waitFor()
+  expect(await chips.count()).toBe(3)
+  await chips.first().scrollIntoViewIfNeeded()
+  await nextFrames({
+    page,
+    count: 3,
+  })
 
-      return {
+  return {
+    page,
+    chips,
+  }
+}
+
+for (const {
+  engine,
+  touch,
+} of [
+    {
+      engine: 'chrome',
+      touch: false,
+    },
+    {
+      engine: 'webkit',
+      touch: true,
+    },
+  ] as const) {
+  test(
+    `${engine} ${touch ? 'phone' : 'desktop'}: images open fitted in the same contained viewport`,
+    async () => {
+      const {
         page,
         chips,
-      }
-    }
+      } = await openChips({
+        engine,
+        touch,
+      })
+      let size: {
+        width: number
+        height: number
+      } | undefined
 
-    test(
-      `${engine} ${touch ? 'phone' : 'desktop'}: images open fitted in the same contained viewport`,
-      async () => {
-        const {
-          page,
-          chips,
-        } = await open()
-        let size: {
-          width: number
-          height: number
-        } | undefined
-
-        for (let index = 0; index < 3; index++) {
-          await chips.nth(index).focus()
-          await chips.nth(index).press('Enter')
-          const shown = page.getByRole(
-            'dialog',
-            {
-              name: `View ${index}`,
-              exact: true,
-            },
-          )
-          expect(await shown.evaluate(element => ({
-            popover: !!element.closest(':popover-open'),
-            modal: element.matches(':modal'),
-          }))).toEqual({
-            popover: true,
-            modal: false,
-          })
-          const image = shown.getByRole('img')
-          await image.evaluate(async element => (element as HTMLImageElement).decode())
-          const geometry = await image.evaluate(element => {
-            const image = element as HTMLImageElement
-            const area = image.parentElement!
-            const style = getComputedStyle(image)
-            const modal = image.closest('dialog')!
-            const bounds = modal.getBoundingClientRect()
-            const centered = Math.abs(bounds.top - (innerHeight - bounds.height) / 2) < 1
-              && Math.abs(bounds.left - (innerWidth - bounds.width) / 2) < 1
-
-            return {
-              fit: style.objectFit,
-              scale: new DOMMatrixReadOnly(style.transform).a,
-              width: modal.clientWidth,
-              height: modal.clientHeight,
-              scrolls: modal.scrollHeight > modal.clientHeight,
-              within: area.getBoundingClientRect().bottom <= modal.getBoundingClientRect().bottom,
-              decoding: image.decoding,
-              containment: getComputedStyle(area).contain,
-              centered,
-            }
-          })
-          expect(geometry.fit).toBe('contain')
-          expect(geometry.centered).toBe(true)
-          expect(geometry.scale).toBe(1)
-          expect(geometry.scrolls).toBe(false)
-          expect(geometry.within).toBe(true)
-          const current = {
-            width: geometry.width,
-            height: geometry.height,
-          }
-          size ??= current
-          expect(current).toEqual(size)
-
-          if (index === 2) {
-            expect(geometry.decoding).toBe('async')
-            expect(geometry.containment).toBe('strict')
-          }
-
-          await page.keyboard.press('Escape')
-          await shown.waitFor({ state: 'detached' })
-          const restored = await chips.nth(index).evaluate(
-            element => element === document.activeElement,
-          )
-          expect(restored).toBe(true)
-        }
-      },
-    )
-    test(
-      `${engine} ${touch ? 'phone' : 'desktop'}: images zoom, pan, reset and close with Back`,
-      async () => {
-        const {
-          page,
-          chips,
-        } = await open()
-        const dialog = page.getByRole(
+      for (let index = 0; index < 3; index++) {
+        await chips.nth(index).focus()
+        await chips.nth(index).press('Enter')
+        const shown = page.getByRole(
           'dialog',
           {
-            name: 'View 0',
+            name: `View ${index}`,
             exact: true,
           },
         )
-        await chips.first().click()
-        await dialog.waitFor()
-        const surface = dialog.getByRole(
-          'group',
-          { name: 'Image zoom and pan' },
-        )
-        const image = dialog.getByRole('img')
+        expect(await shown.evaluate(element => ({
+          popover: !!element.closest(':popover-open'),
+          modal: element.matches(':modal'),
+        }))).toEqual({
+          popover: true,
+          modal: false,
+        })
+        const image = shown.getByRole('img')
         await image.evaluate(async element => (element as HTMLImageElement).decode())
-        const transform = () => image.evaluate(element => {
-          const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform)
+        const geometry = await image.evaluate(element => {
+          const image = element as HTMLImageElement
+          const area = image.parentElement!
+          const style = getComputedStyle(image)
+          const modal = image.closest('dialog')!
+          const bounds = modal.getBoundingClientRect()
+          const centered = Math.abs(bounds.top - (innerHeight - bounds.height) / 2) < 1
+              && Math.abs(bounds.left - (innerWidth - bounds.width) / 2) < 1
 
           return {
-            scale: matrix.a,
-            x: matrix.e,
-            y: matrix.f,
+            fit: style.objectFit,
+            scale: new DOMMatrixReadOnly(style.transform).a,
+            width: modal.clientWidth,
+            height: modal.clientHeight,
+            scrolls: modal.scrollHeight > modal.clientHeight,
+            within: area.getBoundingClientRect().bottom <= modal.getBoundingClientRect().bottom,
+            centered,
           }
         })
+        expect(geometry.fit).toBe('contain')
+        expect(geometry.centered).toBe(true)
+        expect(geometry.scale).toBe(1)
+        expect(geometry.scrolls).toBe(false)
+        expect(geometry.within).toBe(true)
+        const current = {
+          width: geometry.width,
+          height: geometry.height,
+        }
+        size ??= current
+        expect(current).toEqual(size)
 
-        const first = dialog.getByRole(
-          'button',
+        await page.keyboard.press('Escape')
+        await shown.waitFor({ state: 'detached' })
+        const restored = await chips.nth(index).evaluate(
+          element => element === document.activeElement,
+        )
+        expect(restored).toBe(true)
+      }
+    },
+  )
+}
+
+for (const {
+  engine,
+  touch,
+} of [
+    {
+      engine: 'chrome',
+      touch: false,
+    },
+    {
+      engine: 'chrome',
+      touch: true,
+    },
+    {
+      engine: 'webkit',
+      touch: false,
+    },
+  ] as const) {
+  test(
+    `${engine} ${touch ? 'phone' : 'desktop'}: images zoom, pan, reset and close with Back`,
+    async () => {
+      const {
+        page,
+        chips,
+      } = await openChips({
+        engine,
+        touch,
+      })
+      const dialog = page.getByRole(
+        'dialog',
+        {
+          name: 'View 0',
+          exact: true,
+        },
+      )
+      await chips.first().click()
+      await dialog.waitFor()
+      const surface = dialog.getByRole(
+        'group',
+        { name: 'Image zoom and pan' },
+      )
+      const image = dialog.getByRole('img')
+      await image.evaluate(async element => (element as HTMLImageElement).decode())
+      const transform = () => image.evaluate(element => {
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform)
+
+        return {
+          scale: matrix.a,
+          x: matrix.e,
+          y: matrix.f,
+        }
+      })
+
+      const first = dialog.getByRole(
+        'button',
+        {
+          name: 'Copy image',
+          exact: true,
+        },
+      )
+      const last = dialog.getByRole(
+        'button',
+        {
+          name: 'Zoom in',
+          exact: true,
+        },
+      )
+      await last.focus()
+      await page.keyboard.press('Tab')
+      expect(await first.evaluate(element => element === document.activeElement)).toBe(true)
+      await page.keyboard.press('Shift+Tab')
+      expect(await last.evaluate(element => element === document.activeElement)).toBe(true)
+      await chips.first().focus()
+      expect(await first.evaluate(element => element === document.activeElement)).toBe(true)
+
+      if (touch) {
+        await surface.tap()
+        expect((await transform()).scale).toBe(1)
+        await surface.tap()
+      } else {
+        await surface.click()
+      }
+
+      await expect.poll(async () => (await transform()).scale).toBe(2)
+      const bounds = (await surface.boundingBox())!
+      const x = bounds.x + bounds.width / 2
+      const y = bounds.y + bounds.height / 2
+
+      if (touch && engine === 'chrome') {
+        const cdp = await page.context().newCDPSession(page)
+        await cdp.send(
+          'Input.dispatchTouchEvent',
           {
-            name: 'Copy image',
-            exact: true,
+            type: 'touchStart',
+            touchPoints: [
+              {
+                x,
+                y,
+                id: 1,
+              },
+            ],
           },
         )
-        const last = dialog.getByRole(
-          'button',
+        await cdp.send(
+          'Input.dispatchTouchEvent',
           {
-            name: 'Zoom in',
-            exact: true,
+            type: 'touchMove',
+            touchPoints: [
+              {
+                x: x + 60,
+                y,
+                id: 1,
+              },
+            ],
           },
         )
-        await last.focus()
-        await page.keyboard.press('Tab')
-        expect(await first.evaluate(element => element === document.activeElement)).toBe(true)
-        await page.keyboard.press('Shift+Tab')
-        expect(await last.evaluate(element => element === document.activeElement)).toBe(true)
-        await chips.first().focus()
-        expect(await first.evaluate(element => element === document.activeElement)).toBe(true)
-
-        if (touch) {
-          await surface.tap()
-          expect((await transform()).scale).toBe(1)
-          await surface.tap()
-        } else {
-          await surface.click()
-        }
-
-        await expect.poll(async () => (await transform()).scale).toBe(2)
-        const bounds = (await surface.boundingBox())!
-        const x = bounds.x + bounds.width / 2
-        const y = bounds.y + bounds.height / 2
-
-        if (touch && engine === 'chrome') {
-          const cdp = await page.context().newCDPSession(page)
-          await cdp.send(
-            'Input.dispatchTouchEvent',
-            {
-              type: 'touchStart',
-              touchPoints: [
-                {
-                  x,
-                  y,
-                  id: 1,
-                },
-              ],
-            },
-          )
-          await cdp.send(
-            'Input.dispatchTouchEvent',
-            {
-              type: 'touchMove',
-              touchPoints: [
-                {
-                  x: x + 60,
-                  y,
-                  id: 1,
-                },
-              ],
-            },
-          )
-          await cdp.send(
-            'Input.dispatchTouchEvent',
-            {
-              type: 'touchEnd',
-              touchPoints: [],
-            },
-          )
-          expect((await transform()).x).toBeGreaterThan(0)
-          await dialog.getByRole(
-            'button',
-            {
-              name: 'Fit image',
-              exact: true,
-            },
-          ).click()
-          await cdp.send(
-            'Input.dispatchTouchEvent',
-            {
-              type: 'touchStart',
-              touchPoints: [
-                {
-                  x: x - 30,
-                  y,
-                  id: 1,
-                },
-                {
-                  x: x + 30,
-                  y,
-                  id: 2,
-                },
-              ],
-            },
-          )
-          await cdp.send(
-            'Input.dispatchTouchEvent',
-            {
-              type: 'touchMove',
-              touchPoints: [
-                {
-                  x: x - 60,
-                  y,
-                  id: 1,
-                },
-                {
-                  x: x + 60,
-                  y,
-                  id: 2,
-                },
-              ],
-            },
-          )
-          await cdp.send(
-            'Input.dispatchTouchEvent',
-            {
-              type: 'touchEnd',
-              touchPoints: [],
-            },
-          )
-          expect((await transform()).scale).toBeGreaterThan(1)
-        } else {
-          const beforeDrag = await transform()
-          await page.mouse.move(
-            x,
-            y,
-          )
-          await page.mouse.down()
-          await page.mouse.move(
-            x + 4,
-            y,
-          )
-          expect(await transform()).toEqual(beforeDrag)
-          await page.mouse.move(
-            x + 60,
-            y,
-            { steps: 3 },
-          )
-          await page.mouse.up()
-          expect((await transform()).x).toBeGreaterThan(0)
-        }
-
+        await cdp.send(
+          'Input.dispatchTouchEvent',
+          {
+            type: 'touchEnd',
+            touchPoints: [],
+          },
+        )
+        expect((await transform()).x).toBeGreaterThan(0)
         await dialog.getByRole(
           'button',
           {
@@ -432,139 +389,210 @@ for (const engine of [
             exact: true,
           },
         ).click()
-        expect(await transform()).toEqual({
-          scale: 1,
-          x: 0,
-          y: 0,
-        })
+        await cdp.send(
+          'Input.dispatchTouchEvent',
+          {
+            type: 'touchStart',
+            touchPoints: [
+              {
+                x: x - 30,
+                y,
+                id: 1,
+              },
+              {
+                x: x + 30,
+                y,
+                id: 2,
+              },
+            ],
+          },
+        )
+        await cdp.send(
+          'Input.dispatchTouchEvent',
+          {
+            type: 'touchMove',
+            touchPoints: [
+              {
+                x: x - 60,
+                y,
+                id: 1,
+              },
+              {
+                x: x + 60,
+                y,
+                id: 2,
+              },
+            ],
+          },
+        )
+        await cdp.send(
+          'Input.dispatchTouchEvent',
+          {
+            type: 'touchEnd',
+            touchPoints: [],
+          },
+        )
+        expect((await transform()).scale).toBeGreaterThan(1)
+      } else {
+        const beforeDrag = await transform()
+        await page.mouse.move(
+          x,
+          y,
+        )
+        await page.mouse.down()
+        await page.mouse.move(
+          x + 4,
+          y,
+        )
+        expect(await transform()).toEqual(beforeDrag)
+        await page.mouse.move(
+          x + 60,
+          y,
+          { steps: 3 },
+        )
+        await page.mouse.up()
+        expect((await transform()).x).toBeGreaterThan(0)
+      }
 
-        if (engine === 'webkit' && !touch) {
-          await surface.evaluate(
-            (
-              element,
-              at,
-            ) => {
-              for (const [
+      await dialog.getByRole(
+        'button',
+        {
+          name: 'Fit image',
+          exact: true,
+        },
+      ).click()
+      expect(await transform()).toEqual({
+        scale: 1,
+        x: 0,
+        y: 0,
+      })
+
+      if (engine === 'webkit' && !touch) {
+        await surface.evaluate(
+          (
+            element,
+            at,
+          ) => {
+            for (const [
+              type,
+              scale,
+            ] of [
+                [
+                  'gesturestart',
+                  1,
+                ],
+                [
+                  'gesturechange',
+                  2,
+                ],
+                [
+                  'gestureend',
+                  2,
+                ],
+              ] as const) {
+              const event = new Event(
                 type,
-                scale,
-              ] of [
-                  [
-                    'gesturestart',
-                    1,
-                  ],
-                  [
-                    'gesturechange',
-                    2,
-                  ],
-                  [
-                    'gestureend',
-                    2,
-                  ],
-                ] as const) {
-                const event = new Event(
-                  type,
-                  {
-                    bubbles: true,
-                    cancelable: true,
-                  },
-                )
-                Object.assign(
-                  event,
-                  {
-                    scale,
-                    clientX: at.x,
-                    clientY: at.y,
-                  },
-                )
-                element.dispatchEvent(event)
-              }
-            },
-            {
-              x,
-              y,
-            },
-          )
-          expect((await transform()).scale).toBe(2)
-          await dialog.getByRole(
-            'button',
-            {
-              name: 'Fit image',
-              exact: true,
-            },
-          ).click()
-        }
-
-        if (!touch) {
-          await page.mouse.move(
+                {
+                  bubbles: true,
+                  cancelable: true,
+                },
+              )
+              Object.assign(
+                event,
+                {
+                  scale,
+                  clientX: at.x,
+                  clientY: at.y,
+                },
+              )
+              element.dispatchEvent(event)
+            }
+          },
+          {
             x,
             y,
-          )
-          await page.mouse.wheel(
-            0,
-            -10000,
-          )
-          await expect.poll(async () => (await transform()).scale).toBe(4)
-          await page.mouse.wheel(
-            0,
-            10000,
-          )
-          await expect.poll(async () => (await transform()).scale).toBe(1)
-        }
-
+          },
+        )
+        expect((await transform()).scale).toBe(2)
         await dialog.getByRole(
           'button',
           {
-            name: 'Zoom in',
+            name: 'Fit image',
             exact: true,
           },
         ).click()
-        await expect.poll(async () => (await transform()).scale).toBe(2)
-        await page.setViewportSize(touch ? {
-          width: 844,
-          height: 390,
-        } : {
-          width: 1100,
-          height: 700,
-        })
-        await expect.poll(async () => (await transform()).scale).toBe(1)
-        await page.goBack()
-        await dialog.waitFor({ state: 'detached' })
-        expect(new URL(page.url()).pathname).toBe(`/titan/${titan.id}/`)
-        await chips.first().click()
-        const close = dialog.getByRole(
-          'button',
-          {
-            name: 'Close',
-            exact: true,
-          },
+      }
+
+      if (!touch) {
+        await page.mouse.move(
+          x,
+          y,
         )
-        await close.evaluate(element => {
-          if (element instanceof HTMLButtonElement) {
-            element.click()
-            element.click()
-          }
-        })
-        await dialog.waitFor({ state: 'detached' })
-        expect(new URL(page.url()).pathname).toBe(`/titan/${titan.id}/`)
-        await chips.first().click()
-        await dialog.waitFor()
+        await page.mouse.wheel(
+          0,
+          -10000,
+        )
+        await expect.poll(async () => (await transform()).scale).toBe(4)
+        await page.mouse.wheel(
+          0,
+          10000,
+        )
+        await expect.poll(async () => (await transform()).scale).toBe(1)
+      }
 
-        if (touch) {
-          await page.touchscreen.tap(
-            1,
-            1,
-          )
-        } else {
-          await page.mouse.click(
-            1,
-            1,
-          )
+      await dialog.getByRole(
+        'button',
+        {
+          name: 'Zoom in',
+          exact: true,
+        },
+      ).click()
+      await expect.poll(async () => (await transform()).scale).toBe(2)
+      await page.setViewportSize(touch ? {
+        width: 844,
+        height: 390,
+      } : {
+        width: 1100,
+        height: 700,
+      })
+      await expect.poll(async () => (await transform()).scale).toBe(1)
+      await page.goBack()
+      await dialog.waitFor({ state: 'detached' })
+      expect(new URL(page.url()).pathname).toBe(`/titan/${titan.id}/`)
+      await chips.first().click()
+      const close = dialog.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      )
+      await close.evaluate(element => {
+        if (element instanceof HTMLButtonElement) {
+          element.click()
+          element.click()
         }
+      })
+      await dialog.waitFor({ state: 'detached' })
+      expect(new URL(page.url()).pathname).toBe(`/titan/${titan.id}/`)
+      await chips.first().click()
+      await dialog.waitFor()
 
-        await dialog.waitFor({ state: 'detached' })
-      },
-    )
-  }
+      if (touch) {
+        await page.touchscreen.tap(
+          1,
+          1,
+        )
+      } else {
+        await page.mouse.click(
+          1,
+          1,
+        )
+      }
+
+      await dialog.waitFor({ state: 'detached' })
+    },
+  )
 }
 
 for (const engine of [

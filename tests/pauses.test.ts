@@ -757,12 +757,12 @@ test(
     }).flatMap(event => event.type === 'titan.message' && event.data.kind === 'divider' && !event.data.task
       ? [event.data.text] : [])
     expect(chatLines({ titan: first })).toEqual([
-      'Stopped by you: shared-pause',
-      'Resumed: shared-pause',
+      'You paused shared-pause',
+      'You resumed shared-pause',
     ])
     expect(chatLines({ titan: second })).toEqual([
-      'Stopped by you: shared-pause',
-      'Resumed: shared-pause',
+      'You paused shared-pause',
+      'You resumed shared-pause',
     ])
   },
 )
@@ -1644,5 +1644,71 @@ test(
     })
     expect(received({ key: 'done' })).toHaveLength(2)
     expect(received({ key: 'done' })[1]).not.toContain('Resumed after a pause')
+  },
+)
+
+test(
+  'a worker that cannot start at Resume says why on its card and to Titan, and the workers after it go on',
+  async () => {
+    const titan = await app.titan()
+    const session = await titan.chat({ text: 'Watch the stopped work' })
+    await until({
+      what: 'Titan to finish its opening turn',
+      check: () => session.answered === session.received.length,
+    })
+    const folders = new Map<string, string>()
+
+    for (const key of [
+      'folder-gone',
+      'goes-on',
+    ]) {
+      const { folder } = await titan.startTask({ key })
+      const held = app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes(`Keep ${key} busy`),
+        hold: true,
+      })
+      onTestFinished(() => held.release())
+      await titan.owner({
+        args: [
+          'task',
+          'send',
+          key,
+          '--harness',
+          'claude',
+          '--text',
+          `Keep ${key} busy`,
+        ],
+      })
+      await until({
+        what: `${key} to be in its turn`,
+        check: () => app.claude.sessions.some(worker => worker.cwd === folder
+          && worker.received.some(text => text.includes(`Keep ${key} busy`))),
+      })
+      folders.set(
+        key,
+        folder,
+      )
+    }
+
+    await titan.owner({ args: ['pause'] })
+    rmSync(
+      folders.get('folder-gone')!,
+      { recursive: true },
+    )
+    await titan.owner({ args: ['resume'] })
+    await until({
+      what: 'the worker after the failed one to go on',
+      check: () => app.claude.sessions.some(worker => worker.cwd === folders.get('goes-on')
+        && worker.received.some(text => text.includes('continue the work that was stopped'))),
+    })
+    const gone = await titan.task({ key: 'folder-gone' })
+    await until({
+      what: 'Titan to hear which worker did not restart',
+      check: () => app.claude.sessions.some(candidate => candidate.env.OTHRYS_TITAN === titan.id
+        && candidate.received.some(text => text.includes(`Not restarted: ${gone.id} (`))),
+    })
+    const card = loadTitan({ titanId: titan.id }).state.cards[gone.id]
+    expect(card?.attention.map(item => item.text).join('\n')).toContain('Could not go on with the stopped work')
   },
 )

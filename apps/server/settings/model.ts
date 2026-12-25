@@ -14,7 +14,6 @@ export const SHARED_VIEW_KEYS = [
   'chatFontSize',
   'codeFontSize',
   'focusMode',
-  'lastMessageOnCards',
   'toolDetails',
   'thinkingDetails',
   'defaultTitanWidth',
