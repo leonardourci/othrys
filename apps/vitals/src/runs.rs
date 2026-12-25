@@ -10,6 +10,7 @@ use std::{
     fmt,
     fs::{self, OpenOptions},
     io::{self, Write},
+    path::Path,
     time::Duration,
 };
 
@@ -408,7 +409,7 @@ fn keep(home: &Home, run: &Run) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn lines(file: &std::path::Path) -> Vec<Run> {
+fn lines(file: &Path) -> Vec<Run> {
     fs::read_to_string(file)
         .unwrap_or_default()
         .lines()
