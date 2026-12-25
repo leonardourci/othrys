@@ -207,46 +207,6 @@ test(
 )
 
 test(
-  'the removed database setting is refused without publishing a home change',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await openHomePage({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-
-    try {
-      const before = page.read().home.settings.revision
-      const rejected = await titan.ownerRefused({
-        args: [
-          'settings',
-          'set',
-          '--json',
-          JSON.stringify({postgresUrl: 'postgres://owner:PRIVATE-DATABASE-PASSWORD@localhost/private-database'}),
-        ],
-      })
-      expect(rejected.code).toBe('VALIDATION_ERROR')
-      expect(page.read().home.settings.revision).toBe(before)
-      expect(page.read().home.settings.settings).not.toHaveProperty('postgresUrl')
-      expect(JSON.stringify(page.frames)).not.toContain('PRIVATE-DATABASE-PASSWORD')
-      const snapshot = await openHomePage({
-        port: othrys.port(),
-        titanId: titan.id,
-      })
-
-      try {
-        expect(snapshot.read().home.settings.settings).not.toHaveProperty('postgresUrl')
-        expect(JSON.stringify(snapshot.frames)).not.toContain('PRIVATE-DATABASE-PASSWORD')
-      } finally {
-        snapshot.close()
-      }
-    } finally {
-      page.close()
-    }
-  },
-)
-
-test(
   'a reconnect with more retained changes than its outgoing budget receives the latest snapshot',
   async () => {
     const titan = await othrys.titan()

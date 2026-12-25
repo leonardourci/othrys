@@ -6,6 +6,7 @@ import { openTitan } from './page.ts'
 const HEARTBEAT_MS = 10_000
 const COMMAND_TIMEOUT_MS = 60_000
 const LESS_THAN_A_MINUTE_MS = 45_000
+const CLOCK_STEP_MS = 5_000
 
 let othrys: Othrys
 
@@ -111,7 +112,7 @@ test(
 
     for (let waited = 0; waited <= COMMAND_TIMEOUT_MS; waited += HEARTBEAT_MS) {
       const answered = pongs
-      await page.clock.runFor(HEARTBEAT_MS)
+      await page.clock.fastForward(HEARTBEAT_MS)
       await until({
         what: 'the server to answer the heartbeat',
         check: () => pongs > answered,
@@ -141,7 +142,7 @@ test(
 )
 
 test(
-  'a server silent for less than a minute is not offline, and a stopped one shows offline and the saving notice until it returns',
+  'a server silent for less than a minute is not offline, a stopped one shows offline and the saving notice until it returns, and a message typed meanwhile reaches Titan once',
   async () => {
     const titan = await othrys.titan()
     let silent = false
@@ -172,7 +173,11 @@ test(
     })
     await replyBox({ page: slow }).waitFor()
     silent = true
-    await slow.clock.runFor(LESS_THAN_A_MINUTE_MS)
+
+    for (let waited = 0; waited < LESS_THAN_A_MINUTE_MS; waited += CLOCK_STEP_MS) {
+      await slow.clock.fastForward(CLOCK_STEP_MS)
+    }
+
     await until({
       what: 'the page to try a new socket',
       check: () => sockets === 2,
@@ -200,5 +205,21 @@ test(
       check: async () => await offlineLabels({ page }).count() === 0
         && await savingNotices({ page }).count() === 0,
     })
+
+    const arrived = ({ text }: { text: string }) => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(received => received.includes(text)).length
+    await until({
+      what: 'the message typed while offline to reach Titan',
+      check: () => arrived({ text: 'Sent while the server is stopped' }) > 0,
+    })
+    await replyBox({ page }).fill('Sent after it is back')
+    await replyBox({ page }).press('Enter')
+    await until({
+      what: 'the next message to reach Titan',
+      check: () => arrived({ text: 'Sent after it is back' }) > 0,
+    })
+    expect(arrived({ text: 'Sent while the server is stopped' })).toBe(1)
   },
 )

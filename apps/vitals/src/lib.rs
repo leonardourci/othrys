@@ -1,3 +1,4 @@
+pub mod client;
 pub mod history;
 pub mod home;
 pub mod install;
@@ -8,7 +9,10 @@ pub mod login;
 pub mod macos;
 pub mod name;
 pub mod points;
+pub mod processes;
 pub mod reading;
+pub mod run_command;
+pub mod runs;
 pub mod sample;
 pub mod serve;
 pub mod settings;

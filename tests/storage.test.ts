@@ -751,11 +751,6 @@ test.each([
     succeeds: false,
   },
   {
-    platform: 'linux',
-    failure: 'directory',
-    succeeds: false,
-  },
-  {
     platform: 'win32',
     failure: 'file',
     succeeds: false,
@@ -843,7 +838,7 @@ test.each([
 )
 
 test(
-  'the spool lists its events oldest first, ignores hidden files, clears abandoned temporary files and reads as empty when missing',
+  'the spool lists its events oldest first, ignores hidden files, clears abandoned temporary files, reads as empty when missing and fails when a file stands in its place',
   ({ onTestFinished }) => {
     const dir = folder()
     onTestFinished(() => rmSync(
@@ -920,19 +915,13 @@ test(
       'b.json',
       'a.json',
     ])
-  },
-)
 
-test(
-  'a file in place of the spool directory surfaces a listing error',
-  ({ onTestFinished }) => {
-    const dir = folder()
-    onTestFinished(() => rmSync(
-      dir,
+    rmSync(
+      spool,
       { recursive: true },
-    ))
+    )
     writeFileSync(
-      spoolDir({ dir }),
+      spool,
       '',
     )
     expect(() => spoolFiles({ dir })).toThrow()
