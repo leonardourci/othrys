@@ -23,7 +23,7 @@ import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import { titanDelivery } from '#titan/titan.ts'
 import { heldByCompaction, titanInputDispatched, untakenInputs } from '#titan/received.ts'
-import { markQuotaWaiting } from '#workers/quota-observation.ts'
+import { leaveWorkToAccount, markQuotaWaiting } from '#workers/quota-observation.ts'
 import { accountWait } from '#workers/quota-state.ts'
 import { CONTINUE_STOPPED_WORK } from '#workers/worker-brief.ts'
 import { createWakeLine, WAKE_ORDER } from '#workers/wake-line.ts'
@@ -288,10 +288,24 @@ export function createPauseControl({
         if (!trying) {
           continue
         }
-      } else if (quotaOnly && quotaResumes.has(key) || !mayRun({
+      } else if (quotaOnly && quotaResumes.has(key)) {
+        continue
+      }
+
+      const blocker = refused ? undefined : runBlocker({
         state,
         card,
-      })) {
+      })
+
+      if (blocker) {
+        await write({
+          fn: ({ writer }) => leaveWorkToAccount({
+            writer,
+            card: writer.state.cards[card.id]!,
+            id: blocker.id,
+          }),
+        })
+
         continue
       }
 

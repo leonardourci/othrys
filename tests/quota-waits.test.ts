@@ -3401,3 +3401,68 @@ test(
     ])
   },
 )
+
+test(
+  'work the owner stopped and resumed while the account was out goes on once the limit ends, every worker of it',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const other = await app.titan()
+    await runTitanOnCodex({ titan })
+    await runTitanOnCodex({ titan: other })
+    const folders: string[] = []
+
+    for (const key of [
+      'stopped-one',
+      'stopped-two',
+    ]) {
+      const held = app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes(`Brief for ${key}`),
+        hold: true,
+      })
+      onTestFinished(() => held.release())
+      folders.push((await startWorker({
+        titan,
+        key,
+      })).folder)
+    }
+
+    await titan.owner({ args: ['pause'] })
+    await stoppedByLimit({
+      titan: other,
+      key: 'spends-the-account',
+    })
+    refuse({
+      titan,
+      text: 'continue the work that was stopped',
+    })
+    await titan.owner({ args: ['resume'] })
+    const wentOn = () => folders.filter(folder => taken({
+      titan: titan.id,
+      folder,
+    }).some(text => text.includes('continue the work that was stopped')))
+    await until({
+      what: 'both workers to wait for the account after the refused try',
+      check: () => {
+        const { cards } = loadTitan({ titanId: titan.id }).state
+        const waiting = Object.values(cards).filter(card => card.interruptedWork?.id.startsWith('quota:'))
+
+        return waiting.length === folders.length
+      },
+    })
+    expect(wentOn()).toEqual([])
+    await minutesLater({
+      titan,
+      clock,
+      at: '2026-12-24T01:06:00Z',
+    })
+    await until({
+      what: 'both workers to go on',
+      check: () => wentOn().length === folders.length,
+    })
+  },
+)
