@@ -1179,7 +1179,7 @@ test(
       },
     )
     const tooltips = {
-      '.agent-activity': card.getByRole('tooltip'),
+      '.agent-activity': card.locator('.tooltip-anchor:has(.agent-activity)').getByRole('tooltip'),
       '.card-agent': card.getByRole(
         'dialog',
         { name: 'Agent details' },
