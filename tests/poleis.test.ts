@@ -916,6 +916,14 @@ test(
       ],
     })
     expect(released.login).toBe(personalLogin)
+    const takenOff = await startIn({
+      name: 'taken-off',
+      poleis: [
+        'work',
+        'personal',
+      ],
+    })
+    expect(takenOff.login).toBe(personalLogin)
     expect((await startIn({
       name: 'only-work',
       poleis: ['work'],
@@ -972,6 +980,10 @@ test(
         cwd: released.cwd,
       },
       {
+        key: 'taken-off',
+        cwd: takenOff.cwd,
+      },
+      {
         key: 'by-folder',
         cwd: byFolder.cwd,
       },
@@ -995,6 +1007,16 @@ test(
         delete document.projects.released!.poleis
       },
     })
+    await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'personal',
+        '--detach',
+        'taken-off',
+      ],
+    })
+    expect(savedSettings().projects['taken-off']).not.toHaveProperty('poleis')
 
     const goesOn = async ({
       key,
@@ -1037,6 +1059,12 @@ test(
     await goesOn({
       key: 'released',
       cwd: released.cwd,
+      polis: 'personal',
+      login: personalLogin,
+    })
+    await goesOn({
+      key: 'taken-off',
+      cwd: takenOff.cwd,
       polis: 'personal',
       login: personalLogin,
     })
@@ -1778,6 +1806,158 @@ test(
       'personal',
       'guests',
     ])
+  },
+)
+
+test(
+  'a project attached to a second polis keeps the one of its folder, goes back to its folder when taken off, and follows a polis that is renamed or removed',
+  async () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        const { accounts } = document.poleis!.work!
+        document.poleis!.third = {
+          folders: [],
+          accounts,
+        }
+        document.projects.app = {
+          repo: titan.folder({ name: 'work/app' }),
+          titans: [titan.id],
+        }
+        document.projects.loose = { titans: [] }
+      },
+    })
+    const polis = ({ args }: { args: string[] }) => titan.owner({
+      args: [
+        'polis',
+        '--name',
+        ...args,
+      ],
+    })
+    const listOf = ({ project }: { project: string }) => savedSettings().projects[project]!.poleis
+
+    await polis({
+      args: [
+        'personal',
+        '--attach',
+        'app',
+      ],
+    })
+    expect(listOf({ project: 'app' })).toEqual([
+      'work',
+      'personal',
+    ])
+    expect((await polis({
+      args: [
+        'work',
+        '--attach',
+        'app',
+      ],
+    })).changed).toEqual([])
+
+    await polis({
+      args: [
+        'personal',
+        '--detach',
+        'app',
+      ],
+    })
+    expect(savedSettings().projects.app).not.toHaveProperty('poleis')
+    const stays = await polis({
+      args: [
+        'work',
+        '--detach',
+        'app',
+      ],
+    })
+    expect(stays.changed).toEqual([])
+    expect(JSON.stringify(stays)).toContain('Project app stays in polis work')
+
+    for (const project of [
+      'app',
+      'loose',
+    ]) {
+      await polis({
+        args: [
+          'third',
+          '--attach',
+          project,
+        ],
+      })
+    }
+
+    await polis({
+      args: [
+        'work',
+        '--detach',
+        'app',
+      ],
+    })
+    expect(listOf({ project: 'app' })).toEqual(['third'])
+    await polis({
+      args: [
+        'third',
+        '--rename',
+        'guests',
+      ],
+    })
+    expect(listOf({ project: 'app' })).toEqual(['guests'])
+    expect(listOf({ project: 'loose' })).toEqual(['guests'])
+    await polis({
+      args: [
+        'personal',
+        '--attach',
+        'loose',
+      ],
+    })
+    await polis({
+      args: [
+        'guests',
+        '--remove',
+      ],
+    })
+    expect(savedSettings().projects.app).not.toHaveProperty('poleis')
+    expect(listOf({ project: 'loose' })).toEqual(['personal'])
+
+    for (const [
+      args,
+      error,
+    ] of [
+        [
+          [
+            'personal',
+            '--attach',
+            'nothing-here',
+          ],
+          'there is no project nothing-here',
+        ],
+        [
+          [
+            'nowhere',
+            '--attach',
+            'app',
+          ],
+          'there is no polis nowhere',
+        ],
+        [
+          [
+            'personal',
+            '--attach',
+            'app',
+            '--detach',
+            'loose',
+          ],
+          'each go alone',
+        ],
+      ] as [string[], string][]) {
+      expect((await titan.ownerRefused({
+        args: [
+          'polis',
+          '--name',
+          ...args,
+        ],
+      })).error).toContain(error)
+    }
   },
 )
 
