@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { lstatSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { taskFiles } from '#store/file-home.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 
@@ -28,6 +28,20 @@ const drawingFolder = ({
   name,
 )
 
+export const drawingFile = ({
+  home,
+  place,
+}: {
+  home: string
+  place: DrawingPlace
+}) => join(
+  drawingFolder({
+    home,
+    ...place,
+  }),
+  `${place.digest}.html`,
+)
+
 export function saveDrawing({
   home,
   place,
@@ -37,19 +51,16 @@ export function saveDrawing({
   place: DrawingPlace
   html: string
 }): void {
-  const folder = drawingFolder({
+  const path = drawingFile({
     home,
-    ...place,
+    place,
   })
   privateDir({
-    dir: folder,
+    dir: dirname(path),
     durable: true,
   })
   replaceFile({
-    path: join(
-      folder,
-      `${place.digest}.html`,
-    ),
+    path,
     text: html,
   })
 }
@@ -61,13 +72,10 @@ export function readDrawing({
   home: string
   place: DrawingPlace
 }): Buffer | undefined {
-  const path = join(
-    drawingFolder({
-      home,
-      ...place,
-    }),
-    `${place.digest}.html`,
-  )
+  const path = drawingFile({
+    home,
+    place,
+  })
 
   return lstatSync(
     path,
