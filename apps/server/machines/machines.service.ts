@@ -35,6 +35,7 @@ function knownMachine({ address }: { address: string }): Machine {
 }
 
 const answered = new Map<string, boolean>()
+const quietUntil = new Map<string, number>()
 
 function noteAnswer({
   machine,
@@ -85,6 +86,7 @@ async function readMachine({ machine: known }: { machine: Machine }): Promise<Ma
   try {
     const reading = await askNow({ address: machine.address })
     noteAnswer({ machine })
+    quietUntil.delete(machine.address)
     noteHeat({
       machine,
       reading,
@@ -99,6 +101,10 @@ async function readMachine({ machine: known }: { machine: Machine }): Promise<Ma
       machine,
       error,
     })
+    quietUntil.set(
+      machine.address,
+      Date.now() + AFTER_SILENCE_MS,
+    )
     noteHeat({ machine })
 
     return machine
@@ -112,8 +118,6 @@ export const readMachines = ({ address }: { address?: string }): Promise<Machine
 export const hotMachines = (): string[] => knownMachines().map(machine => machine.address)
   .filter(address => isSlowed({ address }))
 
-const quietUntil = new Map<string, number>()
-
 export async function checkHeat(): Promise<void> {
   const now = Date.now()
   const due = knownMachines().filter(machine => {
@@ -123,13 +127,7 @@ export async function checkHeat(): Promise<void> {
     return !quiet && (!missing || isSlowed(machine))
   })
 
-  await Promise.all(due.map(async machine => {
-    const { reading } = await readMachine({ machine })
-    quietUntil.set(
-      machine.address,
-      reading ? 0 : now + AFTER_SILENCE_MS,
-    )
-  }))
+  await Promise.all(due.map(machine => readMachine({ machine })))
 }
 
 export const machineHistory = ({
