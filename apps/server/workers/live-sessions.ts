@@ -1,7 +1,7 @@
 import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
-import { requireMayRun, runBlocker, workToResume } from '#pauses/gate.ts'
+import { mayRun, requireNotPaused, workToResume } from '#pauses/gate.ts'
 import { markQuotaWaiting, recordQuotaObservation } from './quota-observation.ts'
-import { finishQuotaProbe } from './account-waits.ts'
+import { accountAnswered, endAccountTry } from './account-waits.ts'
 import { unreadHeatLines } from '#machines/machines.service.ts'
 import { recordQuotaWarnings, unreadActiveQuotaWarnings } from './quota-warning.ts'
 import { REFUSED_TURN } from './activity.ts'
@@ -26,7 +26,7 @@ import type { TitanState } from '#core/model.ts'
 import { failTitanInput, receivedWith, untakenInputs } from '#titan/received.ts'
 import { inscribeAskInput } from '#titan/inscribe-compact.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
-import { accountWait } from './quota-state.ts'
+import { accountTryKey, accountWait } from './quota-state.ts'
 import type { createTitanTurns } from '#titan/turns.ts'
 import type { createCutTurns } from '#core/cut-turns.ts'
 import { agentEnded } from './outside-stops.ts'
@@ -347,10 +347,41 @@ export function createLiveSessions({
 
     let failure: string | undefined
     let cutTurn: TurnOutcome | undefined
-    const quotaInputs = new Map<string, string>()
-    const initialState = loadTitan({ titanId: currentOwner().titanId }).state
-    const openingProbe = card.agent.account && initialState.accountProbes?.[card.agent.account]
-    const openingRequest = openingProbe && openingProbe.scope === `${currentOwner().titanId}:${card.id}` ? openingProbe.request : undefined
+
+    const accountTry = () => {
+      const { titanId } = currentOwner()
+      const { account } = card.agent
+
+      if (account === undefined) {
+        return undefined
+      }
+
+      const { accountTries } = loadTitan({ titanId }).state
+
+      return accountTries?.[accountTryKey({
+        account,
+        titanId,
+        task: card.id,
+      })]
+    }
+
+    const triedInputs = new Set<string>()
+    let opensToTry = accountTry() !== undefined
+    const refused = false
+    let turnStartedAt: number | undefined
+
+    const turnAnswered = () => {
+      if (refused || turnStartedAt === undefined) {
+        return
+      }
+
+      accountAnswered({
+        account: card.agent.account,
+        model: loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]?.settings?.model,
+        turnStartedAt,
+      })
+    }
+
     const env = environment(card.id === TITAN_CARD ? { titan: true } : {
       task: card.id,
       steeringWorker: steeringWorkerIdentity({
@@ -508,14 +539,9 @@ export function createLiveSessions({
             inputId,
             ...item.steeringIds ?? [],
           ]
-          const blocked = runBlocker({
-            state,
-            card: state.cards[card.id],
-            account: card.agent.account,
-            inputs,
-          })
+          const tried = accountTry()?.inputs.some(input => inputs.includes(input)) ?? false
 
-          if (blocked?.account) {
+          if (refused && !tried) {
             await note({
               fn: ({ writer }) => markQuotaWaiting({
                 writer,
@@ -525,7 +551,13 @@ export function createLiveSessions({
             continue
           }
 
-          if (blocked) {
+          const paused = !mayRun({
+            state,
+            card: state.cards[card.id],
+            account: null,
+          })
+
+          if (paused) {
             return
           }
 
@@ -719,13 +751,8 @@ export function createLiveSessions({
             )
           }
 
-          const probe = card.agent.account && state.accountProbes?.[card.agent.account]
-
-          if (probe && inputs.includes(probe.input)) {
-            quotaInputs.set(
-              inputId,
-              probe.request,
-            )
+          if (tried) {
+            triedInputs.add(inputId)
           }
 
           yield agentInput({
@@ -820,15 +847,20 @@ export function createLiveSessions({
         const activity = typeof received === 'object' && received.type === 'turn-ended' ? 'finished' : received
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
-          for (const input of received.outcome.inputIds) {
-            finishQuotaProbe({
+          if (received.outcome.status === 'completed') {
+            turnAnswered()
+          }
+
+          turnStartedAt = undefined
+          const { inputIds } = received.outcome
+          const endedInputs = inputIds.filter(input => triedInputs.delete(input))
+
+          if (endedInputs.length) {
+            endAccountTry({
               account: card.agent.account,
               titanId: currentOwner().titanId,
               task: card.id,
-              request: quotaInputs.get(input),
-              completed: received.outcome.status === 'completed',
             })
-            quotaInputs.delete(input)
           }
 
           const { queue } = entry.session.snapshot().work
@@ -845,7 +877,19 @@ export function createLiveSessions({
           givenBeforeTurn = []
         }
 
+        // A refused turn runs no tool, so a tool shows that the provider took this turn.
+        if (typeof received === 'object' && received.type === 'tool') {
+          turnAnswered()
+        }
+
         if (typeof received === 'object' && received.type === 'quota') {
+          refused = received.blocked
+
+          if (refused) {
+            triedInputs.clear()
+            opensToTry = false
+          }
+
           await recordQuotaObservation({
             titanId: currentOwner().titanId,
             task: card.id,
@@ -861,14 +905,15 @@ export function createLiveSessions({
           turnStarted = performance.now()
           givenBeforeTurn = entry.session.snapshot().work.unsettledInputs
 
-          const turnStartedAt = Date.now()
+          const startedAt = Date.now()
+          turnStartedAt = startedAt
 
           for (const hop of pendingHops.values()) {
             logMessageHops({
               hop,
               titanId: currentOwner().titanId,
               key,
-              turnStartedAt,
+              turnStartedAt: startedAt,
             })
           }
 
@@ -1463,16 +1508,11 @@ export function createLiveSessions({
       failure = (error as Error).message
     }
 
-    for (const input of new Set([
-      openingRequest,
-      ...quotaInputs.values(),
-    ])) {
-      finishQuotaProbe({
+    if (opensToTry || triedInputs.size) {
+      endAccountTry({
         account: card.agent.account,
         titanId: currentOwner().titanId,
         task: card.id,
-        request: input,
-        completed: false,
       })
     }
 
@@ -1607,7 +1647,7 @@ export function createLiveSessions({
     session?: HostedSession
     toolResume?: string
   }): Live => {
-    requireMayRun({
+    requireNotPaused({
       state: loadTitan({ titanId }).state,
       card,
     })
