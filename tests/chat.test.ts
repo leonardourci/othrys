@@ -24,7 +24,7 @@ import { transcriptPath } from '#workers/claude.ts'
 import { memoryPath } from '#memory/files.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
-import { titanDigest } from '#titan/digest.ts'
+import { taskStateLines, titanDigest } from '#titan/digest.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { applyHelper, coolingDown } from '#routine-helper/state.ts'
@@ -3626,6 +3626,62 @@ test(
     const next = render({ previousDigest: first })
     expect(next).toContain('Changes since your previous digest')
     expect(next).not.toContain(card.id)
+  },
+)
+
+test(
+  'a digest names open pull requests and those that just changed, and counts the settled ones that state.md lists',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'many-pulls' })
+    const { id } = await titan.task({ key: 'many-pulls' })
+    const state = structuredClone(loadTitan({ titanId: titan.id }).state)
+    const card = state.cards[id]!
+    const url = ({ number }: { number: number }) => `https://github.com/example/demo/pull/${number}`
+    card.links = [
+      1,
+      2,
+      3,
+      4,
+    ].map(number => ({
+      kind: 'github_pr' as const,
+      url: url({ number }),
+      number,
+      state: number === 4 ? 'open' as const : 'merged' as const,
+    }))
+    const render = ({ previousDigest }: { previousDigest?: string }) => titanDigest({
+      titanId: titan.id,
+      records: 'Read the records.',
+      state,
+      memory: new Map(),
+      previousDigest,
+      checkpointed: true,
+    })
+    const first = render({})
+    expect(first).toContain(url({ number: 4 }))
+    expect(first).toContain('3 merged')
+    expect(first).not.toContain(url({ number: 1 }))
+
+    card.links[3]!.state = 'merged'
+    const merged = render({ previousDigest: first })
+    expect(merged).toContain(`${url({ number: 4 })} (merged)`)
+    expect(merged).toContain('3 merged')
+    expect(merged).not.toContain(url({ number: 1 }))
+
+    card.title = 'Renamed afterwards'
+    const later = render({ previousDigest: merged })
+    expect(later).toContain('Renamed afterwards')
+    expect(later).toContain('4 merged')
+    expect(later).not.toContain(url({ number: 4 }))
+
+    const stateFile = taskStateLines({
+      state,
+      card,
+    }).join('\n')
+
+    for (const link of card.links) {
+      expect(stateFile).toContain(link.url)
+    }
   },
 )
 
