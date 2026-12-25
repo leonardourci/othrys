@@ -90,7 +90,6 @@ interface TurnPlan {
   refuse?: boolean
   withoutReceipt?: boolean
   claudeTurnError?: string
-  // Claude ends the turn as a result marked as an error, as it does when nobody is signed in.
   claudeErrorResult?: string
   earlierTurnEndsBeforeReceivingInput?: boolean
   tool?: {

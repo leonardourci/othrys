@@ -20,19 +20,22 @@ export function agentTrouble({
   error: string
   account?: string
 }): string | undefined {
-  const agent = PROVIDERS[harness].name
   const page = INSTALL_PAGES[harness]
   const isMissing = page && COULD_NOT_START.test(error) && !findProgram({ command: harness })
 
   if (isMissing) {
-    return `${agent} is not installed on this computer. Install it from ${page}`
+    return `${PROVIDERS[harness].name} is not installed on this computer. Install it from ${page}`
   }
 
   const account = name && SIGNED_OUT.test(error) ? effectiveDispatch().accounts[name] : undefined
   const command = account && signInFor({ account })
 
-  return name && command ? `${accountLabel({
+  if (!name || !account || !command) {
+    return undefined
+  }
+
+  return `${accountLabel({
     name,
     account,
-  })} is signed out. Run \`${command}\` in a terminal` : undefined
+  })} is signed out. Run \`${command}\` in a terminal`
 }

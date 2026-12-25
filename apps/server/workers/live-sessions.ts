@@ -454,9 +454,11 @@ export function createLiveSessions({
       })
 
       const isTitan = card.id === TITAN_CARD
-      const tellsTitan = isTitan ? !outcome.errorShown : advice !== undefined
+      const hasNotice = isTitan ? !outcome.errorShown : advice !== undefined
+      const titanFailure = `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`
+      const noticeText = isTitan ? advice ?? titanFailure : `${card.title} stopped. ${advice}`
 
-      if (tellsTitan && outcome.status === 'failed' && outcome.error && !entry.replaced && !entry.stopping) {
+      if (hasNotice && outcome.status === 'failed' && outcome.error && !entry.replaced && !entry.stopping) {
         const owner = currentOwner()
         const state = loadTitan({ titanId: owner.titanId }).state
 
@@ -468,8 +470,7 @@ export function createLiveSessions({
             titanId: owner.titanId,
             id: `turn-error:${key}:${outcome.turn}`,
             at: outcome.at,
-            text: isTitan ? advice ?? `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`
-              : `${card.title} stopped. ${advice}`,
+            text: noticeText,
             multiline: true,
           })
         }
