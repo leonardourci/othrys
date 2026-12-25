@@ -441,6 +441,8 @@ test(
         'told',
         '--text',
         'check it again',
+        '--harness',
+        'claude',
       ],
     })
     const running = await until({
