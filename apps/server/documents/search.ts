@@ -1,18 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
-import { filterRows, foldCharacter, prepareRow, type Range } from '#titan/suggestion-matches.ts'
+import { filterRows, prepareRow, type Range } from '#titan/suggestion-matches.ts'
+import { foldText, placeInText, textWords, type TextWord } from '#titan/text-matches.ts'
 import { HEADER } from './files.ts'
 
 const EXCERPT_LENGTH = 110
 const EXCERPT_BEFORE = 24
 const GAP = '…'
-const LETTER = String.raw`[\p{L}\p{N}]`
-const BETWEEN_LETTERS = String.raw`[^\p{L}\p{N}]*`
-const IS_LETTER = new RegExp(
-  LETTER,
-  'u',
-)
 const TAGS = /<!--[\s\S]*?-->|<(script|style|svg)\b[\s\S]*?<\/\1>|<[^>]+>/gi
 const LINK_ADDRESS = /\]\([^)\s]*\)/g
 const MARKUP = /[*`#|>[\]\s]+/g
@@ -47,7 +42,6 @@ interface Searched {
 interface DocumentText {
   key: string
   plain: string
-  // As long as plain, so a place in one is the same place in the other.
   folded: string
 }
 
@@ -82,18 +76,6 @@ const plainText = ({
     .normalize('NFC')
 }
 
-const foldKeepingLength = ({ text }: { text: string }) => text.replace(
-  /[A-Z]|[^\p{ASCII}]/gu,
-  character => {
-    const base = foldCharacter({ character }).replace(
-      /\p{M}/gu,
-      '',
-    )
-
-    return base.length === character.length ? base : character
-  },
-)
-
 function textOf({
   file,
   key,
@@ -117,7 +99,7 @@ function textOf({
   const text = {
     key,
     plain,
-    folded: foldKeepingLength({ text: plain }),
+    folded: foldText({ text: plain }),
   }
   knownTexts.set(
     file,
@@ -125,69 +107,6 @@ function textOf({
   )
 
   return text
-}
-
-interface Word {
-  typed: string
-  folded: string
-  // The word as whole words written apart: "joaosilva" is "João Silva".
-  apart: RegExp
-}
-
-const wordsOf = ({ query }: { query: string }): Word[] => query.normalize('NFC').split(/\s+/u)
-  .filter(typed => IS_LETTER.test(typed))
-  .map(typed => {
-    const folded = foldKeepingLength({ text: typed })
-    const letters = [...folded].filter(character => IS_LETTER.test(character))
-
-    return {
-      typed,
-      folded,
-      apart: new RegExp(
-        `(?<!${LETTER})${letters.join(BETWEEN_LETTERS)}(?!${LETTER})`,
-        'u',
-      ),
-    }
-  })
-
-function placeInText({
-  text: { folded },
-  word,
-}: {
-  text: DocumentText
-  word: Word
-}): Range | undefined {
-  const first = folded.indexOf(word.folded)
-
-  if (first === -1) {
-    const apart = word.apart.exec(folded)
-
-    return apart ? {
-      from: apart.index,
-      to: apart.index + apart[0].length,
-    } : undefined
-  }
-
-  let from = first
-
-  while (from > 0 && IS_LETTER.test(folded[from - 1]!)) {
-    const next = folded.indexOf(
-      word.folded,
-      from + 1,
-    )
-
-    if (next === -1) {
-      from = first
-      break
-    }
-
-    from = next
-  }
-
-  return {
-    from,
-    to: from + word.folded.length,
-  }
 }
 
 const wordStart = ({
@@ -314,7 +233,7 @@ function findBeyondTitle({
   words,
 }: {
   document: Searched
-  words: Word[]
+  words: TextWord[]
 }): Found | undefined {
   const facts = [
     document.titanName,
@@ -343,7 +262,7 @@ function findBeyondTitle({
     }
 
     const place = placeInText({
-      text: textOf(document),
+      folded: textOf(document).folded,
       word,
     })
 
@@ -370,7 +289,7 @@ export function* searchSteps<Document extends Searched>({
   documents: Document[]
   query: string
 }): Generator<void, (Document & Partial<Found>)[]> {
-  const words = wordsOf({ query })
+  const words = textWords({ query })
 
   if (!words.length) {
     return documents
