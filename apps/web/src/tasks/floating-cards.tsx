@@ -196,7 +196,7 @@ export function FloatingCards({
 
 const DRAWING_SHELL = 'fixed inset-x-0 top-topbar-height bottom-0 max-phone:top-0'
 const CARD_BESIDE_DRAWING = 'flex h-full w-floating-card flex-none border-l border-line [&>.card]:rounded-none [&>.card]:border-0'
-const CHAT_OVER_DRAWING = 'max-phone:absolute max-phone:inset-x-0 max-phone:bottom-0 max-phone:h-3/4 max-phone:w-full max-phone:border-t max-phone:border-l-0 max-phone:bg-surface max-phone:shadow-dialog max-phone:[&>.card]:pt-2.25'
+const CHAT_OVER_DRAWING = 'max-phone:absolute max-phone:inset-x-0 max-phone:bottom-0 max-phone:h-2/3 max-phone:w-full max-phone:border-t max-phone:border-l-0 max-phone:bg-surface max-phone:shadow-dialog max-phone:[&>.card]:pt-2.25'
 
 export function FloatingCard({
   id,

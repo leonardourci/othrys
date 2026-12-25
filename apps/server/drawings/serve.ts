@@ -1,11 +1,10 @@
 import type { ServerResponse } from 'node:http'
 import { reply } from '#core/server-http.ts'
 import { othrysHome } from '#store/storage.ts'
-import { KEEPS_ITS_PLACE } from './frame.ts'
+import { IN_THE_PAGE } from './frame.ts'
 import { opensDrawing, readDrawing, type DrawingPlace } from './files.ts'
 
-const SCRIPTS_WITHOUT_ORIGIN_OR_NETWORK = [
-  'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox',
+export const NO_NETWORK = [
   "default-src 'none'",
   "script-src 'unsafe-inline'",
   "style-src 'unsafe-inline'",
@@ -14,6 +13,11 @@ const SCRIPTS_WITHOUT_ORIGIN_OR_NETWORK = [
   'media-src data: blob:',
   "form-action 'none'",
   "base-uri 'none'",
+].join('; ')
+
+const SCRIPTS_WITHOUT_ORIGIN_OR_NETWORK = [
+  'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox',
+  NO_NETWORK,
   "frame-ancestors 'self'",
 ].join('; ')
 
@@ -72,5 +76,5 @@ export function serveDrawing({
     },
   )
   res.write(html)
-  res.end(KEEPS_ITS_PLACE)
+  res.end(IN_THE_PAGE)
 }

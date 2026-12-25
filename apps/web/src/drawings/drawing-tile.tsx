@@ -2,6 +2,7 @@ import type { Drawing } from '#drawings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { relativeTime } from '#web-tasks/brief.ts'
+import { shownScheme } from './drawing-bar.tsx'
 import { DrawingPage } from './drawing-page.tsx'
 
 export function DrawingTile({
@@ -31,6 +32,7 @@ export function DrawingTile({
       <span aria-hidden="true" className="pointer-events-none relative h-drawing-tile-height w-drawing-tile flex-none overflow-hidden rounded-sm border border-line">
         {address && (
           <DrawingPage
+            base={{ scheme: shownScheme() }}
             still
             title={drawing.title}
             address={address}

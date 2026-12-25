@@ -117,6 +117,8 @@
   --spacing-usage-tooltip: min(360px, calc(100vw - 16px));
   --spacing-floating-card: 380px;
   --spacing-drawing-tile: 84px;
+  --spacing-drawing-phone: 390px;
+  --spacing-drawing-computer: 1200px;
   --spacing-drawing-tile-height: 54px;
   --spacing-drawing-tile-page: 1200px;
   --spacing-drawing-tile-page-height: 772px;

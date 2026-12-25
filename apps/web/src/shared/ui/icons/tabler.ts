@@ -1,6 +1,6 @@
 import {
   IconGift, IconCurrencyDollar, IconAlertCircle, IconAlertTriangle,
-  IconDeviceLaptop,
+  IconDeviceLaptop, IconDeviceMobile,
   IconArrowDown, IconArrowLeft, IconArrowFork, IconArrowRight,
   IconArrowsMinimize, IconArrowsMoveHorizontal,
   IconArrowsSplit2, IconArrowUpRight, IconIndentDecrease, IconBellPlus, IconPlayerStop,
@@ -52,6 +52,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   model: IconCpu,
   quota: IconGauge,
   laptop: IconDeviceLaptop,
+  phone: IconDeviceMobile,
   pinned: IconPinnedFilled,
   pin: IconPinned,
   arrow_left: IconArrowLeft,

@@ -793,7 +793,7 @@ export const TitanCard = memo(function TitanCard({
             </>
           )}
           {floating && (
-            <div className="flex min-w-0 items-center justify-between gap-2">
+            <div className={`flex min-w-0 items-center justify-between gap-2 ${drawing ? 'hidden' : ''}`}>
               {!drawing && (phoneTabs || !chatOnly) && !editing && (
                 <Tabs
                   divider={false}
@@ -823,13 +823,7 @@ export const TitanCard = memo(function TitanCard({
                     onClick={toggleChatOnly}
                   />
                 )}
-                {drawing ? phoneTabs && (
-                  <IconButton
-                    icon="close"
-                    label="Close chat"
-                    onClick={() => setChatOverDrawing(false)}
-                  />
-                ) : (
+                {!drawing && (
                   <IconButton
                     icon="close"
                     label="Close"
@@ -994,7 +988,15 @@ export const TitanCard = memo(function TitanCard({
           />
         )}
       </CardContent>
-      {floating === selected && (
+      {floating && drawing && phoneTabs && (
+        <IconButton
+          icon="close"
+          label="Close chat"
+          className="absolute top-1.5 right-1.5 z-2"
+          onClick={() => setChatOverDrawing(false)}
+        />
+      )}
+      {floating === selected && !drawing && (
         <>
           <span className={`card-actions-trigger absolute top-1.5 right-1.5 z-2 hidden bg-card-fill touch:flex ${floating ? 'max-phone:top-screen-card-actions' : ''}`}>
             <IconButton
@@ -1021,6 +1023,8 @@ export const TitanCard = memo(function TitanCard({
           drawing={drawing && (
             <DrawingView
               key={drawing.name}
+              titanId={titanId}
+              task={card.id}
               drawing={drawing}
               version={openDrawing?.version}
               address={({ version }) => drawingAddress({
