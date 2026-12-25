@@ -89,6 +89,11 @@ const TITAN_THREAD_EVENTS: readonly EventType[] = [
   'othrys.upgrade',
 ]
 
+const readReplaced = () => new TitanError({
+  code: 'THREAD_SUPERSEDED',
+  message: 'A newer conversation read replaced this one',
+})
+
 export function createThreadSubscriptions({
   titanId,
   state,
@@ -833,6 +838,12 @@ export function createThreadSubscriptions({
     retain?: ThreadBoundary
     receipt?: string
   }): Promise<ThreadPage> => {
+    const leavesGap = before !== undefined && sub.history !== undefined && sub.history.older !== before
+
+    if (leavesGap) {
+      throw readReplaced()
+    }
+
     sub.base = undefined
 
     if (before || retain) {
@@ -899,13 +910,8 @@ export function createThreadSubscriptions({
         })
       }
 
-      const staleCursor = before !== undefined && sub.history?.older !== before
-
-      if ((before || retain) && (version !== sub.readVersion || staleCursor)) {
-        throw new TitanError({
-          code: 'THREAD_SUPERSEDED',
-          message: 'A newer conversation read replaced this one',
-        })
+      if ((before || retain) && version !== sub.readVersion) {
+        throw readReplaced()
       }
 
       sub.base = undefined
