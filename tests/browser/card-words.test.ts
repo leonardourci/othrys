@@ -14,12 +14,14 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-async function heldWorker({
+async function plannedWorker({
   titan,
   key,
+  plan,
 }: {
   titan: Titan
   key: string
+  plan: Partial<Parameters<Othrys['claude']['plan']>[0]>
 }) {
   const folder = titan.folder({ name: key })
   await titan.owner({
@@ -40,7 +42,7 @@ async function heldWorker({
   othrys.claude.plan({
     titan: titan.id,
     match: ({ text }) => text.includes(`Brief for ${key}`),
-    hold: true,
+    ...plan,
   })
   await titan.owner({
     args: [
@@ -86,19 +88,20 @@ test(
       key: 'noted',
       line: 'note: the build is through',
     })
-    othrys.claude.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('Brief for failed'),
-      claudeTurnError: 'API Error: 529 Overloaded',
+    await plannedWorker({
+      titan,
+      key: 'failed',
+      plan: { claudeTurnError: 'API Error: 529 Overloaded' },
     })
-    await titan.startTask({ key: 'failed' })
-    await heldWorker({
+    await plannedWorker({
       titan,
       key: 'owner-stops',
+      plan: { hold: true },
     })
-    await heldWorker({
+    await plannedWorker({
       titan,
       key: 'titan-stops',
+      plan: { hold: true },
     })
     const session = await titan.chat({ text: 'Stop one of them' })
     await titan.owner({
