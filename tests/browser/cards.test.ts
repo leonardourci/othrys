@@ -1077,7 +1077,7 @@ test(
 )
 
 test(
-  'closing a floating task keeps wheel scrolling of the project rows available',
+  'the wheel scrolls the project rows after a floating task closes, and also over the buttons of a card',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -1138,6 +1138,24 @@ test(
       check: async () => await card.evaluate(element =>
         element.closest<HTMLElement>('.project-rows')!.scrollTop) > scrollBeforeWheel + 10,
     })
+
+    const visible = page.locator(`[data-titan-workspace="${titan.id}"] [data-column] .card`).nth(6)
+    await visible.hover()
+    await visible.getByRole(
+      'button',
+      {
+        name: 'Hide',
+        exact: true,
+      },
+    ).hover()
+    const scrollBeforeButton = await card.evaluate(element =>
+      element.closest<HTMLElement>('.project-rows')!.scrollTop)
+    await page.mouse.wheel(
+      0,
+      40,
+    )
+    await expect.poll(() => card.evaluate(element =>
+      element.closest<HTMLElement>('.project-rows')!.scrollTop)).toBeGreaterThan(scrollBeforeButton + 10)
   },
 )
 
