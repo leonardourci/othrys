@@ -393,6 +393,7 @@ export async function startOthrys({
       retryDelays: [600_000],
       followDelay,
       spoolDelay: 50,
+      cleanupDelay: 0,
       quietLogDelay: 500,
       mergeChecks: {
         delay: 50,
