@@ -339,21 +339,6 @@ export function createSourceRunner({
       return undefined
     }
 
-    const predecessor = source.lavish?.after
-
-    if (predecessor) {
-      const previousSource = card.externalSources?.find(
-        source => source.id === predecessor.source,
-      )
-      const previousResult = previousSource?.results.find(
-        result => result.sequence === predecessor.sequence,
-      )
-
-      if (!previousResult?.handled) {
-        return undefined
-      }
-    }
-
     return 'start'
   }
 

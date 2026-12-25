@@ -2,7 +2,6 @@ import { COMMON, integer, meta, parse, required, type Options, type Output } fro
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { steeringClaim } from '#workers/steering.ts'
-import { armLavish } from './lavish.ts'
 import { requestEnv } from '#core/request-context.ts'
 import {
   captureResult, commandIdentity, handleResult, invalidSource, registerSource,
@@ -23,10 +22,6 @@ export const SOURCE_OPTIONS: Options = {
   session: { type: 'string' },
   generation: { type: 'string' },
   all: { type: 'boolean' },
-  page: { type: 'string' },
-  after: { type: 'string' },
-  sequence: { type: 'string' },
-  'agent-reply-file': { type: 'string' },
 }
 
 export async function sourceCommand({ args }: { args: string[] }): Promise<Output> {
@@ -81,7 +76,6 @@ export async function sourceCommand({ args }: { args: string[] }): Promise<Outpu
       task: card.id,
       source: source.id,
       state: source.state,
-      lavish: source.lavish ?? 'none: generic source',
       claim: steeringClaim({ card }) ?? 'none: no worker',
       results: results.length ? results : 'none: no unread results',
     }
@@ -91,9 +85,8 @@ export async function sourceCommand({ args }: { args: string[] }): Promise<Outpu
     'register',
     'handled',
     'stop',
-    'lavish',
   ].includes(action ?? '')) {
-    invalidSource({ message: 'Use task source register|lavish|list|read|handled|stop' })
+    invalidSource({ message: 'Use task source register|list|read|handled|stop' })
   }
 
   const sourceId = required({
@@ -104,52 +97,6 @@ export async function sourceCommand({ args }: { args: string[] }): Promise<Outpu
   return await withWriter({
     titanId,
     fn: ({ writer }) => {
-      if (action === 'lavish') {
-        let claim
-
-        if (values.session || values.generation) {
-          claim = {
-            session: required({
-              value: values.session as string | undefined,
-              what: '--session',
-            }),
-            generation: integer({
-              value: required({
-                value: values.generation as string | undefined,
-                what: '--generation',
-              }),
-              flag: '--generation',
-            })!,
-          }
-        }
-
-        return {
-          source: armLavish({
-            writer,
-            ref: task,
-            id: sourceId,
-            page: required({
-              value: values.page as string | undefined,
-              what: '--page',
-            }),
-            executable: required({
-              value: values.executable as string | undefined,
-              what: '--executable',
-            }),
-            replyFile: values['agent-reply-file'] as string | undefined,
-            after: values.after as string | undefined,
-            sequence: integer({
-              value: values.sequence,
-              flag: '--sequence',
-            }),
-            claim,
-            meta: actor,
-            worker,
-          }),
-          next: 'Registration saved. Read task source list/read to confirm reply acceptance and a running listener before reporting listening.',
-        }
-      }
-
       if (action === 'handled') {
         return {
           result: handleResult({

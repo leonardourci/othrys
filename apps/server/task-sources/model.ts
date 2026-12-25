@@ -49,21 +49,8 @@ export interface ExternalSource {
   state: 'registered' | 'running' | 'ended' | 'retired'
   run?: SourceRun
   results: SourceResult[]
-  lavish?: {
-    page: string
-    after?: {
-      source: string
-      sequence: number
-    }
-    reply?: {
-      id: string
-      text: string
-      accepted?: {
-        at: string
-        receipt: string
-      }
-    }
-  }
+  // Only in tasks saved while Othrys could listen to a Lavish page.
+  lavish?: object
 }
 
 export type ExternalSourceChange =
@@ -72,10 +59,6 @@ export type ExternalSourceChange =
     data: {
       source: string
       reply: string
-      accepted: {
-        at: string
-        receipt: string
-      }
     }
   }
   | {

@@ -51,13 +51,6 @@ export function applyExternalSource({
     }
 
     if (event.type === 'task.source.lavish.published') {
-      const reply = source.lavish?.reply
-
-      if (!reply || reply.id !== event.data.reply || reply.accepted) {
-        return true
-      }
-
-      reply.accepted = structuredClone(event.data.accepted)
       source.state = 'registered'
       delete source.run
     } else if (event.type === 'task.source.started') {
