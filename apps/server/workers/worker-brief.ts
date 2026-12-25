@@ -4,6 +4,7 @@ import { workerTaskDir } from './worker-log.ts'
 import { runForClient, requestEnv, requestCwd } from '#core/request-context.ts'
 import { ORCHESTRATE_SKILL, REPORT_PROGRESS_SKILL } from '#setup/skill-names.ts'
 import { taskInstructions } from '#tasks/owner-ask.ts'
+import { taskTempFolder } from '#tasks/temp-folder.ts'
 import { projectWorkerContext } from '#projects/context.ts'
 import { memoryDir } from '#memory/files.ts'
 import { WORKERS_FILE } from '#memory/names.ts'
@@ -30,6 +31,19 @@ function workerPrompt({
   title: string
 }): string {
   return `You are the Othrys worker for task ${id} "${title}" on Titan ${titanId}.`
+}
+
+function tempFolderLines({ task }: { task: string }): string[] {
+  const folder = taskTempFolder({ task })
+
+  if (!folder) {
+    return []
+  }
+
+  return [
+    `Your temp folder is "${folder}", and TMPDIR points to it. Make scratch folders, extra checkouts and downloads there and nowhere else in the system's temp folder, and set TMPDIR for jobs you start in tmux, which do not get it by themselves. `
+    + 'It belongs to this task only and may be deleted once the task is closed, and the system itself may empty old temp files after some days. Keep anything worth keeping, such as notes, results and logs, in the task folder or in documents/.',
+  ]
 }
 
 function workerHeader({
@@ -66,6 +80,7 @@ function workerHeader({
     'Authority: run routine commands (reading, building, testing, linting, committing on your own branch) without asking. Workers run with full access and ask for decisions in plain text; built-in user-input tools are disabled.',
     'Ask Titan, never the owner, by appending `needs-you: <message>` to worker.log about procedural questions your project\'s instructions leave open, product or architecture choices the owner\'s ask leaves unsettled, proposed departures from an approved design, merges, destructive actions, writes to shared or production systems, and work outside this task. This sets the card’s status and wakes Titan; the next message to you clears it. Wait for a response before dependent work; continue independent, already-authorized work.',
     `Run heavy local jobs (suites, builds, emulators) through heavy-run, as the shared worker rules describe. Before asking Titan for permission or starting a long or heavy job, read the shared worker rules at "${sharedWorkerRules}" if the file exists. This read is allowed outside your task folder.`,
+    ...tempFolderLines({ task: id }),
     READINESS_INSTRUCTIONS,
     ...stops,
     '</othrys-worker>',
