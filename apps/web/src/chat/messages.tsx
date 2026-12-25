@@ -15,15 +15,13 @@ import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SavedTaskLabels,TaskReference,TaskReferencesProvider,type TaskReferenceData } from '#web-tasks/task-reference.tsx'
 import { columnLook } from '#web-tasks/view.ts'
-import {
-  memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,
-  type ComponentProps,type RefObject,type ReactNode,
-  type KeyboardEvent as KeyEvent,
-} from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject, type ReactNode, type KeyboardEvent as KeyEvent, useContext } from 'react'
 import { useTouch } from '#web-shared/screen.ts'
 import { clock } from '#web-shared/time.ts'
 import { ChatTokensContext } from './chat-token-text.tsx'
-import { commentReplySummary,copiedText,orderedComments,type ChatComment } from './chat.ts'
+import { commentReplySummary,copiedText,orderedComments,type ChatComment,type SentPart } from './chat.ts'
+import type { SentPlace } from '#titan/comment-message.ts'
+import { ShowPlaceContext } from '#web-drawings/show-place.ts'
 import { leadingTask, ownMessage, type TurnTiming } from '#titan/chat-messages.ts'
 import { copyMessageChips } from './clipboard.ts'
 import { CommentAnnotations } from './comment-annotations.tsx'
@@ -146,13 +144,43 @@ interface MessageActions {
 }
 const NO_COMMENTS: RowComment[] = []
 
-function SentCommentReply({ parts }: { parts: string[] }) {
+function SentPlaceButton({
+  place,
+  quote,
+}: {
+  place: SentPlace
+  quote: string
+}) {
+  const show = useContext(ShowPlaceContext)
+
+  return show ? (
+    <InlineButton
+      className="mb-1 block border-l-2 border-gold-line pl-2.5 text-left text-muted hover:text-ink"
+      aria-label={`Show ${quote} in the drawing`}
+      onClick={() => show({ place })}
+    >{quote}
+    </InlineButton>
+  ) : <RichText text={`> ${quote}`} />
+}
+
+function SentCommentReply({ parts }: { parts: SentPart[] }) {
   return (
     <div className="flex flex-col gap-5">
       {parts.map((
-        text,
+        {
+          heading,
+          place,
+          quote,
+          text,
+        },
         index,
-      ) => <div key={index}><RichText text={text} /></div>)}
+      ) => (
+        <div key={index}>
+          {heading && <RichText text={heading} />}
+          {place && quote && <SentPlaceButton place={place} quote={quote} />}
+          <RichText text={text} />
+        </div>
+      ))}
     </div>
   )
 }

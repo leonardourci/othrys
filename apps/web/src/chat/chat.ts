@@ -1,4 +1,4 @@
-import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_SECTION, sentComments } from '#titan/comment-message.ts'
+import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_SECTION, sentComments, type SentPlace } from '#titan/comment-message.ts'
 import { messageLookupCommand } from '#titan/message-reference.ts'
 import { taskMention } from '#titan/mentions.ts'
 import type { TitanStatus } from '#titan/model.ts'
@@ -288,6 +288,13 @@ const plainMarkdown = ({ text }: { text: string }) => text.replace(
   '\\$&',
 )
 
+export interface SentPart {
+  heading?: string
+  place?: SentPlace
+  quote?: string
+  text: string
+}
+
 export function commentReplySummary({ text }: { text: string }) {
   const sent = sentComments({ text })
 
@@ -307,16 +314,28 @@ export function commentReplySummary({ text }: { text: string }) {
       ...comments.map((
         comment,
         index,
-      ) => {
+      ): SentPart => {
         const { drawing } = comment
-        const before = comments[index - 1]?.drawing
-        const sameAsBefore = drawing?.title === before?.title
-          && drawing?.version === before?.version
 
-        return drawing && !sameAsBefore ? `*${plainMarkdown({ text: drawing.title })}, version ${drawing.version}*\n\n${comment.text}` : comment.text
+        if (!drawing) {
+          return { text: comment.text }
+        }
+
+        const before = comments[index - 1]?.drawing
+        const sameAsBefore = drawing.title === before?.title && drawing.version === before.version
+        const named = `*${plainMarkdown({ text: drawing.title })}, version ${drawing.version}*`
+
+        return {
+          heading: sameAsBefore ? undefined : named,
+          place: drawing,
+          quote: comment.quote,
+          text: comment.text.split('\n').filter(line => !line.startsWith('>'))
+            .join('\n')
+            .trim(),
+        }
       }),
-      message,
-    ].filter(Boolean),
+      ...message ? [{ text: message }] : [],
+    ],
   }
 }
 

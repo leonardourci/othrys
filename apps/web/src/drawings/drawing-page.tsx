@@ -80,6 +80,7 @@ export function DrawingPage({
   base,
   className = '',
   still = false,
+  shownPlace,
   coversBottom = false,
   onPlace,
   onAnswer,
@@ -91,6 +92,10 @@ export function DrawingPage({
   base: Base
   className?: string
   still?: boolean
+  shownPlace?: {
+    selector: string
+    at: number
+  }
   coversBottom?: boolean
   onPlace?({ place }: { place: Place }): void
   onAnswer?({ text }: { text: string }): void
@@ -187,6 +192,15 @@ export function DrawingPage({
     ],
   )
 
+  useEffect(
+    () => {
+      if (shownPlace) {
+        tell({ reveal: shownPlace.selector })
+      }
+    },
+    [shownPlace?.at],
+  )
+
   return (
     <iframe
       ref={frame}
@@ -196,7 +210,10 @@ export function DrawingPage({
       tabIndex={still ? -1 : undefined}
       data-scheme={base.scheme}
       className={`border-0 bg-surface data-[scheme=dark]:scheme-dark data-[scheme=light]:scheme-light ${className}`}
-      onLoad={() => tell({ scrollTo: scrolled.current })}
+      onLoad={() => tell({
+        scrollTo: scrolled.current,
+        reveal: shownPlace?.selector,
+      })}
     />
   )
 }

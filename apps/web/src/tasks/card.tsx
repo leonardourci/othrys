@@ -12,6 +12,7 @@ import { CardSummary, TaskLabels, cardTint } from './card-summary.tsx'
 import { AgentDetails } from '#web-agents/agent-details.tsx'
 import { memo, useCallback, useMemo, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ReminderEditor, ReminderLabel, type ReminderDraft } from './reminder.tsx'
+import type { SentPlace } from '#titan/comment-message.ts'
 import type { Card as CardData, SavedLabelColor } from '#tasks/model.ts'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { CardTitle } from './card-title.tsx'
@@ -37,6 +38,7 @@ import { CardLinks } from './card-links.tsx'
 import { DrawingTile } from '#web-drawings/drawing-tile.tsx'
 import { DrawingView } from '#web-drawings/drawing-view.tsx'
 import { drawingShown, useOpenDrawing } from '#web-drawings/open-drawing.ts'
+import { ShowPlaceContext } from '#web-drawings/show-place.ts'
 import { useDrawingAddresses } from '#web-drawings/use-addresses.ts'
 import { TaskTotals } from './task-totals.tsx'
 import { KeptCopy } from './kept-copy.tsx'
@@ -334,6 +336,35 @@ export const TitanCard = memo(function TitanCard({
       }
     },
     [asked],
+  )
+  const showPlace = useCallback(
+    ({ place }: { place: SentPlace }) => {
+      const marked = card.drawings?.find(({
+        title,
+        versions,
+      }) => title === place.title && versions.some(({ number }) => number === place.version))
+
+      if (!marked || !place.selector) {
+        notify({ text: 'This place is no longer on the card’s drawings' })
+
+        return
+      }
+
+      setChatOverDrawing(false)
+      setOpenDrawing({
+        name: marked.name,
+        version: marked.versions.at(-1)?.number === place.version ? undefined : place.version,
+        place: {
+          selector: place.selector,
+          at: performance.now(),
+        },
+      })
+    },
+    [
+      card.drawings,
+      notify,
+      setOpenDrawing,
+    ],
   )
   const drawingAddress = useDrawingAddresses({
     card,
@@ -956,7 +987,7 @@ export const TitanCard = memo(function TitanCard({
                 )}
               </CardPanel>
             </div>
-            {chat}
+            <ShowPlaceContext value={showPlace}>{chat}</ShowPlaceContext>
           </div>
         )}
         {reminding && floating === selected && (
@@ -1027,6 +1058,7 @@ export const TitanCard = memo(function TitanCard({
               task={card.id}
               drawing={drawing}
               version={openDrawing?.version}
+              place={openDrawing?.place}
               address={({ version }) => drawingAddress({
                 name: drawing.name,
                 version,

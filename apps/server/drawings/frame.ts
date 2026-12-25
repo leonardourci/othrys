@@ -107,6 +107,12 @@ export const IN_THE_PAGE = `<script>
       const top = Math.max(0, shown.getBoundingClientRect().top + scrollY - 24)
       if (top + innerHeight > root.scrollHeight) root.style.minHeight = top + innerHeight + 'px'
       scrollTo({ top, behavior: 'smooth' })
+      if (!commenting) {
+        if (!layer.isConnected) root.append(layer)
+        cover(near, shown)
+        near.hidden = false
+        setTimeout(() => { near.hidden = true }, 2400)
+      }
     }
   })
 
