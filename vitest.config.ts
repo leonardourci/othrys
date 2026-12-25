@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { WAIT_MS } from './tests/setup/until.ts'
 
 // Source files resolve their #imports to .ts through the `source` condition, as `node --conditions=source` does.
@@ -41,7 +41,10 @@ export default defineConfig({
         test: {
           name: 'integration',
           include: ['tests/**/*.test.ts'],
-          exclude: [BROWSER_TESTS],
+          exclude: [
+            ...configDefaults.exclude,
+            BROWSER_TESTS,
+          ],
           sequence: { groupOrder: 1 },
         },
       },
