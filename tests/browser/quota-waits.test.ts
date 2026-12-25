@@ -106,7 +106,7 @@ test.each([
 
     await notice.waitFor({ state: 'visible' })
 
-    await chat.getByText(/^Waiting · claude:test refused the last try, its week is used up \(resets Thursday 6:00 PM\) · trying again every few minutes$/).waitFor()
+    await chat.getByText(/^Waiting · claude:test refused the last try, its week is used up \(resets Thursday 6:00 PM\) · trying again by itself$/).waitFor()
     const users = notice.getByText(
       'Titan and 1 worker use it',
       { exact: true },

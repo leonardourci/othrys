@@ -4,12 +4,13 @@ import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
+import { quietTryDue } from '#workers/account-waits.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { useFakeClock } from './setup/clock.ts'
 import { legacyQuotaMarks } from './setup/legacy.ts'
 import { appendOldMessages, markEveryOldMessage } from './setup/old-home.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
-import { forgetQuota } from './setup/quota.ts'
+import { forgetQuota, refuseTries, TRY_MESSAGE_MARK } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { taskFolder } from './setup/task-folder.ts'
 import { workerLine } from './setup/worker-log.ts'
@@ -1073,7 +1074,7 @@ test(
 )
 
 test(
-  'a usage reading neither stops an account that answers nor ends the wait of one that refused',
+  'a usage reading does not stop an account that answers, and one that shows room again sends the refused message at once',
   async () => {
     const titan = await app.titan()
     const {
@@ -1140,12 +1141,15 @@ test(
       harness: 'claude',
       folder,
     }).length
-    await readLeft({ left: 80 })
     expect(waits()['claude:test']).toBeDefined()
-    expect(received({
-      harness: 'claude',
-      folder,
-    })).toHaveLength(heardBefore)
+    await readLeft({ left: 80 })
+    await until({
+      what: 'the refused message to go again and end the wait',
+      check: () => received({
+        harness: 'claude',
+        folder,
+      }).length > heardBefore && waits()['claude:test'] === undefined,
+    })
   },
 )
 
@@ -1743,7 +1747,7 @@ test(
       {
         task: undefined,
         waiting: false,
-        text: `${out} · Titan and ${users}. I try again every few minutes and go on once it answers. To continue now, switch my agent below.`,
+        text: `${out} · Titan and ${users}. I keep trying, less often as time goes by, and go on once it answers. To continue now, switch my agent below.`,
       },
     ])
     await quiet.owner({
@@ -3067,7 +3071,7 @@ test(
       what: 'the card to name the account that refused it now',
       check: () => statusText().startsWith(`${SECOND_ACCOUNT} refused the last try, its 5-hour limit is used up`),
     })
-    expect(statusText()).toContain('trying again every few minutes')
+    expect(statusText()).toContain('trying again by itself')
     expect(nextSessions({
       folder,
       worker,
@@ -3260,6 +3264,176 @@ test(
   },
 )
 
+const cardStatusOf = ({
+  titan,
+  key,
+  activity,
+}: {
+  titan: Titan
+  key: string
+  activity?: 'working'
+}) => {
+  const { state } = app.home().scopes[titan.id]!
+  const card = Object.values(state.cards).find(card => card.key === key)!
+
+  return observedStatus({
+    card: {
+      ...card,
+      ...(activity ? { sessionActivity: activity } : {}),
+    },
+    state: {
+      ...state,
+      eventIds: {},
+    },
+  })
+}
+
+test(
+  'the tries on an account that stays out grow apart up to an hour, and the card says it waits until a try is answered',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    await runTitanOnCodex({ titan })
+    const { folder } = await stoppedByLimit({
+      titan,
+      key: 'stays-out',
+    })
+    const sessions = () => app.claude.sessions.filter(({ cwd }) => cwd === folder)
+    const tries = refuseTries({
+      claude: app.claude,
+      titanId: titan.id,
+    })
+    const due = [
+      '01:05',
+      '01:15',
+      '01:35',
+      '02:15',
+      '03:15',
+      '04:15',
+    ]
+
+    for (const [
+      index,
+      time,
+    ] of due.entries()) {
+      const at = `2026-12-24T${time}:00Z`
+      await minutesLater({
+        titan,
+        clock,
+        at: new Date(Date.parse(at) - 60_000).toISOString(),
+      })
+      expect(
+        quietTryDue({ account: 'claude:test' }),
+        `a try before ${time}`,
+      ).toBe(false)
+      await minutesLater({
+        titan,
+        clock,
+        at,
+      })
+      await until({
+        what: `the try at ${time} to be refused`,
+        check: () => tries.times.length > index && sessions().every(session => session.closed),
+      })
+    }
+
+    expect(tries.times).toEqual(due)
+    expect(
+      cardStatusOf({
+        titan,
+        key: 'stays-out',
+        activity: 'working',
+      }).kind,
+      'a refused turn that has not closed yet is no work',
+    ).toBe('paused')
+
+    tries.stop()
+    const answered = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(TRY_MESSAGE_MARK),
+      hold: true,
+    })
+    onTestFinished(answered.release)
+    await minutesLater({
+      titan,
+      clock,
+      at: '2026-12-24T05:15:00Z',
+    })
+    const status = () => cardStatusOf({
+      titan,
+      key: 'stays-out',
+    })
+    await until({
+      what: 'the page to hear that the turn of the try runs',
+      check: () => Object.values(app.home().scopes[titan.id]!.state.cards)
+        .find(card => card.key === 'stays-out')?.sessionActivity === 'working',
+    })
+    expect(status()).toMatchObject({
+      kind: 'paused',
+      text: 'waiting',
+    })
+    expect(status().details).toMatch(/trying it now$/)
+    answered.release()
+    await until({
+      what: 'the answer to end the wait on the card',
+      check: () => status().kind !== 'paused' && waits()['claude:test'] === undefined,
+    })
+  },
+)
+
+test(
+  'a card somebody writes to while its account is out says it waits until the account answers',
+  async () => {
+    const titan = await app.titan()
+    await runTitanOnCodex({ titan })
+    const { worker } = await startWorker({
+      titan,
+      key: 'written-to-while-out',
+    })
+    await until({
+      what: 'its first turn to finish',
+      check: () => worker.answered === 1,
+    })
+    await stoppedByLimit({
+      titan,
+      key: 'uses-it-up',
+    })
+    const answered = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Look at the totals again'),
+      hold: true,
+    })
+    onTestFinished(answered.release)
+    await sendTo({
+      titan,
+      key: 'written-to-while-out',
+      account: 'claude:test',
+      text: 'Look at the totals again',
+    })
+    const status = () => cardStatusOf({
+      titan,
+      key: 'written-to-while-out',
+    })
+    await until({
+      what: 'the page to hear that the turn runs',
+      check: () => Object.values(app.home().scopes[titan.id]!.state.cards)
+        .find(card => card.key === 'written-to-while-out')?.sessionActivity === 'working',
+    })
+    expect(status()).toMatchObject({
+      kind: 'paused',
+      text: 'waiting',
+    })
+    answered.release()
+    await until({
+      what: 'the answer to end the wait on the card',
+      check: () => status().kind !== 'paused',
+    })
+  },
+)
+
 test(
   'what the owner writes while an account is out goes to the agent at once, and a refused message is tried again without being lost or doubled',
   async () => {
@@ -3322,7 +3496,7 @@ test(
 )
 
 test(
-  'of twelve waiting cards one is tried every few minutes, and once it goes through the others follow one after another',
+  'of twelve waiting cards one is tried at a time, and once it goes through the others follow one after another',
   async () => {
     const clock = useFakeClock({
       now: '2026-12-24T01:00:00Z',
@@ -3372,7 +3546,7 @@ test(
     await minutesLater({
       titan,
       clock,
-      at: '2026-12-24T01:12:00Z',
+      at: '2026-12-24T01:18:00Z',
     })
     await until({
       what: 'the next try to go through',
@@ -3710,7 +3884,7 @@ test.each<{
       await minutesLater({
         titan,
         clock,
-        at: '2026-12-24T01:18:00Z',
+        at: '2026-12-24T01:24:00Z',
       })
     },
   },
@@ -3768,7 +3942,7 @@ test.each<{
     await minutesLater({
       titan,
       clock,
-      at: '2026-12-24T01:12:00Z',
+      at: '2026-12-24T01:18:00Z',
     })
     await until({
       what: 'the account to take the work',
