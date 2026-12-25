@@ -8,7 +8,7 @@ import { legacyQuotaMarks } from './setup/legacy.ts'
 import { appendOldMessages, markEveryOldMessage } from './setup/old-home.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
-import { editSettings } from './setup/settings-file.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { taskFolder } from './setup/task-folder.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
@@ -1210,6 +1210,81 @@ test(
       titanId: titan.id,
       types: ['task.pause-interrupted'],
     })).toHaveLength(0)
+  },
+)
+
+test(
+  'a low week of one model is told only to the workers on that model',
+  async () => {
+    const titan = await app.titan()
+
+    for (const model of [
+      'fable',
+      'opus',
+    ]) {
+      const turn = app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes(`Brief for on-${model}`),
+        hold: true,
+      })
+      onTestFinished(() => turn.release())
+      await startWorker({
+        titan,
+        key: `on-${model}`,
+        model,
+      })
+    }
+
+    const windows = join(
+      savedSettings().accounts['claude:test']!.folder,
+      'windows',
+    )
+    writeFileSync(
+      windows,
+      JSON.stringify([
+        {
+          label: 'Fable week',
+          kind: 'model',
+          percentRemaining: 9,
+          resetsAt: '2099-01-01T21:00:00Z',
+        },
+      ]),
+    )
+    onTestFinished(() => rmSync(
+      windows,
+      { force: true },
+    ))
+    await titan.owner({
+      args: [
+        'titan',
+        'usage',
+        'refresh',
+        '--task',
+        'on-opus',
+        '--force',
+      ],
+    })
+    const { id } = await titan.task({ key: 'on-fable' })
+    const low = 'claude:test has 9% left of its Fable week (resets 2099-01-01T21:00Z)'
+    const told = readEvents({
+      titanId: titan.id,
+      types: ['titan.message'],
+    }).flatMap(event => event.type === 'titan.message' && event.data.text.includes('% left of its ') ? [
+      {
+        task: event.data.task,
+        text: event.data.text,
+      },
+    ] : [])
+    expect(told).toEqual([
+      {
+        task: undefined,
+        text: `${low} · 1 worker uses it: [@on-fable](othrys-task:${id})`,
+      },
+      {
+        task: id,
+        text: low,
+      },
+    ])
   },
 )
 

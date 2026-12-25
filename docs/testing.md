@@ -167,7 +167,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `oracle.test.ts`: search, its project and date filters and what it never reads.
 - `paging.test.ts`: chat pages and a card's Activity pages, and a shorter retained range that lets older messages go, refuses an older cursor from before it and reads back without a gap.
 - `pickers.test.ts`: `models --refresh` asking the harness again and keeping its list when that fails; how suggestion lists rank their matches and mark each matched character once; `files` listing each project's files without ignored ones or nested repositories, and again after they change; a folder listing that names every entry when asked for files; how a typed name narrows that listing and its recent folders before at most eight recent ones show, what a missing folder lists, and when Tab completes from it.
-- `projects.test.ts`: task copies, both landing rules, the pull request merge gate and fast-forward branch landing.
+- `projects.test.ts`: task copies, both landing rules, the pull request merge gate, fast-forward branch landing, and a project refresh that waits for another server's, also when that server is killed.
 - `handoffs.test.ts`: queued worker handoffs, checkout refusals and crash recovery in a separate scratch home.
 - `settings.test.ts`: the settings every Titan shares.
 - `helper-models.test.ts`: a server that reads the helper setting as Othrys does: `off` hands routine updates to the automatic helper, and a helper's models list runs its first model that can start, skipping one whose login folder is missing.

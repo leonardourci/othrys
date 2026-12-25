@@ -114,6 +114,86 @@ test(
 )
 
 test(
+  'a new name for an account keeps the login folder that changed while the name was typed',
+  async () => {
+    const titan = await app.titan()
+    const key = 'claude:renamed'
+    const { accounts } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = accounts
+      },
+    }))
+    const saveAccount = ({
+      name,
+      label,
+      folder,
+    }: {
+      name: string
+      label: string
+      folder: string
+    }) => editSettings({
+      change: ({ document }) => {
+        document.accounts[name] = {
+          provider: 'claude',
+          folder,
+          label,
+        }
+      },
+    })
+    saveAccount({
+      name: key,
+      label: 'Travel',
+      folder: titan.folder({ name: 'first-login' }),
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Travel' },
+    ).click()
+    const name = usage.getByLabel('Account name')
+    await name.fill('Trips')
+
+    const moved = titan.folder({ name: 'moved-login' })
+    saveAccount({
+      name: key,
+      label: 'Travel',
+      folder: moved,
+    })
+    saveAccount({
+      name: 'claude:later',
+      label: 'Added after the move',
+      folder: titan.folder({ name: 'later-login' }),
+    })
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Added after the move' },
+    ).waitFor()
+    await name.press('Enter')
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Trips' },
+    ).waitFor()
+    expect(savedSettings().accounts[key]).toMatchObject({
+      label: 'Trips',
+      folder: moved,
+    })
+  },
+)
+
+test(
   'the form of a new account closes as its row arrives, and Enter pressed again before that adds the account once',
   async () => {
     const titan = await app.titan()
@@ -657,6 +737,65 @@ test(
       .waitFor()
     expect(await fiveHours.innerText()).toContain('46% left')
     expect(await week.innerText()).toContain('92% left')
+  },
+)
+
+test(
+  'Settings Models gives an account the reset of the limit its percent comes from, not of a limit for one model',
+  async () => {
+    const titan = await app.titan()
+    const login = savedSettings().accounts['claude:test']!.folder
+    const answers = {
+      percent: '60',
+      windows: JSON.stringify([
+        {
+          label: 'session',
+          percentRemaining: 60,
+          resetsAt: '2099-01-01T21:00:00Z',
+        },
+        {
+          label: 'Fable week',
+          kind: 'model',
+          percentRemaining: 5,
+          resetsAt: '2099-01-03T21:00:00Z',
+        },
+      ]),
+    }
+
+    for (const [
+      name,
+      text,
+    ] of Object.entries(answers)) {
+      const file = join(
+        login,
+        name,
+      )
+      writeFileSync(
+        file,
+        text,
+      )
+      onTestFinished(() => rmSync(
+        file,
+        { force: true },
+      ))
+    }
+
+    onTestFinished(forgetQuota)
+    await titan.owner({
+      args: [
+        'usage',
+        '--refresh',
+      ],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      timezone: 'UTC',
+    })
+    onTestFinished(() => page.close())
+    await page.goto(`http://127.0.0.1:${app.port()}/settings/models/`)
+    const status = page.locator('#settings-models [data-account="claude:test"] .account-status')
+    await expect.poll(() => status.textContent()).toMatch(/^60% left · resets Thu/)
   },
 )
 

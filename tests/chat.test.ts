@@ -2159,6 +2159,76 @@ test(
   },
 )
 
+test(
+  'the line Claude Code writes itself when it resumes a cut turn is no answer and stays out of the chat',
+  async () => {
+    const titan = await othrys.titan()
+    const text = 'Move the photos to the new album'
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text,
+      hold: true,
+    })
+    onTestFinished(() => turn.release())
+    await titan.chat({ text })
+    const { cards } = loadTitan({ titanId: titan.id }).state
+    const transcript = cards[TITAN_CARD]!.agent!.transcriptPath!
+    const lastRecord = () => readFileSync(
+      transcript,
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line))
+      .findLast(record => record.timestamp)
+    await othrys.restart({
+      whileStopped: () => appendFileSync(
+        transcript,
+        `${JSON.stringify({
+          type: 'assistant',
+          uuid: randomUUID(),
+          timestamp: lastRecord().timestamp,
+          message: {
+            id: randomUUID(),
+            role: 'assistant',
+            model: '<synthetic>',
+            stop_reason: 'stop_sequence',
+            content: [
+              {
+                type: 'text',
+                text: 'No response requested.',
+              },
+            ],
+          },
+        })}\n`,
+      ),
+    })
+    const resumed = await until({
+      what: 'Titan to resume its session after the restart',
+      check: () => othrys.claude.sessions
+        .find(session => session.env.OTHRYS_TITAN === titan.id && session.resumed),
+    })
+    const told = await until({
+      what: 'the resumed Titan to hear of the cut turn',
+      check: () => resumed.received.find(received => received.includes('restart cut your last turn')),
+    })
+    const { id } = loadTitan({ titanId: titan.id }).state.titanMessages!
+      .find(message => message.text === text)!
+    expect(told).toContain(`Read owner message ${JSON.stringify(id)}`)
+    await until({
+      what: 'Titan to answer after the restart',
+      check: () => resumed.answered > 0,
+    })
+    const { lines } = await titan.owner({
+      args: [
+        'titan',
+        'chat',
+      ],
+    })
+    expect(lines.join('\n')).toContain(text)
+    expect(lines.join('\n')).not.toContain('No response requested.')
+  },
+)
+
 // The skill text under skills/ is what Othrys writes into Titan's folder, so a change to it reaches the agent as written.
 test(
   'Titan\'s folder holds the shipped skills as written and every reference its contract links before its first turn, and loses a reference the skills dropped by its next',
