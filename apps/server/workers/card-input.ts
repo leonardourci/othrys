@@ -25,6 +25,7 @@ import { sessionId } from './session-attachments.ts'
 import { createWakeLine, WAKE_ORDER } from './wake-line.ts'
 import { startTask } from './start.ts'
 import { sessionCommand } from './session-seam.ts'
+import { wasInterrupted } from './activity.ts'
 import { quietlyTryAccount, tryAccount } from './account-waits.ts'
 import { requireInPolis, taskPolis } from '#poleis/poleis.service.ts'
 import { harnessAccount } from './account-choice.ts'
@@ -694,6 +695,7 @@ export function createCardInputs({
           actor: 'web',
           direct: true,
           inputId: reply.id,
+          unlessInterrupted: index > 0,
         })
           .catch(() => ({ deferred: true }))
 
@@ -727,7 +729,7 @@ export function createCardInputs({
               holdCardQueue({
                 writer,
                 card: id,
-                reason: 'failed',
+                reason: index > 0 && wasInterrupted({ card: writer.state.cards[id] }) ? 'stopped' : 'failed',
                 at: new Date().toISOString(),
               })
             },

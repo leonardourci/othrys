@@ -11,6 +11,8 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
+// Enough messages that a Stop sent with the first one lands before the last.
+const QUEUED_CRATES = 30
 const COMMAND_ASK = 'Run the inscribe skill now: the owner sent /inscribe-compact'
 
 const chatQueue = ({ titan }: { titan: Titan }) => othrys.home().scopes[titan.id]?.queue?.chat
@@ -1038,6 +1040,88 @@ test(
     const sentNow = worker.received.findIndex(input => input.includes('Lock the drawer first'))
     expect(sentNow).toBeGreaterThanOrEqual(0)
     expect(sentNow).toBeLessThan(worker.received.findIndex(input => input.includes('Then sweep the floor')))
+  },
+)
+
+test(
+  'Stop while a task\'s queue is handed over keeps the rest of it in the queue until the owner writes again',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'harbour'
+    const { worker } = await titan.startTask({ key })
+    const { id } = await titan.task({ key })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    await sendToTask({
+      titan,
+      key,
+      text: 'Moor the boats',
+    })
+    await until({
+      what: 'the worker\'s turn to be held',
+      check: () => heardBy({
+        worker,
+        text: 'Moor the boats',
+      }).length === 1,
+    })
+
+    for (let crate = 1; crate <= QUEUED_CRATES; crate++) {
+      await sendToTask({
+        titan,
+        key,
+        text: `Unload crate ${crate}.`,
+        queue: true,
+      })
+    }
+
+    const page = await titan.page()
+    const stopped = Promise.withResolvers<Awaited<ReturnType<typeof page.send>>>()
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => {
+        const handingOver = text.includes('Unload crate 1.')
+
+        if (handingOver) {
+          void page.send({
+            name: 'task',
+            args: [
+              'stop',
+              key,
+            ],
+          }).then(stopped.resolve)
+        }
+
+        return handingOver
+      },
+      hold: true,
+    })
+    busy.release()
+    expect(await stopped.promise).toMatchObject({ type: 'receipt' })
+    const last = `Unload crate ${QUEUED_CRATES}.`
+    await until({
+      what: 'the rest to be back in the queue',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.messageQueue?.held?.reason === 'stopped',
+    })
+    expect(heardBy({
+      worker,
+      text: last,
+    })).toEqual([])
+    page.close()
+
+    await sendToTask({
+      titan,
+      key,
+      text: 'Go on unloading',
+    })
+    await until({
+      what: 'the rest to follow the owner\'s new message',
+      check: () => heardBy({
+        worker,
+        text: last,
+      }).length === 1,
+    })
   },
 )
 

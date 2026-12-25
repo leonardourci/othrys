@@ -8,6 +8,7 @@ import { helperBatch, helperReason } from '#routine-helper/route.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import { activeHelperBatches } from '#routine-helper/state.ts'
 import { INTERRUPTED } from '#workers/session-attachments.ts'
+import { wasInterrupted } from '#workers/activity.ts'
 import { othrysRunsTitan } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import type { ContextNote } from './context-notes.ts'
@@ -215,7 +216,8 @@ export function createWakeQueue({
       state,
       account:null,
     }) || state.titanStatus?.state === 'down'
-      || !failedTurns && ((card?.sessionActivity ?? card?.activity) === 'interrupted' || card?.attention.some(item => item.key === INTERRUPTED))
+      || !failedTurns && (wasInterrupted({ card })
+        || card?.attention.some(item => item.key === INTERRUPTED))
       || queuedTitan.size || session && live.get(session)?.activity === 'working') {
       return
     }
