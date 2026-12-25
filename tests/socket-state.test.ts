@@ -167,7 +167,12 @@ test(
         'Next',
         '--key',
         'next',
-        '--after',
+      ],
+      [
+        'task',
+        'depend',
+        'next',
+        '--on',
         'work',
       ],
       [
