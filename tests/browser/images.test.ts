@@ -727,7 +727,7 @@ test(
     const stream = page.locator('.titan-chat .chat-stream')
     const room = () => stream.evaluate(element => element.scrollHeight)
     const before = await room()
-    const placeOfGone = await gone.evaluate(place => place.parentElement!.getBoundingClientRect().height)
+    const { height: placeOfGone } = (await gone.boundingBox())!
     release()
     await reply.getByText('Not there: documents/shown/gone.png').waitFor()
     const shown = async () => Promise.all((await pictures.all()).map(async picture => {
