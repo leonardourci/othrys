@@ -138,21 +138,27 @@ export async function serveGuardedCopy({
         'SIGTERM',
         stop,
       )
+      const forgetSignals = () => {
+        process.off(
+          'SIGINT',
+          stop,
+        )
+        process.off(
+          'SIGTERM',
+          stop,
+        )
+      }
       server.once(
         'error',
-        reject,
+        error => {
+          forgetSignals()
+          reject(error)
+        },
       )
       server.once(
         'exit',
         code => {
-          process.off(
-            'SIGINT',
-            stop,
-          )
-          process.off(
-            'SIGTERM',
-            stop,
-          )
+          forgetSignals()
           resolve(code ?? 1)
         },
       )
