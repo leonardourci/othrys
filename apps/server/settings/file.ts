@@ -9,7 +9,7 @@ import { canonicalProjectPath } from '#projects/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import { appendJournal } from '#store/journal.ts'
 import { othrysHome } from '#store/paths.ts'
-import { privateDir, withRegistryLock, writeDurably } from '#store/storage.ts'
+import { privateDir, syncDirectory, withRegistryLock, writeDurably } from '#store/storage.ts'
 import type { Landing, Merger } from '#tasks/delivery/model.ts'
 import type { Account, TitanDispatch } from '#workers/dispatch-config.ts'
 import { checkDispatch } from '#workers/dispatch-check.ts'
@@ -292,14 +292,36 @@ function completeDocument({ value }: { value: unknown }): SettingsDocument {
   return document
 }
 
+// Settings that are gone; a file written before still holds them.
+const RETIRED_GLOBAL_KEYS = new Set(['lastMessageOnCards'])
+
+function withoutRetiredSettings({ value }: { value: unknown }): unknown {
+  if (value === null || typeof value !== 'object' || !('global' in value)) {
+    return value
+  }
+
+  const { global } = value
+
+  if (global === null || typeof global !== 'object' || Array.isArray(global)) {
+    return value
+  }
+
+  return {
+    ...value,
+    global: Object.fromEntries(Object.entries(global)
+      .filter(([key]) => !RETIRED_GLOBAL_KEYS.has(key))),
+  }
+}
+
 function examineDocument({ value }: { value: unknown }): {
   document?: SettingsDocument
   issues: SettingIssue[]
 } {
+  const current = withoutRetiredSettings({ value })
   const issues = [
     ...schemaIssues({
       schema: SETTINGS_SCHEMA,
-      value,
+      value: current,
       path: [],
     }),
   ]
@@ -308,7 +330,7 @@ function examineDocument({ value }: { value: unknown }): {
     return { issues }
   }
 
-  const document = completeDocument({ value })
+  const document = completeDocument({ value: current })
 
   return {
     document,
@@ -502,19 +524,31 @@ function recordChanges({
   }
 }
 
+let issued = {
+  key: 'missing',
+  revision: 0,
+}
+
+// Pages drop a revision lower than the last one they saw, and a backup put back keeps its old modification time, so the
+// revision comes from the change time and only grows.
 const fileStat = () => {
   const stat = statSync(
     settingsPath(),
     { throwIfNoEntry: false },
   )
+  const key = stat ? `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}` : 'missing'
 
-  return stat ? {
-    key: `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`,
-    revision: Math.round(stat.mtimeMs * 1000),
-  } : {
-    key: 'missing',
-    revision: 0,
+  if (key !== issued.key) {
+    issued = {
+      key,
+      revision: Math.max(
+        Math.round((stat?.ctimeMs ?? 0) * 1000),
+        issued.revision + 1,
+      ),
+    }
   }
+
+  return issued
 }
 
 export function resetSettingsReadCache(): void {
@@ -688,6 +722,8 @@ function writeDocument({
       { force: true },
     )
   }
+
+  syncDirectory({ dir: othrysHome() })
 
   applied = {
     ...fileStat(),

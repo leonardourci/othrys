@@ -94,17 +94,16 @@ export const taskFiles = ({
   titan,
   task,
 }: TaskLocation) => {
-  const titanDir = titanFiles({
-    home,
-    titan,
-  })
   const taskId = component({ id: task })
 
   return indexedTaskFolder({
     home,
     task: taskId,
   }) ?? join(
-    titanDir,
+    titanFiles({
+      home,
+      titan,
+    }),
     'ideas',
     taskId,
   )

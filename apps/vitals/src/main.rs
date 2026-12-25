@@ -8,7 +8,7 @@ use othrys_vitals::{
     line::{Action, Asked, Change, Needs, Shown},
     log, name, run_command,
     runs::Runs,
-    serve, table, when,
+    serve, share, table, when,
 };
 use serde_json::{json, Value};
 use std::process::ExitCode;
@@ -41,8 +41,9 @@ Usage: othrys-vitals [command] [--json]
   name <new name>                   give it another name
   name --reset                      go back to the computer's own name
   serve [--port 4748]               watch the computer, keep the history and answer over HTTP
-  install                           copy this program to a fixed place, start it now and at every login
+  install [--share]                 copy this program to a fixed place, start it now and at every login
   uninstall                         stop it and take it away; the history stays
+  share [--off]                     let your other computers on Tailscale ask this one, or stop that
   logs                              what the program itself did, one JSON line for each action
 
   --json      now, day, history, runs, line and name as JSON
@@ -184,12 +185,29 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
             Ok(String::new())
         }
         "install" => {
+            let is_shared = take_flag(&mut args, "--share");
             nothing_left(&args)?;
-            Ok(install::install(&home)?)
+            let installed = install::install(&home)?;
+            let shared = if is_shared {
+                share::on(&home)?
+            } else {
+                String::new()
+            };
+            Ok(installed + &shared)
         }
         "uninstall" => {
             nothing_left(&args)?;
+            share::choose(&home, false)?;
             Ok(install::uninstall(&home)?)
+        }
+        "share" => {
+            let is_off = take_flag(&mut args, "--off");
+            nothing_left(&args)?;
+            Ok(if is_off {
+                share::off(&home)?
+            } else {
+                share::on(&home)?
+            })
         }
         "logs" => {
             nothing_left(&args)?;

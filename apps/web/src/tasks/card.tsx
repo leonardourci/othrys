@@ -12,6 +12,8 @@ import { AgentDetails } from '#web-agents/agent-details.tsx'
 import { memo, useCallback, useMemo, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ReminderEditor, ReminderLabel, type ReminderDraft } from './reminder.tsx'
 import type { Card as CardData, SavedLabelColor } from '#tasks/model.ts'
+import { OwnTask } from './task-reference.tsx'
+import { shortModel } from '#web-accounts/model-chip.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { CardTitle } from './card-title.tsx'
 import { CardShell, CardContent, CardHeading, CardPanel, CardSection } from './card-shell.tsx'
@@ -110,7 +112,8 @@ function StartTip({
             command,
             card: card.id,
             text: card.brief?.trim() || card.title,
-            id: `${card.id}:start`,
+            // A failed start raises the revision, so the next press is a new send; a double press repeats this one.
+            id: `${card.id}:start:${card.revision}`,
             agent,
           }).catch((error: Error) => notify({ text: error.message }))
             .finally(() => setStarting(false))
@@ -136,6 +139,33 @@ const cardLayout = ({
   }
 
   return phoneTabs ? DETAILS_ONLY_LAYOUT : DETAILS_AND_CHAT_LAYOUT
+}
+
+function CardText({
+  card,
+  text,
+}: {
+  card: CardData
+  text: string
+}) {
+  return <OwnTask.Provider value={card.id}><RichText text={text} /></OwnTask.Provider>
+}
+
+function startedText({ card }: { card: CardData }): string {
+  const {
+    model = card.settings?.model,
+    effort = card.settings?.effort,
+    account = card.agent?.account,
+  } = card.launch?.record ?? {}
+  const shown = model && shortModel({ model }).replace(
+    /^[a-z]+$/,
+    name => name.charAt(0).toUpperCase() + name.slice(1),
+  )
+
+  return [
+    `Started${account ? ` on ${account}` : ''}${shown ? ` with ${shown}` : ''}`,
+    effort && `effort ${effort}`,
+  ].filter(Boolean).join(', ')
 }
 
 export const TitanCard = memo(function TitanCard({
@@ -367,7 +397,8 @@ export const TitanCard = memo(function TitanCard({
     card,
     colors: labelColors,
   })
-  const said = currentState({ card })
+  const answered = card.workerLog?.latest.code === 'needs-you' && !card.needsYou
+  const said = answered ? undefined : currentState({ card })
   const stateSource = said ? STATE_SOURCE[said.source] : undefined
   const factual = said ? {
     role: 'assistant' as const,
@@ -802,8 +833,13 @@ export const TitanCard = memo(function TitanCard({
                   </div>
                 ))}
                 {card.links.map(link => link.unread && (
-                  <div key={link.url} className="text-meta text-gold">
-                    <RichText text={`${link.unread.reason}. ${link.unread.clear}`} />
+                  <div key={link.url} className={`text-meta ${link.unread.clear ? 'text-gold' : 'text-muted'}`}>
+                    <RichText
+                      text={[
+                        link.unread.reason,
+                        link.unread.clear,
+                      ].filter(Boolean).join(': ')}
+                    />
                   </div>
                 ))}
                 {card.copy?.state === 'flagged' && (
@@ -843,20 +879,20 @@ export const TitanCard = memo(function TitanCard({
                 )}
                 <TaskTotals card={card} now={now} />
                 <CardLinks links={card.links} expanded />
-                {!editing && card.brief?.trim() && <CardSection heading="Description"><RichText text={card.brief} /></CardSection>}
+                {!editing && card.brief?.trim() && <CardSection heading="Description"><CardText card={card} text={card.brief} /></CardSection>}
                 {card.needsYou && (
                   <CardSection heading="Needs you">
-                    <RichText text={card.needsYou.text} />
+                    <CardText card={card} text={card.needsYou.text} />
                   </CardSection>
                 )}
                 {card.intent && (
                   <CardSection heading="Intent" className="card-intent">
-                    <RichText text={card.intent} />
+                    <CardText card={card} text={card.intent} />
                   </CardSection>
                 )}
                 {factual && !card.needsYou && (
                   <CardSection heading="Latest update" className="card-current-state">
-                    <RichText text={factual.text} />
+                    <CardText card={card} text={factual.text} />
                     <p className="muted small">{stateSource}, {relativeTime({
                       at: factual.at,
                       now,
@@ -874,7 +910,7 @@ export const TitanCard = memo(function TitanCard({
                       <CardSection heading="Your words">
                         {card.ask.map(entry => (
                           <div key={`${entry.at}-${entry.message ?? ''}`} className="card-owner-words [&+&]:mt-1.5">
-                            <RichText text={entry.text} />
+                            <CardText card={card} text={entry.text} />
                             <p className="muted small">{relativeTime({
                               at: entry.at,
                               now,
@@ -884,7 +920,7 @@ export const TitanCard = memo(function TitanCard({
                         ))}
                       </CardSection>
                     )}
-                    {card.launch?.dispatch && <div className="muted small"><RichText text={card.launch.dispatch} /></div>}
+                    {card.launch && <p className="muted small">{startedText({ card })}</p>}
                     {children}
                   </>
                 )}

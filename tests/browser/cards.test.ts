@@ -12,6 +12,7 @@ import { createProject } from '../setup/projects.ts'
 import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts'
 import { git } from '../setup/upgrade.ts'
 import { taskFolder } from '../setup/task-folder.ts'
+import { workerLine } from '../setup/worker-log.ts'
 import { writeFileSync } from 'node:fs'
 
 const COLUMN_TASKS = 61
@@ -1423,6 +1424,7 @@ test(
     const group = loadTitan({ titanId: titan.id }).state.projects![0]!.group!.id
     await chrome({
       script: `
+    await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     await page.fill('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Task title"]', 'First grouped export');
     await page.click('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Repository"]');
@@ -1856,6 +1858,7 @@ test(
       height: 844,
     })
     await taskCard.locator('.card-open').click()
+    await taskCard.getByText('The copy is kept: it has uncommitted changes').waitFor()
     await taskCard.getByRole(
       'button',
       { name: 'Discard work…' },
@@ -1938,6 +1941,74 @@ test(
 )
 
 test(
+  'an open card keeps its own title plain, says on what its worker started, lists a link once and lets an answered question go',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'plain-words'
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Load the photos',
+        '--key',
+        key,
+        '--folder',
+        titan.folder({ name: key }),
+        '--brief',
+        'Load the photos as people scroll.',
+        '--harness',
+        'claude',
+        '--account',
+        'claude:test',
+        '--model',
+        'opus',
+        '--effort',
+        'high',
+      ],
+    })
+    await workerLine({
+      titan,
+      key,
+      line: 'link: https://example.com/preview Preview',
+    })
+    await workerLine({
+      titan,
+      key,
+      line: 'needs-you: Which photo comes first?',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const { id } = await titan.task({ key })
+    const card = page.locator(`[data-task="${id}"]`)
+    await card.locator('.card-open').click()
+    const details = card.locator('.card-details')
+    await details.getByText('Load the photos as people scroll.').waitFor()
+    expect(await details.locator('.task-reference').count()).toBe(0)
+    await details.getByText('Which photo comes first?').waitFor()
+    await card.locator('.task-chat .composer-text').fill('The newest one')
+    await page.keyboard.press('Enter')
+    await details.getByText('Which photo comes first?').waitFor({ state: 'detached' })
+
+    await card.getByRole(
+      'tab',
+      { name: 'Activity' },
+    ).click()
+    await details.getByText(
+      'Started on claude:test with Opus, effort high',
+      { exact: true },
+    ).waitFor()
+    await details.getByText('Link attached').waitFor()
+    expect(await details.getByText(
+      'Link',
+      { exact: true },
+    ).count()).toBe(0)
+  },
+)
+
+test(
   'a hint on a button inside an open card stays while the pointer moves across the button',
   async () => {
     const titan = await othrys.titan()
@@ -1980,6 +2051,66 @@ test(
     })
     expect(await hint.count()).toBe(1)
     expect(await hint.innerText()).toMatch(/^Worker agent: /)
+  },
+)
+
+test(
+  'a hint stays while something else scrolls, and goes when its own button scrolls away',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (const title of [
+      'First',
+      'Second',
+      'Third',
+      'Fourth',
+      'Fifth',
+      'Sixth',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          title,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1000,
+        height: 360,
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const card = workspace.locator('[data-task]').first()
+    await card.hover()
+    await card.getByRole(
+      'button',
+      {
+        name: 'Edit task',
+        exact: true,
+      },
+    ).hover()
+    const hint = page.getByRole('tooltip').filter({ hasText: 'Edit task' })
+    await hint.waitFor()
+
+    await workspace.locator('.titan-chat').dispatchEvent('scroll')
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(await hint.count()).toBe(1)
+
+    await workspace.locator('.project-rows').evaluate(rows => rows.scrollBy({
+      top: 40,
+      behavior: 'instant',
+    }))
+    await hint.waitFor({ state: 'detached' })
   },
 )
 
@@ -2950,6 +3081,61 @@ test(
         check: () => titles({ id: other.id }).includes('Typed before switching back'),
       })
       expect(titles({ id: titan.id })).not.toContain('Typed before switching back')
+    } finally {
+      await page.context().close()
+    }
+  },
+)
+
+test(
+  'a card edit left open in another Titan is saved by the first click after a reload',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Before the edit',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+
+    try {
+      const edited = page.locator(`[data-task="${card.id}"]`)
+      await edited.hover()
+      await edited.getByRole(
+        'button',
+        {
+          name: 'Edit task',
+          exact: true,
+        },
+      ).click()
+      await edited.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      ).fill('Typed before the reload')
+      await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${other.id}/`)
+      await page.locator(`[data-titan-workspace="${other.id}"]`).getByRole(
+        'button',
+        {
+          name: 'New task in Ideas',
+          exact: true,
+        },
+      )
+        .click()
+      await until({
+        what: 'the edit to be saved',
+        check: async () => (await titan.task({ key: card.id })).title === 'Typed before the reload',
+      })
     } finally {
       await page.context().close()
     }

@@ -1276,7 +1276,7 @@ test(
 )
 
 test(
-  'removing a Titan keeps the live folders made by a copy command, with their other branches and stashes',
+  'removing a Titan keeps the live folders made by a copy command, with their other branches and stashes, and they do not hold back removing the next Titan',
   async () => {
     const caller = await othrys.titan()
     const target = await othrys.titan()
@@ -1365,6 +1365,17 @@ test(
         'list',
       ],
     })).toContain('Half a layout')
+    expect(existsSync(worktree)).toBe(true)
+
+    const next = await othrys.titan()
+    const removal = await caller.owner({
+      args: [
+        'titan',
+        'remove',
+        next.id,
+      ],
+    })
+    expect(removal.removed).toBe(next.id)
     expect(existsSync(worktree)).toBe(true)
   },
 )

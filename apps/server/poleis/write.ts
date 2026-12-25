@@ -8,9 +8,10 @@ import { agentAccounts, readSettingsFile, updateSettingsFile, type SettingsDocum
 import { issuesText } from '#settings/schema-check.ts'
 import { TitanError } from '#store/errors.ts'
 import { poleisIssues } from './check.ts'
+import { withPoleisInUse } from './from-orders.ts'
 import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
 import { poleisOfProject } from './rule.ts'
-import type { Polis } from './schema.ts'
+import { HOME_OR_ABSOLUTE, type Polis } from './schema.ts'
 
 export type PolisChange = Partial<Pick<Polis, 'folders' | 'accounts' | 'icon' | 'color'>>
 
@@ -123,15 +124,46 @@ function requirePolis({
   }
 }
 
+function withEntry({
+  polis,
+  add,
+  drop,
+}: {
+  polis: Polis
+  add?: string
+  drop?: string
+}): Polis {
+  const entry = add ?? drop
+
+  if (entry === undefined) {
+    return polis
+  }
+
+  const field = HOME_OR_ABSOLUTE.test(entry) ? 'folders' : 'accounts'
+  const others = polis[field].filter(other => other !== entry)
+
+  return {
+    ...polis,
+    [field]: add === undefined ? others : [
+      ...others,
+      add,
+    ],
+  }
+}
+
 export function savePolis({
   name,
   create,
   change,
+  add,
+  drop,
   meta,
   ifRevision,
 }: PolisWrite & {
   create: boolean
   change: PolisChange
+  add?: string
+  drop?: string
 }): SavedPolis {
   checkName({ name })
   checkLooks({ change })
@@ -141,7 +173,8 @@ export function savePolis({
     meta,
     ifRevision,
     update: ({ document }) => {
-      const known = document.poleis?.[name]
+      const base = withPoleisInUse({ document })
+      const known = (create ? document : base).poleis?.[name]
 
       if (create && known) {
         const asked = {
@@ -164,24 +197,28 @@ export function savePolis({
 
       if (!create) {
         requirePolis({
-          document,
+          document: base,
           name,
         })
       }
 
       const poleis = {
-        ...document.poleis,
-        [name]: {
-          folders: [],
-          accounts: [],
-          ...known,
-          ...change,
-        },
+        ...base.poleis,
+        [name]: withEntry({
+          polis: {
+            folders: [],
+            accounts: [],
+            ...known,
+            ...change,
+          },
+          add,
+          drop,
+        }),
       }
       const issues = poleisIssues({
         poleis,
         accounts: {
-          ...document.accounts,
+          ...base.accounts,
           ...agentAccounts({ document }),
         },
       })
@@ -194,7 +231,7 @@ export function savePolis({
       }
 
       return {
-        ...document,
+        ...base,
         poleis,
       }
     },
@@ -214,7 +251,8 @@ export const saveProjectPolis = ({
   name,
   meta,
   ifRevision,
-  update: ({ document }) => {
+  update: ({ document: saved }) => {
+    const document = withPoleisInUse({ document: saved })
     requirePolis({
       document,
       name,
@@ -310,7 +348,8 @@ export function renamePolis({
     name: to,
     meta,
     ifRevision,
-    update: ({ document }) => {
+    update: ({ document: kept }) => {
+      const document = withPoleisInUse({ document: kept })
       requirePolis({
         document,
         name,
@@ -427,10 +466,15 @@ export const removePolis = ({
       })
     }
 
+    const {
+      poleis = {},
+      ...withoutPoleis
+    } = document
+    const left = Object.fromEntries(Object.entries(poleis).filter(([known]) => known !== name))
+
     return {
-      ...document,
-      poleis: Object.fromEntries(Object.entries(document.poleis ?? {})
-        .filter(([known]) => known !== name)),
+      ...withoutPoleis,
+      ...Object.keys(left).length ? { poleis: left } : {},
       projects: projectsWith({
         document,
         change: ({ poleis }) => poleis.filter(polis => polis !== name),

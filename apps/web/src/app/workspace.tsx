@@ -3,6 +3,7 @@ import { showTitan } from '#web-titan/titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
 import { afterTaskLayout, afterSteadyLayout } from '#web-tasks/scroll-task.ts'
+import { editsTask } from '#web-tasks/task-view.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { ProjectTasks } from '#web-tasks/project-tasks.tsx'
 import { ProfileSurface } from './profile-surface.tsx'
@@ -1062,7 +1063,14 @@ export function TitanView({
     false,
   )
   const inView = active && !covered
-  const workspaceReady = ready && (inView || preparedWhenQuiet)
+
+  const holdsOpenForm = () => creatingTask !== null || editsTask({
+    titanId: navigation.titanId,
+    tasks: Object.keys(state.cards),
+  })
+
+  // A click elsewhere saves an open form, so the form has to stand there before the first click.
+  const workspaceReady = ready && (inView || preparedWhenQuiet || holdsOpenForm())
   const paused = Boolean(state.pause)
   const canStop = inView && ready
   const {
@@ -1102,6 +1110,8 @@ export function TitanView({
     },
   })
 
+  const startingMessage = loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.'
+
   return (
 
     <TitanComposerSources
@@ -1136,7 +1146,6 @@ export function TitanView({
           titan={shownTitan}
           waiting={titanNeedsYou}
           sheet={navSheet}
-          offline={offline}
           news={(
             <WhatsNew
               status={upgrade}
@@ -1265,17 +1274,16 @@ export function TitanView({
           data-titan={navigation.titanId}
           data-provisional={titan.creating || undefined}
         >
-          {starting && active && createPortal(
+          {(starting || offline) && active && createPortal(
             <StatusMessage viewport role="status">
-              {loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.'}
+              {starting ? startingMessage : 'Connection lost. Reconnecting automatically.'}
             </StatusMessage>,
             document.body,
           )}
           <div className="contents max-phone:sticky max-phone:left-0 max-phone:flex max-phone:w-screen max-phone:flex-col max-phone:gap-2 max-phone:empty:hidden">
-            {!starting && (!loaded || titan.offline) && (
+            {!starting && !loaded && !offline && (
               <StatusMessage role="status">
-                {titan.offline && 'Connection lost. Reconnecting automatically.'}
-                {!titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
+                {titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…
               </StatusMessage>
             )}
             {error && <ErrorBanner role="alert">{error}<Button onClick={titan.dismissError}>Dismiss</Button></ErrorBanner>}
@@ -1344,6 +1352,8 @@ export function TitanView({
                         <SortGroup id={`project-rows:${navigation.titanId}`} items={columns.map(column => column.id)}>
                           {columns.map(c => {
                             const items = c.cards
+                            const firstSibling = items.find(card =>
+                              card.parentId === creatingTask?.parent)
 
                             return (
                               <ProjectRow
@@ -1382,19 +1392,15 @@ export function TitanView({
                                         group={c.id}
                                         repositories={repositoryOptions.filter(option =>
                                           c.repositories.includes(option.value))}
-                                        before={items[0] && {
-                                          task: items[0].id,
+                                        before={firstSibling && {
+                                          task: firstSibling.id,
                                           repositories: c.repositories,
                                         }}
                                         command={command}
                                         connected={connected}
                                         notify={notify}
                                         close={() => setCreatingTask(null)}
-                                        savedCard={({ attempt }) => {
-                                          const card = state.cards[state.keys[`task:${attempt}`] ?? '']
-
-                                          return card?.updatedAt ? card : undefined
-                                        }}
+                                        savedCard={({ attempt }) => state.cards[state.keys[`task:${attempt}`] ?? '']}
                                         reopen={({ attempt }) => {
                                           const current = taskFormVersion.current
                                                   === creatingTask.version

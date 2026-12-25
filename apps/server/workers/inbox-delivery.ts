@@ -60,6 +60,7 @@ export async function notifySteering({
   if (!mayRun({
     state: loadTitan({ titanId }).state,
     card,
+    account: null,
   })) {
     return {
       result: 'deferred',

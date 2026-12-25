@@ -6,7 +6,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { forgetQuota } from '../setup/quota.ts'
+import { forgetQuota, oldQuotaTool } from '../setup/quota.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
@@ -554,6 +554,68 @@ test(
 
     expect(await row.getAttribute('data-before-reading')).toBe('')
     expect(asked).toEqual([])
+  },
+)
+
+test(
+  'a newer quota-axi is offered under the accounts, and one click updates it',
+  async () => {
+    const titan = await app.titan()
+    oldQuotaTool()
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    const socket = await titan.page()
+    const check = () => socket.send({
+      name: 'setup',
+      args: ['check'],
+    })
+    await check()
+    const offer = usage.getByText('quota-axi 0.1.75 is out')
+    await offer.waitFor()
+    await usage.getByRole(
+      'button',
+      {
+        name: 'Update',
+        exact: true,
+      },
+    ).click()
+    await offer.waitFor({ state: 'detached' })
+
+    const updatedInTerminal = oldQuotaTool()
+    await check()
+    await offer.waitFor()
+    updatedInTerminal()
+    await usage.getByRole(
+      'button',
+      { name: 'Read accounts again' },
+    ).click()
+    await offer.waitFor({ state: 'detached' })
+
+    oldQuotaTool({ stuck: true })
+    await check()
+    await offer.waitFor()
+    await usage.getByRole(
+      'button',
+      {
+        name: 'Update',
+        exact: true,
+      },
+    ).click()
+    await usage.getByRole('alert').filter({ hasText: 'Failed to upgrade quota-axi' })
+      .waitFor()
+    await offer.waitFor()
   },
 )
 
