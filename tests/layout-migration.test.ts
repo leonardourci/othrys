@@ -534,30 +534,36 @@ test(
   },
 )
 
-test(
-  'a task whose log is damaged moves as it is, marked, beside the healthy ones, and its original stays',
-  () => {
+test.each([
+  {
+    place: 'inside',
+    damage: ({ log }: { log: string }) => `${log}broken\n${line({
+      n: 3,
+      id: 'later',
+      event: {},
+    })}`,
+  },
+  {
+    place: 'in its first line',
+    damage: ({ log }: { log: string }) => `broken\n${log}`,
+  },
+])(
+  'a task whose log is damaged $place moves as it is, marked, beside the healthy ones, and its original stays',
+  ({ damage }) => {
     const home = oldHome()
     const log = join(
       home,
       'titans/a/tasks/in-project/task.log',
     )
-    const first = readFileSync(
-      log,
-      'utf8',
-    )
+    const damaged = damage({
+      log: readFileSync(
+        log,
+        'utf8',
+      ),
+    })
     writeFileSync(
       log,
-      first + 'broken\n' + line({
-        n: 3,
-        id: 'later',
-        event: {},
-      }),
-    )
-
-    const damaged = readFileSync(
-      log,
-      'utf8',
+      damaged,
     )
 
     expect(migrateOldLayout({ home })).toBe(true)

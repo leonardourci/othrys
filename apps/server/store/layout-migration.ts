@@ -129,16 +129,24 @@ function requireRegularFile({ path }: { path: string }): void {
   }
 }
 
+function readableLine({ line }: { line: string }) {
+  try {
+    return JSON.parse(line)
+  } catch {
+    return undefined
+  }
+}
+
 function finalProject({ log }: { log: string }): string | undefined {
   requireRegularFile({ path: log })
   const lines = withoutTornLine({ log: readFileSync(log) }).toString('utf8')
     .split('\n')
-  const first = JSON.parse(lines[0] ?? '{}')
-  let project: unknown = first.event?.data?.project ?? first.project
+  const first = readableLine({ line: lines[0]! })
+  let project: unknown = first?.event?.data?.project ?? first?.project
 
   for (const line of lines) {
     if (line.includes('"task.project"')) {
-      const event = JSON.parse(line).event
+      const event = readableLine({ line })?.event
 
       if (event?.type === 'task.project') {
         project = event.data?.after ?? undefined
