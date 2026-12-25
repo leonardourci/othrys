@@ -15,9 +15,11 @@ const STUDIO = `studio.${TAILNET}`
 export async function remoteComputer({
   port,
   name = 'homelab',
+  os = 'linux',
 }: {
   port: number
   name?: string
+  os?: 'linux' | 'windows'
 }) {
   const vitals = await fakeVitals()
   const program = fakeVitalsProgram()
@@ -95,7 +97,7 @@ HOME="${folder}/home" PATH="${folder}/bin:$PATH" exec sh -c "$3"`,
       Peer: {
         a: {
           DNSName: `${name}.${TAILNET}.`,
-          OS: 'linux',
+          OS: os,
           Online: true,
           UserID: 1,
         },

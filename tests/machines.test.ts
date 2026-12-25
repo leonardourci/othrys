@@ -1236,10 +1236,12 @@ test(
     const homelab = await remoteComputer({ port: othrys.port() })
 
     expect(await titan.ownerRefused(installOn({ address: 'https://elsewhere.example:4748' }))).toMatchObject({ code: 'NOT_FOUND' })
-    expect(await titan.ownerRefused(installOn({
-      address: homelab.address,
-      user: '-oProxyCommand=true',
-    }))).toMatchObject({ error: expect.stringContaining('--user') })
+    expect(await titan.ownerRefused({
+      args: [
+        ...installOn({ address: homelab.address }).args,
+        '--user=-oProxyCommand=true',
+      ],
+    })).toMatchObject({ error: expect.stringContaining('--user') })
     expect(homelab.sshCalls()).toEqual([])
   },
 )
@@ -1271,5 +1273,23 @@ test(
       path: '/vitals/linux-riscv64',
       agent: 'curl/8.7.1',
     })).status).toBe(404)
+  },
+)
+
+test(
+  'a Windows computer gets the line for PowerShell at once, without trying ssh',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const laptop = await remoteComputer({
+      port: othrys.port(),
+      name: 'laptop',
+      os: 'windows',
+    })
+
+    expect(await titan.owner(installOn({ address: laptop.address }))).toMatchObject({
+      installed: false,
+      line: 'irm https://studio.tail1234.ts.net/vitals | iex',
+    })
+    expect(laptop.sshCalls()).toEqual([])
   },
 )
