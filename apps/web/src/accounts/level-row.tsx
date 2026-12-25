@@ -61,12 +61,10 @@ function chipActions({
       }) => models.map((
         model,
         at,
-      ) => at === index ? modelLine({
-        candidate: {
-          ...model,
-          account,
-        },
-      }) : model),
+      ) => at === index ? {
+        ...model,
+        account,
+      } : model),
     }),
     move: ({ by }) => edit({
       change: ({
@@ -125,7 +123,7 @@ function chipActions({
 
           return isListed({ models }) ? models : [
             ...models,
-            modelLine({ candidate: chip.model }),
+            chip.model,
           ]
         },
       })
