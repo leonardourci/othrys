@@ -1,6 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import { basename, dirname } from 'node:path'
 
+// A file that moved changes the path in a mock, not the mock.
+const MODULE_PATH = "'#[^']+'"
+const MOVED_MOCK = `^ *(${MODULE_PATH},|const [A-Za-z]+ = await vi\\.importActual<typeof import\\(${MODULE_PATH}\\)>\\(${MODULE_PATH}\\))$`
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm
 
 const git = ({
@@ -39,6 +42,7 @@ export default function changedLines({ file }) {
       '-U0',
       '--no-color',
       '--no-ext-diff',
+      `--ignore-matching-lines=${MOVED_MOCK}`,
       'origin/main',
     ],
   })

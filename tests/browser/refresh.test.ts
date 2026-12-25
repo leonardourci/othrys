@@ -401,16 +401,6 @@ test(
       { name: 'Load now' },
     )
     await load.waitFor()
-    process.stderr.write(`PICTURE window ${(await page.screenshot()).toString('base64')} END\n`)
-    await page.setViewportSize({
-      width: 390,
-      height: 844,
-    })
-    process.stderr.write(`PICTURE phone ${(await page.screenshot()).toString('base64')} END\n`)
-    await page.setViewportSize({
-      width: 1440,
-      height: 900,
-    })
     expect(await outdated.stillOpen()).toBe(true)
     await load.click()
     await outdated.newBuildLoaded()
