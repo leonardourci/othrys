@@ -374,7 +374,6 @@ export function withPoleis<Document extends OldSettings>({
   return next
 }
 
-// A home without poleis sets no limits, so each polis its Titans name starts with every account they may use today.
 export function withFirstPoleis({ document }: { document: SettingsDocument }): SettingsDocument {
   if (document.poleis) {
     return document

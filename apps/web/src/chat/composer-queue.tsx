@@ -375,7 +375,6 @@ function QueuedMessageLine({
     setRevealed,
   ] = useState(false)
   const showsActions = !touch || revealed
-  // On touch the first tap shows the row's actions, the second opens the text.
   const press = showsActions ? edit : () => setRevealed(true)
 
   return (

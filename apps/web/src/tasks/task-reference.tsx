@@ -38,7 +38,6 @@ const TaskReferences = createContext<{
   pattern?: RegExp
 } | undefined>(undefined)
 export const SavedTaskLabels = createContext(false)
-// The task whose own card holds the text; its title there is plain text.
 export const OwnTask = createContext<string | undefined>(undefined)
 
 function nameIndex({ titles }: { titles: string }) {

@@ -184,7 +184,6 @@ async function recordUnreadLink({
   card: Card
   link: Link
   reason: string
-  // What a person must do about it; empty while Othrys keeps trying by itself.
   clear?: string
   readStillCurrent: () => boolean
 }): Promise<void> {
