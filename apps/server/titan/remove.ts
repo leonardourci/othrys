@@ -64,6 +64,9 @@ function isLast({ id }: { id: string }) {
   return staying.length === 1 && staying[0] === id
 }
 
+const settledCommandCopy = ({ copy }: { copy: NonNullable<Card['copy']> }) =>
+  copy.via === 'command' && copy.state === 'removed'
+
 async function prepareRemoval({
   id,
   state,
@@ -77,8 +80,7 @@ async function prepareRemoval({
   })
   const pool = await titanPool({ titanId: id })
   const cards = Object.values(state.cards)
-  // A settled folder went back to the project's copy tool, which may have put other work in it since.
-  const previousCopies = cards.flatMap(card => card.copy && (card.copy.via === 'worktree' || card.copy.state !== 'removed')
+  const previousCopies = cards.flatMap(card => card.copy && !settledCommandCopy({ copy: card.copy })
     ? [card.copy.path] : [])
   const recorded = new Set(previousCopies)
   const paths = new Set([

@@ -56,8 +56,7 @@ export const pendingBuild = ({ root }: { root: string }) => join(
   '.othrys-upgrade',
 )
 
-// Named after its process, so a later start can tell a killed upgrade from one that still runs.
-export const makeStaging = ({ root }: { root: string }) => mkdtempSync(join(
+export const makeStagingNamedAfterProcess = ({ root }: { root: string }) => mkdtempSync(join(
   root,
   `.othrys-build-${process.pid}-`,
 ))
