@@ -6060,7 +6060,7 @@ test(
 )
 
 test(
-  'a worker whose turn failed reads ended, also after a restart, and its task.json does not say it works',
+  'a worker whose turn failed or whose agent died reads ended, also after a restart, and its task.json does not say it works',
   async () => {
     const titan = await othrys.titan()
     const { task } = await createdTask({
@@ -6101,6 +6101,33 @@ test(
     await othrys.restart({ restored: titan })
     expect(await status()).toBe('ended')
     expect(taskJson()).toBe('waiting')
+
+    const activity = join(
+      taskFolder({ task }),
+      'activity.log',
+    )
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        rmSync(join(
+          process.env.OTHRYS_HOME!,
+          'titans',
+          titan.id,
+          'snapshot.json',
+        ))
+        writeFileSync(
+          activity,
+          readFileSync(
+            activity,
+            'utf8',
+          ).replaceAll(
+            ':failed"',
+            ':died"',
+          ),
+        )
+      },
+    })
+    expect(await status()).toBe('ended')
   },
 )
 
