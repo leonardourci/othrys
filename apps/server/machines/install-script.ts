@@ -41,21 +41,23 @@ start() {
 }
 `
 
-const POWERSHELL_STEPS = `$ErrorActionPreference = 'Stop'
+const powerShellScript = ({
+  from,
+  sum,
+}: {
+  from: string
+  sum: string
+}) => `$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $folder = Join-Path $HOME '.othrys-vitals'
 $file = Join-Path $folder 'new-othrys-vitals.exe'
-function Test-Copy($sum) {
-  if ((Get-FileHash $file).Hash -eq $sum) { return }
-  Remove-Item $file
-  throw 'The checksum of othrys-vitals does not match.'
-}
-function Start-Copy {
-  try {
-    & $file install --share
-    if ($LASTEXITCODE) { throw 'othrys-vitals did not start.' }
-  } finally { Remove-Item $file }
-}
+New-Item -ItemType Directory -Force $folder | Out-Null
+try {
+  Invoke-WebRequest '${from}/vitals/${WINDOWS}' -OutFile $file -UseBasicParsing
+  if ((Get-FileHash $file).Hash -ne '${sum}') { throw 'The checksum of othrys-vitals does not match.' }
+  & $file install --share
+  if ($LASTEXITCODE) { throw 'othrys-vitals did not start.' }
+} finally { Remove-Item $file -ErrorAction SilentlyContinue }
 `
 
 export async function readProgram({ platform }: { platform: string }): Promise<Buffer> {
@@ -74,12 +76,6 @@ export async function readProgram({ platform }: { platform: string }): Promise<B
 const sumOf = ({ program }: { program: Buffer }) => createHash('sha256').update(program)
   .digest('hex')
 
-const inPowerShell = ({ script }: { script: string }) =>
-  `powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand ${Buffer.from(
-    script,
-    'utf16le',
-  ).toString('base64')}`
-
 const inShell = ({ script }: { script: string }) => `sh -c '${script.replaceAll(
   "'",
   String.raw`'\''`,
@@ -90,30 +86,10 @@ export const platformCommand = inShell({ script: 'uname -sm' })
 export const shellPlatform = ({ uname }: { uname: string }): string =>
   Object.entries(SHELL_SYSTEMS).find(([name]) => name === uname)?.[1] ?? uname
 
-export function stepCommands({
-  platform,
-  program,
-}: {
-  platform: string
-  program: Buffer
-}): Record<InstallStep, string> {
-  const sum = sumOf({ program })
-
-  if (platform === WINDOWS) {
-    return {
-      copy: inPowerShell({
-        script: `${POWERSHELL_STEPS}New-Item -ItemType Directory -Force $folder | Out-Null
-$copy = [IO.File]::Create($file)
-try { [Console]::OpenStandardInput().CopyTo($copy) } finally { $copy.Close() }`,
-      }),
-      check: inPowerShell({ script: `${POWERSHELL_STEPS}Test-Copy '${sum}'` }),
-      start: inPowerShell({ script: `${POWERSHELL_STEPS}Start-Copy` }),
-    }
-  }
-
+export function stepCommands({ program }: { program: Buffer }): Record<InstallStep, string> {
   return {
     copy: inShell({ script: `${SHELL_STEPS}mkdir -p "$folder"; cat > "$file"` }),
-    check: inShell({ script: `${SHELL_STEPS}check ${sum}` }),
+    check: inShell({ script: `${SHELL_STEPS}check ${sumOf({ program })}` }),
     start: inShell({ script: `${SHELL_STEPS}start` }),
   }
 }
@@ -138,11 +114,10 @@ export async function pastedScript({
   const known = await sums()
 
   if (windows) {
-    return `${POWERSHELL_STEPS}New-Item -ItemType Directory -Force $folder | Out-Null
-Invoke-WebRequest '${from}/vitals/${WINDOWS}' -OutFile $file -UseBasicParsing
-Test-Copy '${known.get(WINDOWS) ?? ''}'
-Start-Copy
-`
+    return powerShellScript({
+      from,
+      sum: known.get(WINDOWS) ?? '',
+    })
   }
 
   const cases = Object.entries(SHELL_SYSTEMS).flatMap(([

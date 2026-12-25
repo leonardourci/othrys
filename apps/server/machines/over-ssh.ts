@@ -86,15 +86,18 @@ async function run({
   })
 }
 
+// On Windows ssh does not pass on where the copied bytes end, so the computer fetches the program itself.
+const inPowerShell = ({ line }: { line: string }) => `powershell -NoProfile -NonInteractive -Command "${line}"`
+
 export async function installOverSsh({
   host,
   user,
-  windows,
+  windowsLine,
   onStep,
 }: {
   host: string
   user?: string
-  windows: boolean
+  windowsLine?: string
   onStep({ step }: { step: InstallStep }): void
 }): Promise<SshRefusal | undefined> {
   const ssh = ({
@@ -111,12 +114,15 @@ export async function installOverSsh({
   })
 
   try {
-    const platform = windows ? 'win32-x64' : shellPlatform({ uname: (await ssh({ command: platformCommand })).trim() })
-    const program = await readProgram({ platform })
-    const commands = stepCommands({
-      platform,
-      program,
-    })
+    if (windowsLine) {
+      await ssh({ command: inPowerShell({ line: windowsLine }) })
+
+      return undefined
+    }
+
+    const uname = await ssh({ command: platformCommand })
+    const program = await readProgram({ platform: shellPlatform({ uname: uname.trim() }) })
+    const commands = stepCommands({ program })
     await ssh({
       command: commands.copy,
       input: program,

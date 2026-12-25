@@ -96,10 +96,11 @@ export async function installRemotely({
   show({ state: { step: 'copy' } })
 
   try {
-    const refusal = await installOverSsh({
+    const line = await pastedLine({ windows })
+    const refusal = windows && !line ? 'closed' : await installOverSsh({
       host,
       user,
-      windows,
+      windowsLine: windows ? line : undefined,
       onStep: ({ step }) => show({ state: { step } }),
     })
 
@@ -111,12 +112,11 @@ export async function installRemotely({
       return { installed: true }
     }
 
-    const line = await pastedLine({ windows })
     const asksUser = refusal === 'user'
 
     if (!line && !asksUser) {
       throw new TitanError({
-        message: `${host} lets nobody in over ssh, and this Othrys has no address on Tailscale to fetch othrys-vitals from`,
+        message: `this Othrys has no address on Tailscale from which ${host} could fetch othrys-vitals`,
         code: 'MACHINE_UNREACHABLE',
         help: ['Run `othrys setup remote` to see what is missing'],
       })
