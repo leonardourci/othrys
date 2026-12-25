@@ -36,7 +36,6 @@ impl Watch {
         (minute.len() > 1).then(|| Reading::of(minute, home))
     }
 
-    /// Nothing right after a gap, as with `now`.
     pub fn cores(&self) -> Option<CoresUsed> {
         let latest = &self.samples[self.samples.len().checked_sub(2)?..];
         let cores = reading::cores(latest, Unit::Cores);

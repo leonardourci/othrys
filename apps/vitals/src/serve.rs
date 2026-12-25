@@ -41,7 +41,6 @@ struct Service {
     home: Home,
     watch: Mutex<Watch>,
     runs: Mutex<Runs>,
-    /// Taken after `runs`, never before.
     line: Mutex<WaitingLine>,
     repeats: Repeats,
 }

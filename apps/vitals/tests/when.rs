@@ -94,7 +94,6 @@ impl Computer {
         command
     }
 
-    /// The same port as before, so that whoever waits finds it again.
     fn serve(&mut self) {
         let port = self.port.to_string();
         let mut server = self
@@ -130,7 +129,6 @@ impl Computer {
         command
     }
 
-    /// Returns once the job is in the line, so the next one stands behind it.
     fn start(&self, name: &str, options: &[&str]) -> Ended {
         self.begin(name, self.job(name, options))
     }
@@ -294,7 +292,6 @@ fn all_run_once_and_in_order_after(while_vitals_is_dead: impl FnOnce(&Computer))
     let names = ["first", "second", "third", "fourth"];
     let jobs = names.map(|name| computer.start(name, &ALONE));
     computer.until_noted("start first");
-    // Each has heard its place once it asks again.
     thread::sleep(Duration::from_secs(6));
     computer.kill_vitals();
     while_vitals_is_dead(&computer);
@@ -315,7 +312,6 @@ fn when_vitals_is_killed_the_running_job_goes_on_and_the_others_keep_their_order
 #[test]
 fn a_damaged_line_loses_nobody_and_keeps_the_order() {
     all_run_once_and_in_order_after(|computer| {
-        // The one that runs ends now, so that only the waiting ones are left to come back.
         computer.let_go("first");
         computer.until_noted("end first");
         let file = computer.folder.path().join("home").join("line.json");
@@ -364,7 +360,6 @@ fn a_job_gets_input_only_when_asked_to() {
         let mut job = Ended(job.spawn().unwrap());
         let mut input = job.0.stdin.take().unwrap();
         input.write_all(read.as_bytes()).unwrap();
-        // The pipe stays open for the one that must not wait for it.
         let left_open = read.is_empty().then_some(input);
         assert_eq!(finish(job).0, Some(0));
         drop(left_open);
@@ -387,7 +382,6 @@ fn a_size_that_cannot_be_read_is_refused() {
     assert_eq!(computer.notes(), [""; 0]);
 }
 
-/// The tests below fill a real computer, so only GitHub's machines run them.
 fn gigabytes_free(computer: &Computer) -> f64 {
     let memory = &computer.ask("/v1/now")["memory"];
     let bytes = |name: &str| memory[name].as_f64().unwrap();

@@ -15,7 +15,6 @@ const GIGABYTE: u64 = 1024 * 1024 * 1024;
 const TEN_MINUTES: usize = 120;
 const HALF_AN_HOUR: usize = 360;
 
-/// 16 cores, 32 GB of memory and 100 GB of disk, with 2 cores, 8 GB and 40 GB used by others.
 struct Computer {
     folder: tempfile::TempDir,
     line: WaitingLine,
@@ -105,7 +104,6 @@ impl Computer {
         self.now += TimeDelta::seconds(5);
     }
 
-    /// Everybody who waits asks again before each look, as `when` does.
     fn looks(&mut self, count: usize) {
         for _ in 0..count {
             for job in self.line.shown().waiting {
@@ -151,7 +149,6 @@ impl Computer {
         waiting.into_iter().map(|job| job.id).collect()
     }
 
-    /// Action, name and job of each line of the log.
     fn log(&self) -> Vec<[String; 3]> {
         log::saved(&self.home())
             .lines()

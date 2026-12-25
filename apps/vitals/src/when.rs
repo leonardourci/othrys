@@ -10,9 +10,7 @@ use std::{
 };
 
 const ASK_EVERY: Duration = Duration::from_secs(5);
-/// Long enough for a restart of the service.
 const PATIENCE: Duration = Duration::from_secs(15);
-/// Without the service those behind start one after the other, not all at once.
 const BETWEEN_STARTS: Duration = Duration::from_secs(60);
 
 pub fn run(asked: Asked, wanted: Wanted) -> io::Result<i32> {
@@ -27,7 +25,6 @@ pub fn run(asked: Asked, wanted: Wanted) -> io::Result<i32> {
     run_command::run(Wanted { is_kept, ..wanted })
 }
 
-/// Whether the service gave the turn, instead of not answering.
 fn wait(mut asked: Asked, port: u16) -> bool {
     let mut heard = Instant::now();
     let mut said = false;

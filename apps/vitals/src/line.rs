@@ -24,7 +24,6 @@ const LOOKS_UNTIL_IDLE: u32 = 120;
 const LOOKS_WITHOUT_A_WORD: u32 = 6;
 const LOOKS_TO_COME_BACK: u32 = 3;
 
-/// What a job asks for. The same call again changes nothing and answers how the job stands.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Asked {
@@ -37,7 +36,6 @@ pub struct Asked {
     #[serde(flatten)]
     pub needs: Needs,
     pub now: bool,
-    /// The place it last heard. It gives a job its place back when the saved line was lost.
     pub position: Option<usize>,
 }
 
@@ -91,7 +89,6 @@ pub enum WaitsFor {
     Turn,
 }
 
-/// Less than this is no work: a hanging program still wakes up now and then.
 const IDLE_CORES: f64 = 0.05;
 const RESOURCES: [WaitsFor; 3] = [WaitsFor::Memory, WaitsFor::Cores, WaitsFor::Disk];
 
@@ -103,7 +100,6 @@ pub struct Shown {
     pub stuck_since: Option<DateTime<Utc>>,
 }
 
-/// What the computer has and uses now. What it does not say holds no job back.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Machine {
     pub cores: Option<CoresUsed>,
@@ -183,7 +179,6 @@ impl WaitingLine {
         }
     }
 
-    /// `last_runs` and `machine` are only asked for a job that is new.
     pub fn ask(
         &mut self,
         asked: Asked,
@@ -216,7 +211,6 @@ impl WaitingLine {
         Ok(self.job(&id))
     }
 
-    /// Whether a job of the line has this id; most runs never were in it.
     pub fn end(&mut self, id: &str) -> bool {
         let before = self.places.len();
         self.places.retain(|place| place.job.id != id);
@@ -280,7 +274,6 @@ impl WaitingLine {
         self.places.iter().filter(|place| place.is(State::Waiting))
     }
 
-    /// The started jobs whose promise counts.
     fn holding(&self) -> impl Iterator<Item = &Place> {
         let is_holding = |place: &&Place| place.is(State::Running) && !place.is_idle();
         self.places.iter().filter(is_holding)
@@ -387,7 +380,6 @@ impl WaitingLine {
         self.moves_on(home);
     }
 
-    /// No job of the line will make room any more, and other programs may never do.
     fn stop_waiting_for_others(&mut self, now: DateTime<Utc>, home: &Home) {
         let is_coming_back = self.looks_to_come_back.is_some_and(|looks| looks > 0);
         if is_coming_back || self.holding().next().is_some() {
@@ -426,7 +418,6 @@ impl WaitingLine {
         self.waiting_since = None;
     }
 
-    /// Gives back at once what a process held that is gone.
     fn let_go(&mut self, processes: &Processes, home: &Home) {
         let before = self.places.len();
         self.places.retain_mut(|place| {
@@ -443,7 +434,6 @@ impl WaitingLine {
         self.is_changed |= self.places.len() < before;
     }
 
-    /// A line that cannot be saved goes on in memory, and every look tries again.
     pub fn save(&mut self, home: &Home) {
         if !self.is_changed {
             return;
@@ -478,7 +468,6 @@ impl Place {
         *self.process_started.get_or_insert(process.started) == process.started
     }
 
-    /// Its process lives but no longer asks: it started by itself while nobody answered.
     fn is_silent(&mut self) -> bool {
         if !self.is(State::Waiting) {
             return false;
@@ -488,7 +477,6 @@ impl Place {
         self.looks_without_a_word > LOOKS_WITHOUT_A_WORD
     }
 
-    /// What hangs keeps no room: its promise counts again once it works.
     fn notice_idle(&mut self, using: Option<Using>, home: &Home) {
         let was_idle = self.is_idle();
         let works = using.is_some_and(|using| using.cores >= IDLE_CORES);
@@ -612,7 +600,6 @@ impl Machine {
 }
 
 impl Using {
-    /// Nobody measures what a job writes, so its promise of disk counts until it ends.
     fn of(&self, resource: WaitsFor) -> f64 {
         match resource {
             WaitsFor::Memory => self.memory_bytes as f64,
