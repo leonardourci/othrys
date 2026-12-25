@@ -1452,7 +1452,7 @@ export function createTitanTurns({
         contextPresented.clear()
 
         for (const note of writer.state.contextNotes ?? []) {
-          if (note.task && note.deliveries === 2 && seenOnce.has(note.id)) {
+          if (note.task && !note.checkOnce && !note.quotaAccount && note.deliveries === 2 && seenOnce.has(note.id)) {
             log({
               level: 'warn',
               operation: 'titan.update-missed',
