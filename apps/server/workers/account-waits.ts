@@ -81,13 +81,25 @@ function lastTriedAt({
   current: AccountState
   account: string
 }): number {
-  const limits = quotaLimits({ wait: current.waits[account] })
-  const refusals = limits.map(limit => Date.parse(limit.seenAt))
-
   return current.triedAt.get(account) ?? Math.max(
     0,
-    ...refusals,
+    ...refusedAt({
+      current,
+      account,
+    }),
   )
+}
+
+function refusedAt({
+  current,
+  account,
+}: {
+  current: AccountState
+  account: string
+}): number[] {
+  const limits = quotaLimits({ wait: current.waits[account] })
+
+  return limits.map(limit => Date.parse(limit.seenAt))
 }
 
 function save({ current }: { current: AccountState }): void {
@@ -332,11 +344,12 @@ export function quietTryDue({ account }: { account: string }): boolean {
     current,
     account,
   })
-  const limits = quotaLimits({ wait: current.waits[account] })
-  const refusals = limits.map(limit => Date.parse(limit.seenAt))
   const outFor = triedAt - Math.min(
     triedAt,
-    ...refusals,
+    ...refusedAt({
+      current,
+      account,
+    }),
   )
   const gap = Math.min(
     outFor + FIRST_TRY_MS,

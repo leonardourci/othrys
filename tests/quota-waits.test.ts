@@ -10,7 +10,7 @@ import { useFakeClock } from './setup/clock.ts'
 import { legacyQuotaMarks } from './setup/legacy.ts'
 import { appendOldMessages, markEveryOldMessage } from './setup/old-home.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
-import { forgetQuota, refuseTries, TRY_AFTER_LIMIT } from './setup/quota.ts'
+import { forgetQuota, LINE_ENDING_EVERY_TRY, refuseTries } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { taskFolder } from './setup/task-folder.ts'
 import { workerLine } from './setup/worker-log.ts'
@@ -3353,7 +3353,7 @@ test(
     tries.stop()
     const answered = app.claude.plan({
       titan: titan.id,
-      match: ({ text }) => text.includes(TRY_AFTER_LIMIT),
+      match: ({ text }) => text.includes(LINE_ENDING_EVERY_TRY),
       hold: true,
     })
     onTestFinished(answered.release)

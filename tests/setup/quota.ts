@@ -81,10 +81,8 @@ export function answerQuota({
   )
 }
 
-// The first try carries the order to go on, later ones only point to it; each one ends with this line.
-export const TRY_AFTER_LIMIT = 'Othrys: Resumed after a pause.'
+export const LINE_ENDING_EVERY_TRY = 'Othrys: Resumed after a pause.'
 
-// Refuses every try and keeps its time by the test's clock.
 export function refuseTries({
   claude,
   titanId,
@@ -99,7 +97,7 @@ export function refuseTries({
   const { stop } = claude.plan({
     titan: titanId,
     match: ({ text }) => {
-      const isTry = text.includes(TRY_AFTER_LIMIT)
+      const isTry = text.includes(LINE_ENDING_EVERY_TRY)
 
       if (isTry) {
         times.push(vi.getMockedSystemTime()!.toISOString().slice(
