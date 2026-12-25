@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serverOperation } from './operations.ts'
-import { afterAll, expect, onTestFinished } from 'vitest'
+import { afterAll, TestRunner } from 'vitest'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { startServer } from '#core/server-daemon.ts'
 import { closeNativeHomes } from '#core/native-home.ts'
@@ -474,10 +474,14 @@ export async function startOthrys({
 
   testServerStops.push(stop)
 
-  const finishedTitans = new Set<string>()
+  const testOfTitan = new Map<string, ReturnType<typeof TestRunner.getCurrentTest>>()
+
+  // Read from the test itself: its result is set before afterEach, while onTestFinished runs after it.
+  const testPassed = ({ id }: { id: string }) => testOfTitan.get(id)?.result?.state === 'pass'
 
   const forgetFinishedTitans = () => {
-    for (const id of finishedTitans) {
+    for (const id of [...testOfTitan.keys()].filter(id => testPassed({ id }))) {
+      testOfTitan.delete(id)
       removeScratch({
         path: join(
           home,
@@ -486,8 +490,6 @@ export async function startOthrys({
         ),
       })
     }
-
-    finishedTitans.clear()
   }
 
   const sessions = () => [
@@ -541,7 +543,7 @@ export async function startOthrys({
       id?: string
       create?: boolean
     } = {}) => {
-      const finished = finishedTitans.delete(id)
+      const finished = testPassed({ id })
       const titan = titanClient({
         titanId: id,
         root,
@@ -563,12 +565,13 @@ export async function startOthrys({
 
       await server!.open({ id })
 
-      if ((create || finished) && expect.getState().currentTestName) {
-        onTestFinished(({ task }) => {
-          if (task.result?.state === 'pass') {
-            finishedTitans.add(id)
-          }
-        })
+      const test = TestRunner.getCurrentTest()
+
+      if ((create || finished) && test) {
+        testOfTitan.set(
+          id,
+          test,
+        )
       }
 
       return titan
