@@ -438,7 +438,7 @@ export async function githubQuery({
       ],
       body: {
         query,
-        variables,
+        variables: Object.fromEntries(Object.entries(variables ?? {}).map(([key, value]) => [key, /^[0-9]+$/.test(String(value)) ? Number(value) : value])),
       },
     }),
   })
