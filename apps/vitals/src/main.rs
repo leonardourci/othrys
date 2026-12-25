@@ -2,7 +2,13 @@ use chrono::{DateTime, TimeDelta, Utc};
 #[cfg(windows)]
 use othrys_vitals::login;
 use othrys_vitals::{
-    history, home::Home, install, log, name, run_command, runs::Runs, serve, table,
+    client, history,
+    home::Home,
+    install,
+    line::{Asked, Needs, Shown},
+    log, name, run_command,
+    runs::Runs,
+    serve, table, when,
 };
 use serde_json::json;
 use std::process::ExitCode;
@@ -21,6 +27,11 @@ Usage: othrys-vitals [command] [--json]
                                     what ran, how long and what it used; without times the last day
   run [--name <name>] [--kind <kind>] [--ref <text>] -- <command>
                                     run a command and keep what it used; ends with its exit code
+  when [--cpu <cores>] [--memory <size>] [--disk <size>] [--now] [--stdin]
+       [--name <name>] [--kind <kind>] [--ref <text>] -- <command>
+                                    wait in line until that much is free, such as --cpu 4 --memory 6G,
+                                    then run the command; ends with its exit code
+  line                              what runs from the line, what waits and what for
   name                              the name this computer goes by
   name <new name>                   give it another name
   name --reset                      go back to the computer's own name
@@ -29,7 +40,7 @@ Usage: othrys-vitals [command] [--json]
   uninstall                         stop it and take it away; the history stays
   logs                              what the program itself did, one JSON line for each action
 
-  --json      now, day, history, runs and name as JSON
+  --json      now, day, history, runs, line and name as JSON
   --version   the version of this program
   --help      this text";
 
@@ -37,7 +48,8 @@ type Failure = Box<dyn std::error::Error>;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().is_some_and(|command| command == "run") {
+    let runs_a_command = |command: &String| command == "run" || command == "when";
+    if args.first().is_some_and(runs_a_command) {
         return match run_a_command(args) {
             Ok(code) => std::process::exit(code),
             Err(error) => {
@@ -112,6 +124,23 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
                 table::of_runs(&runs.between(&home, from, to), now)
             })
         }
+        "line" => {
+            let port = port(&mut args)?;
+            nothing_left(&args)?;
+            let answer = client::ask(port, "GET", "/v1/line", "");
+            let Ok((200, answer)) = answer else {
+                return Err(format!(
+                    "othrys-vitals does not answer on port {port}, so there is no line."
+                )
+                .into());
+            };
+            let line: Shown = serde_json::from_str(&answer)?;
+            Ok(if as_json {
+                format!("{}\n", json!(line))
+            } else {
+                table::of_line(&line, Utc::now())
+            })
+        }
         "name" => {
             let reset = take_flag(&mut args, "--reset");
             match (args.is_empty(), reset) {
@@ -160,18 +189,89 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
 
 fn run_a_command(mut args: Vec<String>) -> Result<i32, Failure> {
     let dashes = args.iter().position(|arg| arg == "--");
-    let dashes = dashes.ok_or("Say what to run after two dashes: run -- <command>.")?;
+    let waits = args[0] == "when";
+    let dashes = dashes.ok_or_else(|| {
+        format!(
+            "Say what to run after two dashes: {} -- <command>.",
+            args[0]
+        )
+    })?;
     let command = args.split_off(dashes + 1);
     let mut options = args[1..dashes].to_vec();
+    let line_options = if waits {
+        Some(take_line_options(&mut options)?)
+    } else {
+        None
+    };
     let wanted = run_command::Wanted {
         port: port(&mut options)?,
+        id: run_command::new_id(),
+        is_kept: true,
+        gets_input: line_options.as_ref().is_none_or(|line| line.gets_input),
         name: take_value(&mut options, "--name")?,
         kind: take_value(&mut options, "--kind")?,
         reference: take_value(&mut options, "--ref")?,
         command,
     };
     nothing_left(&options)?;
-    Ok(run_command::run(wanted)?)
+    let Some(LineOptions { needs, now, .. }) = line_options else {
+        return Ok(run_command::run(wanted)?);
+    };
+    let own_name = || run_command::own_name(&wanted.command);
+    let asked = Asked {
+        id: wanted.id.clone(),
+        name: wanted.name.clone().or_else(own_name).unwrap_or_default(),
+        kind: wanted.kind.clone(),
+        reference: wanted.reference.clone(),
+        pid: std::process::id(),
+        needs,
+        now,
+        position: None,
+    };
+    Ok(when::run(asked, wanted)?)
+}
+
+struct LineOptions {
+    needs: Needs,
+    now: bool,
+    gets_input: bool,
+}
+
+fn take_line_options(options: &mut Vec<String>) -> Result<LineOptions, Failure> {
+    let cores = take_value(options, "--cpu")?;
+    let cores = cores.map(|text| parse_cores(&text)).transpose()?;
+    let memory = take_value(options, "--memory")?;
+    let disk = take_value(options, "--disk")?;
+    Ok(LineOptions {
+        needs: Needs {
+            cores,
+            memory_bytes: memory.map(|text| parse_size(&text)).transpose()?,
+            disk_bytes: disk.map(|text| parse_size(&text)).transpose()?,
+        },
+        now: take_flag(options, "--now"),
+        gets_input: take_flag(options, "--stdin"),
+    })
+}
+
+fn parse_cores(text: &str) -> Result<f64, Failure> {
+    text.parse()
+        .ok()
+        .filter(|cores: &f64| cores.is_finite() && *cores >= 0.0)
+        .ok_or_else(|| format!("{text} is not a number of cores. Write it like 4 or 0.5.").into())
+}
+
+fn parse_size(text: &str) -> Result<u64, Failure> {
+    let bytes = |number: &str, unit: i32| {
+        let size = number.parse::<f64>().ok()? * 1024_f64.powi(unit);
+        (size.is_finite() && size >= 0.0).then_some(size as u64)
+    };
+    let size = match text.char_indices().last() {
+        Some((at, 'M')) => bytes(&text[..at], 2),
+        Some((at, 'G')) => bytes(&text[..at], 3),
+        Some((at, 'T')) => bytes(&text[..at], 4),
+        _ => None,
+    };
+    size.ok_or_else(|| format!("{text} is not a size. Write it like 500M or 6G.").into())
 }
 
 fn port(args: &mut Vec<String>) -> Result<u16, Failure> {
