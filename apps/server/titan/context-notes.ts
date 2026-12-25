@@ -15,6 +15,11 @@ const OUTCOME_CHARS = 600
 const ROUTINE_TURN_CHARS = 2000
 const UPDATES_TURN_CHARS = 3000
 const BRIEF_UPDATE_CHARS = 120
+const WORKER_REPORT_KINDS: WakeReason['kind'][] = [
+  'report',
+  'declared',
+  'reply',
+]
 
 export interface ContextNote {
   topic?: string
@@ -401,8 +406,9 @@ export function turnNotes({
     ...due.filter(note=>note.shown),
     ...listable.filter(note=>!wakeItemDue({note})),
   ]
-  const alarms = listable.filter(note => note.wake)
-  const newestUnread = listable.filter(note => !note.wake && !read.has(note.id)).toSorted((
+  const alarms = listable.filter(note => note.wake && !WORKER_REPORT_KINDS.includes(note.wake.kind))
+  const reports = listable.filter(note => !alarms.includes(note))
+  const newestUnread = reports.filter(note => !read.has(note.id)).toSorted((
     a,
     b,
   ) => b.seq - a.seq)
