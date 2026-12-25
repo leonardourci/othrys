@@ -5,7 +5,6 @@ import { useLayoutEffect, useId, useRef, useState, type ComponentProps, type Rea
 import { motion } from 'motion/react'
 
 import { IconButton } from './icon-button.tsx'
-import { NewerVersionNotice } from './newer-version-notice.tsx'
 
 const AnimatedOverlaySurface = motion.create(OverlaySurface)
 
@@ -182,8 +181,6 @@ function OpenDialog({
         />
       </header>
       {children}
-      {/* An open dialog keeps every press outside it from arriving. */}
-      <NewerVersionNotice />
     </AnimatedOverlaySurface>
   )
 

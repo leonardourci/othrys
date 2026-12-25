@@ -93,7 +93,6 @@ export async function openTitan({
   return page
 }
 
-// Makes the open page look loaded from an older build, so the server it finds after a restart runs another one, as after an upgrade.
 export async function outdatePage({ page }: { page: Page }) {
   const reconnected = Promise.withResolvers<void>()
   let greeted = false

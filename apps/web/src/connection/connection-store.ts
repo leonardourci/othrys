@@ -53,10 +53,8 @@ const PERMANENT_SCOPE_ERRORS = new Set([
 ])
 
 const RELOAD_RETRY_MS = 1000
-// Most waits end with the next save, too soon for a notice to be read.
 const RETRIES_BEFORE_NOTICE = 3
 
-// A name field saves only when the owner leaves it.
 const typingInField = () => {
   const field = document.activeElement
 
@@ -1110,7 +1108,6 @@ export function createTitanConnection() {
     publish(); flush()
   }
 
-  // An edit made while the server restarted lives only in this page until the new server confirms it.
   const savesWaiting = () => [...requests.values()].some(request =>
     (request.optimistic || request.creation || request.saveId)
     && !inOutbox({ request }) && !request.scope.failed)

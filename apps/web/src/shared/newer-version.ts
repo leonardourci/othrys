@@ -1,22 +1,31 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 
 const listeners = new Set<() => void>()
 let waits = false
 
-// The server runs a newer build, and this page still holds something unsaved.
 export const newerVersionWaits = () => {
   waits = true
   listeners.forEach(changed => changed())
 }
 
-export const useNewerVersion = () => useSyncExternalStore(
-  // eslint-disable-next-line othrys/object-params -- useSyncExternalStore owns subscription callbacks.
-  changed => {
-    listeners.add(changed)
+export function useNewerVersion() {
+  const [
+    waiting,
+    setWaiting,
+  ] = useState(waits)
 
-    return () => {
-      listeners.delete(changed)
-    }
-  },
-  () => waits,
-)
+  useEffect(
+    () => {
+      const update = () => setWaiting(waits)
+      listeners.add(update)
+      update()
+
+      return () => {
+        listeners.delete(update)
+      }
+    },
+    [],
+  )
+
+  return waiting
+}

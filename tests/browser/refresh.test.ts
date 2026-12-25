@@ -171,7 +171,6 @@ test(
         'Use the green paint.',
       ],
     })).card as { id: string }
-    // On a slow line the page knows of the new build before its Titan is ready to take edits.
     const greeted = Promise.withResolvers<void>()
     const held: (() => void)[] = []
     let slow = false
@@ -355,7 +354,6 @@ test(
       'button',
       { name: 'Load now' },
     ).waitFor()
-    process.stderr.write(`PICTURE settings ${(await page.screenshot()).toString('base64')} END\n`)
     await page.getByRole(
       'radio',
       { name: 'JSON' },
@@ -403,16 +401,6 @@ test(
       { name: 'Load now' },
     )
     await load.waitFor()
-    process.stderr.write(`PICTURE usage ${(await page.screenshot()).toString('base64')} END\n`)
-    await page.setViewportSize({
-      width: 390,
-      height: 844,
-    })
-    process.stderr.write(`PICTURE phone ${(await page.screenshot()).toString('base64')} END\n`)
-    await page.setViewportSize({
-      width: 1440,
-      height: 900,
-    })
     expect(await outdated.stillOpen()).toBe(true)
     await load.click()
     await outdated.newBuildLoaded()
