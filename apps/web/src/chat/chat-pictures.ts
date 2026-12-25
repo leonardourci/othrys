@@ -59,7 +59,6 @@ export function pictureInCode({
   })
 }
 
-// Each written picture with its place in the text; a path that is no picture of this chat stays out.
 export const picturesInText = ({
   text,
   place,

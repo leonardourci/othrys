@@ -46,7 +46,6 @@ export function DocumentButton({
   )
 }
 
-// The written text until the server names the document, and for good when there is none.
 function DocumentName({
   route,
   source,

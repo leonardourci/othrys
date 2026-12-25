@@ -41,7 +41,6 @@ const isTaskFolder = ({
   '',
 )}`)
 
-// Where the server serves a written path from: the home's documents, or a folder of the chat's own task.
 export function homeRoute({
   path,
   place,

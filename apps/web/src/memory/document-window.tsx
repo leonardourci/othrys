@@ -2,7 +2,6 @@ import type { Command } from '#web-connection/connection.ts'
 import { MemoryDialog } from './memory-dialog.tsx'
 import { closeDocument, openDocument, useOpenedDocument } from './open-document.ts'
 
-// The document a chat links to, over whatever page is shown.
 export function DocumentWindow({
   commandFor,
   connected,

@@ -320,7 +320,6 @@ function documentPath({ ...opened }: OpenedDocument): string {
   return path
 }
 
-// Nothing for a path without a document: a message may name a file that is not there.
 export function documentTitle({ ...opened }: OpenedDocument): string | undefined {
   const path = findDocument(opened)
 
