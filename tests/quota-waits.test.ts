@@ -3312,14 +3312,13 @@ test(
 )
 
 test(
-  'after a limit the owner\'s message goes first, then the task whose polis has no other account, then the rest',
+  'after a limit the message somebody waits for goes first, then the task whose polis has no other account, then the rest',
   async () => {
     const clock = useFakeClock({
       now: '2026-12-24T01:00:00Z',
       dateOnly: true,
     })
-    const roomy = await app.titan()
-    const single = await app.titan()
+    const titan = await app.titan()
     editSettings({
       change: ({ document }) => {
         document.poleis = {
@@ -3331,103 +3330,74 @@ test(
             ],
           },
           single: {
-            folders: [],
+            folders: [titan.folder({ name: 'only-account' })],
             accounts: ['claude:test'],
           },
         }
-        document.titans[roomy.id]!.polis = 'roomy'
-        document.titans[single.id]!.polis = 'single'
+        document.titans[titan.id]!.polis = 'roomy'
       },
     })
     onTestFinished(() => editSettings({
       change: ({ document }) => {
         delete document.poleis
-        delete document.titans[roomy.id]!.polis
-        delete document.titans[single.id]!.polis
+        delete document.titans[titan.id]!.polis
       },
     }))
-    await runTitanOnCodex({ titan: roomy })
-    const roomyFolders: string[] = []
+    await runTitanOnCodex({ titan })
+    const folders = new Map<string, string>()
 
+    // Cards join the line in the order they were made, so only the waking order can turn this list around.
     for (const key of [
-      'roomy-one',
-      'roomy-two',
+      'rest-one',
+      'rest-two',
+      'only-account',
+      'written-to',
     ]) {
-      roomyFolders.push((await stoppedByLimit({
-        titan: roomy,
+      folders.set(
         key,
-      })).folder)
+        (await stoppedByLimit({
+          titan,
+          key,
+        })).folder,
+      )
     }
 
-    const { folder: singleFolder } = await stoppedByLimit({
-      titan: single,
-      key: 'single-one',
-    })
-    await sendRefused({
-      titan: single,
+    await sendCardRefused({
+      titan,
+      key: 'written-to',
       text: 'What the owner waits for',
     })
     const order: string[] = []
-
-    const note = ({
-      name,
-      awake,
-    }: {
-      name: string
-      awake: boolean
-    }) => {
-      if (awake && !order.includes(name)) {
-        order.push(name)
-      }
-    }
-
-    clock.set({ at: '2026-12-24T01:06:00Z' })
-
-    // The Titan whose tasks go last asks first, so only the order can put the others ahead.
-    for (const titan of [
-      roomy,
-      single,
-    ]) {
-      await titan.owner({
-        args: [
-          'task',
-          'create',
-          '--no-start',
-          '--title',
-          'Any change',
-        ],
-      })
-    }
-
+    await minutesLater({
+      titan,
+      clock,
+      at: '2026-12-24T01:06:00Z',
+    })
     await until({
-      what: 'everything that waited to go on',
+      what: 'every card to go on',
       check: () => {
-        note({
-          name: 'message',
-          awake: taken({ titan: single.id }).some(text => text.includes('What the owner waits for')),
-        })
-        note({
-          name: 'only account',
-          awake: taken({
-            titan: single.id,
-            folder: singleFolder,
-          }).length > 0,
-        })
-        note({
-          name: 'rest',
-          awake: roomyFolders.some(folder => taken({
-            titan: roomy.id,
+        for (const [
+          key,
+          folder,
+        ] of folders) {
+          const awake = taken({
+            titan: titan.id,
             folder,
-          }).length > 0),
-        })
+          }).length > 0
 
-        return order.length === 3
+          if (awake && !order.includes(key)) {
+            order.push(key)
+          }
+        }
+
+        return order.length === folders.size
       },
     })
     expect(order).toEqual([
-      'message',
-      'only account',
-      'rest',
+      'written-to',
+      'only-account',
+      'rest-one',
+      'rest-two',
     ])
   },
 )
