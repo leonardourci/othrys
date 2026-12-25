@@ -6,25 +6,28 @@ import { abortTask } from '#core/task-runtime.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { Host, Live } from '#core/host-types.ts'
 import { loadTitan } from '#core/store.ts'
+import type { TitanState } from '#core/model.ts'
 import type { Writer } from '#core/writer.ts'
 import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Card } from '#tasks/model.ts'
-import { mayRun, projectPause, runBlocker, scopeIncludes, workToResume } from './gate.ts'
+import { mayRun, projectPause, runBlocker, scopeIncludes, stoppedByLimit, waitsForQuota, workToResume } from './gate.ts'
 import { changePause, recordPause } from './change.ts'
 import { pendingSteering } from '#workers/steering.ts'
-import { probeAccountQuota } from '#workers/account-waits.ts'
-import { OTHRYS_ACTOR, ownerActor } from '#core/actors.ts'
+import { quietlyTryAccount, quietTryDue, tryAccount } from '#workers/account-waits.ts'
+import { OTHRYS_ACTOR, ownerActor, triesAtOnce } from '#core/actors.ts'
 import { unreadSettings } from '#settings/file.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import { titanDelivery } from '#titan/titan.ts'
-import { heldByCompaction, titanInputDispatched, untakenInputs, waitsForQuota } from '#titan/received.ts'
+import { heldByCompaction, titanInputDispatched, untakenInputs } from '#titan/received.ts'
 import { markQuotaWaiting } from '#workers/quota-observation.ts'
 import { accountWait } from '#workers/quota-state.ts'
-import { createWakeLine } from '#workers/wake-line.ts'
+import { CONTINUE_STOPPED_WORK } from '#workers/worker-brief.ts'
+import { createWakeLine, WAKE_ORDER } from '#workers/wake-line.ts'
+import { taskPolis } from '#poleis/poleis.service.ts'
 import { background } from '#core/background.ts'
 
 const RESUME_DETAIL_CHARS = 160
@@ -95,8 +98,9 @@ export function createPauseControl({
       })
       const hasSession = [...live.values()].some(entry => entry.task === card.id)
       const tracked = hasSession || processes.has(card.id)
+      const onlyItsAccountIsOut = pause?.account !== undefined && !stoppedByLimit({ card })
 
-      if (!pause || !tracked || pausedStops.has(card.id)) {
+      if (!pause || onlyItsAccountIsOut || !tracked || pausedStops.has(card.id)) {
         continue
       }
 
@@ -162,6 +166,28 @@ export function createPauseControl({
     }
   }
 
+  const wakeOrder = ({
+    state,
+    card,
+  }: {
+    state: TitanState
+    card: Card
+  }) => {
+    if (pendingSteering({ card }).some(message => triesAtOnce({ actor: message.source }))) {
+      return WAKE_ORDER.asked
+    }
+
+    const { accounts = Object.keys(effectiveDispatch().accounts) } = taskPolis({
+      titanId,
+      state,
+      card,
+      folder: card.agent?.cwd,
+    })
+    const hasAnother = accounts.some(name => name !== card.agent?.account)
+
+    return hasAnother ? WAKE_ORDER.rest : WAKE_ORDER.onlyAccount
+  }
+
   const resumeWorkers = async ({
     input,
     quotaOnly = false,
@@ -178,16 +204,51 @@ export function createPauseControl({
       const state = loadTitan({ titanId }).state
       const card = state.cards[id]!
       const work = card.interruptedWork
-      const quotaWaiting = quotaOnly && accountWait({
+      const running = [...live.values()].some(entry => entry.task === card.id && entry.activity === 'working')
+      const key = `${work?.id}:${card.id}`
+      const paused = !mayRun({
+        state,
+        card,
+        account: null,
+      })
+      const skipsQuotaResume = quotaOnly && (running || !stoppedByLimit({ card }))
+
+      if (!work || paused || skipsQuotaResume) {
+        continue
+      }
+
+      const refused = quotaOnly && accountWait({
         waits: state.accountWaits,
         account: card.agent?.account,
         model: card.settings?.model,
-      })
-      const running = [...live.values()].some(entry => entry.task === card.id && entry.activity === 'working')
-      const key = `${work?.id}:${card.id}`
+      }) !== undefined
+      const inputId = `${work.id}:pause-resume:${card.id}${refused ? `:${Date.now()}` : ''}`
 
-      if (!work || quotaWaiting || quotaOnly && running
-        || quotaOnly && (!work.id.startsWith('quota:') || quotaResumes.has(key)) || !mayRun({
+      const mayWake = () => wakeLine.mayWake({
+        id: key,
+        order: wakeOrder({
+          state,
+          card,
+        }),
+      })
+
+      if (refused) {
+        quotaResumes.delete(key)
+        const account = card.agent?.account
+        const continues = workToResume({ card }) !== undefined
+        const due = continues && account !== undefined && quietTryDue({ account })
+        const trying = due && mayWake() && tryAccount({
+          account,
+          model: card.settings?.model,
+          titanId,
+          task: card.id,
+          inputs: [inputId],
+        })
+
+        if (!trying) {
+          continue
+        }
+      } else if (quotaOnly && quotaResumes.has(key) || !mayRun({
         state,
         card,
       })) {
@@ -223,8 +284,8 @@ export function createPauseControl({
       }
 
       if (card.id !== input && !queued) {
-        if (quotaOnly && !wakeLine.mayWake()) {
-          break
+        if (quotaOnly && !refused && !mayWake()) {
+          continue
         }
 
         if (quotaOnly) {
@@ -234,9 +295,9 @@ export function createPauseControl({
         await host().send({
           card: card.id,
           actor: 'othrys',
-          text: steering ? '' : 'Read the current task state and continue the work that was stopped.',
+          text: steering ? '' : CONTINUE_STOPPED_WORK,
           steering: steering?.id,
-          inputId: `${work.id}:pause-resume:${card.id}`,
+          inputId,
         })
       }
 
@@ -344,7 +405,8 @@ export function createPauseControl({
     }
 
     const pauseId = previousPause?.id
-    let probeTitan = false
+    let triesTitan = false
+    const triedAccounts = new Set<string>()
 
     if (ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
       const cards = Object.values(loadTitan({ titanId }).state.cards)
@@ -376,17 +438,20 @@ export function createPauseControl({
           }),
         }) : undefined
         const account = candidate?.account ?? card.agent?.account
-        const probing = probeAccountQuota({
+        const trying = account !== undefined && !triedAccounts.has(account) && tryAccount({
           account,
           model: candidate?.model ?? card.settings?.model,
           titanId,
           task: card.id,
-          input: card.id === TITAN_CARD ? `${meta.id}:resume-summary` : retry,
-          request: meta.id,
+          inputs: [card.id === TITAN_CARD ? `${meta.id}:resume-summary` : retry],
         })
 
-        if (card.id === TITAN_CARD && probing) {
-          probeTitan = true
+        if (trying) {
+          triedAccounts.add(account)
+        }
+
+        if (card.id === TITAN_CARD && trying) {
+          triesTitan = true
         }
       }
     }
@@ -431,7 +496,7 @@ export function createPauseControl({
     const summary = `Work resumed. Restarted workers: ${workers}.\n${recap}`
 
     const notifyTitan = input !== TITAN_CARD && mayRun({ state: loadTitan({ titanId }).state })
-      && (state.pause || restarted.length || probeTitan || state.cards[TITAN_CARD]?.interruptedWork)
+      && (state.pause || restarted.length || triesTitan || state.cards[TITAN_CARD]?.interruptedWork)
 
     if (notifyTitan) {
       await host().titan({
@@ -547,24 +612,47 @@ export function createPauseControl({
           dispatch: effectiveDispatch().dispatch,
         }),
       })
-      const quotaWaiting = accountWait({
-        waits: state.accountWaits,
-        account: candidate.account,
-        model: candidate.model,
-      })
       const work = titan?.interruptedWork
-      const interrupted = work?.id.startsWith('quota:')
+      const interrupted = stoppedByLimit({ card: titan })
       const held = heldByCompaction({ state })
       const pending = (state.titanMessages ?? []).filter(message => waitsForQuota({ message })
         && !held.has(message.id) && !quotaInputs.has(message.id))
-
-      if (quotaWaiting || !mayRun({
+      const paused = !mayRun({
         state,
         card: titan,
+        account: null,
+      })
+
+      if (paused || !pending.length && !interrupted) {
+        return
+      }
+
+      const refused = accountWait({
+        waits: state.accountWaits,
         account: candidate.account,
         model: candidate.model,
-      })) {
-        return
+      }) !== undefined
+      const resumeId = `${work?.id}:pause-resume:${TITAN_CARD}${refused ? `:${Date.now()}` : ''}`
+
+      if (refused) {
+        const busy = queuedTitan.size > 0 || [...live.values()]
+          .some(entry => entry.task === TITAN_CARD && entry.activity === 'working')
+        const trying = !busy && quietlyTryAccount({
+          account: candidate.account,
+          model: candidate.model,
+          titanId,
+          task: TITAN_CARD,
+          inputs: [
+            resumeId,
+            ...pending.map(message => message.id),
+          ],
+        })
+
+        if (!trying) {
+          return
+        }
+
+        quotaResumes.delete(work?.id ?? '')
       }
 
       if (pending.length) {
@@ -656,10 +744,10 @@ export function createPauseControl({
       if (work && interrupted && !quotaResumes.has(work.id)) {
         quotaResumes.add(work.id)
         await host().titan({
-          id: `${work.id}:pause-resume:${TITAN_CARD}`,
+          id: resumeId,
           actor: 'othrys',
           selected: candidate,
-          text: 'Account quota is available again. Read the current state and continue the work that was waiting.',
+          text: 'Read the current state and continue the work that was waiting.',
         })
       }
     },

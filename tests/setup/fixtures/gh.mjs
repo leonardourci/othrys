@@ -28,6 +28,12 @@ const [
   path,
   ...fields
 ] = args.includes('--method') ? args.slice(args.indexOf('--method') + 2) : args.slice(-1)
+const graphql = path === 'graphql' ? JSON.parse(body) : undefined
+const variables = Object.entries(graphql?.variables ?? {})
+const mistyped = variables.find(([
+  name,
+  value,
+]) => graphql.query.includes(`$${name}:String!`) && typeof value !== 'string')?.[0]
 const known = args.find(arg => arg.startsWith('If-None-Match: '))?.slice('If-None-Match: '.length)
 const root = process.env.OTHRYS_FAKE_GITHUB
 
@@ -106,6 +112,13 @@ const answerFromFake = () => {
       ...method === 'GET' ? [] : [method],
       path,
       ...fields,
+      ...graphql ? [
+        `query=${graphql.query}`,
+        ...variables.map(([
+          name,
+          value,
+        ]) => `${name}=${value}`),
+      ] : [],
       '--full',
     ],
   })
@@ -192,6 +205,11 @@ if (args[0] !== 'api') {
       message: refusal.message,
       status: String(refusal.status),
     }),
+  })
+} else if (mistyped) {
+  answer({
+    status: 200,
+    body: JSON.stringify({ errors: [{ message: `Variable $${mistyped} of type String! was provided invalid value` }] }),
   })
 } else {
   answerFromFake()

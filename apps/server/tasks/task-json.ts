@@ -21,17 +21,14 @@ type TaskJsonStatus = (typeof TASK_JSON_STATUSES)[number]
 function statusWord({
   state,
   card,
-  sessionsWithWorkingChild,
 }: {
   state: TitanState
   card: Card
-  sessionsWithWorkingChild: ReadonlySet<string>
 }): TaskJsonStatus | null {
   const status = cardStatus({
     card,
     cards: state.cards,
     sessions: state.sessions,
-    sessionsWithWorkingChild,
   })
 
   if (status.kind === 'done') {
@@ -81,12 +78,10 @@ export function taskJsonText({
   state,
   card,
   titan,
-  sessionsWithWorkingChild,
 }: {
   state: TitanState
   card: Card
   titan: string
-  sessionsWithWorkingChild: ReadonlySet<string>
 }): string {
   const session = state.sessions?.[card.sessionIds?.[0] ?? '']
   const document = {
@@ -103,7 +98,6 @@ export function taskJsonText({
     status: statusWord({
       state,
       card,
-      sessionsWithWorkingChild,
     }),
     outcome: completedOutcomeSummary({ card }),
     dispatch: card.agent ? {

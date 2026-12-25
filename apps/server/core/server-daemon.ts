@@ -32,7 +32,7 @@ import { WebSocketServer } from 'ws'
 import { constants } from 'node:zlib'
 import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
-import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
+import { pageChanges, type HomeMessage, type HomePage, type PageChanges, type TitanPage } from './socket-state.ts'
 import { agentsMidTurn, holdRestarts, reserveIdleRestart } from './host.ts'
 import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_ROOT, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
 import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
@@ -328,25 +328,40 @@ export async function startServer({
   let upgradeStatus: UpgradeStatus | null = null
 
   const publishHome = () => {
-    const next = jsonCopyReusing({
-      previous: home,
-      value: {
-        titans: listTitans(),
-        settings: homeSettings(),
-        upgrade: upgradeStatus,
-        memory: memory.files(),
-        accounts: pageAccounts(),
-        dispatch: pageDocument(),
-        hotMachines: hotMachines(),
-        scopes: Object.fromEntries([...served].map(([
+    const next = {
+      ...jsonCopyReusing({
+        previous: home,
+        value: {
+          titans: listTitans(),
+          settings: homeSettings(),
+          upgrade: upgradeStatus,
+          memory: memory.files(),
+          accounts: pageAccounts(),
+          dispatch: pageDocument(),
+          hotMachines: hotMachines(),
+        },
+      }) as Omit<HomePage, 'scopes'>,
+      scopes: Object.fromEntries([...served].map(([
+        id,
+        mount,
+      ]) => {
+        const {
+          state,
+          ...page
+        } = mount.view()
+
+        return [
           id,
-          mount,
-        ]) => [
-          id,
-          mount.view(),
-        ])),
-      },
-    }) as HomePage
+          {
+            ...jsonCopyReusing({
+              previous: home.scopes[id],
+              value: page,
+            }) as Omit<TitanPage, 'state'>,
+            state,
+          },
+        ]
+      })),
+    }
     const changes = pageChanges({
       before: home,
       after: next,

@@ -47,8 +47,7 @@ const useMachines = async ({
   return titan
 }
 
-const machineLines = async () => {
-  await flushLogs()
+const logLines = ({ operation }: { operation: string }) => {
   const folder = join(
     othrysHome(),
     'logs',
@@ -61,11 +60,19 @@ const machineLines = async () => {
     ),
     'utf8',
   ).split('\n'))
-    .filter(line => line.includes('"machines.answer"'))
+    .filter(line => line.includes(`"${operation}"`))
     .map(line => JSON.parse(line) as {
+      at: string
       status: string
       name: string
+      count?: number
     })
+}
+
+const machineLines = async () => {
+  await flushLogs()
+
+  return logLines({ operation: 'machines.answer' })
 }
 
 test(
@@ -478,6 +485,36 @@ test(
       check: () => kept({ task: told.id }).length === 2 && kept({ task: missed.id })[0]?.end,
     })
     expect(kept({ task: told.id })[0]).toEqual(firstTurn)
+  },
+)
+
+test(
+  'a turn is told to othrys-vitals without asking it anything or reading the times of any task',
+  async () => {
+    const vitals = await fakeVitals()
+    vitals.keepRuns({ runs: [] })
+    const titan = await useMachines({ here: vitals.address })
+
+    const toldTurn = async ({ key }: { key: string }) => {
+      const task = await workedTask({
+        titan,
+        key,
+      })
+      await until({
+        what: `the turn of ${key} in othrys-vitals`,
+        check: () => vitals.keptRuns().some(run => run.ref === task.id && run.end),
+      })
+
+      return task
+    }
+
+    await toldTurn({ key: 'after-what-earlier-tests-missed' })
+    vitals.asked.length = 0
+    const { worked } = await toldTurn({ key: 'only-this-one' })
+    await flushLogs()
+
+    expect(vitals.asked.filter(url => url.startsWith('GET /v1/runs'))).toEqual([])
+    expect(logLines({ operation: 'times.read' }).filter(line => line.count !== undefined && line.at > worked)).toEqual([])
   },
 )
 
