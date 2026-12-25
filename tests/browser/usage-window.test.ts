@@ -151,7 +151,7 @@ test(
             server.onMessage(message => {
               const { id } = JSON.parse(String(message)) as { id?: string }
 
-              const formCompletionRead = id !== undefined && postSaveReads.indexOf(id) > 0
+              const formCompletionRead = id !== undefined && postSaveReads.includes(id)
 
               if (formCompletionRead) {
                 held.push(() => socket.send(message))
@@ -220,6 +220,13 @@ test(
     }
 
     await row.waitFor({ state: 'detached' })
+    await usage.getByRole(
+      'button',
+      { name: 'Add account' },
+    ).click()
+    // KEEP: a second save would wait for the held read; this answer comes after it was sent.
+    await row.getByLabel('Home folder').fill(folder)
+    await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
     expect(saves).toBe(1)
     expect(await added()).toHaveLength(1)
   },
