@@ -6,6 +6,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { forgetQuota } from '../setup/quota.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
@@ -558,10 +559,13 @@ test(
       limited,
       new Date(new Date(now).getTime() + minutes * 60_000).toISOString(),
     )
-    onTestFinished(() => rmSync(
-      limited,
-      { force: true },
-    ))
+    onTestFinished(async () => {
+      rmSync(
+        limited,
+        { force: true },
+      )
+      await forgetQuota()
+    })
     limitUntil({ minutes: 1 })
     const page = await openTitan({
       port: app.port(),
