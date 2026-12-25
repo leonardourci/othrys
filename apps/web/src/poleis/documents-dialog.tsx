@@ -155,7 +155,7 @@ export function DocumentsDialog({
                   onClick={() => open({ document })}
                 >
                   <Icon name="file" size={ICON_SIZE.control} />
-                  <span className="flex flex-col gap-0.5 [&_mark]:rounded-xs [&_mark]:bg-gold-wash [&_mark]:text-inherit">
+                  <span className="flex flex-col gap-0.5 [&_mark]:bg-gold-wash [&_mark]:text-inherit">
                     <b><MatchedText text={document.title} ranges={document.titleRanges ?? []} /></b>
                     {document.excerpt && <span className="truncate text-meta"><MatchedText {...document.excerpt} /></span>}
                     <span className="text-meta text-muted">
