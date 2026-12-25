@@ -18,7 +18,6 @@ function holdableSends() {
   let holding = false
 
   return {
-    held,
     arrived: () => until({
       what: 'the held send',
       check: () => held.length > 0,
