@@ -1,12 +1,13 @@
 use super::Process;
 use std::time::Duration;
-use sysinfo::{ProcessesToUpdate, System};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 
 pub fn all() -> Vec<Process> {
     let Ok(mut system) = System::new() else {
         return Vec::new();
     };
-    system.refresh_processes(ProcessesToUpdate::All, true);
+    let only_what_is_used = ProcessRefreshKind::nothing().with_cpu().with_memory();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, only_what_is_used);
     let processes = system.processes().values();
     processes
         .map(|process| Process {
