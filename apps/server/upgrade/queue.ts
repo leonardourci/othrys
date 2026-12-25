@@ -1,5 +1,4 @@
 import { TitanError } from '#store/errors.ts'
-import { homedir } from 'node:os'
 import type { TitanState } from '#core/model.ts'
 import type { UpgradeOperation } from './model.ts'
 import { runUpgrade } from './runner.ts'
@@ -27,8 +26,6 @@ let building: {
   id: string
   stopping: AbortController
 } | undefined
-
-const shortHome = ({ path }: { path: string }) => path.startsWith(homedir()) ? `~${path.slice(homedir().length)}` : path
 
 // /upgrade pulls, installs and builds at once; after a passing build it restarts on Restart now,
 // at the next moment no agent on any Titan is mid-turn, or after RESTART_PENDING_MS at most.
