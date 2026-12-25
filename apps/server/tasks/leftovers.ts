@@ -50,7 +50,6 @@ export interface Leftover {
   kind: LeftoverKind
   bytes: number
   keep?: string
-  // The clones and worktrees that go with it.
   checkouts: string[]
 }
 

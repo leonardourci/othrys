@@ -468,7 +468,6 @@ test(
   },
 )
 
-// Runs the script in place of a command the cleanup starts; the script ends by running the real one.
 const inPlaceOf = ({
   titan,
   command,
@@ -508,7 +507,7 @@ test(
     process.env.PATH = inPlaceOf({
       titan,
       command: 'du',
-      script: `sleep 0.1; echo new > '${written}'`,
+      script: `echo new > '${written}'`,
     })
     onTestFinished(() => {
       process.env.PATH = path

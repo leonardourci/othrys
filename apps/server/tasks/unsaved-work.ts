@@ -152,7 +152,6 @@ export async function unsavedWork({
   return clone ? cloneReason({ path }) : worktreeReason({ path })
 }
 
-// A clone only remembers its remote: a branch deleted there can leave commits that exist nowhere but here.
 export async function missingOnRemote({ path }: { path: string }): Promise<string | undefined> {
   const tips = await git({
     cwd: path,
@@ -192,7 +191,7 @@ export async function missingOnRemote({ path }: { path: string }): Promise<strin
       index,
       url,
     ] of (await remotesOf({ path })).entries()) {
-      // Commits only, so asking costs little even for a branch full of pictures.
+      // KEEP: tree:0 fetches commits only, so asking costs little even for a branch full of pictures.
       const asked = await read({
         args: [
           'fetch',

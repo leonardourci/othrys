@@ -10,7 +10,7 @@ import { editSettings } from './setup/settings-file.ts'
 import { git } from './setup/upgrade.ts'
 
 const CACHE_MARK = 'Signature: 8a477f597d28d172789f06886806bc55\n'
-// The clones name https://example.test/, which Git reads from this folder.
+// KEEP: the clones name https://example.test/, which Git reads from this folder.
 const remotes = join(
   process.env.TMPDIR!,
   'remotes',

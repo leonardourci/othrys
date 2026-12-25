@@ -18,11 +18,9 @@ interface Cleaned {
   count: number
   bytes: number
   kept: string[]
-  // Why some of it waits for another try.
   later?: string
 }
 
-// The one folder on its way out, saved before it moves, so a start after a crash knows what to put back or delete.
 interface Move {
   from: string
   checking: string
@@ -97,7 +95,6 @@ export function putBackCutOffMove(): void {
   }
 }
 
-// Says whether the folder is gone. One that cannot be deleted never holds up the others.
 async function deleteAside({
   move,
   due,
@@ -114,20 +111,20 @@ async function deleteAside({
       move.removing,
     ],
   })
+  const makeWritable = () => runQuietly({
+    command: 'chmod',
+    args: [
+      '-R',
+      'u+w',
+      move.removing,
+    ],
+  })
 
   try {
     try {
       await remove()
     } catch {
-      // Some tools, such as Go, keep their downloads in read-only folders.
-      await runQuietly({
-        command: 'chmod',
-        args: [
-          '-R',
-          'u+w',
-          move.removing,
-        ],
-      })
+      await makeWritable()
       await remove()
     }
   } catch (error) {
@@ -157,7 +154,7 @@ async function changedSince({
   started: string
   runQuietly: RunQuietly
 }): Promise<boolean> {
-  // The move itself touches only the folder's own entry. Packages share files with the pnpm store, whose links change on their own.
+  // KEEP: the move touches only the folder's own entry, and packages share files with the pnpm store, whose links change on their own.
   const changes = lstatSync(path).isDirectory() ? [
     '-mindepth',
     '1',
@@ -192,7 +189,6 @@ async function changedSince({
   return changed !== ''
 }
 
-// Moves the leftover aside, checks it where nothing can reach it by its old name, and deletes it or puts it back.
 async function removeLeftover({
   leftover,
   started,
@@ -275,7 +271,6 @@ async function clonesStay({ leftover }: { leftover: Leftover }): Promise<string 
   return undefined
 }
 
-// A repository keeps a record of each worktree, and the record of a deleted one keeps its branch from being checked out.
 async function worktreeRecords({ leftover }: { leftover: Leftover }): Promise<string[]> {
   const records: string[] = []
 
@@ -360,7 +355,6 @@ async function clean({
     return result
   }
 
-  // Its time tells what changed after this point.
   writeFileSync(
     started,
     '',
