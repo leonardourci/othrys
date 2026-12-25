@@ -87,7 +87,8 @@ export const machinesCommand = defineCommand({
     }
 
     const givesReadingsOfLastTime = input.last !== undefined
-    const needsFrom = input.ran || (!givesReadingsOfLastTime && (input.to !== undefined || input.points !== undefined))
+    const givesSpan = input.to !== undefined || input.points !== undefined
+    const needsFrom = input.ran || (!givesReadingsOfLastTime && givesSpan)
 
     if (input.from === undefined && needsFrom) {
       throw new UsageError({
