@@ -1,7 +1,9 @@
+import { isDeepStrictEqual } from 'node:util'
 import { beforeAll, expect, test } from 'vitest'
 import type { TitanState } from '#core/model.ts'
-import { pageStateCopies } from '#core/page-state.ts'
+import { pageState, pageStateCopies } from '#core/page-state.ts'
 import { emptyTitan } from '#core/reducer.ts'
+import { loadTitan } from '#core/store.ts'
 import { applyPageChanges, pageChanges } from '#core/socket-state.ts'
 import type { Card } from '#tasks/model.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -121,6 +123,129 @@ test(
       changed: 2,
       retained: 1,
     })
+  },
+)
+
+test(
+  'open pages show the live tasks and sessions after every change, so none was changed in place',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'work' })
+
+    const live = () => {
+      const { state } = loadTitan({ titanId: titan.id })
+      const page = pageState({
+        // The page keeps its copy of a task, so new task objects are needed to see what they hold now.
+        state: {
+          ...state,
+          cards: Object.fromEntries(Object.entries(state.cards).map(([
+            id,
+            card,
+          ]) => [
+            id,
+            { ...card },
+          ])),
+        },
+        interest: {
+          cards: [],
+          hidden: true,
+        },
+      })
+
+      return JSON.parse(JSON.stringify({
+        cards: page.cards,
+        sessions: page.sessions,
+      })) as unknown
+    }
+
+    for (const args of [
+      [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Next',
+        '--key',
+        'next',
+        '--after',
+        'work',
+      ],
+      [
+        'task',
+        'rename',
+        'work',
+        '--title',
+        'New title',
+      ],
+      [
+        'task',
+        'brief',
+        'work',
+        '--brief',
+        'New brief',
+      ],
+      [
+        'task',
+        'remind',
+        'work',
+        '2099-01-01T09:00:00Z',
+      ],
+      [
+        'task',
+        'hold',
+        'work',
+        '--reason',
+        'Discuss the title',
+      ],
+      [
+        'task',
+        'release',
+        'work',
+      ],
+      [
+        'link',
+        'work',
+        '--url',
+        'https://github.com/o/release/pull/3',
+        '--state',
+        'open',
+      ],
+      [
+        'reply',
+        'work',
+        '--text',
+        'Go on',
+      ],
+      [
+        'outcome',
+        'work',
+        'done',
+      ],
+      [
+        'task',
+        'hide',
+        'work',
+      ],
+    ]) {
+      await titan.owner({ args })
+      await until({
+        what: `the page to show the live state after ${args.join(' ')}`,
+        check: () => {
+          const {
+            cards,
+            sessions,
+          } = othrys.home().scopes[titan.id]!.state
+
+          return isDeepStrictEqual(
+            {
+              cards,
+              sessions,
+            },
+            live(),
+          )
+        },
+      })
+    }
   },
 )
 
