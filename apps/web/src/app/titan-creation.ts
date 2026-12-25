@@ -1,6 +1,6 @@
 import { emptyTitan } from '#core/reducer.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
-import { moveTitanStorage } from '#web-titan/outbox.ts'
+import { moveTitanStorage } from '#web-chat/outbox.ts'
 import { pendingTitan } from './pending-state.ts'
 import { sharedSettings } from '#web-settings/shared-settings.ts'
 import { SETTINGS_PATH } from '#web-settings/section-route.ts'
