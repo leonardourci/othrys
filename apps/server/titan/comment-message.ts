@@ -8,7 +8,7 @@ export const MESSAGE_SECTION = '## Message\n'
 const COMMENT_LINE = new RegExp(`^${COMMENT_HEADING}\\d+$`)
 const ESCAPED_LINE = /^(\s*)\\([>#])/
 
-interface SentPlace {
+export interface SentPlace {
   title: string
   version: number
   selector?: string
