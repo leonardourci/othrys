@@ -232,7 +232,7 @@ export async function askHost({
   return ask({ body })
 }
 
-// How a message may write this home: its full path and, inside the owner's folder, from ~. Encoded, split by spaces.
+// KEEP: how a message may write this home: its full path and, inside the owner's folder, from ~. Encoded, split by spaces.
 export function homeNames(): string {
   const home = othrysHome()
   const owner = homedir()

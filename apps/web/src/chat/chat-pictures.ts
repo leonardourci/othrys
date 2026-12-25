@@ -8,7 +8,7 @@ export interface ChatPlace {
 
 export const ChatPlaceContext = createContext<ChatPlace | undefined>(undefined)
 
-// Apart from the place, so a lost connection redraws only the pictures that miss their file.
+// KEEP: apart from the place, so a lost connection redraws only the pictures that miss their file.
 export const ChatConnectedContext = createContext(true)
 
 export interface Picture {
@@ -20,7 +20,6 @@ export interface Picture {
 const DOCUMENTS = 'documents/'
 const TASK_FILE = /(?:^|\/)([^/]+)\/((?:documents|pictures)\/.+)$/
 
-// The ways this home is written, such as /Users/ana/.othrys and ~/.othrys.
 const homeNames = () => (document.querySelector<HTMLMetaElement>('meta[name=othrys-home]')?.content ?? '')
   .split(' ')
   .filter(Boolean)
@@ -117,7 +116,6 @@ export function pictureInCode({
   })
 }
 
-// Each written picture with its place in the text; a path that is no picture of this chat stays out.
 export const picturesInText = ({
   text,
   place,

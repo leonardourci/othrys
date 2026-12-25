@@ -34,7 +34,7 @@ const SHOWN_IMAGE = new RegExp(
   `\\[image: (\\/[^\\]\\n]+)\\]|"(\\/[^"\\n]+?\\.(?:${EXTENSIONS}))"|(?<![\\w/.:~-])(\\/(?:\\\\ |[^\\s\\[\\]<>"'\`])+?\\.(?:${EXTENSIONS}))(?![\\w/]|\\.\\w)`,
   'g',
 )
-// Also a path from the home, such as ~/.othrys/documents/a.png or documents/a.png; the reader decides which it knows.
+// KEEP: also a path from the home, such as ~/.othrys/documents/a.png or documents/a.png; the reader decides which it knows.
 export const WRITTEN_IMAGE = new RegExp(
   `\\[image: (\\/[^\\]\\n]+)\\]|"((?:~?\\/|documents\\/)[^"\\n]+?\\.(?:${EXTENSIONS}))"|(?<![\\w/.:~-])((?:~?\\/|documents\\/)(?:\\\\ |[^\\s\\[\\]<>"'\`])+?\\.(?:${EXTENSIONS}))(?![\\w/]|\\.\\w)`,
   'g',
