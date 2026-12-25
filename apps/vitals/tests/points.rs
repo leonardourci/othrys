@@ -27,6 +27,7 @@ fn minute(at: &str, in_use: f64, celsius: f64, state: HeatState) -> Minute {
         }),
         disk: None,
         battery: None,
+        busiest: None,
     }
 }
 
