@@ -3465,3 +3465,42 @@ test(
     })
   },
 )
+
+test(
+  'a worker\'s report wakes Titan on the agent the owner switched to while the old account is out',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    await send({
+      titan,
+      text: 'Work on the first account',
+    })
+    await titanSettled({ titan })
+    const { worker } = await startWorker({
+      titan,
+      key: 'reports-after-switch',
+      harness: 'codex',
+    })
+    await until({
+      what: 'the worker to finish its launch turns',
+      check: () => worker.answered === worker.received.length,
+    })
+    await stoppedByLimit({
+      titan: other,
+      key: 'uses-up-the-first',
+    })
+    await runTitanOnCodex({ titan })
+    await workerLine({
+      titan,
+      key: 'reports-after-switch',
+      line: 'done: The export is written',
+    })
+    await until({
+      what: 'the report to reach Titan on the other agent',
+      check: () => app.codex.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.env.OTHRYS_ACTOR === 'titan'
+        && session.received.some(text => text.includes('The export is written'))),
+    })
+    expect(waits()['claude:test']).toBeDefined()
+  },
+)
