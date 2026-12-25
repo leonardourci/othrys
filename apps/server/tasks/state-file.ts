@@ -135,6 +135,7 @@ export function* writeTaskStateSteps({
   written,
   limit = Infinity,
   changed,
+  onlyChanged = false,
   pending,
 }: {
   home: string
@@ -143,6 +144,7 @@ export function* writeTaskStateSteps({
   written: Map<string, string>
   limit?: number
   changed?: ReadonlySet<string>
+  onlyChanged?: boolean
   pending?: Set<string>
 }): Generator<void, boolean> {
   const budget: WriteBudget = {
@@ -162,7 +164,8 @@ export function* writeTaskStateSteps({
   const now = Date.now()
   const recheckedAtByTitan = writtenFilesRecheckedAt.get(written) ?? new Map<string, number>()
   const lastRecheckedAt = recheckedAtByTitan.get(titan) ?? 0
-  const recheckWrittenFiles = now - lastRecheckedAt >= RECHECK_WRITTEN_FILES_EVERY_MS
+  const recheckIsDue = now - lastRecheckedAt >= RECHECK_WRITTEN_FILES_EVERY_MS
+  const recheckWrittenFiles = recheckIsDue && !onlyChanged
 
   if (recheckWrittenFiles) {
     recheckedAtByTitan.set(
@@ -178,11 +181,13 @@ export function* writeTaskStateSteps({
   for (const card of cards) {
     yield
 
-    if (card.id === TITAN_CARD) {
+    const cardChanged = changed?.has(card.id) ?? false
+
+    if (card.id === TITAN_CARD || onlyChanged && !cardChanged) {
       continue
     }
 
-    const hiddenAndUnchanged = !recheckWrittenFiles && !liveTask({ card }) && !changed?.has(card.id)
+    const hiddenAndUnchanged = !recheckWrittenFiles && !liveTask({ card }) && !cardChanged
 
     if (hiddenAndUnchanged && written.has(card.id)) {
       continue

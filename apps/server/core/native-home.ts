@@ -959,15 +959,36 @@ export class NativeHome {
     this.dirty = this.dirty || dirty
   }
 
-  writeTaskStatesNow({
+  writeChangedTaskStates({
+    titan,
+    changed,
+  }: {
+    titan: string
+    changed: Iterable<string>
+  }): void {
+    this.writeTaskStates({
+      titan,
+      changed,
+      onlyChanged: true,
+    })
+    this.scheduleTaskStates({ titan })
+  }
+
+  writeTaskStatesNow({ titan }: { titan: string }): void {
+    clearTimeout(this.taskStateTimers.get(titan))
+    this.taskStateTimers.delete(titan)
+    this.writeTaskStates({ titan })
+  }
+
+  private writeTaskStates({
     titan,
     changed = [],
+    onlyChanged = false,
   }: {
     titan: string
     changed?: Iterable<string>
+    onlyChanged?: boolean
   }): void {
-    clearTimeout(this.taskStateTimers.get(titan))
-    this.taskStateTimers.delete(titan)
     const pending = new Set<string>()
     const more = writeTaskStates({
       home: this.path,
@@ -979,6 +1000,7 @@ export class NativeHome {
         ...changed,
         ...this.pendingTaskStates.get(titan) ?? [],
       ]),
+      onlyChanged,
       pending,
     })
     this.pendingTaskStates.set(
@@ -1070,7 +1092,7 @@ export class NativeHome {
           a,
           b,
         ) => a.n - b.n)) {
-          if (ownerAt !== owner && !this.files.positions({ titan: ownerAt })?.issue) {
+          if (ownerAt !== owner && !this.files.saved({ titan: ownerAt })?.issue) {
             const original = this.read({ titan: ownerAt }).state
             recordEventId({
               state: original,
@@ -1090,7 +1112,7 @@ export class NativeHome {
         }
 
         for (const move of moves) {
-          if (move.from === owner || this.files.positions({ titan: move.from })?.issue) {
+          if (move.from === owner || this.files.saved({ titan: move.from })?.issue) {
             continue
           }
 
@@ -1146,20 +1168,26 @@ export function keepNativeHomeClosed(): void {
 
 export function openedNativeHome(): NativeHome | undefined {
   const requested = resolve(othrysHome())
+  const known = homes.get(requested)
+
+  if (known) {
+    return known
+  }
 
   return homes.get(canonical({ path: requested }) ?? requested)
 }
 
 export function nativeHome(): NativeHome {
-  const requested = resolve(othrysHome())
-  privateDir({ dir: dirname(requested) })
-  privateDir({ dir: requested })
-  const path = canonical({ path: requested })!
-  const known = homes.get(path)
+  const known = openedNativeHome()
 
   if (known) {
     return known
   }
+
+  const requested = resolve(othrysHome())
+  privateDir({ dir: dirname(requested) })
+  privateDir({ dir: requested })
+  const path = canonical({ path: requested })!
 
   if (keptClosed.has(path)) {
     throw new TitanError({
@@ -1176,7 +1204,7 @@ export function nativeHome(): NativeHome {
   home.restoreMoves()
 
   for (const titan of home.files.titans()) {
-    if (home.files.positions({ titan })?.issue) {
+    if (home.files.saved({ titan })?.issue) {
       continue
     }
 
