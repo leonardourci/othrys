@@ -133,6 +133,8 @@ async function askRan({
 
 const RAN = 'ran'
 
+const keepLastRows = () => undefined
+
 const storedAs = ({ range }: { range: RangeId }) => range === 'all' ? 'month' : range
 
 export async function readRanAhead({
@@ -216,23 +218,19 @@ export function useRan({
           number,
         }
 
-        try {
-          const next = await askRan({
-            command,
-            address,
-            span: {
-              from,
-              to,
-            },
-            most,
-          })
+        const next = await askRan({
+          command,
+          address,
+          span: {
+            from,
+            to,
+          },
+          most,
+        }).catch(keepLastRows)
 
-          if (number > lastAnswer.current) {
-            lastAnswer.current = number
-            setAnswered(next)
-          }
-        } catch {
-          // The charts above say why a machine does not answer; the last rows stay.
+        if (next && number > lastAnswer.current) {
+          lastAnswer.current = number
+          setAnswered(next)
         }
       }
 

@@ -143,7 +143,6 @@ const keyOf = ({
   ...subject
 }: Stretch) => `${pointerOf(subject)} ${from} ${to}`
 
-// Each day that a stretch touches holds the whole of it, so one day's file answers for that day.
 export function saveStretches({ stretches }: { stretches: Stretch[] }): void {
   const byFile = Map.groupBy(
     stretches.flatMap(stretch => daysOf(stretch).map(day => ({
@@ -209,7 +208,6 @@ export function markFilled(): void {
   )
 }
 
-// A turn that could not be written would stay a gap, so the next start fills every day again.
 export function saveEndedTurn({ turn }: { turn: Stretch }): void {
   try {
     saveStretches({ stretches: [turn] })
@@ -230,8 +228,7 @@ export function saveEndedTurn({ turn }: { turn: Stretch }): void {
 
 export const forgetDays = () => inMemory.clear()
 
-// From when a start looks for turns the files miss, a day before the newest one, or nothing while they were never filled.
-export function lookFrom(): number | undefined {
+export function turnsMayBeMissingFrom(): number | undefined {
   if (!existsSync(filledFile())) {
     return undefined
   }

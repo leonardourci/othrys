@@ -7,7 +7,6 @@ interface LastAnswer<Value> {
   failed: boolean
 }
 
-// Asks again each time, but answers with what the last question brought when the new answer is not there soon.
 export function lastAnswers<Value>() {
   const kept = new Map<string, LastAnswer<Value>>()
 

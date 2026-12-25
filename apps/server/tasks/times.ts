@@ -9,7 +9,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { neverStarted } from './card-status.ts'
 import type { Card } from './model.ts'
 import { findCard } from './push-rules.ts'
-import { forgetDays, lookFrom, markFilled, pointerOf, savedStretches, saveStretches, type Period as MsPeriod, type Stretch } from './ran-days.ts'
+import { forgetDays, markFilled, pointerOf, savedStretches, saveStretches, turnsMayBeMissingFrom, type Period as MsPeriod, type Stretch } from './ran-days.ts'
 import { NOT_STARTED, RUNNING, type SavedStatus } from './state-changes.ts'
 import { taskTimes, type TaskTimes, type TimeChange, type TimeCommand } from './times-file.ts'
 
@@ -338,7 +338,7 @@ export function fillRanDays({
 }): void {
   forgetDays()
   somebodyWaits = false
-  const missingFrom = lookFrom()
+  const missingFrom = turnsMayBeMissingFrom()
 
   const calm = async () => {
     const until = Date.now() + CALM_AFTER_START_MS
