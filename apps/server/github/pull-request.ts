@@ -477,7 +477,6 @@ function totalCount({ connection }: { connection?: { totalCount?: unknown } | nu
   return typeof connection?.totalCount === 'number' ? connection.totalCount : 0
 }
 
-// The checks line ("3 passed, 1 failed, 1 cancelled, 1 skipped, 6 total").
 function checksSummary({
   counts,
   cancelled,

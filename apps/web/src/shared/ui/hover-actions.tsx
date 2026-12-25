@@ -177,8 +177,7 @@ export function HoverActions({
         }
       }
 
-      // The bar is a fixed layer, so the browser would hand its wheel to the window instead of the list the card is in.
-      const wheel = (event: WheelEvent) => {
+      const passWheelToCardList = (event: WheelEvent) => {
         if (!event.ctrlKey) {
           scrollParent({ element: card })?.scrollBy({
             top: event.deltaY,
@@ -213,7 +212,7 @@ export function HoverActions({
       )
       element.addEventListener(
         'wheel',
-        wheel,
+        passWheelToCardList,
         { passive: true },
       )
       card.addEventListener(
@@ -281,7 +280,7 @@ export function HoverActions({
         )
         element.removeEventListener(
           'wheel',
-          wheel,
+          passWheelToCardList,
         )
         card.removeEventListener(
           'focusin',

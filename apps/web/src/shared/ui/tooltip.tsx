@@ -55,7 +55,6 @@ function placeAbove({ ...placing }: Placing) {
   }
 }
 
-// Below its anchor, or beside the box when the window ends there, so what stands above the box stays free.
 function placeUnder({
   box,
   ...placing
@@ -129,7 +128,6 @@ export function Tooltip({
   label?: string
   disabled?: boolean
   asChild?: boolean
-  // The closest box to stay under or beside, such as a card whose buttons stand above it.
   under?: string
 }) {
   const id = useId()

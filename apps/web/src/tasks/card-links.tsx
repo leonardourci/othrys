@@ -24,7 +24,6 @@ const CHECK_LABELS: Record<string, string> = {
   cancelled: 'checks cancelled',
 }
 
-// An open pull request with a failed check shows coral and one whose checks were cancelled gray, so both read apart from a green one.
 const linkState = ({ link }: { link: Link }) => {
   if (link.state !== 'open') {
     return link.state

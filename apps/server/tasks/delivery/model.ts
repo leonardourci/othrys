@@ -47,7 +47,6 @@ export interface Link {
   checks?: string
   pendingChecksSince?: string
   checksHead?: string
-  // The last cancelled run its worker was told about, as run:check.
   cancelledRun?: string
   checksVerificationUnavailable?: boolean
   pendingWorkflows?: PendingWorkflow[]
@@ -253,7 +252,6 @@ export function cardLanding({
   return project ? landingRule({ project }) : undefined
 }
 
-// The checks line ("3 passed, 1 failed, 1 cancelled, 1 skipped, 6 total"), counted.
 function checkTally({ checks }: { checks?: string }) {
   const count = ({ word }: { word: string }) => Number(new RegExp(`(\\d+) ${word}`).exec(checks ?? '')?.[1] ?? 0)
 
@@ -270,7 +268,6 @@ export function failedChecks({ checks }: { checks?: string }): number {
   return checkTally({ checks }).failed
 }
 
-// Whatever is neither passed, failed, cancelled nor skipped is still running.
 export function pendingChecks({ checks }: { checks?: string }): number {
   const {
     passed,
@@ -286,7 +283,6 @@ export function pendingChecks({ checks }: { checks?: string }): number {
   )
 }
 
-// At least one check passed, failed or was cancelled, so the line reports a real run rather than none or only skips.
 export function ranChecks({ checks }: { checks?: string }): boolean {
   const {
     passed,
@@ -297,7 +293,6 @@ export function ranChecks({ checks }: { checks?: string }): boolean {
   return passed + failed + cancelled > 0
 }
 
-// Every check ended, none failed and at least one was cancelled.
 export function checksCancelled({ checks }: { checks?: string }): boolean {
   const {
     failed,

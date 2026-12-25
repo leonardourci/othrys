@@ -36,7 +36,6 @@ export const CANCELLED_CHECKS_FIELDS = {
 const ranOutOfTime = ({ check }: { check: CheckNode }) =>
   check.annotations?.nodes?.some(note => note?.message?.includes(TIME_LIMIT_NOTE)) === true
 
-// Checks somebody or a newer push stopped, apart from those whose workflow has a newer run on the same commit.
 export function cancelledChecks({ commit }: { commit?: CheckedCommit }): CancelledChecks {
   const newestRun = new Map<number, number>()
 
