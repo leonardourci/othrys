@@ -10,12 +10,12 @@ const formatOf = ({ folder }: { folder: string }) => join(
   FORMAT_FILE,
 )
 
-const keptFormat = ({ copy }: { copy: string }) => formatOf({
-  folder: join(
-    copy,
-    GUARD_FOLDER,
-  ),
-})
+const guardBinOf = ({ copy }: { copy: string }) => join(
+  copy,
+  GUARD_FOLDER,
+)
+
+const keptFormat = ({ copy }: { copy: string }) => formatOf({ folder: guardBinOf({ copy }) })
 
 // No build serves a home of a newer format, so a locked copy starts only through `serveGuardedCopy`.
 function lock({ copy }: { copy: string }): void {
@@ -122,10 +122,7 @@ export async function serveGuardedCopy({
             ...env,
             OTHRYS_HOME: copy,
             TMPDIR: temp,
-            PATH: `${join(
-              copy,
-              GUARD_FOLDER,
-            )}:${process.env.PATH}`,
+            PATH: `${guardBinOf({ copy })}:${process.env.PATH}`,
           },
         },
       )
