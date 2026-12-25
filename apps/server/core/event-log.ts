@@ -622,7 +622,6 @@ interface ReadThrough {
   through: number
 }
 
-// Reads each event once: only the events after the last read, or all of them (`restarted`) when an earlier one was added or changed.
 export function followEventFacts({
   titanId,
   types,

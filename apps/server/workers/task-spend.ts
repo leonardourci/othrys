@@ -37,7 +37,6 @@ export interface SpendRecords {
   latestCostByTaskAndSession: Map<string, Map<string, number | null>>
 }
 
-// Only what attribution reads from the Titan, small enough to hand to the spend worker.
 export interface SpendInputs extends SpendRecords {
   tasks: string[]
   titanSession?: string
@@ -112,7 +111,6 @@ const taskIds = ({ state }: { state: TitanState }) => Object.values(state.cards)
   .filter(card => card.id !== TITAN_CARD)
   .map(card => card.id)
 
-// `records` holds what earlier events said and takes in these.
 export function spendInputs({
   state,
   events,

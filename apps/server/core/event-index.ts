@@ -268,7 +268,6 @@ export class EventIndex {
     }
   }
 
-  // How many rows of these types have a number up to `seq`, and the highest number they have.
   progress({
     types,
     seq = Infinity,
