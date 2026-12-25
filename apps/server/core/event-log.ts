@@ -183,14 +183,11 @@ function* titanEventLogs({
       continue
     }
 
-    const path = join(
-      taskFiles({
-        home: home.path,
-        titan: titanId,
-        task,
-      }),
-      'task.log',
-    )
+    const path = `${taskFiles({
+      home: home.path,
+      titan: titanId,
+      task,
+    })}/task.log`
     scopes.push({
       foreign: false,
       precedence: PRECEDENCE.task,
