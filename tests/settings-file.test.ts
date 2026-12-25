@@ -576,13 +576,19 @@ test(
         }
       },
     })
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      PATH: `${bin}:${process.env.PATH}`,
-    }
-    delete env.CLAUDE_CONFIG_DIR
+    vi.stubEnv(
+      'PATH',
+      `${bin}:${process.env.PATH}`,
+    )
+    vi.stubEnv(
+      'CLAUDE_CONFIG_DIR',
+      undefined,
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
     const names = (parsed(await operation({
-      env,
+      env: process.env,
       args: [
         'setup',
         'check',
