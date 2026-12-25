@@ -58,6 +58,8 @@ export const drawingCommand = defineCommand({
     })
   },
   hints: () => [
+    'Othrys gives every drawing its Play / Comment, Computer / Phone and Light / Dark switches: draw only the content, and follow light and dark with color-scheme and light-dark()',
+    'tooWide names what runs out of a phone 390 pixels wide',
     'Look at the drawing at its address; a page there has no network, so what it cannot load is named under missing',
     'Put a missing file beside the page and load it in the markup, or write it into the page as a data: address, then show the page again',
   ],

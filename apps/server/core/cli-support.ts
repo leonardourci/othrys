@@ -523,6 +523,7 @@ function summary({ event }: { event: TitanEvent }): string {
   switch (event.type) {
     case 'task.branch': return `Branch ${event.data.repository}:${event.data.branch}`
     case 'task.drawing': return `Drawing ${event.data.title}, version ${event.data.version.number}`
+    case 'task.drawing-seen': return `Owner saw version ${event.data.number} of ${event.data.name}`
     case 'session.observed': return sessionSummary({ event })
     case 'task.worker-line': return `${event.data.code}: ${event.data.text}`
     case 'task.worker-alarm': return `${event.data.kind} alarm ${event.data.count}: ${event.data.detail}`
