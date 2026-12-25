@@ -3,9 +3,9 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import { parse } from 'yaml'
-import { startOthrys } from './setup/othrys.ts'
+import { startOthrys, type Othrys } from './setup/othrys.ts'
 
 const SCRIPT = join(
   import.meta.dirname,
@@ -54,10 +54,15 @@ const write = ({
   )
 }
 
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
 test(
   'a started server removes the packed pages kept for more than 30 days',
   async () => {
-    const othrys = await startOthrys()
     const kept = ({ name }: { name: string }) => join(
       process.env.OTHRYS_HOME!,
       'runtime',
@@ -90,8 +95,7 @@ test(
 
 test(
   'a started server creates documents/ with the header template',
-  async () => {
-    await startOthrys()
+  () => {
     const home = process.env.OTHRYS_HOME
 
     if (!home) {

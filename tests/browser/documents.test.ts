@@ -1102,7 +1102,7 @@ test(
         title: 'A long page',
         titan: mine.id,
         date: '2027-01-03',
-      })}--><nav style="position: fixed; top: 0; width: 100%; height: 20px"></nav><img src="dot.png" alt="A dot" style="display: block; width: 300px">${lines.join('')}`,
+      })}--><!doctype html><nav style="position: fixed; top: 0; width: 100%; height: 20px"></nav><img src="dot.png" alt="A dot" style="display: block; width: 300px">${lines.join('')}`,
     })
     const { page } = await openDocuments({ titanId: mine.id })
     const frames = page.locator('iframe')
