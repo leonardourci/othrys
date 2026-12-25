@@ -37,6 +37,7 @@ interface Searched {
   title: string
   titanName?: string
   project?: string
+  task?: string
   date: string
 }
 
@@ -243,6 +244,7 @@ function findBeyondTitle({
   const facts = [
     document.titanName,
     document.project,
+    document.task,
     document.date,
   ].filter(Boolean).join(' · ')
   const titleRanges: Range[] = []
