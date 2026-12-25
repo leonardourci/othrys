@@ -615,8 +615,9 @@ test(
       const send = WebSocket.prototype.send
       const held: (() => void)[] = []
 
-      WebSocket.prototype.send = function (...message: Parameters<WebSocket['send']>) {
-        held.push(() => send.apply(
+      // eslint-disable-next-line othrys/object-params -- the browser owns the send signature.
+      WebSocket.prototype.send = function (message) {
+        held.push(() => send.call(
           this,
           message,
         ))
@@ -691,5 +692,71 @@ test(
     await field.tap()
     await field.fill('phone')
     await expect.poll(() => list.locator('mark').count()).toBeGreaterThan(0)
+  },
+)
+
+test(
+  'a found title and its line read the same as without the search, whatever the order of the words and also when two words share letters',
+  async () => {
+    const { mine } = await inPoleis()
+    write({
+      file: 'marked/person.md',
+      content: headed({
+        title: 'João Silva',
+        titan: mine.id,
+        date: '2026-11-02',
+        text: 'The plan is ready.',
+      }),
+    })
+    write({
+      file: 'marked/plants.md',
+      content: headed({
+        title: 'Planting',
+        titan: mine.id,
+        date: '2026-11-01',
+        text: 'Seeds are ready.',
+      }),
+    })
+    const {
+      field,
+      list,
+    } = await openDocuments({ titanId: mine.id })
+    const shown = async () => Promise.all((await list.getByRole('listitem').all()).map(async row => ({
+      title: await row.locator('b').textContent(),
+      line: await row.locator('b + span').textContent(),
+      marks: await row.locator('mark').allTextContents(),
+    })))
+
+    await field.fill('silva joão plan')
+    await expect.poll(shown).toEqual([
+      {
+        title: 'João Silva',
+        line: 'The plan is ready.',
+        marks: [
+          'João',
+          'Silva',
+          'plan',
+        ],
+      },
+    ])
+    await field.fill('plan pla ready')
+    await expect.poll(shown).toEqual([
+      {
+        title: 'João Silva',
+        line: 'The plan is ready.',
+        marks: [
+          'plan',
+          'ready',
+        ],
+      },
+      {
+        title: 'Planting',
+        line: 'Seeds are ready.',
+        marks: [
+          'Plan',
+          'ready',
+        ],
+      },
+    ])
   },
 )
