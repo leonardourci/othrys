@@ -87,6 +87,87 @@ test(
 )
 
 test(
+  'a new object built around parts of the state holds plain values at every depth, and a later change leaves both earlier states as they were',
+  () => {
+    const state: Record<string, Record<string, unknown>> = {
+      saved: {
+        kept: { words: ['kept'] },
+        changed: { words: ['old'] },
+        list: [
+          { words: ['first'] },
+          { words: ['second'] },
+        ],
+      },
+    }
+    const first = structuredClone(state)
+    const wrapped = draft({
+      state,
+      change: ({ state }) => {
+        const {
+          kept,
+          changed,
+          list,
+        } = state.saved as {
+          kept: { words: string[] }
+          changed: { words: string[] }
+          list: { words: string[] }[]
+        }
+        changed.words.push('changed before')
+        state.around = {
+          one: {
+            two: [
+              { three: { kept } },
+              [...list],
+            ],
+          },
+          byName: { changed },
+        }
+        changed.words.push('changed after')
+      },
+    })
+    const second = structuredClone(wrapped)
+    const later = draft({
+      state: wrapped,
+      change: ({ state }) => {
+        const { one } = state.around as { one: { two: [{ three: { kept: { words: string[] } } }] } }
+        one.two[0].three.kept.words.push('later')
+      },
+    })
+
+    expect(second.around).toEqual({
+      one: {
+        two: [
+          { three: { kept: { words: ['kept'] } } },
+          [
+            { words: ['first'] },
+            { words: ['second'] },
+          ],
+        ],
+      },
+      byName: {
+        changed: {
+          words: [
+            'old',
+            'changed before',
+            'changed after',
+          ],
+        },
+      },
+    })
+    expect(state).toEqual(first)
+    expect(wrapped).toEqual(second)
+    expect(structuredClone(later.around)).toHaveProperty(
+      'one.two.0.three.kept.words',
+      [
+        'kept',
+        'later',
+      ],
+    )
+    expect(later.saved).toBe(wrapped.saved)
+  },
+)
+
+test(
   'a session that did not change is saved with Titan when its task leaves',
   () => {
     const before = {
