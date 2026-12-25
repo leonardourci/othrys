@@ -121,6 +121,28 @@ function attachedProjectLimit({
   }
 }
 
+// The other polis whose only account this is, so work from elsewhere leaves it room.
+export function onlyAccountOf({
+  limit,
+  account,
+}: {
+  limit: PolisLimit
+  account: string
+}): string | undefined {
+  const hasAnother = limit.accounts?.some(name => name !== account)
+
+  if (!hasAnother) {
+    return undefined
+  }
+
+  const { poleis = {} } = readSettingsFile().document
+
+  return Object.entries(poleis).find(([
+    name,
+    { accounts },
+  ]) => name !== limit.polis && accounts.length === 1 && accounts[0] === account)?.[0]
+}
+
 export function polisFor({
   titanId,
   polis: named,
