@@ -4,6 +4,7 @@ use crate::{
     run_command::{self, Wanted},
     table,
 };
+use serde_json::Value;
 use std::{
     io, thread,
     time::{Duration, Instant},
@@ -18,15 +19,32 @@ pub fn run(asked: Asked, wanted: Wanted) -> io::Result<i32> {
     if wanted.command.is_empty() {
         return Err(io::Error::other("Say what to run: when -- <command>."));
     }
-    let is_kept = wait(asked, wanted.port);
-    if !is_kept {
-        let port = wanted.port;
-        eprintln!("othrys-vitals does not answer on port {port}, so this starts without its turn and is not kept.");
-    }
+    let is_kept = match wait(asked, wanted.port) {
+        Turn::Given => true,
+        Turn::NotKnown(why) => {
+            client::say(format!(
+                "{why} So this starts without its turn and is not kept."
+            ));
+            false
+        }
+        Turn::Refused(why) => return Err(io::Error::other(why)),
+    };
     run_command::run(Wanted { is_kept, ..wanted })
 }
 
-fn wait(mut asked: Asked, port: u16) -> bool {
+enum Turn {
+    Given,
+    NotKnown(String),
+    Refused(String),
+}
+
+enum Answer {
+    Job(Job),
+    None(String),
+    Refused(String),
+}
+
+fn wait(mut asked: Asked, port: u16) -> Turn {
     let mut heard = Instant::now();
     let mut said = false;
     loop {
@@ -36,40 +54,55 @@ fn wait(mut asked: Asked, port: u16) -> bool {
             None => PATIENCE,
         };
         let mut pause = ASK_EVERY;
-        if let Some(job) = ask(port, &asked) {
-            if !said {
-                say(&job);
-                said = true;
+        match ask(port, &asked) {
+            Answer::Job(job) => {
+                if !said {
+                    say(&job);
+                    said = true;
+                }
+                if job.state == State::Running {
+                    return Turn::Given;
+                }
+                heard = Instant::now();
+                asked.position = job.position;
             }
-            if job.state == State::Running {
-                return true;
+            Answer::None(why) => {
+                let left = give_up_after.saturating_sub(heard.elapsed());
+                if left.is_zero() {
+                    return Turn::NotKnown(why);
+                }
+                pause = pause.min(left);
             }
-            heard = Instant::now();
-            asked.position = job.position;
-        } else {
-            let left = give_up_after.saturating_sub(heard.elapsed());
-            if left.is_zero() {
-                return false;
-            }
-            pause = pause.min(left);
+            Answer::Refused(why) => return Turn::Refused(why),
         }
         thread::sleep(pause);
     }
 }
 
-fn ask(port: u16, asked: &Asked) -> Option<Job> {
+fn ask(port: u16, asked: &Asked) -> Answer {
+    let nobody = || Answer::None(format!("othrys-vitals does not answer on port {port}."));
     let body = serde_json::to_string(asked).expect("a call has only plain values");
-    match client::ask(port, "POST", "/v1/line", &body) {
-        Ok((200, answer)) => serde_json::from_str(&answer).ok(),
-        _ => None,
+    let Ok((status, answer)) = client::ask(port, "POST", "/v1/line", &body) else {
+        return nobody();
+    };
+    if status == 200 {
+        return serde_json::from_str(&answer).map_or_else(|_| nobody(), Answer::Job);
+    }
+    let answer: Value = serde_json::from_str(&answer).unwrap_or_default();
+    let Some(why) = answer["error"].as_str().map(str::to_owned) else {
+        return nobody();
+    };
+    match status {
+        400 => Answer::Refused(why),
+        _ => Answer::None(why),
     }
 }
 
 fn say(job: &Job) {
     if job.alone == Some(Alone::AllThereIs) {
-        eprintln!("This asks for all this computer has or more, so nothing runs beside it.");
+        client::say("This asks for all this computer has or more, so nothing runs beside it.");
     }
     if let (Some(position), Some(reason)) = (job.position, table::waits_for(job)) {
-        eprintln!("In line at place {position}, waits for {reason}.");
+        client::say(format!("In line at place {position}, waits for {reason}."));
     }
 }

@@ -1,5 +1,5 @@
 use othrys_vitals::client;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{
     env, fs,
     fs::OpenOptions,
@@ -55,7 +55,8 @@ fn job() {
     while !is_let_go() {
         thread::sleep(Duration::from_millis(50));
     }
-    assert!(std::hint::black_box(&memory).iter().all(|byte| *byte == 1));
+    let mut a_byte_of_each_page = std::hint::black_box(&memory).iter().step_by(4096);
+    assert!(a_byte_of_each_page.all(|byte| *byte == 1));
     note("end");
     std::process::exit(number("JOB_EXIT").unwrap_or_default() as i32);
 }
@@ -181,6 +182,11 @@ fn names(jobs: &Value) -> Vec<String> {
         .collect()
 }
 
+fn running_or_waiting_first(line: &Value) -> &Value {
+    let first = [&line["running"][0], &line["waiting"][0]];
+    first.into_iter().find(|job| job.is_object()).unwrap()
+}
+
 fn until(what: &str, mut is_so: impl FnMut() -> bool) {
     let started = Instant::now();
     while !is_so() {
@@ -189,16 +195,21 @@ fn until(what: &str, mut is_so: impl FnMut() -> bool) {
     }
 }
 
-fn finish(mut job: Ended) -> (Option<i32>, String) {
+fn ended(job: &mut Ended) -> Option<i32> {
     let mut status = None;
     until("the job has ended", || {
         status = job.0.try_wait().unwrap();
         status.is_some()
     });
+    status.unwrap().code()
+}
+
+fn finish(mut job: Ended) -> (Option<i32>, String) {
+    let code = ended(&mut job);
     let mut said = String::new();
     let mut errors = job.0.stderr.take().unwrap();
     errors.read_to_string(&mut said).unwrap();
-    (status.unwrap().code(), said)
+    (code, said)
 }
 
 const ALONE: [&str; 2] = ["--memory", MORE_THAN_THERE_IS];
@@ -235,12 +246,8 @@ fn the_second_time_a_job_asks_for_what_it_used_the_first_time() {
     assert_eq!(finish(Ended(first.spawn().unwrap())).0, Some(0));
     fs::remove_file(computer.folder.path().join("tests")).unwrap();
     let second = computer.start("tests", &[]);
-    // A busy computer may let it wait for a core.
     let line = computer.line();
-    let job = [&line["running"][0], &line["waiting"][0]]
-        .into_iter()
-        .find(|job| job.is_object())
-        .unwrap();
+    let job = running_or_waiting_first(&line);
     assert_eq!(job["alone"], Value::Null);
     let used = &computer.ask("/v1/runs")["runs"];
     let first = used.as_array().unwrap().last().unwrap();
@@ -378,16 +385,63 @@ fn a_job_gets_input_only_when_asked_to() {
 }
 
 #[test]
-fn a_size_that_cannot_be_read_is_refused() {
+fn a_job_runs_also_when_nobody_reads_what_is_said_about_it() {
+    let mut computer = Computer::watched();
+    computer.kill_vitals();
+    computer.let_go("all");
+    for command in ["when", "run"] {
+        let mut job = computer.job(command, &["--now"]);
+        if command == "run" {
+            job = computer.vitals(&["run", "--port", &computer.port.to_string(), "--"]);
+            job.arg(env::current_exe().unwrap())
+                .args(["--exact", "job"])
+                .env("JOB", command)
+                .env("JOB_FOLDER", computer.folder.path())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped());
+        }
+        let mut job = Ended(job.spawn().unwrap());
+        drop(job.0.stderr.take());
+        assert_eq!(ended(&mut job), Some(0));
+        assert!(computer.notes().contains(&format!("end {command}")));
+    }
+}
+
+#[test]
+fn a_long_line_can_be_shown() {
+    let computer = Computer::watched();
+    for number in 0..150 {
+        let job = json!({
+            "id": format!("job-{number}"),
+            "name": "x".repeat(200),
+            "pid": std::process::id(),
+        });
+        let answer = client::ask(computer.port, "POST", "/v1/line", &job.to_string());
+        assert_eq!(answer.unwrap().0, 200);
+    }
+    let port = computer.port.to_string();
+    let shown = computer
+        .vitals(&["line", "--port", &port])
+        .output()
+        .unwrap();
+    assert!(shown.status.success());
+    let shown = String::from_utf8(shown.stdout).unwrap();
+    assert!(shown.contains("(job-149)"), "{shown}");
+}
+
+#[test]
+fn an_option_that_makes_no_sense_is_refused() {
     let computer = Computer::watched();
     for wrong in [
         ["--memory", "6"],
         ["--memory", "-6G"],
         ["--disk", "manyG"],
         ["--cpu", "NaN"],
+        ["--kind", ""],
     ] {
         let (code, said) = finish(Ended(computer.job("a", &wrong).spawn().unwrap()));
         assert_eq!(code, Some(127), "{said}");
+        assert!(!said.contains("does not answer"), "{said}");
     }
     assert_eq!(computer.notes(), [""; 0]);
 }

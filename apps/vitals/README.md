@@ -123,7 +123,7 @@ Another program can use the line without `when`: send the job to `POST /v1/line`
 | --- | --- |
 | `id`, `name`, `kind`, `ref` | as in a run; the `id` has only letters, digits, dots, dashes and underscores |
 | `pid` | the process that waits. When it is gone, so is its place |
-| `cores`, `memoryBytes`, `diskBytes` | what it needs. The disk is the one with your home folder, and its promise counts until the job ends |
+| `cores`, `memoryBytes`, `diskBytes` | what it needs. The disk is the one with your home folder. Nobody measures what a job writes there, so its promise counts in full until it ends or hangs |
 | `now` | `true` starts it at once |
 | `state` | `waiting` or `running` |
 | `since`, `start` | when it came and when it could start |

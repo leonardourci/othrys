@@ -2,7 +2,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use othrys_vitals::{
     history::CoresUsed,
     home::Home,
-    line::{Alone, Asked, Job, Machine, Needs, Refusal, State, WaitingLine, WaitsFor},
+    line::{looks_in, Alone, Asked, Job, Machine, Needs, Refusal, State, WaitingLine, WaitsFor},
     log,
     processes::{Process, Processes},
     reading::Space,
@@ -20,7 +20,9 @@ struct Computer {
     line: WaitingLine,
     now: DateTime<Utc>,
     pids: Vec<u32>,
+    looks_in_one: u32,
     using: HashMap<String, Using>,
+    cpu: HashMap<u32, Duration>,
     cores_in_use: f64,
     memory_in_use: u64,
 }
@@ -52,7 +54,9 @@ impl Computer {
             line: WaitingLine::default(),
             now: "2026-12-25T10:00:00Z".parse().unwrap(),
             pids: Vec::new(),
+            looks_in_one: 1,
             using: HashMap::new(),
+            cpu: HashMap::new(),
             cores_in_use: 2.0,
             memory_in_use: 8,
         }
@@ -90,17 +94,23 @@ impl Computer {
     }
 
     fn look(&mut self) {
+        for (id, using) in &self.using {
+            let cpu = self.cpu.entry(unknown(id).pid).or_default();
+            *cpu += Duration::from_secs(5).mul_f64(using.cores);
+        }
         let processes = self.pids.iter().map(|id| Process {
             id: *id,
             parent: 1,
             started: 1,
-            cpu: Duration::ZERO,
+            cpu: self.cpu.get(id).copied().unwrap_or_default(),
             memory_bytes: 0,
         });
         let processes = Processes::of(processes.collect());
         let (home, machine) = (self.home(), self.machine());
         let using = |id: &str| self.using.get(id).copied();
-        self.line.look(&processes, &machine, using, self.now, &home);
+        let looks = self.looks_in_one;
+        self.line
+            .look(&processes, &machine, using, looks, self.now, &home);
         self.now += TimeDelta::seconds(5);
     }
 
@@ -240,6 +250,43 @@ fn a_small_job_passes_a_large_one_but_not_for_ever() {
 }
 
 #[test]
+fn many_that_could_start_at_once_do_not_pass_a_large_job_together() {
+    let mut computer = Computer::new();
+    computer.ask(unknown("alone"));
+    computer.ask(asked("large", 1.0, 28));
+    for id in ["1", "2", "3", "4", "5", "6", "7"] {
+        computer.ask(asked(id, 0.1, 1));
+    }
+    computer.memory_in_use = 10;
+    computer.end("alone");
+    assert_eq!(computer.running(), ["1", "2", "3", "4", "5"]);
+    assert_eq!(computer.waiting(), ["large", "6", "7"]);
+}
+
+#[test]
+fn a_job_whose_process_cannot_be_seen_keeps_its_place_and_its_time() {
+    let mut computer = Computer::new();
+    computer.cores_in_use = 15.0;
+    computer.ask(asked("a", 4.0, 1));
+    for _ in 0..TEN_MINUTES {
+        computer.kill("a");
+        let again = Asked {
+            position: Some(1),
+            ..asked("a", 4.0, 1)
+        };
+        computer.ask(again);
+        computer.kill("a");
+        computer.look();
+    }
+    let said: Vec<String> = computer
+        .log()
+        .into_iter()
+        .map(|[action, ..]| action)
+        .collect();
+    assert_eq!(said, ["wait", "start"]);
+}
+
+#[test]
 fn a_job_nobody_knows_takes_its_turn_alone() {
     let mut computer = Computer::new();
     computer.ask(asked("a", 1.0, 1));
@@ -313,6 +360,34 @@ fn a_job_waits_ten_minutes_for_other_programs_and_then_starts() {
 }
 
 #[test]
+fn a_late_look_counts_for_those_it_missed() {
+    let seconds = |seconds| looks_in(Duration::from_secs(seconds));
+    assert_eq!([0, 5, 6, 11, 15, 3_600].map(seconds), [1, 1, 1, 2, 3, 4]);
+
+    let mut computer = Computer::new();
+    computer.cores_in_use = 15.0;
+    computer.looks_in_one = 3;
+    computer.ask(asked("a", 4.0, 1));
+    computer.looks(TEN_MINUTES / 3 - 1);
+    assert_eq!(computer.running(), [""; 0]);
+    computer.looks(1);
+    assert_eq!(computer.running(), ["a"]);
+}
+
+#[test]
+fn a_job_started_after_the_processes_were_read_keeps_its_place() {
+    let mut computer = Computer::new();
+    computer.ask(asked("a", 4.0, 20));
+    computer.kill("a");
+    computer.look();
+    assert_eq!(computer.running(), ["a"]);
+    for _ in 0..6 {
+        computer.look();
+    }
+    assert!(computer.line.is_empty());
+}
+
+#[test]
 fn a_job_that_hangs_keeps_no_room_until_it_works_again() {
     let mut computer = Computer::new();
     computer.ask(asked("hangs", 10.0, 20));
@@ -326,6 +401,11 @@ fn a_job_that_hangs_keeps_no_room_until_it_works_again() {
     assert!(computer
         .log()
         .contains(&["idle", "", "hangs"].map(str::to_owned)));
+
+    computer.cpu.clear();
+    computer.looks(1);
+    let losing_a_child_is_work = ["works_again", "", "hangs"].map(str::to_owned);
+    assert!(computer.log().contains(&losing_a_child_is_work));
 
     computer.uses("hangs", 3.0, 2);
     computer.looks(1);
@@ -381,7 +461,7 @@ fn a_place_is_given_back_when_its_process_is_gone_or_another_took_its_id() {
     let processes = Processes::of(vec![other]);
     computer
         .line
-        .look(&processes, &machine, |_| None, computer.now, &home);
+        .look(&processes, &machine, |_| None, 1, computer.now, &home);
     assert!(computer.line.is_empty());
 }
 
@@ -421,6 +501,9 @@ fn a_restart_keeps_the_order_and_what_was_promised() {
     computer.ask(asked("a", 4.0, 20));
     computer.ask(asked("b", 4.0, 20));
     computer.ask(asked("c", 4.0, 20));
+    computer.look();
+    let saved = fs::read_to_string(computer.folder.path().join("line.json")).unwrap();
+    assert!(!saved.contains(r#""process":null"#), "{saved}");
     computer.line = WaitingLine::open(&computer.home());
     computer.looks(3);
     assert_eq!(computer.running(), ["a"]);
@@ -433,7 +516,7 @@ fn a_damaged_line_is_built_again_in_the_old_order() {
     fs::write(computer.folder.path().join("line.json"), "[{\"job\":").unwrap();
     computer.line = WaitingLine::open(&computer.home());
     assert_eq!(computer.log()[0][0], "read");
-    for (id, position) in [("c", 3), ("a", 1), ("d", 4), ("b", 2)] {
+    for (id, position) in [("c", 3), ("a", 1), ("c", 2), ("d", 4), ("b", 2)] {
         let back = Asked {
             position: Some(position),
             ..asked(id, 4.0, 20)
