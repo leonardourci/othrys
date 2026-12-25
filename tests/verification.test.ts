@@ -490,7 +490,7 @@ test(
     } = readWorkflow({ file: 'vitals.yml' }).jobs.checks.strategy.matrix
     const onPullRequests = runner.filter((name: string) => !onlyOnMain.runner.includes(`'${name}'`))
     expect(onPullRequests).toHaveLength(runner.length - 1)
-    expect(checks.filter(check => check.startsWith('Vitals on '))).toEqual(onPullRequests.map((name: string) => `Vitals on ${name}`))
+    expect(checks.filter((check: string) => check.startsWith('Vitals on '))).toEqual(onPullRequests.map((name: string) => `Vitals on ${name}`))
   },
 )
 
