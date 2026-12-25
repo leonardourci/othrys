@@ -3,7 +3,7 @@ import { basename, dirname, extname, join } from 'node:path'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
-import { polisFor } from '#poleis/poleis.service.ts'
+import { poleisOfProject } from '#poleis/poleis.service.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
@@ -48,7 +48,7 @@ const polisOfTitan = ({
   return settings && (settings.polis ?? DEFAULT_POLIS)
 }
 
-function poleisOfProject({
+function poleisOfNamedProject({
   document,
   project,
 }: {
@@ -60,16 +60,11 @@ function poleisOfProject({
     , settings,
   ] = Object.entries(document.projects)
     .find(([name]) => projectFolderName({ name }) === folder) ?? []
-  const covering = settings?.repo ? polisFor({ folders: [settings.repo] }) : undefined
 
-  if (covering?.folder) {
-    return [covering.polis]
-  }
-
-  return (settings?.titans ?? []).flatMap(titan => polisOfTitan({
+  return settings ? poleisOfProject({
     document,
-    titan,
-  }) ?? [])
+    project: settings,
+  }) : []
 }
 
 // KEEP: a card that did not change stays the same object, so each is searched once.
@@ -129,7 +124,7 @@ function* listedSteps(): Generator<void, Listed[]> {
   const projects = [...new Set(files.flatMap(({ head }) => head.project ?? []))]
   const ofProjects = new Map(projects.map(project => [
     project,
-    poleisOfProject({
+    poleisOfNamedProject({
       document,
       project,
     }),
