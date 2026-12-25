@@ -772,7 +772,7 @@ test(
         { name: taskLink },
       )
         .click()
-      await expect.poll(() => page.locator(`[data-task="${task.id}"] .card-open`).getAttribute('aria-expanded')).toBe('true')
+      await page.locator(`[data-floating-card="${task.id}"]`).waitFor()
     } finally {
       await setFocusMode({
         titan,

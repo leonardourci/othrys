@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { isEditing } from '#web-shared/ui/focus.ts'
+import { scrollParent } from '#web-shared/ui/scroll-parent.ts'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { ownOwner, setOwnRange, useOwnRange } from './touch-selection.ts'
 import { lineBoxes, nearestWord, readWords, relocate, wordsRange, type Word } from './touch-words.ts'
@@ -41,16 +42,6 @@ type Grab = ({
   event: ReactPointerEvent<HTMLButtonElement>
   lift: number
 }) => void
-
-function scrollParent({ element }: { element: HTMLElement }) {
-  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) {
-      return parent
-    }
-  }
-
-  return null
-}
 
 const near = ({
   from,

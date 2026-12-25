@@ -1,9 +1,11 @@
-import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { DocumentEntry } from '#documents/list.ts'
 import { memoryPath, saveMemory } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
+import { fakeLavish } from '../setup/lavish.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { removeScratch } from '../setup/scratch.ts'
 import { taskFolder } from '../setup/task-folder.ts'
@@ -64,13 +66,15 @@ const headed = ({
 
 const inPoleis = async () => {
   const kept = savedSettings().poleis
+  const mine = await othrys.titan()
+  const theirs = await othrys.titan()
   onTestFinished(() => editSettings({
     change: ({ document }) => {
       document.poleis = kept
+      delete document.titans[mine.id]!.polis
+      delete document.titans[theirs.id]!.polis
     },
   }))
-  const mine = await othrys.titan()
-  const theirs = await othrys.titan()
   editSettings({
     change: ({ document }) => {
       document.poleis = Object.fromEntries([
@@ -951,5 +955,124 @@ test.for([
       { name: 'the page' },
     ).click()
     await expect.poll(shown).toContain('Written as a page')
+  },
+)
+
+async function polisWithDrawing({ title }: { title: string }) {
+  const { mine } = await inPoleis()
+  fakeLavish()
+  await mine.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--key',
+      'shelf',
+      '--title',
+      'Sort the shelf',
+    ],
+  })
+  const folder = mkdtempSync(join(
+    tmpdir(),
+    'pages-',
+  ))
+  onTestFinished(() => rmSync(
+    folder,
+    {
+      recursive: true,
+      force: true,
+    },
+  ))
+  const file = join(
+    folder,
+    'shelf.html',
+  )
+
+  for (const wood of [
+    'walnut',
+    'birch',
+  ]) {
+    writeFileSync(
+      file,
+      `<!doctype html><title>${title}</title><p>All in ${wood}</p>`,
+    )
+    await mine.owner({
+      args: [
+        'drawing',
+        '--task',
+        'shelf',
+        '--page',
+        file,
+      ],
+    })
+  }
+
+  return mine
+}
+
+test(
+  'a drawing stands once in the Documents of its polis and is found by the words of its newest version',
+  async () => {
+    const mine = await polisWithDrawing({ title: 'Three ways to sort' })
+    const commands = await mine.page()
+    const found = async ({
+      polis,
+      query,
+    }: {
+      polis: string
+      query: string
+    }) => (await commands.send({
+      name: 'documents',
+      args: [
+        'list',
+        polis,
+        '0',
+        query,
+      ],
+    }) as unknown as { documents: DocumentEntry[] }).documents.map(({ title }) => title)
+    expect(await found({
+      polis: 'mine',
+      query: 'three ways',
+    })).toEqual(['Three ways to sort'])
+    expect(await found({
+      polis: 'mine',
+      query: 'walnut',
+    })).toEqual([])
+    expect(await found({
+      polis: 'theirs',
+      query: 'birch',
+    })).toEqual([])
+    commands.close()
+  },
+)
+
+test(
+  'a drawing found in the Documents opens on its task',
+  async () => {
+    const mine = await polisWithDrawing({ title: 'Two shop windows' })
+    const {
+      page,
+      list,
+      field,
+    } = await openDocuments({ titanId: mine.id })
+    await field.fill('two shop')
+    await expect.poll(() => list.getByRole('listitem').count()).toBe(1)
+    await list.getByRole(
+      'button',
+      { name: 'Two shop windows' },
+    ).click()
+    const drawing = page.getByRole(
+      'region',
+      { name: 'Drawing Two shop windows' },
+    )
+    await drawing.locator('iframe').contentFrame()
+      .getByText('All in birch')
+      .waitFor()
+    await page.keyboard.press('Escape')
+    await drawing.waitFor({ state: 'detached' })
+    await page.getByRole(
+      'dialog',
+      { name: 'Sort the shelf' },
+    ).waitFor()
   },
 )

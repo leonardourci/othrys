@@ -4,6 +4,7 @@ import { forgetReadings, onAccountsChanged, pageAccounts } from '#usage/usage.se
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
+import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
 import { activatePendingBuild } from '#upgrade/pending.ts'
@@ -638,6 +639,14 @@ export async function startServer({
           error: 'method not allowed',
           code: 'METHOD_NOT_ALLOWED',
         },
+      })
+    }
+
+    if (isInstallPath({ path })) {
+      return serveInstall({
+        path,
+        req,
+        res,
       })
     }
 
