@@ -1,0 +1,451 @@
+{
+  "version": "0.1.0",
+  "name": "studio",
+  "computer": "studio",
+  "from": "2026-12-24T19:00:00Z",
+  "to": "2026-12-24T21:00:00Z",
+  "points": [
+    {
+      "at": "2026-12-24T19:00:00Z",
+      "minutes": 2,
+      "cores": {
+        "total": 15,
+        "inUse": 5.9,
+        "most": 6.5
+      },
+      "heat": {
+        "celsius": 85.6,
+        "mostCelsius": 87.4,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 35060170752
+      }
+    },
+    {
+      "at": "2026-12-24T19:05:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 7.5,
+        "most": 10.2
+      },
+      "heat": {
+        "celsius": 92.9,
+        "mostCelsius": 101.0,
+        "hotMinutes": 2
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 34201269043
+      }
+    },
+    {
+      "at": "2026-12-24T19:10:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 9.8,
+        "most": 11.4
+      },
+      "heat": {
+        "celsius": 88.2,
+        "mostCelsius": 95.7,
+        "hotMinutes": 5
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 36953990758
+      }
+    },
+    {
+      "at": "2026-12-24T19:15:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 8.8,
+        "most": 11.0
+      },
+      "heat": {
+        "celsius": 85.9,
+        "mostCelsius": 88.7,
+        "hotMinutes": 5
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 37407532646
+      }
+    },
+    {
+      "at": "2026-12-24T19:20:00Z",
+      "minutes": 4,
+      "cores": {
+        "total": 15,
+        "inUse": 9.4,
+        "most": 10.3
+      },
+      "heat": {
+        "celsius": 84.6,
+        "mostCelsius": 86.7,
+        "hotMinutes": 2
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 39037259776
+      }
+    },
+    {
+      "at": "2026-12-24T19:25:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 9.7,
+        "most": 10.6
+      },
+      "heat": {
+        "celsius": 84.2,
+        "mostCelsius": 87.3,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 35131726233
+      }
+    },
+    {
+      "at": "2026-12-24T19:30:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 13.0,
+        "most": 14.6
+      },
+      "heat": {
+        "celsius": 75.8,
+        "mostCelsius": 78.3,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 38209326284
+      }
+    },
+    {
+      "at": "2026-12-24T19:35:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 11.2,
+        "most": 15.0
+      },
+      "heat": {
+        "celsius": 79.7,
+        "mostCelsius": 86.1,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 37888498073
+      }
+    },
+    {
+      "at": "2026-12-24T19:40:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 9.8,
+        "most": 11.2
+      },
+      "heat": {
+        "celsius": 81.0,
+        "mostCelsius": 85.9,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 37091082240
+      }
+    },
+    {
+      "at": "2026-12-24T19:45:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 8.4,
+        "most": 9.0
+      },
+      "heat": {
+        "celsius": 85.9,
+        "mostCelsius": 89.2,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 36955661926
+      }
+    },
+    {
+      "at": "2026-12-24T19:50:00Z",
+      "minutes": 4,
+      "cores": {
+        "total": 15,
+        "inUse": 6.7,
+        "most": 7.8
+      },
+      "heat": {
+        "celsius": 88.6,
+        "mostCelsius": 91.6,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 36615544832
+      }
+    },
+    {
+      "at": "2026-12-24T19:55:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 10.4,
+        "most": 13.3
+      },
+      "heat": {
+        "celsius": 80.5,
+        "mostCelsius": 88.3,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 38369276723
+      }
+    },
+    {
+      "at": "2026-12-24T20:00:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 7.3,
+        "most": 8.5
+      },
+      "heat": {
+        "celsius": 85.0,
+        "mostCelsius": 87.0,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 37009234329
+      }
+    },
+    {
+      "at": "2026-12-24T20:05:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 5.3,
+        "most": 6.3
+      },
+      "heat": {
+        "celsius": 85.6,
+        "mostCelsius": 89.7,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 40309260288
+      }
+    },
+    {
+      "at": "2026-12-24T20:10:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 6.6,
+        "most": 8.4
+      },
+      "heat": {
+        "celsius": 91.5,
+        "mostCelsius": 97.1,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 39205620940
+      }
+    },
+    {
+      "at": "2026-12-24T20:15:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 7.3,
+        "most": 8.4
+      },
+      "heat": {
+        "celsius": 94.0,
+        "mostCelsius": 95.1,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 35202007040
+      }
+    },
+    {
+      "at": "2026-12-24T20:20:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 5.9,
+        "most": 7.4
+      },
+      "heat": {
+        "celsius": 84.9,
+        "mostCelsius": 89.0,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 35270554419
+      }
+    },
+    {
+      "at": "2026-12-24T20:25:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 6.5,
+        "most": 8.5
+      },
+      "heat": {
+        "celsius": 88.2,
+        "mostCelsius": 92.5,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 37004656640
+      }
+    },
+    {
+      "at": "2026-12-24T20:30:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 4.8,
+        "most": 7.4
+      },
+      "heat": {
+        "celsius": 72.8,
+        "mostCelsius": 87.7,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 39599639756
+      }
+    },
+    {
+      "at": "2026-12-24T20:35:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 5.5,
+        "most": 7.6
+      },
+      "heat": {
+        "celsius": 83.1,
+        "mostCelsius": 88.3,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 35960697651
+      }
+    },
+    {
+      "at": "2026-12-24T20:40:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 8.4,
+        "most": 10.3
+      },
+      "heat": {
+        "celsius": 69.5,
+        "mostCelsius": 74.0,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 38732434636
+      }
+    },
+    {
+      "at": "2026-12-24T20:45:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 5.7,
+        "most": 9.2
+      },
+      "heat": {
+        "celsius": 79.2,
+        "mostCelsius": 91.9,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 37284302028
+      }
+    },
+    {
+      "at": "2026-12-24T20:50:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 5.0,
+        "most": 7.1
+      },
+      "heat": {
+        "celsius": 77.0,
+        "mostCelsius": 89.9,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 38717050060
+      }
+    },
+    {
+      "at": "2026-12-24T20:55:00Z",
+      "minutes": 5,
+      "cores": {
+        "total": 15,
+        "inUse": 4.0,
+        "most": 5.3
+      },
+      "heat": {
+        "celsius": 70.7,
+        "mostCelsius": 74.8,
+        "hotMinutes": 0
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 36264552038
+      }
+    }
+  ],
+  "hottest": {
+    "at": "2026-12-24T19:09:00Z",
+    "celsius": 101.0
+  },
+  "hot": {
+    "times": 1,
+    "minutes": 14,
+    "first": "2026-12-24T19:08:00Z"
+  },
+  "since": "2026-12-24T19:03:00Z"
+}

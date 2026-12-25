@@ -6,7 +6,7 @@ use crate::{
 };
 use chrono::{DateTime, SubsecRound, Utc};
 use serde::{Deserialize, Serialize};
-use std::fmt;
+use std::{fmt, path::PathBuf};
 use sysinfo::{Disks, System};
 
 const HOT_SHARE: f64 = 0.1;
@@ -171,7 +171,7 @@ pub fn memory() -> Option<Space> {
 }
 
 pub fn home_disk() -> Option<Space> {
-    let home = std::env::home_dir()?.canonicalize().ok()?;
+    let home = home_folder_to_match_mounts()?;
     let disks = Disks::new_with_refreshed_list().ok()?;
     let disk = disks
         .iter()
@@ -183,7 +183,15 @@ pub fn home_disk() -> Option<Space> {
     })
 }
 
-fn rounded(value: f64, digits: i32) -> f64 {
+fn home_folder_to_match_mounts() -> Option<PathBuf> {
+    let home = std::env::home_dir()?;
+    if cfg!(windows) {
+        return Some(home);
+    }
+    home.canonicalize().ok()
+}
+
+pub fn rounded(value: f64, digits: i32) -> f64 {
     let scale = 10_f64.powi(digits);
     (value * scale).round() / scale
 }

@@ -49,13 +49,22 @@ pub fn append(home: &Home, minute: &Minute) -> io::Result<()> {
     file.write_all(format!("{start}{line}\n").as_bytes())
 }
 
-pub fn between(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Minute> {
+pub fn between(
+    home: &Home,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> impl Iterator<Item = Minute> {
     home.day_files(FOLDER)
-        .iter()
-        .filter(|(day, _)| (from.date_naive()..=to.date_naive()).contains(day))
-        .flat_map(|(_, file)| minutes_in(file))
-        .filter(|minute| minute.at >= from && minute.at < to)
-        .collect()
+        .into_iter()
+        .filter(move |(day, _)| (from.date_naive()..=to.date_naive()).contains(day))
+        .flat_map(|(_, file)| minutes_in(&file))
+        .filter(move |minute| minute.at >= from && minute.at < to)
+}
+
+pub fn since(home: &Home) -> Option<DateTime<Utc>> {
+    home.day_files(FOLDER)
+        .into_iter()
+        .find_map(|(_, file)| Some(minutes_in(&file).first()?.at))
 }
 
 fn minutes_in(file: &Path) -> Vec<Minute> {
