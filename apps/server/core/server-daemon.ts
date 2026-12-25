@@ -72,6 +72,7 @@ import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 const SOCKET_DEFLATE_MIN_BYTES = 1024
 const HEAT_CHECK_MS = 30_000
+const CALM_AFTER_START_MS = 60_000
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
 const pageArgs = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(arg => typeof arg === 'string')
@@ -117,6 +118,7 @@ export async function startServer({
   // How often the process line is written; tests shorten it.
   processLineMs?: number
   heatCheckMs?: number
+  calmAfterStartMs?: number
   upgradeCheckNow?(): number
   mergeChecks?: {
     delay: number
@@ -1768,6 +1770,7 @@ export async function startServer({
   const startOver = Promise.withResolvers<void>()
   fillRanDays({
     startOver: startOver.promise,
+    calmMs: options.calmAfterStartMs ?? CALM_AFTER_START_MS,
     stopped: () => closed,
   })
 
@@ -1798,7 +1801,7 @@ export async function startServer({
     run: async () => {
       if (!closed) {
         await updateProgram()
-        tellRunsOfBefore()
+        void tellRunsOfBefore()
         await startOver.promise
         await readChartsAhead()
       }

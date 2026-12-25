@@ -11,6 +11,7 @@ import { updateProgram } from '#machines/machines.service.ts'
 import { othrysHome } from '#store/paths.ts'
 import { watchAgent } from '#workers/agent-memory.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { removeScratch } from './setup/scratch.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { fakeTailscale } from './setup/tailscale.ts'
 import { fakeVitals, fakeVitalsProgram } from './setup/vitals.ts'
@@ -610,6 +611,41 @@ test(
 
     expect(vitals.asked.filter(url => url.startsWith('GET /v1/runs'))).toEqual([])
     expect(logLines({ operation: 'times.read' }).filter(line => line.count !== undefined && line.at > worked)).toEqual([])
+  },
+)
+
+test(
+  'a missed turn is told as soon as othrys-vitals is back, also before the old days are filled in',
+  async () => {
+    const vitals = await fakeVitals()
+    vitals.keepRuns({ runs: [] })
+    await useMachines({ here: vitals.address })
+    await othrys.restart({
+      calmAfterStartMs: 60 * MINUTE_MS,
+      whileStopped: () => removeScratch({
+        path: join(
+          othrysHome(),
+          'ran',
+        ),
+      }),
+    })
+    const titan = await othrys.titan()
+    vitals.sleep()
+    await titan.owner({ args: ['machines'] })
+    const { id } = await workedTask({
+      titan,
+      key: 'missed-early',
+    })
+    vitals.wake()
+    await until({
+      what: 'the missed turn in othrys-vitals',
+      check: async () => {
+        await titan.owner({ args: ['machines'] })
+
+        return vitals.keptRuns().some(run => run.ref === id && run.end)
+      },
+    })
+    await othrys.restart()
   },
 )
 

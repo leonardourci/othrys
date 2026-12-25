@@ -3,7 +3,7 @@ import { log } from '#core/diagnostics.ts'
 import { readSettings } from '#settings/store.ts'
 import { TitanError } from '#store/errors.ts'
 import { pointerOf } from '#tasks/ran-days.ts'
-import { stretchesBetween } from '#tasks/times.ts'
+import { daysFilled, stretchesSaved } from '#tasks/times.ts'
 import { agentPid } from '#workers/agent-memory.ts'
 import { machinesIn } from './model.ts'
 import { machineProgram } from './program.ts'
@@ -74,12 +74,11 @@ async function tellSince({
     run.id,
     run,
   ]))
-  const stretches = await stretchesBetween({
+  const stretches = stretchesSaved({
     period: {
       from: Date.parse(windowStart),
       to: Date.parse(windowEnd),
     },
-    canWait: true,
   })
 
   for (const stretch of stretches) {
@@ -217,6 +216,7 @@ export function tellTurn({ ...turn }: Turn): void {
   )
 }
 
-export const tellRunsOfBefore = () => tellRuns({
-  since: timeText({ at: Date.now() - LOOK_BACK_MS }),
-})
+export async function tellRunsOfBefore(): Promise<void> {
+  await daysFilled()
+  tellRuns({ since: timeText({ at: Date.now() - LOOK_BACK_MS }) })
+}

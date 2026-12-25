@@ -17,7 +17,6 @@ const LONGEST_COMMANDS = 10
 const SECOND_MS = 1000
 const MINUTE_SECONDS = 60
 const HOUR_MINUTES = 60
-const CALM_AFTER_START_MS = 60_000
 const LOOK_AGAIN_MS = 250
 const PAUSE_BETWEEN_STEPS_MS = 25
 const STRETCHES_IN_A_STEP = 500
@@ -262,6 +261,9 @@ const finishedStretches = ({
   }))
 
 let firstFilling: Promise<void> | undefined
+
+export const daysFilled = () => firstFilling ?? Promise.resolve()
+
 let somebodyWaits = false
 
 const nextStep = () => sleep(somebodyWaits ? 0 : PAUSE_BETWEEN_STEPS_MS)
@@ -331,9 +333,11 @@ async function fillDays({
 
 export function fillRanDays({
   startOver,
+  calmMs,
   stopped,
 }: {
   startOver: Promise<void>
+  calmMs: number
   stopped(): boolean
 }): void {
   forgetDays()
@@ -341,7 +345,7 @@ export function fillRanDays({
   const missingFrom = turnsMayBeMissingFrom()
 
   const calm = async () => {
-    const until = Date.now() + CALM_AFTER_START_MS
+    const until = Date.now() + calmMs
 
     while (!somebodyWaits && !stopped() && Date.now() < until) {
       await sleep(LOOK_AGAIN_MS)
@@ -384,18 +388,7 @@ function runningNow({ now }: { now: number }): (Stretch & { open: true })[] {
 
 export type RanStretch = Stretch & { open?: true }
 
-export async function stretchesBetween({
-  period,
-  canWait = false,
-}: {
-  period: MsPeriod
-  canWait?: boolean
-}): Promise<RanStretch[]> {
-  if (firstFilling) {
-    somebodyWaits ||= !canWait
-    await firstFilling
-  }
-
+export function stretchesSaved({ period }: { period: MsPeriod }): RanStretch[] {
   const started = performance.now()
   const stretches = [
     ...savedStretches({ period }),
@@ -408,6 +401,15 @@ export async function stretchesBetween({
   })
 
   return stretches
+}
+
+export async function stretchesBetween({ period }: { period: MsPeriod }): Promise<RanStretch[]> {
+  if (firstFilling) {
+    somebodyWaits = true
+    await firstFilling
+  }
+
+  return stretchesSaved({ period })
 }
 
 async function ranBetween({

@@ -271,7 +271,7 @@ export { unreadHeatLines } from './heat-lines.ts'
 
 export async function installProgram(): Promise<void> {
   await installOwnProgram()
-  tellRunsOfBefore()
+  void tellRunsOfBefore()
 }
 
 const notThere = () => undefined
