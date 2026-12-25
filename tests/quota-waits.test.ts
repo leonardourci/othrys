@@ -3329,7 +3329,11 @@ const accountOf = ({
 }: {
   titan: Titan
   key: string
-}) => Object.values(loadTitan({ titanId: titan.id }).state.cards).find(card => card.key === key)?.agent?.account
+}) => {
+  const cards = Object.values(loadTitan({ titanId: titan.id }).state.cards)
+
+  return cards.find(card => card.key === key)?.agent?.account
+}
 
 const sessionsIn = ({ folder }: { folder: string }) =>
   app.claude.sessions.filter(session => session.cwd === folder)
