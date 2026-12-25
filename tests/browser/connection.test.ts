@@ -159,7 +159,7 @@ test(
             sockets++
             const server = socket.connectToServer()
             server.onMessage(message => {
-              if (standing) {
+              if (standing && JSON.parse(String(message)).type === 'pong') {
                 held.push(() => socket.send(message))
               } else {
                 socket.send(message)
