@@ -1,4 +1,4 @@
-// Runs for: apps/server/memory, apps/server/tasks, apps/server/titan
+// Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/tasks, apps/server/titan
 import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#core/store.ts'
 import { writeTaskStateSteps } from '#tasks/state-file.ts'

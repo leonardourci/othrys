@@ -33,6 +33,8 @@ Here the files of one folder went to several, and the imports with them: `#web-t
 | `apps/web/src/workers/` | the account and model pickers, dispatch and usage to `apps/web/src/accounts/`; what shows an agent and its settings to `apps/web/src/agents/` |
 | `apps/web/src/app/` | the `connection*` files and `pending-state.ts` to `apps/web/src/connection/`, the `polis-*` files to `apps/web/src/poleis/`, the `titan-*` files to `apps/web/src/titan/`; the rest stays |
 | `apps/web/src/core/`, `apps/web/src/whats-new/` | `platform.ts` to `apps/web/src/shared/`, `whats-new.tsx` to `apps/web/src/changelog/` |
+| `apps/server/titan/` | what reads a conversation (history, transcripts, threads, drafts, mentions, images) to `apps/server/chat/`; `chat-queue.ts`, `processed-cli.ts`, `received.ts`, `send-cli.ts`, `task-messages.ts` and `update-queue.ts` to `apps/server/messages/`; the `inscribe-*` files to `apps/server/memory/`; the rest stays |
+| `apps/server/chat/` | stays, but its files now start with `log-`: `rows.ts` is `log-rows.ts` |
 
 ## Open branches
 

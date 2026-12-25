@@ -1,4 +1,4 @@
-// Runs for: apps/server/poleis, apps/server/preferences, apps/server/settings, apps/server/titan, apps/web/src/settings, scripts/settings-schema, settings.schema.json
+// Runs for: apps/server/chat, apps/server/messages, apps/server/poleis, apps/server/preferences, apps/server/settings, apps/server/titan, apps/web/src/settings, scripts/settings-schema, settings.schema.json
 // Holds: `settings.json` as the truth for every setting: hand edits applied and recorded, an invalid edit kept out until fixed, each Titan's own helper and recheck interval, Titan names and projects, dispatch and accounts, the one-time move from older homes, `settings.schema.json` matching the code and refusing an edit at its key, export and restore with its dry run and version line, and `setup check` naming unlinked memory files, columns and GitHub repositories.
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
