@@ -1218,13 +1218,9 @@ export async function startServer({
     return (await mount({ id })).url
   }
 
-  titanRemoval.replace = async ({
-    titanId: replacedId,
-    polis,
-  }) => {
+  titanRemoval.replace = async ({ polis }) => {
     const freshId = await createTitan({
       name: '',
-      attempt: `replace-${replacedId}`,
       polis,
     })
     await open({ id: freshId })
