@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest'
-import { nativeChanges, reduceNative, type NativeState } from '#core/native-state.ts'
+import type { TitanEvent, TitanState } from '#core/model.ts'
+import { nativeChanges, nativeFact, reduceNative, type NativeState } from '#core/native-state.ts'
+import { emptyTitan } from '#core/reducer.ts'
 import type { LogEntry } from '#store/log.ts'
 
 function deepFreeze({ value }: { value: unknown }): void {
@@ -26,6 +28,52 @@ const fact = ({
   id: `fact-${n}`,
   ...fields,
 }) as unknown as LogEntry
+
+test(
+  'a session that did not change is saved with Titan when its task leaves',
+  () => {
+    const before = {
+      ...emptyTitan(),
+      cards: { gone: { id: 'gone' } },
+      sessions: {
+        left: {
+          id: 'left',
+          taskId: 'gone',
+        },
+        own: { id: 'own' },
+      },
+    } as unknown as TitanState
+    const fact = nativeFact({
+      event: {
+        id: 'left-event',
+        seq: 1,
+        at: '2026-12-25T07:00:00Z',
+        actor: 'titan',
+        cardId: 'gone',
+        type: 'task.moved-out',
+        data: { to: 'other' },
+      } as unknown as TitanEvent,
+      before,
+      after: {
+        ...before,
+        cards: {},
+      },
+    })
+
+    expect(fact.change).toEqual([
+      {
+        path: [
+          'sessions',
+          'left',
+        ],
+        value: {
+          id: 'left',
+          taskId: 'gone',
+        },
+      },
+    ])
+  },
+)
 
 test(
   'a fact never changes the state it is applied to and leaves the branches it does not touch shared',
