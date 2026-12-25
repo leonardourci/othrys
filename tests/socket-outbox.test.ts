@@ -356,7 +356,7 @@ test(
 )
 
 test(
-  'a smaller activity refresh replaces an undrained snapshot for the same Titan',
+  'a smaller activity refresh replaces an undrained snapshot for the same Titan and goes before what was queued after it',
   () => {
     useFakeClock()
     const socket = slowSocket()
@@ -389,46 +389,24 @@ test(
       snapshot: true,
       message: current,
     })).toBe(true)
-    socket.drain()
-    expect(socket.sent).toEqual([
-      earlierActivity,
-      current,
-    ])
-    socket.close()
-  },
-)
-
-test(
-  'a queued activity refresh reaches the page before later sparse activity',
-  () => {
-    useFakeClock()
-    const socket = slowSocket()
-    const refresh: ServerMessage = {
-      type: 'latest',
-      messages: { first: null },
-      actions: {},
-    }
     const receipt: ServerMessage = {
       type: 'receipt',
       id: 'page-interest',
     }
-    const update: ServerMessage = {
+    const later: ServerMessage = {
       type: 'latest',
-      messages: { second: null },
+      scope: 'one',
+      messages: {later: null},
       actions: {},
     }
-
-    socket.send({
-      message: refresh,
-      snapshot: true,
-    })
     socket.send({ message: receipt })
-    socket.send({ message: update })
+    socket.send({ message: later })
     socket.drain()
     expect(socket.sent).toEqual([
-      refresh,
+      earlierActivity,
+      current,
       receipt,
-      update,
+      later,
     ])
     socket.close()
   },
@@ -472,32 +450,20 @@ test(
       },
     })).toBe(false)
     expect(vi.getTimerCount()).toBe(0)
-  },
-)
 
-test(
-  'a second oversized frame overflows while the first is waiting for the socket',
-  () => {
-    useFakeClock()
-    const socket = slowSocket()
-    const text = 'x'.repeat(1_500)
-    expect(socket.send({
+    const second = slowSocket()
+    const oversized = ({ id }: { id: string }) => second.send({
       message: {
         type: 'receipt',
-        id: 'first',
-        text,
+        id,
+        text: 'x'.repeat(1_500),
       },
-    })).toBe(true)
-    expect(socket.send({
-      message: {
-        type: 'receipt',
-        id: 'second',
-        text,
-      },
-    })).toBe(false)
-    expect(socket.disconnect).toHaveBeenCalledOnce()
-    socket.drain()
-    expect(socket.sent).toEqual([])
+    })
+    expect(oversized({ id: 'first' })).toBe(true)
+    expect(oversized({ id: 'second' })).toBe(false)
+    expect(second.disconnect).toHaveBeenCalledOnce()
+    second.drain()
+    expect(second.sent).toEqual([])
   },
 )
 

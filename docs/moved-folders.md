@@ -27,6 +27,8 @@ Here the files of one folder went to several, and the imports with them: `#web-t
 |---|---|
 | `apps/web/src/titan/` | `apps/web/src/chat/`, except `titan-agent.tsx`, `titan-head.tsx` and `titan-title.tsx`, which stay |
 | `apps/server/integrations/` | `github/` to `apps/server/github/`, `hooks/` to `apps/server/hooks/`, `command/run.ts` to `apps/server/agents/run-command.ts`, `cli.ts` to `apps/server/setup/integrations-cli.ts` |
+| `apps/web/src/models/`, `apps/web/src/usage/` | `apps/web/src/accounts/` |
+| `apps/web/src/workers/` | the account and model pickers, dispatch and usage to `apps/web/src/accounts/`; what shows an agent and its settings to `apps/web/src/agents/` |
 
 ## Open branches
 

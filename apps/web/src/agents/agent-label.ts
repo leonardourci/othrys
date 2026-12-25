@@ -1,8 +1,8 @@
 import type { AgentConfig } from '#workers/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import { useModels } from './agent-picker.tsx'
-import { modelOptions } from './model-options.ts'
-import { resolvedAccount, useTitanDispatch } from './heads-dispatch.ts'
+import { modelOptions } from '#web-accounts/model-options.ts'
+import { resolvedAccount, useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
 
 export function useAgentLabel({
   agent,

@@ -3,10 +3,10 @@ import { accountLabel } from '#workers/account-choice.ts'
 import type { Command } from '#web-app/connection.ts'
 import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { TooltipPanel, TooltipSection } from '#web-shared/ui/tooltip.tsx'
-import { useTitanDispatch } from './heads-dispatch.ts'
-import { Usage } from './usage.tsx'
-import { useUsageRefresh } from './usage-ring.tsx'
-import { cardLaunchLevel, LevelBars } from '#web-models/level-bars.tsx'
+import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
+import { Usage } from '#web-accounts/usage.tsx'
+import { useUsageRefresh } from '#web-accounts/usage-ring.tsx'
+import { cardLaunchLevel, LevelBars } from '#web-accounts/level-bars.tsx'
 
 export function AgentDetails({
   card,

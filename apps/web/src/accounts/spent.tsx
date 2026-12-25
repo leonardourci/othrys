@@ -1,5 +1,5 @@
 import { Disclosure } from '#web-shared/ui/disclosure-control.tsx'
-import { tokens } from '#web-workers/usage.tsx'
+import { tokens } from './usage.tsx'
 import { Bar } from './plan-windows.tsx'
 import type { HelperSpent } from './helper-spent.tsx'
 

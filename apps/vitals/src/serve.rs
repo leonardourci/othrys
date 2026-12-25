@@ -42,7 +42,7 @@ struct Service {
     home: Home,
     watch: Mutex<Watch>,
     runs: Mutex<Runs>,
-    /// Taken after `runs`, never before.
+    /// Locked after `runs`, never before, or two requests wait for each other.
     line: Mutex<WaitingLine>,
     repeats: Repeats,
 }

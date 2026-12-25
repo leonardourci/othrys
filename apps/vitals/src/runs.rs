@@ -113,7 +113,6 @@ struct Meter {
     using: Using,
 }
 
-/// What a run used when it was last looked at.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 pub struct Using {
     pub cores: f64,
@@ -403,7 +402,6 @@ fn check_times(
     Ok(())
 }
 
-/// The last runs of this name that were measured, the newest first.
 pub fn last_named(home: &Home, name: &str, today: NaiveDate) -> Vec<Run> {
     let oldest = today - DAYS_TO_LOOK_BACK;
     let days = home.day_files(FOLDER).into_iter().rev();

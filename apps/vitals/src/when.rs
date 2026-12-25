@@ -14,7 +14,6 @@ const NOTHING_RAN: i32 = 75;
 const ASK_EVERY: Duration = Duration::from_secs(5);
 /// Long enough for a restart of the service.
 const PATIENCE: Duration = Duration::from_secs(15);
-/// Without the service those behind start one after the other, not all at once.
 const BETWEEN_STARTS: Duration = Duration::from_secs(60);
 
 pub fn run(asked: Asked, wanted: Wanted) -> io::Result<i32> {
