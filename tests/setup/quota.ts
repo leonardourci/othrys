@@ -1,8 +1,9 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { onTestFinished } from 'vitest'
+import { onTestFinished, vi } from 'vitest'
 import { forgetReadings } from '#usage/usage.service.ts'
 import { othrysHome } from '#store/paths.ts'
+import type { Othrys } from './othrys.ts'
 import { removeScratch } from './scratch.ts'
 
 // A reading another test left for a shared login would pick the next test's account.
@@ -78,4 +79,49 @@ export function answerQuota({
       time => new Date(Date.parse(time) + since).toISOString(),
     ),
   )
+}
+
+// The first try carries the order to go on, later ones only point to it; each one ends with this line.
+export const TRY_AFTER_LIMIT = 'Othrys: Resumed after a pause.'
+
+// Refuses every try and keeps its time by the test's clock.
+export function refuseTries({
+  claude,
+  titanId,
+}: {
+  claude: Othrys['claude']
+  titanId: string
+}): {
+  times: string[]
+  stop(): void
+} {
+  const times: string[] = []
+  const { stop } = claude.plan({
+    titan: titanId,
+    match: ({ text }) => {
+      const isTry = text.includes(TRY_AFTER_LIMIT)
+
+      if (isTry) {
+        times.push(vi.getMockedSystemTime()!.toISOString().slice(
+          11,
+          16,
+        ))
+      }
+
+      return isTry
+    },
+    hold: true,
+    repeat: true,
+    quota: {
+      status: 'rejected',
+      rateLimitType: 'five_hour',
+      resetsAt: Date.parse('2099-01-01T21:00:00Z') / 1000,
+    },
+  })
+  onTestFinished(stop)
+
+  return {
+    times,
+    stop,
+  }
 }

@@ -1,11 +1,12 @@
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
+import { quietTryDue } from '#workers/account-waits.ts'
 import { useFakeClock } from './setup/clock.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
-import { answerQuota, type QuotaAnswer } from './setup/quota.ts'
+import { answerQuota, refuseTries, type QuotaAnswer } from './setup/quota.ts'
 import { editSettings } from './setup/settings-file.ts'
 
 const START = '2026-01-05T10:00:00Z'
@@ -239,6 +240,131 @@ test(
       check: () => session.received.some(text => text.includes('Anything new?')) && session.answered === session.received.length,
     })
     expect(stops()).toHaveLength(1)
+  },
+)
+
+test(
+  'an account that is out is read every five minutes and tried at once when it has room again, but not at every reading with room',
+  async () => {
+    const clock = useFakeClock({
+      now: START,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const folder = login({
+      name: 'out',
+      answer: 'spent',
+    })
+    login({
+      name: 'titans-own',
+      answer: 'week-only',
+    })
+    usePolis({
+      titan,
+      accounts: [
+        'claude:titans-own',
+        'claude:out',
+      ],
+    })
+    await titan.chat({ text: 'Good morning' })
+    await startAtWork({
+      titan,
+      key: 'stopped',
+      account: 'claude:out',
+      refused: true,
+    })
+    const sessions = () => othrys.claude.sessions.filter(({ cwd }) => cwd === titan.folder({ name: 'personal/stopped' }))
+    const allStopped = () => sessions().length > 0 && sessions().every(({ closed }) => closed)
+    await until({
+      what: 'the account to refuse the task',
+      check: allStopped,
+    })
+    const tries = refuseTries({
+      claude: othrys.claude,
+      titanId: titan.id,
+    })
+    const reads = () => readFileSync(
+      join(
+        folder,
+        'quota-reads',
+      ),
+      'utf8',
+    ).split('\n').length
+
+    const readAt = async ({
+      time,
+      answer,
+    }: {
+      time: string
+      answer: QuotaAnswer
+    }) => {
+      const before = reads()
+      const at = `2026-01-05T${time}:00Z`
+      answerQuota({
+        login: folder,
+        answer,
+        at,
+      })
+      clock.set({ at })
+      await until({
+        what: `the account to be read at ${time}`,
+        check: () => reads() > before,
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Looked at ${time}`,
+        ],
+      })
+    }
+
+    await readAt({
+      time: '10:05',
+      answer: 'spent',
+    })
+    await until({
+      what: 'the first regular try to be refused',
+      check: () => tries.times.length === 1 && allStopped(),
+    })
+    await readAt({
+      time: '10:10',
+      answer: 'week-only',
+    })
+    await until({
+      what: 'the try after the reading with room to be refused',
+      check: () => tries.times.length === 2 && allStopped(),
+    })
+
+    for (const time of [
+      '10:15',
+      '10:20',
+    ]) {
+      await readAt({
+        time,
+        answer: 'week-only',
+      })
+    }
+
+    expect(
+      quietTryDue({ account: 'claude:out' }),
+      'a try because of a reading that still shows room',
+    ).toBe(false)
+    await readAt({
+      time: '10:25',
+      answer: 'week-only',
+    })
+    await until({
+      what: 'the next regular try',
+      check: () => tries.times.length > 2,
+    })
+    expect(tries.times).toEqual([
+      '10:05',
+      '10:10',
+      '10:25',
+    ])
   },
 )
 
