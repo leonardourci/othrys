@@ -2808,6 +2808,80 @@ test(
 )
 
 test(
+  'a new card saves in a row that shows only the sub-task of a hidden task',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (const args of [
+      [
+        'create',
+        '--no-start',
+        '--key',
+        'hidden-parent',
+        '--title',
+        'Hidden task',
+      ],
+      [
+        'create',
+        '--no-start',
+        '--key',
+        'shown-child',
+        '--title',
+        'Its sub-task',
+        '--parent',
+        'hidden-parent',
+      ],
+      [
+        'hide',
+        'hidden-parent',
+      ],
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          ...args,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByText('Its sub-task').first()
+      .waitFor()
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    ).click()
+    const form = workspace.locator('.task-create')
+    await form.getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    ).fill('Beside the sub-task')
+    await form.getByRole(
+      'button',
+      {
+        name: 'Save task',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the new card to be saved',
+      check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+        .some(card => card.title === 'Beside the sub-task'),
+    })
+  },
+)
+
+test(
   'pressing + in another Titan opens its empty new card form and saves the open one in the Titan it was typed in',
   async () => {
     const titan = await othrys.titan()
