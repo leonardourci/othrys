@@ -424,6 +424,10 @@ test.for([
           'button',
           { name: 'Close chat' },
         ).click()
+      } else {
+        await field.press('ControlOrMeta+Enter')
+        await expect.poll(() => card.locator('.composer .composer-text')
+          .evaluate(composer => composer === document.activeElement)).toBe(true)
       }
     }
 

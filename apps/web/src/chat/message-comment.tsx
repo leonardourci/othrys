@@ -1,9 +1,11 @@
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
-import { useEffect,useRef,useState } from 'react'
+import { useEffect,useRef,useState,type KeyboardEvent } from 'react'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { ComposerField,type ComposerFieldHandle } from './composer-field.tsx'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
+import { matchesShortcut } from '#web-shared/shortcuts.ts'
+import { focusChatComposer } from './composer-shortcut.ts'
 import { markdownText } from './markdown-text.ts'
 import { commentContext, quoteSnippet, type ChatComment } from './chat.ts'
 import { COMMENT_FOCUS } from './comment-motion.ts'
@@ -55,6 +57,7 @@ export function MessageComment({
   remove,
   inline = false,
   release,
+  finish = () => focusChatComposer({ from: document.activeElement }),
   show,
 }: {
   drafts: ChatDrafts
@@ -63,6 +66,7 @@ export function MessageComment({
   remove(): void
   inline?: boolean
   release?(): void
+  finish?(): void
   show?(): void
 }) {
   const field = useRef<ComposerFieldHandle>(null)
@@ -80,6 +84,17 @@ export function MessageComment({
     read,
     change,
   })
+
+  const finishOnShortcut = ({ event }: { event: KeyboardEvent }) => {
+    if (matchesShortcut({
+      id: 'other-send',
+      event: event.nativeEvent,
+    })) {
+      event.preventDefault()
+      finish()
+    }
+  }
+
   useEffect(
     () => drafts.subscribe(() => {
       const editor = field.current
@@ -165,6 +180,7 @@ export function MessageComment({
           label="Comment on selected text"
           value={read()}
           change={change}
+          onKeyDown={finishOnShortcut}
         />
       </div>
     </div>
