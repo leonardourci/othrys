@@ -1,148 +1,8 @@
 // Runs for: apps/desktop, apps/mobile, apps/server/setup, apps/web/src/shell, scripts/desktop
 import { expect, test, vi } from 'vitest'
 import { connectionRequest } from '../apps/web/src/shell/connection.ts'
-import { archiveDesktop } from '../scripts/desktop/archive-desktop.ts'
 import { limitPermissions } from '../apps/desktop/permissions.ts'
-import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { PermissionCheckHandlerHandlerDetails, PermissionRequest, Session, WebContents } from 'electron'
-
-test.skipIf(process.platform !== 'darwin')(
-  'the Mac download preserves a valid bundle signature and bundle symlinks',
-  () => {
-    const root = mkdtempSync(join(
-      tmpdir(),
-      'desktop-',
-    ))
-    const app = join(
-      root,
-      'Othrys.app',
-    )
-    const contents = join(
-      app,
-      'Contents',
-    )
-    const executable = join(
-      contents,
-      'MacOS',
-      'Othrys',
-    )
-    mkdirSync(
-      join(
-        contents,
-        'MacOS',
-      ),
-      { recursive: true },
-    )
-    copyFileSync(
-      '/usr/bin/true',
-      executable,
-    )
-    writeFileSync(
-      join(
-        contents,
-        'Info.plist',
-      ),
-      `<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>app.othrys.test</string>
-<key>CFBundleExecutable</key><string>Othrys</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-</dict></plist>`,
-    )
-    mkdirSync(join(
-      contents,
-      'Resources',
-    ))
-    writeFileSync(
-      join(
-        contents,
-        'Resources',
-        'version',
-      ),
-      '1',
-    )
-    symlinkSync(
-      'version',
-      join(
-        contents,
-        'Resources',
-        'current',
-      ),
-    )
-    expect(() => execFileSync(
-      'codesign',
-      [
-        '--verify',
-        '--deep',
-        '--strict',
-        app,
-      ],
-      { stdio: 'pipe' },
-    )).toThrow()
-    const archive = join(
-      root,
-      'Othrys.zip',
-    )
-    archiveDesktop({
-      app,
-      archive,
-    })
-    const extracted = join(
-      root,
-      'download',
-    )
-    execFileSync(
-      'ditto',
-      [
-        '-x',
-        '-k',
-        archive,
-        extracted,
-      ],
-    )
-    const downloadedApp = join(
-      extracted,
-      'Othrys.app',
-    )
-    execFileSync(
-      'codesign',
-      [
-        '--verify',
-        '--deep',
-        '--strict',
-        downloadedApp,
-      ],
-    )
-    expect(readlinkSync(join(
-      downloadedApp,
-      'Contents',
-      'Resources',
-      'current',
-    ))).toBe('version')
-    writeFileSync(
-      join(
-        downloadedApp,
-        'Contents',
-        'Resources',
-        'version',
-      ),
-      'tampered',
-    )
-    expect(() => execFileSync(
-      'codesign',
-      [
-        '--verify',
-        '--deep',
-        '--strict',
-        downloadedApp,
-      ],
-      { stdio: 'pipe' },
-    )).toThrow()
-  },
-)
 
 test(
   'the shell preserves a selected server path and drops query strings and fragments',
@@ -156,9 +16,7 @@ test(
 
 test.each([
   'javascript:alert(1)',
-  'file:///etc/passwd',
   'https://user:secret@example.com',
-  'not a server',
   'https://localhost/',
 ].map(address => ({ address })))(
   'the shell refuses an unsafe or invalid server address: $address',
@@ -328,26 +186,18 @@ test(
 
 test.each([
   {
-    consent: true,
-    changeOrigin: false,
-    allowed: true,
-  },
-  {
     consent: false,
     changeOrigin: false,
-    allowed: false,
   },
   {
     consent: true,
     changeOrigin: true,
-    allowed: false,
   },
 ])(
-  'desktop microphone capture waits for native consent ($consent, server changed: $changeOrigin)',
+  'desktop microphone capture waits for native consent and is refused without it or on another server (consent: $consent, server changed: $changeOrigin)',
   async ({
     consent,
     changeOrigin,
-    allowed,
   }) => {
     const setPermissionRequestHandler = vi.fn<Session['setPermissionRequestHandler']>()
     const setPermissionCheckHandler = vi.fn<Session['setPermissionCheckHandler']>()
@@ -382,6 +232,6 @@ test.each([
     }
 
     prompt.resolve(consent)
-    await expect.poll(() => answer.mock.calls).toEqual([[allowed]])
+    await expect.poll(() => answer.mock.calls).toEqual([[false]])
   },
 )

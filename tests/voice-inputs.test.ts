@@ -158,19 +158,28 @@ test(
   },
 )
 
-test.each(Object.keys(inputs).map(path => ({ path })))(
-  'changing program input $path selects a different voice program',
-  async ({ path }) => {
+test(
+  'changing any input of the voice program selects a different one',
+  async () => {
     const root = repository()
-    const first = await buildVersion({ root })
-    change({
-      root,
+    const seen = new Set([(await buildVersion({ root })).voiceProgram])
+
+    for (const [
       path,
-      text: inputs[path as keyof typeof inputs] + '\n',
-    })
-    const second = await buildVersion({ root })
-    expect(first.voiceProgram).toMatch(/^[a-f0-9]{64}$/)
-    expect(second.voiceProgram).toMatch(/^[a-f0-9]{64}$/)
-    expect(second.voiceProgram).not.toBe(first.voiceProgram)
+      text,
+    ] of Object.entries(inputs)) {
+      change({
+        root,
+        path,
+        text: `${text}\n`,
+      })
+      const { voiceProgram } = await buildVersion({ root })
+      expect(voiceProgram).toMatch(/^[a-f0-9]{64}$/)
+      expect(
+        seen.has(voiceProgram),
+        path,
+      ).toBe(false)
+      seen.add(voiceProgram)
+    }
   },
 )
