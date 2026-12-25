@@ -74,6 +74,7 @@ export interface TitanMountOptions {
   followDelay?: number
   queueDelay?: number
   spoolDelay?: number
+  cleanupDelay?: number
   quietLogDelay?: number
   stopGrace?: number
   recoveryPause?: number
@@ -111,6 +112,7 @@ export async function mountOwnedTitan({
     followDelay = FOLLOW_POLL_MS,
     queueDelay = QUEUE_POLL_MS,
     spoolDelay,
+    cleanupDelay,
     quietLogDelay,
     stopGrace,
     recoveryPause,
@@ -410,6 +412,7 @@ export async function mountOwnedTitan({
       followDelay,
       queueDelay,
       spoolDelay,
+      cleanupDelay,
       reminderScheduler,
       runWorker,
       triedResends,
