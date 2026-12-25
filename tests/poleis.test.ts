@@ -52,6 +52,55 @@ test(
 )
 
 test(
+  'a new home names in its polis the accounts its agents use, and keeps their names once a first folder is saved',
+  async () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        const settings: Partial<typeof document> = document
+        delete settings.poleis
+        delete settings.dispatch
+        delete settings.accounts
+        delete document.titans[titan.id]!.polis
+      },
+    })
+
+    const namesInUse = async () => {
+      const { accounts } = await titan.owner({
+        args: [
+          'account',
+          'list',
+        ],
+      }) as { accounts: Record<string, unknown> }
+
+      return Object.keys(accounts)
+    }
+
+    const before = await namesInUse()
+    await until({
+      what: 'the polis to name every account in use',
+      check: () => {
+        const named = othrys.home().settings.settings.poleis.shared?.accounts
+
+        return before.every(name => named?.includes(name))
+      },
+    })
+    await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'shared',
+        '--folders',
+        titan.folder({ name: 'new-home' }),
+      ],
+    })
+    expect(before).not.toEqual([])
+    expect(savedSettings().poleis!.shared!.accounts).toEqual(expect.arrayContaining(before))
+    expect(await namesInUse()).toEqual(expect.arrayContaining(before))
+  },
+)
+
+test(
   'a suggested polis name is unused after the city names are taken',
   () => {
     const names = [

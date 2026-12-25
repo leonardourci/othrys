@@ -195,7 +195,7 @@ test(
 )
 
 test(
-  'a line that goes silent shows one connection line inside the window without moving the top bar, and a message sent meanwhile reaches Titan once when the network is back',
+  'a line that goes silent shows one connection line inside the window without moving the top bar, and a message sent meanwhile says Sending… and reaches Titan once when the network is back',
   async () => {
     const titan = await othrys.titan()
     await othrys.titan()
@@ -252,6 +252,11 @@ test(
 
     const line = connectionLines({ page })
     await line.waitFor()
+    const sending = activeWorkspace({ page }).getByText(
+      'Sending…',
+      { exact: true },
+    )
+    await sending.waitFor()
     const {
       x,
       width,
@@ -275,6 +280,49 @@ test(
       check: () => arrived() > 0,
     })
     expect(arrived()).toBe(1)
+    await sending.waitFor({ state: 'detached' })
+  },
+)
+
+test(
+  'the page says its name and that it is loading before its program arrives, and the name stays in place when it does',
+  async () => {
+    const titan = await othrys.titan()
+    const program = Promise.withResolvers<void>()
+    let page!: Page
+    const opened = openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page: opening }) => {
+        page = opening
+        await page.route(
+          /\.js$/,
+          async route => {
+            await program.promise
+            await route.continue()
+          },
+        )
+      },
+    })
+    await until({
+      what: 'the page to open',
+      check: () => page,
+    })
+    const name = page.getByRole('banner').getByText(
+      'othrys',
+      { exact: true },
+    )
+    const loading = page.getByText(
+      'Loading…',
+      { exact: true },
+    )
+    await loading.waitFor()
+    const place = await name.boundingBox()
+    program.resolve()
+    await opened
+    await replyBox({ page }).waitFor()
+    expect(await loading.count()).toBe(0)
+    expect(await name.boundingBox()).toEqual(place)
   },
 )
 

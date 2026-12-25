@@ -16,6 +16,7 @@ interface TurnSend {
 
 export interface PendingTurn {
   error?: string
+  sending?: boolean
 }
 
 const observedTurn = ({
@@ -90,9 +91,11 @@ export function turnTarget({
 export function pendingTurns({
   resource,
   titanStatus,
+  offline = false,
 }: {
   resource: ReturnType<typeof createPendingTurns>
   titanStatus?: TitanState['titanStatus']
+  offline?: boolean
 }): Record<string, PendingTurn> {
   const snapshot = resource.snapshot()
   const latest = new Map<string, typeof snapshot.intents[number]>()
@@ -142,7 +145,10 @@ export function pendingTurns({
       continue
     }
 
-    pending[intent.patch.card] = { error: intent.stage === 'refused' ? intent.error?.message : undefined }
+    pending[intent.patch.card] = {
+      error: intent.stage === 'refused' ? intent.error?.message : undefined,
+      sending: offline && intent.stage !== 'accepted',
+    }
   }
 
   return pending
