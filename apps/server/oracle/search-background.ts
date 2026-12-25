@@ -4,8 +4,7 @@ import { SOURCE_CONDITIONS } from '#core/source-conditions.ts'
 import type { Query, SearchSnapshot } from './model.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
-import { titanFiles } from '#store/file-home.ts'
-import { taskRuntimeDir } from '#store/paths.ts'
+import { taskFiles, titanFiles } from '#store/file-home.ts'
 import { join } from 'node:path'
 import type { search } from './search.ts'
 import { TitanError } from '#store/errors.ts'
@@ -67,8 +66,13 @@ function searchSnapshot({ titanId }: { titanId: string }): Promise<SearchSnapsho
         sources.push({
           key: `task:${task}`,
           scope: task,
+          // KEEP: ask the store. A task's runtime folder can still hold an old copy of its log.
           path: join(
-            state.cards[task]?.workerLogDir ?? taskRuntimeDir({ task }),
+            taskFiles({
+              home: home.path,
+              titan: titanId,
+              task,
+            }),
             'task.log',
           ),
           position: stored.position,
@@ -85,13 +89,19 @@ function searchSnapshot({ titanId }: { titanId: string }): Promise<SearchSnapsho
   })
 }
 
-export type SearchAnswer = { result: ReturnType<typeof search> } | {
-  error: {
-    message: string
-    code: string
-    help?: string[]
-  }
+export interface SearchError {
+  message: string
+  code: string
+  help?: string[]
 }
+
+export type SearchAnswer = {
+  result: ReturnType<typeof search>
+  skipped: {
+    scope: string
+    error: SearchError
+  }[]
+} | { error: SearchError }
 
 function requireSearchActive({ signal }: { signal?: AbortSignal }): void {
   if (signal?.aborted) {
@@ -227,6 +237,19 @@ async function searchInWorker({
           reject(new TitanError(answer.error))
 
           return
+        }
+
+        for (const {
+          scope,
+          error,
+        } of answer.skipped) {
+          log({
+            level: 'warn',
+            operation: 'oracle.log-skipped',
+            titanId,
+            taskId: scope === titanId ? undefined : scope,
+            error: new TitanError(error),
+          })
         }
 
         resolve(answer.result)

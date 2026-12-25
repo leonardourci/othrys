@@ -10,7 +10,7 @@ import { readLog, STATE_KIND, type LogPosition } from '#store/log.ts'
 import { TitanError } from '#store/errors.ts'
 import { log } from '#core/diagnostics.ts'
 import { privateDir } from '#store/storage.ts'
-import type { Document, SearchSnapshot } from './model.ts'
+import type { Document, SearchSnapshot, SkipLog } from './model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { chunk, eventText, redact } from './text.ts'
 import { fold, inflection, matches, tokens, type Term } from './query.ts'
@@ -51,11 +51,14 @@ interface Cursor {
   event: string
 }
 
-export const damagedIndex = ({ error }: { error: unknown }) => error instanceof Error && 'errcode' in error
-  && [
-    SQLITE_CORRUPT,
-    SQLITE_NOTADB,
-  ].includes(Number(error.errcode) & SQLITE_PRIMARY_CODE)
+const sqliteCode = ({ error }: { error: unknown }) => error instanceof Error && 'errcode' in error
+  ? Number(error.errcode) & SQLITE_PRIMARY_CODE : undefined
+
+export function damagedIndex({ error }: { error: unknown }): boolean {
+  const code = sqliteCode({ error })
+
+  return code === SQLITE_CORRUPT || code === SQLITE_NOTADB
+}
 
 export function removeIndex({ titanId }: { titanId: string }): void {
   for (const suffix of [
@@ -77,8 +80,10 @@ export function openIndex({
   titanId,
   sources,
   positions,
+  skipLog,
 }: {
   titanId: string
+  skipLog: SkipLog
 } & Pick<SearchSnapshot, 'sources' | 'positions'>) {
   const dir = titanDir({ titanId })
   privateDir({ dir })
@@ -129,6 +134,7 @@ export function openIndex({
       titanId,
       sources,
       positions,
+      skipLog,
     })
     latest = db.prepare('SELECT max((julianday(at) - 2440587.5) * 86400000) AS at FROM docs WHERE card=?')
   } catch (error) {
@@ -203,9 +209,11 @@ function catchUp({
   titanId,
   sources,
   positions,
+  skipLog,
 }: {
   db: DatabaseSync
   titanId: string
+  skipLog: SkipLog
 } & Pick<SearchSnapshot, 'sources' | 'positions'>) {
   const getCursor = db.prepare('SELECT pos, n, event FROM cursors WHERE source=?')
   const putCursor = db.prepare(`INSERT INTO cursors(source, pos, n, event)
@@ -231,7 +239,7 @@ function catchUp({
     },
   })
 
-  for (const source of sources) {
+  const readSource = ({ source }: { source: SearchSnapshot['sources'][number] }) => {
     let cursor = getCursor.get(source.key) as unknown as Cursor | undefined
     const lastRecord = cursor && source.accepted.get(cursor.event)
     const belongs = !cursor || (cursor.pos <= source.position.bytes
@@ -323,6 +331,23 @@ function catchUp({
           })
           after = next
         },
+      })
+    }
+  }
+
+  for (const source of sources) {
+    try {
+      readSource({ source })
+    } catch (error) {
+      const indexFailed = sqliteCode({ error }) !== undefined
+
+      if (indexFailed) {
+        throw error
+      }
+
+      skipLog({
+        scope: source.scope,
+        error,
       })
     }
   }
