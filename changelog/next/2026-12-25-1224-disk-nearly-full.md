@@ -4,7 +4,7 @@
 
 ## Improved
 
-Nothing.
+- **The line about heat names the day.** When the slowing down began before today, its time now says the day too.
 
 ## Fixed
 
