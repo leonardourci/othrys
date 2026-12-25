@@ -61,7 +61,7 @@ impl Computer {
 
     fn minutes(&self) -> Vec<Minute> {
         let day = TimeDelta::days(1);
-        history::between(&self.home(), self.at - day, self.at + day).collect()
+        history::minutes(&self.home(), self.at - day, self.at + day).collect()
     }
 
     fn log(&self) -> Vec<Value> {
@@ -197,7 +197,7 @@ fn hot_since_reaches_back_more_than_a_day() {
         lines.push('\n');
     }
     for (day, lines) in days {
-        fs::write(computer.home().day_file(history::FOLDER, day), lines).unwrap();
+        fs::write(computer.home().day_file("history", day), lines).unwrap();
     }
     assert_eq!(
         history::hot_since(&computer.home(), start + TimeDelta::minutes(1500)),
@@ -233,7 +233,12 @@ fn a_table_row_says_when_only_part_of_it_was_watched() {
     computer.run(3605, Some(60.0), HeatState::Normal);
     let from = "2026-12-24T10:00:00Z".parse().unwrap();
     let to = from + TimeDelta::hours(24);
-    let text = table::of("Homelab", &computer.minutes(), from, to);
+    let text = table::of(
+        "Homelab",
+        history::saved(&computer.home(), from, to),
+        from,
+        to,
+    );
     let rows: Vec<&str> = text.lines().skip(2).collect();
     assert!(rows[0].ends_with("GB, 2 min watched"), "{text}");
     assert!(rows[1].ends_with("nothing read: asleep or off"), "{text}");
@@ -301,7 +306,7 @@ fn a_sensor_that_stops_answering_is_logged_once_and_when_it_is_back() {
 }
 
 #[test]
-fn days_past_the_limit_are_deleted_at_the_start_and_when_a_day_begins() {
+fn days_past_the_limit_go_at_the_start_and_when_a_day_begins() {
     let mut computer = Computer::starting("2026-12-24T23:59:55Z");
     for (folder, days) in [
         ("history", ["2026-11-23", "2026-11-24", "2026-11-25"]),
@@ -327,6 +332,105 @@ fn days_past_the_limit_are_deleted_at_the_start_and_when_a_day_begins() {
     );
     computer.run(5, Some(60.0), HeatState::Normal);
     assert_eq!(days(&computer), ["2026-11-25", "2026-12-18"]);
+}
+
+fn an_old_day(computer: &Computer) -> std::path::PathBuf {
+    let minute = |at: &str, in_use: f64, celsius: f64, state: &str| {
+        let line = json!({
+            "at": format!("2026-11-01T{at}:00Z"),
+            "cores": { "total": 8, "inUse": in_use },
+            "heat": { "celsius": celsius, "state": state },
+            "memory": { "totalBytes": 100, "usedBytes": 40 },
+        });
+        format!("{line}\n")
+    };
+    let folder = computer.home().create_private("history").unwrap();
+    let file = folder.join("2026-11-01.jsonl");
+    let text = minute("10:58", 2.0, 60.0, "normal")
+        + &minute("10:59", 8.0, 95.0, "hot")
+        + &minute("13:00", 1.0, 50.0, "normal");
+    fs::write(&file, text).unwrap();
+    file
+}
+
+#[test]
+fn an_older_day_goes_on_as_hours_for_ever() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    let minutes = an_old_day(&computer);
+    computer.run(5, Some(60.0), HeatState::Normal);
+    assert!(!minutes.exists());
+    let day = |home: &Home| {
+        let from = "2026-11-01T00:00:00Z".parse().unwrap();
+        history::saved(home, from, from + TimeDelta::days(1)).hours
+    };
+    let expected = json!([
+        {
+            "at": "2026-11-01T10:00:00Z",
+            "minutes": 2,
+            "cores": { "total": 8, "inUse": 5.0, "most": 8.0 },
+            "heat": { "celsius": 77.5, "mostCelsius": 95.0, "hotMinutes": 1 },
+            "memory": { "totalBytes": 100, "usedBytes": 40 },
+        },
+        {
+            "at": "2026-11-01T13:00:00Z",
+            "minutes": 1,
+            "cores": { "total": 8, "inUse": 1.0, "most": 1.0 },
+            "heat": { "celsius": 50.0, "mostCelsius": 50.0, "hotMinutes": 0 },
+            "memory": { "totalBytes": 100, "usedBytes": 40 },
+        },
+    ]);
+    assert_eq!(json!(day(&computer.home())), expected);
+    let since = history::since(&computer.home()).unwrap();
+    assert_eq!(since.to_string(), "2026-11-01 10:00:00 UTC");
+
+    let (from, to) = (since, since + TimeDelta::hours(6));
+    let text = table::of(
+        "Homelab",
+        history::saved(&computer.home(), from, to),
+        from,
+        to,
+    );
+    let rows: Vec<&str> = text.lines().skip(2).collect();
+    assert_eq!(rows.len(), 4, "{text}");
+    assert!(rows[0].contains("5.0 (most 8)"), "{text}");
+    assert!(rows[0].ends_with(", 2 min watched"), "{text}");
+    assert!(rows[3].starts_with("Hot for 1 minutes"), "{text}");
+}
+
+#[test]
+fn hours_that_are_saved_are_not_replaced_or_counted_twice() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    an_old_day(&computer);
+    computer.run(5, Some(60.0), HeatState::Normal);
+    let hours = computer.folder.path().join("hours/2026-11-01.jsonl");
+    let saved = fs::read_to_string(&hours).unwrap();
+    let left_behind = an_old_day(&computer);
+    fs::write(&left_behind, &fs::read(&left_behind).unwrap()[..200]).unwrap();
+    let from = "2026-11-01T00:00:00Z".parse().unwrap();
+    let day = history::saved(&computer.home(), from, from + TimeDelta::days(1));
+    assert_eq!((day.hours.len(), day.minutes.count()), (2, 0));
+
+    computer.watch = Watch::default();
+    computer.run(5, Some(60.0), HeatState::Normal);
+    assert!(!left_behind.exists());
+    assert_eq!(fs::read_to_string(&hours).unwrap(), saved);
+}
+
+#[test]
+fn minutes_stay_when_their_hours_cannot_be_saved() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    let minutes = an_old_day(&computer);
+    fs::write(computer.folder.path().join("hours"), "").unwrap();
+    computer.run(5, Some(60.0), HeatState::Normal);
+    assert!(minutes.exists());
+    assert_eq!(computer.log()[0]["operation"], "vitals.cleanup");
+}
+
+#[test]
+fn a_clock_that_is_not_set_yet_leaves_nothing_behind() {
+    let mut computer = Computer::starting("1970-01-01T00:00:00Z");
+    computer.run(185, Some(60.0), HeatState::Normal);
+    assert_eq!(history::since(&computer.home()), None);
 }
 
 #[test]

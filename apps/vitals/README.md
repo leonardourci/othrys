@@ -146,6 +146,8 @@ Points lie on an even grid that starts at `from`, and each covers the same numbe
 
 `hottest` and `hot` count every minute of the span, so they do not depend on how many points you ask for. `times` is how often heat began, and a pause begins a new time. `since` is the first minute this computer has at all.
 
+**Days older than 30** are kept for ever as one line for each hour, with the same fields as a point. They are in `points` and in the table of `history`, but not in `minutes`. A span that reaches one of these days has points of at least an hour, on whole hours; `hottest.at` and `hot.first` then name the hour, and hours in a row that were hot count as one time. `keepMinutesDays` in the settings changes the 30.
+
 What the computer does not say is `null`. A later version may add fields. Renaming or removing one means new addresses under `/v2`, so what you build on `/v1` keeps working.
 
 ## Ask it over HTTP
@@ -200,6 +202,7 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | File | Holds | Limit |
 | --- | --- | --- |
 | `history/<day>.jsonl` | one line for each minute watched from its start to its end, in one file for each UTC day | today and the 30 days before it, or as many as `keepMinutesDays` in the settings says; about 0.4 MB a day |
+| `hours/<day>.jsonl` | the older days, with one line for each hour | kept for ever; about 6 KB a day |
 | `logs/<day>.jsonl` | what the program did, in one file for each UTC day | today and the 7 days before it; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
 | `runs/<day>.jsonl`, `runs/active.json` | what ran, in the file of each UTC day it touched, and what runs now | kept for ever; about 0.4 KB a run |
 | `name` | the name you gave the computer | 60 characters on one line |

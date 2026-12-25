@@ -1,10 +1,10 @@
 use crate::{
-    history::Minute,
+    history::{Minute, Saved},
     reading::{rounded, Space},
     sample::HeatState,
 };
 use chrono::{DateTime, DurationRound, TimeDelta, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub const MOST: u32 = 2_000;
 
@@ -15,7 +15,8 @@ pub struct Points {
     pub hot: Hot,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+/// One minute, or several of them together.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Point {
     pub at: DateTime<Utc>,
     pub minutes: usize,
@@ -24,7 +25,7 @@ pub struct Point {
     pub memory: Option<Space>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Cores {
     pub total: usize,
@@ -32,7 +33,7 @@ pub struct Cores {
     pub most: f64,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Heat {
     pub celsius: Option<f64>,
@@ -54,96 +55,139 @@ pub struct Hot {
 }
 
 pub fn of(
-    minutes: impl Iterator<Item = Minute>,
+    saved: Saved<impl Iterator<Item = Minute>>,
     from: DateTime<Utc>,
     to: DateTime<Utc>,
     most: u32,
 ) -> Points {
-    let start = from.duration_trunc(TimeDelta::minutes(1)).unwrap_or(from);
+    let smallest = if saved.hours.is_empty() {
+        TimeDelta::minutes(1)
+    } else {
+        TimeDelta::hours(1)
+    };
+    let start = from.duration_trunc(smallest).unwrap_or(from);
     let seconds = (to - start).num_seconds().max(1).unsigned_abs();
-    let step = 60 * seconds.div_ceil(60 * u64::from(most)) as i64;
+    let smallest = smallest.num_seconds();
+    let step = smallest * seconds.div_ceil(smallest.unsigned_abs() * u64::from(most)) as i64;
     let grid = |at: DateTime<Utc>| {
         let since_start = (at - start).num_seconds();
         start + TimeDelta::seconds(since_start - since_start % step)
     };
 
     let mut answer = Points::default();
-    let mut together: Vec<Minute> = Vec::new();
-    let mut last_hot = None;
-    for minute in minutes {
-        answer.count_heat(&minute, &mut last_hot);
+    let mut together: Vec<Point> = Vec::new();
+    let mut hot_until = None;
+    let hours = saved
+        .hours
+        .into_iter()
+        .map(|hour| (hour, TimeDelta::hours(1)));
+    let minutes = saved
+        .minutes
+        .map(|minute| (Point::from(&minute), TimeDelta::minutes(1)));
+    for (point, length) in hours.chain(minutes) {
+        answer.count_heat(&point, length, &mut hot_until);
         let begins_another = together
             .first()
-            .is_some_and(|first| grid(first.at) != grid(minute.at));
+            .is_some_and(|first| grid(first.at) != grid(point.at));
         if begins_another {
-            answer.points.push(point(grid(together[0].at), &together));
+            answer
+                .points
+                .extend(merged(grid(together[0].at), &together));
             together.clear();
         }
-        together.push(minute);
+        together.push(point);
     }
     if let Some(first) = together.first() {
-        answer.points.push(point(grid(first.at), &together));
+        answer.points.extend(merged(grid(first.at), &together));
     }
     answer
 }
 
 impl Points {
-    fn count_heat(&mut self, minute: &Minute, last_hot: &mut Option<DateTime<Utc>>) {
+    fn count_heat(
+        &mut self,
+        point: &Point,
+        length: TimeDelta,
+        hot_until: &mut Option<DateTime<Utc>>,
+    ) {
         let hottest = self.hottest.as_ref().map(|hottest| hottest.celsius);
-        if let Some(celsius) = minute.heat.celsius {
+        if let Some(celsius) = point.heat.most_celsius {
             if hottest.is_none_or(|hottest| celsius > hottest) {
                 self.hottest = Some(Hottest {
-                    at: minute.at,
+                    at: point.at,
                     celsius,
                 });
             }
         }
-        if minute.heat.state != Some(HeatState::Hot) {
+        let Some(minutes @ 1..) = point.heat.hot_minutes else {
             return;
-        }
-        let goes_on = last_hot.is_some_and(|last| minute.at - last == TimeDelta::minutes(1));
-        self.hot.times += usize::from(!goes_on);
-        self.hot.minutes += 1;
-        self.hot.first.get_or_insert(minute.at);
-        *last_hot = Some(minute.at);
+        };
+        self.hot.times += usize::from(*hot_until != Some(point.at));
+        self.hot.minutes += minutes;
+        self.hot.first.get_or_insert(point.at);
+        *hot_until = Some(point.at + length);
     }
 }
 
-fn point(at: DateTime<Utc>, minutes: &[Minute]) -> Point {
-    let cores = minutes.iter().map(|minute| minute.cores.in_use);
-    let degrees = minutes.iter().filter_map(|minute| minute.heat.celsius);
-    let mut memory = minutes.iter().filter_map(|minute| minute.memory);
-    let states = minutes.iter().filter_map(|minute| minute.heat.state);
-    let hot = states.clone().filter(|state| *state == HeatState::Hot);
-    let (in_use, most) = average_and_most(cores).unwrap_or_default();
-    let degrees = average_and_most(degrees);
-    let used = average_and_most(memory.clone().map(|memory| memory.used_bytes as f64));
-    Point {
+impl From<&Minute> for Point {
+    fn from(minute: &Minute) -> Self {
+        let is_hot = |state| usize::from(state == HeatState::Hot);
+        Self {
+            at: minute.at,
+            minutes: 1,
+            cores: Cores {
+                total: minute.cores.total,
+                in_use: minute.cores.in_use,
+                most: minute.cores.in_use,
+            },
+            heat: Heat {
+                celsius: minute.heat.celsius,
+                most_celsius: minute.heat.celsius,
+                hot_minutes: minute.heat.state.map(is_hot),
+            },
+            memory: minute.memory,
+        }
+    }
+}
+
+/// Nothing without points.
+pub fn merged(at: DateTime<Utc>, points: &[Point]) -> Option<Point> {
+    let average = |value: fn(&Point) -> Option<f64>| {
+        let known = points
+            .iter()
+            .filter_map(|point| Some((value(point)?, point.minutes as f64)));
+        let (sum, minutes) = known.fold((0.0, 0.0), |(sum, all), (value, minutes)| {
+            (sum + value * minutes, all + minutes)
+        });
+        (minutes > 0.0).then(|| sum / minutes)
+    };
+    let last_memory = points.iter().rev().find_map(|point| point.memory);
+    let used = average(|point| Some(point.memory?.used_bytes as f64));
+    Some(Point {
         at,
-        minutes: minutes.len(),
+        minutes: points.iter().map(|point| point.minutes).sum(),
         cores: Cores {
-            total: minutes
+            total: points.iter().map(|point| point.cores.total).max()?,
+            in_use: rounded(average(|point| Some(point.cores.in_use))?, 1),
+            most: points
                 .iter()
-                .map(|minute| minute.cores.total)
-                .max()
-                .unwrap_or(0),
-            in_use: rounded(in_use, 1),
-            most,
+                .map(|point| point.cores.most)
+                .max_by(f64::total_cmp)?,
         },
         heat: Heat {
-            celsius: degrees.map(|(average, _)| rounded(average, 1)),
-            most_celsius: degrees.map(|(_, most)| most),
-            hot_minutes: states.clone().next().map(|_| hot.count()),
+            celsius: average(|point| point.heat.celsius).map(|celsius| rounded(celsius, 1)),
+            most_celsius: points
+                .iter()
+                .filter_map(|point| point.heat.most_celsius)
+                .max_by(f64::total_cmp),
+            hot_minutes: points
+                .iter()
+                .filter_map(|point| point.heat.hot_minutes)
+                .reduce(|one, other| one + other),
         },
-        memory: used.zip(memory.next_back()).map(|((used, _), last)| Space {
+        memory: last_memory.zip(used).map(|(last, used)| Space {
             total_bytes: last.total_bytes,
             used_bytes: used as u64,
         }),
-    }
-}
-
-pub fn average_and_most(values: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
-    let values: Vec<f64> = values.collect();
-    let most = values.iter().copied().max_by(f64::total_cmp)?;
-    Some((values.iter().sum::<f64>() / values.len() as f64, most))
+    })
 }

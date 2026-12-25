@@ -191,12 +191,7 @@ fn history(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>, as_json: bool) -
         return format!("{}\n", serve::span(home, from, to));
     }
     let name = name::names(home).name.unwrap_or_default();
-    table::of(
-        &name,
-        &history::between(home, from, to).collect::<Vec<_>>(),
-        from,
-        to,
-    )
+    table::of(&name, history::saved(home, from, to), from, to)
 }
 
 fn take_flag(args: &mut Vec<String>, flag: &str) -> bool {

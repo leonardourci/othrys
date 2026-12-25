@@ -265,7 +265,7 @@ impl Service {
 
 pub fn span(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
     let mut answer = heading(home, from, to);
-    answer["minutes"] = json!(history::between(home, from, to).collect::<Vec<_>>());
+    answer["minutes"] = json!(history::minutes(home, from, to).collect::<Vec<_>>());
     answer
 }
 
@@ -288,7 +288,7 @@ pub fn thinned(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>, most: u32) -
         points,
         hottest,
         hot,
-    } = points::of(history::between(home, from, to), from, to, most);
+    } = points::of(history::saved(home, from, to), from, to, most);
     let mut answer = heading(home, from, to);
     answer["points"] = json!(points);
     answer["hottest"] = json!(hottest);

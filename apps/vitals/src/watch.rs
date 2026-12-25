@@ -1,20 +1,22 @@
 use crate::{
     busiest,
     history::{self, CoresUsed, Minute},
-    home::Home,
+    home::{remove, Home},
     log::{self, Line},
     processes::Processes,
     reading::{self, Reading, Unit},
     sample::{HeatState, Sample},
     settings::Settings,
 };
-use chrono::{DateTime, DurationRound, NaiveDate, TimeDelta, Utc};
+use chrono::{DateTime, Datelike, DurationRound, NaiveDate, TimeDelta, Utc};
 use std::{io, time::Duration};
 
 pub const EVERY: TimeDelta = TimeDelta::seconds(5);
 const MINUTE: TimeDelta = TimeDelta::minutes(1);
 /// Longer without a sample means that the computer slept or its clock was set.
 const GAP: TimeDelta = TimeDelta::seconds(20);
+/// A small computer can start in the past, until the network tells it the time.
+const FIRST_YEAR: i32 = 2026;
 const LONGEST_COMPARED: Duration = Duration::from_secs(80);
 
 #[derive(Default)]
@@ -41,7 +43,7 @@ impl Watch {
     }
 
     pub fn add(&mut self, sample: Sample, home: &Home) {
-        self.delete_older_days(sample.at.date_naive(), home);
+        self.tidy_older_days(sample.at.date_naive(), home);
         let last = self.samples.last().map(|last| last.at);
         if last.is_some_and(|last| !(TimeDelta::zero()..=GAP).contains(&(sample.at - last))) {
             self.samples.clear();
@@ -69,7 +71,7 @@ impl Watch {
             return;
         };
         let missed_its_start = first.at > at && self.samples[0].at >= at;
-        if missed_its_start {
+        if missed_its_start || at.year() < FIRST_YEAR {
             return;
         }
         let cores = reading::cores(&watched, Unit::Cores);
@@ -102,16 +104,17 @@ impl Watch {
         (passed <= LONGEST_COMPARED).then(|| busiest::between(&before, after, passed))
     }
 
-    fn delete_older_days(&mut self, today: NaiveDate, home: &Home) {
+    fn tidy_older_days(&mut self, today: NaiveDate, home: &Home) {
         if self.cleaned == Some(today) {
             return;
         }
         self.cleaned = Some(today);
         let cleaned = Settings::read(home)
-            .and_then(|settings| {
-                home.delete_older_days(history::FOLDER, today, settings.keep_minutes_days)
-            })
-            .and_then(|()| home.delete_older_days(log::FOLDER, today, log::KEEP_DAYS));
+            .and_then(|settings| history::thin_out(home, today, settings.keep_minutes_days))
+            .and_then(|()| {
+                let logs = home.older_days(log::FOLDER, today, log::KEEP_DAYS)?;
+                logs.iter().try_for_each(|(_, file)| remove(file))
+            });
         self.notice("vitals.cleanup", cleaned, home);
     }
 
