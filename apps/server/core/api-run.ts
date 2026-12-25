@@ -6,7 +6,7 @@ import { runCli } from '#cli/run.ts'
 import { cliArguments } from '#cli/arguments.ts'
 import { log } from './diagnostics.ts'
 import { commandTitan } from './cli-support.ts'
-import { IDENTITY, requestExitCode, requestInvocation, runForClient } from './request-context.ts'
+import { IDENTITY, requestEnv, requestExitCode, requestInvocation, runForClient } from './request-context.ts'
 
 type RunRequest = {
   argv: string[]
@@ -106,7 +106,7 @@ export async function runForRequest({
         operation: 'command.cli',
         name: requestInvocation().name,
         // An unlabelled command line is the owner's terminal, as its events record it.
-        actor: env.OTHRYS_ACTOR || 'cli',
+        actor: requestEnv().OTHRYS_ACTOR || 'cli',
         titanId,
         taskId: env.OTHRYS_TASK,
         exitCode,

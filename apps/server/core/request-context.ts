@@ -36,6 +36,7 @@ export const requestExitCode = () => current.getStore()?.exitCode
 // The variables a client sends with each command: who it is, and the terminal or task it runs in.
 export const IDENTITY = [
   'OTHRYS_ACTOR',
+  'OTHRYS_HELPER',
   'OTHRYS_TASK',
   'OTHRYS_TITAN',
   'OTHRYS_STEERING_WORKER',
@@ -71,6 +72,11 @@ export function runForClient<T>({
     if (typeof identity[name] === 'string') {
       env[name] = identity[name]
     }
+  }
+
+  // A helper sometimes makes up its own name; OTHRYS_HELPER holds the one its grant and lease use.
+  if (env.OTHRYS_HELPER && env.OTHRYS_ACTOR?.startsWith('helper:')) {
+    env.OTHRYS_ACTOR = env.OTHRYS_HELPER
   }
 
   return current.run(
