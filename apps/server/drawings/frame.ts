@@ -1,4 +1,4 @@
-// Added to each page as it is served. Othrys cannot reach into a page without an origin, so this is its hand inside:
+// KEEP: Added to each page as it is served. Othrys cannot reach into a page without an origin, so this is its hand inside:
 // it keeps the scroll position, sets light or dark, and in Comment turns a press into a place.
 export const IN_THE_PAGE = `<script>
 (() => {

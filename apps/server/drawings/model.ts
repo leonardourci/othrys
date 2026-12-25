@@ -9,7 +9,7 @@ export interface Drawing {
   name: string
   title: string
   versions: (DrawingVersion & { at: string })[]
-  // The newest version the owner looked at, or that was there when they last wrote on the task.
+  // KEEP: The newest version the owner looked at, or that was there when they last wrote on the task.
   seen?: number
 }
 

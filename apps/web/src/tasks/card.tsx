@@ -354,7 +354,7 @@ export const TitanCard = memo(function TitanCard({
     open: openDrawing,
     card,
   }) : undefined
-  // Opened by name from here on, so it stays open once this look has made it old news.
+  // KEEP: Opened by name from here on, so it stays open once this look has made it old news.
   const asked = selected && openDrawing !== null && openDrawing.name !== drawing?.name
   useEffect(
     () => {

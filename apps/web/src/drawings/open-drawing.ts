@@ -4,9 +4,9 @@ import { sessionView, useSessionView } from '#web-app/session-view.ts'
 import { taskViewKey } from '#web-tasks/task-view.ts'
 
 interface OpenDrawing {
-  // Left out, the drawing opens only while it is news. The page may not have the card yet when it asks.
+  // KEEP: Left out, the drawing opens only while it is news. The page may not have the card yet when it asks.
   name?: string
-  // Left out, the newest version shows, also one that arrives while the drawing is open.
+  // KEEP: Left out, the newest version shows, also one that arrives while the drawing is open.
   version?: number
 }
 
