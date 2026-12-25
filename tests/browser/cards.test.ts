@@ -2959,6 +2959,23 @@ test(
           exact: true,
         },
       ).fill('Add a reading list for members')
+      const rewritten = 'Let readers save books. Sort them by title.'
+      await titan.owner({
+        args: [
+          'task',
+          'brief',
+          prompted.id,
+          '--brief',
+          rewritten,
+        ],
+      })
+      await expect.poll(() => promptedCard.getByRole(
+        'textbox',
+        {
+          name: 'Description',
+          exact: true,
+        },
+      ).innerText()).toBe(rewritten)
       await promptedCard.locator('.card-state').click()
       await until({
         what: 'the edit saved on leaving',
@@ -3012,7 +3029,7 @@ test(
         name: 'Send to worker',
       }).click()
       const promptedOpening = await opening({ id: prompted.id })
-      expect(promptedOpening).toContain('Let readers save books.')
+      expect(promptedOpening).toContain(rewritten)
       expect(promptedOpening.indexOf('Let readers save books.')).toBeLessThan(promptedOpening.indexOf('Start with the list page.'))
     } finally {
       await page.context().close()
