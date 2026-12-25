@@ -1,24 +1,31 @@
-import { existsSync, lstatSync } from 'node:fs'
+import { existsSync, lstatSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { git } from '#projects/git.ts'
 
 const IGNORED = '!! '
 const NETWORK_REMOTE = /^(?:https?|ssh|git):\/\/|^[^/:]+@[^/:]+:/
 
-async function cloneReason({ path }: { path: string }): Promise<string | undefined> {
-  const read = ({ args }: { args: string[] }) => git({
+async function remotesOf({ path }: { path: string }): Promise<string[]> {
+  const remotes = await git({
     cwd: path,
-    args,
-  })
-  const remotes = await read({
     args: [
       'config',
       '--get-regexp',
       '^remote\\..*\\.url$',
     ],
   })
-  const urls = remotes.out.split('\n').filter(Boolean)
+
+  return remotes.out.split('\n').filter(Boolean)
     .map(line => line.slice(line.indexOf(' ') + 1))
+}
+
+async function cloneReason({ path }: { path: string }): Promise<string | undefined> {
+  const read = ({ args }: { args: string[] }) => git({
+    cwd: path,
+    args,
+  })
+  const urls = await remotesOf({ path })
 
   if (!urls.length || !urls.every(url => NETWORK_REMOTE.test(url))) {
     return 'it has no remote outside this computer'
@@ -143,4 +150,82 @@ export async function unsavedWork({
   )).isDirectory()
 
   return clone ? cloneReason({ path }) : worktreeReason({ path })
+}
+
+// A clone only remembers its remote: a branch deleted there can leave commits that exist nowhere but here.
+export async function missingOnRemote({ path }: { path: string }): Promise<string | undefined> {
+  const tips = await git({
+    cwd: path,
+    args: [
+      'log',
+      '--no-walk',
+      '--format=%H',
+      '--branches',
+      '--tags',
+      'HEAD',
+    ],
+  })
+
+  if (!tips.ok) {
+    return 'git cannot read it'
+  }
+
+  const scratch = mkdtempSync(join(
+    tmpdir(),
+    'othrys-remote-',
+  ))
+  const read = ({ args }: { args: string[] }) => git({
+    cwd: scratch,
+    args,
+  })
+
+  try {
+    await read({
+      args: [
+        'init',
+        '-q',
+        '--bare',
+      ],
+    })
+
+    for (const [
+      index,
+      url,
+    ] of (await remotesOf({ path })).entries()) {
+      // Commits only, so asking costs little even for a branch full of pictures.
+      const asked = await read({
+        args: [
+          'fetch',
+          '-q',
+          '--no-tags',
+          '--filter=tree:0',
+          url,
+          `+refs/heads/*:refs/remotes/${index}/*`,
+        ],
+      })
+
+      if (!asked.ok) {
+        return 'its remote does not answer'
+      }
+    }
+
+    const there = await read({
+      args: [
+        'rev-list',
+        '--all',
+      ],
+    })
+    const commits = new Set(there.out.split('\n'))
+    const allThere = there.ok && tips.out.split('\n').every(tip => commits.has(tip))
+
+    return allThere ? undefined : 'it has commits no branch on its remote has now'
+  } finally {
+    rmSync(
+      scratch,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+  }
 }

@@ -50,6 +50,8 @@ export interface Leftover {
   kind: LeftoverKind
   bytes: number
   keep?: string
+  // The clones in it, whose remote is asked right before they go.
+  clones: string[]
 }
 
 export interface TaskFolder {
@@ -221,16 +223,16 @@ function kindOf({ path }: { path: string }): LeftoverKind | undefined {
     return 'python environment'
   }
 
-  if (BUILDS.includes(name)) {
-    return 'build'
-  }
-
   const marked = existsSync(join(
     path,
     CACHE_MARK,
   ))
 
-  return marked && isCache({ path }) ? 'cache' : undefined
+  if (marked && isCache({ path })) {
+    return 'cache'
+  }
+
+  return BUILDS.includes(name) ? 'build' : undefined
 }
 
 const RELEASE_REASON = 'it holds a phone app\'s release files'
@@ -533,7 +535,15 @@ export async function leftoversIn({
       mayGo,
     })
 
-  const tempReason = async ({ path }: { path: string }) => {
+  const tempReason = async ({
+    path,
+    checkouts,
+    bare,
+  }: {
+    path: string
+    checkouts: string[]
+    bare: boolean
+  }) => {
     if (linked({
       folder,
       path,
@@ -542,14 +552,6 @@ export async function leftoversIn({
     })) {
       return 'a card or document links to it'
     }
-
-    const {
-      checkouts,
-      bare,
-    } = await checkoutsIn({
-      path,
-      runQuietly,
-    })
 
     if (bare) {
       return 'it holds a git repository without a checkout'
@@ -581,10 +583,27 @@ export async function leftoversIn({
         folder.path,
         name,
       )
+      const {
+        checkouts,
+        bare,
+      } = await checkoutsIn({
+        path,
+        runQuietly,
+      })
       items.push({
         path,
         kind: 'temp files',
-        keep: await tempReason({ path }),
+        clones: checkouts.filter(checkout => isDirectory({
+          path: join(
+            checkout,
+            '.git',
+          ),
+        })),
+        keep: await tempReason({
+          path,
+          checkouts,
+          bare,
+        }),
       })
     }
 
@@ -614,6 +633,7 @@ export async function leftoversIn({
       items.push({
         path,
         kind: 'cut-off cleanup',
+        clones: [],
       })
       continue
     }
@@ -624,6 +644,7 @@ export async function leftoversIn({
       items.push({
         path,
         kind,
+        clones: [],
         keep: await reasonToKeep({
           folder,
           path,
@@ -641,6 +662,7 @@ export async function leftoversIn({
       items.push({
         path,
         kind: 'clone',
+        clones: [path],
         keep: await cloneReason({ path }),
       })
     }
