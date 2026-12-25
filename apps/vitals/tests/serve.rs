@@ -602,8 +602,7 @@ const MOST_MEMORY_BYTES: u64 = 40 * 1024 * 1024;
 const MOST_WRITTEN_BYTES_A_DAY: f64 = 200.0 * 1024.0 * 1024.0;
 const SLOWEST_YEAR: Duration = Duration::from_secs(2);
 
-/// Everything a computer that ran all year has: minutes, hours and what ran.
-fn a_year(home: &Path) {
+fn save_a_year_of_minutes_hours_and_runs(home: &Path) {
     let day = |days_ago: i64| Utc::now().date_naive() - TimeDelta::days(days_ago);
     let save = |folder: &str, days_ago: i64, lines: String| {
         fs::create_dir_all(home.join(folder)).unwrap();
@@ -640,12 +639,11 @@ fn a_year(home: &Path) {
     }
 }
 
-/// Run it as a release build: `cargo test --release --test serve -- --ignored --nocapture`.
 #[test]
 #[ignore = "watches for more than a minute, and only a release build shows the true cost"]
 fn it_stays_within_its_limits_with_a_year_of_history_and_fifty_runs() {
     let home = tempfile::tempdir().unwrap();
-    a_year(home.path());
+    save_a_year_of_minutes_hours_and_runs(home.path());
     let launched = Instant::now();
     let vitals = Vitals::serving_from(home);
     let mut programs: Vec<Child> = (0..RUNS_AT_ONCE).map(|_| idle_program()).collect();

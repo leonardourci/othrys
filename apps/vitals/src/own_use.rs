@@ -5,7 +5,6 @@ use std::{fmt, time::Instant};
 
 const A_DAY: f64 = 24.0 * 60.0 * 60.0;
 
-/// What this program itself uses since it started.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnUse {
@@ -41,8 +40,7 @@ impl Start {
     }
 }
 
-/// A command lives for a second; what counts is the program that watches all day.
-pub fn of_the_running_one() -> Option<OwnUse> {
+pub fn of_the_serve_that_watches_all_day() -> Option<OwnUse> {
     let (_, answer) = client::ask(PORT, "GET", "/", "").ok()?;
     let answer: serde_json::Value = serde_json::from_str(&answer).ok()?;
     serde_json::from_value(answer["self"].clone()).ok()

@@ -88,7 +88,7 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
         "now" => {
             nothing_left(&args)?;
             let mut reading = othrys_vitals::now(&home);
-            reading.own_use = own_use::of_the_running_one();
+            reading.own_use = own_use::of_the_serve_that_watches_all_day();
             Ok(if as_json {
                 format!("{}\n", json!(reading))
             } else {

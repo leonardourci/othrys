@@ -37,7 +37,6 @@ impl Process {
     }
 }
 
-/// What one process used since it started, by the system's own count.
 pub struct Used {
     pub cpu: Duration,
     pub memory_bytes: u64,
