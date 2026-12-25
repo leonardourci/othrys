@@ -350,7 +350,7 @@ export function fakeVitalsProgram() {
 case "$1" in
 --version) echo "othrys-vitals ${version}"; exit 0;;
 esac
-echo "$1" >> "${folder}/calls"
+echo "$*" >> "${folder}/calls"
 mkdir "${folder}/busy" || echo "$1" >> "${folder}/overlaps"
 sleep 0.1
 rmdir "${folder}/busy"

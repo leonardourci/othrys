@@ -1,4 +1,4 @@
-import { openDrawingInTheNews } from '#web-drawings/open-drawing.ts'
+import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { showTitan } from '#web-titan/titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
@@ -1106,7 +1106,7 @@ export function TitanView({
       }),
       projectRequested: () => setProjectRequest(false),
       openTask: ({ id }: { id: string }) => {
-        openDrawingInTheNews({
+        openDrawing({
           titanId: navigation.titanId,
           task: id,
         })

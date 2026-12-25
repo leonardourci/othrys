@@ -23,6 +23,7 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { Place } from '#web-shared/ui/suggestion-picker.tsx'
 import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
+import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { AddFolder } from './add-folder.tsx'
 import { DocumentsDialog } from './documents-dialog.tsx'
 import { LooksDialog } from './looks-dialog.tsx'
@@ -607,7 +608,28 @@ export function PoleisSettings({
           polis={list}
           titanName={({ id }) => titans.find(titan => titan.id === id)?.name ?? id}
           command={command}
-          open={({ document }) => openDocument(document)}
+          open={({ document }) => {
+            if (!document.drawing) {
+              openDocument(document)
+
+              return
+            }
+
+            const {
+              titan,
+              task,
+              name,
+            } = document.drawing
+            openDrawing({
+              titanId: titan,
+              task,
+              name,
+            })
+            openCard({
+              titanId: titan,
+              id: task,
+            })
+          }}
           close={close}
         />
       )}
