@@ -4,8 +4,7 @@ import type { Command } from '#web-app/connection.ts'
 import type { RangeId, Span } from './ranges.ts'
 import { useLastShown, usePages } from './use-pages.ts'
 
-// The strip of bars is never wider than this in pixels, so a shorter pause cannot be seen.
-const PARTS = 1000
+const MOST_VISIBLE_PARTS = 1000
 
 export interface ShownRow extends Pick<RanRow, 'id' | 'title' | 'opens'> {
   spans: Span[]
@@ -107,7 +106,7 @@ export function useRan({
     address,
     range,
     back,
-    parts: PARTS,
+    parts: MOST_VISIBLE_PARTS,
     wanted: 'ran',
   })
   const view = useMemo(

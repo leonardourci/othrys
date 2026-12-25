@@ -41,7 +41,6 @@ const taskSubject = ({
   },
 })
 
-// Othrys gives othrys-vitals only this pointer, so titles stay in Othrys.
 function pointedAt({ pointer }: { pointer: string }): Subject | undefined {
   const { files } = nativeHome()
   const readable = files.titans().filter(titan => !files.segments({ titan })?.issue)
@@ -138,7 +137,6 @@ export async function ranOn({
     runs,
     own,
   ] = await Promise.all([
-    // Othrys knows its own agents' times on this machine, also without othrys-vitals.
     here ? asked.catch(() => []) : asked,
     here ? ranBetween({
       period: {

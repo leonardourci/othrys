@@ -3,8 +3,7 @@ import type { Span } from './ranges.ts'
 
 const PLOT = '[data-plot]'
 
-// A row that opens something is clicked, never dragged.
-const isClicked = ({ target }: { target: EventTarget | null }) =>
+const isOnButton = ({ target }: { target: EventTarget | null }) =>
   target instanceof Element && target.closest('button') !== null
 
 const plotOf = ({ target }: { target: EventTarget | null }) =>
@@ -137,7 +136,7 @@ export function usePointerTime({
         currentTarget,
         pointerId,
       }: PointerEvent) => {
-        if (drag && !isClicked({ target }) && measure({ target })) {
+        if (drag && !isOnButton({ target }) && measure({ target })) {
           heldAt.current = clientX
           currentTarget.setPointerCapture(pointerId)
         } else {

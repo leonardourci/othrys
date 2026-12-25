@@ -118,8 +118,7 @@ export interface Ran {
   end?: string
 }
 
-// Every field of a run as the program answers it.
-const runAnswer = ({
+const fullRunAnswer = ({
   id,
   run,
 }: {
@@ -151,8 +150,7 @@ export async function fakeVitals({
   let name = 'studio'
   let awake = true
   let held: Promise<void> | undefined
-  // Unset, it answers like a program from before it kept what ran.
-  let ran: Ran[] | undefined
+  let keptRuns: Ran[] | undefined
 
   const server = createServer(async (
     req,
@@ -198,12 +196,12 @@ export async function fakeVitals({
     }
 
     if (req.url?.startsWith('/v1/runs')) {
-      return ran ? answer({
+      return keptRuns ? answer({
         body: {
-          runs: ran.map((
+          runs: keptRuns.map((
             run,
             id,
-          ) => runAnswer({
+          ) => fullRunAnswer({
             id,
             run,
           })),
@@ -252,7 +250,7 @@ export async function fakeVitals({
     address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     asked,
     keepRuns: ({ runs }: { runs: Ran[] }) => {
-      ran = runs
+      keptRuns = runs
     },
     sleep: () => {
       awake = false
