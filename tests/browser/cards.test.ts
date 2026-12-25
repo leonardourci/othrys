@@ -1894,6 +1894,75 @@ test(
 )
 
 test(
+  'a card with many links shows a search field above them once all are open, and Escape empties it before it closes the card',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Linked card',
+        '--key',
+        'linked',
+      ],
+    })
+    const task = (await titan.task({ key: 'linked' })).id as string
+    const titles = [
+      'Price list',
+      'Old price list',
+      ...Array.from(
+        { length: 9 },
+        (
+          _,
+          index,
+        ) => `Note ${index}`,
+      ),
+    ]
+
+    for (const [
+      index,
+      title,
+    ] of titles.entries()) {
+      await titan.owner({
+        args: [
+          'link',
+          'linked',
+          '--url',
+          `https://example.com/${index}`,
+          '--title',
+          title,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const taskCard = page.locator(`[data-task="${task}"]`)
+    await taskCard.locator('.card-open').click()
+    const field = taskCard.getByRole(
+      'combobox',
+      { name: 'Search links' },
+    )
+    expect(await field.count()).toBe(0)
+    await taskCard.getByRole(
+      'button',
+      { name: '+8 more' },
+    ).click()
+    const links = taskCard.locator('.card-links.expanded .card-link')
+    await field.fill('list old')
+    await expect.poll(() => links.allInnerTexts()).toEqual(['Old price list'])
+    await field.press('Escape')
+    await expect.poll(() => links.count()).toBe(titles.length)
+    await field.press('Escape')
+    await field.waitFor({ state: 'detached' })
+  },
+)
+
+test(
   'the Summary tab shows the task\'s worker cost, how long it has been open or took, and its pull requests',
   async () => {
     const titan = await othrys.titan()

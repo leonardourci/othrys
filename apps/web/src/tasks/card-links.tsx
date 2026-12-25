@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
 import { failedChecks, type Link } from '#tasks/delivery/model.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ChipLink, ChipList } from '#web-shared/ui/chip.tsx'
+import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { Tooltip, LINK_TOOLTIP_DELAY } from '#web-shared/ui/tooltip.tsx'
 
 const LINK_TONES: Record<string, string> = {
@@ -13,6 +15,7 @@ const LINK_TONES: Record<string, string> = {
 
 const CLOSED_LINKS = 2
 const OPEN_LINKS = 3
+const LINKS_READ_AT_A_GLANCE = 10
 export const LINK_ICONS: Record<string, string> = {
   github_pr: 'github',
   linear: 'linear',
@@ -47,18 +50,34 @@ const shortUrl = ({ url }: { url: string }) => {
   }
 }
 
-export function LinkChip({
-  link,
-  expanded,
-}: {
-  link: Link
-  expanded: boolean
-}) {
+function namesOf({ link }: { link: Link }) {
   const number = link.kind === 'linear'
     ? /\/issue\/([a-z]+-\d+)/i.exec(link.url)?.[1] || ''
     : link.number && `#${link.number}` || ''
   const title = link.title || number || shortUrl({ url: link.url })
-  const label = expanded && number && link.title ? `${number} · ${title}` : number || title
+
+  return {
+    number,
+    title,
+    full: number && link.title ? `${number} · ${title}` : number || title,
+  }
+}
+
+export function LinkChip({
+  link,
+  expanded,
+  row,
+}: {
+  link: Link
+  expanded: boolean
+  row?: ReturnType<ReturnType<typeof useListSearch>['row']>
+}) {
+  const {
+    number,
+    title,
+    full,
+  } = namesOf({ link })
+  const label = expanded ? full : number || title
   const state = linkState({ link })
   const tone = LINK_TONES[state ?? ''] ?? 'bg-muted'
   const checks = link.checks && <span>Checks: {link.checks}</span>
@@ -80,7 +99,8 @@ export function LinkChip({
   return (
     <Tooltip delay={LINK_TOOLTIP_DELAY} content={tooltip}>
       <ChipLink
-        className="card-link"
+        {...row}
+        className="card-link data-marked:bg-hover"
         icon={icon}
         href={link.url}
         target="_blank"
@@ -90,6 +110,44 @@ export function LinkChip({
         <span className="truncate">{label}{blocked && ` · ${blocked}`}{pending && ` · ${pending}`}</span>
       </ChipLink>
     </Tooltip>
+  )
+}
+
+function SearchedLinks({ links }: { links: Link[] }) {
+  const search = useListSearch()
+  const found = filterRows({
+    rows: links.map(link => prepareRow({
+      item: {
+        title: namesOf({ link }).full,
+        link,
+      },
+      fallback: `${namesOf({ link }).full} ${link.url} ${link.state ?? ''}`,
+    })),
+    query: search.query,
+  })
+
+  return (
+    <SearchedList
+      label="Search links"
+      search={search}
+      hits={found.length}
+      inline
+      open={({ index }) => document.getElementById(search.row({ index }).id)?.click()}
+    >
+      <ChipList>
+        {found.map((
+          { row: { item: { link } } },
+          index,
+        ) => (
+          <LinkChip
+            key={link.url}
+            link={link}
+            expanded
+            row={search.row({ index })}
+          />
+        ))}
+      </ChipList>
+    </SearchedList>
   )
 }
 
@@ -110,6 +168,8 @@ export function CardLinks({
     limit,
   )
 
+  const searchable = expanded && all && links.length > LINKS_READ_AT_A_GLANCE
+
   if (!links.length) {
     return null
   }
@@ -117,7 +177,9 @@ export function CardLinks({
   return (
     <ChipList className={`card-links shrink-0 [&_h3]:m-0 [&_h3]:basis-full ${expanded ? 'expanded' : ''}`} aria-label="Task links">
       {expanded && <h3 className="eyebrow">Links</h3>}
-      {shown.map(link => <LinkChip key={link.url} link={link} expanded={expanded} />)}
+      {searchable
+        ? <div className="basis-full"><SearchedLinks links={links} /></div>
+        : shown.map(link => <LinkChip key={link.url} link={link} expanded={expanded} />)}
       {links.length > limit && (
         <Button className="quiet px-1.25 py-0.5 text-meta" aria-expanded={all} onClick={() => setAll(value => !value)}>
           {all ? 'Show fewer' : `+${links.length - limit}${expanded ? ' more' : ''}`}
