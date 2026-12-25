@@ -3441,10 +3441,11 @@ test(
       text: 'continue the work that was stopped',
     })
     await titan.owner({ args: ['resume'] })
+    // The brief is each worker's first input; a repeated message names only its ID, so its words cannot be asked for.
     const wentOn = () => folders.filter(folder => taken({
       titan: titan.id,
       folder,
-    }).some(text => text.includes('continue the work that was stopped')))
+    }).length > 1)
     await until({
       what: 'both workers to wait for the account after the refused try',
       check: () => {
