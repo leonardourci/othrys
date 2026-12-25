@@ -4,7 +4,7 @@ import type { Locator } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { taskFolder } from '../setup/task-folder.ts'
-import { startOthrys, type Titan, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
@@ -722,7 +722,12 @@ test(
     const reply = page.locator('.titan-chat .message-block')
     const pictures = page.locator('.titan-chat .chat-picture')
     await pictures.nth(3).waitFor()
-    const before = await pictures.first().boundingBox()
+    const below = reply.getByText('Not ours: ~/Desktop/shown.png')
+    const gone = page.locator('.titan-chat .chat-picture-place').last()
+    const stream = page.locator('.titan-chat .chat-stream')
+    const room = () => stream.evaluate(element => element.scrollHeight)
+    const before = await room()
+    const placeOfGone = await gone.evaluate(place => place.parentElement!.getBoundingClientRect().height)
     release()
     await reply.getByText('Not there: documents/shown/gone.png').waitFor()
     const shown = async () => Promise.all((await pictures.all()).map(async picture => {
@@ -742,11 +747,10 @@ test(
       label,
       loaded: 1,
     })))
-    const after = await pictures.first().boundingBox()
-    expect(after!.width).toBe(before!.width)
-    expect(after!.height).toBe(before!.height)
+    expect(before - await room()).toBeGreaterThanOrEqual(placeOfGone)
+    expect(before - await room()).toBeLessThan(placeOfGone * 1.2)
     await reply.getByText('It is in one.png now.').waitFor()
-    await reply.getByText('Not ours: ~/Desktop/shown.png').waitFor()
+    await below.waitFor()
     expect((await reply.allInnerTexts()).join('\n')).not.toContain(home)
 
     const [
@@ -770,6 +774,81 @@ test(
       { name: 'The third' },
     ).getByRole('img')
       .waitFor()
+  },
+)
+
+test(
+  'a picture whose file comes after its path shows a few seconds later, or when the text comes into view again',
+  async () => {
+    const folder = join(
+      othrysHome(),
+      'documents',
+      'late',
+    )
+    const asker = await othrys.titan()
+    othrys.claude.plan({
+      titan: asker.id,
+      text: 'Draw it',
+      reply: `First: documents/late/one.png${'\n\nMore text.'.repeat(80)}\n\nLast: documents/late/two.png`,
+    })
+    await asker.chat({ text: 'Draw it' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: asker.id,
+      engine: 'chromium',
+    })
+    const chat = page.locator('.titan-chat')
+    const messages = chat.locator('.chat-messages')
+    await chat.getByText('Last: documents/late/two.png').waitFor()
+    savePicture({
+      path: join(
+        folder,
+        'two.png',
+      ),
+    })
+    await chat.getByRole(
+      'button',
+      { name: 'two.png' },
+    ).waitFor()
+    await chat.getByText('Last: two.png').waitFor()
+
+    const scrollTo = ({ top }: { top: number }) => messages.evaluate(
+      (
+        element,
+        place,
+      ) => element.scrollTo(
+        0,
+        place,
+      ),
+      top,
+    )
+    const refusals: string[] = []
+    page.on(
+      'response',
+      response => {
+        if (response.status() === 404) {
+          refusals.push(response.url())
+        }
+      },
+    )
+    await scrollTo({ top: 0 })
+    await chat.getByText('First: documents/late/one.png').waitFor()
+    await until({
+      what: 'the last look by the clock for the missing picture',
+      check: () => refusals.length >= 3,
+    })
+    await scrollTo({ top: 1_000_000 })
+    savePicture({
+      path: join(
+        folder,
+        'one.png',
+      ),
+    })
+    await scrollTo({ top: 0 })
+    await chat.getByRole(
+      'button',
+      { name: 'one.png' },
+    ).waitFor()
   },
 )
 
