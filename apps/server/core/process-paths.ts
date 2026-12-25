@@ -13,7 +13,7 @@ const PROCESS_SCAN_OPTIONS = {
   timeout: 5000,
   maxBuffer: 16 * 1024 * 1024,
 }
-const OPEN_FILES_LIMIT = 64 * 1024 * 1024
+const SCAN_OUTPUT_LIMIT = 64 * 1024 * 1024
 
 export async function processPaths(): Promise<string[]> {
   const { stdout: commands } = await runFile({
@@ -98,7 +98,7 @@ async function openFiles(): Promise<string> {
       ],
       options: {
         ...PROCESS_SCAN_OPTIONS,
-        maxBuffer: OPEN_FILES_LIMIT,
+        maxBuffer: SCAN_OUTPUT_LIMIT,
       },
     })
 
@@ -135,7 +135,7 @@ async function environments(): Promise<string> {
       ],
       options: {
         ...PROCESS_SCAN_OPTIONS,
-        maxBuffer: OPEN_FILES_LIMIT,
+        maxBuffer: SCAN_OUTPUT_LIMIT,
       },
     })
 
