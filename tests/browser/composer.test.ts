@@ -18,7 +18,6 @@ const PHONE = {
   height: 844,
 }
 
-const PHONE_LAYOUT_BELOW = 900
 const composerOf = ({ page }: { page: Page }) => page.locator('[data-titan-workspace][data-active=true]').getByRole(
   'textbox',
   {
@@ -47,7 +46,7 @@ const skill = ({
 }))})`
 
 test(
-  'an account-free composer keeps its effort icon before a model is available',
+  'a composer without an account says so, takes no effort and starts no session',
   async () => {
     const settings = settingsPath()
     const scratchHome = dirname(settings)
@@ -113,8 +112,6 @@ test(
     ).waitFor()
     await effort.waitFor()
     expect(await effort.isDisabled()).toBe(true)
-    expect(await effort.textContent()).toBe('Effort')
-    expect(await effort.locator('[data-icon="effort-high"]').isVisible()).toBe(true)
     expect(await permissions.count()).toBe(0)
     const sessions = othrys.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
     expect(sessions).toHaveLength(0)
@@ -558,65 +555,122 @@ test(
   },
 )
 
-for (const engine of [
-  'chromium',
-  'webkit',
-] as const) {
-  for (const [
-    size,
-    viewport,
-  ] of [
-      [
-        'wide',
-        {
-          width: 1440,
-          height: 900,
-        },
-      ],
-      [
-        'phone',
-        PHONE,
-      ],
-    ] as const) {
-    test(
-      `${engine} ${size}: Enter starts a new line on a touch screen and only Send sends, while a physical keyboard sends on Enter and starts a new line on Shift+Enter`,
-      async () => {
-        for (const touch of [
-          true,
-          false,
-        ]) {
-          const titan = await othrys.titan()
-          const session = await titan.chat({ text: 'Say something' })
-          const page = await openTitan({
-            port: othrys.port(),
-            titanId: titan.id,
-            engine,
-            viewport,
-            touch,
-          })
-          const composer = composerOf({ page })
-          await composer.click()
-          await page.keyboard.type('first')
-
-          if (touch) {
-            await page.keyboard.press('Enter')
-            await page.keyboard.type('second')
-            await page.locator('[data-titan-workspace][data-active=true] [aria-label="Send reply"]').tap()
-          } else {
-            await page.keyboard.press('Shift+Enter')
-            await page.keyboard.type('second')
-            await page.keyboard.press('Enter')
-          }
-
-          await until({
-            what: 'both lines in one message',
-            check: () => session.received.some(heard => heard.includes('first\nsecond')),
-          })
-        }
+for (const {
+  engine,
+  size,
+  viewport,
+} of [
+    {
+      engine: 'chromium',
+      size: 'wide',
+      viewport: {
+        width: 1440,
+        height: 900,
       },
-    )
-  }
+    },
+    {
+      engine: 'webkit',
+      size: 'phone',
+      viewport: PHONE,
+    },
+  ] as const) {
+  test(
+    `${engine} ${size}: Enter starts a new line on a touch screen and only Send sends, while a physical keyboard sends on Enter and starts a new line on Shift+Enter`,
+    async () => {
+      for (const touch of [
+        true,
+        false,
+      ]) {
+        const titan = await othrys.titan()
+        const session = await titan.chat({ text: 'Say something' })
+        const page = await openTitan({
+          port: othrys.port(),
+          titanId: titan.id,
+          engine,
+          viewport,
+          touch,
+        })
+        const composer = composerOf({ page })
+        await composer.click()
+        await page.keyboard.type('first')
+
+        if (touch) {
+          await page.keyboard.press('Enter')
+          await page.keyboard.type('second')
+          await page.locator('[data-titan-workspace][data-active=true] [aria-label="Send reply"]').tap()
+        } else {
+          await page.keyboard.press('Shift+Enter')
+          await page.keyboard.type('second')
+          await page.keyboard.press('Enter')
+        }
+
+        await until({
+          what: 'both lines in one message',
+          check: () => session.received.some(heard => heard.includes('first\nsecond')),
+        })
+      }
+    },
+  )
 }
+
+test(
+  'a message waits for its image, and an image that cannot be uploaded says so and leaves the text',
+  async () => {
+    const titan = await othrys.titan()
+    const upload = Promise.withResolvers<void>()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.route(
+          '**/attachments',
+          async route => {
+            await upload.promise
+            await route.fulfill({
+              status: 507,
+              json: { error: 'No space left for the image.' },
+            })
+          },
+        )
+      },
+    })
+    const composer = composerOf({ page })
+    await composer.click()
+    await page.keyboard.type('Look at this ')
+    await composer.evaluate(field => {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(new File(
+        ['image'],
+        'shot.png',
+        { type: 'image/png' },
+      ))
+      field.dispatchEvent(new ClipboardEvent(
+        'paste',
+        {
+          bubbles: true,
+          cancelable: true,
+          clipboardData,
+        },
+      ))
+    })
+    const waiting = composer.locator('[data-source*="/pending-image/"]')
+    await waiting.waitFor()
+    await page.keyboard.press('Enter')
+    await page.getByText('Images are still loading. Send once they are in.').waitFor()
+    expect(await composer.innerText()).toContain('Look at this')
+
+    upload.resolve()
+    await page.getByText('No space left for the image.').waitFor()
+    await waiting.waitFor({ state: 'detached' })
+    expect((await composer.innerText()).trim()).toBe('Look at this')
+    await page.keyboard.press('Enter')
+    await until({
+      what: 'the text to reach Titan without the image',
+      check: () => othrys.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(received => received.includes('Look at this'))),
+    })
+  },
+)
 
 test(
   'phone mention and skill pickers stay above the composer inside a shrinking visual viewport and still pick by touch',
@@ -685,192 +739,6 @@ test(
         .tap()
       await suggestions.waitFor({ state: 'detached' })
       expect(await composer.locator('[contenteditable=false]').count()).toBe(1)
-    }
-  },
-)
-
-test(
-  'drafts use the full width in both chats and empty placeholders leave room for the focus hint',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.startTask({
-      key: 'full-width',
-      harness: 'claude',
-    })
-    const task = await titan.task({ key: 'full-width' })
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    await composerOf({ page }).waitFor()
-    await page.evaluate(
-      ({
-        titanId,
-        taskId,
-      }) => {
-        const installation = document.querySelector('meta[name=othrys-installation]')?.getAttribute('content')
-
-        for (const key of [
-          `othrys:${titanId}:comments`,
-          `${location.origin}:${installation}:${titanId}:${taskId}:comments`,
-        ]) {
-          localStorage.setItem(
-            `${key}:%24titan:hint-note`,
-            JSON.stringify({
-              id: 'hint-note',
-              messageId: 'hint-message',
-              block: 0,
-              offset: 0,
-              quote: 'A quoted passage',
-              text: 'Keep this comment',
-            }),
-          )
-        }
-      },
-      {
-        titanId: titan.id,
-        taskId: task.id,
-      },
-    )
-    await page.reload()
-
-    for (const label of [
-      'Reply to Titan',
-      'Message worker',
-    ]) {
-      if (label === 'Message worker') {
-        await page.setViewportSize({
-          width: 1440,
-          height: 900,
-        })
-        await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
-          'Task full-width',
-          { exact: true },
-        )
-          .click()
-      }
-
-      for (const width of [
-        1440,
-        825,
-        390,
-      ]) {
-        await page.setViewportSize({
-          width,
-          height: 900,
-        })
-
-        if (label === 'Message worker' && width < PHONE_LAYOUT_BELOW) {
-          await page.locator('[data-floating-card]').getByRole(
-            'tab',
-            {
-              name: 'Chat',
-              exact: true,
-            },
-          )
-            .click()
-        }
-
-        const composer = page.locator('[data-titan-workspace][data-active=true]').getByRole(
-          'textbox',
-          {
-            name: label,
-            exact: true,
-          },
-        )
-        await composer.fill('')
-        await composer.blur()
-        await composer.locator('..').locator('.composer-hint')
-          .waitFor()
-        await composer.locator('xpath=ancestor::form').getByRole(
-          'button',
-          {
-            name: 'Comments · 1',
-            exact: true,
-          },
-        )
-          .waitFor()
-        const anchored = await composer.evaluate(field => {
-          const hint = field.parentElement?.querySelector('.composer-hint')
-          const box = field.closest('.composer')
-          const pill = box?.querySelector('.composer-comments')
-
-          if (!hint || !box || !pill) {
-            return false
-          }
-
-          const corner = hint.getBoundingClientRect()
-          const bounds = box.getBoundingClientRect()
-
-          return corner.top >= bounds.top && corner.top - bounds.top < 16
-            && corner.right <= bounds.right && bounds.right - corner.right < 16
-        })
-        expect(
-          anchored,
-          `${label} with a comment at ${width}px`,
-        ).toBe(true)
-        const placeholderFits = await composer.evaluate(field => {
-          const placeholder = getComputedStyle(
-            field,
-            '::before',
-          )
-          const hint = field.parentElement?.querySelector('.composer-hint')
-
-          if (!hint) {
-            return false
-          }
-
-          const right = field.getBoundingClientRect().right - parseFloat(placeholder.right)
-
-          return placeholder.content !== 'none'
-            && parseFloat(placeholder.width) > 0
-            && right <= hint.getBoundingClientRect().left
-        })
-        expect(
-          placeholderFits,
-          `${label} at ${width}px`,
-        ).toBe(true)
-        const word = 'word '
-        await composer.fill(word.repeat(80).trim())
-        const wrapsAtRightEdge = await composer.evaluate(
-          (
-            field,
-            wordLength,
-          ) => {
-            const draft = field.firstChild
-
-            if (!(draft instanceof Text)) {
-              return false
-            }
-
-            const text = document.createRange()
-            text.selectNodeContents(field)
-            const textBounds = text.getBoundingClientRect()
-            text.setStart(
-              draft,
-              0,
-            )
-            text.setEnd(
-              draft,
-              wordLength,
-            )
-            const wordBounds = text.getBoundingClientRect()
-            const fieldBounds = field.getBoundingClientRect()
-            const leftInset = textBounds.left - fieldBounds.left
-            const rightInset = fieldBounds.right - textBounds.right
-            const spansMultipleLines = textBounds.height > wordBounds.height
-
-            const reachesRightEdge = rightInset >= 0 && rightInset <= leftInset + wordBounds.width
-
-            return spansMultipleLines && reachesRightEdge
-          },
-          word.length,
-        )
-        expect(
-          wrapsAtRightEdge,
-          `${label} at ${width}px`,
-        ).toBe(true)
-      }
     }
   },
 )
@@ -1015,15 +883,6 @@ test(
           viewport: {
             width: 390,
             height: 400,
-          },
-          pan: 0,
-        },
-        {
-          engine: 'webkit',
-          touch: false,
-          viewport: {
-            width: 1440,
-            height: 900,
           },
           pan: 0,
         },

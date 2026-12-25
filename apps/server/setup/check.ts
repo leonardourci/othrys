@@ -429,15 +429,24 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const defaultChecks = accounts.length
     ? []
     : availableHarnesses.map(name => authenticated({ name }))
+
+  const remoteCheck = async () => {
+    const server = await readHomeServer()
+
+    return server ? remoteIssues({ remote: await remoteAccess({ port: server.port }) }) : []
+  }
+
   const [
     results,
     defaultLogins,
+    remoteItems,
   ] = await Promise.all([
     Promise.all([
       ...toolChecks,
       ...accountChecks,
     ]),
     Promise.all(defaultChecks),
+    remoteCheck(),
   ])
 
   for (const item of results) {
@@ -464,12 +473,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     })
   }
 
-  const server = await readHomeServer()
-
-  if (server) {
-    const remote = await remoteAccess({ port: server.port })
-    items.push(...remoteIssues({ remote }))
-  }
+  items.push(...remoteItems)
 
   if (!items.length) {
     return {

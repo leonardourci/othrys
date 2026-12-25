@@ -1,6 +1,7 @@
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { createRoutineHelper } from '#routine-helper/runner.ts'
+import { activeHelperBatches, pendingHelperBatches } from '#routine-helper/state.ts'
 import { claudeProvider } from '#workers/claude.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { startOthrys, type Othrys } from './setup/othrys.ts'
@@ -161,5 +162,74 @@ test.each([
       error: 'Helper turn reached its time bound',
     })
     expect(loadTitan({ titanId: titan.id }).state.helper?.failures).toBe(1)
+  },
+)
+
+test(
+  'a task stopped while the helper is choosing its agent goes back to Titan instead of staying with the helper',
+  async () => {
+    const titan = await othrys.titan()
+    const { card: task } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Stop before the helper starts',
+      ],
+    })
+    const choosing = Promise.withResolvers<void>()
+    const chosen = Promise.withResolvers<void>()
+    const helper = createRoutineHelper({
+      titanId: titan.id,
+      provider: () => {
+        throw new Error('The helper opened a session for a stopped task')
+      },
+      environment: () => ({}),
+      context: async () => '',
+      changed: () => {},
+      outcomesReady: () => {},
+      agentFor: async () => {
+        choosing.resolve()
+        await chosen.promise
+
+        return {
+          harness: 'claude',
+          model: 'sonnet',
+        }
+      },
+    })
+    onTestFinished(() => helper.close())
+    const offered = helper.offer({
+      tasks: [task.id],
+      prompt: 'Review the worker update',
+      seqs: [],
+    })
+    await choosing.promise
+    await titan.owner({
+      args: [
+        'pause',
+        '--task',
+        task.id,
+      ],
+    })
+    chosen.resolve()
+    await offered
+    await vi.waitFor(() => expect(helper.busy()).toBe(false))
+    await titan.owner({
+      args: [
+        'resume',
+        '--task',
+        task.id,
+      ],
+    })
+    const state = loadTitan({ titanId: titan.id }).state
+    expect(activeHelperBatches({ state })).toEqual([])
+    expect(pendingHelperBatches({ state })).toMatchObject([
+      {
+        tasks: [task.id],
+        error: 'Helper turn was stopped',
+      },
+    ])
   },
 )

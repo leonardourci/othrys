@@ -1057,13 +1057,14 @@ export function TitanView({
   }
 
   const ready = loaded || titan.creating
-  const preparedBehindPage = useDeferredValue(
+  const preparedWhenQuiet = useDeferredValue(
     ready,
     false,
   )
-  const workspaceReady = ready && (!covered || preparedBehindPage)
+  const inView = active && !covered
+  const workspaceReady = ready && (inView || preparedWhenQuiet)
   const paused = Boolean(state.pause)
-  const canStop = active && ready && !covered
+  const canStop = inView && ready
   const {
     question: stopQuestion,
     ...stopEverything
