@@ -1,4 +1,4 @@
-import { constants, existsSync, lstatSync, readdirSync, symlinkSync } from 'node:fs'
+import { constants, existsSync, lstatSync, readdirSync, symlinkSync, type Stats } from 'node:fs'
 import { cp, lstat, mkdir, readdir, readFile, readlink, rename } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
@@ -24,10 +24,21 @@ const fromCopyFolder = ({ task }: { task: string }) => join(
   FROM_COPY,
 )
 
-const entryAt = ({ path }: { path: string }) => lstatSync(
-  path,
-  { throwIfNoEntry: false },
-)
+// A path below a plain file names nothing, but lstat throws for it.
+function entryAt({ path }: { path: string }): Stats | undefined {
+  try {
+    return lstatSync(
+      path,
+      { throwIfNoEntry: false },
+    )
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOTDIR') {
+      return undefined
+    }
+
+    throw error
+  }
+}
 
 const reaches = ({
   entry,

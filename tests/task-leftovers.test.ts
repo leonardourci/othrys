@@ -1378,7 +1378,12 @@ test(
     ]
     write({
       root: process.env.OTHRYS_HOME!,
-      files: { 'documents/linked-copy.md': linked.map(file => `[${file}](${copy}/${file}).\n`).join('') },
+      files: {
+        'documents/linked-copy.md': [
+          ...linked,
+          'src/done.ts/below-a-file',
+        ].map(file => `[${file}](${copy}/${file}).\n`).join(''),
+      },
     })
     await cleanAfter({ hours: 0 })
     const { reason } = await removedCopy({
