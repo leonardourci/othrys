@@ -641,11 +641,14 @@ export function followEventFacts({
       selection: { titanId },
       read: () => {
         const index = refreshEventIndex({ titanId })
-        restarted = last?.index !== index || index.progress({
-          types,
-          seq: last.through,
-        }).count !== last.count
-        const after = restarted ? undefined : last!.through
+        const previous = last
+        const unchanged = previous !== undefined && previous.index === index
+          && index.progress({
+            types,
+            seq: previous.through,
+          }).count === previous.count
+        restarted = !unchanged
+        const after = unchanged ? previous.through : undefined
         last = {
           index,
           ...index.progress({ types }),
