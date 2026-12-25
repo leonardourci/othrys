@@ -3,7 +3,6 @@ import type { MemoryFile } from '#memory/files.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
 import { useStableActions } from '#web-shared/stable.ts'
-import { markUnfinished } from '#web-shared/unfinished.ts'
 
 const AUTOSAVE_MS = 800
 
@@ -28,28 +27,6 @@ interface Draft {
 }
 
 const unsavedDrafts = new Map<string, Draft>()
-
-const keepDraft = ({
-  file,
-  draft,
-}: {
-  file: string
-  draft?: Draft
-}) => {
-  if (draft) {
-    unsavedDrafts.set(
-      file,
-      draft,
-    )
-  } else {
-    unsavedDrafts.delete(file)
-  }
-
-  markUnfinished({
-    owner: unsavedDrafts,
-    finished: unsavedDrafts.size === 0,
-  })
-}
 
 export function useMemoryText({
   file,
@@ -95,17 +72,6 @@ export function useMemoryText({
   const error = saveError || list.error || ''
 
   useEffect(
-    () => keepDraft({
-      file,
-      draft,
-    }),
-    [
-      draft,
-      file,
-    ],
-  )
-
-  useEffect(
     () => {
       if (readRevision.current !== revision) {
         readRevision.current = revision
@@ -135,6 +101,7 @@ export function useMemoryText({
           await sha256({ text: base }),
         ],
       })
+      unsavedDrafts.delete(file)
       receiveValue({
         key,
         value: text,
@@ -143,27 +110,26 @@ export function useMemoryText({
         ...current,
         base: text,
       })
-      const closedWith = draftAtClose.current
+      const typedDuringSave = draftAtClose.current
 
-      if (closedWith) {
-        const typedDuringSave = closedWith.text === text ? undefined : {
-          text: closedWith.text,
+      if (typedDuringSave && typedDuringSave.text !== text) {
+        await save({
+          text: typedDuringSave.text,
           base: text,
-        }
-        keepDraft({
-          file,
-          draft: typedDuringSave,
         })
-
-        if (typedDuringSave) {
-          await save(typedDuringSave)
-        }
       }
     } catch (failure) {
       const {
         message,
         code,
       } = failure as Error & { code?: string }
+      unsavedDrafts.set(
+        file,
+        {
+          text: draftAtClose.current?.text ?? text,
+          base,
+        },
+      )
 
       if (draftAtClose.current) {
         notify({ text: `${message}. Open it again to find your text.` })
@@ -198,9 +164,20 @@ export function useMemoryText({
   const { finish } = useStableActions({
     actions: {
       finish() {
+        if (!draft) {
+          unsavedDrafts.delete(file)
+
+          return
+        }
+
         draftAtClose.current = draft
 
-        if (draft && !changedUnderEdits && !saving) {
+        if (changedUnderEdits) {
+          unsavedDrafts.set(
+            file,
+            draft,
+          )
+        } else if (!saving) {
           void save(draft)
         }
       },
@@ -231,6 +208,9 @@ export function useMemoryText({
         base: current?.base ?? loaded ?? '',
       })
     },
-    takeFile: () => setDraft(undefined),
+    takeFile() {
+      unsavedDrafts.delete(file)
+      setDraft(undefined)
+    },
   }
 }

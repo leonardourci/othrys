@@ -1,4 +1,4 @@
-// Runs for: apps/server/programs, apps/server/settings, apps/server/voice, apps/web/src/settings, apps/web/src/voice, scripts/voice, voice-server
+// Runs for: apps/server/programs, apps/server/settings, apps/server/voice, apps/voice-server, apps/web/src/settings, apps/web/src/voice, scripts/voice-server
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'

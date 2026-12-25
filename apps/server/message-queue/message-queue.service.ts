@@ -82,13 +82,11 @@ export function createMessageQueue({
   titanId,
   host,
   busy,
-  untaken,
   write,
 }: {
   titanId: string
   host(): Host
   busy(): boolean
-  untaken(): string[]
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
 }) {
   let releasing = false
@@ -211,16 +209,7 @@ export function createMessageQueue({
       return
     }
 
-    const handed = state.messageQueue?.handed ?? []
-
-    if (handed.length) {
-      const inSession = untaken()
-      const sessionWillTakeIt = handed.some(id => inSession.includes(id))
-
-      if (sessionWillTakeIt) {
-        return
-      }
-
+    if (state.messageQueue?.handed?.length) {
       releasing = true
       background({
         name: 'message queue return',

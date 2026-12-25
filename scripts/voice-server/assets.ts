@@ -12,12 +12,12 @@ const [
   directory,
   requestedVersion,
   requestedBinary,
-  buildDirectory = 'voice-server/target/othrys-build',
+  buildDirectory = 'apps/voice-server/target/othrys-build',
 ] = process.argv.slice(2)
 const version = requestedVersion ?? (operation === 'canary' ? createRequire(import.meta.url)('../../package.json').version as string : undefined)
 const executable = process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server'
 const binary = requestedBinary ?? (operation === 'canary' ? join(
-  'voice-server/target/release',
+  'apps/voice-server/target/release',
   executable,
 ) : undefined)
 

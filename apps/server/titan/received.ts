@@ -126,10 +126,6 @@ export const untakenInputs = ({ entry }: { entry: Pick<Live, 'carried' | 'untake
     ...entry.carried.get(input) ?? [],
   ])
 
-export const untakenByTitan = ({ live }: { live: ReadonlyMap<string, Live> }) => [...live.values()]
-  .filter(entry => entry.task === TITAN_CARD && !entry.refused)
-  .flatMap(entry => untakenInputs({ entry }))
-
 // The owner's messages Titan took with this input: the input itself and the ones its text lists, such as a recap's.
 export function receivedWith({
   state,

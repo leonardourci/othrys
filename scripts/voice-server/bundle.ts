@@ -10,7 +10,7 @@ export function bundleVoice({
 }): boolean {
   const target = resolve(
     root,
-    process.env.CARGO_TARGET_DIR ?? 'voice-server/target',
+    process.env.CARGO_TARGET_DIR ?? 'apps/voice-server/target',
   )
   const triple = process.env.CARGO_BUILD_TARGET
   const release = triple ? join(

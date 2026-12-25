@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli/version-name.ts, apps/server/programs, apps/server/voice, apps/web/src/voice, scripts/voice, voice-server
+// Runs for: apps/server/cli/version-name.ts, apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
 import { expect, test } from 'vitest'
 import { downloadProgress, type VoiceStatus } from '../apps/web/src/voice/voice-api.ts'
 

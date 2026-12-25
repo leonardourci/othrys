@@ -93,7 +93,7 @@ jobs:
             if (!paths.length) throw new Error('Empty change list')
             const selected = select({ config, paths })
             const voice = paths.some(path =>
-              ((path.startsWith('voice-server/') || path.startsWith('scripts/voice/')) && !path.endsWith('.md')) ||
+              ((path.startsWith('apps/voice-server/') || path.startsWith('scripts/voice-server/')) && !path.endsWith('.md')) ||
               ['apps/server/store/storage.ts', 'apps/server/cli/version.ts', 'apps/server/cli/voice-inputs.ts', 'apps/server/core/run-process.ts', 'apps/server/voice/protocol.ts'].includes(path) ||
               path === 'package.json' ||
               path === 'pnpm-lock.yaml' ||
@@ -421,13 +421,13 @@ jobs:
           components: rustfmt, clippy
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
       - name: Set portable voice build options
-        run: cat scripts/voice/portable.env >> "$GITHUB_ENV"
+        run: cat scripts/voice-server/portable.env >> "$GITHUB_ENV"
       - name: Format
-        run: cargo fmt --manifest-path voice-server/Cargo.toml --all --check
+        run: cargo fmt --manifest-path apps/voice-server/Cargo.toml --all --check
       - name: Native checks
-        run: cargo clippy --locked --manifest-path voice-server/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --locked --manifest-path apps/voice-server/Cargo.toml --all-targets -- -D warnings
       - name: Native API and download tests
-        run: cargo test --locked --manifest-path voice-server/Cargo.toml
+        run: cargo test --locked --manifest-path apps/voice-server/Cargo.toml
 
   voice-windows:
     name: Windows voice server
@@ -450,20 +450,20 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Record voice build inputs
-        run: node --conditions=source scripts/voice/prepare.ts prepare
+        run: node --conditions=source scripts/voice-server/prepare.ts prepare
       - name: Look up the voice programs
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node --conditions=source scripts/voice/prepare.ts missing
+        run: node --conditions=source scripts/voice-server/prepare.ts missing
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
       - name: Set portable voice build options
         shell: bash
-        run: cat scripts/voice/portable.env scripts/voice/windows.env >> "$GITHUB_ENV"
+        run: cat scripts/voice-server/portable.env scripts/voice-server/windows.env >> "$GITHUB_ENV"
       - name: Native checks
-        run: cargo clippy --locked --manifest-path voice-server/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --locked --manifest-path apps/voice-server/Cargo.toml --all-targets -- -D warnings
       - name: Shared model cache
-        run: 'cargo test --locked --manifest-path voice-server/Cargo.toml cache::'
+        run: 'cargo test --locked --manifest-path apps/voice-server/Cargo.toml cache::'
       - name: Native HTTP API
-        run: cargo test --locked --manifest-path voice-server/Cargo.toml --test http
+        run: cargo test --locked --manifest-path apps/voice-server/Cargo.toml --test http
