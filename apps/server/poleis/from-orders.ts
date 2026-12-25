@@ -321,8 +321,7 @@ function registerOwnLogins({
   }
 }
 
-// Without poleis every account may be used anywhere, so the first polis takes none of them from the Titans already there.
-function poleisInUse({ document }: { document: OldSettings }): {
+function poleisWithEveryAccount({ document }: { document: OldSettings }): {
   accounts: Record<string, Account>
   poleis: Record<string, Polis>
 } {
@@ -416,5 +415,5 @@ export function withPoleis<Document extends OldSettings>({
 export const withPoleisInUse = ({ document }: { document: SettingsDocument }): SettingsDocument =>
   Object.keys(document.poleis ?? {}).length ? document : {
     ...document,
-    ...poleisInUse({ document }),
+    ...poleisWithEveryAccount({ document }),
   }
