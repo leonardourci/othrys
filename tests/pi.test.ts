@@ -268,7 +268,7 @@ test(
       check: () => worker.answered === 2,
     })
     const stopped = await titan.task({ key: 'pi-stop' })
-    expect(stopped.status).toBe('ended')
+    expect(stopped.status).toBe('stopped')
     expect(JSON.stringify(stopped.attention)).toContain('interrupted')
   },
 )

@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 
 const WORKFLOW = 'quick-tests.yml'
+const TYPES_ONLY = '--types'
 const SECONDS_BETWEEN_CHECKS = '60'
 const TEST_FILE = /^tests\/(?:browser\/)?[^/\s]+\.test\.ts$/
 const RUN_URL = /\/actions\/runs\/(\d+)/
@@ -28,11 +29,13 @@ const git = ({ args }: { args: string[] }) => output({
   args,
 })
 
-const files = process.argv.slice(2)
+const args = process.argv.slice(2)
+const typesOnly = args.length === 1 && args[0] === TYPES_ONLY
+const files = typesOnly ? [] : args
 const unknown = files.filter(file => !TEST_FILE.test(file) || !existsSync(file))
 
-if (files.length === 0 || unknown.length > 0) {
-  fail({ message: `Name test files, such as tests/chat.test.ts. Not a test file: ${unknown.join(', ') || 'none given'}` })
+if (args.length === 0 || unknown.length > 0) {
+  fail({ message: `Name test files, such as tests/chat.test.ts, or give only ${TYPES_ONLY}. Not a test file: ${unknown.join(', ') || 'none given'}` })
 }
 
 const branch = git({

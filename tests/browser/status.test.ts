@@ -850,7 +850,7 @@ test(
       key: 'blocked-in-done',
       line: 'blocked: Waiting for a missing fixture',
     })
-    expect((await titan.task({ key: 'blocked-in-done' })).status).toBe('idle')
+    expect((await titan.task({ key: 'blocked-in-done' })).status).toBe('blocked')
     const task = await titan.task({ key: 'blocked-in-done' })
     await titan.owner({
       args: [

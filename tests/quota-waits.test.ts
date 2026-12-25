@@ -9,6 +9,7 @@ import { appendOldMessages, markEveryOldMessage } from './setup/old-home.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings } from './setup/settings-file.ts'
+import { taskFolder } from './setup/task-folder.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 
@@ -987,7 +988,10 @@ test(
         titan: titan.id,
       }).filter(text => text.includes('Keep this Titan message until the online reset')).length === 1,
     })
-    expect(waits()['claude:test']).toBeUndefined()
+    await until({
+      what: 'the passed wait to be dropped',
+      check: () => !waits()['claude:test'],
+    })
     expect(received({
       harness: 'claude',
       folder,
@@ -1687,14 +1691,14 @@ test(
           ...state,
           eventIds: {},
         },
-      }).text
+      })
     }
 
     await until({
       what: 'the page of the quiet Titan to know the account is out',
       check: () => app.home().scopes[quiet.id]?.state.accountWaits?.['claude:test'],
     })
-    expect(status()).toBe('idle')
+    expect(status().text).toBe('idle')
     await sendCardRefused({
       titan: quiet,
       key: 'idle-here',
@@ -1702,7 +1706,7 @@ test(
     })
     await until({
       what: 'the card to wait once it has work for the account',
-      check: () => status().startsWith('Waiting · claude:test refused the last try, its 5-hour limit is used up'),
+      check: () => status().details.startsWith('claude:test refused the last try, its 5-hour limit is used up'),
     })
     await until({
       what: 'the item naming the card that waits now',
@@ -2979,12 +2983,12 @@ test(
           ...state,
           eventIds: {},
         },
-      }).text
+      }).details
     }
 
     await until({
       what: 'the card to name the account that refused it now',
-      check: () => statusText().startsWith(`Waiting · ${SECOND_ACCOUNT} refused the last try, its 5-hour limit is used up`),
+      check: () => statusText().startsWith(`${SECOND_ACCOUNT} refused the last try, its 5-hour limit is used up`),
     })
     expect(statusText()).toContain('trying again every few minutes')
     expect(nextSessions({
@@ -3501,5 +3505,33 @@ test(
         && session.received.some(text => text.includes('The export is written'))),
     })
     expect(waits()['claude:test']).toBeDefined()
+  },
+)
+
+test(
+  'a worker its limit stopped is saved as ended, because its account ran out',
+  async () => {
+    const titan = await app.titan()
+    await stoppedByLimit({
+      titan,
+      key: 'cut-by-limit',
+    })
+    const { id } = await titan.task({ key: 'cut-by-limit' })
+    const lastState = () => readFileSync(
+      join(
+        taskFolder({ task: id }),
+        'task.log',
+      ),
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line) as { t?: string })
+      .findLast(line => line.t === 'state')
+
+    await expect.poll(lastState).toMatchObject({
+      from: 'running',
+      to: 'ended',
+      why: 'account out',
+    })
   },
 )
