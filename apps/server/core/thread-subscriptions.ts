@@ -263,6 +263,7 @@ export function createThreadSubscriptions({
     sub,
     page,
     older = false,
+    exactRange = false,
     push = false,
     card,
   }: {
@@ -270,15 +271,17 @@ export function createThreadSubscriptions({
     card: Card
     page: ThreadPage
     older?: boolean
+    exactRange?: boolean
     // A push the tab did not ask for is skipped when the page has not changed.
     push?: boolean
   }): PreparedThread | undefined => {
     sub.history = mergeThreadPages({
-      before: sub.history ?? null,
+      before: exactRange ? null : sub.history ?? null,
       latest: page,
       olderPage: older,
     })
     let visible = sub.history
+    const answersHeldPage = older || exactRange
 
     if (older) {
       visible = liveThread({
@@ -297,7 +300,7 @@ export function createThreadSubscriptions({
         sub,
         prepared: visible,
         push,
-        older,
+        answersHeldPage,
       })
     }
 
@@ -321,7 +324,7 @@ export function createThreadSubscriptions({
       sub,
       prepared,
       push,
-      older,
+      answersHeldPage,
     })
   }
 
@@ -361,12 +364,12 @@ export function createThreadSubscriptions({
     sub,
     prepared,
     push = false,
-    older = false,
+    answersHeldPage = false,
   }: {
     sub: Subscription
     prepared: ThreadPage
     push?: boolean
-    older?: boolean
+    answersHeldPage?: boolean
   }): PreparedThread | undefined => {
     const current = state()
 
@@ -432,7 +435,7 @@ export function createThreadSubscriptions({
       }
     }
 
-    const asDelta = (push || older) && sub.sent !== undefined
+    const asDelta = (push || answersHeldPage) && sub.sent !== undefined
     const delta = asDelta ? threadDelta({
       before: sub.versioned,
       after: thread,
@@ -890,16 +893,15 @@ export function createThreadSubscriptions({
 
       if (retain && !before) {
         page = await retainThreadPages({
-          page: mergeThreadPages({
-            before: sub.history ?? null,
-            latest: page,
-          }),
+          page,
           retain,
           read: readPage,
         })
       }
 
-      if ((before || retain) && version !== sub.readVersion) {
+      const staleCursor = before !== undefined && sub.history?.older !== before
+
+      if ((before || retain) && (version !== sub.readVersion || staleCursor)) {
         throw new TitanError({
           code: 'THREAD_SUPERSEDED',
           message: 'A newer conversation read replaced this one',
@@ -912,6 +914,7 @@ export function createThreadSubscriptions({
         card,
         page,
         older: before !== undefined,
+        exactRange: retain !== undefined,
       })!
 
       return finishRead({
