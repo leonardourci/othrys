@@ -42,7 +42,8 @@ export function lastAnswers<Value>() {
           failed: true,
         },
       }),
-    ).finally(() => asking.delete(key))
+    )
+      .finally(() => asking.delete(key))
     asking.set(
       key,
       newest,
