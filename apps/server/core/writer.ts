@@ -1123,6 +1123,14 @@ export function eventWriter({
         throw error
       }
 
+      if (event.type === 'card.outcome') {
+        for (const card of Object.values(state.cards)) {
+          if (card.key === 'next') {
+            card.title = 'Changed in place'
+          }
+        }
+      }
+
       ownedIds = state.eventIds
       onAppend({
         event,
