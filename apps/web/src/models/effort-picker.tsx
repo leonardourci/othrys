@@ -5,8 +5,7 @@ import { useCachedList } from '#web-shared/cached-list.ts'
 import { hasIcon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { PickerField } from '#web-workers/agent-picker.tsx'
 
-// A harness that cannot list its models leaves its efforts out.
-const offeredModels = ({
+const modelsOrNone = ({
   command,
   harness,
 }: {
@@ -66,7 +65,7 @@ function useOfferedEfforts({
     open: false,
     fetch: async () => Object.fromEntries(await Promise.all(harnesses.map(async harness => [
       harness,
-      await offeredModels({
+      await modelsOrNone({
         command,
         harness,
       }),

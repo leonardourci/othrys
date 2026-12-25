@@ -505,7 +505,6 @@ async function readModelWindows({
   })
 }
 
-// A read that gives no answer keeps the last good numbers on show, with the time they were read.
 const withLastNumbers = ({
   account,
   reading,

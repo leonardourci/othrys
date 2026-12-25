@@ -129,8 +129,9 @@ function read<T>({
     try {
       const next = await fetch({ refresh })
 
-      // A value the page received meanwhile, such as a save, is newer than this answer.
-      if (entry.list.value !== before) {
+      const receivedMeanwhile = entry.list.value !== before
+
+      if (receivedMeanwhile) {
         publish({
           key,
           entry,

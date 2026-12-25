@@ -195,7 +195,6 @@ export function useLastShown<T>({
   address: string
   range: RangeId
   back?: number
-  // Names what is shown, so its newest value stays for the next opening.
   what: string
 }): {
   value?: T
