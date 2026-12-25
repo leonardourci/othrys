@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { machineName, type MachineReading } from '#machines/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -9,10 +9,11 @@ import { HotLine } from './hot-line.tsx'
 import { measuresOf } from './measures.ts'
 import type { RangeId } from './ranges.ts'
 import { diskGb, isHot, memoryGb, reachText, systemText } from './readings.ts'
-import { useHistory, type HistoryView } from './use-history.ts'
-import type { NoteWatched, ShownMachine } from './use-machines.ts'
-
-const SPARK_POINTS = 75
+import { minuteNow } from './newest-minute.ts'
+import { recentView, type HistoryView } from './use-history.ts'
+import { chartIn, type ShownMachine } from './use-machines.ts'
+import { useLastShown } from './use-pages.ts'
+import { readRanAhead } from './use-ran.ts'
 
 function Stat({
   value,
@@ -80,26 +81,50 @@ function MachineRow({
   command,
   machine,
   range,
-  noteWatched,
   open,
 }: {
   command: Command
   machine: ShownMachine
   range: RangeId
-  noteWatched: NoteWatched
   open(): void
 }) {
   const { reading } = machine
+  const history = chartIn({
+    machine,
+    range,
+  })
+  const newest = useMemo(
+    () => history && recentView({ history }),
+    [history],
+  )
   const {
-    view,
+    value: view,
     pale,
-  } = useHistory({
-    command,
+  } = useLastShown({
+    value: newest,
     address: machine.address,
     range,
-    points: SPARK_POINTS,
-    noteWatched,
+    what: 'list',
   })
+  const answers = machine.state === 'answers'
+  useEffect(
+    () => {
+      if (answers) {
+        void readRanAhead({
+          command,
+          address: machine.address,
+          newest: minuteNow(),
+          ranges: [range],
+        }).catch(() => undefined)
+      }
+    },
+    [
+      answers,
+      command,
+      machine.address,
+      range,
+    ],
+  )
   const name = machineName(machine)
   const about = useMemo(
     () => [
@@ -134,13 +159,11 @@ export function MachineList({
   command,
   machines,
   range,
-  noteWatched,
   open,
 }: {
   command: Command
   machines: ShownMachine[]
   range: RangeId
-  noteWatched: NoteWatched
   open({ address }: { address: string }): void
 }) {
   return (
@@ -151,7 +174,6 @@ export function MachineList({
             command={command}
             machine={machine}
             range={range}
-            noteWatched={noteWatched}
             open={() => open({ address: machine.address })}
           />
         </li>

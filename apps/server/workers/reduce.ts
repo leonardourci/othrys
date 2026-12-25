@@ -227,7 +227,7 @@ export function applyReplyReceipt({
   }
 
   if (event.data.state === 'queued' && event.data.text && !event.data.control
-    && card.needsYou?.audience !== 'owner') {
+    && (event.data.answersTitan || card.needsYou?.audience !== 'owner')) {
     card.needsYou = null
   }
 

@@ -2,6 +2,7 @@ import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { integer, meta } from '#core/cli-support.ts'
 import { requestEnv } from '#core/request-context.ts'
 import { addMachine, findMachines, installProgram, machineHistory, ranOnMachine, readMachines, removeProgram, renameMachine } from '#machines/machines.service.ts'
+import { RANGE_MS } from '#machines/model.ts'
 import { timeOf } from '#tasks/times.ts'
 
 const DEFAULT_POINTS = 24
@@ -11,6 +12,20 @@ const pointsOf = ({ points }: { points?: string }) => integer({
   value: points,
   flag: '--points',
 }) ?? DEFAULT_POINTS
+
+const UNIT_MS: Record<string, number> = {
+  h: RANGE_MS.hour,
+  d: RANGE_MS.day,
+}
+
+function lengthOf({ last }: { last: string }): number | undefined {
+  const [
+    , count,
+    unit,
+  ] = /^(\d+)([hd])$/.exec(last) ?? []
+
+  return unit === undefined ? undefined : Number(count) * UNIT_MS[unit]!
+}
 
 export const machinesCommand = defineCommand({
   name: 'machines',
@@ -31,6 +46,11 @@ export const machinesCommand = defineCommand({
       placeholder: '<time>',
       description: 'Where the readings end; now when left out.',
     },
+    last: {
+      type: 'string',
+      placeholder: '<time>',
+      description: 'Beside each machine its readings of the last time before --to, such as 1h or 30d.',
+    },
     points: {
       type: 'string',
       placeholder: '<n>',
@@ -39,6 +59,11 @@ export const machinesCommand = defineCommand({
     ran: {
       type: 'boolean',
       description: 'What ran there in that time instead of its readings: one row for each task, the longest first. Then --points leaves out pauses shorter than one such part of the time.',
+    },
+    rows: {
+      type: 'string',
+      placeholder: '<n>',
+      description: 'With --ran: only the longest rows; the answer still counts them all.',
     },
     find: {
       type: 'boolean',
@@ -54,7 +79,16 @@ export const machinesCommand = defineCommand({
       })
     }
 
-    const needsFrom = input.to !== undefined || input.points !== undefined || input.ran
+    if (input.last !== undefined && !lengthOf({ last: input.last })) {
+      throw new UsageError({
+        message: `--last ${input.last} is not a length of time`,
+        fix: 'write a number with h or d, such as 1h or 30d',
+      })
+    }
+
+    const givesReadingsOfLastTime = input.last !== undefined
+    const givesSpan = input.to !== undefined || input.points !== undefined
+    const needsFrom = input.ran || (!givesReadingsOfLastTime && givesSpan)
 
     if (input.from === undefined && needsFrom) {
       throw new UsageError({
@@ -79,7 +113,7 @@ export const machinesCommand = defineCommand({
 
     if (input.address !== undefined && input.from !== undefined && input.ran) {
       return {
-        ran: await ranOnMachine({
+        ...await ranOnMachine({
           address: input.address,
           from: timeOf({
             value: input.from,
@@ -90,6 +124,10 @@ export const machinesCommand = defineCommand({
             flag: '--to',
           })!,
           parts: input.points === undefined ? undefined : pointsOf(input),
+          most: integer({
+            value: input.rows,
+            flag: '--rows',
+          }),
         }),
       }
     }
@@ -105,7 +143,19 @@ export const machinesCommand = defineCommand({
       }
     }
 
-    return { machines: await readMachines({ address: input.address }) }
+    return {
+      machines: await readMachines({
+        address: input.address,
+        recent: input.last === undefined ? undefined : {
+          ms: lengthOf({ last: input.last })!,
+          to: timeOf({
+            value: input.to ?? new Date().toISOString(),
+            flag: '--to',
+          })!,
+          points: pointsOf(input),
+        },
+      }),
+    }
   },
   hints: () => ['A machine without a reading does not answer; `othrys machine --address <address> --add` adds another one'],
 })

@@ -1,3 +1,4 @@
+import { openDrawingInTheNews } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { showTitan } from '#web-titan/titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
@@ -525,7 +526,6 @@ export function TitanView({
   const cardActions = useStableActions({
     actions: {
       notify,
-      onEdit: cancelOpen,
       recoverSelection: ({ id }: { id: string }) => setPageView(view => {
         const recovered = view.selected && view.expanded.length
 
@@ -1023,7 +1023,6 @@ export function TitanView({
         notify={cardActions.notify}
         action={actions[item.id]}
         selected={opened}
-        onEdit={cardActions.onEdit}
         recoverSelection={cardActions.recoverSelection}
         open={cardActions.open}
         command={command}
@@ -1106,7 +1105,13 @@ export function TitanView({
         icon,
       }),
       projectRequested: () => setProjectRequest(false),
-      openTask: revealTask,
+      openTask: ({ id }: { id: string }) => {
+        openDrawingInTheNews({
+          titanId: navigation.titanId,
+          task: id,
+        })
+        void revealTask({ id })
+      },
     },
   })
 

@@ -11,7 +11,12 @@ const stateIcons: Record<string, string> = {
   'needs-you': 'needs_you',
   done: 'done',
   finished: 'check',
+  waiting: 'parked',
+  paused: 'parked',
+  blocked: 'parked',
   stopped: 'parked',
+  failed: 'parked',
+  idle: 'parked',
   'not-started': 'queued',
 }
 

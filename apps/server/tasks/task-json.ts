@@ -1,7 +1,8 @@
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
-import { cardStatus, isParked } from '#tasks/card-status.ts'
+import { cardStatus } from '#tasks/card-status.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
+import { liveTask } from '#tasks/select.ts'
 
 const TASK_JSON_VERSION = 1
 export const TASK_JSON = 'task.json'
@@ -13,10 +14,16 @@ export const TASK_JSON_STATUSES = [
   'waiting',
   'needs-you',
   'blocked',
+  'finished',
+  'stopped',
+  'idle',
   'done',
 ] as const
 
 type TaskJsonStatus = (typeof TASK_JSON_STATUSES)[number]
+
+// ponytail: finished, stopped and idle are only read so far, so the version before this one can still read what this one writes; write them once every home runs a version that knows them.
+type WrittenStatus = Exclude<TaskJsonStatus, 'finished' | 'stopped' | 'idle'>
 
 function statusWord({
   state,
@@ -24,7 +31,7 @@ function statusWord({
 }: {
   state: TitanState
   card: Card
-}): TaskJsonStatus | null {
+}): WrittenStatus | null {
   const status = cardStatus({
     card,
     cards: state.cards,
@@ -47,17 +54,7 @@ function statusWord({
     return 'working'
   }
 
-  const code = card.workerLog?.latest.code
-
-  if (code === 'blocked') {
-    return 'blocked'
-  }
-
-  if (card.pause || code === 'waiting' || isParked({ card })) {
-    return 'waiting'
-  }
-
-  return 'working'
+  return status.kind === 'blocked' ? 'blocked' : 'waiting'
 }
 
 function completedOutcomeSummary({ card }: { card: Card }) {
@@ -72,6 +69,17 @@ function completedOutcomeSummary({ card }: { card: Card }) {
     note: outcome.note,
     at: card.doneAt ?? null,
   }
+}
+
+export interface TaskJson {
+  id: string
+  title: string
+  project: string | null
+  titan: string
+  rank: number | null
+  status: TaskJsonStatus | null
+  outcome: ReturnType<typeof completedOutcomeSummary>
+  hidden?: boolean
 }
 
 export function taskJsonText({
@@ -100,6 +108,7 @@ export function taskJsonText({
       card,
     }),
     outcome: completedOutcomeSummary({ card }),
+    hidden: !liveTask({ card }),
     dispatch: card.agent ? {
       harness: card.agent.provider,
       model: session?.settings?.model ?? null,

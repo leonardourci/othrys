@@ -13,7 +13,7 @@ import { privateDir, syncDirectory, withRegistryLock, writeDurably } from '#stor
 import type { Landing, Merger } from '#tasks/delivery/model.ts'
 import type { Account, TitanDispatch } from '#workers/dispatch-config.ts'
 import { checkDispatch } from '#workers/dispatch-check.ts'
-import { DEFAULT_SETTINGS } from './settings.ts'
+import { DEFAULT_SETTINGS, MAX_LOG_DAYS, MAX_LOG_MB } from './settings.ts'
 import { SETTINGS_SCHEMA } from './schema.ts'
 import { schemaFile } from './schema-file.ts'
 import { issuesText, schemaIssues, type SettingIssue } from './schema-check.ts'
@@ -351,6 +351,17 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
 
 const emptySettings = (): SettingsDocument => checkSettingsDocument({ value: {} })
 
+// The owner's own limits are unknown, so nothing is hidden or deleted for its age.
+const settingsWhileUnread = (): SettingsDocument => checkSettingsDocument({
+  value: {
+    global: {
+      doneAfterHours: 'off',
+      logDays: MAX_LOG_DAYS,
+      logMaxMB: MAX_LOG_MB,
+    },
+  },
+})
+
 const serializeWithSchema = ({ document }: { document: SettingsDocument }) => `${JSON.stringify(
   {
     $schema: schemaFile(),
@@ -631,7 +642,7 @@ export function readSettingsFile(): SettingsFileRead {
       key: stat?.key ?? 'unreadable',
       issue,
     }
-    const document = previous?.document ?? emptySettings()
+    const document = previous?.document ?? settingsWhileUnread()
 
     if (!previous) {
       applied = {

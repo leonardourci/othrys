@@ -79,7 +79,7 @@ test.each([
     })
     const card = page.locator(`[data-task="${created.card.id}"]`)
     const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
-    await card.getByText(/^Waiting · claude:test refused the last try, its week is used up \(resets Thursday 6:00 PM\) · trying again every few minutes$/).waitFor()
+    await expect.poll(() => card.locator('.agent-activity').textContent()).toBe('Waiting · claude:test, Jan 1')
     expect(await chat.getByText(/claude:test refused the last try/).count()).toBe(0)
     app.claude.plan({
       titan: titan.id,

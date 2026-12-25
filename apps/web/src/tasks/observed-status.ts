@@ -4,7 +4,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
-import { knownCards } from '#tasks/select.ts'
+import { knownCards, taskDone } from '#tasks/select.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import { harnessOf, PROVIDERS } from '#workers/providers.ts'
 import { waitingCardInput } from '#workers/model.ts'
@@ -21,8 +21,22 @@ const CHAT_STATUS_KINDS = new Set<CardStatus['kind']>([
   'error',
 ])
 
-export const liveStatusLabel = ({ status }: { status: CardStatus }) =>
-  CHAT_STATUS_KINDS.has(status.kind) ? statusLabel({ status }) : undefined
+const statusLine = ({
+  status,
+  reason = status.reason,
+}: {
+  status: CardStatus
+  reason?: string
+}) => [
+  statusLabel({ status }),
+  reason,
+].filter(Boolean).join(' · ')
+
+export const liveStatusLabel = ({ status }: { status: ObservedStatus }) =>
+  CHAT_STATUS_KINDS.has(status.kind) ? statusLine({
+    status,
+    reason: status.kind === 'paused' ? status.details : undefined,
+  }) : undefined
 
 export function observedStatus({
   card,
@@ -68,23 +82,25 @@ export function observedStatus({
 
   if (pause && (!pause.account || waitsForAccount && !active)) {
     const reason = withDeviceTimes({ text: pause.reason })
-    let text = 'Paused · conversation kept'
+    let paused = 'this task is paused'
 
     if (pause.account) {
-      text = `Waiting · ${reason} · trying again every few minutes`
+      paused = pause.account
     } else if (state?.pause) {
-      text = 'Waiting · Titan is stopped'
+      paused = 'Titan is stopped'
     } else if (card?.project && projectPause({
       pauses: state?.projectPauses,
       project: card?.project,
     })) {
-      text = `Waiting · ${card.project} is paused`
+      paused = `${card.project} is paused`
     }
 
     return {
       kind: 'paused',
-      text,
-      details: reason,
+      text: 'waiting',
+      reason: paused,
+      until: pause.until ? Date.parse(pause.until) : undefined,
+      details: pause.account ? `${reason} · trying again every few minutes` : reason,
     }
   }
 
@@ -129,10 +145,32 @@ export function observedStatus({
     }
   }
 
+  const awaited = status.kind === 'not-started' && state ? openPrerequisite({
+    card,
+    state,
+  }) : undefined
+  const shown = awaited ? {
+    kind: 'waiting',
+    text: 'waiting',
+    reason: awaited.title,
+  } : status
+
   return {
-    ...status,
-    details: status.text,
+    ...shown,
+    details: statusLine({ status: shown }),
   }
+}
+
+function openPrerequisite({
+  card,
+  state,
+}: {
+  card: Card
+  state: TitanState
+}): Card | undefined {
+  const cards = knownCards({ state })
+
+  return card.prerequisites?.map(id => cards[id]).find(task => task && !taskDone({ card: task }))
 }
 
 function hasRunningTools({

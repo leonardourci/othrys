@@ -14,6 +14,8 @@ beforeAll(async () => {
 
 type Vitals = Awaited<ReturnType<typeof fakeVitals>>
 
+const OTHRYS_GIVES_UP_MS = 10_000
+
 const tabsOf = ({ usage }: { usage: Locator }) => usage.getByRole('tablist').boundingBox()
 
 async function openMachines({
@@ -386,6 +388,50 @@ test(
 )
 
 test(
+  'the longest rows come first and scrolling brings the others',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const builds = 70
+    here.keepRuns({
+      runs: Array.from(
+        { length: builds },
+        (
+          _,
+          index,
+        ) => ({
+          name: `Build ${index}`,
+          start: minutesFrom({
+            time: '2026-01-05T10:05:00Z',
+            minutes: index / 2,
+          }),
+          end: '2026-01-05T10:50:00Z',
+        }),
+      ),
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await page.clock.setSystemTime('2026-01-05T11:00:00Z')
+    await openMachine({ usage })
+    const rows = usage.locator('.ran-row')
+    await rows.first().waitFor()
+    expect(await rows.first().textContent()).toBe('Build 0')
+    expect(await rows.count()).toBeLessThan(builds)
+
+    await until({
+      what: 'every row after scrolling to the end',
+      check: async () => {
+        await rows.last().scrollIntoViewIfNeeded()
+
+        return await rows.count() === builds
+      },
+    })
+    expect(await rows.last().textContent()).toBe(`Build ${builds - 1}`)
+  },
+)
+
+test(
   'a row shows the long commands of the moment it was clicked at, also of a task in another Titan',
   async () => {
     const here = await fakeVitals({ history: 'filled' })
@@ -585,9 +631,10 @@ test(
 )
 
 test(
-  'the last chart stays, pale, until the readings of another time are there',
+  'the last chart stays, pale, until the readings of a time never read before are there',
   async () => {
     const here = await fakeVitals({ history: 'filled' })
+    const release = here.holdHistory({ longerThanMs: 60 * MINUTE_MS })
     const { usage } = await openMachines({ here })
     await openMachine({ usage })
     const charts = usage.locator('.machine-charts')
@@ -596,7 +643,6 @@ test(
     const line = () => usage.locator('.machine-line').first()
       .getAttribute('d')
     const hour = await line()
-    const release = here.holdHistory()
     await chooseTime({
       usage,
       name: 'Day',
@@ -612,6 +658,71 @@ test(
       what: 'the chart of the day',
       check: async () => await opacity() === 1 && await line() !== hour,
     })
+  },
+)
+
+test(
+  'the list, a machine and each time that was read before open at once, also on a new page while no machine answers',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    here.keepRuns({
+      runs: [
+        {
+          name: 'Android build',
+          start: '2020-01-01T00:00:00Z',
+        },
+      ],
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    const listCharts = usage.locator('.machine-row svg path')
+    const ownCharts = usage.locator('.machine-charts:not(.opacity-40) [data-plot] svg path')
+    const times = [
+      'Day',
+      '30 days',
+      'Hour',
+    ]
+    await listCharts.first().waitFor()
+    await openMachine({ usage })
+
+    for (const name of times) {
+      const before = historiesAsked({ vitals: here })
+      await chooseTime({
+        usage,
+        name,
+      })
+      await until({
+        what: `the charts of ${name} for the list and the page`,
+        check: () => historiesAsked({ vitals: here }) >= before + 2,
+      })
+      await ownCharts.first().waitFor()
+    }
+
+    here.holdHistory()
+    const soon = { timeout: OTHRYS_GIVES_UP_MS / 2 }
+    await page.reload()
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    await usage.getByRole(
+      'tab',
+      { name: 'Machines' },
+    ).click()
+    await listCharts.first().waitFor(soon)
+    await openMachine({ usage })
+
+    for (const name of times) {
+      await chooseTime({
+        usage,
+        name,
+      })
+      await ownCharts.first().waitFor(soon)
+      await usage.getByText('Android build').waitFor(soon)
+      expect(await usage.getByText('Reading its history…').count()).toBe(0)
+    }
   },
 )
 

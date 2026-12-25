@@ -81,9 +81,11 @@ export interface Host {
     wake?: boolean
   }): Promise<Record<string, unknown>>
   stop({
+    actor,
     card,
     cancel }
   ?: {
+    actor?: string
     card?: string
     // One message the queued messages list for Titan, cancelled as Stop cancels them all.
     cancel?: string

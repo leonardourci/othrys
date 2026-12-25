@@ -1,0 +1,384 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { localToken } from '#core/server-state.ts'
+import { loadTitan } from '#core/store.ts'
+import { taskFiles } from '#store/file-home.ts'
+import { othrysHome } from '#store/storage.ts'
+import { sentComments } from '#titan/comment-message.ts'
+import { taskStateLines } from '#titan/digest.ts'
+import { commentReply } from '#web-chat/chat.ts'
+import { useFakeClock } from './setup/clock.ts'
+import { fakeLavish } from './setup/lavish.ts'
+import { forgetQuota } from './setup/quota.ts'
+import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+const pageIn = ({ folder }: { folder: string }) => {
+  const path = join(
+    mkdtempSync(join(
+      tmpdir(),
+      'pages-',
+    )),
+    folder,
+  )
+  mkdirSync(path)
+  const page = join(
+    path,
+    'index.html',
+  )
+
+  return {
+    page,
+    draw: ({ body }: { body: string }) => writeFileSync(
+      page,
+      `<!doctype html><title>Limits of an account</title>${body}`,
+    ),
+  }
+}
+
+test(
+  'a page shown again becomes the next version of the drawing, and every version keeps opening at its own address',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'limits' })
+    const { id } = await titan.task({ key: 'limits' })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'limits' })
+    const show = () => titan.as({ session: worker }).run({
+      args: [
+        'drawing',
+        '--page',
+        page,
+      ],
+    })
+
+    draw({ body: '<h1>A or B</h1>' })
+    const first = await show()
+    expect(first).toMatchObject({
+      task: id,
+      drawing: 'Limits of an account',
+      version: 1,
+    })
+    expect(first.notices ?? []).toEqual([])
+    expect((await show()).version).toBe(1)
+
+    draw({ body: '<h1>B</h1>' })
+    const second = await show()
+    expect(second.version).toBe(2)
+    expect(await (await fetch(first.address)).text()).toContain('A or B')
+    expect(await (await fetch(second.address)).text()).toContain('<h1>B</h1>')
+
+    const stateFile = join(
+      taskFiles({
+        home: othrysHome(),
+        titan: titan.id,
+        task: id,
+      }),
+      'state.md',
+    )
+    await until({
+      what: 'state.md to name the drawing',
+      check: () => readFileSync(
+        stateFile,
+        'utf8',
+      ).includes('drawing: Limits of an account, version 2'),
+    })
+  },
+)
+
+test(
+  'an address opens one version, locked in, and tells the page nothing that opens Othrys',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'locked' })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'locked' })
+    const show = () => titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        'locked',
+        '--page',
+        page,
+      ],
+    })
+    draw({ body: 'one' })
+    const first = new URL((await show()).address)
+    draw({ body: 'two' })
+    const second = new URL((await show()).address)
+
+    const opened = await fetch(first)
+    const policy = opened.headers.get('content-security-policy')
+    expect(opened.status).toBe(200)
+    expect(policy).toMatch(/^sandbox [^;]*allow-scripts/)
+    expect(policy).not.toContain('allow-same-origin')
+    expect(policy).not.toContain('allow-top-navigation')
+    expect(policy).toContain("default-src 'none'")
+    expect(policy).not.toContain('connect-src')
+    expect(policy).toContain("form-action 'none'")
+    expect(first.href).not.toContain(localToken())
+
+    const borrowed = new URL(second)
+    borrowed.search = first.search
+    expect((await fetch(borrowed)).status).toBe(401)
+    expect((await fetch(new URL(
+      second.pathname,
+      second,
+    ))).status).toBe(401)
+  },
+)
+
+test(
+  'a worker hears what the page would load from outside, and why a page cannot be shown',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'gaps' })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'gaps' })
+    const show = ({ file }: { file: string }) => [
+      'drawing',
+      '--task',
+      'gaps',
+      '--page',
+      file,
+    ]
+    draw({
+      body: `<style>body { background: url(https://cdn.example.com/paper.png) }</style>
+      <script src="https://cdn.example.com/chart.js"></script>
+      <script>const row = '<img src="https://cdn.example.com/only-text.png">', drawn = 'panda.png'</script>
+      <img src="missing.png"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+      <a href="https://example.com/read">Read more</a>`,
+    })
+    writeFileSync(
+      join(
+        dirname(page),
+        'panda.png',
+      ),
+      '',
+    )
+    const shown = await titan.owner({ args: show({ file: page }) })
+    expect(shown.version).toBe(1)
+    expect([...shown.missing].sort()).toEqual([
+      'https://cdn.example.com/chart.js',
+      'https://cdn.example.com/paper.png',
+      'missing.png',
+      'panda.png',
+    ])
+
+    const nowhere = `${page}.gone`
+    expect((await titan.ownerRefused({ args: show({ file: nowhere }) })).error).toContain(`File not found: ${nowhere}`)
+
+    vi.stubEnv(
+      'PATH',
+      '/usr/bin:/bin',
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    expect((await titan.ownerRefused({ args: show({ file: page }) })).error).toContain('lavish-axi is not installed')
+  },
+)
+
+const AWKWARD_TITLE = 'Limits "of"\nan account, version 9'
+const AWKWARD_SELECTOR = '#b`c > [title="x\\\\y"]'
+
+async function drawnTask({
+  key,
+  title = 'Limits of an account',
+  selector = '#b',
+}: {
+  key: string
+  title?: string
+  selector?: string
+}) {
+  fakeLavish()
+  const titan = await othrys.titan()
+  const { worker } = await titan.startTask({ key })
+  const {
+    page,
+    draw,
+  } = pageIn({ folder: key })
+  draw({ body: 'A or B' })
+  await titan.owner({
+    args: [
+      'drawing',
+      '--task',
+      key,
+      '--page',
+      page,
+    ],
+  })
+  const text = commentReply({
+    draft: '',
+    comments: [
+      {
+        id: 'first',
+        messageId: `drawing:${key}:1`,
+        block: 0,
+        offset: 0,
+        quote: 'B',
+        text: 'This one',
+        drawing: {
+          name: key,
+          title,
+          version: 1,
+          selector,
+        },
+      },
+    ],
+  })
+  const comment = () => titan.owner({
+    args: [
+      'task',
+      'send',
+      key,
+      '--text',
+      text,
+      '--harness',
+      'claude',
+    ],
+  })
+  const laterSessionHearsIt = () => until({
+    what: 'a new session of the task to receive the comment',
+    check: () => othrys.claude.sessions.some(session => session.cwd === worker.cwd
+      && session !== worker
+      && session.received.some(received => received.includes('This one') && received.includes(JSON.stringify(selector)))),
+  })
+
+  return {
+    text,
+    titan,
+    worker,
+    comment,
+    laterSessionHearsIt,
+  }
+}
+
+test(
+  'comments on a drawing wake the task’s worker, also after Othrys was started again and its session is closed',
+  async () => {
+    const {
+      comment,
+      laterSessionHearsIt,
+    } = await drawnTask({ key: 'asleep' })
+    await othrys.restart()
+    await comment()
+    await laterSessionHearsIt()
+  },
+)
+
+test(
+  'comments on a drawing wait on the card while the worker’s account is out, and reach the worker once it has room again',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const {
+      titan,
+      worker,
+      comment,
+      laterSessionHearsIt,
+    } = await drawnTask({ key: 'empty' })
+    onTestFinished(forgetQuota)
+    const refused = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Comments on your drawing'),
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'five_hour',
+        resetsAt: Date.parse('2026-12-24T01:00:05Z') / 1000,
+      },
+    })
+    onTestFinished(() => refused.stop())
+    await comment()
+    const { id } = await titan.task({ key: 'empty' })
+    await until({
+      what: 'the refused comment to wait on the card',
+      check: () => {
+        const reply = loadTitan({ titanId: titan.id }).state.cards[id]?.replies?.at(-1)
+
+        return worker.closed && reply?.state === 'queued' && reply.text?.includes('This one')
+      },
+    })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await laterSessionHearsIt()
+  },
+)
+
+test(
+  'a title and a place with quotes, backticks and line breaks reach the worker and Titan as they are',
+  async () => {
+    const {
+      text,
+      titan,
+      comment,
+      laterSessionHearsIt,
+    } = await drawnTask({
+      key: 'awkward',
+      title: AWKWARD_TITLE,
+      selector: AWKWARD_SELECTOR,
+    })
+    expect(sentComments({ text })?.comments).toEqual([
+      expect.objectContaining({
+        words: 'This one',
+        drawing: {
+          title: AWKWARD_TITLE,
+          version: 1,
+          selector: AWKWARD_SELECTOR,
+        },
+      }),
+    ])
+    await othrys.restart()
+    await comment()
+    await laterSessionHearsIt()
+    const { state } = loadTitan({ titanId: titan.id })
+    const { id } = await titan.task({ key: 'awkward' })
+    expect(taskStateLines({
+      state,
+      card: state.cards[id]!,
+    })).toContain('owner: on "B" in the drawing Limits "of" an account, version 9, version 1: This one')
+  },
+)
+
+test(
+  'a worker learns at its start that it can show a drawing, and the command it reads works as written',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'told' })
+    const [
+      , hint,
+    ] = /`othrys (drawing --page) <file\.html>`/.exec(worker.received[0] ?? '') ?? []
+    expect(hint).toBeDefined()
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'told' })
+    draw({ body: 'Seen' })
+    const shown = await titan.as({ session: worker }).run({
+      args: [
+        ...hint!.split(' '),
+        page,
+      ],
+    })
+    expect(shown.version).toBe(1)
+  },
+)
