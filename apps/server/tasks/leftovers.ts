@@ -24,7 +24,7 @@ const BUILDS = [
   'DerivedData',
 ]
 const CACHE_MARK = 'CACHEDIR.TAG'
-// The first line of the mark, from https://bford.info/cachedir/.
+// KEEP: the first line of the mark, from https://bford.info/cachedir/.
 const CACHE_SIGNATURE = 'Signature: 8a477f597d28d172789f06886806bc55'
 const PYTHON_MARK = 'pyvenv.cfg'
 const LINKING_FOLDERS = [
@@ -49,13 +49,12 @@ export interface Leftover {
   path: string
   kind: LeftoverKind
   bytes: number
-  // Why it stays; nothing when it may go.
   keep?: string
 }
 
 export interface TaskFolder {
   path: string
-  // How cards and documents name a path in it, and the start all folders of its sort share: grep takes minutes with a pattern per task.
+  // KEEP: linkStart is shared by all folders of one sort, because grep takes minutes with a pattern per task.
   link: string
   linkStart: string
   temp: boolean
@@ -77,7 +76,7 @@ export function runtimeFolder({ task }: { task: string }): TaskFolder {
   }
 }
 
-// The copy is listed only once Othrys kept it: a released one belongs to the pool, whose packages make the next start fast.
+// KEEP: a released copy belongs to the pool, whose packages make the next start fast, so only a flagged copy is listed.
 export function taskFolders({ card }: { card: Card }): TaskFolder[] {
   const folders = [runtimeFolder({ task: card.id })]
   const temp = tempFolderPath({ task: card.id })
@@ -105,7 +104,6 @@ export function taskFolders({ card }: { card: Card }): TaskFolder[] {
   return folders.filter(isDirectory)
 }
 
-// The lines of cards and documents that name a path in one of the folders.
 export async function linksTo({
   folders,
   runQuietly,
@@ -223,19 +221,21 @@ function kindOf({ path }: { path: string }): LeftoverKind | undefined {
     return 'python environment'
   }
 
-  if (existsSync(join(
-    path,
-    CACHE_MARK,
-  )) && isCache({ path })) {
-    return 'cache'
+  if (BUILDS.includes(name)) {
+    return 'build'
   }
 
-  return BUILDS.includes(name) ? 'build' : undefined
+  const marked = existsSync(join(
+    path,
+    CACHE_MARK,
+  ))
+
+  return marked && isCache({ path }) ? 'cache' : undefined
 }
 
 const RELEASE_REASON = 'it holds a phone app\'s release files'
 
-// Crash reports of a published version can only be read with the files of that very build.
+// KEEP: crash reports of a published version can only be read with the files of that very build.
 async function holdsReleaseFiles({
   path,
   runQuietly,
@@ -283,7 +283,7 @@ async function reasonToKeep({
   links: string
   runQuietly: RunQuietly
 }): Promise<string | undefined> {
-  // Lists tracked files and new files git does not ignore, so an empty list means nothing in the folder is work.
+  // KEEP: lists tracked files and new files git does not ignore, so an empty list means nothing in the folder is work.
   const work = await git({
     cwd: dirname(path),
     args: [
@@ -294,7 +294,7 @@ async function reasonToKeep({
       '--',
       basename(path),
     ],
-    // A repository around the Othrys home says nothing about the task's own files.
+    // KEEP: a repository around the Othrys home says nothing about the task's own files.
     env: { GIT_CEILING_DIRECTORIES: dirname(folder.path) },
   })
   const outsideGit = !work.ok && work.err.startsWith(OUTSIDE_GIT)
@@ -500,7 +500,6 @@ async function sizes({
   }))
 }
 
-// Every packages, build, cache or clone folder of a task's folder and every entry of its temp folder, and why it stays.
 export async function leftoversIn({
   folder,
   links,
@@ -690,7 +689,6 @@ const anotherTaskUsesTemp = ({
     && tempFolderName({ task: card.id }) === basename(path))
 })
 
-// Why nothing in the folder may go now, whatever it holds.
 export function folderInUse({
   titanId,
   task,
@@ -716,7 +714,7 @@ export function folderInUse({
     return 'another task uses its folder'
   }
 
-  // A server the task started keeps TMPDIR for all its later children.
+  // KEEP: a server the task started keeps TMPDIR for all its later children.
   const namedAsTemp = folder.temp && programs.names({ path })
   const writtenShort = join(
     'runtime',

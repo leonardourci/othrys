@@ -85,7 +85,6 @@ async function worktreeReason({ path }: { path: string }): Promise<string | unde
   return branches.out ? undefined : 'its commit is on no branch'
 }
 
-// Says what a checkout holds that exists nowhere else, or nothing when it can be made again.
 export async function unsavedWork({
   path,
   mayGo,

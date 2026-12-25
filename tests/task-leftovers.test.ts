@@ -124,7 +124,6 @@ const listed = async ({
   }
 }
 
-// A checkout whose commit its remote branch has, as after a push.
 const pushedClone = ({
   path,
   files = {},

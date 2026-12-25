@@ -13,7 +13,6 @@ interface ListedLeftover {
   task: string
   path: string
   kind: string
-  // Left out for a whole folder in use, which is not measured.
   bytes?: number
 }
 

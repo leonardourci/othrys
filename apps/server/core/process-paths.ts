@@ -82,7 +82,7 @@ export async function processPaths(): Promise<string[]> {
 
 const otherProcesses = () => readdirSync('/proc').filter(name => /^\d+$/.test(name) && name !== String(process.pid))
 
-// The server watches the logs of its tasks, so its own open files say nothing.
+// KEEP: the server watches the logs of its tasks, so its own open files say nothing.
 async function openFiles(): Promise<string> {
   if (process.platform === 'darwin') {
     const { stdout } = await runFile({
@@ -160,8 +160,7 @@ async function environments(): Promise<string> {
   return found.join('\n')
 }
 
-// `copy-1` is not in use because `copy-12` is.
-function namesPath({
+function namesWholePath({
   text,
   path,
 }: {
@@ -185,7 +184,7 @@ export interface ProgramsInUse {
   names({ path }: { path: string }): boolean
 }
 
-// uses: a command line, working folder or open file. names: an environment variable, which can hold secrets, so its text stays in here.
+// KEEP: environment text can hold secrets, so it never leaves this module.
 export async function programsInUse(): Promise<ProgramsInUse> {
   const used = [
     ...await processPaths(),
@@ -194,11 +193,11 @@ export async function programsInUse(): Promise<ProgramsInUse> {
   const named = await environments()
 
   return {
-    uses: ({ path }) => used.some(text => namesPath({
+    uses: ({ path }) => used.some(text => namesWholePath({
       text,
       path,
     })),
-    names: ({ path }) => namesPath({
+    names: ({ path }) => namesWholePath({
       text: named,
       path,
     }),
