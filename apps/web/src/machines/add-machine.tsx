@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FoundMachine } from '#machines/model.ts'
 import type { Command } from '#web-app/connection.ts'
-import { failureText } from '#web-models/account-row.tsx'
+import { failureText } from '#web-accounts/account-row.tsx'
 import { Button, Input } from '#web-shared/ui/controls.tsx'
 import { Form } from '#web-shared/ui/form.tsx'
 import { systemText } from './readings.ts'

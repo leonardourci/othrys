@@ -1,7 +1,7 @@
 import type { Command } from '#web-app/connection.ts'
 import type { Harness } from '#workers/dispatch-config.ts'
 import type { HelperSetting, Settings } from '#settings/model.ts'
-import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
+import { useTitanDispatch } from './heads-dispatch.ts'
 import { AccountsAndLevels } from './accounts-and-levels.tsx'
 import { HelperRow } from './helper-row.tsx'
 

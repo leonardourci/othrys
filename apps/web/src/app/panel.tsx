@@ -9,7 +9,7 @@ import { useTouch } from '#web-shared/screen.ts'
 import { NavChip } from './nav-chip.tsx'
 import type { NavigationSheet } from './polis-bar.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
-import { UsageButton } from '#web-usage/usage-button.tsx'
+import { UsageButton } from '#web-accounts/usage-button.tsx'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
 
 const NAV_REVEAL_EDGE = 4

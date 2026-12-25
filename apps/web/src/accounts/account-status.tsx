@@ -1,6 +1,6 @@
 import type { PageAccount } from '#usage/usage.service.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
-import { bindingWindow, when } from '#web-usage/plan-windows.tsx'
+import { bindingWindow, when } from './plan-windows.tsx'
 
 export type QuotaTone = 'out' | 'low' | 'normal'
 

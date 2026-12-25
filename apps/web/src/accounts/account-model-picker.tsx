@@ -10,7 +10,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SearchBar } from '#web-shared/ui/search-bar.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { MenuOption } from '#web-shared/ui/menu-option.tsx'
-import { useModels } from './agent-picker.tsx'
+import { useModels } from '#web-agents/agent-picker.tsx'
 import { modelOptions } from './model-options.ts'
 
 export const PROVIDERS = [
