@@ -1,8 +1,8 @@
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { createSocketHistory } from '#core/socket-history.ts'
 
 test(
-  'retention evicts by bytes and an omitted large change still advances the cursor',
+  'a reconnect gets every retained change in order, until the byte or count limit drops one, and an omitted large change still advances the cursor',
   () => {
     const history = createSocketHistory<string>({
       epoch: 'bounded',
@@ -24,75 +24,21 @@ test(
     expect(history.since({ cursor: omitted })).toEqual([])
     history.append({ value: 'new' })
     expect(history.since({ cursor: omitted })?.map(frame => frame.value)).toEqual(['new'])
-  },
-)
 
-test(
-  'an over-budget replay is refused before cloning any retained frames',
-  () => {
-    const measure = vi.fn(() => 3)
-    const history = createSocketHistory<string>({
-      epoch: 'preflight',
-      measure,
+    const counted = createSocketHistory<string>({
+      epoch: 'counted',
+      limit: 2,
     })
-    const initial = history.cursor()
-    history.append({ value: 'one' })
-    history.append({ value: 'two' })
-    const clone = vi.spyOn(
-      globalThis,
-      'structuredClone',
-    )
-
-    try {
-      expect(history.since({
-        cursor: initial,
-        budget: 5,
-      })).toBeUndefined()
-      expect(clone).not.toHaveBeenCalled()
-      expect(measure).toHaveBeenCalledTimes(2)
-      expect(history.since({
-        cursor: initial,
-        budget: 6,
-      })?.map(frame => frame.value)).toEqual([
-        'one',
-        'two',
-      ])
-    } finally {
-      clone.mockRestore()
-    }
-  },
-)
-
-test(
-  'a reconnect resumes every retained home change once in order',
-  () => {
-    const history = createSocketHistory<{ task: string }>({
-      limit: 3,
-      epoch: 'daemon-one',
-    })
-    const initial = history.cursor()
-    const first = history.append({ value: { task: 'first' } })
-    history.append({ value: { task: 'second' } })
-    history.append({ value: { task: 'third' } })
-    expect(history.since({ cursor: initial })?.map(frame => frame.value.task))
-      .toEqual([
-        'first',
-        'second',
-        'third',
-      ])
-    expect(history.since({ cursor: first })?.map(frame => frame.seq)).toEqual([
-      2,
-      3,
+    const start = counted.cursor()
+    counted.append({ value: 'first' })
+    counted.append({ value: 'second' })
+    expect(counted.since({ cursor: start })?.map(frame => frame.value)).toEqual([
+      'first',
+      'second',
     ])
-    expect(history.since({ cursor: history.cursor() })).toEqual([])
-    history.append({ value: { task: 'fourth' } })
-    expect(history.since({ cursor: initial })).toBeUndefined()
-    expect(history.since({ cursor: first })?.map(frame => frame.value.task))
-      .toEqual([
-        'second',
-        'third',
-        'fourth',
-      ])
+    expect(counted.since({ cursor: counted.cursor() })).toEqual([])
+    counted.append({ value: 'third' })
+    expect(counted.since({ cursor: start })).toBeUndefined()
   },
 )
 

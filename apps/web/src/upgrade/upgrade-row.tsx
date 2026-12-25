@@ -1,7 +1,7 @@
 import { OperationLine } from '#web-shared/ui/operation-line.tsx'
 import type { ComponentProps } from 'react'
 import { stepWords, type UpgradeOperation, type UpgradeStepName } from '#upgrade/model.ts'
-import { useElapsed } from '#web-workers/compaction.tsx'
+import { useElapsed } from '#web-agents/compaction.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { fixPrompt, stoppedWhile } from './fix-prompt.ts'

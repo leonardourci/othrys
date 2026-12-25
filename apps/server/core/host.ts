@@ -3,6 +3,7 @@ import { createPauseControl } from '#pauses/runtime.ts'
 import { watchAccountQuota } from '#workers/account-waits.ts'
 import { quotaNoticesPending, recordQuotaNotices } from '#workers/quota-observation.ts'
 import { workerTaskDir } from '#workers/worker-log.ts'
+import { ownStopsFolder } from '#workers/own-stops/folder.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
 import { markMessagesStopped, stopTitanInputs } from '#titan/stop-inputs.ts'
 import { titanChatQueue } from '#titan/chat-queue.ts'
@@ -18,16 +19,17 @@ import { PROVIDERS, knownProvider } from '#workers/providers.ts'
 import { activeCompaction } from '#workers/compaction/state.ts'
 import { upgradeQueue } from '#upgrade/queue.ts'
 import { requestRestart } from '#upgrade/restart.ts'
-import { trackChildren } from '#workers/children.ts'
+import { askedToStop, trackChildren } from '#workers/children.ts'
 import { watchAgent } from '#workers/agent-memory.ts'
 import { pendingSteering, steeringHeld } from '#workers/steering.ts'
 import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
 import { randomUUID } from 'node:crypto'
+import { delimiter } from 'node:path'
 import { claudeProvider, type QueryFn } from '#workers/claude.ts'
 import { codexProvider, type SpawnCodex } from '#workers/codex.ts'
 import { commandProvider } from '#workers/agent/command.ts'
 import { piProvider, type SpawnPi } from '#workers/pi.ts'
-import type { Provider } from '#workers/provider.ts'
+import type { ProcessEnd, Provider } from '#workers/provider.ts'
 import { createUsageTracker } from '#workers/usage-tracker.ts'
 import { terminalPresence, type Presence } from '#workers/presence.ts'
 import { MAX_RESENDS } from '#workers/reply-retry.ts'
@@ -57,6 +59,7 @@ import { isFolder } from '#workers/folders.ts'
 import { createCatalogs } from '#workers/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
 import { createWakeQueue } from '#titan/wake-queue.ts'
+import { createCutTurns } from './cut-turns.ts'
 import { createHostRecovery } from './host-recovery.ts'
 import { createLiveSessions, type LiveSessionScope } from '#workers/live-sessions.ts'
 import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskUsages, trackedTaskTools, type TaskSessionOwner, type ToolApplication } from './task-runtime.ts'
@@ -641,6 +644,11 @@ export function createHost({
     OTHRYS_TITAN: titanId,
     OTHRYS_HOSTED: titan ? 'titan' : 'worker',
     OTHRYS_POLIS: agentPolis({ task }),
+    OTHRYS_AGENT: `${encodeURIComponent(othrysHome())}:${task ?? titanId}`,
+    PATH: [
+      ownStopsFolder(),
+      process.env.PATH,
+    ].filter(Boolean).join(delimiter),
     ...(titan ? {
       OTHRYS_ACTOR: TITAN_ACTOR,
     } : task ? {
@@ -694,9 +702,38 @@ export function createHost({
           taskId,
         }
         const spawned = options.spawned
+        let processEnd: Promise<ProcessEnd> | undefined
 
         // Without the caller's hook a provider starts its process itself, and nothing is tracked.
         const tracked: typeof spawned = spawned === undefined ? undefined : ({ child }) => {
+          const exit = new Promise<ProcessEnd>(resolve => {
+            child.once(
+              'exit',
+              (
+                code,
+                signal,
+              ) => resolve({
+                code,
+                signal,
+              }),
+            )
+          })
+
+          const ends = () => {
+            if (!askedToStop({ child })) {
+              processEnd = exit
+            }
+          }
+
+          // Codex closes its output before its process ends.
+          child.stdout?.once(
+            'end',
+            ends,
+          )
+          child.once(
+            'exit',
+            ends,
+          )
           watchAgent({
             child,
             ids,
@@ -770,6 +807,7 @@ export function createHost({
         }
 
         session.toolsRevision = toolsRevision
+        session.processEnd = () => processEnd
         ids.sessionId = `${known}:${session.id}`
         log({
           operation: 'session.open',
@@ -872,6 +910,7 @@ export function createHost({
     // Defined below, once the delivery that opens sessions exists; each is read when a receipt arrives or a session ends.
     settleDirect: ({ ...input }) => settleDirect(input),
     directReply: ({ ...input }) => directReply(input),
+    resumeStopped: ({ ...input }) => cutTurns.resumeStopped(input),
     turns: () => turns,
   }
   const {
@@ -1084,10 +1123,21 @@ export function createHost({
     folderOf,
   })
 
+  const cutTurns = createCutTurns({
+    titanId,
+    live,
+    write,
+    note,
+    interrupt,
+    send,
+    host: () => host,
+  })
+
   const {
     recover,
     fenced,
   } = createHostRecovery({
+    ...cutTurns,
     titanId,
     live,
     children,
@@ -1095,7 +1145,6 @@ export function createHost({
     at,
     write,
     note,
-    interrupt,
     endOperation,
     send,
     helper,

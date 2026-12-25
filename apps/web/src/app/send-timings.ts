@@ -1,7 +1,7 @@
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { PendingIntent } from '#web-shared/pending-intents.ts'
-import type { PendingTurn } from '#web-workers/pending-turns.ts'
+import type { PendingTurn } from '#web-agents/pending-turns.ts'
 import { log } from './log.ts'
 import { connectionKind, pageHidden } from './page-timing.ts'
 

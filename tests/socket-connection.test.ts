@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { localToken } from '#core/server-state.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { connectPage } from './setup/connection-page.ts'
 import { emptyTitan } from '#core/reducer.ts'
@@ -11,7 +12,7 @@ import type { Request, Scope } from '#web-app/connection-model.ts'
 import { pendingTitan } from '#web-app/pending-state.ts'
 import { createSendTimings } from '#web-app/send-timings.ts'
 import { createPendingResource } from '#web-shared/pending-intents.ts'
-import { createPendingTurns } from '#web-workers/pending-turns.ts'
+import { createPendingTurns } from '#web-agents/pending-turns.ts'
 
 const pageLog = vi.hoisted(() => vi.fn())
 
@@ -322,7 +323,7 @@ test(
 )
 
 test(
-  'a frame the page cannot read and a retried subscription reach only the logs while the page resyncs',
+  'a frame the page cannot read and a refused subscription make the page ask again, without a notice',
   async () => {
     const primary = await othrys.titan()
     const {
@@ -359,16 +360,17 @@ test(
         )
       }
 
-      pageLog.mockClear()
-      deliverSocketFrame({ data: '{"type":' })
-      await until({
-        what: 'the unreadable frame to be logged and the page to resync',
-        check: () => !!client.snapshot().connected,
-      })
-      expect(pageLog).toHaveBeenCalledWith(expect.objectContaining({
-        operation: 'page.update',
-        level: 'error',
-      }))
+      const answered = async ({ data }: { data: string }) => {
+        const before = frames.length
+        deliverSocketFrame({ data })
+        await until({
+          what: 'the server to answer the page again',
+          check: () => frames.slice(before).some(frame => frame.type === 'latest' && frame.scope === primary.id)
+            && !!client.snapshot().connected,
+        })
+      }
+
+      await answered({ data: '{"type":' })
 
       const subscribed = frames.findLast(frame => frame.scope === primary.id && frame.subscription)
 
@@ -376,8 +378,7 @@ test(
         throw new Error('The Titan did not subscribe')
       }
 
-      pageLog.mockClear()
-      deliverSocketFrame({
+      await answered({
         data: JSON.stringify({
           type: 'scope-error',
           scope: primary.id,
@@ -386,16 +387,6 @@ test(
           code: 'NOT_RUNNING',
         }),
       })
-      await until({
-        what: 'the Titan subscription to recover',
-        check: () => !!client.snapshot().connected,
-      })
-      expect(pageLog).toHaveBeenCalledWith(expect.objectContaining({
-        operation: 'page.recovery',
-        level: 'warn',
-        status: 'retry',
-        name: 'NOT_RUNNING',
-      }))
       expect(recoveries.filter(recovery => recovery !== null)).toEqual([])
     } finally {
       unsubscribe()
@@ -494,7 +485,7 @@ function commandQueue() {
 }
 
 test(
-  'an edit the state never shows holds back only later edits of its own target',
+  'an edit the state never shows holds back only later edits of its own target, and one whose receipt carries no sequence holds nothing back',
   async () => {
     const {
       scope,
@@ -549,29 +540,46 @@ test(
       create,
       sameTarget,
     ])
+
+    const unnumbered = viewEdit({ collapsed: true })
+    queue.flush()
+    answer({ index: 3 })
+    await unnumbered
+    expect(scope.resource.snapshot().intents.find(intent => intent.id === sent[3]!.id)?.stage).toBe('confirmed')
+    const next = viewEdit({ collapsed: false })
+    queue.flush()
+    expect(sent).toHaveLength(5)
+    answer({ index: 4 })
+    await next
   },
 )
 
 test(
-  'an edit whose receipt carries no sequence settles at once and holds nothing back',
+  'the page socket deflates the home snapshot it sends',
   async () => {
-    const {
-      scope,
-      sent,
-      queue,
-      viewEdit,
-      answer,
-    } = commandQueue()
-    const first = viewEdit({ collapsed: true })
-    queue.flush()
-    answer({ index: 0 })
-    await first
-    const second = viewEdit({ collapsed: false })
-    queue.flush()
-    expect(sent).toHaveLength(2)
-    const settled = scope.resource.snapshot().intents.find(intent => intent.id === sent[0]!.id)
-    expect(settled?.stage).toBe('confirmed')
-    answer({ index: 1 })
-    await second
+    const titan = await othrys.titan()
+    const socket = new WebSocket(`ws://127.0.0.1:${othrys.port()}/ws?home=1&token=${localToken()}`)
+    onTestFinished(() => socket.close())
+    const snapshot = await new Promise<string>((
+      resolve,
+      reject,
+    ) => {
+      socket.on(
+        'message',
+        (data: unknown) => {
+          const text = String(data)
+
+          if ((JSON.parse(text) as { type: string }).type === 'home.snapshot') {
+            resolve(text)
+          }
+        },
+      )
+      socket.on(
+        'error',
+        reject,
+      )
+    })
+    expect(socket.extensions).toContain('permessage-deflate')
+    expect(snapshot).toContain(titan.id)
   },
 )

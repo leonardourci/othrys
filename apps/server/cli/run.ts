@@ -17,6 +17,7 @@ import { serve } from '#core/server-cli.ts'
 import { runner } from '#runner/cli.ts'
 import { debug, logs } from '#diagnostics/cli.ts'
 import { changelog } from '#changelog/cli.ts'
+import { voice } from '#voice/cli.ts'
 import { readInput, recordExitCode, requestInvocation } from '#core/request-context.ts'
 import { home } from './home.ts'
 import { installedVersion, shownVersion } from './version.ts'
@@ -34,7 +35,7 @@ othrys task start <task> --level <level> [--ask <owner words>]
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
-othrys task merge <task> [--url <pull-request>]
+othrys task merge <task> [--url <pull-request>] [--into <branch>]
 othrys task project <task> --project <name|path>
 othrys task times <task> [--from <time>] [--to <time>]
 othrys task times --from <time> [--to <time>]
@@ -75,6 +76,9 @@ othrys changelog [--since <version>] [--agents] [--last-upgrade]
   Prints this build's changes, newest first, by release or by day. --since keeps the
   changes after that release, --agents only the For agents ones, and --last-upgrade
   only those the last upgrade brought.
+othrys voice [status|install]
+  install downloads the voice program and the speech model, as Download in Settings > Voice
+  does, and returns at once; status shows how far it is.
 ${COMMANDS.map(command => command.usage).join('\n')}
 othrys help [command]
 
@@ -166,6 +170,7 @@ const ROUTES: Record<string, {
   debug: { run: ({ args }) => debug(args) },
   logs: { run: ({ args }) => logs(args) },
   changelog: { run: ({ args }) => changelog(args) },
+  voice: { run: ({ args }) => voice(args) },
   export: { run: ({ args }) => exportSettings(args) },
   restore: { run: ({ args }) => restoreSettings(args) },
 }

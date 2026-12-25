@@ -2,6 +2,7 @@ import { listenWhileStarting } from '#core/startup/http.ts'
 import { pageDocument } from '#workers/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#usage/usage.service.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
+import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
@@ -28,6 +29,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { WebSocketServer } from 'ws'
+import { constants } from 'node:zlib'
 import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
@@ -67,6 +69,7 @@ import { splitArchive } from '#memory/archive.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
+const SOCKET_DEFLATE_MIN_BYTES = 1024
 const HEAT_CHECK_MS = 30_000
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
@@ -270,6 +273,11 @@ export async function startServer({
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: MAX_MESSAGE_BYTES,
+    perMessageDeflate: {
+      serverNoContextTakeover: true,
+      threshold: SOCKET_DEFLATE_MIN_BYTES,
+      zlibDeflateOptions: { level: constants.Z_BEST_SPEED },
+    },
   })
   let importing = true
   const startingTitans = new Set([
@@ -376,6 +384,7 @@ export async function startServer({
   }
 
   const voice = createVoiceService(options.voice)
+  runningVoice.service = voice
   const releaseRestarts = holdRestarts({ busy: voice.dictations.active })
   let runnerHub: RunnerHub | undefined
   // Clients that send no Origin are local programs, not pages; writes still need the token.
@@ -1555,6 +1564,11 @@ export async function startServer({
     })
     startup.finish({ status: 'cancelled' })
     releaseRestarts()
+
+    if (runningVoice.service === voice) {
+      runningVoice.service = undefined
+    }
+
     const deadline = Date.now() + BACKGROUND_STOP_MS
     await waitForWork({
       work: {

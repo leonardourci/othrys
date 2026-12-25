@@ -1,6 +1,8 @@
 {
   "commands": {
-    "format": "pnpm lint:changed"
+    "format": "pnpm lint:changed",
+    "vitals": "cd apps/vitals && if command -v cargo; then cargo fmt && cargo check --locked --all-targets; else echo 'No Rust on this computer: only GitHub compiles it'; fi",
+    "hook": "cd apps/hook && if command -v cargo; then cargo fmt && cargo check --locked --all-targets; else echo 'No Rust on this computer: only GitHub compiles it'; fi"
   },
   "kinds": [
     {
@@ -90,6 +92,51 @@
         "project",
         "follow-conventions",
         "audit-tests"
+      ],
+      "ciRequired": true
+    },
+    {
+      "name": "vitals",
+      "match": [
+        "apps/vitals/**"
+      ],
+      "commands": [
+        "vitals"
+      ],
+      "checks": [
+        "Lint, build and tests",
+        "Vitals on macos-15",
+        "Vitals on macos-15-intel",
+        "Vitals on ubuntu-24.04",
+        "Vitals on ubuntu-24.04-arm",
+        "Vitals on windows-2025"
+      ],
+      "instructions": [
+        "project",
+        "follow-conventions",
+        "review-code",
+        "audit-tests",
+        "kill-ai-slop"
+      ],
+      "ciRequired": true
+    },
+    {
+      "name": "hook",
+      "match": [
+        "apps/hook/**"
+      ],
+      "commands": [
+        "hook"
+      ],
+      "checks": [
+        "Lint, build and tests"
+      ],
+      "instructions": [
+        "project",
+        "follow-conventions",
+        "review-code",
+        "audit-tests",
+        "kill-ai-slop"
       ],
       "ciRequired": true
     },

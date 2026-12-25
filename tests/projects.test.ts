@@ -2894,6 +2894,85 @@ const openPullRequest = {
 }
 
 test(
+  'one merge call marks a draft ready and waits for its running check',
+  async () => {
+    const titan = await othrys.titan()
+    const head = 'd'.repeat(40)
+    const check = {
+      name: 'Tests',
+      head_sha: head,
+      app: { id: 42 },
+      status: 'in_progress',
+      conclusion: null,
+    }
+    const {
+      file,
+      merge,
+    } = await linkedPullRequest({
+      titan,
+      number: 241,
+      pullRequest: {
+        ...openPullRequest,
+        head,
+        draft: true,
+        timingChecks: [check],
+      },
+    })
+    const saved = () => JSON.parse(readFileSync(
+      file,
+      'utf8',
+    ))
+    const merging = titan.owner({ args: merge })
+    await until({
+      what: 'the draft to be ready while its check runs',
+      check: () => !saved().draft,
+    })
+    expect(merges({ number: 241 })).toBe(0)
+    writeRecord({
+      file,
+      content: JSON.stringify({
+        ...saved(),
+        timingChecks: [
+          {
+            ...check,
+            status: 'completed',
+            conclusion: 'success',
+          },
+        ],
+      }),
+    })
+    expect((await merging).merge).toBe('merged')
+    expect(merges({ number: 241 })).toBe(1)
+  },
+)
+
+test(
+  'a merge into another branch than the default one needs that branch named',
+  async () => {
+    const titan = await othrys.titan()
+    const { merge } = await linkedPullRequest({
+      titan,
+      number: 242,
+      pullRequest: {
+        ...openPullRequest,
+        base: 'feature/first',
+      },
+    })
+    const refused = await titan.ownerRefused({ args: merge })
+    expect(refused.error).toContain('goes into feature/first, not main')
+    expect(merges({ number: 242 })).toBe(0)
+    expect((await titan.owner({
+      args: [
+        ...merge,
+        '--into',
+        'feature/first',
+      ],
+    })).merge).toBe('merged')
+    expect(merges({ number: 242 })).toBe(1)
+  },
+)
+
+test(
   'a merge GitHub refuses over its limit goes through as soon as GitHub answers again',
   async () => {
     const clock = useFakeClock({
