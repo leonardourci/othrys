@@ -26,7 +26,7 @@ export interface StateLine extends NativeFact {
 }
 
 function stateWord({ status }: { status: CardStatus }): string {
-  if (status.text === 'stopped') {
+  if (status.text === 'stopped' && status.kind !== 'failed') {
     return ENDED
   }
 
@@ -36,6 +36,7 @@ function stateWord({ status }: { status: CardStatus }): string {
     case 'unknown': return 'unknown'
     case 'waiting':
     case 'blocked':
+    case 'failed':
     case 'finished': return IDLE
     default: return status.text
   }
