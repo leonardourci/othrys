@@ -85,7 +85,6 @@ export interface Host {
     card,
     cancel }
   ?: {
-    // Who asked, which the card names.
     actor?: string
     card?: string
     // One message the queued messages list for Titan, cancelled as Stop cancels them all.

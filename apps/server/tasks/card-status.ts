@@ -8,9 +8,7 @@ export interface CardStatus {
   state?: TaskStatus
   kind: string
   text: string
-  // What the word is about: what a task waits for, what blocks it or what stopped it.
   reason?: string
-  // When the wait it names is over, in milliseconds.
   until?: number
   at?: string
 }
@@ -136,7 +134,6 @@ export function cardStatus({
   }
 }
 
-// The worker's own last status line. A wait lasts until its next line; a block or a finished report until its next turn.
 function workerSaid({ card }: { card: Card }): CardStatus | undefined {
   const latest = card.workerLog?.latest
   const line = latest?.code === 'waiting' ? latest : card.workerLog?.status

@@ -26,7 +26,6 @@ export interface StateLine extends NativeFact {
   why: string
 }
 
-// The words saved in task.log. The card's own words are finer, so what a task waited for or what stopped it is read from its other lines.
 function stateWord({ status }: { status: CardStatus }): string {
   switch (status.kind) {
     case 'needs-you': return NEEDS_YOU

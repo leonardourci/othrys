@@ -4,12 +4,11 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
-import { knownCards } from '#tasks/select.ts'
+import { knownCards, taskDone } from '#tasks/select.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import { harnessOf, PROVIDERS } from '#workers/providers.ts'
 import { waitingCardInput } from '#workers/model.ts'
 import type { PendingTurn } from '#web-agents/pending-turns.ts'
-import { taskDone } from '#tasks/select.ts'
 
 export interface ObservedStatus extends CardStatus {
   details: string

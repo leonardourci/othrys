@@ -50,7 +50,6 @@ export const clock = (() => {
   }
 })()
 
-// A moment of today by its time, any other by its day.
 export const momentText = ({
   at,
   now,
