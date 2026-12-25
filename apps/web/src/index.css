@@ -531,36 +531,37 @@ kbd {
 @utility leading-browser { --tw-leading: normal; line-height: normal; }
 
 /* KEEP: a picture's place is as high as a 16 to 10 picture of its width, so the height is known before it loads. */
-.chat-stream { container: chat-stream / inline-size; }
 .chat-picture-place {
-  --picture-height: min(var(--spacing-picture), calc(var(--picture-width, 100cqi) * .625));
+  --picture-height: min(var(--spacing-picture), calc(var(--picture-width, var(--chat-width)) * .625));
 
   height: var(--picture-height);
   max-width: 100%;
 }
-.chat-picture-place[data-loading] { width: var(--picture-width, 100cqi); }
+.chat-picture-place[data-loading] { width: var(--picture-width, var(--chat-width)); }
 
 /* KEEP: two in a row where two fit, never more, so no picture changes its line once it is loaded. */
-@container chat-stream (min-width: 408px) {
-  .chat-pictures:has(> :nth-child(2)) {
-    --picture-width: calc(50cqi - --spacing(1));
+.chat-pictures:has(> :nth-child(2)) {
+  --picture-gap: calc((var(--pictures-in-row) - 1) * --spacing(1));
+  --picture-width: calc(var(--chat-width) / var(--pictures-in-row) - var(--picture-gap));
 
-    grid-template-columns: repeat(2, fit-content(calc(50% - --spacing(1))));
-  }
+  grid-template-columns: repeat(var(--pictures-in-row), fit-content(calc(100% / var(--pictures-in-row) - var(--picture-gap))));
+}
+.message-block:has(> p[data-pictures]):has(+ .message-block > p[data-pictures]),
+.message-block:has(> p[data-pictures]) + .message-block:has(> p[data-pictures]) {
+  --picture-gap: calc((var(--pictures-in-row) - 1) * --spacing(2));
+  --picture-width: calc(var(--chat-width) / var(--pictures-in-row) - var(--picture-gap));
 
-  .message-block:has(> p[data-pictures]):has(+ .message-block > p[data-pictures]),
-  .message-block:has(> p[data-pictures]) + .message-block:has(> p[data-pictures]) {
-    --picture-width: calc(50cqi - --spacing(2));
+  display: inline-block;
+  width: calc(100% / var(--pictures-in-row) - var(--picture-gap));
+  margin-inline-end: var(--picture-gap);
+  vertical-align: top;
+}
 
-    display: inline-block;
-    width: calc(50% - --spacing(2));
-    margin-inline-end: --spacing(2);
-    vertical-align: top;
-  }
-
-  /* KEEP: the first of exactly two gives its free space away, so tall ones stand close together. */
-  :not(.message-block:has(> p[data-pictures])) + .message-block:has(> p[data-pictures]):has(+ .message-block > p[data-pictures]):not(:has(+ .message-block + .message-block > p[data-pictures])),
-  .message-block:first-child:has(> p[data-pictures]):has(+ .message-block > p[data-pictures]):not(:has(+ .message-block + .message-block > p[data-pictures])) { width: auto; }
+/* KEEP: the first of exactly two gives its free space away, so tall ones stand close together. */
+:not(.message-block:has(> p[data-pictures])) + .message-block:has(> p[data-pictures]):has(+ .message-block > p[data-pictures]):not(:has(+ .message-block + .message-block > p[data-pictures])),
+.message-block:first-child:has(> p[data-pictures]):has(+ .message-block > p[data-pictures]):not(:has(+ .message-block + .message-block > p[data-pictures])) {
+  width: auto;
+  min-width: calc((2 - var(--pictures-in-row)) * 100%);
 }
 
 @utility skip-offscreen-row { content-visibility: auto; contain-intrinsic-size: auto var(--spacing-chat-row); }
