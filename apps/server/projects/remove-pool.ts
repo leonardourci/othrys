@@ -109,7 +109,9 @@ export async function titanPool({ titanId }: { titanId: string }) {
   const state = loadTitan({ titanId }).state
   const attachedProjects = repoProjects({ projects: state.projects ?? [] })
   const copies = Object.values(state.cards).flatMap(card => card.copy ? [card.copy] : [])
-  const madeByCommand = copies.filter(copy => copy.via === 'command').map(copy => canonicalPath({ path: copy.path }))
+  const madeByCommand = titanIds({ includeRemoved: true })
+    .flatMap(id => Object.values(loadTitan({ titanId: id }).state.cards))
+    .flatMap(({ copy }) => copy?.via === 'command' ? [canonicalPath({ path: copy.path })] : [])
   const kept = [
     ...survivors,
     ...madeByCommand,

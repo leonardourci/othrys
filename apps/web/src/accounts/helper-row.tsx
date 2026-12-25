@@ -1,6 +1,7 @@
 import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, EffectiveDispatch } from '#workers/dispatch-config.ts'
 import type { HelperModels, HelperSetting } from '#settings/model.ts'
+import { accountLabel } from '#workers/account-choice.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Chip, ChipList } from '#web-shared/ui/chip.tsx'
 import { providerFor } from './account-model-picker.tsx'
@@ -43,19 +44,27 @@ function HelperChip({
       }}
     >
       <span className="truncate">{name}</span>
-      {account && <span className="truncate text-muted">{account}</span>}
+      {account && (
+        <span className="truncate text-muted">{accountLabel({
+          name: account,
+          account: effective?.accounts[account],
+        })}
+        </span>
+      )}
     </Chip>
   )
 }
 
 export function HelperRow({
   helper,
+  onlyList,
   effective,
   command,
   connected,
   save,
 }: {
   helper: HelperSetting
+  onlyList: boolean
   effective?: EffectiveDispatch
   command: Command
   connected: boolean
@@ -73,7 +82,7 @@ export function HelperRow({
       return 'auto'
     }
 
-    return list || kept.length > 1 ? {
+    return onlyList || list || kept.length > 1 ? {
       effort: effort ?? 'medium',
       models: kept,
     } : kept[0]!

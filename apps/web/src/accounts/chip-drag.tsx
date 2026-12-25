@@ -1,20 +1,18 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { DndContext, DragOverlay, MouseSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/core'
+import type { Candidate } from '#workers/dispatch-config.ts'
 import type { LevelName } from '#workers/levels.ts'
 import { DRAG_AUTO_SCROLL, DragPreview, dragSnapshot } from '#web-shared/ui/drag-preview.tsx'
+import type { ChipPlace } from './use-levels.ts'
 
-export type ChipSource = {
-  kind: 'model'
-  level: LevelName
-  index: number
-} | {
+export type ChipSource = { kind: 'model' } & ChipPlace | {
   kind: 'account'
   name: string
 }
 
 export interface ChipTarget {
   level: LevelName
-  index?: number
+  before?: Candidate
 }
 
 const ACTIVATION_DISTANCE = 6
@@ -72,6 +70,7 @@ export function ChipDragArea({
     setOver,
   ] = useState<string>()
 
+  const source = useRef<ChipSource>(undefined)
   const dragging = snapshot !== undefined
 
   useEffect(
@@ -110,7 +109,11 @@ export function ChipDragArea({
       sensors={sensors}
       autoScroll={DRAG_AUTO_SCROLL}
       collisionDetection={visibleChipFirst}
-      onDragStart={({ activatorEvent }: DragStartEvent) => {
+      onDragStart={({
+        active,
+        activatorEvent,
+      }: DragStartEvent) => {
+        source.current = sourceOf({ data: active.data.current })
         const element = (activatorEvent.target as Element | null)?.closest<HTMLElement>('[data-drag-chip]')
 
         if (element) {
@@ -121,17 +124,13 @@ export function ChipDragArea({
         setOver(target ? String(target.id) : undefined)
       }}
       onDragCancel={end}
-      onDragEnd={({
-        active,
-        over: target,
-      }: DragEndEvent) => {
+      onDragEnd={({ over: target }: DragEndEvent) => {
         end()
-        const source = sourceOf({ data: active.data.current })
         const landing = target && targetOf({ data: target.data.current })
 
-        if (source && landing) {
+        if (source.current && landing) {
           drop({
-            source,
+            source: source.current,
             target: landing,
           })
         }

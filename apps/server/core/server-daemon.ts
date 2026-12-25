@@ -4,6 +4,7 @@ import { forgetReadings, onAccountsChanged, pageAccounts } from '#usage/usage.se
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
+import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
 import { activatePendingBuild, reclaimInactiveBuilds } from '#upgrade/pending.ts'
@@ -36,7 +37,7 @@ import { createSocketHistory, type SocketCursor, type SocketFrame } from './sock
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges, type TitanPage } from './socket-state.ts'
 import { agentsMidTurn, holdRestarts, reserveIdleRestart } from './host.ts'
 import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_ROOT, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
-import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
+import { MAX_SAVE_BYTES, messageLimit } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
 import { createTitan, listTitans, nameUnnamedTitans } from './server-titans.ts'
@@ -71,6 +72,7 @@ import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 const SOCKET_DEFLATE_MIN_BYTES = 1024
+const MESSAGE_TOO_BIG = 1009
 const HEAT_CHECK_MS = 30_000
 const CALM_AFTER_START_MS = 60_000
 
@@ -275,7 +277,7 @@ export async function startServer({
 
   const wss = new WebSocketServer({
     noServer: true,
-    maxPayload: MAX_MESSAGE_BYTES,
+    maxPayload: MAX_SAVE_BYTES,
     perMessageDeflate: {
       serverNoContextTakeover: true,
       threshold: SOCKET_DEFLATE_MIN_BYTES,
@@ -638,6 +640,14 @@ export async function startServer({
           error: 'method not allowed',
           code: 'METHOD_NOT_ALLOWED',
         },
+      })
+    }
+
+    if (isInstallPath({ path })) {
+      return serveInstall({
+        path,
+        req,
+        res,
       })
     }
 
@@ -1030,7 +1040,14 @@ export async function startServer({
           ws.on(
             'message',
             data => {
-              const message = parseMessage({ text: data.toString() })
+              const text = data.toString()
+              const message = parseMessage({ text })
+
+              if (Buffer.byteLength(text) > messageLimit({ name: message?.name })) {
+                ws.close(MESSAGE_TOO_BIG)
+
+                return
+              }
 
               if (message?.type === 'ping') {
                 send({ message: { type: 'pong' } })

@@ -487,23 +487,19 @@ test(
 )
 
 test(
-  'starts that fail again on the same damaged log keep one copy of the tasks',
+  'starts that fail again on the same damaged Titan log keep one copy of the tasks',
   () => {
     const home = oldHome()
     const log = join(
       home,
-      'titans/a/tasks/in-project/task.log',
+      'titans/a/titan.log',
     )
     writeFileSync(
       log,
-      `${readFileSync(
+      `broken\n${readFileSync(
         log,
         'utf8',
-      )}broken\n${line({
-        n: 3,
-        id: 'later',
-        event: {},
-      })}`,
+      )}`,
     )
 
     for (const start of [
@@ -543,7 +539,7 @@ test.each([
   { withSnapshot: false },
   { withSnapshot: true },
 ])(
-  'a byte-identical task with a corrupt interior record blocks the switch (snapshot present: $withSnapshot)',
+  'a task whose log is damaged moves as it is, marked, beside the healthy ones, and its original stays (snapshot present: $withSnapshot)',
   ({ withSnapshot }) => {
     const home = oldHome()
     const log = join(
@@ -594,11 +590,34 @@ test.each([
       })
     }
 
-    expect(() => migrateOldLayout({ home })).toThrow(/not verified/)
-    expect(existsSync(join(
+    const damaged = readFileSync(
+      log,
+      'utf8',
+    )
+
+    expect(migrateOldLayout({ home })).toBe(true)
+    const { tasks } = readHomeFiles({
       home,
-      'home-format.json',
-    ))).toBe(false)
+      checkSnapshot: () => false,
+    }).get('a')!
+    expect(tasks['in-project']?.issue?.code).toBe('LOG_CORRUPT')
+    expect(tasks['changed-project']?.issue).toBeUndefined()
+
+    for (const path of [
+      log,
+      join(
+        taskFolder({
+          home,
+          task: 'in-project',
+        }),
+        'task.log',
+      ),
+    ]) {
+      expect(readFileSync(
+        path,
+        'utf8',
+      )).toBe(damaged)
+    }
   },
 )
 
