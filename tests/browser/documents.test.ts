@@ -846,11 +846,19 @@ async function polisWithDrawing({ title }: { title: string }) {
       'Sort the shelf',
     ],
   })
+  const folder = mkdtempSync(join(
+    tmpdir(),
+    'pages-',
+  ))
+  onTestFinished(() => rmSync(
+    folder,
+    {
+      recursive: true,
+      force: true,
+    },
+  ))
   const file = join(
-    mkdtempSync(join(
-      tmpdir(),
-      'pages-',
-    )),
+    folder,
     'shelf.html',
   )
 
