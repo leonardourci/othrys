@@ -1,5 +1,9 @@
 import { beforeAll, expect, test } from 'vitest'
+import type { TitanState } from '#core/model.ts'
+import { pageStateCopies } from '#core/page-state.ts'
+import { emptyTitan } from '#core/reducer.ts'
 import { applyPageChanges, pageChanges } from '#core/socket-state.ts'
+import type { Card } from '#tasks/model.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { openHomePage } from './setup/home-page.ts'
 
@@ -65,6 +69,58 @@ test(
     )).toBe(true)
     expect(Object.getPrototypeOf(prototypeNext.values)).toBe(Object.prototype)
     expect(Object.getPrototypeOf(prototypeBefore.values)).toBe(Object.prototype)
+  },
+)
+
+test(
+  'a change to one task copies only that task for the page',
+  () => {
+    const reads = {
+      changed: 0,
+      retained: 0,
+    }
+    const task = ({ id }: { id: keyof typeof reads }) => ({
+      id,
+      key: id,
+      title: id,
+      links: [],
+      agent: {
+        get sessionId() {
+          reads[id] += 1
+
+          return id
+        },
+      },
+    }) as unknown as Card
+    let state: TitanState = {
+      ...emptyTitan(),
+      cards: {
+        changed: task({ id: 'changed' }),
+        retained: task({ id: 'retained' }),
+      },
+    }
+    const page = pageStateCopies({ state: () => state })
+    const before = page()
+
+    state = {
+      ...state,
+      seq: 1,
+      cards: {
+        ...state.cards,
+        changed: {
+          ...state.cards.changed!,
+          title: 'New title',
+        },
+      },
+    }
+    const after = page()
+
+    expect(after.cards.changed?.title).toBe('New title')
+    expect(after.cards.retained).toEqual(before.cards.retained)
+    expect(reads).toEqual({
+      changed: 2,
+      retained: 1,
+    })
   },
 )
 

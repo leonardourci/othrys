@@ -131,6 +131,7 @@ export interface RunningServer {
 export interface MountedTitan {
   url: string
   socket: string | null
+  // `state` is a copy that stays the same object until the state changes.
   view(): TitanPage
   request({
     req,
