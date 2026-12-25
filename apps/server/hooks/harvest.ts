@@ -14,9 +14,12 @@ import { LIVE_HOOK_SETTINGS, observedSettings } from './settings.ts'
 const CURSORS = 'harvest.json'
 
 // "<card id>\n<transcript path>" -> how far it was read.
+// KEEP: the settings and the title it named last are kept only in memory, so a restart takes them from here.
 type Cursors = Record<string, {
   identity: string
   pos: number
+  settings?: FoundSettings
+  title?: SourceNote
 }>
 
 function readCursors({ dir }: { dir: string }): Cursors {
@@ -218,13 +221,12 @@ export function harvestTranscripts({
     })
 
     const name = `${id}\n${path}`
+    const read = cursors[name]?.settings && cursors[name]
     const tail = readTranscript({
       cursor: {
         source: path,
-        ...(cursors[name] ?? {
-          identity: '',
-          pos: 0,
-        }),
+        identity: read?.identity ?? '',
+        pos: read?.pos ?? 0,
       },
     })
 
@@ -232,13 +234,16 @@ export function harvestTranscripts({
       continue
     }
 
-    const settings: FoundSettings = {}
+    const before = tail.reset ? undefined : read
     const {
       agent,
       autoTitle,
       sourceRefs,
       settings: held,
     } = writer.state.cards[id]!
+    const named: FoundSettings = { ...before?.settings }
+    const lost = Object.entries(named).filter(([name]) => held?.[name] === undefined)
+    const settings: FoundSettings = Object.fromEntries(lost)
     // The transcript is written after the fact and read later, so a record older than
     // the session's latest hook never overrides a value of a setting hooks report live.
     const hooked = Math.max(
@@ -250,8 +255,16 @@ export function harvestTranscripts({
       .filter(name => held?.[name] !== undefined)
     const subagent = agent!.agentId !== undefined
     const session = cardSessionId({ card: writer.state.cards[id]! })
-    // The session title the transcript named last before this read.
-    let title = tail.reset || !cursors[name]?.pos || autoTitle?.from !== 'session' ? undefined : `${SESSION_TITLE}${autoTitle.text}`
+    let title = before?.title
+
+    if (title && autoTitle?.from !== 'session') {
+      appended += appendNote({
+        writer,
+        cardId: id,
+        note: title,
+        at,
+      })
+    }
 
     for (const line of tail.lines) {
       const parsed = readTranscriptRecord({
@@ -278,20 +291,24 @@ export function harvestTranscripts({
             note,
             at,
           })
-        } else if (note.text !== title) {
-          title = note.text
+        } else if (note.text !== title?.text) {
+          title = {
+            ...note,
+            ref: `${note.ref}@${line.pos}`,
+          }
           appended += appendNote({
             writer,
             cardId: id,
-            note: {
-              ...note,
-              ref: `${note.ref}@${line.pos}`,
-            },
+            note: title,
             at,
           })
         }
       }
 
+      Object.assign(
+        named,
+        parsed.settings,
+      )
       const found = observedSettings({
         agent: agent!,
         held,
@@ -346,6 +363,8 @@ export function harvestTranscripts({
     cursors[name] = {
       identity: tail.identity,
       pos: tail.end,
+      settings: named,
+      title,
     }
     moved = true
   }

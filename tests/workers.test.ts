@@ -2829,6 +2829,84 @@ test(
 )
 
 test(
+  'a restart reads a transcript on from where it stopped and keeps the session title and the version it named before',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'long-transcript' })
+    const { id } = await titan.task({ key: 'long-transcript' })
+    const path = loadTitan({ titanId: titan.id }).state.cards[id]!.agent!.transcriptPath!
+
+    const harvest = async ({ records }: { records: object[] }) => {
+      appendFileSync(
+        path,
+        records.map(record => `${JSON.stringify({
+          timestamp: '2026-01-05T10:00:00Z',
+          ...record,
+        })}\n`).join(''),
+      )
+      await titan.owner({
+        args: [
+          'harvest',
+          '--card',
+          id,
+        ],
+      })
+
+      const {
+        autoTitle,
+        settings,
+      } = loadTitan({ titanId: titan.id }).state.cards[id]!
+
+      return {
+        title: autoTitle?.text,
+        version: settings?.version,
+      }
+    }
+
+    const says = ({ version }: { version?: string }) => ({
+      type: 'assistant',
+      version,
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'text',
+            text: 'Still at it.',
+          },
+        ],
+      },
+    })
+    await until({
+      what: 'the first turn to end',
+      check: () => worker.answered === 1,
+    })
+    expect(await harvest({
+      records: [
+        says({ version: '9.9.9' }),
+        {
+          type: 'ai-title',
+          aiTitle: 'Read the long transcript',
+        },
+      ],
+    })).toEqual({
+      title: 'Read the long transcript',
+      version: '9.9.9',
+    })
+
+    await othrys.restart({
+      whileStopped: () => writeFileSync(
+        path,
+        '\n'.repeat(statSync(path).size),
+      ),
+    })
+    expect(await harvest({ records: [says({})] })).toEqual({
+      title: 'Read the long transcript',
+      version: '9.9.9',
+    })
+  },
+)
+
+test(
   'a Fast setting an old harvest stored as on reads as true',
   async () => {
     const titan = await othrys.titan()
