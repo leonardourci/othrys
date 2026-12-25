@@ -202,20 +202,19 @@ export function draft<T extends object>({
     return branch.proxy
   }
 
-  // A new object can hold drafted parts at any depth, so everything below one is finished too.
   const finish = ({
     value,
-    isNew = false,
+    insideNewObject = false,
   }: {
     value: unknown
-    isNew?: boolean
+    insideNewObject?: boolean
   }): unknown => {
     if (!value || typeof value !== 'object' || mutable.has(value)) {
       return value
     }
 
     const branch = proxies.get(value) ?? branches.get(value)
-    const unchanged = branch ? !branch.copy : !isNew && !inserted.has(value)
+    const unchanged = branch ? !branch.copy : !insideNewObject && !inserted.has(value)
 
     if (unchanged) {
       return branch?.value ?? value
@@ -230,7 +229,7 @@ export function draft<T extends object>({
       )
       const finished = finish({
         value: child,
-        isNew: !branch,
+        insideNewObject: !branch,
       })
 
       if (finished === child) {
