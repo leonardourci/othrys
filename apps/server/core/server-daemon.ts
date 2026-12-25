@@ -1533,6 +1533,7 @@ export async function startServer({
     })
     startup.finish({ status: 'cancelled' })
     releaseRestarts()
+
     if (runningVoice.service === voice) {
       runningVoice.service = undefined
     }
