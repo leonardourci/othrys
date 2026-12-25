@@ -1,10 +1,11 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ImageViewer } from './attached-image.tsx'
-import type { ChatPlace, Picture } from './chat-pictures.ts'
+import { ChatConnectedContext, type ChatPlace, type Picture } from './chat-pictures.ts'
 import { homeFileSource } from './home-file-source.ts'
 import { Sourced } from './sourced.tsx'
 
+const SECOND_LOOK_MS = 4000
 const missing = new Set<string>()
 const listeners = new Set<() => void>()
 
@@ -17,15 +18,76 @@ const subscribe = (listener: () => void) => {
   }
 }
 
+const tell = () => listeners.forEach(listener => listener())
+
 function setMissing({ src }: { src: string }) {
   missing.add(src)
-  listeners.forEach(listener => listener())
+  tell()
 }
 
 const useMissing = ({ src }: { src: string }) => useSyncExternalStore(
   subscribe,
   () => missing.has(src),
 )
+
+// Asks beside the page, so the text stays until the picture is really there.
+function lookAgain({ src }: { src: string }) {
+  const image = new Image()
+
+  image.onload = () => {
+    missing.delete(src)
+    tell()
+  }
+
+  image.src = src
+}
+
+// An agent may write a path a moment before its file is there.
+function MissingPicture({
+  src,
+  source,
+}: {
+  src: string
+  source: string
+}) {
+  const text = useRef<HTMLSpanElement>(null)
+  const connected = useContext(ChatConnectedContext)
+
+  useEffect(
+    () => {
+      const timer = setTimeout(
+        () => lookAgain({ src }),
+        SECOND_LOOK_MS,
+      )
+
+      return () => clearTimeout(timer)
+    },
+    [src],
+  )
+
+  useEffect(
+    () => {
+      if (!connected || !text.current) {
+        return
+      }
+
+      const observer = new IntersectionObserver(([entry]) => {
+        if (entry?.isIntersecting) {
+          lookAgain({ src })
+        }
+      })
+      observer.observe(text.current)
+
+      return () => observer.disconnect()
+    },
+    [
+      connected,
+      src,
+    ],
+  )
+
+  return <span ref={text}>{source}</span>
+}
 
 const sourceOf = ({
   picture,
@@ -45,17 +107,19 @@ export function PictureName({
   picture: Picture
   place: ChatPlace
 }) {
-  const isMissing = useMissing({
-    src: sourceOf({
-      picture,
-      place,
-    }),
+  const src = sourceOf({
+    picture,
+    place,
   })
 
-  return isMissing ? picture.source : <Sourced markdown={picture.source}>{picture.label}</Sourced>
+  if (useMissing({ src })) {
+    return <MissingPicture src={src} source={picture.source} />
+  }
+
+  return <Sourced markdown={picture.source}>{picture.label}</Sourced>
 }
 
-function PictureFrame({
+function ShownPicture({
   picture,
   place,
   alone,
@@ -68,6 +132,10 @@ function PictureFrame({
     opener,
     setOpener,
   ] = useState<HTMLElement>()
+  const [
+    loaded,
+    setLoaded,
+  ] = useState(false)
   const src = sourceOf({
     picture,
     place,
@@ -75,12 +143,12 @@ function PictureFrame({
   const isMissing = useMissing({ src })
 
   if (isMissing) {
-    return alone && <span>{picture.source}</span>
+    return alone && <MissingPicture src={src} source={picture.source} />
   }
 
-  const frame = (
+  const shown = (
     <Button
-      className="chat-picture aspect-picture max-h-picture w-full overflow-hidden border-line bg-raised p-0"
+      className={`chat-picture max-w-full items-start border-0 p-0 ${loaded ? '' : 'invisible'}`}
       aria-label={picture.label}
       onClick={event => setOpener(event.currentTarget)}
     >
@@ -89,7 +157,8 @@ function PictureFrame({
         alt=""
         loading="lazy"
         decoding="async"
-        className="size-full object-contain"
+        className="max-h-(--picture-height) max-w-full rounded-md border border-line"
+        onLoad={() => setLoaded(true)}
         onError={() => setMissing({ src })}
       />
     </Button>
@@ -97,7 +166,12 @@ function PictureFrame({
 
   return (
     <>
-      {alone ? <Sourced markdown={picture.source}>{frame}</Sourced> : frame}
+      <span
+        className="chat-picture-place flex items-start rounded-md data-loading:bg-raised"
+        data-loading={!loaded || undefined}
+      >
+        {alone ? <Sourced markdown={picture.source}>{shown}</Sourced> : shown}
+      </span>
       {opener && (
         <ImageViewer
           src={src}
@@ -122,9 +196,9 @@ export function PictureRow({
   alone: boolean
 }) {
   return (
-    <span className={`chat-pictures grid grid-cols-pictures gap-2 empty:hidden ${alone ? '' : 'my-(--block-gap)'}`}>
+    <span className={`chat-pictures grid justify-start gap-2 empty:hidden ${alone ? '' : 'my-(--block-gap)'}`}>
       {pictures.map(picture => (
-        <PictureFrame
+        <ShownPicture
           key={picture.route}
           picture={picture}
           place={place}

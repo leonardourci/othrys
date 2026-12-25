@@ -8,6 +8,9 @@ export interface ChatPlace {
 
 export const ChatPlaceContext = createContext<ChatPlace | undefined>(undefined)
 
+// Apart from the place, so a lost connection redraws only the pictures that miss their file.
+export const ChatConnectedContext = createContext(true)
+
 export interface Picture {
   source: string
   label: string
