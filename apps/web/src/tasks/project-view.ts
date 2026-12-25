@@ -155,10 +155,7 @@ export function taskRollup({
   ].find(part => part.kind === 'working')
 
   if (needsYou) {
-    status = {
-      ...needsYou,
-      text: 'waiting for you',
-    }
+    status = needsYou
   } else if (running) {
     status = running
   } else if (observed.kind === 'done' || done === children.length) {
@@ -167,7 +164,8 @@ export function taskRollup({
     status = {
       kind: 'waiting',
       text: 'waiting',
-      details: 'Sub-tasks remain',
+      reason: 'sub-tasks',
+      details: 'Waiting · sub-tasks',
     }
   }
 

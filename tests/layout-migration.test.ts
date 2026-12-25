@@ -487,6 +487,44 @@ test(
 )
 
 test(
+  'starts that fail again on the same damaged log keep one copy of the tasks',
+  () => {
+    const home = oldHome()
+    const log = join(
+      home,
+      'titans/a/tasks/in-project/task.log',
+    )
+    writeFileSync(
+      log,
+      `${readFileSync(
+        log,
+        'utf8',
+      )}broken\n${line({
+        n: 3,
+        id: 'later',
+        event: {},
+      })}`,
+    )
+
+    for (const start of [
+      'first',
+      'second',
+      'third',
+    ]) {
+      expect(
+        () => migrateOldLayout({ home }),
+        start,
+      ).toThrow(/not verified/)
+    }
+
+    expect(readdirSync(join(
+      home,
+      'migrations/projects-as-folders',
+    ))).toEqual(['manifest.json'])
+  },
+)
+
+test(
   'an edited original blocks a switch based on a stale manifest',
   () => {
     const home = oldHome()

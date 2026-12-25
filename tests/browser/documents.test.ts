@@ -168,6 +168,12 @@ test(
     expect(await titles({ polis: '' })).toContain('Loose')
 
     write({
+      file: 'belongs/bold.md',
+      content: '---\ntitle: **Plan** for the shop\n---\n\n# Plan for the shop\n',
+    })
+    expect(await titles({ polis: '' })).toContain('Plan for the shop')
+
+    write({
       file: 'belongs/drawing/parts/part.md',
       content: '# Part of a drawing\n',
     })
