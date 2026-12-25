@@ -58,7 +58,6 @@ function joinLine({
 
   return {
     first: head?.[0] === id,
-    // The short wait lets everybody who was held back join before the first one is chosen.
     opensAt: Math.max(
       lastWake + WAKE_GAP_MS,
       Math.min(...arrivals) + SETTLE_MS,

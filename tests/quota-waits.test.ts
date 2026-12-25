@@ -136,7 +136,6 @@ const taken = ({
     index,
   ) => !session.refused?.includes(index)))
 
-// The provider refuses the next prompt with this text, or every one while repeat is set.
 function refuse({
   titan,
   text,
@@ -3093,7 +3092,6 @@ test(
   },
 )
 
-// Titan's own wakes then use another account, so they take no try from the one that is out.
 async function runTitanOnCodex({ titan }: { titan: Titan }) {
   const page = await titan.page()
   await page.send({
@@ -3108,7 +3106,6 @@ async function runTitanOnCodex({ titan }: { titan: Titan }) {
   page.close()
 }
 
-// Any change makes Othrys look at what waits, so a moved clock needs no real five minutes.
 const minutesLater = async ({
   titan,
   clock,

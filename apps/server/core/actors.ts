@@ -16,6 +16,5 @@ export const agentActor = ({ actor }: { actor: string }) => /^(othrys$|hook:|ses
 
 export const reportActor = ({ actor }: { actor: string }) => actor !== 'othrys' && agentActor({ actor })
 
-// What the owner writes or Titan sends goes to the agent at once, even when its account refused the last try.
 export const triesAtOnce = ({ actor }: { actor?: string }) => actor === TITAN_ACTOR
   || ownerActor({ actor }) && localAgentName({ actor }) === undefined

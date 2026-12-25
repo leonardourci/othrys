@@ -322,16 +322,10 @@ export function endAccountTry({
     return
   }
 
-  const {
-    [key]: _ended,
-    ...tries
-  } = current.tries
-  void _ended
-  current.tries = tries
+  current.tries = Object.fromEntries(Object.entries(current.tries).filter(([name]) => name !== key))
   announce({ current })
 }
 
-// A turn that began before the last refusal proves nothing about the account now.
 export function accountAnswered({
   account,
   model,
@@ -344,10 +338,16 @@ export function accountAnswered({
   const current = accounts()
   const wait = account && current.waits[account]
 
-  if (!wait || turnStartedAt < lastTriedAt({
+  if (!wait) {
+    return
+  }
+
+  const beganBeforeLastRefusal = turnStartedAt < lastTriedAt({
     current,
     account,
-  })) {
+  })
+
+  if (beganBeforeLastRefusal) {
     return
   }
 

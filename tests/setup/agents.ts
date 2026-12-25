@@ -45,7 +45,6 @@ export interface AgentSession {
   env: NodeJS.ProcessEnv
   received: string[]
   arrivedPrompts?: string[]
-  // Places in received of the inputs the provider refused.
   refused?: number[]
   contexts?: string[]
   stopReminders?: string[]
@@ -64,7 +63,6 @@ export interface AgentSession {
 }
 
 interface TurnPlan {
-  // Takes every matching prompt until the plan is stopped, not only the next one.
   repeat?: boolean
   quota?: SDKRateLimitInfo
   rateLimits?: Record<string, unknown>
