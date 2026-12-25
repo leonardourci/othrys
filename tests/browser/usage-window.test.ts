@@ -461,37 +461,45 @@ test(
       levels: { hard: { models: [{ harness: 'claude' }] } },
     })
     await readAccounts({ left: 63 })
-    const asked: string[] = []
-    const windows = await Promise.all([
-      1,
-      2,
-    ].map(() => openTitan({
+    let asked: string[] = []
+    const open = ({ beforeLoad }: Pick<Parameters<typeof openTitan>[0], 'beforeLoad'>) => openTitan({
       port: app.port(),
       titanId: titan.id,
       reducedMotion: true,
+      beforeLoad,
+    })
+    const page = await open({
       beforeLoad: async ({ page }) => {
         page.on(
           'websocket',
-          socket => socket.on(
-            'framesent',
-            ({ payload }) => {
-              const message = JSON.parse(String(payload)) as {
-                type: string
-                name?: string
-                args?: string[]
-              }
+          socket => {
+            const askedHere: string[] = []
+            asked = askedHere
+            socket.on(
+              'framesent',
+              ({ payload }) => {
+                const message = JSON.parse(String(payload)) as {
+                  type: string
+                  name?: string
+                  args?: string[]
+                }
 
-              if (message.type === 'command' && /^(usage|rule|account|models)$/.test(message.name ?? '')) {
-                asked.push([
-                  message.name,
-                  ...message.args ?? [],
-                ].join(' '))
-              }
-            },
-          ),
+                if (message.type === 'command' && /^(usage|rule|account|models)$/.test(message.name ?? '')) {
+                  askedHere.push([
+                    message.name,
+                    ...message.args ?? [],
+                  ].join(' '))
+                }
+              },
+            )
+          },
         )
       },
-    })))
+    })
+    const windows = [
+      page,
+      await open({}),
+    ]
     onTestFinished(async () => {
       await Promise.all(windows.map(page => page.close()))
     })
@@ -521,7 +529,10 @@ test(
       await page.locator('[data-level="hard"] [data-now]').waitFor()
     }
 
-    const [page] = windows as [typeof windows[number]]
+    await until({
+      what: 'the page to ask for the models of its chat, as every fresh page does',
+      check: () => asked.includes('models claude claude:test'),
+    })
     await section({
       page,
       name: 'Layout',
