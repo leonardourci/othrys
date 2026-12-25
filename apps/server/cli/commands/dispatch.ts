@@ -197,6 +197,7 @@ async function levelRow({
     models: lines,
     efforts,
     starts: `${chosen + 1}. ${record.model ?? 'harness default model'} on ${record.account}, effort ${record.effort ?? 'harness default'}`,
+    why: preview.reason,
     ...record.skipped.length ? { skipped: record.skipped.map(item => `${item.who}: ${item.reason}`) } : {},
     ...record.warnings?.length ? { warnings: record.warnings } : {},
   }

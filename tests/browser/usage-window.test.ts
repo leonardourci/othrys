@@ -6,7 +6,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { forgetQuota, oldQuotaTool } from '../setup/quota.ts'
+import { answerQuota, forgetQuota, oldQuotaTool } from '../setup/quota.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
@@ -634,6 +634,109 @@ test(
 
     expect(await row.getAttribute('data-before-reading')).toBe('')
     expect(asked).toEqual([])
+  },
+)
+
+test(
+  'the usage window shows both limits of an account, how fast each empties, when one is empty before its reset, and the last numbers when a read fails',
+  async () => {
+    const titan = await app.titan()
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { folder: string }> }
+    const claudeLogin = accounts['claude:test']!.folder
+    const codexLogin = accounts['codex:test']!.folder
+    onTestFinished(async () => {
+      for (const login of [
+        claudeLogin,
+        codexLogin,
+      ]) {
+        for (const file of [
+          'answer.json',
+          'unreadable',
+        ]) {
+          rmSync(
+            join(
+              login,
+              file,
+            ),
+            { force: true },
+          )
+        }
+      }
+
+      await forgetQuota()
+    })
+    answerQuota({
+      login: claudeLogin,
+      answer: 'five-hours-going',
+    })
+    answerQuota({
+      login: codexLogin,
+      answer: 'codex-week',
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Read accounts again' },
+    ).click()
+
+    const limitOf = ({
+      account,
+      limit,
+    }: {
+      account: string
+      limit: string
+    }) => usage.locator(`[data-account="${account}"] [data-limit="${limit}"]`)
+    const fiveHours = limitOf({
+      account: 'claude:test',
+      limit: 'session',
+    })
+    const week = limitOf({
+      account: 'claude:test',
+      limit: 'week',
+    })
+    await fiveHours.getByText(/^empty /).waitFor()
+    expect(await fiveHours.innerText()).toMatch(/^5 hours\s+46% left · empty .+ · resets /)
+    expect(await week.innerText()).toMatch(/^Week\s+92% left · 2% a day · resets /)
+    expect(await limitOf({
+      account: 'codex:test',
+      limit: 'week',
+    }).innerText()).toMatch(/^Week\s+90% left · 3% a day · resets /)
+    expect(await usage.locator('[data-account="claude:test"] [data-limit]').count()).toBe(2)
+
+    writeFileSync(
+      join(
+        claudeLogin,
+        'unreadable',
+      ),
+      '',
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Read accounts again' },
+    ).click()
+    await usage.locator('[data-account="claude:test"] .account-status').getByText(/^46% left · read /)
+      .waitFor()
+    expect(await fiveHours.innerText()).toContain('46% left')
+    expect(await week.innerText()).toContain('92% left')
   },
 )
 

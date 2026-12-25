@@ -3,16 +3,22 @@ import type { Account } from '#workers/dispatch-config.ts'
 
 export const USAGE_MS = 5 * 60_000
 
+export interface QuotaWindow extends PlanWindow {
+  id?: string
+  forModel?: true
+  timeLeft?: number
+  hours?: number
+  perHour?: number
+  emptyAt?: string
+}
+
 export interface EffectiveQuota {
   status?: string
   effectivePercentRemaining?: number
+  boundedBy?: string[]
   runway?: {
     status?: string
     projectedExhaustedAt?: string
-  }
-  selection?: {
-    status?: string
-    spendPriority?: number
   }
 }
 
@@ -34,7 +40,7 @@ export interface ModelQuota {
 export interface AccountReading {
   auth: 'usable' | 'signed-out' | 'unknown'
   plan?: string
-  windows: PlanWindow[]
+  windows: QuotaWindow[]
   effective?: EffectiveQuota
   readAt: number
   failed?: true

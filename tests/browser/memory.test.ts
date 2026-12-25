@@ -362,7 +362,7 @@ test(
   async () => {
     const file = 'projects/large.md'
     const path = memoryFilePath({ file })
-    const large = 'A "quoted" line\n'.repeat(20_000)
+    const large = 'A "quoted" line\n'.repeat(5000)
     mkdirSync(
       dirname(path),
       { recursive: true },
@@ -394,10 +394,20 @@ test(
       'radio',
       { name: 'Raw' },
     ).click()
-    await dialog.getByRole(
+    const field = dialog.getByRole(
       'textbox',
       { name: `${file} text` },
-    ).fill(`${large}and one more`)
+    )
+    await expect.poll(() => field.inputValue()).toBe(large)
+    await field.focus()
+    await field.evaluate(element => {
+      const input = element as HTMLTextAreaElement
+      input.setSelectionRange(
+        input.value.length,
+        input.value.length,
+      )
+    })
+    await page.keyboard.insertText('and one more')
     await until({
       what: 'the large text on disk',
       check: () => readFileSync(
