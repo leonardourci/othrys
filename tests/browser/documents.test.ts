@@ -721,42 +721,33 @@ test(
       field,
       list,
     } = await openDocuments({ titanId: mine.id })
-    const shown = async () => Promise.all((await list.getByRole('listitem').all()).map(async row => ({
-      title: await row.locator('b').textContent(),
-      line: await row.locator('b + span').textContent(),
-      marks: await row.locator('mark').allTextContents(),
-    })))
+    const titles = list.locator('li b')
+    const lines = list.locator('li b + span')
+    const marks = list.locator('li mark')
 
     await field.fill('silva joão plan')
-    await expect.poll(shown).toEqual([
-      {
-        title: 'João Silva',
-        line: 'The plan is ready.',
-        marks: [
-          'João',
-          'Silva',
-          'plan',
-        ],
-      },
+    await expect.poll(() => titles.allTextContents()).toEqual(['João Silva'])
+    expect(await lines.allTextContents()).toEqual(['The plan is ready.'])
+    expect(await marks.allTextContents()).toEqual([
+      'João',
+      'Silva',
+      'plan',
     ])
+
     await field.fill('plan pla ready')
-    await expect.poll(shown).toEqual([
-      {
-        title: 'João Silva',
-        line: 'The plan is ready.',
-        marks: [
-          'plan',
-          'ready',
-        ],
-      },
-      {
-        title: 'Planting',
-        line: 'Seeds are ready.',
-        marks: [
-          'Plan',
-          'ready',
-        ],
-      },
+    await expect.poll(() => titles.allTextContents()).toEqual([
+      'João Silva',
+      'Planting',
+    ])
+    expect(await lines.allTextContents()).toEqual([
+      'The plan is ready.',
+      'Seeds are ready.',
+    ])
+    expect(await marks.allTextContents()).toEqual([
+      'plan',
+      'ready',
+      'Plan',
+      'ready',
     ])
   },
 )
