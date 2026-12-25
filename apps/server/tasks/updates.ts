@@ -271,6 +271,11 @@ function updateRow({
         event.reason,
       ].filter(Boolean).join('. '),
     }
+    case 'task.drawing': return {
+      kind: 'plain',
+      state: `Drawing, version ${(data.version as { number: number }).number}`,
+      note: String(data.title),
+    }
     case 'task.brief': return {
       kind: 'plain',
       state: briefChange({ data }),

@@ -1,6 +1,7 @@
 import type { ServerResponse } from 'node:http'
 import { reply } from '#core/server-http.ts'
 import { othrysHome } from '#store/storage.ts'
+import { KEEPS_ITS_PLACE } from './frame.ts'
 import { opensDrawing, readDrawing, type DrawingPlace } from './files.ts'
 
 const SCRIPTS_WITHOUT_ORIGIN_OR_NETWORK = [
@@ -69,5 +70,7 @@ export function serveDrawing({
       'referrer-policy': 'no-referrer',
       'cache-control': 'private, max-age=31536000, immutable',
     },
-  ).end(html)
+  )
+  res.write(html)
+  res.end(KEEPS_ITS_PLACE)
 }
