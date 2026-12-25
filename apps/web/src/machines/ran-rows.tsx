@@ -1,15 +1,23 @@
-import { memo } from 'react'
-import type { RanRow } from '#machines/model.ts'
+import { Fragment, memo, useState } from 'react'
+import { useStableActions } from '#web-shared/stable.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { placeIn, WIDTH } from './chart.tsx'
-import type { Span } from './ranges.ts'
+import type { RangeId, Span } from './ranges.ts'
+import { RowDetails, type RowActions } from './row-details.tsx'
+import { clickedTime } from './use-pointer-time.ts'
 import type { RanView, ShownRow } from './use-ran.ts'
 
 const HEIGHT = 16
 const BAR_TOP = 2
 const BAR_LEAST_WIDTH = 3
 
-export type OpenRow = ({ opens }: { opens: NonNullable<RanRow['opens']> }) => void
+type PickRow = ({
+  id,
+  clicked,
+}: {
+  id: string
+  clicked?: number
+}) => void
 
 export const runningAt = ({
   rows,
@@ -63,18 +71,21 @@ function barsPath({
 
 const RanLine = memo(({
   row: {
+    id,
     title,
     opens,
     spans,
   },
   span,
   runs,
-  open,
+  picked,
+  pick,
 }: {
   row: ShownRow
   span: Span
   runs: boolean
-  open: OpenRow
+  picked: boolean
+  pick: PickRow
 }) => {
   const place = 'ran-row grid! min-h-7.5 grid-cols-machine-chart items-center py-1.25 max-phone:grid-cols-machine-chart-phone'
   const line = (
@@ -102,8 +113,18 @@ const RanLine = memo(({
   return opens ? (
     <Button
       className={`${place} w-full gap-0 rounded-none border-0 px-0 hover:underline`}
-      aria-label={`Open ${title}`}
-      onClick={() => open({ opens })}
+      aria-expanded={picked}
+      onClick={({
+        target,
+        clientX,
+      }) => pick({
+        id,
+        clicked: clickedTime({
+          target,
+          clientX,
+          span,
+        }),
+      })}
     >{line}
     </Button>
   ) : <div className={place}>{line}</div>
@@ -116,26 +137,67 @@ export function RanRows({
   },
   running,
   pale,
-  open,
+  at,
+  range,
+  actions,
 }: {
   ran: RanView
   running: ShownRow[]
   pale: boolean
-  open: OpenRow
+  at: number
+  range: RangeId
+  actions: RowActions
 }) {
+  const [
+    picked,
+    setPicked,
+  ] = useState<{
+    id: string
+    at: number
+  }>()
+  const { pick } = useStableActions<{ pick: PickRow }>({
+    actions: {
+      pick: ({
+        id,
+        clicked,
+      }) => {
+        const closes = clicked === undefined && picked?.id === id
+        setPicked(closes ? undefined : {
+          id,
+          at: clicked ?? at,
+        })
+      },
+    },
+  })
   const runningNow = new Set(running)
 
   return (
     <ul className={pale ? 'opacity-40' : ''} aria-label="What ran here">
       {rows.map(row => (
-        <li key={row.id} className="border-t border-subtle skip-offscreen-row">
-          <RanLine
-            row={row}
-            span={span}
-            runs={runningNow.has(row)}
-            open={open}
-          />
-        </li>
+        <Fragment key={row.id}>
+          <li className="border-t border-subtle skip-offscreen-row">
+            <RanLine
+              row={row}
+              span={span}
+              runs={runningNow.has(row)}
+              picked={picked?.id === row.id}
+              pick={pick}
+            />
+          </li>
+          {row.opens && picked?.id === row.id && (
+            <li className="relative z-1">
+              <RowDetails
+                title={row.title}
+                opens={row.opens}
+                spans={row.spans}
+                span={span}
+                at={picked.at}
+                range={range}
+                actions={actions}
+              />
+            </li>
+          )}
+        </Fragment>
       ))}
     </ul>
   )
