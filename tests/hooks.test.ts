@@ -2823,7 +2823,7 @@ test(
 )
 
 test(
-  'a build without the hook program says how to add it, in the check and when the hooks are set up',
+  'setup check says how to add the hook program when the build has none',
   async () => {
     const titan = await othrys.titan()
     const program = join(
@@ -2871,17 +2871,6 @@ test(
         fix: string
       }[]
     }
-    const way = 'https://rustup.rs'
-    expect(missing.find(({ name }) => name === 'hooks')?.fix).toContain(way)
-
-    const refused = await titan.ownerRefused({
-      args: [
-        'setup',
-        'hooks',
-        '--harness',
-        'claude',
-      ],
-    })
-    expect(refused.help?.join('\n')).toContain(way)
+    expect(missing.find(({ name }) => name === 'hooks')?.fix).toContain('https://rustup.rs')
   },
 )

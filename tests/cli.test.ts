@@ -1583,3 +1583,21 @@ it(
     })
   },
 )
+
+it(
+  'a refused command says what to do instead',
+  async () => {
+    const refused = await titan.ownerRefused({
+      args: [
+        'task',
+        'list',
+        '--fields',
+        'colour',
+      ],
+    })
+    expect(refused).toMatchObject({
+      error: 'unknown field: colour',
+      help: [expect.stringContaining('Use --fields with any of')],
+    })
+  },
+)
