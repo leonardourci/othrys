@@ -76,7 +76,7 @@
     "apps/web/src/machines": ["browser/usage-window"],
     "apps/web/src/memory": ["browser/documents", "browser/reopen", "browser/settings"],
     "apps/web/src/poleis": ["browser/documents", "browser/memory", "browser/reopen", "browser/settings", "browser/settings-last-titan", "browser/settings-titans"],
-    "apps/web/src/oracle": ["browser/nav", "browser/status"],
+    "apps/web/src/oracle": ["browser/nav", "browser/oracle", "browser/status"],
     "apps/web/src/pauses": ["browser/cards", "browser/chat", "browser/phone", "browser/poleis-bar"],
     "apps/web/src/poleis/polis-bar.tsx": ["browser/*", "send-timings", "socket-connection", "starting-board", "ui-metrics"],
     "apps/web/src/poleis/polis-last-titan.ts": ["browser/*", "send-timings", "socket-connection", "starting-board", "ui-metrics"],
