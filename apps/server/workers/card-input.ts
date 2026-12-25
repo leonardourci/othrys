@@ -21,7 +21,7 @@ import { waitingCardInput, type AgentConfig, type Reply } from './model.ts'
 import { harnessOf } from './providers.ts'
 import { decideReply, moveWaitingInputs } from './reply-rules.ts'
 import { sessionId } from './session-attachments.ts'
-import { createWakeLine } from './wake-line.ts'
+import { createWakeLine, WAKE_ORDER } from './wake-line.ts'
 import { startTask } from './start.ts'
 import { sessionCommand } from './session-seam.ts'
 import { quietlyTryAccount, tryAccount } from './account-waits.ts'
@@ -402,7 +402,10 @@ export function createCardInputs({
   let started = false
 
   const mayStart = ({ reply }: { reply: Reply }) => {
-    if (heldBack.has(reply.id) && !wakeLine.mayWake()) {
+    if (heldBack.has(reply.id) && !wakeLine.mayWake({
+      id: reply.id,
+      order: WAKE_ORDER.asked,
+    })) {
       return false
     }
 

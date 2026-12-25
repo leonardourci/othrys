@@ -6,6 +6,7 @@ import { abortTask } from '#core/task-runtime.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { Host, Live } from '#core/host-types.ts'
 import { loadTitan } from '#core/store.ts'
+import type { TitanState } from '#core/model.ts'
 import type { Writer } from '#core/writer.ts'
 import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from '#titan/titan.ts'
@@ -14,8 +15,8 @@ import type { Card } from '#tasks/model.ts'
 import { mayRun, projectPause, runBlocker, scopeIncludes, stoppedByLimit, waitsForQuota, workToResume } from './gate.ts'
 import { changePause, recordPause } from './change.ts'
 import { pendingSteering } from '#workers/steering.ts'
-import { quietlyTryAccount, tryAccount } from '#workers/account-waits.ts'
-import { OTHRYS_ACTOR, ownerActor } from '#core/actors.ts'
+import { quietlyTryAccount, quietTryDue, tryAccount } from '#workers/account-waits.ts'
+import { OTHRYS_ACTOR, ownerActor, triesAtOnce } from '#core/actors.ts'
 import { unreadSettings } from '#settings/file.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
@@ -25,7 +26,8 @@ import { heldByCompaction, titanInputDispatched, untakenInputs } from '#titan/re
 import { markQuotaWaiting } from '#workers/quota-observation.ts'
 import { accountWait } from '#workers/quota-state.ts'
 import { CONTINUE_STOPPED_WORK } from '#workers/worker-brief.ts'
-import { createWakeLine } from '#workers/wake-line.ts'
+import { createWakeLine, WAKE_ORDER } from '#workers/wake-line.ts'
+import { taskPolis } from '#poleis/poleis.service.ts'
 import { background } from '#core/background.ts'
 
 const RESUME_DETAIL_CHARS = 160
@@ -164,6 +166,28 @@ export function createPauseControl({
     }
   }
 
+  const wakeOrder = ({
+    state,
+    card,
+  }: {
+    state: TitanState
+    card: Card
+  }) => {
+    if (pendingSteering({ card }).some(message => triesAtOnce({ actor: message.source }))) {
+      return WAKE_ORDER.asked
+    }
+
+    const { accounts = Object.keys(effectiveDispatch().accounts) } = taskPolis({
+      titanId,
+      state,
+      card,
+      folder: card.agent?.cwd,
+    })
+    const hasAnother = accounts.some(name => name !== card.agent?.account)
+
+    return hasAnother ? WAKE_ORDER.rest : WAKE_ORDER.onlyAccount
+  }
+
   const resumeWorkers = async ({
     input,
     quotaOnly = false,
@@ -200,10 +224,21 @@ export function createPauseControl({
       }) !== undefined
       const inputId = `${work.id}:pause-resume:${card.id}${refused ? `:${Date.now()}` : ''}`
 
+      const mayWake = () => wakeLine.mayWake({
+        id: key,
+        order: wakeOrder({
+          state,
+          card,
+        }),
+      })
+
       if (refused) {
         quotaResumes.delete(key)
-        const trying = workToResume({ card }) !== undefined && quietlyTryAccount({
-          account: card.agent?.account,
+        const account = card.agent?.account
+        const continues = workToResume({ card }) !== undefined
+        const due = continues && account !== undefined && quietTryDue({ account })
+        const trying = due && mayWake() && tryAccount({
+          account,
           model: card.settings?.model,
           titanId,
           task: card.id,
@@ -249,8 +284,8 @@ export function createPauseControl({
       }
 
       if (card.id !== input && !queued) {
-        if (quotaOnly && !refused && !wakeLine.mayWake()) {
-          break
+        if (quotaOnly && !refused && !mayWake()) {
+          continue
         }
 
         if (quotaOnly) {
