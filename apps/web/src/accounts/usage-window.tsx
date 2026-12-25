@@ -46,9 +46,13 @@ function shownRange({
   machines: ShownMachine[]
 }): RangeId {
   const now = Date.now()
-  const watchedMs = machines.map(({ watchedSince }) => watchedSince)
-    .filter(since => since !== undefined)
-    .map(since => now - (since ?? now))
+  const watchedMs = machines.flatMap(({ watchedSince }) => {
+    if (watchedSince === undefined) {
+      return []
+    }
+
+    return [watchedSince === null ? 0 : now - watchedSince]
+  })
   const chosen = madeFor === ANY_MACHINES || madeFor === watchedNow
 
   return chosen || !watchedMs.length ? range : filledRange({

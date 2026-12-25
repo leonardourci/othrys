@@ -7,7 +7,6 @@ const READ_EVERY_MS = 10_000
 
 export interface ShownMachine extends Machine {
   state: 'asking' | 'answers' | 'away'
-  // Null while the program has not finished its first minute.
   watchedSince?: number | null
 }
 
