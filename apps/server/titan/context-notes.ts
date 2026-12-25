@@ -401,23 +401,25 @@ export function turnNotes({
     ...due.filter(note=>note.shown),
     ...listable.filter(note=>!wakeItemDue({note})),
   ]
-  const newestUnread = listable.filter(note => !read.has(note.id)).toSorted((
+  const alarms = listable.filter(note => note.wake)
+  const newestUnread = listable.filter(note => !note.wake && !read.has(note.id)).toSorted((
     a,
     b,
   ) => b.seq - a.seq)
-  const inFull = new Set<string>()
+  const inFull = new Set(alarms.map(note => note.id))
   let used = 0
 
   for (const note of newestUnread) {
-    used += noteLine({
+    const { length } = noteLine({
       note,
       state,
-    }).length
+    })
 
-    if (inFull.size && used > UPDATES_TURN_CHARS) {
+    if (used && used + length > UPDATES_TURN_CHARS) {
       break
     }
 
+    used += length
     inFull.add(note.id)
   }
 
