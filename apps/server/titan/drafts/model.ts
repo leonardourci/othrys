@@ -1,4 +1,4 @@
-export interface DrawingPlace {
+interface DrawingPlace {
   name: string
   title: string
   version: number
