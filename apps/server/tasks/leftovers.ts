@@ -687,7 +687,16 @@ export async function leftoversIn({
 const linkedFromAnotherCopy = ({ folder }: { folder: TaskFolder }): boolean => {
   const copies = copiesDir()
 
-  return dirname(folder.path) === copies && readdirSync(copies).some(name => {
+  if (dirname(folder.path) !== copies) {
+    return false
+  }
+
+  const otherCopies = readdirSync(
+    copies,
+    { withFileTypes: true },
+  ).filter(entry => entry.isDirectory() && entry.name !== basename(folder.path))
+
+  return otherCopies.some(({ name }) => {
     const packages = join(
       copies,
       name,
@@ -698,7 +707,7 @@ const linkedFromAnotherCopy = ({ folder }: { folder: TaskFolder }): boolean => {
       { throwIfNoEntry: false },
     )?.isSymbolicLink()
 
-    return name !== basename(folder.path) && link === true && within({
+    return link === true && within({
       root: folder.path,
       path: resolve(
         dirname(packages),

@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
+import { readSettings } from '#settings/store.ts'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { createProject } from './setup/projects.ts'
@@ -29,6 +30,21 @@ beforeAll(async () => {
     ],
   })
 })
+
+const cleanAfter = async ({ hours }: { hours: number }) => {
+  editSettings({
+    change: ({ document }) => {
+      document.global.doneAfterHours = hours
+    },
+  })
+  await until({
+    what: `closed tasks to wait ${hours} hours`,
+    check: () => readSettings().settings.doneAfterHours === hours,
+  })
+}
+
+// KEEP: the tests run in any order, and some let the cleanup start at once.
+beforeEach(() => cleanAfter({ hours: 1000 }))
 
 const write = ({
   root,
@@ -825,5 +841,55 @@ test(
         'list',
       ],
     })).not.toContain(worktree)
+  },
+)
+
+test(
+  'a plain file beside the copies changes neither the list nor the cleanup',
+  async () => {
+    const titan = await othrys.titan()
+    const copy = await startCopy({
+      titan,
+      key: 'beside-file',
+    })
+    const stray = join(
+      dirname(copy),
+      'audit.log',
+    )
+    writeFileSync(
+      stray,
+      'left here by hand',
+    )
+    write({
+      root: copy,
+      files: {
+        '.gitignore': 'node_modules\n',
+        'node_modules/pkg/index.js': 'code',
+        'src/new.ts': 'unsaved',
+      },
+    })
+    await closeKeepingCopy({
+      titan,
+      key: 'beside-file',
+    })
+    expect(await listed({
+      titan,
+      key: 'beside-file',
+      root: copy,
+    })).toEqual({
+      goes: ['node_modules'],
+      stays: {},
+      whole: undefined,
+    })
+
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the packages of the copy to go',
+      check: () => !existsSync(join(
+        copy,
+        'node_modules',
+      )),
+    })
+    expect(existsSync(stray)).toBe(true)
   },
 )
