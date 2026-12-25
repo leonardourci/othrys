@@ -87,12 +87,14 @@ function ChartRow({
   view,
   measure,
   marks,
+  range,
   value,
   tone = '',
 }: {
   view: HistoryView
   measure: Measure
   marks: TimeMark[]
+  range: RangeId
   value: string
   tone?: string
 }) {
@@ -104,7 +106,12 @@ function ChartRow({
       </div>
       <ChartScale scale={measure.scale} />
       <div className="touch-pan-y" data-plot>
-        <Chart view={view} measure={measure} marks={marks} />
+        <Chart
+          view={view}
+          measure={measure}
+          marks={marks}
+          range={range}
+        />
       </div>
     </div>
   )
@@ -192,6 +199,7 @@ export function MachineCharts({
         view={view}
         measure={measures.heat}
         marks={marks}
+        range={range}
         value={shown.heat}
         tone={shown.hot ? 'text-red' : ''}
       />
@@ -199,6 +207,7 @@ export function MachineCharts({
         view={view}
         measure={measures.cores}
         marks={marks}
+        range={range}
         value={shown.cores}
       />
       {measures.memory && (
@@ -206,6 +215,7 @@ export function MachineCharts({
           view={view}
           measure={measures.memory}
           marks={marks}
+          range={range}
           value={shown.memory}
         />
       )}

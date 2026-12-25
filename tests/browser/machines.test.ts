@@ -310,6 +310,30 @@ test(
 )
 
 test(
+  'a machine watched for twenty minutes says since what time, and since what day in a longer span',
+  async () => {
+    const here = await fakeVitals({
+      history: 'filled',
+      watchedMs: 20 * 60_000,
+    })
+    const { usage } = await openMachines({ here })
+    await openMachine({ usage })
+    const text = usage.getByText(/^No readings before/).first()
+    await text.waitFor()
+    expect(await text.innerText()).toMatch(/before \d{1,2}:\d{2}/)
+
+    await chooseTime({
+      usage,
+      name: '30 days',
+    })
+    await until({
+      what: 'the day of the first reading',
+      check: async () => /before [A-Z][a-z]{2} \d/.test(await text.innerText()),
+    })
+  },
+)
+
+test(
   'All time asks for older days only when they come into view',
   async () => {
     const here = await fakeVitals({ history: 'filled' })

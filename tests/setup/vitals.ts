@@ -6,19 +6,51 @@ import { join } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
 import { readBody } from '#core/server-http.ts'
 
-const recorded = ({ name }: { name: string }) => JSON.parse(readFileSync(
+const recorded = ({ name }: { name: 'now' | 'points' | 'minutes' }) => JSON.parse(readFileSync(
   join(
     import.meta.dirname,
-    'fixtures/vitals',
+    '../../apps/vitals/tests/recorded/answers',
     `${name}.json`,
   ),
   'utf8',
 )) as Record<string, unknown>
 
+const NO_HEAT = {
+  celsius: null,
+  mostCelsius: null,
+  hotMinutes: null,
+}
+
+function saved({
+  name,
+  saysHeat,
+}: {
+  name: 'points' | 'minutes'
+  saysHeat: boolean
+}) {
+  const answer = recorded({ name })
+
+  return saysHeat ? answer : {
+    ...answer,
+    points: (answer.points as object[]).map(point => ({
+      ...point,
+      heat: NO_HEAT,
+    })),
+    hottest: null,
+  }
+}
+
 const MINUTE_MS = 60_000
 const HOT_AT = 13
 
-function readingsRisingAndFalling({ url }: { url: string }) {
+function readingsRisingAndFalling({
+  url,
+  watchedMs,
+}: {
+  url: string
+  watchedMs?: number
+}) {
+  const since = watchedMs === undefined ? 0 : Date.now() - watchedMs
   const asked = new URL(
     url,
     'http://vitals',
@@ -35,7 +67,7 @@ function readingsRisingAndFalling({ url }: { url: string }) {
       _,
       index,
     ) => from + index * step,
-  )
+  ).filter(time => time + step > since)
   const at = ({ time }: { time: number }) => new Date(time).toISOString()
 
   return {
@@ -75,11 +107,19 @@ function readingsRisingAndFalling({ url }: { url: string }) {
       minutes: 1,
       first: at({ time: from }),
     },
-    since: '2020-01-01T00:00:00Z',
+    since: at({ time: since }),
   }
 }
 
-export async function fakeVitals({ history = 'history' }: { history?: 'history' | 'history-before-pages' | 'filled' } = {}) {
+export async function fakeVitals({
+  history = 'points',
+  watchedMs,
+  saysHeat = true,
+}: {
+  history?: 'points' | 'minutes' | 'filled'
+  saysHeat?: boolean
+  watchedMs?: number
+} = {}) {
   const asked: string[] = []
   let name = 'studio'
   let awake = true
@@ -141,7 +181,13 @@ export async function fakeVitals({ history = 'history' }: { history?: 'history' 
 
     return answer({
       body: {
-        ...history === 'filled' ? readingsRisingAndFalling({ url: req.url }) : recorded({ name: history }),
+        ...history === 'filled' ? readingsRisingAndFalling({
+          url: req.url,
+          watchedMs,
+        }) : saved({
+          name: history,
+          saysHeat,
+        }),
         name,
       },
     })

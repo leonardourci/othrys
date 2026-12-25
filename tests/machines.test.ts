@@ -136,54 +136,100 @@ test(
   },
 )
 
+const span = ({ address }: { address: string }) => ({
+  args: [
+    'machines',
+    '--address',
+    address,
+    '--from',
+    '2026-12-24T19:00:00Z',
+    '--to',
+    '2026-12-24T21:00:00Z',
+    '--points',
+    '24',
+  ],
+})
+
 test(
-  'a span of a machine keeps its gaps, its unknown heat and the facts counted from every reading',
+  'a span of a machine arrives as othrys-vitals counted it, with partly watched points and the slowdown',
   async () => {
     const vitals = await fakeVitals()
     const titan = await useMachines({ here: vitals.address })
-    const { history } = await titan.owner({
-      args: [
-        'machines',
-        '--address',
-        vitals.address,
-        '--from',
-        '2026-12-24T15:00:00Z',
-        '--to',
-        '2026-12-24T17:00:00Z',
-        '--points',
-        '300',
-      ],
-    })
+    const { history } = await titan.owner(span(vitals))
 
-    expect(vitals.asked).toEqual(['GET /v1/history?from=2026-12-24T15%3A00%3A00Z&to=2026-12-24T17%3A00%3A00Z&points=300'])
+    expect(vitals.asked).toEqual(['GET /v1/history?from=2026-12-24T19%3A00%3A00Z&to=2026-12-24T21%3A00%3A00Z&points=24'])
+    expect(history.points).toHaveLength(24)
     expect(history).toMatchObject({
-      points: [
-        {
-          minutes: 60,
-          cores: { most: 14.6 },
-          heat: {
-            mostCelsius: 96,
-            hotMinutes: 14,
-          },
-        },
-        {
-          minutes: 41,
-          heat: {
-            celsius: null,
-            hotMinutes: null,
-          },
-          memory: null,
-        },
-      ],
       hottest: {
-        at: '2026-12-24T15:24:00Z',
-        celsius: 96,
+        at: '2026-12-24T19:09:00Z',
+        celsius: 101,
       },
       hot: {
-        times: 2,
+        times: 1,
         minutes: 14,
+        first: '2026-12-24T19:08:00Z',
       },
-      since: '2026-08-01T03:00:00Z',
+      since: '2026-12-24T19:03:00Z',
+    })
+    expect(history.points.slice(
+      0,
+      2,
+    )).toEqual([
+      {
+        at: '2026-12-24T19:00:00Z',
+        minutes: 2,
+        cores: {
+          total: 15,
+          inUse: 5.9,
+          most: 6.5,
+        },
+        heat: {
+          celsius: 85.6,
+          mostCelsius: 87.4,
+          hotMinutes: 0,
+        },
+        memory: {
+          totalBytes: 51_539_607_552,
+          usedBytes: 35_060_170_752,
+        },
+      },
+      {
+        at: '2026-12-24T19:05:00Z',
+        minutes: 5,
+        cores: {
+          total: 15,
+          inUse: 7.5,
+          most: 10.2,
+        },
+        heat: {
+          celsius: 92.9,
+          mostCelsius: 101,
+          hotMinutes: 2,
+        },
+        memory: {
+          totalBytes: 51_539_607_552,
+          usedBytes: 34_201_269_043,
+        },
+      },
+    ])
+  },
+)
+
+test(
+  'a computer that does not say how hot it is keeps its other readings',
+  async () => {
+    const vitals = await fakeVitals({ saysHeat: false })
+    const titan = await useMachines({ here: vitals.address })
+    const { history } = await titan.owner(span(vitals))
+
+    expect(history.hottest).toBeNull()
+    expect(history.points[0]).toMatchObject({
+      cores: { inUse: 5.9 },
+      heat: {
+        celsius: null,
+        mostCelsius: null,
+        hotMinutes: null,
+      },
     })
   },
 )
@@ -191,7 +237,7 @@ test(
 test(
   'an othrys-vitals from before paged history says that it is too old',
   async () => {
-    const vitals = await fakeVitals({ history: 'history-before-pages' })
+    const vitals = await fakeVitals({ history: 'minutes' })
     const titan = await useMachines({ here: vitals.address })
 
     expect(await titan.ownerRefused({
