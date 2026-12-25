@@ -661,6 +661,81 @@ test(
 )
 
 test(
+  'an account names itself in full beside a long folder, writes its times as the chat does, and says that it is signed in when no limit is known',
+  async () => {
+    const titan = await app.titan()
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { folder: string }> }
+    const windows = join(
+      accounts['claude:test']!.folder,
+      'windows',
+    )
+    writeFileSync(
+      windows,
+      JSON.stringify([
+        {
+          label: 'week',
+          percentRemaining: 40,
+          resetsAt: '2099-01-04T09:05:00Z',
+        },
+      ]),
+    )
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:far-away'] = {
+          provider: 'claude',
+          folder: `/${'a-long-folder-name/'.repeat(9)}claude`,
+        }
+      },
+    })
+    onTestFinished(async () => {
+      rmSync(
+        windows,
+        { force: true },
+      )
+      editSettings({
+        change: ({ document }) => {
+          delete document.accounts['claude:far-away']
+        },
+      })
+      await forgetQuota()
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      timezone: 'UTC',
+    })
+    onTestFinished(() => page.close())
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Read accounts again' },
+    ).click()
+    await usage.locator('[data-account="claude:test"]').getByText('resets Sun 9:05 AM')
+      .waitFor()
+    await usage.locator('[data-account="codex:test"]').getByText('Signed in')
+      .waitFor()
+    const name = usage.locator('[data-account="claude:far-away"]').getByText(
+      'claude:far-away',
+      { exact: true },
+    )
+    expect(await name.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  },
+)
+
+test(
   'a newer quota-axi is offered under the accounts, and one click updates it',
   async () => {
     const titan = await app.titan()
