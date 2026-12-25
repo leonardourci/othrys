@@ -564,6 +564,10 @@ export async function startOthrys({
       }
 
       await server!.open({ id })
+      await until({
+        what: `Titan ${id} to reach the home socket`,
+        check: () => id in homePage!.read().home.scopes,
+      })
 
       const test = TestRunner.getCurrentTest()
 
