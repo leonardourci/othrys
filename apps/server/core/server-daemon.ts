@@ -6,7 +6,7 @@ import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
-import { activatePendingBuild } from '#upgrade/pending.ts'
+import { activatePendingBuild, reclaimInactiveBuilds } from '#upgrade/pending.ts'
 import { startStartup, startupPhase } from '#diagnostics/startup.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
 import { ensureDocumentsFolder } from '#documents/folder.ts'
@@ -1787,6 +1787,18 @@ export async function startServer({
       if (!closed) {
         await updateProgram()
         tellRunsOfBefore()
+      }
+    },
+  })
+
+  background({
+    name: 'old build cleanup',
+    run: async () => {
+      if (!closed && options.upgradeRoot) {
+        await reclaimInactiveBuilds({
+          root: options.upgradeRoot,
+          stopped: () => closed,
+        })
       }
     },
   })
