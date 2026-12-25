@@ -1299,8 +1299,8 @@ test(
     ))
     await titan.owner({
       args: [
-        'rule',
-        'now',
+        'usage',
+        '--refresh',
       ],
     })
     await until({

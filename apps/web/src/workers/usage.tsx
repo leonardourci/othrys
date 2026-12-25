@@ -231,7 +231,7 @@ export function Usage({
         })}
         {!windows.length && <UsageText className="shared-sub">Plan limits unavailable</UsageText>}
         {error && <span role="status">{error}</span>}
-        <Button className="usage-open-all mt-1 justify-start" onClick={openUsage}>
+        <Button className="usage-open-all mt-1 justify-start" onClick={() => openUsage()}>
           <Icon name="quota" size={ICON_SIZE.inline} />All accounts
         </Button>
       </UsageSection>

@@ -555,19 +555,12 @@ describe(
         expect(plain.stdout).toContain('starts: 2. claude-opus-5-5 on claude:test, effort max')
         expect(plain.stdout).toContain('Run `othrys dispatch --level <level>` for one level\'s pick and why')
 
-        const now = await titan.owner({
-          args: [
-            'rule',
-            'now',
-          ],
-        }) as {
-          levels: {
-            level: string
-            efforts: (string | null)[]
-            notes: string[]
-          }[]
-        }
-        expect(now.levels.find(row => row.level === 'medium')).toMatchObject({
+        const shownMedium = () => app.home().scopes[titan.id]?.starts?.find(row => row.level === 'medium')
+        await until({
+          what: 'the page to show which effort each medium model takes',
+          check: () => shownMedium()?.efforts.length === 2,
+        })
+        expect(shownMedium()).toMatchObject({
           efforts: [
             'xhigh',
             'max',

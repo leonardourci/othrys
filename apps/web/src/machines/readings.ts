@@ -6,11 +6,6 @@ const BYTES_PER_GB = 1000 ** 3
 export const memoryGb = ({ bytes }: { bytes: number }) => bytes / BYTES_PER_GIB
 export const diskGb = ({ bytes }: { bytes: number }) => bytes / BYTES_PER_GB
 
-export const machineName = ({
-  address,
-  reading,
-}: Pick<Machine, 'address' | 'reading'>) => reading?.name ?? reading?.computer ?? URL.parse(address)?.hostname ?? address
-
 export function reachText({
   address,
   reach,
