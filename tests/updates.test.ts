@@ -728,6 +728,8 @@ test(
       })
     }
 
-    expect(slotLines().map(note => note.text)).toEqual([expect.stringContaining('2 cards are ready in Backlog')])
+    // The two tasks left unfinished are ready again, next to the two that never started.
+    expect(slotLines()).toHaveLength(1)
+    expect(slotLines()[0]!.text).toContain('4 cards are ready in Backlog')
   },
 )
