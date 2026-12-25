@@ -236,8 +236,27 @@ function fakeLogins({ root }: { root: string }) {
   writeFileSync(
     quota,
     `#!/usr/bin/env node
-const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs')
+const { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
+if (process.argv[2] === 'update') {
+  const old = ${JSON.stringify(join(
+    root,
+    'quota-axi-old',
+  ))}
+  const stuck = existsSync(old) && readFileSync(old, 'utf8') === 'stuck'
+  if (process.argv[3] === '--check') {
+    console.log(existsSync(old)
+      ? 'update:\\n  package: quota-axi\\n  current: 0.1.74\\n  latest: 0.1.75\\n  available: true\\nhelp[1]: Run \`quota-axi update\` to upgrade'
+      : 'update:\\n  package: quota-axi\\n  current: 0.1.75\\n  latest: 0.1.75\\n  available: false')
+  } else if (stuck) {
+    console.log('error: Failed to upgrade quota-axi\\ncode: UPDATE_ERROR\\nhelp[1]: Run \`npm install -g quota-axi@latest\` manually')
+    process.exit(1)
+  } else {
+    rmSync(old, { force: true })
+    console.log('update: quota-axi upgraded 0.1.74 -> 0.1.75\\ncommand: npm install -g quota-axi@latest')
+  }
+  process.exit(0)
+}
 const provider = process.argv[process.argv.indexOf('--provider') + 1]
 const folder = process.env.CLAUDE_CONFIG_DIR ?? process.env.CODEX_HOME ?? ''
 if (folder && !process.argv.includes('models')) appendFileSync(join(folder, 'quota-reads'), process.argv.slice(2).join(' ') + '\\n')
