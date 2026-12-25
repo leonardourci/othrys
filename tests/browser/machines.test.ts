@@ -416,7 +416,7 @@ test(
     await openMachine({ usage })
     const rows = usage.locator('.ran-row')
     await rows.first().waitFor()
-    expect(await rows.first().innerText()).toBe('Build 0')
+    expect(await rows.first().textContent()).toBe('Build 0')
     expect(await rows.count()).toBeLessThan(builds)
 
     await until({
@@ -427,7 +427,7 @@ test(
         return await rows.count() === builds
       },
     })
-    expect(await rows.last().innerText()).toBe(`Build ${builds - 1}`)
+    expect(await rows.last().textContent()).toBe(`Build ${builds - 1}`)
   },
 )
 
