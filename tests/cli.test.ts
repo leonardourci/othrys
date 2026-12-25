@@ -3,7 +3,7 @@ import { taskFolder } from './setup/task-folder.ts'
 import { spawn } from 'node:child_process'
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { localToken } from '#core/server-state.ts'
+import { claimServer, localToken } from '#core/server-state.ts'
 import { MAX_BODY } from '#core/server-protocol.ts'
 import { dirname, join } from 'node:path'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
@@ -1571,5 +1571,28 @@ describe(
         expect(literal.status).toBe(0)
       },
     )
+  },
+)
+
+it(
+  'a second server on the same home names the address of the one that runs',
+  async () => {
+    await expect(claimServer()).rejects.toMatchObject({
+      code: 'ALREADY_RUNNING',
+      help: [expect.stringContaining(`http://127.0.0.1:${app.port()}/`)],
+    })
+  },
+)
+
+it(
+  'a refused command says what to do instead',
+  async () => {
+    const refused = await run({
+      args: [
+        'setup',
+        'nowhere',
+      ],
+    })
+    expect(refused.stderr).toContain('unknown setup target: nowhere\nRun `othrys setup`')
   },
 )
