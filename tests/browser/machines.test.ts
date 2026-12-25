@@ -3,7 +3,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
-import { minutesFrom, workedTask } from '../setup/worked-task.ts'
+import { MINUTE_MS, minutesFrom, runLongCommand, workedTask } from '../setup/worked-task.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
@@ -303,7 +303,7 @@ const rowOf = ({
 }) => usage.locator('.ran-row').filter({ hasText: title })
 
 test(
-  'what ran stands below the charts with the count at the line, and a click opens the task in its Titan',
+  'what ran stands below the charts with the count at the line, and a row leads to its task in its Titan',
   async () => {
     const here = await fakeVitals({ history: 'filled' })
     const other = await app.titan()
@@ -364,10 +364,102 @@ test(
     })
     await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
     await task.locator('[data-plot]').click()
+    await usage.getByRole(
+      'button',
+      { name: 'Open task' },
+    ).click()
     await page.locator(`[data-titan-workspace="${other.id}"] .card.selected`).getByText('Task elsewhere')
       .first()
       .waitFor()
     expect(await usage.count()).toBe(0)
+  },
+)
+
+test(
+  'a row shows the long commands of the moment it was clicked at, also of a task in another Titan',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const titan = await app.titan()
+    const {
+      id,
+      worker,
+    } = await workedTask({
+      titan,
+      key: 'built',
+    })
+    const command = await runLongCommand({
+      app,
+      titan,
+      key: 'built',
+      worker,
+      command: 'pnpm run build-everything',
+    })
+    here.keepRuns({
+      runs: [
+        {
+          name: 'Othrys task',
+          ref: id,
+          start: minutesFrom({
+            time: command.from,
+            minutes: -20,
+          }),
+          end: minutesFrom({
+            time: command.to,
+            minutes: 1,
+          }),
+        },
+      ],
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    const now = minutesFrom({
+      time: command.to,
+      minutes: 3,
+    })
+    await page.clock.setSystemTime(now)
+    await openMachine({ usage })
+    const row = rowOf({
+      usage,
+      title: 'Task built',
+    })
+    await row.waitFor()
+    await row.scrollIntoViewIfNeeded()
+    const strip = (await row.locator('[data-plot]').boundingBox())!
+    const lastMinute = Math.floor(Date.parse(now) / MINUTE_MS) * MINUTE_MS
+    const clickAt = ({ time }: { time: string }) => page.mouse.click(
+      strip.x + strip.width * (1 - (lastMinute - Date.parse(time)) / (60 * MINUTE_MS)),
+      strip.y + 5,
+    )
+    const commands = usage.getByRole(
+      'list',
+      { name: 'Commands of 10 seconds or more' },
+    )
+
+    await clickAt({
+      time: minutesFrom({
+        time: command.from,
+        minutes: 0.25,
+      }),
+    })
+    await commands.getByText('pnpm run build-everything').waitFor()
+    expect(await commands.innerText()).toContain('30 s')
+
+    await clickAt({
+      time: minutesFrom({
+        time: command.from,
+        minutes: -10,
+      }),
+    })
+    await usage.getByText('No command of 10 seconds or more ran then.').waitFor()
+    expect(await commands.count()).toBe(0)
+
+    await row.getByText('Task built').click()
+    expect(await usage.getByRole(
+      'button',
+      { name: 'Open task' },
+    ).count()).toBe(0)
   },
 )
 
@@ -403,7 +495,7 @@ test(
       { name: 'What ran here' },
     ).getByRole(
       'button',
-      { name: 'Open Task unwatched' },
+      { name: 'Task unwatched' },
     )
       .waitFor()
   },
