@@ -678,8 +678,39 @@ test(
         older,
       ],
     })
+    const since = '2026-12-24T19:40:00Z'
+    const {
+      day,
+      clock,
+    } = await page.evaluate(
+      ({ at }) => ({
+        day: new Date(at).toLocaleDateString(
+          [],
+          {
+            month: 'short',
+            day: 'numeric',
+          },
+        ),
+        clock: new Date(at).toLocaleTimeString(
+          [],
+          {
+            hour: 'numeric',
+            minute: '2-digit',
+          },
+        ),
+      }),
+      { at: since },
+    )
     const line = usage.getByText('Disk nearly full')
-    await line.waitFor()
+    const saysSince = ({ text }: { text: string }) => until({
+      what: `the disk line with ${text}`,
+      check: async () => await line.innerText() === `Disk nearly full since ${text} · 100 GB free`,
+    })
+    await page.clock.setSystemTime(minutesFrom({
+      time: since,
+      minutes: 3 * 24 * 60,
+    }))
+    await saysSince({ text: `${day}, ${clock}` })
     await until({
       what: 'all three machines with their disk',
       check: async () => await usage.getByRole(
@@ -688,18 +719,20 @@ test(
       ).count() === 3,
     })
     expect(await line.count()).toBe(1)
-    expect(await line.innerText()).toMatch(/^Disk nearly full since [A-Z]\w+ \d+, .+ · 100 GB free$/)
 
-    await page.clock.setSystemTime('2026-12-24T20:00:00Z')
+    await page.clock.setSystemTime(minutesFrom({
+      time: since,
+      minutes: 5,
+    }))
     here.setHeat({
       state: 'hot',
       celsius: 98.3,
-      hotSince: '2026-12-24T19:50:00Z',
+      hotSince: since,
     })
     await openMachine({ usage })
     const heat = usage.getByText('Slowing down because of heat since')
     await heat.waitFor()
-    expect(await line.innerText()).toMatch(/^Disk nearly full since \d+:40.* · 100 GB free$/)
+    await saysSince({ text: clock })
     expect((await heat.boundingBox())!.y).toBeLessThan((await line.boundingBox())!.y)
   },
 )
