@@ -372,11 +372,27 @@ test(
     const actor = `helper:${batch}`
     expect(helper.env.OTHRYS_ACTOR).toBe(actor)
 
-    for (const name of [
-      actor,
-      'helper:default',
-    ]) {
-      const text = `Retry the check, sent as ${name}`
+    for (const {
+      name,
+      flags,
+    } of [
+        {
+          name: actor,
+          flags: [],
+        },
+        {
+          name: 'helper:default',
+          flags: [],
+        },
+        {
+          name: actor,
+          flags: [
+            '--actor',
+            'helper:default',
+          ],
+        },
+      ]) {
+      const text = `Retry the check, sent as ${name} ${flags.join(' ')}`
       await titan.as({
         session: helper,
         env: {
@@ -390,6 +406,7 @@ test(
           task,
           '--text',
           text,
+          ...flags,
         ],
       })
       const sent = readEvents({
