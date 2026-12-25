@@ -188,8 +188,13 @@ export function HoverActions({
       }
 
       const claimed = (event: Event) => {
-        if (event instanceof CustomEvent && event.detail.id !== id
-          && !element.contains(event.detail.anchor)) {
+        if (!(event instanceof CustomEvent) || event.detail.id === id) {
+          return
+        }
+
+        const { anchor: claimant } = event.detail
+
+        if (claimant === card || !card.contains(claimant)) {
           hide()
         }
       }

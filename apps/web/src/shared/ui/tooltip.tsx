@@ -4,10 +4,97 @@ import { cloneElement, isValidElement, useEffect, useId, useLayoutEffect, useRef
 export const HOVER_CLAIM = 'othrys-tooltip'
 export const TOOLTIP_ANCHOR = '.tooltip-anchor, [data-tooltip-anchor]'
 export const LINK_TOOLTIP_DELAY = 1500
+export const REST_DELAY = 300
 const GAP = 8
 const CLOSE_DELAY_MS = 180
 
 type AnchorProps = HTMLAttributes<HTMLElement> & { 'data-tooltip-anchor'?: true }
+
+interface Placing {
+  rect: DOMRect
+  width: number
+  height: number
+}
+
+const centered = ({
+  rect,
+  width,
+}: Placing) => Math.max(
+  GAP,
+  Math.min(
+    rect.left + rect.width / 2 - width / 2,
+    innerWidth - width - GAP,
+  ),
+)
+
+const spaceBelow = ({ rect }: { rect: DOMRect }) => Math.max(
+  0,
+  innerHeight - rect.bottom - GAP * 2,
+)
+
+function placeAbove({ ...placing }: Placing) {
+  const {
+    rect,
+    height,
+  } = placing
+  const aboveSpace = Math.max(
+    0,
+    rect.top - GAP * 2,
+  )
+  const belowSpace = spaceBelow({ rect })
+  const above = height <= aboveSpace || (height > belowSpace && aboveSpace >= belowSpace)
+  const maxHeight = above ? aboveSpace : belowSpace
+
+  return {
+    left: centered(placing),
+    top: above ? rect.top - Math.min(
+      height,
+      maxHeight,
+    ) - GAP : rect.bottom + GAP,
+    maxHeight,
+  }
+}
+
+// Below its anchor, or beside the box when the window ends there, so what stands above the box stays free.
+function placeUnder({
+  box,
+  ...placing
+}: Placing & { box: DOMRect }) {
+  const {
+    rect,
+    width,
+    height,
+  } = placing
+  const belowSpace = spaceBelow({ rect })
+  const left = box.left - GAP - width
+  const right = box.right + GAP
+  const sides = [
+    ...left >= GAP ? [left] : [],
+    ...right + width + GAP <= innerWidth ? [right] : [],
+  ]
+  const nearLeft = rect.left - box.left <= box.right - rect.right
+  const beside = nearLeft ? sides[0] : sides.at(-1)
+
+  if (height <= belowSpace || beside === undefined) {
+    return {
+      left: centered(placing),
+      top: rect.bottom + GAP,
+      maxHeight: belowSpace,
+    }
+  }
+
+  return {
+    left: beside,
+    top: Math.max(
+      GAP,
+      Math.min(
+        rect.top,
+        innerHeight - height - GAP,
+      ),
+    ),
+    maxHeight: innerHeight - GAP * 2,
+  }
+}
 
 export function TooltipPanel({ children }: { children: ReactNode }) {
   return <span className="tooltip-panel flex min-w-60 flex-col gap-2.5 px-0.5 py-1 has-[>.shared-usage]:gap-0 has-[>.shared-usage]:p-0 [&_.usage-session-details]:px-3.25 [&_.usage-session-details]:pt-0 [&_.usage-session-details]:pb-3.25">{children}</span>
@@ -32,6 +119,7 @@ export function Tooltip({
   label,
   disabled = false,
   asChild = false,
+  under,
 }: {
   content: ReactNode
   anchorClassName?: string
@@ -41,6 +129,8 @@ export function Tooltip({
   label?: string
   disabled?: boolean
   asChild?: boolean
+  // The closest box to stay under or beside, such as a card whose buttons stand above it.
+  under?: string
 }) {
   const id = useId()
   const anchor = useRef<HTMLElement>(null)
@@ -190,41 +280,19 @@ export function Tooltip({
       }
 
       element.showPopover()
+      const box = under ? anchor.current?.closest(under)?.getBoundingClientRect() : undefined
       applyRuntimeStyle({
         element,
-        values: {
-          left: Math.max(
-            GAP,
-            Math.min(
-              rect.left + rect.width / 2 - element.offsetWidth / 2,
-              innerWidth - element.offsetWidth - GAP,
-            ),
-          ),
-        },
-      })
-      const aboveSpace = Math.max(
-        0,
-        rect.top - GAP * 2,
-      )
-      const belowSpace = Math.max(
-        0,
-        innerHeight - rect.bottom - GAP * 2,
-      )
-      const fitsAbove = element.offsetHeight <= aboveSpace
-      const fitsBelow = element.offsetHeight <= belowSpace
-      const above = fitsAbove || (!fitsBelow && aboveSpace >= belowSpace)
-      const available = above ? aboveSpace : belowSpace
-      applyRuntimeStyle({
-        element,
-        values: {
-          maxHeight: available,
-        },
-      })
-      applyRuntimeStyle({
-        element,
-        values: {
-          top: above ? rect.top - element.offsetHeight - GAP : rect.bottom + GAP,
-        },
+        values: (box && placeUnder({
+          rect,
+          box,
+          width: element.offsetWidth,
+          height: element.offsetHeight,
+        })) ?? placeAbove({
+          rect,
+          width: element.offsetWidth,
+          height: element.offsetHeight,
+        }),
       })
 
       if (asChild) {
@@ -261,6 +329,7 @@ export function Tooltip({
       visible,
       id,
       asChild,
+      under,
     ],
   )
 

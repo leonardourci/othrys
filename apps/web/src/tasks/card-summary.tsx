@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Card, SavedLabelColor } from '#tasks/model.ts'
 import { Label } from '#web-shared/ui/label.tsx'
 import { Icon } from '#web-shared/icons.tsx'
-import { Tooltip } from '#web-shared/ui/tooltip.tsx'
+import { REST_DELAY, Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { harnessName } from '#web-agents/view.ts'
 import type { ObservedStatus } from './observed-status.ts'
 import { CardState } from './card-state.tsx'
@@ -100,7 +100,16 @@ export function CardSummary({
         compact
         progress={progress}
       >
-        {agentDetails ? <Tooltip content={agentDetails} interactive label="Agent details">{agent}</Tooltip> : agent}
+        {agentDetails ? (
+          <Tooltip
+            delay={REST_DELAY}
+            under=".card"
+            content={agentDetails}
+            interactive
+            label="Agent details"
+          >{agent}
+          </Tooltip>
+        ) : agent}
       </CardState>
       <CardHeading
         title={card.title}

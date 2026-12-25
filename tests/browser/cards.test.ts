@@ -1160,6 +1160,64 @@ test(
 )
 
 test(
+  'a card’s buttons stay reachable past its badge and agent icon, whose tooltips open below them, or beside the card at the bottom of the window',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'reachable' })
+    const { id } = await titan.task({ key: 'reachable' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const card = page.locator(`[data-task="${id}"]`)
+    const buttons = card.locator('.card-menu')
+    const hide = buttons.getByRole(
+      'button',
+      {
+        name: 'Hide',
+        exact: true,
+      },
+    )
+    const tooltips = {
+      '.agent-activity': card.getByRole('tooltip'),
+      '.card-agent': card.getByRole(
+        'dialog',
+        { name: 'Agent details' },
+      ),
+    }
+
+    for (const [
+      anchor,
+      tooltip,
+    ] of Object.entries(tooltips)) {
+      await card.locator('.card-open').hover()
+      await buttons.waitFor()
+      await card.locator(anchor).hover()
+      await tooltip.waitFor()
+      const from = (await card.locator(anchor).boundingBox())!
+      expect((await tooltip.boundingBox())!.y).toBeGreaterThanOrEqual(from.y + from.height)
+      await hide.hover()
+      await tooltip.waitFor({ state: 'detached' })
+    }
+
+    const { y } = (await card.boundingBox())!
+    await page.setViewportSize({
+      width: 1440,
+      height: Math.round(y) + 60,
+    })
+    await card.locator('.card-open').hover()
+    await buttons.waitFor()
+    await card.locator('.card-agent').hover()
+    await tooltips['.card-agent'].waitFor()
+    const details = (await tooltips['.card-agent'].boundingBox())!
+    const box = (await card.boundingBox())!
+    const beside = details.x >= box.x + box.width || details.x + details.width <= box.x
+    expect(beside).toBe(true)
+    await hide.hover()
+  },
+)
+
+test(
   'Titan names and chat drafts keep pasted text readable in a narrow workspace',
   async () => {
     const titan = await othrys.titan()

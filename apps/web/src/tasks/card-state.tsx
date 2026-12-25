@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { statusLabel } from '#tasks/card-status.ts'
 import type { Card } from '#tasks/model.ts'
 import { WorkingDots } from '#web-chat/streaming.tsx'
-import { Tooltip } from '#web-shared/ui/tooltip.tsx'
+import { REST_DELAY, Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { relativeTime } from './brief.ts'
 import type { ObservedStatus } from './observed-status.ts'
 
@@ -89,8 +89,8 @@ export function CardState({
 
   return (
     <div className={`card-state flex min-h-5 min-w-0 items-center gap-y-1 text-meta [&>*]:shrink-0 [&>.tooltip-anchor:has(.agent-activity)]:shrink [&>.tooltip-anchor:has(.card-agent)]:ml-auto ${compact ? 'flex-nowrap gap-x-1.5 whitespace-nowrap' : 'flex-wrap gap-x-2'} ${tooltips ? 'touch:pr-7' : ''}`}>
-      {tooltips ? <Tooltip content={status.details}>{pill}</Tooltip> : pill}
-      {tooltips ? <Tooltip content={createdText}>{since}</Tooltip> : since}
+      {tooltips ? <Tooltip delay={REST_DELAY} under=".card" content={status.details}>{pill}</Tooltip> : pill}
+      {tooltips ? <Tooltip delay={REST_DELAY} under=".card" content={createdText}>{since}</Tooltip> : since}
       {children}
     </div>
   )

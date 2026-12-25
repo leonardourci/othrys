@@ -30,7 +30,7 @@ import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
 import { harnessName } from '#web-agents/view.ts'
 
-import { Tooltip } from '#web-shared/ui/tooltip.tsx'
+import { REST_DELAY, Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Icon } from '#web-shared/icons.tsx'
 import { relativeTime } from './brief.ts'
 import { CardLinks } from './card-links.tsx'
@@ -647,6 +647,8 @@ export const TitanCard = memo(function TitanCard({
               >
                 {card.agent && (
                   <Tooltip
+                    delay={REST_DELAY}
+                    under=".card"
                     content={<AgentDetails card={card} command={command} />}
                     interactive
                     label="Agent details"
