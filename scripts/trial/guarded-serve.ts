@@ -59,6 +59,9 @@ export function macBox({ copy }: { copy: string }): string[] {
       '(allow signal (target children))',
       // macOS runs no setuid program in a sandbox, and Othrys asks ps about its own processes.
       '(allow process-exec (literal "/bin/ps") (with no-sandbox))',
+      // Othrys types replies into Terminal and iTerm windows through osascript.
+      '(deny appleevent-send)',
+      '(deny process-exec (literal "/usr/bin/osascript"))',
     ].join('\n'),
   ]
 }

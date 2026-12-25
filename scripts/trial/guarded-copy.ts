@@ -39,6 +39,7 @@ const BLOCKED_COMMANDS = [
   'launchctl',
   'systemctl',
   'open',
+  'osascript',
   'paseo',
 ]
 const BLOCKED_GIT_COMMANDS = [

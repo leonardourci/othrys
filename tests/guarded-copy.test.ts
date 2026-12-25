@@ -130,10 +130,17 @@ test(
       ],
     )
     expect(run.status).toBe(1)
+    expect(spawnSync(
+      join(
+        bin,
+        'osascript',
+      ),
+      ['typing'],
+    ).status).toBe(1)
     expect(readFileSync(
       blocked,
       'utf8',
-    )).toBe('claude --resume x\n')
+    )).toBe('claude --resume x\nosascript typing\n')
     expect(spawnSync(
       join(
         bin,
