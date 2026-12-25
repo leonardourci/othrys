@@ -1,4 +1,5 @@
 // Runs for: apps/server/preferences, apps/web/src/oracle, apps/web/src/preferences, apps/web/src/tasks
+// Holds: hiding the nav is kept per layout and comes back from the chip, the top edge and the shortcut; a Titan's segment opens its menu from a right click, the context-menu key and Shift+F10, with its projects, live waiting counts, keyboard movement and project drag; below the 900px switch point the phone header opens Settings and the nav sheet and a task opens full screen with Summary, Chat and Activity, while at 900px the wide bar and inline tasks stay; on a touch screen a card's ⋯ opens its actions. Chromium and WebKit phone navigation guard against modal inertness and opening animations, check 44px targets and dismissal, and switch to mounted, cached chats while socket responses are held without focusing an editor.
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'

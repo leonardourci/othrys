@@ -1,4 +1,5 @@
 // Runs for: apps/server/routine-helper, apps/server/usage, apps/web/src/accounts
+// Holds: `usage` as the page and a worker read it: each account with what is left, its plan windows and a signed-out login; opening it again reads no account until `--refresh`; the spend ledger counts each finished turn once across a restart, rebuilds itself from the transcripts, and counts a Claude message repeated across a restart once at its largest; `usage --period week` lists what each Titan spent, split by account; the routine helper's lines total by account and model with cost only where reported, and show as a Routine helper project under their Titan.
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

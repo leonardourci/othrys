@@ -1,4 +1,5 @@
 // Runs for: apps/web/src/chat
+// Holds: in Chromium and WebKit, at desktop and phone widths, the empty composer starts at one line and grows with typing. On touch screens, a long draft scrolls inside the expanded editor while Send remains in view, and the draft still scrolls after shrinking.
 import type { Locator } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'

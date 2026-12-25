@@ -1,4 +1,5 @@
 // Runs for: apps/server/cli/version-name.ts, apps/server/settings, apps/web/src/accounts, apps/web/src/agents, apps/web/src/memory, apps/web/src/poleis, apps/web/src/preferences, apps/web/src/settings, apps/web/src/tasks, apps/web/src/upgrade
+// Holds: searching for “release tag” finds Upgrade channel. Switching channels saves the shared setting. The Changed filter shows the row on Canary and hides it when Stable is restored. The Settings shortcut opens Settings from the focused composer and closes it back to the chat with the typed draft, and the gear's tooltip names it. After Settings closes, the workspace keeps its cards, scroll position and unsaved new-task form, and every opening and closing is logged. Settings opened over a floating card can be used, and the card comes back with its unsent text.
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'

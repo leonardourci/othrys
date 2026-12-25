@@ -1,4 +1,5 @@
 // Runs for: apps/server/machines, apps/server/setup, apps/vitals/tests/recorded/answers, apps/web/src/machines
+// Holds: `machines` and `machine` against a stand-in for `othrys-vitals` that replays the real program's answers: a machine that is away hides only itself, spans with gaps, a program too old for them, what ran joined from both sides under today's titles, turns told to the program and told again after it was away, the heat line in the chats at work with its hour and the red icon, a heat round that asks nothing without the program, adding by address, names, finding machines on Tailscale, installing, updating and removing the program Othrys brings along, with a pretend one in a scratch folder, and installing it on another computer: the real scripts over a stand-in for `ssh` that runs them in a home of their own, the pasted line, another user name, a changed key and a damaged copy.
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'

@@ -1,4 +1,5 @@
 // Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/github, apps/server/upgrade, apps/web/src/upgrade
+// Holds: a separate installed server serves the old UI after an upgrade is prepared, then switches server version and served UI together on restart, for both downloaded and locally built versions.
 import { fakeGithubTools } from './setup/github.ts'
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'

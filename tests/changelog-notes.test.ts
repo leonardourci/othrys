@@ -1,4 +1,5 @@
 // Runs for: apps/server/changelog, apps/server/upgrade, apps/web/src/changelog
+// Holds: `pnpm changelog` on a scratch repository: a new note's sections, every problem the check names, the note a pull request must add, `check --fix` formatting and renaming, and a release's order, folding and version.
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

@@ -1,4 +1,5 @@
 // Runs for: apps/server/poleis, apps/server/usage, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, skills
+// Holds: starting workers and choosing their account, hiding and unhiding a task from the CLI, replies and refused messages, full-access launches without built-in user-input tools, resumed turns and context readings through compactions and restarts, on Claude and Codex.
 import { taskFolder, taskStateText } from './setup/task-folder.ts'
 import { editSettings, limitAccounts, savedSettings } from './setup/settings-file.ts'
 import { othrysHome } from '#store/paths.ts'

@@ -1,4 +1,5 @@
 // Runs for: apps/server/settings, apps/web/src/poleis, apps/web/src/settings
+// Holds: removing the last Titan, from the page over its own connection or from the CLI, leaves a fresh one with its polis and agent that answers after a restart and keeps the polis and its memory file, and removing every Titan at once still leaves one.
 import { beforeAll, expect, test } from 'vitest'
 import { titanIds } from '#core/home-migration.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'

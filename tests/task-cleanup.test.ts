@@ -1,4 +1,5 @@
 // Runs for: apps/server/tasks
+// Holds: which packages and builds leave a finished task's folder and what stays, that open and reopened tasks and those with a running program or an open file are left alone, that a cleaned task is cleaned again only after it is finished again, or once when the cleanup learned to remove more, and that packages which change between the two checks, or are aside when the server is killed, are put back.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'

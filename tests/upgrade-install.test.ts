@@ -1,4 +1,5 @@
 // Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/upgrade, apps/web/src/upgrade
+// Holds: installs the latest release, then runs its installed upgrader to check that it restarts on the tested commit and preserves local files. It needs full git history with tags.
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

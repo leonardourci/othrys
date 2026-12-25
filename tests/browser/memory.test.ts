@@ -1,4 +1,5 @@
 // Runs for: apps/server/memory, apps/web/src/memory, apps/web/src/poleis
+// Holds: on a phone, Memory opens the poleis from the nav sheet; a file follows edits on disk until the owner types, then saves by itself, also when its window closes; a file that changed under the owner's text keeps both until the owner chooses, also after the window closes; Settings closing under the window, by its shortcut or by Back, loses no text.
 import { mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Page, WebSocketRoute } from 'playwright-core'

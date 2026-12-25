@@ -1,4 +1,5 @@
 // Runs for: apps/web/src/chat, apps/web/src/shell
+// Holds: saves held past the command timeout are resent on the same socket with no notice or offline badge, a server silent for under a minute is not offline, and a stopped server shows offline and the saving notice for a message sent meanwhile, both clearing once it returns.
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'

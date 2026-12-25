@@ -1,4 +1,5 @@
 // Runs for: apps/server/oracle, apps/web/src/oracle
+// Holds: search, its project and date filters and what it never reads.
 import { readEvents } from '#core/event-log.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { sqlite } from '#store/sqlite.ts'

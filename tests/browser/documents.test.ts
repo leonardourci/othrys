@@ -1,4 +1,5 @@
 // Runs for: apps/server/documents, apps/server/drawings, apps/web/src/chat, apps/web/src/drawings, apps/web/src/memory, apps/web/src/poleis
+// Holds: which polis a document belongs to, by its header, by the task that names it or to none; the list that loads while scrolling; the search through all of them and its field; a document's picture, its link to another document and a change to its text; an HTML document as its page in a locked frame, readable before it is packed and packed again only after a change, and its text; a document's path in a chat as a link that opens it; and a drawing in the list, which opens on its task.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'

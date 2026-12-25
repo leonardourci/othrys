@@ -1,4 +1,5 @@
 // Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/upgrade, apps/web/src/upgrade
+// Holds: preserves the current and previous runtimes, protects runtimes used by live processes or activated during cleanup, and reclaims older runtimes after their processes exit; a started server does the same by itself, and removes what a killed upgrade left without touching one that another process still runs.
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

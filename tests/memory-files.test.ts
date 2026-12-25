@@ -1,4 +1,5 @@
 // Runs for: apps/server/memory, apps/web/src/memory
+// Holds: the page's memory file list, reads and saves, refused paths outside the memory folder, and an agent's edit on disk reaching the page and the server's memory listeners.
 import { memoryFilePath } from './setup/memory-path.ts'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'

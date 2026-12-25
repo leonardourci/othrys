@@ -1,4 +1,5 @@
 // Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/upgrade, apps/web/src/upgrade
+// Holds: `/upgrade` and `titan upgrade`, its channels, the version each upgrade names, its checkout notices, the checks that stop an upgrade before it changes anything, its rollback, Stop and a second Titan's request while it builds, the wait for busy agents and its 15-minute limit, a server killed during the build, its restart and the message to workers whose background jobs it stopped.
 import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 import { runUpgrade, upgradeAvailable } from '#upgrade/runner.ts'
 import { activatePendingBuild, activeBuildDirectory, pendingBuild } from '#upgrade/pending.ts'

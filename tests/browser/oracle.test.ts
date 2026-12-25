@@ -1,4 +1,5 @@
 // Runs for: apps/server/oracle, apps/web/src/oracle
+// Holds: an empty Oracle says nothing, and while a search runs its list keeps the last answered rows, so it changes once.
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'

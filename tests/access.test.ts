@@ -1,4 +1,5 @@
 // Runs for: apps/server/core
+// Holds: agent command notices, the page's token, socket, `/api/run`, image files and the pictures of a task's folder.
 import { readEvents } from '#core/event-log.ts'
 import { recoverOwnerCommands } from '#core/confirmations.ts'
 import { applyDecision } from '#core/decision.ts'

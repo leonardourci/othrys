@@ -1,4 +1,5 @@
 // Runs for: apps/server/changelog, apps/server/github, apps/server/projects, apps/server/tasks, apps/web/src/projects
+// Holds: task copies, both landing rules, the pull request merge gate and fast-forward branch landing.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'

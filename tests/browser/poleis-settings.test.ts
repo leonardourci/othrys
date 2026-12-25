@@ -1,4 +1,5 @@
 // Runs for: apps/server/poleis, apps/web/src/poleis
+// Holds: a polis changes on its card: a folder picked by its path, with the ones other poleis have marked as taken, its accounts, of which the last one stays, and its name with its Titans; a polis without Titans is removed after asking; and the search of Settings shows only the poleis, Titans, projects and memories whose name has the words.
 import { rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Page } from 'playwright-core'

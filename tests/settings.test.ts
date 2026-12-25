@@ -1,4 +1,5 @@
 // Runs for: apps/server/preferences, apps/server/settings, apps/web/src/accounts, apps/web/src/settings, scripts/settings-schema, settings.schema.json
+// Holds: the settings every Titan shares.
 import { readFileSync } from 'node:fs'
 import { searchSettings } from '#web-settings/entries.ts'
 import { readSettings, saveSettings } from '#settings/store.ts'

@@ -1,4 +1,5 @@
 // Runs for: apps/server/diagnostics, apps/web/src/app, apps/web/src/connection, apps/web/src/poleis/polis-bar.tsx, apps/web/src/poleis/polis-last-titan.ts, apps/web/src/poleis/polis-looks.tsx, apps/web/src/titan
+// Holds: the grey bubble and waiting badge times the page logs for each send, through the real connection store; `observability.test.ts` checks how `debug performance` reports them.
 import { beforeAll, expect, test, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { TITAN_CARD } from '#titan/identity.ts'
