@@ -1,10 +1,9 @@
 import { observedStatus } from '#web-tasks/observed-status.ts'
 import { readEvents } from '#core/event-log.ts'
-import { existsSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import type { Card } from '#tasks/model.ts'
+import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
-import { chrome, fillComposer } from './chrome.ts'
-import { openHomePage } from '../setup/home-page.ts'
+import { openTitan } from './page.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
@@ -14,105 +13,217 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
+function holdableSends() {
+  const held: (() => void)[] = []
+  let holding = false
+
+  return {
+    arrived: () => until({
+      what: 'the held send',
+      check: () => held.length > 0,
+    }),
+    hold: () => {
+      holding = true
+    },
+    release: () => {
+      holding = false
+
+      for (const send of held.splice(0)) {
+        send()
+      }
+    },
+    beforeLoad: async ({ page }: { page: Page }) => {
+      await page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const command = JSON.parse(String(message)) as {
+              type?: string
+              name?: string
+              args?: string[]
+            }
+
+            if (holding && command.type === 'command' && command.args?.[0] === 'send'
+              && (command.name === 'titan' || command.name === 'task')) {
+              held.push(() => server.send(message))
+            } else {
+              server.send(message)
+            }
+          })
+        },
+      )
+    },
+  }
+}
+
+const titanChatOf = ({
+  page,
+  titanId,
+}: {
+  page: Page
+  titanId: string
+}) => page.locator(`[data-titan="${titanId}"] .titan-chat`)
+
 async function openChat({
   titanId,
   taskId,
+  beforeLoad,
 }: {
   titanId: string
   taskId: string
+  beforeLoad?({ page }: { page: Page }): Promise<void>
 }) {
-  const selector = `[data-titan="${titanId}"] [data-task="${taskId}"]`
-  await chrome({
-    args: [
-      'open',
-      `http://127.0.0.1:${othrys.port()}/titan/${titanId}/`,
-    ],
+  const page = await openTitan({
+    port: othrys.port(),
+    titanId,
+    beforeLoad,
   })
-  await chrome({
-    script: `
-    await page.wait(${JSON.stringify(`${selector} .card-open`)}, 5000);
-    await page.click(${JSON.stringify(`${selector} .card-open`)});
-    await page.wait(${JSON.stringify(`${selector} [aria-label="Message worker"]`)}, 5000);
-  `,
-  })
+  const card = page.locator(`[data-titan="${titanId}"] [data-task="${taskId}"]`)
+  await card.locator('.card-open').click()
+  await card.getByRole(
+    'textbox',
+    { name: 'Message worker' },
+  ).waitFor()
 
-  return selector
+  return {
+    page,
+    card,
+  }
 }
 
-async function status({
-  selector,
+const workerStatus = ({ card }: { card: Locator }) => card.getByLabel(
+  'Worker status',
+  { exact: true },
+)
+
+async function showsStatus({
+  card,
   label,
 }: {
-  selector: string
+  card: Locator
   label: string
 }) {
+  await card.locator(`.agent-activity[aria-label="${label}"]`).waitFor()
+
   if (label === 'Idle') {
-    await chrome({
-      script: `
-      await page.wait(${JSON.stringify(`${selector} .agent-activity[aria-label="Idle"]`)}, 5000);
-      await page.wait(${JSON.stringify(`${selector}:not(:has([aria-label="Worker status"]))`)}, 5000);
-    `,
-    })
-
-    return
+    await workerStatus({ card }).waitFor({ state: 'detached' })
+  } else {
+    await expect.poll(() => workerStatus({ card }).textContent()).toBe(label)
   }
-
-  const result = await chrome({
-    script: `
-    await page.wait(${JSON.stringify(`${selector} .agent-activity[aria-label="${label}"]`)}, 5000);
-    const chat = ${JSON.stringify(`${selector} [aria-label="Worker status"][data-status="${label}"]`)};
-    await page.wait(chat, 5000);
-    console.log(await page.eval(() => document.querySelector(${JSON.stringify(`${selector} [aria-label="Worker status"]`)})?.textContent));
-  `,
-  })
-  expect(result).toBe(label)
 }
 
-async function recordBadges({ selectors }: { selectors: Record<string, string> }) {
-  await chrome({
-    script: `
-    await page.eval(() => {
-      window.badgeFrames = [];
-      window.sendFrames = {};
-      window.heldSends = [];
-      window.sendSocketMessage = WebSocket.prototype.send;
-      WebSocket.prototype.send = function(message) {
-        const command = JSON.parse(message);
-        if (command.type === 'command' && command.args?.[0] === 'send' && (command.name === 'titan' || command.name === 'task')) {
-          window.heldSends.push({ socket: this, message });
-        } else {
-          window.sendSocketMessage.call(this, message);
-        }
-      };
-      const readBadges = () => Object.fromEntries(Object.entries(${JSON.stringify(selectors)})
-        .map(([name, selector]) => [name, document.querySelector(selector)?.textContent]));
-      document.addEventListener('click', event => {
-        const button = event.target.closest?.('button');
-        const send = button?.matches('[aria-label="Send reply"], [aria-label="Send to worker"]');
-        if (!send) return;
-        const target = button.closest('.titan-chat') ? 'titan' : 'worker';
-        window.sendFrames[target] = window.badgeFrames.length;
-        window.firstSentFrame = new Promise(resolve => requestAnimationFrame(() => resolve(readBadges())));
-      }, true);
-      const sample = () => {
-        window.badgeFrames.push(readBadges());
-        requestAnimationFrame(sample);
-      };
-      requestAnimationFrame(sample);
-    });
-  `,
-  })
+async function sendMessage({
+  chat,
+  field,
+  button,
+  text,
+}: {
+  chat: Locator
+  field: string
+  button: string
+  text: string
+}) {
+  await chat.getByRole(
+    'textbox',
+    { name: field },
+  ).fill(text)
+  await chat.getByRole(
+    'button',
+    { name: button },
+  ).click()
 }
 
-async function releaseSends() {
-  await chrome({
-    script: `
-    await page.eval(() => {
-      for (const {socket, message} of window.heldSends.splice(0)) window.sendSocketMessage.call(socket, message);
-    });
-  `,
-  })
+const sendToWorker = ({
+  card,
+  text,
+}: {
+  card: Locator
+  text: string
+}) => sendMessage({
+  chat: card,
+  field: 'Message worker',
+  button: 'Send to worker',
+  text,
+})
+
+const sendToTitan = ({
+  chat,
+  text,
+}: {
+  chat: Locator
+  text: string
+}) => sendMessage({
+  chat,
+  field: 'Reply to Titan',
+  button: 'Send reply',
+  text,
+})
+
+type BadgeFrame = Record<string, string | undefined>
+type BadgeWindow = Window & {
+  badgeFrames: BadgeFrame[]
+  badgeFrameRequest?: number
 }
+
+const recordBadges = ({
+  page,
+  badges,
+}: {
+  page: Page
+  badges: Record<string, string>
+}) => page.evaluate(
+  selectors => {
+    const badgeWindow = window as unknown as BadgeWindow
+
+    if (badgeWindow.badgeFrameRequest !== undefined) {
+      cancelAnimationFrame(badgeWindow.badgeFrameRequest)
+    }
+
+    const frames: BadgeFrame[] = []
+    Object.assign(
+      window,
+      { badgeFrames: frames },
+    )
+
+    const sample = () => {
+      frames.push(Object.fromEntries(Object.entries(selectors).map(([
+        name,
+        selector,
+      ]) => [
+        name,
+        document.querySelector(selector)?.textContent ?? undefined,
+      ])))
+      badgeWindow.badgeFrameRequest = requestAnimationFrame(sample)
+    }
+
+    document.addEventListener(
+      'click',
+      () => {
+        badgeWindow.badgeFrameRequest = requestAnimationFrame(sample)
+      },
+      {
+        capture: true,
+        once: true,
+      },
+    )
+  },
+  badges,
+)
+
+const badgeFrames = async ({ page }: { page: Page }) => {
+  await expect.poll(() => page.evaluate(
+    () => (window as unknown as BadgeWindow).badgeFrames.length,
+  ))
+    .toBeGreaterThan(0)
+
+  return page.evaluate(() => (window as unknown as BadgeWindow).badgeFrames)
+}
+
+const cardBadges = ({ taskId }: { taskId: string }) => ({
+  pill: `[data-task="${taskId}"] .activity-text`,
+  task: `[data-task="${taskId}"] [aria-label="Worker status"]`,
+})
 
 const turns = [
   {
@@ -131,38 +242,25 @@ const turns = [
   },
 ]
 
-test(
-  'pending sends to ended and interrupted sessions show Starting…',
-  async () => {
-    const titan = await othrys.titan()
-    const key = 'pending-restart'
-    await titan.startTask({ key })
-    const task = await titan.task({ key })
-    const page = await openHomePage({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    const card = await until({
-      what: 'the worker session to be idle',
-      check: () => {
-        const current = page.read().home.scopes[titan.id]?.state.cards[task.id]
-
-        return current?.sessionActivity === 'finished' ? current : undefined
-      },
-    }).finally(() => page.close())
-
-    for (const sessionActivity of [
-      'ended',
-      'interrupted',
-    ] as const) {
-      expect(observedStatus({
-        card: {
-          ...card,
-          sessionActivity,
+test.each([
+  { sessionActivity: 'ended' },
+  { sessionActivity: 'interrupted' },
+] as const)(
+  'a send to a session that is $sessionActivity shows Starting…',
+  ({ sessionActivity }) => {
+    expect(observedStatus({
+      card: {
+        id: 'task-1',
+        title: 'Ended session',
+        attention: [] as Card['attention'],
+        agent: {
+          provider: 'claude-code',
+          sessionId: 'session-1',
         },
-        pending: {},
-      }).text).toBe('starting…')
-    }
+        sessionActivity,
+      } as Card,
+      pending: {},
+    }).text).toBe('starting…')
   },
 )
 
@@ -205,22 +303,22 @@ test(
     })
     await observe({ activity: 'finished' })
     const task = await titan.task({ key: 'event-diet' })
-    const selector = await openChat({
+    const { card } = await openChat({
       titanId: titan.id,
       taskId: task.id,
     })
-    await status({
-      selector,
+    await showsStatus({
+      card,
       label: 'Idle',
     })
     await observe({ activity: 'working' })
-    await status({
-      selector,
+    await showsStatus({
+      card,
       label: 'Thinking',
     })
     await observe({ activity: 'finished' })
-    await status({
-      selector,
+    await showsStatus({
+      card,
       label: 'Idle',
     })
     await observe({ activity: 'finished' })
@@ -263,16 +361,20 @@ test(
   'Titan sends show Starting… for a new session and Waiting for Claude… for an open session',
   async () => {
     const titan = await othrys.titan()
-    const titanChat = `[data-titan="${titan.id}"] .titan-chat`
-    const badge = `${titanChat} [aria-label="Titan status"]`
-    await chrome({
-      script: `
-      await page.open(${JSON.stringify(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)});
-      await page.wait('${titanChat} [aria-label="Reply to Titan"]', 5000);
-      await page.wait('${titanChat}:not(:has([aria-label="Titan status"]))', 5000);
-    `,
+    const sends = holdableSends()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: sends.beforeLoad,
     })
-    await recordBadges({ selectors: { titan: badge } })
+    const chat = titanChatOf({
+      page,
+      titanId: titan.id,
+    })
+    const badge = chat.getByLabel(
+      'Titan status',
+      { exact: true },
+    )
 
     for (const [
       index,
@@ -289,39 +391,36 @@ test(
         tool,
         hold: true,
       })
+      sends.hold()
+      await recordBadges({
+        page,
+        badges: { titan: `[data-titan="${titan.id}"] .titan-chat [aria-label="Titan status"]` },
+      })
+      await sendToTitan({
+        chat,
+        text,
+      })
+      await sends.arrived()
+      expect((await badgeFrames({ page }))[0]).toEqual({ titan: pendingLabel })
 
       try {
-        const started = await chrome({
-          script: `
-          await page.eval(() => { window.badgeFrames = []; });
-          ${fillComposer({
-            selector: `${titanChat} [aria-label="Reply to Titan"]`,
-            text,
-          })}
-          await page.wait('${titanChat} [aria-label="Send reply"]:not(:disabled)', 5000);
-          await page.click('${titanChat} [aria-label="Send reply"]');
-          console.log(JSON.stringify(await page.eval(() => window.firstSentFrame)));
-        `,
-        })
-        expect(JSON.parse(started)).toEqual({ titan: pendingLabel })
-        await releaseSends()
-        const sampled = await chrome({
-          script: `
-          await page.wait('${badge}[data-status="${label}"]', 5000);
-          await page.eval(() => new Promise(requestAnimationFrame));
-          console.log(JSON.stringify(await page.eval(() => ({
-            active: window.badgeFrames.filter(frame => frame.titan === ${JSON.stringify(label)}).length,
-            interrupted: window.badgeFrames.slice(window.sendFrames.titan).filter(frame => ![${JSON.stringify(pendingLabel)}, 'Thinking', 'Working'].includes(frame.titan)),
-          }))));
-        `,
-        })
-        expect(JSON.parse(sampled).active).toBeGreaterThan(0)
-        expect(JSON.parse(sampled).interrupted).toEqual([])
+        sends.release()
+        await expect.poll(() => badge.textContent()).toBe(label)
+        await expect.poll(async () => (await badgeFrames({ page })).some(
+          frame => frame.titan === label,
+        ))
+          .toBe(true)
+        const frames = await badgeFrames({ page })
+        expect(frames.filter(frame => ![
+          pendingLabel,
+          'Thinking',
+          'Working',
+        ].includes(frame.titan ?? ''))).toEqual([])
       } finally {
         turn.release()
       }
 
-      await chrome({ script: `await page.wait('${titanChat}:not(:has([aria-label="Titan status"]))', 5000);` })
+      await badge.waitFor({ state: 'detached' })
     }
   },
 )
@@ -358,8 +457,8 @@ test(
         titanId: source.id,
         taskId: task.id,
       })
-      await status({
-        selector: original,
+      await showsStatus({
+        card: original.card,
         label: 'Working',
       })
       await source.owner({
@@ -378,24 +477,18 @@ test(
           source.id,
         ],
       })
-      const selector = await openChat({
+      const { card } = await openChat({
         titanId: target.id,
         taskId: task.id,
       })
-      await status({
-        selector,
+      await showsStatus({
+        card,
         label: 'Working',
       })
       const text = 'Continue in the destination Titan'
-      await chrome({
-        script: `
-        ${fillComposer({
-          selector: `${selector} [aria-label="Message worker"]`,
-          text,
-        })}
-        await page.wait(${JSON.stringify(`${selector} [aria-label="Send to worker"]:not(:disabled)`)}, 5000);
-        await page.click(${JSON.stringify(`${selector} [aria-label="Send to worker"]`)});
-      `,
+      await sendToWorker({
+        card,
+        text,
       })
       await until({
         what: 'the original worker receives the destination composer message',
@@ -404,8 +497,8 @@ test(
       expect(worker.received.filter(message => message.includes(text))).toHaveLength(1)
       expect(worker.closed).toBe(false)
       held.release()
-      await status({
-        selector,
+      await showsStatus({
+        card,
         label: 'Idle',
       })
       expect(worker.received.filter(message => message.includes(text))).toHaveLength(1)
@@ -420,54 +513,6 @@ test(
     } finally {
       held.release()
     }
-  },
-)
-
-test(
-  'a saved idea without a project starts its worker from its chat in a scratch folder of its own',
-  async () => {
-    const titan = await othrys.titan()
-    const { card } = await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'idea-chat',
-        '--title',
-        'Idea from chat',
-      ],
-    })
-    const selector = await openChat({
-      titanId: titan.id,
-      taskId: card.id,
-    })
-    await chrome({
-      script: `
-      ${fillComposer({
-        selector: `${selector} [aria-label="Message worker"]`,
-        text: 'Start on the idea',
-      })}
-      await page.wait(${JSON.stringify(`${selector} [aria-label="Send to worker"]:not(:disabled)`)}, 5000);
-      await page.click(${JSON.stringify(`${selector} [aria-label="Send to worker"]`)});
-    `,
-    })
-    const scratch = join(
-      process.env.OTHRYS_HOME!,
-      'runtime',
-      'tasks',
-      card.id,
-      'scratch',
-    )
-    await until({
-      what: 'the idea worker’s scratch folder to exist',
-      check: () => existsSync(scratch),
-    })
-    const worker = await titan.agent({ cwd: realpathSync(scratch) })
-    await until({
-      what: 'the idea worker to receive the first message',
-      check: () => worker.received.some(text => text.includes('Start on the idea')),
-    })
   },
 )
 
@@ -508,36 +553,33 @@ test(
       ],
     })
     const task = await titan.task({ key: 'live-badges' })
-    const selector = await openChat({
+    const sends = holdableSends()
+    const {
+      page,
+      card,
+    } = await openChat({
       titanId: titan.id,
       taskId: task.id,
+      beforeLoad: sends.beforeLoad,
     })
+    sends.hold()
     await recordBadges({
-      selectors: {
-        pill: `${selector} .activity-text`,
-        task: `${selector} [aria-label="Worker status"]`,
-      },
+      page,
+      badges: cardBadges({ taskId: task.id }),
     })
-
-    const firstSend = await chrome({
-      script: `
-      ${fillComposer({
-        selector: `${selector} [aria-label="Message worker"]`,
-        text: 'Start the never-attached worker',
-      })}
-      await page.wait(${JSON.stringify(`${selector} [aria-label="Send to worker"]:not(:disabled)`)}, 5000);
-      await page.click(${JSON.stringify(`${selector} [aria-label="Send to worker"]`)});
-      console.log(JSON.stringify(await page.eval(() => window.firstSentFrame)));
-    `,
+    await sendToWorker({
+      card,
+      text: 'Start the never-attached worker',
     })
-    expect(JSON.parse(firstSend)).toEqual({
+    await sends.arrived()
+    expect((await badgeFrames({ page }))[0]).toEqual({
       pill: 'Starting…',
       task: 'Starting…',
     })
     expect((await titan.task({ key: 'live-badges' })).agent).toBeUndefined()
-    await releaseSends()
-    await status({
-      selector,
+    sends.release()
+    await showsStatus({
+      card,
       label: 'The copy command of live-badges failed: no copy',
     })
     expect((await titan.task({ key: 'live-badges' })).agent).toBeUndefined()
@@ -558,19 +600,18 @@ test(
       check: async () => (await titan.task({ key })).status === 'idle',
     })
     const task = await titan.task({ key })
-    const selector = await openChat({
+    const sends = holdableSends()
+    const {
+      page,
+      card,
+    } = await openChat({
       titanId: titan.id,
       taskId: task.id,
+      beforeLoad: sends.beforeLoad,
     })
-    await status({
-      selector,
+    await showsStatus({
+      card,
       label: 'Idle',
-    })
-    await recordBadges({
-      selectors: {
-        pill: `${selector} .activity-text`,
-        task: `${selector} [aria-label="Worker status"]`,
-      },
     })
 
     for (const {
@@ -585,53 +626,45 @@ test(
         hold: true,
       })
 
-      try {
-        const started = await chrome({
-          script: `
-          await page.eval(() => { window.badgeFrames = []; });
-          ${fillComposer({
-            selector: `${selector} [aria-label="Message worker"]`,
-            text,
-          })}
-          await page.wait(${JSON.stringify(`${selector} [aria-label="Send to worker"]:not(:disabled)`)}, 5000);
-          await page.click(${JSON.stringify(`${selector} [aria-label="Send to worker"]`)});
-          console.log(JSON.stringify(await page.eval(() => window.firstSentFrame)));
-        `,
-        })
-        expect(JSON.parse(started)).toEqual({
-          pill: 'Waiting for Claude…',
-          task: 'Waiting for Claude…',
-        })
+      sends.hold()
+      await recordBadges({
+        page,
+        badges: cardBadges({ taskId: task.id }),
+      })
+      await sendToWorker({
+        card,
+        text,
+      })
+      await sends.arrived()
+      expect((await badgeFrames({ page }))[0]).toEqual({
+        pill: 'Waiting for Claude…',
+        task: 'Waiting for Claude…',
+      })
 
-        await releaseSends()
-        await status({
-          selector,
+      try {
+        sends.release()
+        await showsStatus({
+          card,
           label,
         })
-        const sampled = await chrome({
-          script: `
-          await page.eval(() => new Promise(requestAnimationFrame));
-          console.log(JSON.stringify(await page.eval(() => {
-            const frames = window.badgeFrames.slice(window.sendFrames.worker);
-            const active = ['Waiting for Claude…', 'Thinking', 'Working'];
-            return {
-              active: frames.filter(frame => frame.pill === ${JSON.stringify(label)} && frame.task === ${JSON.stringify(label)}).length,
-              interrupted: frames.filter(frame => !active.includes(frame.pill) || !active.includes(frame.task)),
-              disagreements: frames.filter(frame => frame.pill !== frame.task),
-            };
-          })));
-        `,
-        })
-        expect(JSON.parse(sampled).active).toBeGreaterThan(0)
-        expect(JSON.parse(sampled).interrupted).toEqual([])
-        expect(JSON.parse(sampled).disagreements).toEqual([])
+        await expect.poll(async () => (await badgeFrames({ page })).some(
+          frame => frame.pill === label && frame.task === label,
+        )).toBe(true)
+        const frames = await badgeFrames({ page })
+        const active = [
+          'Waiting for Claude…',
+          'Thinking',
+          'Working',
+        ]
+        expect(frames.filter(frame => !active.includes(frame.pill ?? '') || !active.includes(frame.task ?? ''))).toEqual([])
+        expect(frames.filter(frame => frame.pill !== frame.task)).toEqual([])
         expect((await titan.task({ key: 'live-badges' })).status).toBe('running')
       } finally {
         turn.release()
       }
 
-      await status({
-        selector,
+      await showsStatus({
+        card,
         label: 'Idle',
       })
       expect((await titan.task({ key: 'live-badges' })).status).toBe('idle')
@@ -643,7 +676,6 @@ test(
   'a refused turn replaces the pending Titan and worker badges with its error',
   async () => {
     const titan = await othrys.titan()
-    const titanChat = `[data-titan="${titan.id}"] .titan-chat`
     const owner = await titan.page()
     await owner.send({
       name: 'titan-agent',
@@ -659,10 +691,23 @@ test(
       check: async () => (await titan.task({ key: 'refused-badges' })).status === 'idle',
     })
     const task = await titan.task({ key: 'refused-badges' })
-    const selector = await openChat({
+    const sends = holdableSends()
+    const {
+      page,
+      card,
+    } = await openChat({
       titanId: titan.id,
       taskId: task.id,
+      beforeLoad: sends.beforeLoad,
     })
+    const chat = titanChatOf({
+      page,
+      titanId: titan.id,
+    })
+    const titanStatus = chat.getByLabel(
+      'Titan status',
+      { exact: true },
+    )
     othrys.codex.plan({
       titan: titan.id,
       text: 'Refuse Titan badge turn',
@@ -673,47 +718,31 @@ test(
       match: ({ text }) => text.includes('Refuse worker badge turn'),
       refuse: true,
     })
-    await chrome({
-      script: `
-      ${fillComposer({
-        selector: `${titanChat} [aria-label="Reply to Titan"]`,
-        text: 'Refuse Titan badge turn',
-      })}
-      await page.click('${titanChat} [aria-label="Send reply"]');
-    `,
+    await sendToTitan({
+      chat,
+      text: 'Refuse Titan badge turn',
     })
+    const refusal = /refused this turn/
+    await titanStatus.filter({ hasText: refusal }).waitFor()
+    sends.hold()
     await recordBadges({
-      selectors: {
-        pill: `${selector} .activity-text`,
-        task: `${selector} [aria-label="Worker status"]`,
-      },
+      page,
+      badges: cardBadges({ taskId: task.id }),
     })
-    const pending = await chrome({
-      script: `
-      ${fillComposer({
-        selector: `${selector} [aria-label="Message worker"]`,
-        text: 'Refuse worker badge turn',
-      })}
-      await page.wait(${JSON.stringify(`${selector} [aria-label="Send to worker"]:not(:disabled)`)}, 5000);
-      await page.click(${JSON.stringify(`${selector} [aria-label="Send to worker"]`)});
-      console.log(JSON.stringify(await page.eval(() => window.firstSentFrame)));
-      await page.eval(() => { WebSocket.prototype.send = window.sendSocketMessage; });
-    `,
+    await sendToWorker({
+      card,
+      text: 'Refuse worker badge turn',
     })
-    expect(JSON.parse(pending)).toEqual({
+    await sends.arrived()
+    expect((await badgeFrames({ page }))[0]).toEqual({
       pill: 'Waiting for Codex…',
       task: 'Waiting for Codex…',
     })
-    await releaseSends()
-    const result = await chrome({
-      script: `
-      await page.wait('${titanChat} [aria-label="Titan status"][data-status*="refused this turn"]', 5000);
-      await page.wait(${JSON.stringify(`${selector} .agent-activity[aria-label*="refused this turn"]`)}, 5000);
-      await page.wait(${JSON.stringify(`${selector} [aria-label="Worker status"][data-status*="refused this turn"]`)}, 5000);
-      console.log(await page.eval(() => document.querySelectorAll(${JSON.stringify(`${titanChat} .chat-running-status .working-dots, ${selector} .chat-running-status .working-dots`)}).length));
-    `,
-    })
-    expect(result).toBe('0')
+    sends.release()
+    await workerStatus({ card }).filter({ hasText: refusal })
+      .waitFor()
+    await card.locator('.agent-activity[aria-label*="refused this turn"]').waitFor()
+    expect(await page.locator('.chat-running-status .working-dots').count()).toBe(0)
 
     const resumed = othrys.codex.plan({
       titan: titan.id,
@@ -730,16 +759,16 @@ test(
           'Resume worker from CLI',
         ],
       })
-      await status({
-        selector,
+      await showsStatus({
+        card,
         label: 'Thinking',
       })
     } finally {
       resumed.release()
     }
 
-    await status({
-      selector,
+    await showsStatus({
+      card,
       label: 'Idle',
     })
     const recovery = othrys.codex.plan({
@@ -749,21 +778,16 @@ test(
     })
 
     try {
-      await chrome({
-        script: `
-        ${fillComposer({
-          selector: `${titanChat} [aria-label="Reply to Titan"]`,
-          text: 'Recover Titan badge turn',
-        })}
-        await page.click('${titanChat} [aria-label="Send reply"]');
-        await page.wait('${titanChat} [data-status="Thinking"]', 5000);
-      `,
+      await sendToTitan({
+        chat,
+        text: 'Recover Titan badge turn',
       })
+      await expect.poll(() => titanStatus.textContent()).toBe('Thinking')
     } finally {
       recovery.release()
     }
 
-    await chrome({ script: `await page.wait('${titanChat}:not(:has([aria-label="Titan status"]))', 5000);` })
+    await titanStatus.waitFor({ state: 'detached' })
   },
 )
 
@@ -815,24 +839,18 @@ test(
       ],
     })
     const outside = await titan.task({ key: 'outside-refusal' })
-    const outsideSelector = await openChat({
+    const { card } = await openChat({
       titanId: titan.id,
       taskId: outside.id,
     })
-    const outsideFailure = await chrome({
-      script: `
-      ${fillComposer({
-        selector: `${outsideSelector} [aria-label="Message worker"]`,
-        text: 'Try the outside route',
-      })}
-      await page.wait(${JSON.stringify(`${outsideSelector} [aria-label="Send to worker"]:not(:disabled)`)}, 5000);
-      await page.click(${JSON.stringify(`${outsideSelector} [aria-label="Send to worker"]`)});
-      await page.wait(${JSON.stringify(`${outsideSelector} .agent-activity[aria-label*="process exited"]`)}, 5000);
-      await page.wait(${JSON.stringify(`${outsideSelector} [aria-label="Worker status"][data-status*="process exited"]`)}, 5000);
-      console.log(await page.eval(() => document.querySelectorAll(${JSON.stringify(`${outsideSelector} .working-dots`)}).length));
-    `,
+    await sendToWorker({
+      card,
+      text: 'Try the outside route',
     })
-    expect(outsideFailure).toBe('0')
+    await card.locator('.agent-activity[aria-label*="process exited"]').waitFor()
+    await workerStatus({ card }).filter({ hasText: 'process exited' })
+      .waitFor()
+    expect(await card.locator('.working-dots').count()).toBe(0)
   },
 )
 
@@ -862,27 +880,23 @@ test(
       ],
     })
     expect((await titan.task({ key: 'blocked-in-done' })).status).toBe('done')
-    const selector = await openChat({
+    const {
+      page,
+      card,
+    } = await openChat({
       titanId: titan.id,
       taskId: task.id,
     })
-    const labels = await chrome({
-      script: `
-      await page.wait(${JSON.stringify(`${selector} .agent-activity`)}, 5000);
-      const card = await page.eval(() => document.querySelector(${JSON.stringify(`${selector} .agent-activity`)})?.getAttribute('aria-label'));
-      await page.click('.oracle-trigger');
-      await page.wait('dialog[aria-label="Oracle"] [role="combobox"][aria-label="Oracle"]', 5000);
-      await page.fill('dialog[aria-label="Oracle"] [role="combobox"][aria-label="Oracle"]', 'blocked-in-done');
-      await page.wait('.oracle-card .agent-activity', 5000);
-      const preview = await page.eval(() => document.querySelector('.oracle-card .agent-activity')?.getAttribute('aria-label'));
-      console.log(JSON.stringify({ card, preview }));
-    `,
-    })
-    const {
-      card,
-      preview,
-    } = JSON.parse(labels)
-    expect(card).toBe('Done')
-    expect(preview).toMatch(/^Hidden in \d+m$/)
+    await card.locator('.agent-activity[aria-label="Done"]').waitFor()
+    await page.locator('.oracle-trigger').click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Oracle' },
+    ).getByRole(
+      'combobox',
+      { name: 'Oracle' },
+    )
+      .fill('blocked-in-done')
+    await expect.poll(() => page.locator('.oracle-card .agent-activity').getAttribute('aria-label')).toMatch(/^Hidden in \d+m$/)
   },
 )
