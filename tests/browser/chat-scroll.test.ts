@@ -1398,12 +1398,14 @@ test(
       'region',
       { name: 'Task tools conversation' },
     )
-    const tool = chat.locator('details[data-progress-kind=tool]').filter({ hasText: 'echo 0' })
+    const tool = chat.locator('details[data-progress-kind=tool]')
     await tool.locator('summary').click()
     await tool.getByRole(
       'group',
       { name: 'Input' },
     ).waitFor()
+    const row = await tool.elementHandle()
+    expect.assert(row)
     const jump = chat.locator('..').getByRole(
       'button',
       { name: 'Jump to latest' },
@@ -1419,15 +1421,15 @@ test(
       from: 0,
       rounds: ROUNDS_PAST_LETTING_GO,
     })
-    expect(await tool.evaluate(element => (element as HTMLDetailsElement).open)).toBe(true)
+    expect(await row.evaluate(element => element.isConnected && element.hasAttribute('open'))).toBe(true)
 
-    await tool.locator('summary').evaluate(element => (element as HTMLElement).click())
+    await row.evaluate(element => element.querySelector('summary')?.click())
     await addRounds({
       session: worker,
       chat,
       from: TURNS_PER_ROUND * ROUNDS_PAST_LETTING_GO,
       rounds: 1,
     })
-    await expect.poll(() => tool.count()).toBe(0)
+    await expect.poll(() => row.evaluate(element => element.isConnected)).toBe(false)
   },
 )
