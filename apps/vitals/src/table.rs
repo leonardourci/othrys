@@ -119,7 +119,7 @@ pub fn of_runs(runs: &[Run], now: DateTime<Utc>) -> String {
 }
 
 fn length(took: TimeDelta) -> String {
-    let seconds = took.num_seconds();
+    let seconds = took.num_seconds().max(0);
     match seconds {
         ..120 => format!("{seconds} s"),
         120..7200 => format!("{} min", seconds / 60),

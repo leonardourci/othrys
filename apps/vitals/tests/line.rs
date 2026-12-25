@@ -105,7 +105,9 @@ impl Computer {
             id: *id,
             parent: 1,
             started: 1,
-            cpu: self.cpu.get(id).copied().unwrap_or_default(),
+            name: "sh".to_owned(),
+            own: self.cpu.get(id).copied().unwrap_or_default(),
+            ended_children: Duration::ZERO,
             memory_bytes: 0,
             occupied_bytes: 0,
         });
@@ -488,7 +490,9 @@ fn a_place_is_given_back_when_its_process_is_gone_or_another_took_its_id() {
         id: unknown("c").pid,
         parent: 1,
         started: 2,
-        cpu: Duration::ZERO,
+        name: "sh".to_owned(),
+        own: Duration::ZERO,
+        ended_children: Duration::ZERO,
         memory_bytes: 0,
         occupied_bytes: 0,
     };

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { UPDATES_PAGE } from '#tasks/updates.ts'
 import { withNewest, withOlder, type UpdatesList, type UpdatesRead } from './updates-paging.ts'
 

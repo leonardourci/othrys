@@ -55,7 +55,7 @@ fn main() -> ExitCode {
     let runs_a_command = |command: &String| command == "run" || command == "when";
     if args.first().is_some_and(runs_a_command) {
         return match run_a_command(args) {
-            Ok(code) => ExitCode::from(code as u8),
+            Ok(code) => std::process::exit(code),
             Err(error) => {
                 eprintln!("{error}");
                 ExitCode::from(127)

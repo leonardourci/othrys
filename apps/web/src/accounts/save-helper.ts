@@ -1,5 +1,5 @@
 import type { HelperSetting } from '#settings/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { saveSharedSettings } from '#web-settings/shared-settings.ts'
 
 export const helperForEveryTitan = ({

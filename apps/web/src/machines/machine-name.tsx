@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { Button, Input } from '#web-shared/ui/controls.tsx'
 import { failureText, handleEditKey } from '#web-accounts/account-row.tsx'
 

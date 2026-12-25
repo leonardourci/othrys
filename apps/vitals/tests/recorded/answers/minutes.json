@@ -27,7 +27,17 @@
       "battery": {
         "percent": 100,
         "pluggedIn": true
-      }
+      },
+      "busiest": [
+        {
+          "name": "node",
+          "cores": 3.2
+        },
+        {
+          "name": "cargo",
+          "cores": 1.9
+        }
+      ]
     },
     {
       "at": "2026-12-24T19:04:00Z",
@@ -51,7 +61,17 @@
       "battery": {
         "percent": 100,
         "pluggedIn": true
-      }
+      },
+      "busiest": [
+        {
+          "name": "node",
+          "cores": 3.2
+        },
+        {
+          "name": "cargo",
+          "cores": 1.9
+        }
+      ]
     },
     {
       "at": "2026-12-24T19:05:00Z",
@@ -75,7 +95,17 @@
       "battery": {
         "percent": 100,
         "pluggedIn": true
-      }
+      },
+      "busiest": [
+        {
+          "name": "node",
+          "cores": 3.2
+        },
+        {
+          "name": "cargo",
+          "cores": 1.9
+        }
+      ]
     }
   ]
 }

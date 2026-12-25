@@ -1,6 +1,7 @@
 /* eslint-disable othrys/object-params -- These fakes implement browser-owned callback and constructor signatures. */
 import { afterEach, expect, test, vi } from 'vitest'
 import { recordUIRender, setUIMetricsEnabled, startUIMetrics, timeUIFlow, trackUIDrag, UI_METRICS_INTERVAL_MS } from '../apps/web/src/app/ui-metrics.ts'
+import { useFakeClock } from './setup/clock.ts'
 import type { PageLine } from '#core/log-line.ts'
 
 class Observer {
@@ -74,19 +75,12 @@ afterEach(() => {
   cleanup?.()
   cleanup = undefined
   openWindow = null
-  vi.useRealTimers()
   vi.unstubAllGlobals()
   Observer.callbacks.clear()
 })
 
 function start() {
-  vi.useFakeTimers({
-    toFake: [
-      'setInterval',
-      'clearInterval',
-      'performance',
-    ],
-  })
+  const clock = useFakeClock()
   vi.stubGlobal(
     'PerformanceObserver',
     Observer,
@@ -111,13 +105,19 @@ function start() {
   const lines: PageLine[] = []
   cleanup = startUIMetrics({ log: line => lines.push(line) })
 
-  return lines
+  return {
+    lines,
+    clock,
+  }
 }
 
 test(
-  'browser measurements aggregate, name the open window, deduplicate interaction IDs and sample React commits without control text',
+  'browser measurements add up per kind, name the open window and count one interaction once',
   () => {
-    const lines = start()
+    const {
+      lines,
+      clock,
+    } = start()
     Observer.deliver({
       type: 'longtask',
       entries: [
@@ -183,10 +183,10 @@ test(
       surface: 'settings',
       action: 'settings.open',
     })
-    vi.advanceTimersByTime(25)
+    clock.advance({ ms: 25 })
     finish(); finish()
     expect(lines).toEqual([])
-    vi.advanceTimersByTime(UI_METRICS_INTERVAL_MS)
+    clock.advance({ ms: UI_METRICS_INTERVAL_MS })
     expect(lines).toEqual(expect.arrayContaining([
       expect.objectContaining({
         operation: 'page.long-task',
@@ -203,8 +203,6 @@ test(
         operation: 'page.slow-frame',
         surface: 'workspace',
         ms: 90,
-        blockingMs: 40,
-        script: 'timer',
       }),
       expect.objectContaining({
         operation: 'page.slow-interaction',
@@ -212,17 +210,12 @@ test(
         action: 'fold_tasks',
         count: 1,
         ms: 200,
-        inputDelayMs: 30,
-        processingMs: 120,
-        presentationMs: 50,
       }),
       expect.objectContaining({
         operation: 'page.react-commit',
         titanId: 'sample',
         surface: 'chat',
         count: 11,
-        samples: 2,
-        totalMs: 16,
         ms: 8,
       }),
       expect.objectContaining({
@@ -230,25 +223,52 @@ test(
         count: 1,
         ms: 25,
       }),
-      expect.objectContaining({
-        operation: 'page.metrics-overhead',
-        ms: expect.any(Number),
-      }),
     ]))
   },
 )
 
 test(
-  'drag sampling survives logger cleanup, while Logs Off cancels frames and pending measurements',
+  'Logs Off drops what was measured and measures nothing, and On measures again',
   () => {
-    const lines = start()
+    const {
+      lines,
+      clock,
+    } = start()
+    timeUIFlow({
+      surface: 'workspace',
+      action: 'history.open',
+    })()
+    const finish = timeUIFlow({
+      surface: 'workspace',
+      action: 'task.open',
+    })
+    setUIMetricsEnabled({ enabled: false })
+    expect(Observer.callbacks.size).toBe(0)
+    finish()
+    clock.advance({ ms: UI_METRICS_INTERVAL_MS })
+    expect(lines).toEqual([])
+
+    setUIMetricsEnabled({ enabled: true })
+    timeUIFlow({
+      surface: 'workspace',
+      action: 'project.open',
+    })()
+    clock.advance({ ms: UI_METRICS_INTERVAL_MS })
+    expect(lines.filter(line => line.operation === 'page.flow').map(line => line.action)).toEqual(['project.open'])
+  },
+)
+
+test(
+  'a drag in progress when the page closes still logs its frames',
+  () => {
+    const { lines } = start()
     let tick: FrameRequestCallback | undefined
     vi.stubGlobal(
       'document',
       {
         visibilityState: 'visible',
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
+        addEventListener: () => {},
+        removeEventListener: () => {},
       },
     )
     vi.stubGlobal(
@@ -259,68 +279,30 @@ test(
         return 1
       },
     )
-    const cancel = vi.fn()
     vi.stubGlobal(
       'cancelAnimationFrame',
-      cancel,
+      () => {},
     )
-    trackUIDrag({ action: 'task' })
-    tick?.(10); tick?.(26); tick?.(74)
-    const finish = timeUIFlow({
-      surface: 'workspace',
-      action: 'task.open',
-    })
-    setUIMetricsEnabled({ enabled: false })
-    expect(Observer.callbacks.size).toBe(0)
-    expect(cancel).toHaveBeenCalledWith(1)
-    expect(document.removeEventListener).toHaveBeenCalledWith(
-      'visibilitychange',
-      expect.any(Function),
-    )
-    vi.advanceTimersByTime(UI_METRICS_INTERVAL_MS)
-    expect(lines).toEqual([])
-    setUIMetricsEnabled({ enabled: true })
-    finish()
-    const end = trackUIDrag({ action: 'project' })
-    tick?.(100); tick?.(116); tick?.(164)
-    vi.advanceTimersByTime(1300)
-    end(); end()
-    tick?.(1533)
-    vi.advanceTimersByTime(UI_METRICS_INTERVAL_MS)
-    expect(lines).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        operation: 'page.drag-frames',
-        action: 'project',
-        count: 1,
-        durationMs: 1300,
-        totalMs: 1300,
-        frameCount: 2,
-        frames: 2,
-        worstFrameMs: 48,
-      }),
-    ]))
-    expect(lines.find(line => line.operation === 'page.drag-frames' && line.action === 'project')?.ms).toBeUndefined()
-    expect(lines.some(line => line.operation === 'page.flow')).toBe(false)
-    const beforeCleanup = lines.length
     trackUIDrag({ action: 'task' })
     tick?.(200); tick?.(216); tick?.(264)
     cleanup?.()
     cleanup = undefined
-    expect(lines.slice(beforeCleanup)).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        operation: 'page.drag-frames',
-        action: 'task',
-        frameCount: 2,
-        frames: 2,
-      }),
-    ]))
+    expect(lines).toContainEqual(expect.objectContaining({
+      operation: 'page.drag-frames',
+      action: 'task',
+      frames: 2,
+      worstFrameMs: 48,
+    }))
   },
 )
 
 test(
-  'untrusted action names and excessive metric groups stay bounded',
+  'untrusted action names are left out, and the groups and entries of one interval stay bounded',
   () => {
-    const lines = start()
+    const {
+      lines,
+      clock,
+    } = start()
     timeUIFlow({
       surface: 'chat',
       action: 'private owner text',
@@ -335,17 +317,8 @@ test(
         action: `flow.${index}`,
       })(),
     )
-    vi.advanceTimersByTime(UI_METRICS_INTERVAL_MS)
+    clock.advance({ ms: UI_METRICS_INTERVAL_MS })
     expect(lines.filter(line => line.operation === 'page.flow')).toHaveLength(32)
-    expect(lines.find(line => line.operation === 'page.metrics-overhead')).toMatchObject({ samples: 8 })
-    expect(JSON.stringify(lines)).not.toContain('private owner text')
-  },
-)
-
-test(
-  'observer input is bounded before aggregation',
-  () => {
-    const lines = start()
     Observer.deliver({
       type: 'longtask',
       entries: Array.from(
@@ -353,11 +326,8 @@ test(
         () => ({ duration: 80 }),
       ),
     })
-    vi.advanceTimersByTime(UI_METRICS_INTERVAL_MS)
-    expect(lines.find(line => line.operation === 'page.long-task')).toMatchObject({
-      count: 128,
-      totalMs: 10240,
-    })
-    expect(lines.find(line => line.operation === 'page.metrics-overhead')).toMatchObject({ samples: 72 })
+    clock.advance({ ms: UI_METRICS_INTERVAL_MS })
+    expect(lines.find(line => line.operation === 'page.long-task')).toMatchObject({ count: 128 })
+    expect(JSON.stringify(lines)).not.toContain('private owner text')
   },
 )

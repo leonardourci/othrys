@@ -3,6 +3,7 @@ use othrys_vitals::{
     home::Home,
     processes::{Process, Processes},
     runs::{last_named, Cores, Memory, Refusal, Run, Runs, State, Told},
+    table,
 };
 use std::time::Duration;
 
@@ -18,7 +19,9 @@ fn process(id: u32, parent: u32, cpu_seconds: u64, megabytes: u64) -> Process {
         id,
         parent,
         started: 1,
-        cpu: Duration::from_secs(cpu_seconds),
+        name: "sh".to_owned(),
+        own: Duration::from_secs(cpu_seconds),
+        ended_children: Duration::ZERO,
         memory_bytes: megabytes * MEGABYTE,
         occupied_bytes: megabytes * MEGABYTE / 2,
     }
@@ -327,4 +330,17 @@ fn a_reading_from_before_a_run_began_does_not_end_it() {
     computer.look("10:00:03", vec![]);
     computer.look("10:01:30", vec![process(SHELL, 1, 6, 10)]);
     assert_eq!(computer.day()[0].state, State::Running);
+}
+
+#[test]
+fn a_run_from_a_clock_that_is_ahead_has_taken_no_time_yet() {
+    let mut computer = Computer::new();
+    let ahead = Told {
+        start: Some(time("10:00:30")),
+        pid: None,
+        ..build()
+    };
+    computer.tell("10:00:00", ahead, vec![]).unwrap();
+    let text = table::of_runs(&computer.day(), time("10:00:00"));
+    assert!(text.contains(" 0 s so far "), "{text}");
 }

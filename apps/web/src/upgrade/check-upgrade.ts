@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 
 export function askForUpgradeCheck({ command }: { command: Command }) {
   command({
