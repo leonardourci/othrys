@@ -959,15 +959,38 @@ export class NativeHome {
     this.dirty = this.dirty || dirty
   }
 
-  writeTaskStatesNow({
+  // Files of other tasks can follow from a change too, such as their place in the queue. A full pass over every
+  // task finds those, so many changes in a row share one.
+  writeChangedTaskStates({
+    titan,
+    changed,
+  }: {
+    titan: string
+    changed: Iterable<string>
+  }): void {
+    this.writeTaskStates({
+      titan,
+      changed,
+      onlyChanged: true,
+    })
+    this.scheduleTaskStates({ titan })
+  }
+
+  writeTaskStatesNow({ titan }: { titan: string }): void {
+    clearTimeout(this.taskStateTimers.get(titan))
+    this.taskStateTimers.delete(titan)
+    this.writeTaskStates({ titan })
+  }
+
+  private writeTaskStates({
     titan,
     changed = [],
+    onlyChanged = false,
   }: {
     titan: string
     changed?: Iterable<string>
+    onlyChanged?: boolean
   }): void {
-    clearTimeout(this.taskStateTimers.get(titan))
-    this.taskStateTimers.delete(titan)
     const pending = new Set<string>()
     const more = writeTaskStates({
       home: this.path,
@@ -979,6 +1002,7 @@ export class NativeHome {
         ...changed,
         ...this.pendingTaskStates.get(titan) ?? [],
       ]),
+      onlyChanged,
       pending,
     })
     this.pendingTaskStates.set(
@@ -1146,20 +1170,26 @@ export function keepNativeHomeClosed(): void {
 
 export function openedNativeHome(): NativeHome | undefined {
   const requested = resolve(othrysHome())
+  const known = homes.get(requested)
+
+  if (known) {
+    return known
+  }
 
   return homes.get(canonical({ path: requested }) ?? requested)
 }
 
 export function nativeHome(): NativeHome {
-  const requested = resolve(othrysHome())
-  privateDir({ dir: dirname(requested) })
-  privateDir({ dir: requested })
-  const path = canonical({ path: requested })!
-  const known = homes.get(path)
+  const known = openedNativeHome()
 
   if (known) {
     return known
   }
+
+  const requested = resolve(othrysHome())
+  privateDir({ dir: dirname(requested) })
+  privateDir({ dir: requested })
+  const path = canonical({ path: requested })!
 
   if (keptClosed.has(path)) {
     throw new TitanError({

@@ -692,7 +692,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             || stagesWithSavedTurns.has(stage.id)
 
           if (logSaved) {
-            home.writeTaskStatesNow({
+            home.writeChangedTaskStates({
               titan: stage.id,
               changed: [
                 ...stage.facts.keys(),
