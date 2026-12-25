@@ -270,6 +270,11 @@ impl Active {
         let Some(pid) = self.run.pid.filter(|_| self.gone.is_none()) else {
             return;
         };
+        // Two callers read the processes at once; the older reading may not know this run yet.
+        let looked = self.meter.as_ref().map(|meter| meter.looked);
+        if looked.is_some_and(|looked| looked > now && looked - now <= PAUSE) {
+            return;
+        }
         match (processes.tree(pid), &mut self.meter) {
             (Some(tree), Some(meter)) if tree.started == meter.process_started => {
                 meter.look(now, &tree);

@@ -91,11 +91,14 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
             }
         });
     }
+    let mut last_look = Instant::now();
     loop {
         thread::sleep(EVERY.to_std().unwrap_or_default());
         let started = Instant::now();
+        let since_last_look = started - last_look;
+        last_look = started;
         service.watch().add(sensors.sample(), &service.home);
-        service.look_at_processes();
+        service.look_at_processes(line::looks_in(since_last_look));
         service.warn_when_slow("vitals.sample", None, started);
     }
 }
@@ -131,22 +134,25 @@ impl Service {
         self.line.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn look_at_processes(&self) {
-        let mut runs = self.runs();
-        let mut line = self.line();
-        if !runs.needs_processes() && line.is_empty() {
+    fn look_at_processes(&self, looks: u32) {
+        if !self.runs().needs_processes() && self.line().is_empty() {
             return;
         }
+        // Read before anything is locked: a busy computer takes seconds, and a caller waits only two.
+        let now = Utc::now();
         let processes = Processes::now();
-        let looked = runs.look(Utc::now(), &processes, &self.home);
+        let needs_disk = self.line().needs_disk();
+        let machine = self.machine(needs_disk);
+        let mut runs = self.runs();
+        let looked = runs.look(now, &processes, &self.home);
         if let Err(error) = looked {
             self.repeats
                 .write(Line::error("vitals.runs", &error), &self.home);
         }
+        let mut line = self.line();
         if !line.is_empty() {
-            let machine = self.machine(line.needs_disk());
             let using = |id: &str| runs.using(id);
-            line.look(&processes, &machine, using, Utc::now(), &self.home);
+            line.look(&processes, &machine, using, looks, now, &self.home);
         }
     }
 
@@ -315,13 +321,10 @@ impl Service {
     }
 
     fn keep_run(&self, told: Told) -> Result<Value, Refused> {
+        let now = Utc::now().trunc_subsecs(3);
+        let processes = Processes::now();
         self.runs()
-            .tell(
-                told,
-                Utc::now().trunc_subsecs(3),
-                Processes::now,
-                &self.home,
-            )
+            .tell(told, now, || processes, &self.home)
             .map(|run| json!(run))
             .map_err(|refusal| Refused {
                 status: match refusal {

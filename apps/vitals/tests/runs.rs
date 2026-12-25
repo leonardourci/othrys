@@ -317,3 +317,12 @@ fn a_run_over_midnight_is_one_of_the_last_runs_and_not_two() {
     let last = last_named(&computer.home(), "Android build", today);
     assert_eq!(last.len(), 1);
 }
+
+#[test]
+fn a_reading_from_before_a_run_began_does_not_end_it() {
+    let mut computer = Computer::new();
+    computer.start("10:00:05", vec![process(SHELL, 1, 5, 10)]);
+    computer.look("10:00:03", vec![]);
+    computer.look("10:01:30", vec![process(SHELL, 1, 6, 10)]);
+    assert_eq!(computer.day()[0].state, State::Running);
+}
