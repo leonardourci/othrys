@@ -213,6 +213,14 @@ test(
     )
     await openModels()
     await option({ name: 'Haiku 5.5' }).waitFor()
+    const search = page.getByRole(
+      'combobox',
+      { name: 'Search models' },
+    )
+    await search.fill('5.5 haiku')
+    await expect.poll(() => models.getByRole('option').count()).toBe(1)
+    await option({ name: 'Haiku 5.5' }).waitFor()
+    await search.fill('')
 
     await page.getByRole(
       'button',
