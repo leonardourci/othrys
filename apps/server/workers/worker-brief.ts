@@ -12,6 +12,7 @@ import { READINESS_INSTRUCTIONS, taskStops } from '#tasks/delivery/rule.ts'
 import { dirname, join } from 'node:path'
 import { currentState } from '#tasks/card-status.ts'
 import type { Card } from '#tasks/model.ts'
+import { sessionId } from './session-attachments.ts'
 import { loadTitan } from '#core/store.ts'
 
 const TITAN_SKILL = join(
@@ -105,6 +106,29 @@ function replacingNote({
   }
 
   return lines.join(' ')
+}
+
+export function previousSessionNote({
+  titanId,
+  card,
+}: {
+  titanId: string
+  card: Card
+}): string | undefined {
+  if (!card.agent) {
+    return undefined
+  }
+
+  const { transcriptPath } = card.agent
+
+  return [
+    recordContext({
+      titanId,
+      task: card.id,
+    }),
+    `Read the previous session ${JSON.stringify(sessionId({ agent: card.agent }))} completely before continuing.`,
+    transcriptPath && `Its recorded transcript is ${JSON.stringify(transcriptPath)}.`,
+  ].filter(Boolean).join(' ')
 }
 
 export async function taskPrompt({
