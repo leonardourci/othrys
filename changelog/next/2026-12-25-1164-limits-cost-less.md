@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Limits cost less.** When an account hits its limit, looking up which tasks wait for it no longer slows the page down.
+- **Fewer freezes.** Checking the status of many tasks is much cheaper, so the page stalls less while agents work.
 
 ## Fixed
 
