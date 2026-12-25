@@ -474,7 +474,7 @@ const inPlaceOf = ({
   script,
 }: {
   titan: Titan
-  command: 'du' | 'find'
+  command: 'du' | 'find' | 'grep'
   script: string
 }) => {
   const bin = titan.folder({ name: `${command}-bin` })
@@ -520,6 +520,129 @@ test(
     expect(line.status).toMatch(/^skipped: .*node_modules: it changed while it was checked$/)
     expect(existsSync(written)).toBe(true)
     expect(existsSync(task.packages)).toBe(true)
+  },
+)
+
+const finishTogether = async ({
+  titan,
+  keys,
+  grep,
+}: {
+  titan: Titan
+  keys: string[]
+  grep: string
+}) => {
+  await cleanAfter({ hours: 1000 })
+  const tasks = []
+
+  for (const key of keys) {
+    tasks.push(await saveTask({
+      titan,
+      key,
+    }))
+    await finish({
+      titan,
+      key,
+    })
+  }
+
+  const path = process.env.PATH
+  process.env.PATH = inPlaceOf({
+    titan,
+    command: 'grep',
+    script: grep,
+  })
+  onTestFinished(() => {
+    process.env.PATH = path
+  })
+
+  return tasks
+}
+
+test(
+  'tasks cleaned in one pass share one search for links, and each keeps the packages a document links to',
+  async () => {
+    const titan = await othrys.titan()
+    const searches = join(
+      titan.folder({ name: 'searches' }),
+      'log',
+    )
+    const tasks = await finishTogether({
+      titan,
+      keys: [
+        'pass-first',
+        'pass-second',
+        'pass-linked',
+      ],
+      grep: `echo search >> '${searches}'`,
+    })
+    const linked = tasks.at(-1)!
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: ['documents/linked-packages.md'],
+    })
+    writeFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'documents/linked-packages.md',
+      ),
+      `[Package](${linked.packages})\n`,
+    )
+
+    await cleanAfter({ hours: 0 })
+    await saveTask({
+      titan,
+      key: 'pass-starts',
+    })
+
+    for (const { id } of tasks) {
+      await cleanupLine({ task: id })
+    }
+
+    expect(tasks.map(({ packages }) => existsSync(packages))).toEqual([
+      false,
+      false,
+      true,
+    ])
+    expect(readFileSync(
+      searches,
+      'utf8',
+    )).toBe('search\n')
+  },
+)
+
+test(
+  'a search for links that fails skips one task, and the next task of the pass searches again',
+  async () => {
+    const titan = await othrys.titan()
+    const failed = join(
+      titan.folder({ name: 'failed-search' }),
+      'failed',
+    )
+    const tasks = await finishTogether({
+      titan,
+      keys: [
+        'search-fails',
+        'search-works',
+      ],
+      grep: `if [ ! -f '${failed}' ]; then touch '${failed}'; exit 2; fi`,
+    })
+    await cleanAfter({ hours: 0 })
+    await saveTask({
+      titan,
+      key: 'failing-pass-starts',
+    })
+    const lines = []
+
+    for (const { id } of tasks) {
+      lines.push(await cleanupLine({ task: id }))
+    }
+
+    expect(lines.map(({ status }) => status).sort()).toEqual([
+      'cleaned',
+      'skipped: its folder could not be checked or cleaned',
+    ])
+    expect(tasks.filter(({ packages }) => existsSync(packages))).toHaveLength(1)
   },
 )
 

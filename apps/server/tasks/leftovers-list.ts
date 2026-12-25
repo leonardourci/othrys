@@ -5,7 +5,7 @@ import { doneSince } from '#tasks/delivery/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
 import { cleanedFor, cleanupDeadline } from './cleanup.ts'
-import { folderInUse, isClone, leftoversIn, linksTo, taskFolders } from './leftovers.ts'
+import { folderInUse, isClone, leftoversIn, searchLinksOnce, taskFolders } from './leftovers.ts'
 import type { Card } from './model.ts'
 import { findCard } from './push-rules.ts'
 import { quietRunner } from './run-quietly.ts'
@@ -83,10 +83,8 @@ export async function listLeftovers({
     card,
     folders: taskFolders({ card }),
   }))
-  const links = await linksTo({
-    folders: closed.flatMap(({ folders }) => folders),
-    runQuietly,
-  })
+  const linksTo = searchLinksOnce({ runQuietly })
+  const links = await linksTo({ folders: closed.flatMap(({ folders }) => folders) })
   const programs = await programsInUse()
   const goes: (ListedLeftover & { from: string })[] = []
   const stays: (ListedLeftover & { reason: string })[] = []

@@ -353,6 +353,7 @@ export function createServerCommands({
             id,
             args,
             send,
+            titanId,
           })
         } else if (name === 'documents') {
           await documentsCommand({
@@ -360,6 +361,7 @@ export function createServerCommands({
             id,
             args,
             send,
+            titanId,
           })
         } else if (name === 'drawings') {
           await drawingsCommand({

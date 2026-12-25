@@ -8,6 +8,7 @@ import { readSettings } from '#settings/store.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
 import { cleanTask, putBackCutOffMove } from './cleanup-folder.ts'
+import { searchLinksOnce, type LinksTo } from './leftovers.ts'
 import type { Card } from './model.ts'
 import { finishedDeadline, HOUR_MS } from './retention-rules.ts'
 import { quietRunner } from './run-quietly.ts'
@@ -151,7 +152,13 @@ export function createTaskCleanup({
     })
   }
 
-  const clean = async ({ task }: { task: string }) => {
+  const clean = async ({
+    task,
+    linksTo,
+  }: {
+    task: string
+    linksTo: LinksTo
+  }) => {
     const started = performance.now()
     const doneAt = state().cards[task]?.doneAt
 
@@ -191,6 +198,7 @@ export function createTaskCleanup({
         titanId,
         card: state().cards[task]!,
         due,
+        linksTo,
         runQuietly,
       })
 
@@ -246,10 +254,14 @@ export function createTaskCleanup({
 
   const cleanDue = async () => {
     const due = deadlines().filter(({ at }) => at <= Date.now())
+    const linksTo = searchLinksOnce({ runQuietly })
 
     for (const { task } of due) {
       const turn = lastTurn.then(() => {
-        current = clean({ task })
+        current = clean({
+          task,
+          linksTo,
+        })
 
         return current
       })

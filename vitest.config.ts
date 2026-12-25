@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config'
+import { WAIT_MS } from './tests/setup/until.ts'
 
 // Source files resolve their #imports to .ts through the `source` condition, as `node --conditions=source` does.
 const conditions = ['source']
@@ -32,6 +33,7 @@ export default defineConfig({
     // Bounds for a stuck test, not speed targets: every wait ends as soon as its condition holds.
     testTimeout: 60_000,
     hookTimeout: 60_000,
+    expect: { poll: { timeout: WAIT_MS } },
     projects: [
       {
         extends: true,

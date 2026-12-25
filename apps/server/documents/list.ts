@@ -11,8 +11,9 @@ import { TitanError } from '#store/errors.ts'
 import { finishLoadingAsync, LOADING_YIELD_MS } from '#store/loading.ts'
 import { within } from '#store/paths.ts'
 import { othrysHome, replaceFile } from '#store/storage.ts'
+import { indexedTaskFolder, indexedTaskOwner } from '#store/task-index.ts'
 import type { Card } from '#tasks/model.ts'
-import { documentFileSteps, DOCUMENTS, EXTENSIONS, type DocumentFile } from './files.ts'
+import { documentFileSteps, DOCUMENTS, EXTENSIONS, titleOf, type DocumentFile } from './files.ts'
 import { documentsDir } from './folder.ts'
 import { searchSteps, type Found } from './search.ts'
 
@@ -332,23 +333,68 @@ function isInside({
   }
 }
 
-function documentPath({ file }: { file: string }): string {
-  const parts = file.slice(DOCUMENTS.length).split('/')
-  const isPlain = parts.every(part => part && !part.startsWith('.') && !/[\\\0]/.test(part))
+const TASK_DOCUMENT = /^tasks\/([^/]+)\/(documents\/.+)$/
 
-  const root = documentsDir({ home: othrysHome() })
-  const path = join(
+export const isDocumentFile = ({ file }: { file: string }) =>
+  file.startsWith(DOCUMENTS) || TASK_DOCUMENT.test(file)
+
+interface OpenedDocument {
+  file: string
+  titanId: string
+}
+
+function ownTaskFolder({
+  task,
+  titanId,
+}: {
+  task: string
+  titanId: string
+}): string | undefined {
+  const placed = {
+    home: othrysHome(),
+    task,
+  }
+
+  return indexedTaskOwner(placed) === titanId ? indexedTaskFolder(placed) : undefined
+}
+
+function findDocument({
+  file,
+  titanId,
+}: OpenedDocument): string | undefined {
+  const [
+    , task,
+    inTask,
+  ] = TASK_DOCUMENT.exec(file) ?? []
+  const parts = (inTask ?? file).slice(DOCUMENTS.length).split('/')
+  const isPlain = parts.every(part => part && !part.startsWith('.') && !/[\\\0]/.test(part))
+  const home = task ? ownTaskFolder({
+    task,
+    titanId,
+  }) : othrysHome()
+  const root = home && documentsDir({ home })
+  const path = root && join(
     root,
     ...parts,
   )
-  const isDocument = isPlain && EXTENSIONS.includes(extname(file)) && isInside({
+  const isDocument = path && isPlain && EXTENSIONS.includes(extname(file)) && isInside({
     root,
     path,
   })
+  const isOwnFolder = !task || (home && root && isInside({
+    root: home,
+    path: root,
+  }))
 
-  if (!isDocument) {
+  return isDocument && isOwnFolder ? path : undefined
+}
+
+function documentPath({ ...opened }: OpenedDocument): string {
+  const path = findDocument(opened)
+
+  if (!path) {
     throw new TitanError({
-      message: `${file} is not a document`,
+      message: `${opened.file} is not a document`,
       code: 'VALIDATION_ERROR',
     })
   }
@@ -356,18 +402,21 @@ function documentPath({ file }: { file: string }): string {
   return path
 }
 
-export const readDocument = ({ file }: { file: string }) => readFileSync(
-  documentPath({ file }),
+export function documentTitle({ ...opened }: OpenedDocument): string | undefined {
+  const path = findDocument(opened)
+
+  return path && titleOf({ path })
+}
+
+export const readDocument = ({ ...opened }: OpenedDocument) => readFileSync(
+  documentPath(opened),
   'utf8',
 )
 
 export const saveDocument = ({
-  file,
   text,
-}: {
-  file: string
-  text: string
-}) => replaceFile({
-  path: documentPath({ file }),
+  ...opened
+}: OpenedDocument & { text: string }) => replaceFile({
+  path: documentPath(opened),
   text,
 })
