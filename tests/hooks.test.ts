@@ -17,6 +17,7 @@ import fs, { chmodSync, existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSy
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { oldQuotaTool } from './setup/quota.ts'
 import { git } from './setup/upgrade.ts'
 import { removeScratch } from './setup/scratch.ts'
 
@@ -1466,6 +1467,42 @@ test(
       '',
     )
     expect(await missing({ gh: file })).not.toContain('gh')
+  },
+)
+
+test(
+  'setup check names a newer quota-axi until it is updated, and an update that fails says why',
+  async () => {
+    const titan = await othrys.titan()
+
+    const quotaRow = async () => {
+      const { missing = [] } = parsed(await operation({
+        env: process.env,
+        args: [
+          'setup',
+          'check',
+          '--titan',
+          titan.id,
+        ],
+      }))
+
+      return missing.find((item: { name: string }) => item.name === 'quota-axi')
+    }
+
+    const update = [
+      'setup',
+      'quota-axi',
+    ]
+    expect(await quotaRow()).toBeUndefined()
+
+    oldQuotaTool({ stuck: true })
+    expect((await quotaRow()).missing).toBe('quota-axi 0.1.75 is out and 0.1.74 is installed')
+    const refused = await titan.ownerRefused({ args: update })
+    expect(refused.error).toContain('Failed to upgrade quota-axi')
+
+    oldQuotaTool()
+    await titan.owner({ args: update })
+    expect(await quotaRow()).toBeUndefined()
   },
 )
 
