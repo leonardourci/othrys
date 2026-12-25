@@ -714,6 +714,7 @@ export async function startTask({
         ...started,
         level: dispatch?.level,
         why: dispatch?.reason,
+        warnings: dispatch?.warnings,
       },
       unqueued,
     })
