@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import type { Locator } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { taskFolder } from '../setup/task-folder.ts'
@@ -645,6 +645,14 @@ const TALL_ENOUGH_FOR_EVERY_PICTURE_IN_SIGHT = {
   height: 2400,
 }
 
+const titanChat = ({
+  page,
+  titanId,
+}: {
+  page: Page
+  titanId: string
+}) => page.locator(`[data-titan-workspace="${titanId}"] .titan-chat`)
+
 const savePicture = ({ path }: { path: string }) => {
   mkdirSync(
     dirname(path),
@@ -725,13 +733,17 @@ test(
       },
     )
     await page.reload()
-    const reply = page.locator('.titan-chat .message-block')
-    const pictures = page.locator('.titan-chat .chat-picture')
-    const loading = page.locator('.titan-chat .chat-picture-place[data-loading]')
+    const chat = titanChat({
+      page,
+      titanId: asker.id,
+    })
+    const reply = chat.locator('.message-block')
+    const pictures = chat.locator('.chat-picture')
+    const loading = chat.locator('.chat-picture-place[data-loading]')
     await expect.poll(() => loading.count()).toBe(5)
     const below = reply.getByText('Not ours: ~/Desktop/shown.png')
-    const gone = page.locator('.titan-chat .chat-picture-place').last()
-    const stream = page.locator('.titan-chat .chat-stream')
+    const gone = chat.locator('.chat-picture-place').last()
+    const stream = chat.locator('.chat-stream')
     const room = () => stream.evaluate(element => element.scrollHeight)
     const before = await room()
     const { height: placeOfGone } = (await gone.boundingBox())!
@@ -795,7 +807,10 @@ test(
       titanId: asker.id,
       engine: 'chromium',
     })
-    const chat = page.locator('.titan-chat')
+    const chat = titanChat({
+      page,
+      titanId: asker.id,
+    })
     const messages = chat.locator('.chat-messages')
     await chat.getByText('Last: documents/late/two.png').waitFor()
     savePicture({
@@ -863,7 +878,7 @@ test(
     )
     savePicture({ path })
     othrys.claude.plan({
-      text: 'Where is it?',
+      match: ({ text }) => text.includes('Where is it?'),
       reply: `Here: ${path}`,
     })
     await asker.owner({
@@ -893,8 +908,12 @@ test(
       { name: 'screen.png' },
     )
     await expect.poll(() => picture.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
-    await page.locator('.titan-chat').getByText('Its picture is')
+    const chat = titanChat({
+      page,
+      titanId: asker.id,
+    })
+    await chat.getByText('Its picture is')
       .waitFor()
-    expect(await page.locator('.titan-chat .chat-picture').count()).toBe(0)
+    expect(await chat.locator('.chat-picture').count()).toBe(0)
   },
 )
