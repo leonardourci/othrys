@@ -10,7 +10,6 @@ import { TASK_JSON, taskJsonText } from './task-json.ts'
 import { applyTaskJsonEdit, findTaskJsonEdit, reportTaskJsonProblem } from './task-json-edit.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { liveTask } from './select.ts'
-import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 
 export const STATE_FILE = 'state.md'
 
@@ -159,7 +158,6 @@ export function* writeTaskStateSteps({
       card,
     ])),
   }
-  const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions: state.sessions ?? {} })
 
   const now = Date.now()
   const recheckedAtByTitan = writtenFilesRecheckedAt.get(written) ?? new Map<string, number>()
@@ -213,7 +211,6 @@ export function* writeTaskStateSteps({
           state,
           card,
           queued,
-          sessionsWithWorkingChild,
         }),
         recheck: recheckWrittenFiles,
         budget,
@@ -265,7 +262,6 @@ export function* writeTaskStateSteps({
           state,
           card,
           titan,
-          sessionsWithWorkingChild,
         }),
         recheck: recheckWrittenFiles,
         budget,
