@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { PageAccount } from '#usage/usage.service.ts'
 import type { PlanWindow } from '#workers/provider.ts'
 import { RefreshButton } from '#web-shared/ui/refresh-button.tsx'

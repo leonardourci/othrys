@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Machine } from '#machines/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { RowActions } from '#web-machines/row-details.tsx'
 import { MachinesTab } from '#web-machines/machines-tab.tsx'
 import { rangeReaching, type RangeId } from '#web-machines/ranges.ts'

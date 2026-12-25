@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MemoryFile } from '#memory/files.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
 
 const AUTOSAVE_MS = 800

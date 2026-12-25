@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { HistoryPoint, MachineHistory } from '#machines/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { MINUTE_MS, type RangeId, type Span } from './ranges.ts'
 import { useLastShown, usePages } from './use-pages.ts'
 

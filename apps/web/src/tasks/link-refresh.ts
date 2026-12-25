@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { log } from '#web-app/log.ts'
 
 const refreshing = new Map<string, Promise<void>>()

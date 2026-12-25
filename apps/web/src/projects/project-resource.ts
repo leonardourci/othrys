@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { TitanProject } from '#projects/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { argument } from '#web-tasks/optimistic.ts'
 import { DEFAULT_LANDING, type LandingChoice } from '#web-tasks/delivery/delivery-fields.tsx'
 import { createSettingsResource } from '#web-shared/settings-resource.ts'

@@ -1,4 +1,4 @@
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, Harness } from '#workers/dispatch-config.ts'
 import type { ModelOption } from '#workers/provider.ts'
 import { useCachedList, useReceivedValue } from '#web-shared/cached-list.ts'

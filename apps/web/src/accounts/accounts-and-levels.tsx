@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, Harness } from '#workers/dispatch-config.ts'
 import { LEVELS, type LevelName } from '#workers/levels.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'

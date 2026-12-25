@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { save, stored } from '#web-app/connection-storage.ts'
+import { save, stored } from '#web-connection/connection-storage.ts'
 import { useStableActions } from './stable.ts'
 
 export interface CachedList<T> {

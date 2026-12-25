@@ -4,7 +4,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ContextMenu } from '#web-shared/ui/menu.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
-import { titanTitle } from './view.ts'
+import { titanTitle } from '#web-app/view.ts'
 
 export interface TitanMenuPlace {
   titan: string

@@ -8,7 +8,7 @@ import { Button, Input } from '#web-shared/ui/controls.tsx'
 import { FolderSearch } from './folder-search.tsx'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { argument } from '#web-tasks/optimistic.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { DEFAULT_LANDING, LandingFields, landingArgs, type LandingChoice } from '#web-tasks/delivery/delivery-fields.tsx'
 
 export function AddProject({
