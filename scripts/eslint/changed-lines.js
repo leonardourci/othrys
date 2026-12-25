@@ -47,7 +47,10 @@ const pathBeforeMove = ({ file }) => {
 
 export default function changedLines({ file }) {
   if (!linesByFile.has(file)) {
-    linesByFile.set(file, readChangedLines({ file }))
+    linesByFile.set(
+      file,
+      readChangedLines({ file }),
+    )
   }
 
   return linesByFile.get(file)
