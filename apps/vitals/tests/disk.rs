@@ -80,6 +80,7 @@ fn the_command_says_nearly_full_on_its_disk_line() {
             memory: None,
             disk: Some(DiskNow::of(&home, time("08:00:40"), space)),
             battery: None,
+            own_use: None,
         };
         reading.to_string()
     };
