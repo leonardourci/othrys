@@ -8,7 +8,7 @@ import { useTouch } from '#web-shared/screen.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { AccountsAndLevels } from '#web-models/accounts-and-levels.tsx'
-import { checksAgain, quotaTone, TONE_BAR, useQuotaWarning } from '#web-models/account-status.tsx'
+import { checksAgain, PALE, quotaTone, showsLastNumbers, TONE_BAR, useQuotaWarning } from '#web-models/account-status.tsx'
 import { useAccountReadings } from '#web-models/use-account-readings.ts'
 import { useCachedList } from '#web-shared/cached-list.ts'
 import { SpentLists, type Spent } from './spent.tsx'
@@ -69,7 +69,7 @@ function PlanBar({ account }: { account: PageAccount }) {
 function AccountPlan({ account }: { account: PageAccount }) {
   return (
     <>
-      <PlanBar account={account} />
+      <div className={showsLastNumbers({ account }) ? PALE : ''}><PlanBar account={account} /></div>
       {account.nextReadAt && <span className="usage-next-read text-meta text-muted">{checksAgain({ at: account.nextReadAt })}</span>}
     </>
   )
