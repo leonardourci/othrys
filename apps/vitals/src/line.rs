@@ -369,20 +369,12 @@ impl WaitingLine {
     }
 
     fn job(&self, id: &str) -> Job {
-        let mut waiting = self.shown().waiting.into_iter();
-        let others = || {
-            Some(
-                self.places
-                    .iter()
-                    .find(|place| place.job.id == id)?
-                    .job
-                    .clone(),
-            )
+        let waiting = self.shown().waiting.into_iter().find(|job| job.id == id);
+        let any = || {
+            let place = self.places.iter().find(|place| place.job.id == id);
+            place.map(|place| place.job.clone())
         };
-        waiting
-            .find(|job| job.id == id)
-            .or_else(others)
-            .expect("it has a place")
+        waiting.or_else(any).expect("it has a place")
     }
 
     fn join(&mut self, asked: Asked, needs: Needs, machine: &Machine, now: DateTime<Utc>) -> usize {
