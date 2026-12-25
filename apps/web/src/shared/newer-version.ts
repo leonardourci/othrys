@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 
 const listeners = new Set<() => void>()
 let waits = false
@@ -8,15 +8,24 @@ export const newerVersionWaits = () => {
   listeners.forEach(changed => changed())
 }
 
-const subscribe: Parameters<typeof useSyncExternalStore>[0] = changed => {
-  listeners.add(changed)
+export function useNewerVersion() {
+  const [
+    waiting,
+    setWaiting,
+  ] = useState(waits)
 
-  return () => {
-    listeners.delete(changed)
-  }
+  useEffect(
+    () => {
+      const update = () => setWaiting(waits)
+      listeners.add(update)
+      update()
+
+      return () => {
+        listeners.delete(update)
+      }
+    },
+    [],
+  )
+
+  return waiting
 }
-
-export const useNewerVersion = () => useSyncExternalStore(
-  subscribe,
-  () => waits,
-)
