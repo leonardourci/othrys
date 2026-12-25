@@ -556,7 +556,9 @@ export async function runCli({
 
     const localCommand = localCommandOf({ command })
 
-    if (remote && (command === 'setup' || localCommand)) {
+    const changesSetup = command === 'setup' && args[1] !== 'check'
+
+    if (remote && (changesSetup || localCommand)) {
       throw new TitanError({
         message: `${command} must run in the local CLI`,
         code: 'VALIDATION_ERROR',

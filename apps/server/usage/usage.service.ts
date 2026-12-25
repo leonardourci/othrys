@@ -535,6 +535,22 @@ async function readModelWindows({
   })
 }
 
+const withLastNumbers = ({
+  account,
+  reading,
+}: {
+  account: Account
+  reading?: AccountReading
+}): AccountReading | undefined => {
+  const { good } = entryFor({ account })
+  const missed = reading?.failed && reading.auth !== 'signed-out'
+
+  return missed && good ? {
+    ...good,
+    failed: true,
+  } : reading
+}
+
 const signedOut = (): AccountReading => ({
   auth: 'signed-out',
   windows: [],
@@ -588,14 +604,18 @@ export async function accountsUsage({
       return usage
     }
 
-    usage.reading = await readAccount({
+    const reading = await readAccount({
       account,
       maxAgeMs: refresh ? 0 : USAGE_MS,
+    })
+    usage.reading = withLastNumbers({
+      account,
+      reading,
     })
     await readModelWindows({
       name,
       account,
-      reading: usage.reading,
+      reading,
     })
 
     return usage
@@ -616,7 +636,10 @@ export const keptUsages = (): AccountUsage[] =>
     })
 
     if (readable({ account })) {
-      usage.reading = lastReading({ account })
+      usage.reading = withLastNumbers({
+        account,
+        reading: lastReading({ account }),
+      })
     }
 
     return usage
