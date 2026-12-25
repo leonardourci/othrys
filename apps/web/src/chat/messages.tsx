@@ -15,7 +15,11 @@ import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SavedTaskLabels,TaskReference,TaskReferencesProvider,type TaskReferenceData } from '#web-tasks/task-reference.tsx'
 import { columnLook } from '#web-tasks/view.ts'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject, type ReactNode, type KeyboardEvent as KeyEvent, useContext } from 'react'
+import {
+  memo,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,
+  type ComponentProps,type RefObject,type ReactNode,
+  type KeyboardEvent as KeyEvent,
+} from 'react'
 import { useTouch } from '#web-shared/screen.ts'
 import { clock } from '#web-shared/time.ts'
 import { ChatTokensContext } from './chat-token-text.tsx'
