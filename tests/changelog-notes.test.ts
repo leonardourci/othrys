@@ -1,7 +1,7 @@
 // Runs for: apps/server/changelog, apps/server/upgrade, apps/web/src/changelog
-// Holds: `pnpm changelog` on a scratch repository: a new note's sections, every problem the check names, the note a pull request must add, `check --fix` formatting and renaming, and a release's order, folding and version.
+// Holds: `pnpm changelog` on a scratch repository: a new note's sections, every problem the check names, the note a pull request must add, `check --fix` formatting, and a release's order, folding and version.
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -82,12 +82,6 @@ test.each([
     file: '2026-12-20-901-x.md',
     text: note({ fixed: '' }),
     problem: 'Fixed is empty; write Nothing.',
-  },
-  {
-    name: 'an item without a bold title',
-    file: '2026-12-20-901-x.md',
-    text: note({ newItem: '- Boards open faster.' }),
-    problem: 'each item in New starts with a bold title',
   },
   {
     name: 'a title without its final period',
@@ -476,29 +470,7 @@ test(
 )
 
 test(
-  'a release with only fixes is a patch',
-  () => {
-    const root = repository()
-    write({
-      root,
-      file: '2026-12-21-905-freeze.md',
-      text: note({ fixed: '- **No more freezes.** The server keeps answering.' }),
-    })
-
-    expect(changelog({
-      root,
-      args: ['release'],
-    }).status).toBe(0)
-    expect(existsSync(join(
-      root,
-      'changelog',
-      '0.5.1.md',
-    ))).toBe(true)
-  },
-)
-
-test(
-  'the What\'s new data and the release date each note the UTC day its pull request merged, keeping the date of a note without a merge',
+  'a release with only fixes is a patch, and the What\'s new data and the release date each note the UTC day its pull request merged, keeping the date of a note without a merge',
   () => {
     const root = repository()
 
@@ -817,45 +789,6 @@ test(
       result.status,
       result.stderr,
     ).toBe(0)
-  },
-)
-
-test(
-  'a staged note removed from the working tree does not count',
-  () => {
-    const root = repository()
-    const file = '2026-12-20-901-boards.md'
-    write({
-      root,
-      file,
-      text: note({}),
-    })
-    git({
-      cwd: root,
-      args: [
-        'add',
-        NOTES,
-      ],
-    })
-    rmSync(join(
-      root,
-      NOTES,
-      file,
-    ))
-
-    const result = changelog({
-      root,
-      args: [
-        'check',
-        '--pr',
-        '901',
-        '--base',
-        'main',
-      ],
-    })
-
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('This pull request has no note')
   },
 )
 

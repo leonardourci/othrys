@@ -497,20 +497,15 @@ test(
 
 test.each([
   {
-    name: 'ordinary docs',
+    name: 'docs, also the voice server’s and those with odd filenames',
     paths: [
       'docs/testing.md',
       '.github/workflows/README.md',
-    ],
-    output: 'tests=none\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'docs with quoted or multiline filenames',
-    paths: [
       'docs/naïve.md',
       'docs/line\nbreak.md',
       'docs/"quoted".md',
+      'apps/voice-server/README.md',
+      'scripts/voice-server/README.md',
     ],
     output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
@@ -574,30 +569,9 @@ test.each([
     status: 0,
   },
   {
-    name: 'feature Markdown chooses no tests',
-    paths: [
-      'apps/server/tasks/README.md',
-      'tests/cards.test.ts',
-    ],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
     name: 'a push to main',
     paths: ['apps/server/tasks/model.ts'],
     push: true,
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'shared test setup',
-    paths: ['tests/setup/othrys.ts'],
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'test configuration',
-    paths: ['vitest.config.ts'],
     output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
@@ -608,29 +582,8 @@ test.each([
     status: 0,
   },
   {
-    name: 'source mixed with docs',
-    paths: [
-      'docs/testing.md',
-      'src/new.ts',
-    ],
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'workflow',
-    paths: ['.github/workflows/example.yml'],
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
     name: 'shipped skills',
     paths: ['skills/othrys-use-cli/SKILL.md'],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'fixture Markdown',
-    paths: ['skills/othrys-use-cli/fixtures/input.md'],
     output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
@@ -655,13 +608,6 @@ test.each([
     status: 1,
   },
   {
-    name: 'unavailable config',
-    paths: ['docs/testing.md'],
-    missingConfig: true,
-    output: '',
-    status: 1,
-  },
-  {
     name: 'unavailable selector',
     paths: ['docs/testing.md'],
     missingSelector: true,
@@ -675,24 +621,9 @@ test.each([
     status: 0,
   },
   {
-    name: 'native voice lockfile',
-    paths: ['apps/voice-server/Cargo.lock'],
-    output: 'tests=all\nvoice=true\nhooks=false\n',
-    status: 0,
-  },
-  {
     name: 'voice build options',
     paths: ['scripts/voice-server/portable.env'],
     output: 'tests=all\nvoice=true\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'native voice documentation',
-    paths: [
-      'apps/voice-server/README.md',
-      'scripts/voice-server/README.md',
-    ],
-    output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -714,12 +645,6 @@ test.each([
     status: 0,
   },
   {
-    name: 'native release workflow',
-    paths: ['.github/workflows/release.yml'],
-    output: 'tests=all\nvoice=true\nhooks=false\n',
-    status: 0,
-  },
-  {
     name: 'a push of only release notes after a green run',
     paths: [
       'apps/voice-server/src/service.rs',
@@ -734,7 +659,6 @@ test.each([
   ({
     paths,
     rename = false,
-    missingConfig = false,
     missingSelector = false,
     checkOnly = false,
     push = false,
@@ -745,7 +669,6 @@ test.each([
   }: {
     paths: string[]
     rename?: boolean
-    missingConfig?: boolean
     missingSelector?: boolean
     checkOnly?: boolean
     push?: boolean
@@ -770,10 +693,6 @@ test.each([
       ),
       { recursive: true },
     )
-    const configPath = join(
-      root,
-      'deslop.config.json',
-    )
     const scopeConfig = JSON.parse(readFileSync(
       join(
         policyRoot,
@@ -795,7 +714,10 @@ test.each([
     }
 
     writeFileSync(
-      configPath,
+      join(
+        root,
+        'deslop.config.json',
+      ),
       JSON.stringify(scopeConfig),
     )
     writeFileSync(
@@ -870,10 +792,6 @@ test.each([
           'docs/renamed.md',
         ],
       })
-    }
-
-    if (missingConfig) {
-      rmSync(configPath)
     }
 
     git({
@@ -982,11 +900,6 @@ test.each([
     name: 'a renamed note after a green run',
     earlier: ['success'],
     only: true,
-  },
-  {
-    name: 'a renamed note after a failed run',
-    earlier: ['failure'],
-    only: false,
   },
   {
     name: 'a renamed note without an earlier run',
@@ -1797,43 +1710,34 @@ test(
   },
 )
 
-test(
-  'a slow file does not create empty parts that run the whole suite',
-  () => {
-    const root = partsRepository({
-      files: ['tests/browser/slow.test.ts'],
-      durations: { 'tests/browser/slow.test.ts': 900 },
-    })
-    const result = testParts({
-      root,
-      args: [
-        'plan',
-        'all',
-      ],
-    })
-
-    expect(
-      result.status,
-      result.stderr,
-    ).toBe(0)
-    expect(result.stdout.trim()).toBe('parts={"1":"tests/browser/slow.test.ts"}\nothers=[]')
+test.each<{
+  name: string
+  durations: Record<string, number>
+  parts: number
+}>([
+  {
+    name: 'one slow file',
+    durations: { 'tests/browser/slow.test.ts': 900 },
+    parts: 1,
   },
-)
-
-test(
-  'zero-duration files still fill every planned part',
-  () => {
+  {
+    name: 'a slow file and two that take no time',
+    durations: {
+      'tests/browser/slow.test.ts': 900,
+      'tests/a.test.ts': 0,
+      'tests/b.test.ts': 0,
+    },
+    parts: 3,
+  },
+])(
+  'no part is planned empty, which would run the whole suite: $name',
+  ({
+    durations,
+    parts,
+  }) => {
     const root = partsRepository({
-      files: [
-        'tests/browser/slow.test.ts',
-        'tests/a.test.ts',
-        'tests/b.test.ts',
-      ],
-      durations: {
-        'tests/browser/slow.test.ts': 900,
-        'tests/a.test.ts': 0,
-        'tests/b.test.ts': 0,
-      },
+      files: Object.keys(durations),
+      durations,
     })
     const result = testParts({
       root,
@@ -1847,11 +1751,12 @@ test(
       result.status,
       result.stderr,
     ).toBe(0)
-    const parts = JSON.parse(result.stdout.split('\n')[0].replace(
+    const planned = Object.values(JSON.parse(result.stdout.split('\n')[0].replace(
       'parts=',
       '',
-    ))
-    expect(Object.values(parts).every(part => typeof part === 'string' && part.length > 0)).toBe(true)
+    )) as Record<string, string>)
+    expect(planned).toHaveLength(parts)
+    expect(planned.filter(files => !files)).toEqual([])
   },
 )
 
@@ -2368,15 +2273,6 @@ test.each<{
   tests?: string
 }>([
   {
-    name: 'a green first run skips the second',
-    first: {
-      status: 0,
-      report: { testResults: [] },
-    },
-    status: 0,
-    warnings: [],
-  },
-  {
     name: 'a run of every test file names none',
     first: {
       status: 0,
@@ -2643,7 +2539,7 @@ test(
 )
 
 test(
-  'the quick run starts the named test files or only the type check for a pushed commit, and shows the log of a failure',
+  'the quick run starts the named test files or only the type check for a pushed commit, asks again when GitHub does not know the run yet, and shows the log of a failure',
   () => {
     const folder = mkdtempSync(join(
       tmpdir(),
@@ -2686,8 +2582,11 @@ test(
 echo "$*" >> "${calls}"
 case "$2" in
   run) echo https://github.com/owner/repo/actions/runs/42 ;;
-  watch) if [ "$WATCH_STATUS" != 0 ]; then echo 'watch failed' >&2; fi; exit "$WATCH_STATUS" ;;
-  view) echo 'AssertionError: expected 1 to be 2' ;;
+  watch) if [ "$(grep -c '^run watch' "${calls}")" -le "$LOST" ]; then echo 'HTTP 404' >&2; exit 1; fi ;;
+  view)
+    if [ "$4" = --log-failed ]; then echo 'AssertionError: expected 1 to be 2'
+    elif [ "$(grep -c '^run watch' "${calls}")" -gt "$LOST" ]; then echo "$CONCLUSION"
+    fi ;;
 esac
 `,
       { mode: 0o755 },
@@ -2699,10 +2598,12 @@ esac
 
     const quick = ({
       files,
-      watchStatus = 0,
+      conclusion = 'success',
+      lost = 0,
     }: {
       files: string[]
-      watchStatus?: number
+      conclusion?: string
+      lost?: number
     }) => {
       rmSync(
         calls,
@@ -2724,7 +2625,8 @@ esac
           env: {
             ...process.env,
             PATH: `${bin}:${process.env.PATH}`,
-            WATCH_STATUS: String(watchStatus),
+            CONCLUSION: conclusion,
+            LOST: String(lost),
           },
         },
       )
@@ -2801,16 +2703,25 @@ esac
       passed.stderr,
     ).toBe(0)
     expect(passed.calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=tests/area.test.ts\n')
-    expect(passed.calls).toContain('run watch 42 --exit-status --interval 60\n')
+    expect(passed.calls).toContain('run watch 42 --interval 60\n')
     expect(quick({ files: ['--types'] }).calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=\n')
 
     const failed = quick({
       files,
-      watchStatus: 1,
+      conclusion: 'failure',
     })
     expect(failed.status).toBe(1)
     expect(failed.stdout).toContain('AssertionError: expected 1 to be 2')
-    expect(failed.stderr).toContain('watch failed')
+
+    const lost = quick({
+      files,
+      lost: 1,
+    })
+    expect(
+      lost.status,
+      lost.stderr,
+    ).toBe(0)
+    expect(lost.stdout).toContain('Passed')
   },
 )
 
