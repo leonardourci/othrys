@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { titanDir } from '#core/home-migration.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import { nativeHome } from '#core/native-home.ts'
+import { closeNativeHomes, nativeHome } from '#core/native-home.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { localToken } from '#core/server-state.ts'
 import { startOthrys, until } from './setup/othrys.ts'
@@ -280,6 +280,7 @@ test(
     await titan.chat({ text: 'Thank you' })
     const port = app.port()
     await app.stop()
+    await closeNativeHomes()
     let release = () => {}
     gate.wait = new Promise<void>(resolve => {
       release = resolve

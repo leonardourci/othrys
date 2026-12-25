@@ -1,5 +1,6 @@
 import { beforeAll, expect, test, vi } from 'vitest'
 import type { Route } from 'playwright-core'
+import { closeNativeHomes } from '#core/native-home.ts'
 import { startOthrys, until } from '../setup/othrys.ts'
 import { nextFrames, openTitan } from './page.ts'
 
@@ -34,6 +35,40 @@ beforeAll(async () => {
   app = await startOthrys()
 })
 
+async function pausedStart() {
+  const port = app.port()
+  await app.stop()
+  // An open home has nothing to load, so the start would not pause.
+  await closeNativeHomes()
+  const loading = Promise.withResolvers<void>()
+  const paused = Promise.withResolvers<boolean>()
+  gate.wait = loading.promise
+  gate.entered = () => paused.resolve(true)
+  gate.armed = true
+  const starting = app.start()
+
+  const finish = async () => {
+    gate.armed = false
+    loading.resolve()
+    await starting
+  }
+
+  try {
+    expect(await Promise.race([
+      paused.promise,
+      starting.then(() => false),
+    ])).toBe(true)
+  } catch (error) {
+    await finish()
+    throw error
+  }
+
+  return {
+    port,
+    finish,
+  }
+}
+
 test(
   'a page opened during recovery shows saved cards and chat read-only, then becomes live',
   async () => {
@@ -55,23 +90,12 @@ test(
         'Saved startup conversation',
       ],
     })
-    const port = app.port()
-    await app.stop()
-    let release = () => {}
-    gate.wait = new Promise<void>(resolve => {
-      release = resolve
-    })
-    const paused = new Promise<boolean>(resolve => {
-      gate.entered = () => resolve(true)
-    })
-    gate.armed = true
-    const starting = app.start()
+    const {
+      port,
+      finish,
+    } = await pausedStart()
 
     try {
-      expect(await Promise.race([
-        paused,
-        starting.then(() => false),
-      ])).toBe(true)
       const page = await openTitan({
         port,
         titanId: titan.id,
@@ -201,8 +225,7 @@ test(
       expect(await workspace.getAttribute('data-starting')).toBe('true')
       expect(await reply.isEditable()).toBe(false)
 
-      release()
-      await starting
+      await finish()
       await until({
         what: 'live connection',
         check: async () => await workspace.getAttribute('data-connected') === 'true',
@@ -216,9 +239,7 @@ test(
         { exact: true },
       ).isVisible()).toBe(true)
     } finally {
-      gate.armed = false
-      release()
-      await starting
+      await finish()
     }
   },
 )
@@ -235,13 +256,11 @@ test(
         'Saved phone conversation',
       ],
     })
-    const port = app.port()
-    await app.stop()
-    const recovered = Promise.withResolvers<void>()
+    const {
+      port,
+      finish,
+    } = await pausedStart()
     const titanReady = Promise.withResolvers<void>()
-    gate.wait = recovered.promise
-    gate.armed = true
-    const starting = app.start()
 
     try {
       const page = await openTitan({
@@ -275,8 +294,7 @@ test(
         .waitFor()
       const { y: savedTop } = (await chat.boundingBox())!
 
-      recovered.resolve()
-      await starting
+      await finish()
       await until({
         what: 'the live board, before its Titan is ready',
         check: async () => await workspace.getAttribute('data-starting') === null,
@@ -290,10 +308,8 @@ test(
         check: async () => await workspace.getAttribute('data-connected') === 'true',
       })
     } finally {
-      gate.armed = false
-      recovered.resolve()
       titanReady.resolve()
-      await starting
+      await finish()
     }
   },
 )
