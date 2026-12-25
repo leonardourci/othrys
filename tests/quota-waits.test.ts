@@ -2994,6 +2994,123 @@ test(
   },
 )
 
+test(
+  'agents a usage limit held back go on one after another, whether resumed or by a waiting message, while a new message starts its agent at once',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const resumed = [
+      'first',
+      'second',
+    ]
+    const folders = new Map<string, string>()
+
+    for (const key of resumed) {
+      const held = app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes(`Brief for ${key}`),
+        hold: true,
+      })
+      onTestFinished(() => held.release())
+      folders.set(
+        key,
+        (await startWorker({
+          titan,
+          key,
+        })).folder,
+      )
+    }
+
+    const messaged = await startWorker({
+      titan,
+      key: 'messaged',
+    })
+    const other = await startWorker({
+      titan,
+      key: 'other',
+      harness: 'codex',
+    })
+    await runOutOfQuota({
+      titan,
+      key: 'last-turn',
+      resetsAt: '2026-12-24T01:00:05Z',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'messaged',
+        '--harness',
+        'claude',
+        '--text',
+        'Go on after the limit',
+      ],
+    })
+    folders.set(
+      'messaged',
+      messaged.folder,
+    )
+    await until({
+      what: 'the working agents to stop for the limit',
+      check: () => {
+        const { cards } = loadTitan({ titanId: titan.id }).state
+
+        const stopped = Object.values(cards).filter(card => card.interruptedWork).length
+        const resumedSessions = app.claude.sessions
+          .filter(session => resumed.some(key => folders.get(key) === session.cwd))
+        const closed = resumedSessions.every(session => session.closed)
+
+        return stopped >= resumed.length && closed
+      },
+    })
+    const heardAgain = ({ key }: { key: string }) => received({
+      harness: 'claude',
+      folder: folders.get(key),
+    }).some(text => text.includes('Read the current task state and continue') || text.includes('Go on after the limit'))
+    const awake = () => [...folders.keys()].filter(key => heardAgain({ key })).length
+
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the first agent to go on',
+      check: () => awake() > 0,
+    })
+    expect(awake()).toBe(1)
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'other',
+        '--harness',
+        'codex',
+        '--text',
+        'A new message meanwhile',
+      ],
+    })
+    await until({
+      what: 'the new message to start its agent',
+      check: () => received({
+        harness: 'codex',
+        folder: other.folder,
+      }).some(text => text.includes('A new message meanwhile')),
+    })
+    expect(awake()).toBeLessThan(folders.size)
+
+    for (const count of [
+      2,
+      3,
+    ]) {
+      await until({
+        what: `${count} agents to go on`,
+        check: () => awake() >= count,
+      })
+      expect(awake()).toBe(count)
+    }
+  },
+)
+
 const quotaWindows = ({
   worker,
   windows,
