@@ -6,21 +6,6 @@ import { useStableActions } from '#web-shared/stable.ts'
 
 const AUTOSAVE_MS = 800
 
-async function sha256({ text }: { text: string }): Promise<string> {
-  const hash = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(text),
-  )
-
-  return Array.from(
-    new Uint8Array(hash),
-    byte => byte.toString(16).padStart(
-      2,
-      '0',
-    ),
-  ).join('')
-}
-
 interface Draft {
   text: string
   base: string
@@ -98,7 +83,7 @@ export function useMemoryText({
           'save',
           file,
           text,
-          await sha256({ text: base }),
+          base,
         ],
       })
       unsavedDrafts.delete(file)

@@ -89,7 +89,6 @@ function Editor({
   save({ fields }: { fields: AccountFields }): Promise<void>
   close(): void
 }) {
-  const [opened] = useState(saved)
   const [
     fields,
     setFields,
@@ -102,9 +101,9 @@ function Editor({
 
   const commit = () => {
     const next = {
-      ...saved,
-      ...fields.label === opened.label ? {} : { label: fields.label.trim() },
-      ...fields.folder === opened.folder ? {} : { folder: fields.folder.trim() },
+      ...fields,
+      label: fields.label.trim(),
+      folder: fields.folder.trim(),
     }
     const found = fieldsProblem({ fields: next })
 

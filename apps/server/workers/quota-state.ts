@@ -55,7 +55,7 @@ export const accountTryKey = ({
 }) => `${account}|${titanId}:${task}`
 
 export const quotaModelFamily = ({limit}: {limit:string}): string | undefined =>
-  /^(\S+) week$/i.exec(limit)?.[1]
+  /^(Opus|Sonnet) week$/i.exec(limit)?.[1]
 
 export function accountWait({
   waits,

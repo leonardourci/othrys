@@ -136,27 +136,6 @@ export function sharedSettingFlags({
 
   if (HELPER_FLAGS.some(flag => values[flag] !== undefined)) {
     const current = readSettings({ titanId }).settings.helper
-    const list = typeof current === 'object' && 'models' in current && values.helper === undefined ? current : undefined
-
-    if (list) {
-      const others = HELPER_FLAGS.filter(flag => flag !== 'helper-effort' && values[flag] !== undefined)
-
-      if (others.length) {
-        throw new TitanError({
-          message: `This Titan’s helper is a list of models, so ${others.map(flag => `--${flag}`).join(' and ')} would replace it`,
-          code: 'VALIDATION_ERROR',
-          help: ['Name one agent with --helper to replace the list, or change the list in Settings › Models'],
-        })
-      }
-
-      patch.helper = {
-        ...list,
-        effort: String(values['helper-effort']),
-      }
-
-      return patch
-    }
-
     const agent = typeof current === 'object' && !('models' in current) ? current : undefined
     const harness = values.helper ?? agent?.harness ?? titanConfig({ state: loadTitan({ titanId }).state }).titan.agent?.harness ?? 'claude'
     const helperHarness = knownHarness({ name: harness })

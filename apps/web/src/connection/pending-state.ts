@@ -1,4 +1,4 @@
-import { commandBytes, messageLimit } from '#core/server-protocol.ts'
+import { commandBytes, MAX_MESSAGE_BYTES } from '#core/server-protocol.ts'
 import type { TitanState } from '#core/model.ts'
 import { argument, optimisticState, type Edit } from '#web-tasks/optimistic.ts'
 import { CommandFailure, createPendingResource } from '#web-shared/pending-intents.ts'
@@ -149,16 +149,14 @@ export function commandArguments({
     id,
   ] : edit.args
 
-  const limit = messageLimit({ name: edit.name })
-
   if (commandBytes({
     id,
     name: edit.name,
     args,
     scope,
-  }) > limit) {
+  }) > MAX_MESSAGE_BYTES) {
     throw new CommandFailure({
-      message: `Message exceeds the ${limit / 1024} KiB limit. Shorten the draft or file contents. Draft kept.`,
+      message: 'Message exceeds the 64 KiB limit. Shorten the draft or file contents. Draft kept.',
       code: 'MESSAGE_TOO_LARGE',
     })
   }

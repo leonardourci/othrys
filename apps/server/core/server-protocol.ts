@@ -4,11 +4,6 @@ import { repeatable, waitsOnAgent } from './command-registry.ts'
 export const MAX_BODY = 1 << 20
 
 export const MAX_MESSAGE_BYTES = 64 * 1024
-export const MAX_SAVE_BYTES = 16 * 1024 * 1024
-
-export const messageLimit = ({ name }: { name: unknown }): number =>
-  name === 'memory' ? MAX_SAVE_BYTES : MAX_MESSAGE_BYTES
-
 const OWNER_COMMAND_TIMEOUT_MS = 60_000
 const REPLY_COMMAND_TIMEOUT_MS = 140_000
 const CLONE_CONFIRMATION_MS = 20_000
