@@ -197,9 +197,9 @@ export async function fakeVitals({
       })
     }
 
-    if (req.method === 'POST' && ran) {
+    if (req.method === 'POST' && keptRuns) {
       const told = await readBody({ req }) as unknown as Ran
-      const known = ran.find(run => run.id === told.id)
+      const known = keptRuns.find(run => run.id === told.id)
 
       if (known) {
         Object.assign(
@@ -207,7 +207,7 @@ export async function fakeVitals({
           told,
         )
       } else {
-        ran.push(told)
+        keptRuns.push(told)
       }
 
       return answer({ body: told })
@@ -270,7 +270,7 @@ export async function fakeVitals({
     keepRuns: ({ runs }: { runs: Ran[] }) => {
       keptRuns = runs
     },
-    keptRuns: () => ran ?? [],
+    keptRuns: () => keptRuns ?? [],
     sleep: () => {
       awake = false
     },
