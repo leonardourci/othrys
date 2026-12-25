@@ -43,8 +43,7 @@ const LINKING_FILES = [
 export const REMOVING = /\.[a-f0-9-]{36}\.removing$/
 const KIB = 1024
 export const PROGRAM_USES_IT = 'a running process uses its folder'
-// A line number, an anchor, a closing slash and the punctuation of the sentence are not part of the path.
-const AFTER_LINK = /(?:#.*|(?::\d+)+|[.,;:/]+)+$/
+const NOT_PART_OF_PATH = /(?:#.*|(?::\d+)+|[.,;:/]+)+$/
 const OUTSIDE_GIT = 'fatal: not a git repository (or any'
 
 type LeftoverKind = 'packages' | 'build' | 'cache' | 'python environment' | 'clone' | 'temp files' | 'cut-off cleanup' | 'copy' | 'files from its copy'
@@ -181,7 +180,7 @@ export const linksInto = ({
 }): string[] => links.split(folder.link).slice(1)
   .flatMap(rest => {
     const link = /^[^\s"'`<>()[\]]+/.exec(rest)?.[0].replace(
-      AFTER_LINK,
+      NOT_PART_OF_PATH,
       '',
     )
     const outside = !link || link.split('/').some(part => part === '..' || part === '.git')

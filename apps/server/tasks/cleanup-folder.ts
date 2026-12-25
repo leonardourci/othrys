@@ -316,7 +316,7 @@ async function holdsSomething({
   })).length > 0
 }
 
-// A server start checks every kept copy again, and that check holds the task while the first cleanup begins.
+// KEEP: a server start checks every kept copy again, and that check holds the task while the first cleanup begins.
 async function waitForSettling({
   titanId,
   task,

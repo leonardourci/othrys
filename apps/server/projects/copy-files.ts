@@ -67,8 +67,7 @@ function freeName({ path }: { path: string }): string {
   return `${path}.${number}`
 }
 
-// Leaves what the project's own folder has identically, so only files that would be lost move.
-async function moveOut({
+async function moveOutWhatProjectLacks({
   from,
   to,
   inProject,
@@ -83,7 +82,7 @@ async function moveOut({
 
   if (isFolder && (alsoInProject || alreadyThere)) {
     for (const name of await readdir(from)) {
-      await moveOut({
+      await moveOutWhatProjectLacks({
         from: join(
           from,
           name,
@@ -183,7 +182,7 @@ async function moveIgnoredFiles({
       continue
     }
 
-    await moveOut({
+    await moveOutWhatProjectLacks({
       from,
       to: join(
         to,
@@ -223,7 +222,6 @@ export async function emptyForPool({
   })
 }
 
-// `path` is where the copy or a worktree inside it is now, `inside` its old place within the copy.
 export async function takeOutFiles({
   path,
   inside,
@@ -272,18 +270,17 @@ export async function takeOutFiles({
       continue
     }
 
-    // A page needs the files beside it, so new files are copied as Git lists them, by folder.
-    const entry = entries.find(entry => reaches({
+    const listedWithItsFolder = entries.find(entry => reaches({
       entry,
       link,
     })) ?? link
     const from = join(
       path,
-      entry,
+      listedWithItsFolder,
     )
     const target = join(
       to,
-      entry,
+      listedWithItsFolder,
     )
     await mkdir(
       dirname(target),
