@@ -386,6 +386,57 @@ test(
 )
 
 test(
+  'what ran is searched by its words above the list, without moving the page, and Enter opens the first hit',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const titan = await app.titan()
+    await titan.startTask({ key: 'searched' })
+    const { id } = await titan.task({ key: 'searched' })
+    here.keepRuns({
+      runs: [
+        {
+          name: 'Othrys task',
+          ref: id as string,
+          start: '2026-01-05T10:20:00Z',
+          end: '2026-01-05T10:40:00Z',
+        },
+        {
+          name: 'Android build',
+          start: '2026-01-05T10:48:00Z',
+        },
+      ],
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await page.clock.setSystemTime('2026-01-05T11:00:00Z')
+    await openMachine({ usage })
+    const field = usage.getByRole(
+      'combobox',
+      { name: 'Search what ran here' },
+    )
+    const rows = usage.locator('.ran-row')
+    await field.waitFor()
+    await expect.poll(() => rows.count()).toBe(2)
+    expect(await field.evaluate(element => element === document.activeElement)).toBe(false)
+
+    await field.click()
+    const place = await field.boundingBox()
+    await field.fill('searched task')
+    await expect.poll(() => rows.allInnerTexts()).toEqual(['Task searched'])
+    expect(await field.boundingBox()).toEqual(place)
+    await field.press('Enter')
+    await usage.getByRole(
+      'button',
+      { name: 'Open task' },
+    ).waitFor()
+    await field.press('Escape')
+    await expect.poll(() => rows.count()).toBe(2)
+  },
+)
+
+test(
   'a row shows the long commands of the moment it was clicked at, also of a task in another Titan',
   async () => {
     const here = await fakeVitals({ history: 'filled' })

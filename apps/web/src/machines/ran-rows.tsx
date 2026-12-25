@@ -1,6 +1,9 @@
-import { Fragment, memo, useState } from 'react'
+import { Fragment, memo, useMemo, useState } from 'react'
+import { filterRows, prepareRow, type Range } from '#titan/suggestion-matches.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
+import { MatchedText } from '#web-shared/ui/matched-text.tsx'
+import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { placeIn, WIDTH } from './chart.tsx'
 import type { RangeId, Span } from './ranges.ts'
 import { RowDetails, type RowActions } from './row-details.tsx'
@@ -80,7 +83,13 @@ const RanLine = memo(({
   runs,
   picked,
   pick,
+  id: rowId,
+  marked,
+  ranges,
 }: {
+  id: string
+  marked: boolean
+  ranges: Range[]
   row: ShownRow
   span: Span
   runs: boolean
@@ -90,7 +99,7 @@ const RanLine = memo(({
   const place = 'ran-row grid! min-h-7.5 grid-cols-machine-chart items-center py-1.25 max-phone:grid-cols-machine-chart-phone'
   const line = (
     <>
-      <span className={`block truncate text-left text-meta max-phone:col-span-full ${runs ? 'font-bold text-ink' : 'font-normal text-muted'}`}>{title}</span>
+      <span className={`block truncate text-left text-meta max-phone:col-span-full ${runs ? 'font-bold text-ink' : 'font-normal text-muted'} [&_mark]:bg-gold-wash [&_mark]:text-inherit`}><MatchedText text={title} ranges={ranges} /></span>
       <span className="col-start-3 block touch-pan-y max-phone:col-start-2" data-plot>
         <svg
           className={`ran-bars block h-4 w-full ${runs ? 'text-teal' : 'text-slate opacity-40'}`}
@@ -112,7 +121,8 @@ const RanLine = memo(({
 
   return opens ? (
     <Button
-      className={`${place} w-full gap-0 rounded-none border-0 px-0 hover:underline`}
+      id={rowId}
+      className={`${place} w-full gap-0 rounded-none border-0 px-0 hover:underline ${marked ? 'bg-hover' : ''}`}
       aria-expanded={picked}
       onClick={({
         target,
@@ -127,7 +137,7 @@ const RanLine = memo(({
       })}
     >{line}
     </Button>
-  ) : <div className={place}>{line}</div>
+  ) : <div id={rowId} className={`${place} ${marked ? 'bg-hover' : ''}`}>{line}</div>
 })
 
 export function RanRows({
@@ -170,35 +180,84 @@ export function RanRows({
     },
   })
   const runningNow = new Set(running)
+  const search = useListSearch()
+  const prepared = useMemo(
+    () => rows.map(item => prepareRow({ item })),
+    [rows],
+  )
+  const found = useMemo(
+    () => filterRows({
+      rows: prepared,
+      query: search.query,
+    }),
+    [
+      prepared,
+      search.query,
+    ],
+  )
+
+  const openRow = ({ index }: { index: number }) => {
+    const { item } = found[index]!.row
+
+    if (item.opens) {
+      pick({ id: item.id })
+    }
+  }
+
+  if (!rows.length) {
+    return null
+  }
+
+  // Keeps the charts and the field where they are while the list gets shorter.
+  const roomBelow = search.query ? 'min-h-dialog-height' : ''
 
   return (
-    <ul className={pale ? 'opacity-40' : ''} aria-label="What ran here">
-      {rows.map(row => (
-        <Fragment key={row.id}>
-          <li className="border-t border-subtle skip-offscreen-row">
-            <RanLine
-              row={row}
-              span={span}
-              runs={runningNow.has(row)}
-              picked={picked?.id === row.id}
-              pick={pick}
-            />
-          </li>
-          {row.opens && picked?.id === row.id && (
-            <li className="relative z-1">
-              <RowDetails
-                title={row.title}
-                opens={row.opens}
-                spans={row.spans}
-                span={span}
-                at={picked.at}
-                range={range}
-                actions={actions}
-              />
-            </li>
-          )}
-        </Fragment>
-      ))}
-    </ul>
+    <div className={roomBelow}>
+      <SearchedList
+        label="Search what ran here"
+        search={search}
+        hits={found.length}
+        inline
+        open={openRow}
+      >
+        <ul className={pale ? 'opacity-40' : ''} aria-label="What ran here">
+          {found.map((
+            {
+              row: { item: row },
+              ranges,
+            },
+            index,
+          ) => (
+            <Fragment key={row.id}>
+              <li className="border-t border-subtle skip-offscreen-row">
+                <RanLine
+                  id={search.row({ index }).id}
+                  marked={index === search.marked}
+                  ranges={ranges}
+                  row={row}
+                  span={span}
+                  runs={runningNow.has(row)}
+                  picked={picked?.id === row.id}
+                  pick={pick}
+                />
+              </li>
+              {row.opens && picked?.id === row.id && (
+                <li className="relative z-1">
+                  <RowDetails
+                    title={row.title}
+                    opens={row.opens}
+                    spans={row.spans}
+                    span={span}
+                    at={picked.at}
+                    range={range}
+                    actions={actions}
+                  />
+                </li>
+              )}
+            </Fragment>
+          ))}
+        </ul>
+      </SearchedList>
+    </div>
   )
 }
