@@ -647,7 +647,6 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             titan: stage.id,
             state,
             events: stage.pending,
-            dirty: stateSaved,
           })
           const observations = stage.pending.filter(event => !durableEvent({ event }))
           stage.held.changes = stage.held.changes.concat(observations).slice(-RECENT_CHANGES)

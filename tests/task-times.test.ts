@@ -464,10 +464,6 @@ test(
         for (const cache of [
           join(
             titanDir,
-            'snapshot.json',
-          ),
-          join(
-            titanDir,
             'state.json',
           ),
           timesFileOf({ task: id }),

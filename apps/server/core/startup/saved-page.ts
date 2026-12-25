@@ -3,9 +3,7 @@ import { restoreTurns } from '#core/activity-log.ts'
 import { titanThreadView } from '#titan/thread-view.ts'
 import { wireThread } from '#titan/thread-wire.ts'
 import { traces } from '#preferences/view.ts'
-import { snapshotFromStateFilesSteps } from '#core/card-files.ts'
-import { readSnapshot } from '#store/snapshot.ts'
-import { cachedMemory } from '#store/file-memory.ts'
+import { readSavedMemorySteps } from '#core/card-files.ts'
 import { finishLoadingAsync, LOADING_YIELD_MS } from '#store/loading.ts'
 import { titanIds, titanDir } from '#core/home-migration.ts'
 import { NativePositions, nextNativePosition } from '#core/native-positions.ts'
@@ -53,28 +51,22 @@ export async function readSavedHome(): Promise<{
     for (const id of titanIds()) {
       yield
       const dir = titanDir({ titanId: id })
-      let snapshot = readSnapshot({ dir })
-      let cached = snapshot && cachedMemory<NativeState, NativeState>({ snapshot })
+      const saved = yield* readSavedMemorySteps({ dir })
 
-      if (!cached) {
-        snapshot = yield* snapshotFromStateFilesSteps({ dir })
-        cached = snapshot && cachedMemory<NativeState, NativeState>({ snapshot })
-      }
-
-      if (!snapshot || !cached) {
+      if (!saved) {
         continue
       }
 
       const entries = [
-        ...cached.content.titan.accepted.map(entry => ({
+        ...[...saved.titan.accepted.values()].map(entry => ({
           ...entry,
           scope: id,
         })),
-        ...Object.entries(cached.content.tasks).flatMap(([
+        ...[...saved.tasks].flatMap(([
           scope,
-          value,
+          { accepted },
         ]) =>
-          value.accepted.map(entry => ({
+          [...accepted.values()].map(entry => ({
             ...entry,
             scope,
           }))),
@@ -105,7 +97,7 @@ export async function readSavedHome(): Promise<{
       for (const [
         task,
         value,
-      ] of Object.entries(cached.content.tasks)) {
+      ] of saved.tasks) {
         tasks.push([
           task,
           nativeReferences({
@@ -120,7 +112,7 @@ export async function readSavedHome(): Promise<{
       const assembled = assembleNative({
         positions,
         titan: nativeReferences({
-          value: cached.content.titan.value,
+          value: saved.titan.value,
           ids: positions,
           restore: true,
         }) as NativeState,

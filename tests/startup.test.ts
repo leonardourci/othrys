@@ -165,7 +165,6 @@ test(
     }
 
     for (const name of [
-      'snapshot.read',
       'log.read',
       'log.replay',
     ]) {
