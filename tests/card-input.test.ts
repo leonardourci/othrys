@@ -1,4 +1,4 @@
-// Runs for: apps/server/tasks, apps/server/workers, apps/web/src/tasks
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/tasks
 // Holds: sending from a card straight to its worker, interrupting sends and harness or model changes, Stop, retries and restart recovery.
 import { appendFileSync } from 'node:fs'
 import { prepareWorkerLogFile } from './setup/worker-log.ts'

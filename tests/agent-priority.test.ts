@@ -1,10 +1,10 @@
-// Runs for: apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/workers
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { getPriority } from 'node:os'
 import { text } from 'node:stream/consumers'
 import { expect, test } from 'vitest'
-import { lowerAgentPriority } from '#workers/agent-priority.ts'
+import { lowerAgentPriority } from '#agents/agent-priority.ts'
 
 const MINIMUM_AGENT_NICE = 10
 const RUN_TOOL = `

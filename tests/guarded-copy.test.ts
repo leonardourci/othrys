@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
-import { HARNESSES } from '#workers/providers.ts'
+import { HARNESSES } from '#agents/providers.ts'
 import { guardedCopy } from '../scripts/trial/guarded-copy.ts'
 import { serveGuardedCopy } from '../scripts/trial/guarded-serve.ts'
 

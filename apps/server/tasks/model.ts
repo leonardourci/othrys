@@ -1,7 +1,7 @@
 import type { LandingRule, Link, Outcome } from '#tasks/delivery/model.ts'
 import type { AgentRef, AgentLaunch, TaskQueue, AgentSettings, TerminalFacts, Attention, Reply, SteeringMessage, ReplyState, CardWorkerInput } from '#workers/model.ts'
 import type { ProjectRefresh } from '#projects/refresh-types.ts'
-import type { TaskSpend } from '#workers/task-spend.ts'
+import type { TaskSpend } from '#accounts/task-spend.ts'
 import type { TaskCopy } from '#projects/model.ts'
 import type { SourceRef } from '#core/model.ts'
 import type { ExternalSource } from '#task-sources/model.ts'
@@ -133,7 +133,7 @@ interface WorkerLog {
 }
 
 export interface Card {
-  messageQueue?: import('#message-queue/state.ts').MessageQueueState
+  messageQueue?: import('#messages/queue/state.ts').MessageQueueState
   notices?: import('#core/command-notices.ts').CommandNotice[]
   branches?: {
     repository: string
@@ -151,7 +151,7 @@ export interface Card {
     id: string
     at: string
   }
-  compaction?: import('#workers/compaction/model.ts').CompactionState
+  compaction?: import('#agents/compaction/model.ts').CompactionState
   projectRefresh?: Record<string, ProjectRefresh>
   doneCheck?: DoneCheck
   prerequisites?: string[]
@@ -164,7 +164,7 @@ export interface Card {
   ask?: OwnerAsk[]
   // Derived transcript totals sent to the browser; never used as Titan state.
   spend?: TaskSpend
-  usage?: import('#workers/provider.ts').AgentUsage
+  usage?: import('#agents/provider.ts').AgentUsage
   // Facts that read other cards, which the server derives for the page; never used as Titan state.
   facts?: CardFacts
   brief?: string

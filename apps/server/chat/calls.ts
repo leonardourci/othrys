@@ -1,4 +1,4 @@
-import type { NativeWork, TranscriptCall } from '#workers/provider.ts'
+import type { NativeWork, TranscriptCall } from '#agents/provider.ts'
 import { redact } from '#oracle/text.ts'
 
 export const obj = ({ v }: { v: unknown }): Record<string, unknown> => typeof v === 'object' && v !== null ? v as Record<string, unknown> : {}

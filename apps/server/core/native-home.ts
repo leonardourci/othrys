@@ -1,6 +1,6 @@
 import { withPauseFiles, clearPauseFiles, pauseFilesRevision } from '#pauses/files.ts'
 import { withWakeAttention } from '#titan/wake-items.ts'
-import { withAccountWaits } from '#workers/account-waits.ts'
+import { withAccountWaits } from '#accounts/account-waits.ts'
 import { finishLoading, finishLoadingAsync, LOADING_YIELD_MS } from '#store/loading.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { randomUUID } from 'node:crypto'

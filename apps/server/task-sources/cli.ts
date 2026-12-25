@@ -1,7 +1,7 @@
 import { COMMON, integer, meta, parse, required, type Options, type Output } from '#core/cli-support.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
-import { steeringClaim } from '#workers/steering.ts'
+import { steeringClaim } from '#messages/steering.ts'
 import { armLavish } from './lavish.ts'
 import { requestEnv } from '#core/request-context.ts'
 import {

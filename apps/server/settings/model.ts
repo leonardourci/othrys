@@ -1,4 +1,4 @@
-import type { CommandAgent } from '#workers/agent/command.ts'
+import type { CommandAgent } from '#agents/agent-command.ts'
 import type { MachinesSettings } from '#machines/model.ts'
 import type { VoiceSettings } from '#voice/model.ts'
 import type { LogMode } from '#core/log-line.ts'

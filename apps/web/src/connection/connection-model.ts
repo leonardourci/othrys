@@ -1,6 +1,6 @@
 import type { createThreadReceiver } from '#chat/thread-receive.ts'
-import type { TaskSpend } from '#workers/task-spend.ts'
-import type { AgentUsage } from '#workers/provider.ts'
+import type { TaskSpend } from '#accounts/task-spend.ts'
+import type { AgentUsage } from '#agents/provider.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
 import type { CurrentAction } from '#chat/calls.ts'
 import type { LatestMessage,ThreadPage } from '#chat/transcripts-read.ts'

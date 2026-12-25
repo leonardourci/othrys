@@ -1,11 +1,11 @@
-// Runs for: apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/workers
 import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { askHost } from '#core/server-state.ts'
 import { loadTitan } from '#core/store.ts'
-import { transcriptPath } from '#workers/claude.ts'
+import { transcriptPath } from '#agents/claude.ts'
 import { editSettings, limitAccounts, savedSettings } from './setup/settings-file.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 

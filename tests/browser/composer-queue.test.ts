@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/server/message-queue, apps/server/messages, apps/server/titan, apps/web/src/chat, apps/web/src/tasks
+// Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/web/src/chat, apps/web/src/tasks
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { loadTitan } from '#core/store.ts'

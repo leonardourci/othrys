@@ -4,7 +4,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { createRoutineHelper } from '#routine-helper/runner.ts'
 import { activeHelperBatches, pendingHelperBatches } from '#routine-helper/state.ts'
-import { claudeProvider } from '#workers/claude.ts'
+import { claudeProvider } from '#agents/claude.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { startOthrys, type Othrys } from './setup/othrys.ts'
 

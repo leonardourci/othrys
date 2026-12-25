@@ -1,10 +1,10 @@
-// Runs for: apps/server/pauses, apps/server/usage, apps/server/workers, apps/web/src/tasks
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/pauses, apps/server/workers, apps/web/src/tasks
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
-import { quietTryDue } from '#workers/account-waits.ts'
+import { quietTryDue } from '#accounts/account-waits.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { useFakeClock } from './setup/clock.ts'
 import { legacyQuotaMarks } from './setup/legacy.ts'

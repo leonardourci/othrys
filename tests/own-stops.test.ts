@@ -1,4 +1,4 @@
-// Runs for: apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/workers
 // Holds: an agent's `pkill`, `killall` and `tmux kill-server` reach what that agent started, also from inside a pane of a tmux server another agent started, and leave everything else running. It starts real processes, and a fake `tmux` answers from files the test writes.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'

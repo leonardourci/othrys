@@ -6,7 +6,7 @@ import { TitanError } from '#store/errors.ts'
 import { log } from './diagnostics.ts'
 import { withSettings } from '#settings/overlay.ts'
 import { withWakeAttention } from '#titan/wake-items.ts'
-import { withAccountWaits } from '#workers/account-waits.ts'
+import { withAccountWaits } from '#accounts/account-waits.ts'
 
 export interface TitanSnapshot {
   dir: string

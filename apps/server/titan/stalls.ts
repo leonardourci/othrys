@@ -19,7 +19,7 @@ import { agentActivity, REFUSED_TURN } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { checksGreen, pendingChecks, readyForReview } from '#tasks/delivery/model.ts'
-import { currentWorkerLine, owesReport } from '#workers/final-report.ts'
+import { currentWorkerLine, owesReport } from '#messages/final-report.ts'
 import { isParked } from '#tasks/card-status.ts'
 import { WAIT_RECHECK_MS, declaredWaitDeadline, waitingOnOwner, waitClockText } from '#tasks/worker-wait.ts'
 

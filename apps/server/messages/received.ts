@@ -7,7 +7,7 @@ import type { Live } from '#core/host-types.ts'
 import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { accountWait } from '#workers/quota-state.ts'
+import { accountWait } from '#accounts/quota-state.ts'
 import { waitsForQuota } from '#pauses/gate.ts'
 
 export function titanDeliveryId({

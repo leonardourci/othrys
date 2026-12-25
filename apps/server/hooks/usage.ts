@@ -1,7 +1,7 @@
-import { transcriptProvider } from '#workers/usage.ts'
-import type { TranscriptUsageReader } from '#workers/provider.ts'
+import { transcriptProvider } from '#accounts/usage.ts'
+import type { TranscriptUsageReader } from '#agents/provider.ts'
 
-export type { RecordedUsage } from '#workers/provider.ts'
+export type { RecordedUsage } from '#agents/provider.ts'
 
 export interface UsageReader extends TranscriptUsageReader {
   provider: string

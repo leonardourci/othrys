@@ -1,4 +1,4 @@
-import { steeringHeld } from './steering.ts'
+import { steeringHeld } from '#messages/steering.ts'
 import { sessionFields } from './session-facts.ts'
 import { sessionId } from './session-attachments.ts'
 import type { AgentSettings, AgentRef } from './model.ts'

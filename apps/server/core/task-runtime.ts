@@ -1,5 +1,5 @@
-import { trackChildren } from '#workers/children.ts'
-import { moveAgentMemory } from '#workers/agent-memory.ts'
+import { trackChildren } from '#agents/children.ts'
+import { moveAgentMemory } from '#agents/agent-memory.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import type { TitanState } from './model.ts'
 import { othrysHome } from '#store/storage.ts'
@@ -9,10 +9,10 @@ import { join, resolve } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Card } from '#tasks/model.ts'
-import type { HostedUsage } from '#workers/provider.ts'
+import type { HostedUsage } from '#agents/provider.ts'
 import type { LiveSessionScope } from '#workers/live-sessions.ts'
 import type { Live } from './host-types.ts'
-import type { CompactionHandoff } from '#workers/compaction/control.ts'
+import type { CompactionHandoff } from '#agents/compaction/control.ts'
 
 export interface ToolApplication {
   revision: string

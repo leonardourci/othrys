@@ -4,7 +4,7 @@ import { taskMention } from '#chat/mentions.ts'
 import type { TitanStatus } from '#titan/model.ts'
 import type { ThreadEntry } from '#chat/transcripts-read.ts'
 import { clock } from '#web-shared/time.ts'
-import type { Compaction } from '#workers/compaction/model.ts'
+import type { Compaction } from '#agents/compaction/model.ts'
 
 export type { DraftComment as ChatComment } from '#chat/drafts/model.ts'
 import type { DraftComment as ChatComment } from '#chat/drafts/model.ts'

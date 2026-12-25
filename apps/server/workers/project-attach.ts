@@ -7,7 +7,7 @@ import { findProject } from '#projects/read.ts'
 import { taskLease } from '#routine-helper/leases.ts'
 import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { sendReply } from './reply.ts'
+import { sendReply } from '#messages/reply.ts'
 
 export async function continueInProject({
   titanId,

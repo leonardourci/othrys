@@ -1,5 +1,5 @@
-import { harnessAccounts } from '#workers/account-choice.ts'
-import type { Candidate, EffectiveDispatch } from '#workers/dispatch-config.ts'
+import { harnessAccounts } from '#accounts/account-choice.ts'
+import type { Candidate, EffectiveDispatch } from '#accounts/dispatch-config.ts'
 
 export const runOrder = ({
   effective,

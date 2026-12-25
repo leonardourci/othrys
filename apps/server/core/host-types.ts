@@ -1,19 +1,19 @@
-import type { Harness } from '#workers/providers.ts'
+import type { Harness } from '#agents/providers.ts'
 import type { Card } from '#tasks/model.ts'
 import type { AgentConfig, AgentSettings, AgentRef } from '#workers/model.ts'
-import type { AgentUsage, UsageReading, ModelOption, HostedSession } from '#workers/provider.ts'
-import type { DispatchChoice } from '#workers/dispatch.ts'
+import type { AgentUsage, UsageReading, ModelOption, HostedSession } from '#agents/provider.ts'
+import type { DispatchChoice } from '#accounts/dispatch.ts'
 import type { TitanState } from './model.ts'
 import { inbox } from '#messages/update-queue.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
 import type { CurrentAction } from '#chat/calls.ts'
 import type { ThreadPage } from '#chat/transcripts-read.ts'
-import { liveReplies } from '#workers/streaming.ts'
+import { liveReplies } from '#agents/streaming.ts'
 import type { RuntimeHealth } from '#diagnostics/health.ts'
 import type { TaskSessionOwner } from './task-runtime.ts'
 
 export type UsageInputs = {
-  spend?: Record<string, import('#workers/task-spend.ts').TaskSpend>
+  spend?: Record<string, import('#accounts/task-spend.ts').TaskSpend>
   readings?: Record<string, UsageReading>
 }
 

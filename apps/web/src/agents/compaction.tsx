@@ -1,6 +1,6 @@
 import { OperationLine } from '#web-shared/ui/operation-line.tsx'
 import { useEffect, useState } from 'react'
-import type { Compaction } from '#workers/compaction/model.ts'
+import type { Compaction } from '#agents/compaction/model.ts'
 import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 

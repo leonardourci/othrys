@@ -1,5 +1,5 @@
 import { INSCRIBE_SKILL, SET_UP_SKILL } from '#setup/skill-names.ts'
-import { skillPrefix } from '#workers/providers.ts'
+import { skillPrefix } from '#agents/providers.ts'
 import { isServerCommand, UPGRADE_SUGGESTION, RESTART_SUGGESTION } from '#upgrade/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { INSCRIBE_COMPACT_COMMAND } from '#memory/inscribe-compact.ts'

@@ -1,4 +1,4 @@
-import { steeringText } from '#workers/steering-text.ts'
+import { steeringText } from './steering-text.ts'
 import type { TitanEvent } from '#core/model.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { redact } from '#oracle/text.ts'

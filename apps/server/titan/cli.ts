@@ -37,7 +37,7 @@ import { workerIdentity } from '#workers/worker-identity.ts'
 import { titanInscribe } from '#memory/inscribe-cli.ts'
 import type { UpgradeOperation } from '#upgrade/model.ts'
 import { randomUUID } from 'node:crypto'
-import { titanQueueCommand } from '#message-queue/message-queue.service.ts'
+import { titanQueueCommand } from '#messages/queue/message-queue.service.ts'
 
 function saveTitanIdentity({
   titanId,

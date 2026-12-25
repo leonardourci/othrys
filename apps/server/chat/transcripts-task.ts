@@ -1,6 +1,6 @@
-import { activeCompaction } from '#workers/compaction/state.ts'
-import { steeringHeld } from '#workers/steering.ts'
-import { queuedAgentLabel } from '#workers/providers.ts'
+import { activeCompaction } from '#agents/compaction/state.ts'
+import { steeringHeld } from '#messages/steering.ts'
+import { queuedAgentLabel } from '#agents/providers.ts'
 import type { Card } from '#tasks/model.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
 

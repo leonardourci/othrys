@@ -1,7 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
-import { forgetReadings } from '#usage/usage.service.ts'
+import { forgetReadings } from '#accounts/usage.service.ts'
 import { othrysHome } from '#store/paths.ts'
 import type { Othrys } from './othrys.ts'
 import { removeScratch } from './scratch.ts'

@@ -1,5 +1,5 @@
 import type { Card } from '#tasks/model.ts'
-import { isLevel, LEVELS, type LevelName } from '#workers/levels.ts'
+import { isLevel, LEVELS, type LevelName } from '#accounts/levels.ts'
 
 export const LEVEL_TEXT: Record<LevelName, string> = {
   simple: 'text-muted',

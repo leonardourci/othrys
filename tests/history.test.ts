@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/tasks, apps/server/titan, apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/tasks, apps/server/titan, apps/server/workers
 import { join } from 'node:path'
 import { WORKER_RESUME } from '#workers/host.ts'
 import { loadTitan } from '#core/store.ts'
@@ -11,7 +11,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { applyDecision } from '#core/decision.ts'
 import { withWriter } from '#core/writer.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
-import { transcriptPath } from '#workers/claude.ts'
+import { transcriptPath } from '#agents/claude.ts'
 import { titanConfig } from '#titan/config.ts'
 import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Titan, type Output, type Othrys } from './setup/othrys.ts'

@@ -1,5 +1,5 @@
 import type { Live } from '#core/host-types.ts'
-import type { HostedSession } from './provider.ts'
+import type { HostedSession } from '#agents/provider.ts'
 
 type ContextRequest = {
   kind: 'context'

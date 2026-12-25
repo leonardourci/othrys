@@ -1,4 +1,4 @@
-// Runs for: apps/server/projects, apps/server/tasks, apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/projects, apps/server/tasks, apps/server/workers
 // Holds: queued worker handoffs, checkout refusals and crash recovery in a separate scratch home.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

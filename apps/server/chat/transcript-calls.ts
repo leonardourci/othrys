@@ -1,4 +1,4 @@
-import { readTranscriptRecord } from '#workers/transcripts.ts'
+import { readTranscriptRecord } from '#agents/transcripts.ts'
 import { callOf, type ActionRead, type CurrentAction, type RecordCalls } from './calls.ts'
 
 const MAX_CALLS = 8

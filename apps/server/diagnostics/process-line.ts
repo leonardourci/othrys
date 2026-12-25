@@ -7,7 +7,7 @@ import { logFiles } from './log-files.ts'
 import { background } from '#core/background.ts'
 import { log } from '#core/diagnostics.ts'
 import { oneDecimal, SAMPLE_MS } from '#core/log-line.ts'
-import { logAgentMemory } from '#workers/agent-memory.ts'
+import { logAgentMemory } from '#agents/agent-memory.ts'
 import { startLoopDelayTicks } from './loop-delay.ts'
 
 // How often the event-loop delay histogram samples; a stall shorter than this is not seen.

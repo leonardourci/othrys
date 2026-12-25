@@ -3,10 +3,10 @@ import { useKept } from '#web-shared/stable.ts'
 import type { TitanState } from '#core/model.ts'
 import { knownCards } from '#tasks/select.ts'
 import { firstLine, obj } from '#chat/calls.ts'
-import { commandOf } from '#workers/tool-input.ts'
+import { commandOf } from '#agents/tool-input.ts'
 import { projectGroups } from '#projects/groups.ts'
 import type { ProjectGroup } from '#projects/groups.ts'
-import { knownHarness, PROVIDERS } from '#workers/providers.ts'
+import { knownHarness, PROVIDERS } from '#agents/providers.ts'
 
 // A sentence about an Othrys command, with the tasks and columns it touched kept apart so they show as chips.
 export type Segment = string | {
