@@ -95,7 +95,7 @@ export function AddAccount({
   return (
     <AddMenu
       label="Add account"
-      field="Account"
+      field="Search accounts"
       items={accounts.map(name => ({
         key: name,
         title: labelOf({ name }),
@@ -138,7 +138,7 @@ export function AttachProject({
   return (
     <AddMenu
       label="Attach project"
-      field="Project"
+      field="Search projects"
       items={others.map(([
         name,
         { poleis },

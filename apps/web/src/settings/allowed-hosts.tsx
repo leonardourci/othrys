@@ -33,6 +33,7 @@ export function AllowedHosts({
       <AddMenu
         label="Add host name"
         field="Host name"
+        icon="world"
         placeholder="name.tailnet.ts.net"
         items={HOST_HEADER.test(typed) ? [
           {

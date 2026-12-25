@@ -170,6 +170,7 @@ function MachineTimeline({
     ran,
     pale: ranPale,
     loadMore,
+    loadAll,
   } = useRan({
     command,
     address: machine.address,
@@ -250,6 +251,7 @@ function MachineTimeline({
         ran={ran}
         ranPale={ranPale}
         loadMore={loadMore}
+        loadAll={loadAll}
         rowActions={rowActions}
       />
     </>
