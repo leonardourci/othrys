@@ -602,6 +602,20 @@ test(
       { name: 'Read accounts again' },
     ).click()
     await offer.waitFor({ state: 'detached' })
+
+    oldQuotaTool({ stuck: true })
+    await check()
+    await offer.waitFor()
+    await usage.getByRole(
+      'button',
+      {
+        name: 'Update',
+        exact: true,
+      },
+    ).click()
+    await usage.getByRole('alert').filter({ hasText: 'Failed to upgrade quota-axi' })
+      .waitFor()
+    await offer.waitFor()
   },
 )
 

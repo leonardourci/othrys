@@ -84,6 +84,13 @@ export async function checkQuotaTool(): Promise<ToolUpdate | undefined> {
   return toolUpdate
 }
 
+const quotaToolCheckDue = () => {
+  const offerStillOpen = toolUpdate !== undefined
+  const dayPassed = Date.now() - toolCheckedAt > TOOL_CHECK_MS
+
+  return offerStillOpen || dayPassed
+}
+
 export async function updateQuotaTool(): Promise<void> {
   try {
     await runToolUpdate()
@@ -555,10 +562,7 @@ const usageOf = ({
 export async function accountsUsage({
   refresh = false,
 }: { refresh?: boolean } = {}): Promise<AccountUsage[]> {
-  // An update made in a terminal leaves an offer behind here, so an open offer is checked again.
-  const toolCheckDue = toolUpdate !== undefined || Date.now() - toolCheckedAt > TOOL_CHECK_MS
-
-  if (toolCheckDue) {
+  if (quotaToolCheckDue()) {
     background({
       name: 'quota tool check',
       run: checkQuotaTool,
@@ -672,9 +676,10 @@ export function pageAccounts(): PageAccounts {
   let accounts: PageAccounts
 
   try {
-    accounts = {
-      list: keptUsages().map(usage => pageAccount({ usage })),
-      ...(toolUpdate ? { toolUpdate } : {}),
+    accounts = { list: keptUsages().map(usage => pageAccount({ usage })) }
+
+    if (toolUpdate) {
+      accounts.toolUpdate = toolUpdate
     }
   } catch (error) {
     if (!(error instanceof TitanError)) {

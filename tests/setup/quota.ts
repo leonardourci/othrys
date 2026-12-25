@@ -17,7 +17,6 @@ export async function forgetQuota(): Promise<void> {
   })
 }
 
-// Lets the fake quota-axi be one version behind until it updates itself; a stuck one never does.
 export function oldQuotaTool({ stuck = false }: { stuck?: boolean } = {}): () => void {
   const path = join(
     process.env.TMPDIR!,
