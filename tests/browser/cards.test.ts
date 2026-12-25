@@ -12,6 +12,7 @@ import { createProject } from '../setup/projects.ts'
 import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts'
 import { git } from '../setup/upgrade.ts'
 import { taskFolder } from '../setup/task-folder.ts'
+import { workerLine } from '../setup/worker-log.ts'
 import { writeFileSync } from 'node:fs'
 
 const COLUMN_TASKS = 61
@@ -1423,6 +1424,7 @@ test(
     const group = loadTitan({ titanId: titan.id }).state.projects![0]!.group!.id
     await chrome({
       script: `
+    await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     await page.fill('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Task title"]', 'First grouped export');
     await page.click('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Repository"]');
@@ -1856,6 +1858,7 @@ test(
       height: 844,
     })
     await taskCard.locator('.card-open').click()
+    await taskCard.getByText('The copy is kept: it has uncommitted changes').waitFor()
     await taskCard.getByRole(
       'button',
       { name: 'Discard work…' },
@@ -1934,6 +1937,74 @@ test(
       ],
     })
     await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Done in /).waitFor()
+  },
+)
+
+test(
+  'an open card keeps its own title plain, says on what its worker started, lists a link once and lets an answered question go',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'plain-words'
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Load the photos',
+        '--key',
+        key,
+        '--folder',
+        titan.folder({ name: key }),
+        '--brief',
+        'Load the photos as people scroll.',
+        '--harness',
+        'claude',
+        '--account',
+        'claude:test',
+        '--model',
+        'opus',
+        '--effort',
+        'high',
+      ],
+    })
+    await workerLine({
+      titan,
+      key,
+      line: 'link: https://example.com/preview Preview',
+    })
+    await workerLine({
+      titan,
+      key,
+      line: 'needs-you: Which photo comes first?',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const { id } = await titan.task({ key })
+    const card = page.locator(`[data-task="${id}"]`)
+    await card.locator('.card-open').click()
+    const details = card.locator('.card-details')
+    await details.getByText('Load the photos as people scroll.').waitFor()
+    expect(await details.locator('.task-reference').count()).toBe(0)
+    await details.getByText('Which photo comes first?').waitFor()
+    await card.locator('.task-chat .composer-text').fill('The newest one')
+    await page.keyboard.press('Enter')
+    await details.getByText('Which photo comes first?').waitFor({ state: 'detached' })
+
+    await card.getByRole(
+      'tab',
+      { name: 'Activity' },
+    ).click()
+    await details.getByText(
+      'Started on claude:test with Opus, effort high',
+      { exact: true },
+    ).waitFor()
+    await details.getByText('Link attached').waitFor()
+    expect(await details.getByText(
+      'Link',
+      { exact: true },
+    ).count()).toBe(0)
   },
 )
 
