@@ -1276,8 +1276,8 @@ test(
 )
 
 test(
-  'removing a Titan keeps the live folders made by a copy command, with their other branches and stashes',
-  async () => {
+  'removing a Titan keeps the live folders made by a copy command, with their other branches and stashes, and they do not hold back removing the next Titan',
+  async ({ onTestFinished }) => {
     const caller = await othrys.titan()
     const target = await othrys.titan()
     const folder = await createProject({
@@ -1296,6 +1296,17 @@ test(
       project: folder,
       key: 'worktree',
       command: 'git worktree add -q --detach "$OTHRYS_HOME/copies/by-command" && echo "$OTHRYS_HOME/copies/by-command"',
+    })
+    onTestFinished(() => {
+      git({
+        cwd: folder,
+        args: [
+          'worktree',
+          'remove',
+          '--force',
+          worktree,
+        ],
+      })
     })
     git({
       cwd: clone,
@@ -1365,6 +1376,17 @@ test(
         'list',
       ],
     })).toContain('Half a layout')
+    expect(existsSync(worktree)).toBe(true)
+
+    const next = await othrys.titan()
+    const removal = await caller.owner({
+      args: [
+        'titan',
+        'remove',
+        next.id,
+      ],
+    })
+    expect(removal.removed).toBe(next.id)
     expect(existsSync(worktree)).toBe(true)
   },
 )
