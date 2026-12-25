@@ -3,11 +3,11 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { isRoutineMessage, type TitanMessage } from '#titan/model.ts'
-import { activeCompaction } from '#workers/compaction/state.ts'
+import { activeCompaction } from '#agents/compaction/state.ts'
 import { ownerActor } from '#core/actors.ts'
 import { UPGRADE_COMMAND } from '#upgrade/model.ts'
 import { titanInputDispatched } from './received.ts'
-import { waitingTitanMessages } from '#message-queue/state.ts'
+import { waitingTitanMessages } from '#messages/queue/state.ts'
 
 const STARTED_RECEIPTS = 32
 

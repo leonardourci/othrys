@@ -2,7 +2,7 @@ import { REFUSED_ALARM_PREFIX } from './model.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { refreshTasks } from './refresh.ts'
 import { touch } from './touch.ts'
-import { applySteering } from '#workers/steering.ts'
+import { applySteering } from '#messages/steering.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
 
 export function applyTask({

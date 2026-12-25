@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
-import { homeFolderValid } from '#workers/account-choice.ts'
+import { homeFolderValid } from '#accounts/account-choice.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { useTouch } from '#web-shared/screen.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'

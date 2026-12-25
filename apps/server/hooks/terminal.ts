@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess, type ProcessResult } from '#core/run-process.ts'
-import type { Key } from '#workers/controls.ts'
-import { notificationState, type NotificationResult } from '#workers/inbox-notice.ts'
+import type { Key } from '#agents/controls.ts'
+import { notificationState, type NotificationResult } from '#messages/inbox-notice.ts'
 import type { Card } from '#tasks/model.ts'
 import type { ReplyState } from '#workers/model.ts'
-import type { TerminalRoute } from '#workers/reply-route.ts'
+import type { TerminalRoute } from '#messages/reply-route.ts'
 
 const STEP_TIMEOUT_MS = 15_000
 const DETAIL_MAX = 300

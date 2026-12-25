@@ -1,8 +1,8 @@
-import { foundSettings, transcriptString } from '#workers/transcript-content.ts'
-import { object } from '#workers/transcript-usage.ts'
+import { foundSettings, transcriptString } from '#agents/transcript-content.ts'
+import { object } from '#agents/transcript-usage.ts'
 import type { AgentRef, AgentSettings } from '#workers/model.ts'
 
-import type { FoundSettings } from '#workers/provider.ts'
+import type { FoundSettings } from '#agents/provider.ts'
 
 // Settings a harness's hooks report on nearly every event, so the latest hook holds
 // the live value: Claude Code sends its model only at session start and after a switch.

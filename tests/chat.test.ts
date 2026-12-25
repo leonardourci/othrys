@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/server/message-queue, apps/server/messages, apps/server/task-sources, apps/server/titan, apps/server/workers, apps/web/src/chat, skills
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/task-sources, apps/server/titan, apps/server/workers, apps/web/src/chat, skills
 // Holds: Titan's chat, the queue, the server's startup growth report, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
 import { taskFolder } from './setup/task-folder.ts'
 import * as eventLog from '#core/event-log.ts'
@@ -15,14 +15,14 @@ import { applyDecision } from '#core/decision.ts'
 import { titanSend } from '#messages/send-cli.ts'
 import { failTitanInput } from '#messages/received.ts'
 import { createTitanOperations, operationEvent } from '#titan/operations.ts'
-import { recordCompaction } from '#workers/compaction/record.ts'
+import { recordCompaction } from '#agents/compaction/record.ts'
 import { titanConversation } from '#chat/conversation.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { withWriter } from '#core/writer.ts'
-import { transcriptPath } from '#workers/claude.ts'
+import { transcriptPath } from '#agents/claude.ts'
 import { memoryPath } from '#memory/files.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { createDigestContext } from '#titan/digest-context.ts'

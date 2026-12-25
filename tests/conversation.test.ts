@@ -1,13 +1,13 @@
-// Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/titan, apps/server/workers
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, describe, expect, onTestFinished, test } from 'vitest'
-import { writeClaudeSession } from '#workers/claude-writer.ts'
-import { writeCodexSession } from '#workers/codex-writer.ts'
-import { carryConversation } from '#workers/provider-switch.ts'
-import type { ConversationEntry } from '#workers/conversation.ts'
-import { readConversation } from '#workers/transcripts.ts'
+import { writeClaudeSession } from '#agents/claude-writer.ts'
+import { writeCodexSession } from '#agents/codex-writer.ts'
+import { carryConversation } from '#agents/provider-switch.ts'
+import type { ConversationEntry } from '#agents/conversation.ts'
+import { readConversation } from '#agents/transcripts.ts'
 
 const records = ({ name }: { name: string }) => readFileSync(
   new URL(

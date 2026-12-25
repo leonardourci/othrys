@@ -1,4 +1,4 @@
-// Runs for: apps/server/tasks, apps/server/workers, apps/web/src/tasks
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/tasks
 // Holds: what a card says while its worker does not work: what it waits for and until when, also when that time is over, what blocks it, finished, idle, and who or what stopped it; red only for what went wrong.
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'

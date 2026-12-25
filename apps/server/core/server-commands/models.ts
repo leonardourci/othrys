@@ -1,6 +1,6 @@
 import { TitanError } from '#store/errors.ts'
-import { agentTrouble } from '#workers/agent-trouble.ts'
-import { knownHarness, PROVIDERS } from '#workers/providers.ts'
+import { agentTrouble } from '#agents/agent-trouble.ts'
+import { knownHarness, PROVIDERS } from '#agents/providers.ts'
 import type { createHost } from '#core/host.ts'
 import type { CommandRequest } from './dispatch.ts'
 

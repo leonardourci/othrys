@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { attachedImages, imageType } from '#chat/images.ts'
 import { TitanError } from '#store/errors.ts'
-import type { HostedInput } from '#workers/provider.ts'
+import type { HostedInput } from '#agents/provider.ts'
 
 export function agentInput({
   id,

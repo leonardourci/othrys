@@ -1,4 +1,4 @@
-// Runs for: apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/workers
 // Holds: agents that something outside Othrys stops together go on by themselves with one notice in the chat, while an agent that dies alone, or agents that crash with an error, stay stopped.
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'

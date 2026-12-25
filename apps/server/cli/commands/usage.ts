@@ -1,5 +1,5 @@
 import { defineCommand, UsageError } from '#cli/define-command.ts'
-import { accountsUsage, accountView, keptUsages, PERIODS, spentUsage } from '#usage/usage.service.ts'
+import { accountsUsage, accountView, keptUsages, PERIODS, spentUsage } from '#accounts/usage.service.ts'
 
 export const usageCommand = defineCommand({
   name: 'usage',

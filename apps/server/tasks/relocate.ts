@@ -1,7 +1,7 @@
 import { log } from '#core/diagnostics.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
-import { sendReply } from '#workers/reply.ts'
+import { sendReply } from '#messages/reply.ts'
 
 interface FolderNotice {
   titanId: string

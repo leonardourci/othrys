@@ -54,11 +54,10 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/core/` | the app shell that composes the features: native event logs, in-memory state and the writer, the closed event unions and the pure reducer, the CLI registry, and the server and host, with the resumed home socket |
 | `apps/server/store/` | storage primitives: private folders, durable writes, spool files, native log headers, event ids and `TitanError` |
 | `apps/server/tasks/` | tasks, cards and columns, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `apps/server/tasks/delivery/` |
-| `apps/server/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, the queue and spend; compaction in `apps/server/workers/compaction/` |
+| `apps/server/workers/` | a task's worker: starting, stopping, resuming and moving it, its queue and its brief |
 | `apps/server/titan/` | Titan's identity, configuration, turns and session, its wakes, stalls, digest and review, and its commands |
-| `apps/server/message-queue/` | the owner's queued messages for Titan and for task workers: when they go, holding them after Stop or a failed turn, and the `titan queue` and `task queued` commands |
 | `apps/server/chat/` | reading a conversation: transcripts and their catalog, threads, mentions, attachments and drafts; the `log-*` files save Titan's chat, from open pages and at startup, and hold the pager and the `titan chat` command |
-| `apps/server/messages/` | messages to Titan: sending, the queue before a turn, and what was received and processed |
+| `apps/server/messages/` | messages to and from Titan and workers: sending, inboxes, replies, steering and worker logs; the owner's queued messages, with `titan queue` and `task queued`, in `apps/server/messages/queue/` |
 | `apps/server/machines/` | the owner's machines: `machines.service.ts` reads each one from the `othrys-vitals` on it, and finds, adds and names them; it saves only their addresses, in `settings.json` |
 | `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) the owner's polis, and `inscribe` |
 | `apps/server/documents/` | the shared `documents/` folder, its header template, an HTML document as a page in the locked frame of a drawing, with its packed pages kept in `runtime/document-pages/`, and the migration from `research/` |
@@ -69,7 +68,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/preferences/` | view and layout preferences and their commands |
 | `apps/server/settings/` | `settings.json`, the one file every setting lives in: its JSON Schema (written out as `settings.schema.json`), reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
 | `apps/server/oracle/` | on-demand Oracle search over tasks, events and notes |
-| `apps/server/usage/` | account readings: `usage.service.ts`, the one file other features import, reads each account once through the `AccountReading` interface and its `quota-axi` reader and shares it with dispatch, the composer and the usage window |
+| `apps/server/accounts/` | accounts, their limits, levels and models, dispatch and spend; `usage.service.ts` reads each account once through the `AccountReading` interface and its `quota-axi` reader and shares it with dispatch, the composer and the usage window |
 | `apps/server/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
 | `apps/server/runner/` | the runner process and its link: framed TCP link, the hub's runner door, the runner's dial loop and `othrys runner start` |
 | `apps/server/routine-helper/` | the routine helper: its state, leases, runner and commands |
@@ -78,7 +77,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
 | `apps/server/github/` | GitHub: the one door to its API, pull requests, merge evidence and repository state |
 | `apps/server/hooks/` | what the hooks report: taking it in, reading terminal sessions and usage from it, and their reply delivery |
-| `apps/server/agents/` | driving the agents' programs: for now the command runner |
+| `apps/server/agents/` | driving Claude Code, Codex and Pi: their processes, turns, tools and transcripts, the command runner, and compaction in `apps/server/agents/compaction/` |
 | `apps/web/` | the React + Vite + Tailwind Titan: its page shell in `apps/web/src/app/`, shared UI primitives in `apps/web/src/shared/ui/`, and one folder per feature beside them |
 | `apps/desktop/`, `apps/mobile/` | Electron desktop and Capacitor Android hosts; UI stays in `apps/web/` |
 | `apps/hook/` | the hook Othrys installs in Claude Code and Codex, one small Rust program |

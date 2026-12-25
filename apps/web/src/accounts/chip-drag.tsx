@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { DndContext, DragOverlay, MouseSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/core'
-import type { Candidate } from '#workers/dispatch-config.ts'
-import type { LevelName } from '#workers/levels.ts'
+import type { Candidate } from '#accounts/dispatch-config.ts'
+import type { LevelName } from '#accounts/levels.ts'
 import { DRAG_AUTO_SCROLL, DragPreview, dragSnapshot } from '#web-shared/ui/drag-preview.tsx'
 import type { ChipPlace } from './use-levels.ts'
 

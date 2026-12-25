@@ -1,4 +1,4 @@
-import type { PlanWindow } from '#workers/provider.ts'
+import type { PlanWindow } from '#agents/provider.ts'
 import { clock } from '#web-shared/time.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 

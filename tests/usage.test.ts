@@ -1,12 +1,12 @@
-// Runs for: apps/server/routine-helper, apps/server/usage, apps/web/src/accounts
+// Runs for: apps/server/accounts, apps/server/routine-helper, apps/web/src/accounts
 // Holds: `usage` as the page and a worker read it: each account with what is left, its plan windows and a signed-out login; opening it again reads no account until `--refresh`; the spend ledger counts each finished turn once across a restart, rebuilds itself from the transcripts, and counts a Claude message repeated across a restart once at its largest; `usage --period week` lists what each Titan spent, split by account; the routine helper's lines total by account and model with cost only where reported, and show as a Routine helper project under their Titan.
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import { transcriptPath } from '#workers/claude.ts'
-import { periodStart } from '#usage/spent.ts'
-import { queueSpend } from '#usage/usage.service.ts'
+import { transcriptPath } from '#agents/claude.ts'
+import { periodStart } from '#accounts/spent.ts'
+import { queueSpend } from '#accounts/usage.service.ts'
 import { loadTitan } from '#core/store.ts'
 import { agentCli, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { useFakeClock } from './setup/clock.ts'

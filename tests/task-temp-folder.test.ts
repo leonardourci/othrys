@@ -1,4 +1,4 @@
-// Runs for: apps/server/tasks, apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers
 // Holds: the private temp folder each worker gets in its environment and instructions, for hosted and command starts, and that a link in its place is not followed.
 import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'

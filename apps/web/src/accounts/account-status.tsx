@@ -1,4 +1,4 @@
-import type { PageAccount } from '#usage/usage.service.ts'
+import type { PageAccount } from '#accounts/usage.service.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { bindingWindow, when } from './plan-windows.tsx'
 

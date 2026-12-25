@@ -1,5 +1,5 @@
-import type { Account, Harness } from '#workers/dispatch-config.ts'
-import { ACCOUNT_LABEL_MAX, accountRegistration, LINE_BREAK } from '#workers/account-choice.ts'
+import type { Account, Harness } from '#accounts/dispatch-config.ts'
+import { ACCOUNT_LABEL_MAX, accountRegistration, LINE_BREAK } from '#accounts/account-choice.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { showingAfter, useDispatchDocument, useTitanDispatch } from './heads-dispatch.ts'
 

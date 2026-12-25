@@ -394,7 +394,7 @@ export type TitanChange = EventBase & (
   }
   | {
     type: 'message.queue'
-    data: import('#message-queue/state.ts').MessageQueueChange
+    data: import('#messages/queue/state.ts').MessageQueueChange
   }
   | {
     type: 'titan.input'
@@ -451,7 +451,7 @@ export type TitanChange = EventBase & (
 
 export type TitanEvent =
   | import('./transactions.ts').ApplyRecordedEvent
-  | import('#workers/compaction/model.ts').CompactionEvent
+  | import('#agents/compaction/model.ts').CompactionEvent
   | import('#upgrade/model.ts').UpgradeEvent
   | ExternalSourceEvent
   | SteeringEvent
@@ -572,10 +572,10 @@ export const EVENT_TYPES: readonly EventType[] = [
 ]
 
 export interface TitanState {
-  messageQueue?: import('#message-queue/state.ts').MessageQueueState
+  messageQueue?: import('#messages/queue/state.ts').MessageQueueState
   accountLabels?: Record<string, string>
-  accountWaits?: Record<string, import('#workers/quota-state.ts').AccountWait>
-  accountTries?: Record<string, import('#workers/quota-state.ts').AccountTry>
+  accountWaits?: Record<string, import('#accounts/quota-state.ts').AccountWait>
+  accountTries?: Record<string, import('#accounts/quota-state.ts').AccountTry>
   pauseChanges?: Record<string, string>
   pause?: import('#pauses/model.ts').Pause
   projectPauses?: Record<string, import('#pauses/model.ts').Pause>

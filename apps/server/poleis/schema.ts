@@ -1,6 +1,6 @@
 import { POLIS_NAME } from '#memory/owner-polis.ts'
 import type { SettingSchema } from '#settings/schema.ts'
-import { NAME } from '#workers/dispatch-check.ts'
+import { NAME } from '#accounts/dispatch-check.ts'
 import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
 
 type FromSchema<S> = S extends {

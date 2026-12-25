@@ -1,4 +1,4 @@
-import { REPORT_VERBS } from '#workers/report-verbs.ts'
+import { REPORT_VERBS } from '#messages/report-verbs.ts'
 import type { HelperAction } from '#routine-helper/route.ts'
 
 type Args = { args: string[] }

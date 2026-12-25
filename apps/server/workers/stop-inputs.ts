@@ -3,7 +3,7 @@ import type { Card } from '#tasks/model.ts'
 import type { SteeringMessage } from './model.ts'
 import { applyDecision } from '#core/decision.ts'
 import { ownerActor } from '#core/actors.ts'
-import { decideReply } from './reply-rules.ts'
+import { decideReply } from '#messages/reply-rules.ts'
 
 // The owner's own steering the agent has not read; Titan's and Othrys's steering is not the owner's to cancel.
 export const unreadOwnerSteering = ({ card }: { card: Card }) => (card.steering ?? [])

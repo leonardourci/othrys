@@ -1,7 +1,7 @@
-// Runs for: apps/server/core, apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/core, apps/server/messages, apps/server/workers
 import { quietNativeWatch } from './setup/watch.ts'
 import { watchPath } from '#core/watch.ts'
-import { workerLogPollMs } from '#workers/worker-log.ts'
+import { workerLogPollMs } from '#messages/worker-log.ts'
 import type { Card } from '#tasks/model.ts'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

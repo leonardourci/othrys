@@ -1,6 +1,6 @@
 import { TitanError } from '#store/errors.ts'
 import { INHERITED } from '#workers/host.ts'
-import { AUTH_ENV } from '#workers/dispatch.ts'
+import { AUTH_ENV } from '#accounts/dispatch.ts'
 import { IDENTITY } from '#core/request-context.ts'
 import { infoPath, processStart, startupRevision, type ServerInfo } from '#core/server-state.ts'
 import { selectActiveBuild, stagedRestart } from './pending.ts'

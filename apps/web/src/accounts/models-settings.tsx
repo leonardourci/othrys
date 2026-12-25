@@ -1,5 +1,5 @@
 import type { Command } from '#web-connection/connection.ts'
-import type { Harness } from '#workers/dispatch-config.ts'
+import type { Harness } from '#accounts/dispatch-config.ts'
 import type { HelperSetting, Settings } from '#settings/model.ts'
 import { AccountsAndLevels } from './accounts-and-levels.tsx'
 import { HelperRow } from './helper-row.tsx'

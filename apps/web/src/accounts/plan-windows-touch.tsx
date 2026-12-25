@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { PlanWindow } from '#workers/provider.ts'
+import type { PlanWindow } from '#agents/provider.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { PlanWindowList } from './plan-windows.tsx'
 

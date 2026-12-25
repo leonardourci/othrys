@@ -1,6 +1,6 @@
 import type { Command } from '#web-connection/connection.ts'
-import type { Candidate, Harness } from '#workers/dispatch-config.ts'
-import type { ModelOption } from '#workers/provider.ts'
+import type { Candidate, Harness } from '#accounts/dispatch-config.ts'
+import type { ModelOption } from '#agents/provider.ts'
 import { useCachedList, useReceivedValue } from '#web-shared/cached-list.ts'
 import { hasIcon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { PickerField } from '#web-agents/agent-picker.tsx'

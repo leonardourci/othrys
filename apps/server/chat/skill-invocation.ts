@@ -1,5 +1,5 @@
 import { FILE_BLOCK } from './attachments.ts'
-import { skillPrefix } from '#workers/providers.ts'
+import { skillPrefix } from '#agents/providers.ts'
 import { decodeValue, REFERENCE } from './mentions.ts'
 import { readSkillReference } from './transcripts-skill-reference.ts'
 import { BUILT_IN_SKILLS } from './built-in-skills.ts'

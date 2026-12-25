@@ -1,5 +1,5 @@
 import type { TitanEvent } from '#core/model.ts'
-import { PROVIDERS, type Harness } from '#workers/providers.ts'
+import { PROVIDERS, type Harness } from '#agents/providers.ts'
 import { ownerActor } from '#core/actors.ts'
 import type { RepliedEvent } from './model.ts'
 import type { Link } from '#tasks/delivery/model.ts'

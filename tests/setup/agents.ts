@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { PassThrough } from 'node:stream'
 import type { ModelInfo, Options, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage, SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
-import { transcriptPath, type QueryFn } from '#workers/claude.ts'
-import type { SpawnCodex } from '#workers/codex.ts'
+import { transcriptPath, type QueryFn } from '#agents/claude.ts'
+import type { SpawnCodex } from '#agents/codex.ts'
 
 type Message = Record<string, unknown>
 

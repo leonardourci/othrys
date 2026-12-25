@@ -1,6 +1,6 @@
 import type { Command } from '#web-connection/connection.ts'
 import type { AgentConfig } from '#workers/model.ts'
-import { DEFAULT_HARNESS } from '#workers/providers.ts'
+import { DEFAULT_HARNESS } from '#agents/providers.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 
 const QUEUE_FLAG = '--queue'
