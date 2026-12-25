@@ -522,8 +522,6 @@ test(
       .click()
     const status = ({ page }: { page: typeof windows[number] }) => page.locator('[data-account="claude:test"] .account-status')
 
-    asked = []
-
     for (const page of windows) {
       await page.goto(`http://127.0.0.1:${app.port()}/settings/models/`)
       await status({ page }).getByText('63% left')
