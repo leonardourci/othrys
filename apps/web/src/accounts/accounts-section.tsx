@@ -32,12 +32,18 @@ export function AccountsSection({
   const readings = useAccountReadings()
   const writes = useAccountWrites({ command })
   const [
-    adding,
-    setAdding,
-  ] = useState(addProvider !== undefined)
+    newId,
+    setNewId,
+  ] = useState(() => addProvider === undefined ? undefined : crypto.randomUUID())
   const error = failure || readings?.error
   const accounts = readings?.error ? undefined : readings?.list
   const empty = accounts?.length === 0
+  const adding = newId !== undefined
+  const arrived = adding && accounts?.some(account => account.name.endsWith(`:${newId}`))
+
+  if (arrived) {
+    setNewId(undefined)
+  }
 
   return (
     <section className={`flex flex-col ${sectionClass}`} aria-label="Accounts">
@@ -51,7 +57,7 @@ export function AccountsSection({
             iconSize={ICON_SIZE.inline}
             label="Add account"
             disabled={!writes.ready}
-            onClick={() => setAdding(true)}
+            onClick={() => setNewId(crypto.randomUUID())}
           />
         )}
       </span>
@@ -92,13 +98,14 @@ export function AccountsSection({
       )}
       {adding && (
         <AccountAddRow
+          key={newId}
           command={command}
           initialProvider={addProvider}
           save={({ account }) => writes.save({
-            key: `${account.provider}:${crypto.randomUUID()}`,
+            key: `${account.provider}:${newId}`,
             account,
           })}
-          close={() => setAdding(false)}
+          close={() => setNewId(current => current === newId ? undefined : current)}
         />
       )}
     </section>
