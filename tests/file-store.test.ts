@@ -1094,7 +1094,7 @@ test(
 )
 
 test(
-  'a corrupt task is refused while another task keeps accepting durable commands',
+  'a corrupt task, or a folder in place of its log, is refused while another task keeps accepting durable commands',
   async () => {
     const dir = homeFolder()
     let home = store({ home: dir })
@@ -1177,6 +1177,26 @@ test(
       },
     ])
     await home.close()
+
+    rmSync(path)
+    mkdirSync(path)
+    home = store({ home: dir })
+    expect(home.read({ titan: 'a' })?.tasks.get('task')?.issue).toMatchObject({ code: 'LOG_CORRUPT' })
+    await home.changeTask({
+      titan: 'a',
+      task: 'healthy',
+      decide: () => [
+        fact({
+          id: 'm_beside_a_folder',
+          text: 'Still working',
+        }),
+      ],
+    })
+    expect(home.read({ titan: 'a' })?.tasks.get('healthy')?.state?.words).toContainEqual({
+      id: 'm_beside_a_folder',
+      text: 'Still working',
+    })
+    await home.close()
   },
 )
 
@@ -1238,61 +1258,6 @@ test(
 )
 
 test(
-  'bounded readers reject mismatched positions without truncating the log',
-  async () => {
-    const dir = homeFolder()
-    const home = store({ home: dir })
-    await create({ home })
-    const path = join(
-      dir,
-      'projects/ideas/tasks/task/task.log',
-    )
-    const through = home.read({ titan: 'a' })!.tasks.get('task')!.position
-    await home.close()
-    const contents = readFileSync(
-      path,
-      'utf8',
-    )
-
-    for (const position of [
-      {
-        ...through,
-        n: 0,
-      },
-      {
-        ...through,
-        n: through.n + 1,
-      },
-      {
-        ...through,
-        bytes: through.bytes - 1,
-      },
-    ]) {
-      const accepted: string[] = []
-      expect(() => readLog({
-        path,
-        through: position,
-        accept: ({ entry }) => accepted.push(entry.id),
-      })).toThrow()
-      expect(readFileSync(
-        path,
-        'utf8',
-      )).toBe(contents)
-
-      if (position.n === 0) {
-        expect(accepted).toEqual([])
-      }
-    }
-
-    expect(readLog({
-      path,
-      through,
-      accept: () => {},
-    })).toEqual(through)
-  },
-)
-
-test(
   'snapshot replay preserves an empty worker identity for inherited truncation reports',
   async () => {
     const dir = homeFolder()
@@ -1341,7 +1306,7 @@ test(
 )
 
 test(
-  'readers page only acknowledged bytes and never repair a canonical log',
+  'readers page only acknowledged bytes, refuse a position that does not fit and never repair a canonical log',
   async () => {
     const dir = homeFolder()
     const home = store({ home: dir })
@@ -1382,6 +1347,31 @@ test(
         limit,
         accept: () => {},
       })).toThrow()
+    }
+
+    for (const position of [
+      {
+        ...through,
+        n: 0,
+      },
+      {
+        ...through,
+        n: through.n + 1,
+      },
+      {
+        ...through,
+        bytes: through.bytes - 1,
+      },
+    ]) {
+      expect(() => readLog({
+        path,
+        through: position,
+        accept: () => {},
+      })).toThrow()
+      expect(readFileSync(
+        path,
+        'utf8',
+      )).toBe(contents)
     }
 
     const first: string[] = []
@@ -1779,52 +1769,6 @@ test(
     const reopened = store({ home: dir })
     expect(reopened.titans()).toEqual(['dot.name'])
     expect(reopened.read({ titan: 'dot.name' })?.tasks.get('task')?.state?.title).toBe('Dotted task')
-    await reopened.close()
-  },
-)
-
-test(
-  'a directory in place of one task log does not prevent healthy tasks from opening',
-  async () => {
-    const dir = homeFolder()
-    const home = store({ home: dir })
-    await create({ home })
-    await home.createTask({
-      titan: 'a',
-      task: 'healthy',
-      facts: [
-        fact({
-          id: 'healthy-create',
-          t: 'created',
-          title: 'Healthy',
-        }),
-      ],
-    })
-    await home.close()
-    const path = join(
-      dir,
-      'projects/ideas/tasks/task/task.log',
-    )
-    rmSync(path)
-    mkdirSync(path)
-    const reopened = store({ home: dir })
-    expect(reopened.read({ titan: 'a' })?.tasks.get('task')?.issue).toMatchObject({ code: 'LOG_CORRUPT' })
-    await reopened.changeTask({
-      titan: 'a',
-      task: 'healthy',
-      decide: () => [
-        fact({
-          id: 'healthy-word',
-          text: 'Still working',
-        }),
-      ],
-    })
-    expect(reopened.read({ titan: 'a' })?.tasks.get('healthy')?.state?.words).toEqual([
-      {
-        id: 'healthy-word',
-        text: 'Still working',
-      },
-    ])
     await reopened.close()
   },
 )

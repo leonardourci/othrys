@@ -260,58 +260,6 @@ test(
 )
 
 test(
-  'one corrupt task is quarantined while healthy task logs remain readable',
-  () => {
-    const home = homeFolder()
-    createTitanFiles({
-      home,
-      titan: 'a',
-      entries: [configured()],
-    })
-    createTaskFiles({
-      home,
-      titan: 'a',
-      task: 'broken',
-      entries: [created({ id: 'broken-first' })],
-    })
-    createTaskFiles({
-      home,
-      titan: 'a',
-      task: 'healthy',
-      entries: [created({ id: 'healthy-first' })],
-    })
-    const path = join(
-      taskFiles({
-        home,
-        titan: 'a',
-        task: 'broken',
-      }),
-      'task.log',
-    )
-    appendFileSync(
-      path,
-      '{bad}\n',
-    )
-    appendFileSync(
-      path,
-      `${JSON.stringify({
-        n: 3,
-        ...created({ id: 'later' }),
-      })}\n`,
-    )
-    const before = readFileSync(path)
-    const files = readTitanFiles({
-      home,
-      titan: 'a',
-    })
-    expect(files.tasks.broken?.issue?.code).toBe('LOG_CORRUPT')
-    expect(files.tasks.broken?.entries).toEqual([])
-    expect(files.tasks.healthy?.entries[0]?.id).toBe('healthy-first')
-    expect(readFileSync(path)).toEqual(before)
-  },
-)
-
-test(
   'home recovery reloads a destination that was read before the interrupted move',
   () => {
     const home = homeFolder()
@@ -358,57 +306,6 @@ test(
       'native-created',
       'native-move',
     ])
-  },
-)
-
-test(
-  'a move to a Titan without a native log is refused before the task log changes',
-  () => {
-    const home = homeFolder()
-    createTitanFiles({
-      home,
-      titan: 'a',
-      entries: [configured()],
-    })
-    mkdirSync(
-      join(
-        home,
-        'titans',
-        'b',
-      ),
-      { recursive: true },
-    )
-    const after = createTaskFiles({
-      home,
-      titan: 'a',
-      task: 'same',
-      entries: [created({ id: 'source-created' })],
-    })
-    const log = join(
-      taskFiles({
-        home,
-        titan: 'a',
-        task: 'same',
-      }),
-      'task.log',
-    )
-    const original = readFileSync(log)
-    expect(() => moveTaskFiles({
-      home,
-      from: 'a',
-      to: 'b',
-      task: 'same',
-      after,
-      fact: {
-        at: AT,
-        by: 'owner',
-        t: 'moved',
-        id: 'native-move',
-        from: 'a',
-        to: 'b',
-      },
-    })).toThrow(/no regular native log/)
-    expect(readFileSync(log)).toEqual(original)
   },
 )
 

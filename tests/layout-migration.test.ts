@@ -323,36 +323,28 @@ test(
 )
 
 test(
-  'a copied task needs its owner file even when the created event names the same Titan',
+  'a copied task needs the same log as its original and its owner file, even when the created event names the same Titan',
   () => {
     const home = oldHome()
     copyIntoNewLayout({ home })
+    const log = join(
+      home,
+      'projects/off-finance/tasks/in-project/task.log',
+    )
+    const copied = readFileSync(log)
+    writeFileSync(
+      log,
+      'changed\n',
+    )
+    expect(() => switchHomeFormat({ home })).toThrow(/not verified/)
+    writeFileSync(
+      log,
+      copied,
+    )
     rmSync(join(
       home,
       'projects/off-finance/tasks/in-project/owner',
     ))
-    expect(() => switchHomeFormat({ home })).toThrow(/not verified/)
-    expect(existsSync(join(
-      home,
-      'home-format.json',
-    ))).toBe(false)
-  },
-)
-
-test(
-  'nothing is switched while a task differs from its original',
-  () => {
-    const home = oldHome()
-    copyIntoNewLayout({ home })
-    writeFileSync(
-      join(
-        home,
-        'projects/off-finance/tasks/in-project',
-        'task.log',
-      ),
-      'changed\n',
-    )
-
     expect(() => switchHomeFormat({ home })).toThrow(/not verified/)
     expect(existsSync(join(
       home,
@@ -460,7 +452,7 @@ test(
 )
 
 test(
-  'a corrupt Titan log blocks the switch even when its task logs load',
+  'a corrupt or missing Titan log blocks the switch even when its task logs load',
   () => {
     const home = oldHome()
     const log = join(
@@ -480,20 +472,15 @@ test(
       home,
       'home-format.json',
     ))).toBe(false)
-  },
-)
 
-test(
-  'a task copied without a matching Titan log cannot switch the home',
-  () => {
-    const home = oldHome()
+    const without = oldHome()
     rmSync(join(
-      home,
+      without,
       'titans/a/titan.log',
     ))
-    expect(() => migrateOldLayout({ home })).toThrow(/not verified/)
+    expect(() => migrateOldLayout({ home: without })).toThrow(/not verified/)
     expect(existsSync(join(
-      home,
+      without,
       'home-format.json',
     ))).toBe(false)
   },
@@ -713,7 +700,7 @@ test.each([
   { name: 'worker.log' },
   { name: 'activity.log' },
 ])(
-  'migration and cleanup preserve the original when the copied $name is missing',
+  'migration and cleanup preserve the original when the copied $name is missing, and an activity log without an original blocks the switch',
   ({ name }) => {
     const home = oldHome()
     const original = join(
@@ -730,7 +717,17 @@ test.each([
       original,
       'saved history\n',
     )
+    const unrelated = join(
+      home,
+      'projects/off-finance/tasks/changed-project/activity.log',
+    )
     copyIntoNewLayout({ home })
+    writeFileSync(
+      unrelated,
+      'unrelated history\n',
+    )
+    expect(() => switchHomeFormat({ home })).toThrow(/not verified/)
+    rmSync(unrelated)
     rmSync(copy)
     expect(() => switchHomeFormat({ home })).toThrow(/not verified/)
     writeFileSync(
@@ -805,27 +802,6 @@ test(
 )
 
 test(
-  'a preexisting activity log with no original blocks the switch',
-  () => {
-    const home = oldHome()
-    copyIntoNewLayout({ home })
-    writeFileSync(
-      join(
-        home,
-        'projects/off-finance/tasks/in-project/activity.log',
-      ),
-      'unrelated history\n',
-    )
-
-    expect(() => switchHomeFormat({ home })).toThrow(/not verified/)
-    expect(existsSync(join(
-      home,
-      'home-format.json',
-    ))).toBe(false)
-  },
-)
-
-test(
   'cleanup checks the actual memory destination even if the manifest points back to the original',
   () => {
     const home = oldHome()
@@ -858,7 +834,7 @@ test(
 )
 
 test(
-  'cleanup preserves originals edited after the switch',
+  'cleanup preserves old memory when the original or its copy was edited after the switch',
   () => {
     const home = oldHome()
     migrateOldLayout({ home })
@@ -875,6 +851,26 @@ test(
       original,
       'utf8',
     )).toBe('late edit\n')
+
+    writeFileSync(
+      original,
+      'a notes\n',
+    )
+    writeFileSync(
+      join(
+        home,
+        'projects/off-finance/memory.md',
+      ),
+      'replacement notes\n',
+    )
+    expect(() => removeOldLayout({ home })).toThrow(/memory file differs from the original/)
+    expect(readFileSync(
+      join(
+        home,
+        'memory/projects/off-finance.md',
+      ),
+      'utf8',
+    )).toBe('finance notes\n')
   },
 )
 
@@ -1026,18 +1022,50 @@ test(
 )
 
 test(
-  'cleanup stops on a file that exists only in the old place and removes nothing',
+  'cleanup stops on a file, also a derived one, or a task that exists only in the old place and removes nothing',
   () => {
     const home = migrated()
-    writeFileSync(
-      join(
-        home,
-        'titans/a/tasks/in-project/scratch-notes.md',
-      ),
-      'written after the move\n',
-    )
 
-    expect(() => removeOldLayout({ home })).toThrow(/scratch-notes\.md exists only in the old place/)
+    for (const name of [
+      'scratch-notes.md',
+      'state.json',
+    ]) {
+      const path = join(
+        home,
+        'titans/a/tasks/in-project',
+        name,
+      )
+      writeFileSync(
+        path,
+        'written after the move\n',
+      )
+      expect(() => removeOldLayout({ home })).toThrow(`${name} exists only in the old place`)
+      expect(readFileSync(
+        path,
+        'utf8',
+      )).toBe('written after the move\n')
+      expect(existsSync(join(
+        home,
+        'titans/a/tasks/in-project/task.log',
+      ))).toBe(true)
+      expect(existsSync(join(
+        home,
+        'memory/projects/off-finance.md',
+      ))).toBe(true)
+      rmSync(path)
+    }
+
+    oldTask({
+      home,
+      titan: 'a',
+      task: 'never-copied',
+      project: 'Off Finance',
+    })
+    expect(() => removeOldLayout({ home })).toThrow(/the originals changed: .*never-copied/)
+    expect(existsSync(join(
+      home,
+      'titans/a/tasks/never-copied/task.log',
+    ))).toBe(true)
     expect(existsSync(join(
       home,
       'titans/a/tasks/in-project/task.log',
@@ -1089,51 +1117,6 @@ test(
       ),
       'utf8',
     )).toBe('only old\n')
-  },
-)
-
-test(
-  'cleanup preserves a derived file that exists only in the old place',
-  () => {
-    const home = migrated()
-    const original = join(
-      home,
-      'titans/a/tasks/in-project/state.json',
-    )
-    writeFileSync(
-      original,
-      'old state\n',
-    )
-
-    expect(() => removeOldLayout({ home })).toThrow(/state\.json exists only in the old place/)
-    expect(readFileSync(
-      original,
-      'utf8',
-    )).toBe('old state\n')
-  },
-)
-
-test(
-  'cleanup preserves old memory when its destination has different content',
-  () => {
-    const home = migrated()
-    const original = join(
-      home,
-      'memory/projects/off-finance.md',
-    )
-    writeFileSync(
-      join(
-        home,
-        'projects/off-finance/memory.md',
-      ),
-      'replacement notes\n',
-    )
-
-    expect(() => removeOldLayout({ home })).toThrow(/memory file differs from the original/)
-    expect(readFileSync(
-      original,
-      'utf8',
-    )).toBe('finance notes\n')
   },
 )
 
