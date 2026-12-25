@@ -72,7 +72,7 @@ To move memory from a native home that used memory logs, stop the Othrys server 
 
 If a harness deletes its native transcripts, replies missing from the Titan's chat log can be lost. Othrys keeps the owner’s saved messages, decisions and worker reports.
 
-Remove a Titan through the UI so its task copies and running work are settled before removal.
+Remove a Titan through the UI so its task copies and running work are settled before removal. Othrys deletes the copies it made itself; a folder made by a project’s own copy command stays where it is.
 
 ## Privacy
 
