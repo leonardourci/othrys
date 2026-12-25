@@ -1,0 +1,96 @@
+import { lstatSync, realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { log } from '#core/diagnostics.ts'
+import { TitanError } from '#store/errors.ts'
+import { privateDir } from '#store/storage.ts'
+
+const SOCKET_SAFE_ID_LENGTH = 8
+
+// KEEP: macOS's own TMPDIR is already long, so macOS and Linux use /tmp. Windows has no /tmp, and its temp folder belongs to the user.
+function tempRoot(): string {
+  const systemRoot = process.platform === 'win32' ? tmpdir() : '/tmp'
+
+  return realpathSync(process.env.OTHRYS_TEMP_ROOT ?? systemRoot)
+}
+
+function ownPrivateFolder({ path }: { path: string }): string {
+  const entry = lstatSync(
+    path,
+    { throwIfNoEntry: false },
+  )
+  const uid = process.getuid?.()
+  const othersFolder = uid !== undefined && entry?.uid !== uid
+
+  if (entry && (!entry.isDirectory() || othersFolder)) {
+    throw new TitanError({
+      message: `the temp folder ${path} is not a folder of this user`,
+      code: 'CONFLICT',
+    })
+  }
+
+  privateDir({ dir: path })
+
+  return path
+}
+
+function shortId({ task }: { task: string }): string {
+  const id = task.replace(
+    /^task-/,
+    '',
+  )
+  const fileName = id.replace(
+    /[^\w-]/g,
+    '-',
+  )
+
+  return fileName.slice(
+    0,
+    SOCKET_SAFE_ID_LENGTH,
+  )
+}
+
+export function taskTempFolder({ task }: { task: string }): string | undefined {
+  const uid = process.getuid?.()
+
+  try {
+    const shared = ownPrivateFolder({
+      path: join(
+        tempRoot(),
+        uid === undefined ? 'othrys' : `othrys-${uid}`,
+      ),
+    })
+
+    return ownPrivateFolder({
+      path: join(
+        shared,
+        shortId({ task }),
+      ),
+    })
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'task.temp-folder',
+      taskId: task,
+      error,
+    })
+
+    return undefined
+  }
+}
+
+export function taskTempEnvironment({ task }: { task: string }): Record<string, string> {
+  const folder = taskTempFolder({ task })
+
+  if (!folder) {
+    return {}
+  }
+
+  return {
+    TMPDIR: folder,
+    TEMP: folder,
+    TMP: folder,
+    // KEEP: Claude Code keeps its own files outside TMPDIR.
+    CLAUDE_CODE_TMPDIR: folder,
+  }
+}
