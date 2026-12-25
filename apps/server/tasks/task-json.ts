@@ -2,6 +2,7 @@ import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
+import { liveTask } from '#tasks/select.ts'
 
 const TASK_JSON_VERSION = 1
 export const TASK_JSON = 'task.json'
@@ -19,8 +20,10 @@ export const TASK_JSON_STATUSES = [
   'done',
 ] as const
 
+type TaskJsonStatus = (typeof TASK_JSON_STATUSES)[number]
+
 // ponytail: finished, stopped and idle are only read so far, so the version before this one can still read what this one writes; write them once every home runs a version that knows them.
-type WrittenStatus = Exclude<(typeof TASK_JSON_STATUSES)[number], 'finished' | 'stopped' | 'idle'>
+type WrittenStatus = Exclude<TaskJsonStatus, 'finished' | 'stopped' | 'idle'>
 
 function statusWord({
   state,
@@ -68,6 +71,17 @@ function completedOutcomeSummary({ card }: { card: Card }) {
   }
 }
 
+export interface TaskJson {
+  id: string
+  title: string
+  project: string | null
+  titan: string
+  rank: number | null
+  status: TaskJsonStatus | null
+  outcome: ReturnType<typeof completedOutcomeSummary>
+  hidden?: boolean
+}
+
 export function taskJsonText({
   state,
   card,
@@ -94,6 +108,7 @@ export function taskJsonText({
       card,
     }),
     outcome: completedOutcomeSummary({ card }),
+    hidden: !liveTask({ card }),
     dispatch: card.agent ? {
       harness: card.agent.provider,
       model: session?.settings?.model ?? null,
