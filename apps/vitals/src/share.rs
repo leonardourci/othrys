@@ -22,8 +22,7 @@ use tiny_http::{Request, Server};
 const CHOICE: &str = "shared";
 const LOGGED_AS: &str = "vitals.share";
 const READERS: usize = 2;
-/// Longer than the service takes to look whether it is shared.
-const PATIENCE: Duration = Duration::from_secs(12);
+const LONGER_THAN_ONE_LOOK: Duration = Duration::from_secs(12);
 const EVERY: Duration = Duration::from_millis(200);
 
 pub fn choose(home: &Home, is_shared: bool) -> io::Result<()> {
@@ -83,7 +82,6 @@ fn has_prefix_of_tailscale(address: &IpAddr) -> bool {
     matches!(address, IpAddr::V6(six) if six.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0])
 }
 
-/// Answers on the addresses of Tailscale, which may come later, go away and change.
 #[derive(Default)]
 pub struct Share {
     doors: Vec<Door>,
@@ -106,16 +104,15 @@ impl Share {
         .collect()
     }
 
-    /// `wanted` is nothing when it is not shared, and empty while Tailscale is away.
     pub fn follow(
         &mut self,
-        wanted: Option<Vec<IpAddr>>,
+        addresses_when_shared: Option<Vec<IpAddr>>,
         port: u16,
         home: &Home,
         answer: impl Fn(Request) + Clone + Send + 'static,
     ) {
         let was_open = !self.urls(port).is_empty();
-        let Some(wanted) = wanted else {
+        let Some(wanted) = addresses_when_shared else {
             self.doors.drain(..).for_each(Door::close);
             self.failed.clear();
             if was_open {
@@ -234,7 +231,7 @@ fn urls_once(is_so: impl Fn(&[String]) -> bool) -> Vec<String> {
     let started = Instant::now();
     loop {
         let urls = urls_now();
-        if is_so(&urls) || started.elapsed() > PATIENCE {
+        if is_so(&urls) || started.elapsed() > LONGER_THAN_ONE_LOOK {
             return urls;
         }
         thread::sleep(EVERY);
