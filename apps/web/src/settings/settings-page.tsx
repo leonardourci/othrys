@@ -472,10 +472,12 @@ export function SettingControl({
   }
 }
 
-const POLEIS_MATCH: SettingsMatch = {
-  entry: SETTINGS_ENTRIES.find(({ id }) => id === 'titanList')!,
-  terms: [],
-}
+const POLEIS_MATCHES: SettingsMatch[] = SETTINGS_ENTRIES
+  .filter(({ id }) => id === 'titanList')
+  .map(entry => ({
+    entry,
+    terms: [],
+  }))
 
 function Empty({
   query,
@@ -606,7 +608,7 @@ export function SettingsPage({
   }) ? query : ''
   const matches = names && found.every(({ entry }) => entry.id !== 'titanList')
     ? [
-      POLEIS_MATCH,
+      ...POLEIS_MATCHES,
       ...found,
     ]
     : found

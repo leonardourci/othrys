@@ -160,7 +160,6 @@ export function PoleisSettings({
   notify,
   connected,
 }: {
-  // Shows only what has these words in its name; empty shows everything.
   query: string
   titans: TitanSummary[]
   createTitan: CreateTitan
