@@ -5,7 +5,11 @@ export const USAGE_MS = 5 * 60_000
 
 export interface QuotaWindow extends PlanWindow {
   id?: string
+  forModel?: true
   timeLeft?: number
+  hours?: number
+  perHour?: number
+  emptyAt?: string
 }
 
 export interface EffectiveQuota {
