@@ -80,7 +80,7 @@ Remaining: integrate the parallel Tailwind commits, then run one deslop pass and
 
 ## Ownership and legacy values
 
-Existing duplicate repository attachments keep working after upgrade and no task moves automatically. Setup and Settings name each repository that several Titans of one polis show, and those Titans. Titans of different poleis share a project without a word, and a keeper choice leaves it to them. An explicit keeper choice moves all affected tasks and records each move. New duplicate attachments are refused deterministically (ask-203840).
+Existing duplicate repository attachments keep working after upgrade and no task moves automatically. Setup and Settings name each repository that several Titans of one polis show, and those Titans. Titans of different poleis share a project without a warning, and a keeper choice leaves it to them. An explicit keeper choice moves all affected tasks and records each move. New duplicate attachments are refused deterministically (ask-203840).
 
 Keeper selection is all or nothing. If any task cannot move, refuse with every blocking task and reason. Blockers include live workers, PRs in flight, parent/dependency links and active sources. Move nothing and defer nothing; the owner retries after clearing the blockers (ask-203909).
 
