@@ -2829,20 +2829,22 @@ test(
 )
 
 test(
-  'a restart reads a transcript on from where it stopped and keeps the session title and the version it named before',
+  'a restart reads a transcript on from where it stopped with the title and version it named before, and one that was cut or has an older mark from its start',
   async () => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'long-transcript' })
     const { id } = await titan.task({ key: 'long-transcript' })
     const path = loadTitan({ titanId: titan.id }).state.cards[id]!.agent!.transcriptPath!
 
+    const lines = ({ records }: { records: object[] }) => records.map(record => `${JSON.stringify({
+      timestamp: '2026-01-05T10:00:00Z',
+      ...record,
+    })}\n`).join('')
+
     const harvest = async ({ records }: { records: object[] }) => {
       appendFileSync(
         path,
-        records.map(record => `${JSON.stringify({
-          timestamp: '2026-01-05T10:00:00Z',
-          ...record,
-        })}\n`).join(''),
+        lines({ records }),
       )
       await titan.owner({
         args: [
@@ -2876,6 +2878,10 @@ test(
         ],
       },
     })
+    const named = ({ title }: { title: string }) => ({
+      type: 'ai-title',
+      aiTitle: title,
+    })
     await until({
       what: 'the first turn to end',
       check: () => worker.answered === 1,
@@ -2883,10 +2889,7 @@ test(
     expect(await harvest({
       records: [
         says({ version: '9.9.9' }),
-        {
-          type: 'ai-title',
-          aiTitle: 'Read the long transcript',
-        },
+        named({ title: 'Read the long transcript' }),
       ],
     })).toEqual({
       title: 'Read the long transcript',
@@ -2903,6 +2906,53 @@ test(
       title: 'Read the long transcript',
       version: '9.9.9',
     })
+
+    await othrys.restart({
+      whileStopped: () => writeFileSync(
+        path,
+        lines({ records: [named({ title: 'Start over' })] }),
+      ),
+    })
+    const startedOver = {
+      title: 'Start over',
+      version: undefined,
+    }
+    expect(await harvest({ records: [says({})] })).toEqual(startedOver)
+
+    await othrys.restart({
+      whileStopped: () => {
+        const marks = join(
+          process.env.OTHRYS_HOME!,
+          'titans',
+          titan.id,
+          'harvest.json',
+        )
+        const saved = JSON.parse(readFileSync(
+          marks,
+          'utf8',
+        )) as Record<string, {
+          identity: string
+          pos: number
+        }>
+        writeFileSync(
+          marks,
+          JSON.stringify(Object.fromEntries(Object.entries(saved).map(([
+            name,
+            {
+              identity,
+              pos,
+            },
+          ]) => [
+            name,
+            {
+              identity,
+              pos,
+            },
+          ]))),
+        )
+      },
+    })
+    expect(await harvest({ records: [says({})] })).toEqual(startedOver)
   },
 )
 
