@@ -1155,9 +1155,12 @@ test(
       'codex:default': { provider: 'codex' },
       'pi:default': { provider: 'pi' },
     })
-    await accounts.getByText(
-      'Named native login',
-      { exact: true },
+    await accounts.getByRole(
+      'button',
+      {
+        name: 'Edit Named native login',
+        exact: true,
+      },
     ).waitFor()
     await commandAgentIsReadOnly()
 
