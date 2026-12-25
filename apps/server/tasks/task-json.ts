@@ -1,6 +1,6 @@
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
-import { cardStatus, isParked } from '#tasks/card-status.ts'
+import { cardStatus } from '#tasks/card-status.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
 
 const TASK_JSON_VERSION = 1
@@ -13,10 +13,14 @@ export const TASK_JSON_STATUSES = [
   'waiting',
   'needs-you',
   'blocked',
+  'finished',
+  'stopped',
+  'idle',
   'done',
 ] as const
 
-type TaskJsonStatus = (typeof TASK_JSON_STATUSES)[number]
+// ponytail: finished, stopped and idle are only read so far, so the version before this one can still read what this one writes; write them once every home runs a version that knows them.
+type WrittenStatus = Exclude<(typeof TASK_JSON_STATUSES)[number], 'finished' | 'stopped' | 'idle'>
 
 function statusWord({
   state,
@@ -26,7 +30,7 @@ function statusWord({
   state: TitanState
   card: Card
   sessionsWithWorkingChild: ReadonlySet<string>
-}): TaskJsonStatus | null {
+}): WrittenStatus | null {
   const status = cardStatus({
     card,
     cards: state.cards,
@@ -50,17 +54,7 @@ function statusWord({
     return 'working'
   }
 
-  const code = card.workerLog?.latest.code
-
-  if (code === 'blocked') {
-    return 'blocked'
-  }
-
-  if (card.pause || code === 'waiting' || isParked({ card })) {
-    return 'waiting'
-  }
-
-  return 'working'
+  return card.workerLog?.latest.code === 'blocked' ? 'blocked' : 'waiting'
 }
 
 function completedOutcomeSummary({ card }: { card: Card }) {
