@@ -46,8 +46,8 @@ test(
       check:()=>(loadTitan({titanId:titan.id}).state.contextNotes??[])
         .find(note=>note.task===task.id && (note.deliveries??0)===2),
     })
-    await card.locator('.activity-text').filter({ hasText: /^Idle$/ })
-      .waitFor()
+    await expect.poll(() => card.locator('.agent-activity').first()
+      .textContent()).toBe('Waiting · Export review, Jan 1')
     expect(await page.locator('.waiting-count').count()).toBe(0)
     await flushLogs()
     const missed = logFiles().flatMap(file => readFileSync(
