@@ -34,6 +34,11 @@ export const SHOWN_IMAGE = new RegExp(
   `\\[image: (\\/[^\\]\\n]+)\\]|"(\\/[^"\\n]+?\\.(?:${EXTENSIONS}))"|(?<![\\w/.:~-])(\\/(?:\\\\ |[^\\s\\[\\]<>"'\`])+?\\.(?:${EXTENSIONS}))(?![\\w/]|\\.\\w)`,
   'g',
 )
+// Also a path from the home, such as ~/.othrys/documents/a.png or documents/a.png; the reader decides which it knows.
+export const WRITTEN_IMAGE = new RegExp(
+  `\\[image: (\\/[^\\]\\n]+)\\]|"((?:~?\\/|documents\\/)[^"\\n]+?\\.(?:${EXTENSIONS}))"|(?<![\\w/.:~-])((?:~?\\/|documents\\/)(?:\\\\ |[^\\s\\[\\]<>"'\`])+?\\.(?:${EXTENSIONS}))(?![\\w/]|\\.\\w)`,
+  'g',
+)
 // Code and link targets do not contribute image-token numbers.
 const LITERAL = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1|`[^`\n]+`|\]\([^)\n]*\)/gm
 

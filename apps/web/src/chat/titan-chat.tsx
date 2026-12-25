@@ -14,6 +14,7 @@ import { traces } from '#preferences/view.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { firstTextShown, forgetSend, markSend } from '#web-app/log.ts'
 import { WidthLine } from '#web-preferences/width-line.tsx'
+import { ChatPlaceContext } from './chat-pictures.ts'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { UpgradeRow } from '#web-upgrade/upgrade-row.tsx'
@@ -21,7 +22,7 @@ import { restartNowCommand } from '#upgrade/model.ts'
 import { CompactionRow,CompactionRun } from '#web-agents/compaction.tsx'
 import { DispatchProposals } from '#web-accounts/dispatch-proposals.tsx'
 import { UsageRing } from '#web-accounts/usage-ring.tsx'
-import { memo,useCallback,useEffect,useLayoutEffect,useRef,useState } from 'react'
+import { memo,useCallback,useEffect,useLayoutEffect,useRef,useState, useMemo } from 'react'
 import { ActionBubble } from './action-bubble.tsx'
 import { compactionRuns,titanDown,noticesInTimeline,quoteInto,withTimedRows } from './chat.ts'
 import { useChatScroll } from './chat-scroll.ts'
@@ -612,6 +613,10 @@ export const TitanChat = memo(function TitanChat({
     </TaskReferencesProvider>
   ) : null
 
+  const place = useMemo(
+    () => ({ titanId }),
+    [titanId],
+  )
   const growth = width === null ? 'grow' : 'grow-0'
 
   return (
@@ -634,54 +639,56 @@ export const TitanChat = memo(function TitanChat({
           <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>
         </TitanHead>
       )}
-      <TraceTexts.Provider value={readTraces}>
-        <Chat
-          title="Titan"
-          scroll={scroll}
-          older={thread.older}
-          loadingEarlier={thread.loadingEarlier}
-          error={thread.error}
-          status={statusLine}
-        >
-          <Messages
-            catalog={catalog}
-            labelColors={state.labelColors}
-            folds={chat.folds}
-            trailing={chat.trailing}
-            timings={chat.timings}
-            inline={inline}
-            entries={entries}
-            lookup={lookup}
-            assistantLabel="Titan"
-            notify={notify}
-            openTask={openTask}
-            taskReferences={references}
-            comments={comments}
-            drafts={drafts}
-            quote={({ text }) => setDraft({
-              text: quoteInto({
-                draft: drafts.read().text,
-                text,
-              }),
-            })}
-            toolDetails={view.toolDetails}
-            thinkingDetails={view.thinkingDetails}
+      <ChatPlaceContext value={place}>
+        <TraceTexts.Provider value={readTraces}>
+          <Chat
+            title="Titan"
+            scroll={scroll}
+            older={thread.older}
+            loadingEarlier={thread.loadingEarlier}
+            error={thread.error}
+            status={statusLine}
+          >
+            <Messages
+              catalog={catalog}
+              labelColors={state.labelColors}
+              folds={chat.folds}
+              trailing={chat.trailing}
+              timings={chat.timings}
+              inline={inline}
+              entries={entries}
+              lookup={lookup}
+              assistantLabel="Titan"
+              notify={notify}
+              openTask={openTask}
+              taskReferences={references}
+              comments={comments}
+              drafts={drafts}
+              quote={({ text }) => setDraft({
+                text: quoteInto({
+                  draft: drafts.read().text,
+                  text,
+                }),
+              })}
+              toolDetails={view.toolDetails}
+              thinkingDetails={view.thinkingDetails}
 
-            retry={retry}
-          />
-          <DispatchProposals
-            state={state}
-            command={command}
-            connected={connected}
-            notify={notify}
-          />
-          {!entries.length && (
-            <p className="titan-empty mt-3 text-ui text-muted">
-              What are we working on?
-            </p>
-          )}
-        </Chat>
-      </TraceTexts.Provider>
+              retry={retry}
+            />
+            <DispatchProposals
+              state={state}
+              command={command}
+              connected={connected}
+              notify={notify}
+            />
+            {!entries.length && (
+              <p className="titan-empty mt-3 text-ui text-muted">
+                What are we working on?
+              </p>
+            )}
+          </Chat>
+        </TraceTexts.Provider>
+      </ChatPlaceContext>
       <Composer
         placeholder={state.pause ? 'Message Titan to resume work' : undefined}
         showFocusShortcut

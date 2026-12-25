@@ -4,13 +4,15 @@ import { decodeValue, mentionId, pointerReference } from '#titan/mentions.ts'
 import { Fragment, memo, useContext, useMemo, type ReactNode } from 'react'
 import type { Token, Tokens } from 'marked'
 import { decodeEntities, inlineText, markdown } from './markdown-text.ts'
-import { SHOWN_IMAGE, shownImageLabel, shownImageNames, shownImagePath } from '#titan/images.ts'
+import { shownImageLabel, shownImageNames, shownImagePath, WRITTEN_IMAGE } from '#titan/images.ts'
 import { ImageChip, MessageImage } from './attached-image.tsx'
 import { ColumnChip } from '#web-tasks/column-chip.tsx'
 import { ChatTokensContext, ChatTokenText, SkillToken } from './chat-token-text.tsx'
 import { prepareChatTokens } from './chat-tokens.ts'
 import { readSkillReference } from '#titan/transcripts-skill-reference.ts'
-import { CHIP_SOURCE } from './message-selection.ts'
+import { Sourced } from './sourced.tsx'
+import { PictureName, PictureRow } from './chat-picture.tsx'
+import { ChatPlaceContext, pictureAt, pictureInCode, picturesInText, type ChatPlace, type Picture } from './chat-pictures.ts'
 import { DocumentPlaceContext, documentFile, isDocument } from './document-place.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 
@@ -36,6 +38,8 @@ type TaskLink = {
     tone: string
   }
   images?: Map<string, string>
+  // The chat the text is in, whose pictures show; elsewhere an image is a chip.
+  place?: ChatPlace
 }
 
 function DocumentLink({
@@ -60,29 +64,31 @@ function DocumentLink({
   ) : children
 }
 
-function Sourced({
-  markdown,
-  children,
-}: {
-  markdown: string
-  children: ReactNode
-}) {
-  return <span {...{ [CHIP_SOURCE]: markdown }}>{children}</span>
-}
-
 const withImages = ({
   text,
   images,
+  place,
 }: {
   text: string
   images?: Map<string, string>
+  place?: ChatPlace
 }): ReactNode => {
   const parts: ReactNode[] = []
   let end = 0
 
-  for (const match of text.matchAll(SHOWN_IMAGE)) {
+  for (const match of text.matchAll(WRITTEN_IMAGE)) {
     const [source] = match
     const { path } = shownImagePath({ match })
+    const picture = pictureAt({
+      path,
+      source,
+      place,
+    })
+
+    if (!picture && !path.startsWith('/')) {
+      continue
+    }
+
     const label = shownImageLabel({
       match,
       names: images,
@@ -95,9 +101,13 @@ const withImages = ({
           match.index,
         )}
       />,
-      <Sourced key={`${match.index}:image`} markdown={source}>
-        <ImageChip path={path} label={label} />
-      </Sourced>,
+      picture && place ? (
+        <PictureName key={`${match.index}:picture`} picture={picture} place={place} />
+      ) : (
+        <Sourced key={`${match.index}:image`} markdown={source}>
+          <ImageChip path={path} label={label} />
+        </Sourced>
+      ),
     )
     end = match.index + source.length
   }
@@ -108,11 +118,106 @@ const withImages = ({
   ]
 }
 
+const writtenPicture = ({
+  token,
+  place,
+}: {
+  token: Tokens.Image
+  place?: ChatPlace
+}) => pictureAt({
+  path: decodeEntities({ text: token.href }),
+  words: decodeEntities({ text: token.text }),
+  source: token.raw,
+  place,
+})
+
+const NOTHING_ELSE = /^[\s,;]*$/
+
+// The pictures a paragraph names, in order, and whether it holds nothing else.
+function paragraphPictures({
+  tokens,
+  place,
+}: {
+  tokens: Token[]
+  place?: ChatPlace
+}): {
+  pictures: Picture[]
+  alone: boolean
+} {
+  const pictures = new Map<string, Picture>()
+  let alone = true
+
+  const add = ({ found }: { found?: Picture }) => {
+    if (found) {
+      pictures.set(
+        found.route,
+        found,
+      )
+    } else {
+      alone = false
+    }
+  }
+
+  const read = ({ tokens }: { tokens: Token[] }) => {
+    for (const token of tokens) {
+      if (token.type === 'image') {
+        add({
+          found: writtenPicture({
+            token: token as Tokens.Image,
+            place,
+          }),
+        })
+      } else if ('tokens' in token && token.tokens) {
+        read({ tokens: token.tokens })
+      } else if (token.type === 'codespan') {
+        add({
+          found: pictureInCode({
+            code: token.text,
+            place,
+          }),
+        })
+      } else if ('text' in token) {
+        const text = decodeEntities({ text: String(token.text) })
+        let rest = ''
+        let end = 0
+
+        for (const {
+          picture,
+          from,
+          to,
+        } of picturesInText({
+            text,
+            place,
+          })) {
+          add({ found: picture })
+          rest += text.slice(
+            end,
+            from,
+          )
+          end = to
+        }
+
+        alone &&= NOTHING_ELSE.test(rest + text.slice(end))
+      }
+    }
+  }
+
+  if (place) {
+    read({ tokens })
+  }
+
+  return {
+    pictures: [...pictures.values()],
+    alone: alone && pictures.size > 0,
+  }
+}
+
 const inline = ({
   tokens,
   openTask,
   columnLook,
   images,
+  place,
 }: { tokens: Token[] } & TaskLink): ReactNode =>
   tokens.map((
     token,
@@ -123,6 +228,7 @@ const inline = ({
       openTask,
       columnLook,
       images,
+      place,
     })
       : 'text' in token ? decodeEntities({ text: String(token.text) }) : token.raw
 
@@ -130,13 +236,34 @@ const inline = ({
       case 'strong': return <strong key={i}>{children}</strong>
       case 'em': return <em key={i}>{children}</em>
       case 'del': return <del key={i}>{children}</del>
-      case 'codespan': return <ProseCode key={i}><ChatTokenText text={token.text} code /></ProseCode>
+      case 'codespan': {
+        const picture = pictureInCode({
+          code: token.text,
+          place,
+        })
+
+        return (
+          <ProseCode key={i}>
+            {picture && place
+              ? <PictureName picture={picture} place={place} />
+              : <ChatTokenText text={token.text} code />}
+          </ProseCode>
+        )
+      }
       case 'html': return <ChatTokenText key={i} text={token.text} />
       case 'br': return <br key={i} />
       case 'image': {
         const src = decodeEntities({ text: token.href })
         const alt = decodeEntities({ text: token.text })
         const href = markdownHref({ href: src })
+        const picture = writtenPicture({
+          token: token as Tokens.Image,
+          place,
+        })
+
+        if (picture && place) {
+          return <PictureName key={i} picture={picture} place={place} />
+        }
 
         return (
           <Sourced key={i} markdown={token.raw}>
@@ -234,6 +361,7 @@ const inline = ({
         <Fragment key={i}>{typeof children === 'string' ? withImages({
           text: children,
           images,
+          place,
         }) : children}
         </Fragment>
       )
@@ -349,6 +477,7 @@ const renderBlocks = ({
   openTask,
   columnLook,
   images,
+  place,
 }: Blocks): ReactNode => {
   let index = first
 
@@ -417,16 +546,28 @@ const renderBlocks = ({
           ); break
         }
         case 'paragraph': case 'text': {
+          const {
+            pictures,
+            alone,
+          } = paragraphPictures({
+            tokens: token.tokens ?? [token],
+            place,
+          })
+          const row = pictures.length > 0 && place && (
+            <PictureRow pictures={pictures} place={place} alone={alone} />
+          )
           const content = token.tokens ? inline({
             tokens: token.tokens,
             openTask,
             columnLook,
             images,
+            place,
           }) : withImages({
             text: token.text,
             images,
+            place,
           })
-          const paragraph = <p>{content}</p>
+          const paragraph = alone ? <p data-pictures>{row}</p> : <><p>{content}</p>{row}</>
 
           if (inItem) {
             return <Fragment key={i}>{paragraph}</Fragment>
@@ -529,6 +670,7 @@ export const Markdown = memo(function Markdown({
   block?: BlockWrap
 } & TaskLink) {
   const context = useContext(ChatTokensContext)
+  const place = useContext(ChatPlaceContext)
   const prepared = useMemo(
     () => prepareChatTokens({
       text,
@@ -587,6 +729,7 @@ export const Markdown = memo(function Markdown({
         openTask,
         columnLook,
         images,
+        place,
       })}
       </Prose>
     </ChatTokensContext.Provider>

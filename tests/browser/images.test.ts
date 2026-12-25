@@ -1,4 +1,9 @@
-import { beforeAll, expect, test } from 'vitest'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import type { Locator } from 'playwright-core'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { othrysHome } from '#store/paths.ts'
+import { taskFolder } from '../setup/task-folder.ts'
 import { startOthrys, type Titan, type Othrys } from '../setup/othrys.ts'
 import { nextFrames, openTitan } from './page.ts'
 
@@ -625,3 +630,194 @@ for (const engine of [
     },
   )
 }
+
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+)
+const PHONE = {
+  width: 390,
+  height: 844,
+}
+
+const savePicture = ({ path }: { path: string }) => {
+  mkdirSync(
+    dirname(path),
+    { recursive: true },
+  )
+  writeFileSync(
+    path,
+    PIXEL,
+  )
+}
+
+const homeWithTilde = () => {
+  const kept = process.env.HOME
+  process.env.HOME = dirname(othrysHome())
+  onTestFinished(() => {
+    process.env.HOME = kept
+  })
+
+  return `~/${basename(othrysHome())}`
+}
+
+const tops = async ({ pictures }: { pictures: Locator }) => {
+  const frames = await Promise.all((await pictures.all()).map(picture => picture.boundingBox()))
+
+  return frames.map(frame => Math.round(frame!.y))
+}
+
+test(
+  'a picture of the documents folder shows in the chat however its path is written, and a path without a file stays text',
+  async () => {
+    const tilde = homeWithTilde()
+    const home = othrysHome()
+
+    for (const name of [
+      'one',
+      'two',
+      'three',
+      'four',
+    ]) {
+      savePicture({
+        path: join(
+          home,
+          'documents',
+          'shown',
+          `${name}.png`,
+        ),
+      })
+    }
+
+    const asker = await othrys.titan()
+    othrys.claude.plan({
+      titan: asker.id,
+      text: 'Show them',
+      reply: [
+        `It is in ${home}/documents/shown/one.png now.`,
+        `- also \`${tilde}/documents/shown/two.png\``,
+        '![The third](documents/shown/three.png)\n![The fourth](documents/shown/four.png)',
+        'Not there: documents/shown/gone.png',
+        'Not ours: ~/Desktop/shown.png',
+      ].join('\n\n'),
+    })
+    await asker.chat({ text: 'Show them' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: asker.id,
+      engine: 'chromium',
+    })
+    let release = () => {}
+    const held = new Promise<void>(resolve => {
+      release = resolve
+    })
+    await page.route(
+      '**/documents/shown/**',
+      async route => {
+        await held
+        await route.continue()
+      },
+    )
+    await page.reload()
+    const reply = page.locator('.titan-chat .message-block')
+    const pictures = page.locator('.titan-chat .chat-picture')
+    await pictures.nth(3).waitFor()
+    const before = await pictures.first().boundingBox()
+    release()
+    await reply.getByText('Not there: documents/shown/gone.png').waitFor()
+    const shown = async () => Promise.all((await pictures.all()).map(async picture => {
+      await picture.scrollIntoViewIfNeeded()
+
+      return {
+        label: await picture.getAttribute('aria-label'),
+        loaded: await picture.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth),
+      }
+    }))
+    await expect.poll(shown).toEqual([
+      'one.png',
+      'two.png',
+      'The third',
+      'The fourth',
+    ].map(label => ({
+      label,
+      loaded: 1,
+    })))
+    const after = await pictures.first().boundingBox()
+    expect(after!.width).toBe(before!.width)
+    expect(after!.height).toBe(before!.height)
+    await reply.getByText('It is in one.png now.').waitFor()
+    await reply.getByText('Not ours: ~/Desktop/shown.png').waitFor()
+    expect((await reply.allInnerTexts()).join('\n')).not.toContain(home)
+
+    const [
+      , , third,
+      fourth,
+    ] = await tops({ pictures })
+    expect(third).toBe(fourth)
+    await page.setViewportSize(PHONE)
+    await expect.poll(async () => {
+      const [
+        , , above,
+        below,
+      ] = await tops({ pictures })
+
+      return below! > above!
+    }).toBe(true)
+
+    await pictures.nth(2).click()
+    await page.getByRole(
+      'dialog',
+      { name: 'The third' },
+    ).getByRole('img')
+      .waitFor()
+  },
+)
+
+test(
+  'a chat of a task shows the pictures of its own folder, and Titan\'s chat leaves their paths alone',
+  async () => {
+    const asker = await othrys.titan()
+    const { worker } = await asker.startTask({ key: 'draws' })
+    const task = (await asker.task({ key: 'draws' })).id as string
+    const path = join(
+      taskFolder({ task }),
+      'pictures',
+      'screen.png',
+    )
+    savePicture({ path })
+    othrys.claude.plan({
+      text: 'Where is it?',
+      reply: `Here: ${path}`,
+    })
+    await asker.owner({
+      args: [
+        'task',
+        'send',
+        'draws',
+        '--text',
+        'Where is it?',
+      ],
+    })
+    await expect.poll(() => worker.received.join('\n')).toContain('Where is it?')
+    othrys.claude.plan({
+      titan: asker.id,
+      text: 'And you?',
+      reply: `Its picture is ${path}`,
+    })
+    await asker.chat({ text: 'And you?' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: asker.id,
+      engine: 'chromium',
+    })
+    await page.locator(`[data-column] [data-card="${task}"]`).click()
+    const picture = page.locator('.task-chat').getByRole(
+      'button',
+      { name: 'screen.png' },
+    )
+    await expect.poll(() => picture.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
+    await page.locator('.titan-chat').getByText('Its picture is')
+      .waitFor()
+    expect(await page.locator('.titan-chat .chat-picture').count()).toBe(0)
+  },
+)
