@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { failureText } from '#web-accounts/account-row.tsx'
 import { MINUTE_MS, rangeOf, type RangeId, type Span } from './ranges.ts'
 

@@ -2,7 +2,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use othrys_vitals::{
     home::Home,
     processes::{Process, Processes},
-    runs::{Cores, Memory, Page, Refusal, Run, Runs, State, Told},
+    runs::{last_named, Cores, Memory, Page, Refusal, Run, Runs, State, Told},
     table,
 };
 use std::time::Duration;
@@ -23,6 +23,7 @@ fn process(id: u32, parent: u32, cpu_seconds: u64, megabytes: u64) -> Process {
         own: Duration::from_secs(cpu_seconds),
         ended_children: Duration::ZERO,
         memory_bytes: megabytes * MEGABYTE,
+        occupied_bytes: megabytes * MEGABYTE / 2,
     }
 }
 
@@ -324,6 +325,73 @@ fn pages_lead_through_every_run_once() {
         }
         assert_eq!(ids, all, "{limit} at a time");
     }
+}
+
+#[test]
+fn what_a_run_uses_now_follows_every_look() {
+    let mut computer = Computer::new();
+    computer.start("10:00:00", vec![process(SHELL, 1, 0, 10)]);
+    computer.look("10:00:10", vec![process(SHELL, 1, 30, 400)]);
+    let using = computer.runs.using("build-1").unwrap();
+    assert_eq!((using.cores, using.memory_bytes), (3.0, 400 * MEGABYTE));
+    assert_eq!(using.occupied_bytes, 200 * MEGABYTE);
+    computer.look("10:00:20", vec![process(SHELL, 1, 30, 20)]);
+    let using = computer.runs.using("build-1").unwrap();
+    assert_eq!((using.cores, using.memory_bytes), (0.0, 20 * MEGABYTE));
+    computer.look("10:00:25", vec![process(SHELL, 1, 3, 20)]);
+    computer.look("10:00:27", vec![process(SHELL, 1, 7, 20)]);
+    assert_eq!(computer.runs.using("build-1").unwrap().cores, 2.0);
+    computer.tell("10:00:30", end(0), vec![]).unwrap();
+    assert!(computer.runs.using("build-1").is_none());
+}
+
+#[test]
+fn the_last_runs_of_a_name_are_the_newest_three_that_were_measured() {
+    let mut computer = Computer::new();
+    for number in 1..=5 {
+        let id = number.to_string();
+        let told = Told {
+            id: id.clone(),
+            pid: (number != 4).then_some(SHELL),
+            name: Some(if number == 5 { "Lint" } else { "Tests" }.to_owned()),
+            ..Told::default()
+        };
+        let at = format!("10:0{number}:00");
+        let all = || vec![process(SHELL, 1, 5, 10)];
+        computer.tell(&at, told, all()).unwrap();
+        let ended = Told { id, ..end(0) };
+        computer.tell(&at, ended, all()).unwrap();
+    }
+    let last = |today: &str| {
+        let runs = last_named(&computer.home(), "Tests", today.parse().unwrap());
+        runs.into_iter().map(|run| run.id).collect::<Vec<_>>()
+    };
+    assert_eq!(last("2026-12-24"), ["3", "2", "1"]);
+    assert_eq!(last("2027-01-08"), [""; 0]);
+}
+
+#[test]
+fn a_run_over_midnight_is_one_of_the_last_runs_and_not_two() {
+    let mut computer = Computer::new();
+    let all = || vec![process(SHELL, 1, 5, 10)];
+    let over_midnight = Told {
+        start: Some(time("00:00:00") - TimeDelta::hours(1)),
+        ..build()
+    };
+    computer.tell("10:00:00", over_midnight, all()).unwrap();
+    computer.tell("10:01:00", end(0), all()).unwrap();
+    let today = time("11:00:00").date_naive();
+    let last = last_named(&computer.home(), "Android build", today);
+    assert_eq!(last.len(), 1);
+}
+
+#[test]
+fn a_reading_from_before_a_run_began_does_not_end_it() {
+    let mut computer = Computer::new();
+    computer.start("10:00:05", vec![process(SHELL, 1, 5, 10)]);
+    computer.look("10:00:03", vec![]);
+    computer.look("10:01:30", vec![process(SHELL, 1, 6, 10)]);
+    assert_eq!(computer.day()[0].state, State::Running);
 }
 
 #[test]

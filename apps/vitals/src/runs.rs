@@ -30,6 +30,8 @@ const SHORTEST_FOR_MOST: TimeDelta = TimeDelta::seconds(1);
 const BETWEEN_SAVES: TimeDelta = TimeDelta::minutes(1);
 const CLOCK_DIFFERENCE_ALLOWED: TimeDelta = TimeDelta::minutes(1);
 const LONGEST: TimeDelta = TimeDelta::days(366);
+const DAYS_TO_LOOK_BACK: Days = Days::new(14);
+const RUNS_TO_LEARN_FROM: usize = 3;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,6 +129,17 @@ struct Meter {
     looks: u32,
     memory_sum: u128,
     most_memory: u64,
+    #[serde(default)]
+    using: Using,
+    #[serde(default)]
+    cpu_at_last_look: Duration,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+pub struct Using {
+    pub cores: f64,
+    pub memory_bytes: u64,
+    pub occupied_bytes: u64,
 }
 
 #[derive(Default)]
@@ -150,6 +163,10 @@ impl Runs {
         self.active.values().any(|active| active.run.pid.is_some())
     }
 
+    pub fn using(&self, id: &str) -> Option<Using> {
+        Some(self.active.get(id)?.meter.as_ref()?.using)
+    }
+
     pub fn tell(
         &mut self,
         told: Told,
@@ -158,8 +175,7 @@ impl Runs {
         home: &Home,
     ) -> Result<Run, Refusal> {
         told.check()?;
-        let ends =
-            told.state == Some(State::Ended) || told.end.is_some() || told.exit_code.is_some();
+        let ends = told.ends();
         if let Some(active) = self.active.get_mut(&told.id) {
             if !ends {
                 return Ok(active.shown());
@@ -326,6 +342,11 @@ impl Active {
         let Some(pid) = self.run.pid.filter(|_| self.gone.is_none()) else {
             return;
         };
+        // KEEP: Two callers read the processes at once; the older reading may not know this run yet.
+        let looked = self.meter.as_ref().map(|meter| meter.looked);
+        if looked.is_some_and(|looked| looked > now && looked - now <= PAUSE) {
+            return;
+        }
         match (processes.tree(pid), &mut self.meter) {
             (Some(tree), Some(meter)) if tree.started == meter.process_started => {
                 meter.look(now, &tree);
@@ -348,6 +369,12 @@ impl Meter {
             looks: 1,
             memory_sum: tree.memory_bytes.into(),
             most_memory: tree.memory_bytes,
+            using: Using {
+                cores: 0.0,
+                memory_bytes: tree.memory_bytes,
+                occupied_bytes: tree.occupied_bytes,
+            },
+            cpu_at_last_look: tree.cpu,
         }
     }
 
@@ -361,13 +388,18 @@ impl Meter {
             if since >= SHORTEST_FOR_MOST || self.most_cores.is_none() {
                 let cores = used.as_secs_f64() / watched.as_secs_f64();
                 self.most_cores = Some(self.most_cores.map_or(cores, |most| most.max(cores)));
+                let used = tree.cpu.saturating_sub(self.cpu_at_last_look);
+                self.using.cores = used.as_secs_f64() / watched.as_secs_f64();
             }
         }
         self.looked = now;
+        self.cpu_at_last_look = tree.cpu;
         self.cpu = self.cpu.max(tree.cpu);
         self.looks += 1;
         self.memory_sum += u128::from(tree.memory_bytes);
         self.most_memory = self.most_memory.max(tree.memory_bytes);
+        self.using.memory_bytes = tree.memory_bytes;
+        self.using.occupied_bytes = tree.occupied_bytes;
     }
 
     fn cores(&self) -> Option<Cores> {
@@ -387,6 +419,10 @@ impl Meter {
 }
 
 impl Told {
+    pub fn ends(&self) -> bool {
+        self.state == Some(State::Ended) || self.end.is_some() || self.exit_code.is_some()
+    }
+
     fn check(&self) -> Result<(), Refusal> {
         let one_line = |text: &str| {
             let length = text.chars().count();
@@ -448,6 +484,18 @@ fn check_times(
         return Err(Refusal::Wrong("A run lasts at most a year."));
     }
     Ok(())
+}
+
+pub fn last_named(home: &Home, name: &str, today: NaiveDate) -> Vec<Run> {
+    let oldest = today - DAYS_TO_LOOK_BACK;
+    let mut seen = HashSet::new();
+    let days = home.day_files(FOLDER).into_iter().rev();
+    days.take_while(|(day, _)| *day >= oldest)
+        .flat_map(|(_, file)| lines(&file).into_iter().rev())
+        .filter(|run| run.name == name && run.memory.is_some())
+        .filter(|run| seen.insert(run.id.clone()))
+        .take(RUNS_TO_LEARN_FROM)
+        .collect()
 }
 
 fn already_ended(home: &Home, told: &Told, now: DateTime<Utc>) -> Option<Run> {

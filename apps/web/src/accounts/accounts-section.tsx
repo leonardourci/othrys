@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { Harness } from '#workers/dispatch-config.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
-import { stored, save } from './connection-storage.ts'
+import { stored, save } from '#web-connection/connection-storage.ts'
 import { kept } from '#web-shared/stable.ts'
 
 export interface SessionView<Value> {

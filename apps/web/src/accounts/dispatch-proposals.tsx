@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { TitanState } from '#core/model.ts'
 import type { DispatchChange } from '#workers/dispatch-check.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { useTitanDispatch } from './heads-dispatch.ts'
 
 const shown = ({ value }: { value: unknown }) => value === undefined ? 'none' : JSON.stringify(value)

@@ -1,4 +1,4 @@
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { Candidate } from '#workers/dispatch-config.ts'
 import type { DispatchDocument } from '#workers/dispatch-check.ts'
 import { levelSetting, type LevelName } from '#workers/levels.ts'

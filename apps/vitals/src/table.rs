@@ -1,5 +1,6 @@
 use crate::{
     history::{Minute, Saved},
+    line::{Job, Shown, WaitsFor},
     points::{merged, Point},
     runs::Run,
 };
@@ -142,4 +143,42 @@ fn size(bytes: u64) -> String {
     } else {
         format!("{gigabytes:.1} GB")
     }
+}
+
+pub fn of_line(line: &Shown, now: DateTime<Utc>) -> String {
+    if line.running.is_empty() && line.waiting.is_empty() {
+        return "Nothing runs or waits in the line.\n".to_owned();
+    }
+    let mut text = String::new();
+    for job in &line.running {
+        let since = length(now - job.start.unwrap_or(job.since));
+        let _ = writeln!(text, "runs     {since:<8}  {}  ({})", job.name, job.id);
+    }
+    for (job, place) in line.waiting.iter().zip(1..) {
+        let since = length(now - job.since);
+        let reason = waits_for(job).unwrap_or_default();
+        let (name, id) = (&job.name, &job.id);
+        let _ = writeln!(
+            text,
+            "{place:<7}  {since:<8}  {name}, waits for {reason}  ({id})"
+        );
+    }
+    if let Some(since) = line.stuck_since {
+        let _ = writeln!(text, "Problem: nothing has started since {}", local(since));
+    }
+    text
+}
+
+pub fn waits_for(job: &Job) -> Option<String> {
+    let needs = job.needs;
+    let turn = match job.alone {
+        Some(_) => "the others to end, because it runs alone",
+        None => "its turn",
+    };
+    Some(match job.waits_for? {
+        WaitsFor::Memory => format!("{} of memory", size(needs.memory_bytes?)),
+        WaitsFor::Cores => format!("{} free cores", needs.cores?),
+        WaitsFor::Disk => format!("{} of disk", size(needs.disk_bytes?)),
+        WaitsFor::Turn => turn.to_owned(),
+    })
 }

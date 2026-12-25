@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { platform } from '#web-core/platform.ts'
+import { platform } from '#web-shared/platform.ts'
 import { FloatingPanel } from '#web-shared/ui/floating-panel.tsx'
 import { useAnchoredPanel } from '#web-shared/ui/use-anchored-panel.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'

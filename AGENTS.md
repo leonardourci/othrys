@@ -11,12 +11,12 @@ Share one UI in `apps/web/` across platforms. Use platform-specific code only wh
 | When | Rule |
 | --- | --- |
 | A platform needs a separate implementation | Put `.web.ts`, `.android.ts`, `.ios.ts` or `.desktop.ts` variants beside the base `.ts` file and give them the same public contract. Use `.tsx` for components and `.desktop` for Electron. Import the base path including its extension, for example `./device-feedback.ts`. |
-| A line or a few props vary by platform | Keep the difference inline and put all platform detection in `apps/web/src/core/platform.ts`. |
+| A line or a few props vary by platform | Keep the difference inline and put all platform detection in `apps/web/src/shared/platform.ts`. |
 | Layout changes with screen size | Choose the layout by width through one shared hook. |
 | A control appears on hover | Keep the control visible when hover is unavailable and make it usable by touch. |
 | A platform needs a native shell | Put Electron in `apps/desktop/` and Capacitor in `apps/mobile/`. Limit shells to host integration and keep screens and components in `apps/web/`. |
 
-Othrys runs in the browser, in a Mac Electron app that bundles or attaches to the local server, and in a Capacitor Android shell that loads the interface from the owner’s server. The shared connection/offline page lives in `apps/web/src/shell/`; shell folders hold only host integration. Build with `pnpm shell:desktop` or `pnpm shell:android`; see [App shells](docs/shells.md). iOS, `apps/web/src/core/platform.ts` and platform file resolution are still unimplemented. Add them only when needed and verify that imports select the correct implementation.
+Othrys runs in the browser, in a Mac Electron app that bundles or attaches to the local server, and in a Capacitor Android shell that loads the interface from the owner’s server. The shared connection/offline page lives in `apps/web/src/shell/`; shell folders hold only host integration. Build with `pnpm shell:desktop` or `pnpm shell:android`; see [App shells](docs/shells.md). iOS, `apps/web/src/shared/platform.ts` and platform file resolution are still unimplemented. Add them only when needed and verify that imports select the correct implementation.
 
 ## Build and test
 

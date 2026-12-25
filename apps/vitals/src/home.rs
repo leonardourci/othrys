@@ -40,8 +40,11 @@ impl Home {
         self.create_private("")?;
         let sequence = NEXT_TEMPORARY.fetch_add(1, Ordering::Relaxed);
         let unfinished = self.path(&format!("{name}.{}.{sequence}.tmp", std::process::id()));
-        fs::write(&unfinished, text)?;
-        fs::rename(&unfinished, self.path(name))
+        fs::write(&unfinished, text)
+            .and_then(|()| fs::rename(&unfinished, self.path(name)))
+            .inspect_err(|_| {
+                let _may_not_exist = fs::remove_file(&unfinished);
+            })
     }
 
     pub fn day_file(&self, folder: &str, day: NaiveDate) -> PathBuf {

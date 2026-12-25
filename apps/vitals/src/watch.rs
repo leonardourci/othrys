@@ -42,6 +42,15 @@ impl Watch {
         (minute.len() > 1).then(|| Reading::of(minute, home))
     }
 
+    pub fn cores(&self) -> Option<CoresUsed> {
+        let latest = &self.samples[self.samples.len().checked_sub(2)?..];
+        let cores = reading::cores(latest, Unit::Cores);
+        (cores.total > 0).then_some(CoresUsed {
+            total: cores.total,
+            in_use: cores.in_use,
+        })
+    }
+
     pub fn add(&mut self, sample: Sample, home: &Home) {
         self.tidy_older_days(sample.at.date_naive(), home);
         let last = self.samples.last().map(|last| last.at);

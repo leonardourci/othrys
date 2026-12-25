@@ -1,6 +1,6 @@
 import { motionDuration, REDUCED_MOTION } from '#web-shared/motion.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { showingPage, type PageView } from '#web-app/restore.ts'
 import type { TitanState } from '#core/model.ts'

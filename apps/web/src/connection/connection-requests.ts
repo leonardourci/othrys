@@ -10,7 +10,7 @@ import { CommandFailure } from '#web-shared/pending-intents.ts'
 import type { Scope, Request, TitanListResource } from './connection-model.ts'
 import type { Receipt } from './connection.ts'
 import { turnTarget } from '#web-agents/pending-turns.ts'
-import type { SendTimings } from './send-timings.ts'
+import type { SendTimings } from '#web-app/send-timings.ts'
 
 const REFUSED_IN_PLACE = new Set([
   'draft',
