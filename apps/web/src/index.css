@@ -537,7 +537,6 @@ kbd {
 }
 @utility leading-browser { --tw-leading: normal; line-height: normal; }
 
-/* KEEP: a picture's place is as high as a 16 to 10 picture of its width, so the height is known before it loads. */
 .chat-picture-place {
   --picture-height: min(var(--spacing-picture), calc(var(--picture-width, var(--chat-width)) * .625));
 
