@@ -3,7 +3,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { localToken } from '#core/server-state.ts'
-import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { openPage, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { connectPage } from './setup/connection-page.ts'
 import { emptyTitan } from '#core/reducer.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
@@ -177,6 +177,71 @@ test(
       unsubscribe()
       close()
     }
+  },
+)
+
+test(
+  'opening a page with many cards takes a handful of messages and brings every card\'s activity',
+  async () => {
+    const titan = await othrys.titan()
+    const keys = Array.from(
+      { length: 40 },
+      (
+        _,
+        index,
+      ) => `card-${index}`,
+    )
+
+    for (const key of keys) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          key,
+          '--title',
+          key,
+        ],
+      })
+    }
+
+    const tasks = await Promise.all(keys.map(key => titan.task({ key })))
+
+    const openUntilComplete = async () => {
+      const waiting = new Set(tasks.map(task => task.id))
+      let messages = 0
+      const page = await openPage({
+        port: othrys.port(),
+        titanId: titan.id,
+        receive({ message }) {
+          if (message.type !== 'latest' || !waiting.size) {
+            return
+          }
+
+          messages += 1
+
+          for (const id of Object.keys(message.spend ?? {})) {
+            waiting.delete(id)
+          }
+        },
+      })
+
+      try {
+        await until({
+          what: 'the activity of every card',
+          check: () => !waiting.size,
+        })
+      } finally {
+        page.close()
+      }
+
+      return messages
+    }
+
+    // The first page waits for the server to count spend, so the second gets it all on connecting.
+    await openUntilComplete()
+    expect(await openUntilComplete()).toBeLessThan(5)
   },
 )
 
