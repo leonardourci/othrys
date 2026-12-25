@@ -149,6 +149,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 
 ## What each file covers
 
+- `running-out.test.ts`: the one word that wakes Titan before an account is empty, with its tasks there and the accounts with room, and the warning of a start when more agents are on an account than fit until its reset.
 - `account-room.test.ts`: which account a start takes among those its polis allows, on answers of the real quota-axi in `setup/fixtures/quota-axi/`: the short window and the week, starts at the same moment, the only account of another polis, and an old or missing reading. `answerQuota` in `setup/quota.ts` gives a login one of those answers, moved to the present of the test's clock.
 - `access.test.ts`: agent command notices, the page's token, socket, `/api/run` and image files.
 - `drafts.test.ts`: draft file persistence, push to a second client, last-edit-wins and clear tombstones, rejected saves, synchronous typing during pending saves and offline reconnect recovery, fake-timer cache/socket debounce, page-hide and visibility flushes, portable draft filenames and server save measurements.
