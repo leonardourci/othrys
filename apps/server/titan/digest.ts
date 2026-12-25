@@ -8,10 +8,11 @@ import { log } from '#core/diagnostics.ts'
 import { memoryPath } from '#memory/files.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
-import type { Outcome } from '#tasks/delivery/model.ts'
+import type { Link, Outcome } from '#tasks/delivery/model.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
 import { queuePosition, workerQueue } from '#workers/queue.ts'
+import { sentComments } from './comment-message.ts'
 import { titanConfig } from './config.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
@@ -23,6 +24,8 @@ import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
 export const TEMPLATE_NUDGE = 'Titan dispatch uses the shipped template until you save rules in Settings'
 
 const TASK_LIMIT = 40
+const OWNER_WORDS_LIMIT = 2000
+const COMMENT_QUOTE_LIMIT = 80
 const DIGEST_HASH_CHARS = 12
 const DIGEST_CHECKPOINT_VERSION = 3
 const SHARED_CHECKPOINT_LIMIT = 20
@@ -52,6 +55,27 @@ function memoryFileNotice({
 
 const latestOwnerMessage = ({ card }: { card: Card }) =>
   card.replies?.findLast(reply => reply.worker && reply.text?.trim())
+
+function ownerWords({ text }: { text: string }): string {
+  const sent = sentComments({ text })
+
+  if (!sent) {
+    return text
+  }
+
+  const comments = sent.comments.map(({
+    quote,
+    words,
+  }) => `on "${clip({
+    text: quote,
+    size: COMMENT_QUOTE_LIMIT,
+  })}": ${words}`)
+
+  return [
+    ...comments,
+    sent.message,
+  ].filter(Boolean).join('; ')
+}
 
 function overdueSuffix({
   card,
@@ -97,14 +121,40 @@ function outcomeLine({ outcome }: { outcome: Outcome }): string {
   return `outcome: ${outcome.state} · ${clip({ text: outcome.note })}`
 }
 
+const isSettledPullRequest = ({ link }: { link: Link }) => link.kind === 'github_pr'
+  && (link.state === 'merged' || link.state === 'closed')
+
+const linkIdentity = ({
+  card,
+  link,
+}: {
+  card: Card
+  link: Link
+}) => `pr:${digestHash({ text: `${card.id} ${link.url}` })}`
+
+const settledStateHash = ({ link }: { link: Link }) => digestHash({ text: link.state ?? '' })
+
+function settledCount({ links }: { links: Link[] }): string[] {
+  return ([
+    'merged',
+    'closed',
+  ] as const).flatMap(settled => {
+    const count = links.filter(link => link.state === settled).length
+
+    return count ? [`${count} ${settled}`] : []
+  })
+}
+
 export function taskStateLines({
   state,
   card,
+  links = card.links,
   queued = state,
   sessionsWithWorkingChild,
 }: {
   state: TitanState
   card: Card
+  links?: Link[]
   queued?: TitanState
   sessionsWithWorkingChild?: ReadonlySet<string>
 }): string[] {
@@ -175,7 +225,7 @@ export function taskStateLines({
     }
 
     if (record.ownerQuote) {
-      lines.push(`owner quote: ${clip({ text: record.ownerQuote })}`)
+      lines.push(`owner quote: ${clip({ text: ownerWords({ text: record.ownerQuote }) })}`)
     }
 
     if (record.lastGood.length) {
@@ -184,7 +234,10 @@ export function taskStateLines({
   }
 
   if (ownerMessage?.text) {
-    lines.push(`owner: ${clip({ text: ownerMessage.text })}`)
+    lines.push(`owner: ${clip({
+      text: ownerWords({ text: ownerMessage.text }),
+      size: OWNER_WORDS_LIMIT,
+    })}`)
   }
 
   if (latest) {
@@ -201,7 +254,7 @@ export function taskStateLines({
     lines.push(`unwatched pull request: ${unwatched.map(l => l.url).join(', ')} (no worker to wake with its news)`)
   }
 
-  for (const link of card.links) {
+  for (const link of links) {
     const details = [
       link.title,
       link.state,
@@ -209,6 +262,12 @@ export function taskStateLines({
       link.checks,
     ].filter(Boolean).join(', ')
     lines.push(`link: ${link.url}${details ? ` (${details})` : ''}`)
+  }
+
+  const counted = settledCount({ links: card.links.filter(link => !links.includes(link)) })
+
+  if (counted.length) {
+    lines.push(`more pull requests: ${counted.join(', ')} (listed in state.md)`)
   }
 
   return lines
@@ -657,12 +716,43 @@ export function titanDigest({
 
       if (before && hash !== previousHash && cards.length >= TASK_LIMIT) {
         hashes[identity] = previousHash ?? PENDING_CARD
+
+        for (const link of card.links) {
+          const linkKey = linkIdentity({
+            card,
+            link,
+          })
+
+          if (before[linkKey]) {
+            hashes[linkKey] = before[linkKey]
+          }
+        }
+
         omitted++
         continue
       }
 
+      const settled = card.links.filter(link => isSettledPullRequest({ link }))
+      const seenBefore = previousHash !== undefined && previousHash !== PENDING_CARD
+      const news = settled.filter(link => seenBefore
+        && before?.[linkIdentity({
+          card,
+          link,
+        })] !== settledStateHash({ link }))
+
       if (hash !== previousHash && !omitBacklogCard) {
-        cards.push(text)
+        cards.push(`- ${taskStateLines({
+          state,
+          card,
+          links: card.links.filter(link => !settled.includes(link) || news.includes(link)),
+        }).join(' · ')}`)
+      }
+
+      for (const link of settled) {
+        hashes[linkIdentity({
+          card,
+          link,
+        })] = settledStateHash({ link })
       }
     } else if (key.startsWith(MEMORY_PART)) {
       if (hash !== previousHash) {
