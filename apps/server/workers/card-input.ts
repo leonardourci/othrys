@@ -365,7 +365,6 @@ export function createCardInputs({
     }),
   })
 
-  // Messages that a limit, a pause or a stopped server held back. Any other message starts its agent at once.
   const heldBack = new Set<string>()
   let started = false
 
