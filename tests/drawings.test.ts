@@ -350,3 +350,28 @@ test(
     })).toContain('owner: on "B" in the drawing Limits "of" an account, version 9, version 1: This one')
   },
 )
+
+test(
+  'a worker learns at its start that it can show a drawing, and the command it reads works as written',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'told' })
+    const [
+      , hint,
+    ] = /`othrys (drawing --page) <file\.html>`/.exec(worker.received[0] ?? '') ?? []
+    expect(hint).toBeDefined()
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'told' })
+    draw({ body: 'Seen' })
+    const shown = await titan.as({ session: worker }).run({
+      args: [
+        ...hint!.split(' '),
+        page,
+      ],
+    })
+    expect(shown.version).toBe(1)
+  },
+)
