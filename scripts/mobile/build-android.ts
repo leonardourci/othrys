@@ -1,7 +1,7 @@
-import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import { buildVersion, releaseLine, RELEASE_TAG } from '#cli/version.ts'
+import { missingForAndroid } from './android-tools.ts'
 import { androidVersionCode } from './android-version.ts'
 import { buildShellUi } from '#shell-scripts/build-ui.ts'
 import { publishAndroidUpdate } from './refresh-android.ts'
@@ -14,8 +14,11 @@ const keystore = resolve(
   ),
 )
 
-if (!existsSync(keystore)) {
-  throw new Error('Android signing key is missing. Restore the original keystore before building.')
+const missing = missingForAndroid({ keystore })
+
+if (missing) {
+  console.error(missing)
+  process.exit(1)
 }
 
 const version = await buildVersion({ root: process.cwd() })
