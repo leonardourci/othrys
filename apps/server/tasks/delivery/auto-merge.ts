@@ -3,12 +3,11 @@ import { log } from '#core/diagnostics.ts'
 import { OTHRYS_ACTOR } from '#core/actors.ts'
 import { pullRequestMergeEvidence } from '#github/merge-evidence.ts'
 import { mergeCommand } from './merge.ts'
-import { completedOutcome, failedChecks, pendingChecks, ranChecks, type Link } from './model.ts'
+import { checksGreen, completedOutcome, type Link } from './model.ts'
 import { taskLanding } from './rule.ts'
 
 const green = ({ link }: { link: Link }) => link.kind === 'github_pr' && link.state === 'open'
-  && !link.draft && !link.mergeAttempt && ranChecks({ checks: link.checks })
-  && !failedChecks({ checks: link.checks }) && !pendingChecks({ checks: link.checks })
+  && !link.draft && !link.mergeAttempt && checksGreen({ checks: link.checks })
 
 export async function mergeGreenPullRequests({ titanId }: { titanId: string }): Promise<void> {
   const { state } = loadTitan({ titanId })

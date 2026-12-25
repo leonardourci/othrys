@@ -7,6 +7,7 @@ import { matchesShortcut, shortcutLabel } from '#web-shared/shortcuts.ts'
 type Control = {
   scope: RefObject<HTMLElement | null>
   enabled: boolean
+  covered: boolean
   fallback: boolean
   hasPassage?: () => boolean
   voice: Voice
@@ -46,9 +47,10 @@ function onKeyDown(event: KeyboardEvent) {
   }
 
   if (event.key === 'Escape' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-    const active = [...controls].find(({ voice }) =>
+    const shown = [...controls].filter(control => !control.covered)
+    const active = shown.find(({ voice }) =>
       isCapturing({ phase: voice.phase }) || voice.phase === 'model-missing' || isVoiceBusy({ phase: voice.phase }))
-    const working = active ?? [...controls].find(canDiscard)
+    const working = active ?? shown.find(canDiscard)
 
     if (working) {
       event.preventDefault()
@@ -100,6 +102,7 @@ export function useVoiceShortcut({
   const control = useRef<Control>({
     scope,
     enabled,
+    covered,
     fallback,
     hasPassage,
     voice,
@@ -107,6 +110,7 @@ export function useVoiceShortcut({
   control.current.hasPassage = hasPassage
   control.current.fallback = fallback
   control.current.enabled = enabled
+  control.current.covered = covered
   control.current.scope = scope
   control.current.voice = voice
 

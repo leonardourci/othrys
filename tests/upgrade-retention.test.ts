@@ -1,9 +1,10 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { activatePendingBuild, activeBuildDirectory, pendingBuild, prepareActivation, reclaimInactiveBuilds, recoverPendingBuild } from '#upgrade/pending.ts'
+import { startOthrys, until } from './setup/othrys.ts'
 
 const scan = vi.hoisted(() => ({
   pids: [] as number[],
@@ -211,13 +212,21 @@ test(
         'source',
       ),
     })
+    const killedUpgrade = join(
+      root,
+      `.othrys-build-${spawnSync('true').pid}-killed`,
+    )
+    mkdirSync(killedUpgrade)
+    const byLeftBuild = await hold({ cwd: killedUpgrade })
     scan.pids = [
       process.pid,
       byCommand.pid,
       byDirectory.pid,
+      byLeftBuild.pid,
     ]
     await reclaimInactiveBuilds({ root })
     expect(existsSync(unused.directory)).toBe(false)
+    expect(existsSync(killedUpgrade)).toBe(true)
 
     for (const { directory } of [
       command,
@@ -234,10 +243,12 @@ test(
     await Promise.all([
       byCommand.stop(),
       byDirectory.stop(),
+      byLeftBuild.stop(),
     ])
     scan.pids = [process.pid]
     const next = activate({ digit: '6' })
     await reclaimInactiveBuilds({ root })
+    expect(existsSync(killedUpgrade)).toBe(false)
     expect(existsSync(command.directory)).toBe(false)
     expect(existsSync(cwd.directory)).toBe(false)
     expect(existsSync(previous.directory)).toBe(false)
@@ -269,5 +280,63 @@ test(
     expect(activeBuildDirectory({ root })).toBe(activatedDuringScan)
     expect(existsSync(concurrentlyActivated)).toBe(true)
     expect(existsSync(final.directory)).toBe(true)
+  },
+)
+
+test(
+  'a started server removes an old build and what a killed upgrade left, but not the upgrade another process runs',
+  async () => {
+    const root = join(
+      process.env.TMPDIR!,
+      'server-start-retention',
+    )
+    const old = 'dist.build.0a0a0a0a-0000-4000-8000-000000000001'
+    const previous = 'dist.build.0b0b0b0b-0000-4000-8000-000000000002'
+    const active = 'dist.build.0c0c0c0c-0000-4000-8000-000000000003'
+    const killedUpgrade = `.othrys-build-${spawnSync('true').pid}-killed`
+    const otherUpgrade = `.othrys-build-${process.ppid}-runs`
+
+    for (const name of [
+      'dist',
+      old,
+      previous,
+      active,
+      killedUpgrade,
+      otherUpgrade,
+    ]) {
+      mkdirSync(
+        join(
+          root,
+          name,
+        ),
+        { recursive: true },
+      )
+    }
+
+    writeFileSync(
+      join(
+        root,
+        'dist/active-build.json',
+      ),
+      JSON.stringify({
+        commit: 'a'.repeat(40),
+        directory: active,
+        previous,
+      }),
+    )
+    scan.pids = [process.pid]
+    const isThere = ({ name }: { name: string }) => existsSync(join(
+      root,
+      name,
+    ))
+
+    await startOthrys({ upgradeRoot: root })
+    await until({
+      what: 'the old build and the killed upgrade to go',
+      check: () => !isThere({ name: old }) && !isThere({ name: killedUpgrade }),
+    })
+    expect(isThere({ name: previous })).toBe(true)
+    expect(isThere({ name: active })).toBe(true)
+    expect(isThere({ name: otherUpgrade })).toBe(true)
   },
 )

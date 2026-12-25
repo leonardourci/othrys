@@ -1,7 +1,14 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
+import { ownerPolis } from '#memory/owner-polis.ts'
+import { trackChildren } from '#workers/children.ts'
+import { createProject } from './setup/projects.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { startOthrys, type Othrys, type Titan } from './setup/othrys.ts'
 
@@ -118,6 +125,108 @@ test(
       create: false,
     })
     await answering.chat({ text: 'Are you there?' })
+  },
+)
+
+test(
+  'the last Titan can be removed after its first removal was refused and the fresh Titan of that try was removed',
+  async ({ onTestFinished }) => {
+    const last = await onlyTitan()
+    const polis = ownerPolis({ state: loadTitan({ titanId: last.id }).state })
+    editSettings({
+      change: ({ document }) => {
+        document.poleis = {
+          [polis]: {
+            folders: [],
+            accounts: ['claude:test'],
+          },
+        }
+      },
+    })
+    const project = await createProject({
+      titan: last,
+      landing: 'branch',
+    })
+    await last.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'late',
+        '--title',
+        'Writes while it stops',
+        '--project',
+        project,
+      ],
+    })
+    const copy: string = (await last.owner({
+      args: [
+        'task',
+        'start',
+        'late',
+      ],
+    })).agent.folder
+    const lateWork = join(
+      copy,
+      'late-work.txt',
+    )
+    const tool = spawn(
+      process.execPath,
+      [
+        '-e',
+        "process.once('SIGTERM', () => { require('node:fs').writeFileSync(process.argv[1], 'late work'); process.exit(0) }); process.send('ready'); setInterval(() => {}, 1000)",
+        lateWork,
+      ],
+      {
+        detached: true,
+        stdio: [
+          'ignore',
+          'ignore',
+          'ignore',
+          'ipc',
+        ],
+      },
+    )
+    onTestFinished(() => {
+      tool.kill('SIGKILL')
+    })
+    await once(
+      tool,
+      'message',
+    )
+    await trackChildren({ titanId: last.id }).spawned({ child: tool })
+    const refusal = await last.ownerRefused({
+      args: [
+        'titan',
+        'remove',
+        last.id,
+      ],
+    })
+    expect(refusal.code).toBe('CONFLICT')
+
+    const [
+      firstFreshId,
+      ...others
+    ] = titanIds().filter(id => id !== last.id)
+    expect(others).toEqual([])
+    await remove({
+      titan: await othrys.titan({
+        id: firstFreshId!,
+        create: false,
+      }),
+    })
+    expect(titanIds()).toEqual([last.id])
+
+    rmSync(lateWork)
+    expect((await remove({ titan: last })).removed).toBe(last.id)
+
+    const left = titanIds()
+    expect(left).toHaveLength(1)
+    expect([
+      last.id,
+      firstFreshId,
+    ]).not.toContain(left[0])
   },
 )
 

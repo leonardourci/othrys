@@ -11,7 +11,7 @@ import { poleisIssues } from './check.ts'
 import { withPoleisInUse } from './from-orders.ts'
 import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
 import { poleisOfProject } from './rule.ts'
-import type { Polis } from './schema.ts'
+import { HOME_OR_ABSOLUTE, type Polis } from './schema.ts'
 
 export type PolisChange = Partial<Pick<Polis, 'folders' | 'accounts' | 'icon' | 'color'>>
 
@@ -124,15 +124,46 @@ function requirePolis({
   }
 }
 
+function withEntry({
+  polis,
+  add,
+  drop,
+}: {
+  polis: Polis
+  add?: string
+  drop?: string
+}): Polis {
+  const entry = add ?? drop
+
+  if (entry === undefined) {
+    return polis
+  }
+
+  const field = HOME_OR_ABSOLUTE.test(entry) ? 'folders' : 'accounts'
+  const others = polis[field].filter(other => other !== entry)
+
+  return {
+    ...polis,
+    [field]: add === undefined ? others : [
+      ...others,
+      add,
+    ],
+  }
+}
+
 export function savePolis({
   name,
   create,
   change,
+  add,
+  drop,
   meta,
   ifRevision,
 }: PolisWrite & {
   create: boolean
   change: PolisChange
+  add?: string
+  drop?: string
 }): SavedPolis {
   checkName({ name })
   checkLooks({ change })
@@ -173,12 +204,16 @@ export function savePolis({
 
       const poleis = {
         ...base.poleis,
-        [name]: {
-          folders: [],
-          accounts: [],
-          ...known,
-          ...change,
-        },
+        [name]: withEntry({
+          polis: {
+            folders: [],
+            accounts: [],
+            ...known,
+            ...change,
+          },
+          add,
+          drop,
+        }),
       }
       const issues = poleisIssues({
         poleis,

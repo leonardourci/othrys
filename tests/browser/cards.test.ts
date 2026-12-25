@@ -1,8 +1,8 @@
 import { loadTitan } from '#core/store.ts'
-import { readFileSync, realpathSync } from 'node:fs'
+import { readFileSync, realpathSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
-import type { Locator } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nextFrames, openTitan } from './page.ts'
 import { chrome, fillComposer } from './chrome.ts'
@@ -16,6 +16,15 @@ import { workerLine } from '../setup/worker-log.ts'
 import { writeFileSync } from 'node:fs'
 
 const COLUMN_TASKS = 61
+const LONG_DESCRIPTION_LINES = 30
+const PHONE = {
+  width: 390,
+  height: 844,
+}
+const KEYBOARD_OPEN = {
+  width: 390,
+  height: 500,
+}
 
 const taskLog = ({ task }: { task: string }) => readFileSync(
   join(
@@ -1068,7 +1077,7 @@ test(
 )
 
 test(
-  'closing a floating task keeps wheel scrolling of the project rows available',
+  'the wheel scrolls the project rows after a floating task closes, and also over the buttons of a card',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -1102,7 +1111,13 @@ test(
     await floatingCard.waitFor()
     const scrollBeforeWheel = await card.evaluate(element =>
       element.closest<HTMLElement>('.project-rows')!.scrollTop)
-    await floatingCard.locator('.card-open').click()
+    await floatingCard.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
     await floatingCard.waitFor({ state: 'detached' })
     const shown = await card.boundingBox()
 
@@ -1123,6 +1138,82 @@ test(
       check: async () => await card.evaluate(element =>
         element.closest<HTMLElement>('.project-rows')!.scrollTop) > scrollBeforeWheel + 10,
     })
+
+    const visible = page.locator(`[data-titan-workspace="${titan.id}"] [data-column] .card`).nth(6)
+    await visible.hover()
+    await visible.getByRole(
+      'button',
+      {
+        name: 'Hide',
+        exact: true,
+      },
+    ).hover()
+    const scrollBeforeButton = await card.evaluate(element =>
+      element.closest<HTMLElement>('.project-rows')!.scrollTop)
+    await page.mouse.wheel(
+      0,
+      40,
+    )
+    await expect.poll(() => card.evaluate(element =>
+      element.closest<HTMLElement>('.project-rows')!.scrollTop)).toBeGreaterThan(scrollBeforeButton + 10)
+  },
+)
+
+test(
+  'a card’s buttons stay reachable past its badge and agent icon, whose tooltips open below them, or beside the card at the bottom of the window',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'reachable' })
+    const { id } = await titan.task({ key: 'reachable' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const card = page.locator(`[data-task="${id}"]`)
+    const buttons = card.locator('.card-menu')
+    const hide = buttons.getByRole(
+      'button',
+      {
+        name: 'Hide',
+        exact: true,
+      },
+    )
+    const tooltips = {
+      '.agent-activity': card.locator('.tooltip-anchor:has(.agent-activity)').getByRole('tooltip'),
+      '.card-agent': card.getByRole(
+        'dialog',
+        { name: 'Agent details' },
+      ),
+    }
+
+    for (const [
+      anchor,
+      tooltip,
+    ] of Object.entries(tooltips)) {
+      await card.locator('.card-open').hover()
+      await buttons.waitFor()
+      await card.locator(anchor).hover()
+      await tooltip.waitFor()
+      const from = (await card.locator(anchor).boundingBox())!
+      expect((await tooltip.boundingBox())!.y).toBeGreaterThanOrEqual(from.y + from.height)
+      await hide.hover()
+      await tooltip.waitFor({ state: 'detached' })
+    }
+
+    const { y } = (await card.boundingBox())!
+    await page.setViewportSize({
+      width: 1440,
+      height: Math.round(y) + 60,
+    })
+    await card.locator('.card-open').hover()
+    await buttons.waitFor()
+    await card.locator('.card-agent').hover()
+    await tooltips['.card-agent'].waitFor()
+    const details = (await tooltips['.card-agent'].boundingBox())!
+    const box = (await card.boundingBox())!
+    const beside = details.x >= box.x + box.width || details.x + details.width <= box.x
+    expect(beside).toBe(true)
+    await hide.hover()
   },
 )
 
@@ -1351,17 +1442,14 @@ test(
     const saved = await titan.task({
       key: result.card.id,
     })
+    const description = '[data-floating-card] .card-section[aria-label="Description"]'
     const initialDescription = await chrome({
       script: `
     await page.click('[data-titan-workspace="${titan.id}"] .card-open');
     await page.wait('[data-floating-card] .card.selected');
-    await page.click('[data-floating-card] .card.selected [role="tab"][id$="-tab-activity"]');
-    await page.click('[data-floating-card] .card.selected [role="tab"][id$="-tab-chat"]');
-    await page.eval(() => document.querySelector('[data-floating-card] .card.selected').dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
-    await page.wait('[data-floating-card] [aria-label="Edit task"]');
-    await page.click('[data-floating-card] [aria-label="Edit task"]');
-    await page.wait('.task-editor [aria-label="Description"]');
-    console.log(await page.eval(() => JSON.stringify(document.querySelector('.task-editor [aria-label="Description"]').textContent)));
+    await page.click('${description} [role="group"]');
+    await page.wait('${description} [contenteditable]');
+    console.log(await page.eval(() => JSON.stringify(document.querySelector('${description} [contenteditable]').textContent)));
   `,
     })
     expect(JSON.parse(initialDescription)).toBe(`${prose}\n\n`)
@@ -1369,14 +1457,14 @@ test(
     await chrome({
       script: `
     ${fillComposer({
-      selector: '.task-editor [aria-label="Description"]',
+      selector: `${description} [contenteditable]`,
       text: 'A'.repeat(MAX_BRIEF_LENGTH + 1),
     })}
-    await page.wait('.task-editor p.muted');
+    await page.wait('${description} p.muted');
     await page.eval(() => document.querySelector('[data-floating-card] .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
-    if (!await page.eval(() => !!document.querySelector('.task-editor'))) throw new Error('Leaving closed an edit that cannot be saved');
+    if (!await page.eval(() => !!document.querySelector('${description} [contenteditable]'))) throw new Error('Leaving closed an edit that cannot be saved');
     ${fillComposer({
-      selector: '.task-editor [aria-label="Description"]',
+      selector: `${description} [contenteditable]`,
       text: editedDescription,
     })}
     await page.eval(() => document.querySelector('[data-floating-card] .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
@@ -2092,11 +2180,11 @@ test(
     await card.getByRole(
       'button',
       {
-        name: 'Edit task',
+        name: 'Remind',
         exact: true,
       },
     ).hover()
-    const hint = page.getByRole('tooltip').filter({ hasText: 'Edit task' })
+    const hint = page.getByRole('tooltip').filter({ hasText: 'Remind' })
     await hint.waitFor()
 
     await workspace.locator('.titan-chat').dispatchEvent('scroll')
@@ -2350,7 +2438,9 @@ test(
     await page.reload()
     const title = card.locator('.card-open')
 
-    if (await title.getAttribute('aria-expanded') !== 'true') {
+    await title.waitFor()
+
+    if (await page.locator('[data-floating-card]').count() === 0) {
       await title.click()
     }
 
@@ -2592,7 +2682,7 @@ test(
 )
 
 test(
-  'a new card keeps what was typed through a reload, a dropped save and a refused one, and saves once',
+  'a new card keeps what was typed through a reload, a dropped save and a refused one, saves once, and lets the owner save another card before it is confirmed',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'Archive' })
@@ -2604,7 +2694,8 @@ test(
       ],
     })
     const column = columnOf({ path: folder })
-    let next: 'drop' | 'refuse' | 'pass' = 'pass'
+    let next: 'drop' | 'refuse' | 'hold' | 'pass' = 'pass'
+    let release: (() => void) | undefined
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -2634,6 +2725,13 @@ test(
                   error: 'Synthetic create refused',
                   saved: false,
                 }))
+
+                return
+              }
+
+              if (create && next === 'hold') {
+                next = 'pass'
+                release = () => server.send(message)
 
                 return
               }
@@ -2717,6 +2815,23 @@ test(
       await openForm()
       expect(await title.inputValue()).toBe('')
       expect(titled({ name: 'Kept through a reload' })).toHaveLength(1)
+
+      next = 'hold'
+      await title.fill('Saved while the server is slow')
+      await save.click()
+      await openForm()
+      expect(await title.inputValue()).toBe('Saved while the server is slow')
+      await save.click()
+      await openForm()
+      await title.fill('Written before the first was confirmed')
+      await save.click()
+      await expect.poll(() => form.count()).toBe(0)
+      release?.()
+      await until({
+        what: 'the second card to reach the server',
+        check: () => titled({ name: 'Written before the first was confirmed' }).length === 1,
+      })
+      expect(titled({ name: 'Saved while the server is slow' })).toHaveLength(1)
     } finally {
       await page.context().close()
     }
@@ -2914,6 +3029,80 @@ test(
 )
 
 test(
+  'a new card saves in a row that shows only the sub-task of a hidden task',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (const args of [
+      [
+        'create',
+        '--no-start',
+        '--key',
+        'hidden-parent',
+        '--title',
+        'Hidden task',
+      ],
+      [
+        'create',
+        '--no-start',
+        '--key',
+        'shown-child',
+        '--title',
+        'Its sub-task',
+        '--parent',
+        'hidden-parent',
+      ],
+      [
+        'hide',
+        'hidden-parent',
+      ],
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          ...args,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByText('Its sub-task').first()
+      .waitFor()
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    ).click()
+    const form = workspace.locator('.task-create')
+    await form.getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    ).fill('Beside the sub-task')
+    await form.getByRole(
+      'button',
+      {
+        name: 'Save task',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the new card to be saved',
+      check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+        .some(card => card.title === 'Beside the sub-task'),
+    })
+  },
+)
+
+test(
   'pressing + in another Titan opens its empty new card form and saves the open one in the Titan it was typed in',
   async () => {
     const titan = await othrys.titan()
@@ -3009,14 +3198,9 @@ test(
 
     try {
       const edited = page.locator(`[data-task="${card.id}"]`)
-      await edited.hover()
-      await edited.getByRole(
-        'button',
-        {
-          name: 'Edit task',
-          exact: true,
-        },
-      ).click()
+      await edited.locator('.card-open').click()
+      await page.locator(`[data-floating-card="${card.id}"]`).waitFor()
+      await edited.locator('.card-open').click()
       await edited.getByRole(
         'textbox',
         {
@@ -3044,7 +3228,7 @@ test(
 )
 
 test(
-  'a saved card edits in place and starts from its hover tip or from a message in the open card',
+  'a saved card is renamed in the open card and starts from its hover tip or from a message in the open card',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'Shelf' })
@@ -3108,11 +3292,9 @@ test(
       const promptedCard = cardOf({ id: prompted.id })
       expect(await promptedCard.innerText()).toContain('Let readers save books.')
 
-      await promptedCard.hover()
-      await button({
-        within: promptedCard,
-        name: 'Edit task',
-      }).click()
+      await promptedCard.locator('.card-open').click()
+      await page.locator(`[data-floating-card="${prompted.id}"]`).waitFor()
+      await promptedCard.locator('.card-open').click()
       await promptedCard.getByRole(
         'textbox',
         {
@@ -3178,6 +3360,258 @@ test(
     } finally {
       await page.context().close()
     }
+  },
+)
+
+const openedCard = async ({
+  page,
+  task,
+}: {
+  page: Page
+  task: string
+}) => {
+  await page.locator(`[data-task="${task}"] .card-open`).click()
+  const card = page.locator(`[data-floating-card="${task}"]`)
+  await card.waitFor()
+
+  return {
+    card,
+    title: card.locator('.card-open'),
+    titleField: card.getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    ),
+    description: card.locator('.card-section[aria-label="Description"]').getByRole('group'),
+    descriptionField: card.getByRole(
+      'textbox',
+      {
+        name: 'Description',
+        exact: true,
+      },
+    ),
+    pressBeside: () => card.locator('.card-state').click(),
+  }
+}
+
+test(
+  'what the owner types in a title or description stays while Titan changes the same text, a text they only looked at keeps Titan’s change, Escape drops the edit and a task without a description takes one',
+  async () => {
+    const titan = await othrys.titan()
+
+    const saved = async () => {
+      const { task } = await titan.owner({
+        args: [
+          'task',
+          'show',
+          'shared-text',
+          '--full',
+        ],
+      })
+
+      return {
+        title: task.title,
+        brief: task.brief ?? '',
+      }
+    }
+
+    const change = ({ args }: { args: string[] }) => titan.owner({
+      args: [
+        'task',
+        ...args,
+      ],
+    })
+    await change({
+      args: [
+        'create',
+        '--no-start',
+        '--key',
+        'shared-text',
+        '--title',
+        'Sort the shelves',
+      ],
+    })
+    const { id } = await titan.task({ key: 'shared-text' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const opened = await openedCard({
+      page,
+      task: id,
+    })
+
+    await opened.description.click()
+    await opened.descriptionField.pressSequentially('Start with')
+    await change({
+      args: [
+        'brief',
+        id,
+        '--brief=Written by Titan.',
+      ],
+    })
+    await expect.poll(async () => (await saved()).brief).toBe('Written by Titan.')
+    await opened.descriptionField.pressSequentially(' the poems.')
+    await opened.pressBeside()
+    await expect.poll(async () => (await saved()).brief).toBe('Start with the poems.')
+    await opened.description.getByText('Start with the poems.').waitFor()
+
+    await opened.description.click()
+    await opened.descriptionField.waitFor()
+    await change({
+      args: [
+        'brief',
+        id,
+        '--brief=Changed by a worker.',
+      ],
+    })
+    await opened.pressBeside()
+    await opened.description.getByText('Changed by a worker.').waitFor()
+    expect((await saved()).brief).toBe('Changed by a worker.')
+
+    await opened.title.click()
+    await opened.titleField.fill('Dropped')
+    await opened.titleField.press('Escape')
+    await opened.title.click()
+    expect(await opened.titleField.inputValue()).toBe('Sort the shelves')
+    await opened.titleField.fill('Sort the poems')
+    await opened.titleField.press('Enter')
+    await expect.poll(async () => (await saved()).title).toBe('Sort the poems')
+    expect(await opened.title.evaluate(element => element === document.activeElement)).toBe(true)
+  },
+)
+
+test(
+  'on a phone, the caret in a long description stays above the keyboard',
+  async () => {
+    const titan = await othrys.titan()
+    const lines = Array.from(
+      { length: LONG_DESCRIPTION_LINES },
+      (
+        _,
+        index,
+      ) => `Line ${index + 1} says what to look at next.`,
+    )
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'long-text',
+        '--title',
+        'Read the whole list',
+        '--brief',
+        lines.join('\n\n'),
+      ],
+    })
+    const { id } = await titan.task({ key: 'long-text' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: PHONE,
+      touch: true,
+    })
+    const { descriptionField } = await openedCard({
+      page,
+      task: id,
+    })
+    await page.touchscreen.tap(
+      PHONE.width / 2,
+      PHONE.height - 80,
+    )
+    await descriptionField.waitFor()
+    const caret = () => page.evaluate(() =>
+      getSelection()!.getRangeAt(0).getBoundingClientRect().bottom)
+    expect(await caret()).toBeGreaterThan(KEYBOARD_OPEN.height)
+
+    await page.setViewportSize(KEYBOARD_OPEN)
+    await expect.poll(caret).toBeLessThan(KEYBOARD_OPEN.height)
+  },
+)
+
+test(
+  'a saved card whose start failed starts after an edit, once for a double press',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'Ladder' })
+    const movedFolder = `${folder}-moved`
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--reason',
+        'saved by the owner',
+        '--title',
+        'Add a ladder',
+        '--brief',
+        'Reach the books.',
+        '--project',
+        folder,
+      ],
+    })
+    const id = card.id as string
+    const saved = () => loadTitan({ titanId: titan.id }).state.cards[id]
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const shown = page.locator(`[data-titan-workspace][data-active=true] [data-task="${id}"]`)
+    const start = shown.getByRole(
+      'button',
+      {
+        name: 'Start',
+        exact: true,
+      },
+    )
+    renameSync(
+      folder,
+      movedFolder,
+    )
+    await shown.hover()
+    await start.click()
+    await until({
+      what: 'the start to fail without the project folder',
+      check: () => saved()?.replies?.some(reply => reply.state === 'failed'),
+    })
+    renameSync(
+      movedFolder,
+      folder,
+    )
+    await titan.owner({
+      args: [
+        'task',
+        'brief',
+        id,
+        '--brief',
+        'Reach the top shelf.',
+      ],
+    })
+    await expect.poll(() => shown.innerText()).toContain('Reach the top shelf.')
+
+    await shown.hover()
+    await start.dblclick()
+    const agent = await until({
+      what: 'the edited card to start',
+      check: () => saved()?.agent,
+    })
+    const worker = await titan.agent({ cwd: agent.cwd })
+    await until({
+      what: 'the description to reach the worker',
+      check: () => worker.answered === 1,
+    })
+    expect(worker.received[0]?.split('Reach the top shelf.')).toHaveLength(2)
+    expect(saved()?.sessionIds).toHaveLength(1)
   },
 )
 

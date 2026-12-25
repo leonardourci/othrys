@@ -5,6 +5,7 @@ import { basename, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { TITAN_ID } from '#titan/identity.ts'
 import { HARNESSES } from '#workers/providers.ts'
+import { GUARD_FOLDER, lockGuardedCopy, serveGuardedCopy } from './guarded-serve.ts'
 
 const NEVER_COPIED_NAMES = new Set([
   'copies',
@@ -28,7 +29,6 @@ const NEVER_COPIED_PREFIXES = [
   'server.sock',
   'sandbox-',
 ]
-const GUARD_FOLDER = 'guard-bin'
 const BLOCKED_COMMANDS = [
   ...HARNESSES,
   'gh',
@@ -39,6 +39,7 @@ const BLOCKED_COMMANDS = [
   'launchctl',
   'systemctl',
   'open',
+  'osascript',
   'paseo',
 ]
 const BLOCKED_GIT_COMMANDS = [
@@ -244,6 +245,8 @@ exec '${git}' "$@"
 `,
   })
 
+  lockGuardedCopy({ copy: target })
+
   return {
     blocked,
     bin,
@@ -255,26 +258,33 @@ if (process.argv[1]?.endsWith('guarded-copy.ts')) {
     options: {
       home: { type: 'string' },
       out: { type: 'string' },
+      serve: { type: 'string' },
+      build: { type: 'string' },
     },
   })
   const {
     home,
     out,
+    serve,
+    build,
   } = values
 
-  if (!home || !out) {
-    console.error('usage: guarded-copy.ts --home <home to copy> --out <empty folder>')
+  if (serve && build) {
+    process.exitCode = await serveGuardedCopy({
+      copy: serve,
+      build,
+    })
+    console.log(`the server ended with ${process.exitCode}; ${serve} is locked again.`)
+  } else if (home && out) {
+    const { blocked } = guardedCopy({
+      home,
+      out,
+    })
+    console.log(`copied to ${out}; nothing was started.`)
+    console.log(`serve it on a Mac with: pnpm trial-guarded-copy --serve ${out} --build <build folder>`)
+    console.log(`every blocked call is listed in ${blocked}; any line there is a finding.`)
+  } else {
+    console.error('usage: guarded-copy.ts --home <home to copy> --out <empty folder> | --serve <that folder> --build <build folder, such as dist>')
     process.exit(2)
   }
-
-  const {
-    blocked,
-    bin,
-  } = guardedCopy({
-    home,
-    out,
-  })
-  console.log(`copied to ${out}; nothing was started.`)
-  console.log(`serve it with: OTHRYS_HOME=${out} PATH=${bin}:$PATH othrys serve --port 0`)
-  console.log(`every blocked call is listed in ${blocked}; any line there is a finding.`)
 }

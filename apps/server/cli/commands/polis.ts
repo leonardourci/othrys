@@ -43,6 +43,16 @@ export const polisCommand = defineCommand({
       placeholder: '<project>',
       description: 'Take a project off the polis. Nothing is deleted, and tasks that started keep their polis.',
     },
+    add: {
+      type: 'string',
+      placeholder: '<folder or account>',
+      description: 'Add one folder or registered account to the polis; the others stay.',
+    },
+    drop: {
+      type: 'string',
+      placeholder: '<folder or account>',
+      description: 'Take one folder or account out of the polis; the others stay.',
+    },
     folders: {
       type: 'string',
       placeholder: '<folder,...>',
@@ -90,12 +100,14 @@ export const polisCommand = defineCommand({
       input.remove || undefined,
       input.attach,
       input.detach,
+      input.add,
+      input.drop,
     ].filter(value => value !== undefined)
 
     if (alone.length) {
       if (input.new || !nothing || alone.length > 1) {
         throw new UsageError({
-          message: '--rename, --remove, --attach and --detach each go alone',
+          message: '--rename, --remove, --attach, --detach, --add and --drop each go alone',
           fix: 'run one command for each of them and another for the other fields',
         })
       }
@@ -114,7 +126,7 @@ export const polisCommand = defineCommand({
     if (!input.new && nothing) {
       throw new UsageError({
         message: 'nothing to change',
-        fix: 'add --folders, --accounts, --icon, --color, --attach, --detach, --rename or --remove, or --new to make the polis',
+        fix: 'add --folders, --accounts, --icon, --color, --add, --drop, --attach, --detach, --rename or --remove, or --new to make the polis',
       })
     }
   },
@@ -219,6 +231,8 @@ export const polisCommand = defineCommand({
       ...write,
       create: input.new === true,
       change,
+      add: input.add,
+      drop: input.drop,
     })
 
     return {

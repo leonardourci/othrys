@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { failedChecks, type Link } from '#tasks/delivery/model.ts'
+import { checksCancelled, failedChecks, type Link } from '#tasks/delivery/model.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ChipLink, ChipList } from '#web-shared/ui/chip.tsx'
 import { Tooltip, LINK_TOOLTIP_DELAY } from '#web-shared/ui/tooltip.tsx'
@@ -19,9 +19,22 @@ export const LINK_ICONS: Record<string, string> = {
   url: 'paperclip',
 }
 
-// An open pull request with a failed check shows coral, so it reads apart from a green one.
-const linkState = ({ link }: { link: Link }) =>
-  link.state === 'open' && failedChecks({ checks: link.checks }) > 0 ? 'failing' : link.state
+const CHECK_LABELS: Record<string, string> = {
+  failing: 'checks failed',
+  cancelled: 'checks cancelled',
+}
+
+const linkState = ({ link }: { link: Link }) => {
+  if (link.state !== 'open') {
+    return link.state
+  }
+
+  if (failedChecks({ checks: link.checks }) > 0) {
+    return 'failing'
+  }
+
+  return checksCancelled({ checks: link.checks }) ? 'cancelled' : link.state
+}
 
 const blockerLabel = ({ link }: { link: Link }) => {
   if (link.state !== 'open') {
@@ -32,7 +45,11 @@ const blockerLabel = ({ link }: { link: Link }) => {
     return 'conflicts'
   }
 
-  return link.changesRequested?.length ? 'changes requested' : undefined
+  if (link.changesRequested?.length) {
+    return 'changes requested'
+  }
+
+  return checksCancelled({ checks: link.checks }) ? 'cancelled' : undefined
 }
 
 // A link without a number or title shows the end of its path; the tooltip keeps the full URL.
@@ -86,7 +103,7 @@ export function LinkChip({
         target="_blank"
         rel="noreferrer"
       >
-        {state && <i className={`link-state size-1.5 shrink-0 rounded-full ${tone} link-${state}`} aria-label={state === 'failing' ? 'checks failed' : state} />}
+        {state && <i className={`link-state size-1.5 shrink-0 rounded-full ${tone} link-${state}`} aria-label={CHECK_LABELS[state] ?? state} />}
         <span className="truncate">{label}{blocked && ` · ${blocked}`}{pending && ` · ${pending}`}</span>
       </ChipLink>
     </Tooltip>

@@ -14,12 +14,11 @@ import { memo, useCallback, useMemo, useEffect, useId, useRef, useState, type Mo
 import { ReminderEditor, ReminderLabel, type ReminderDraft } from './reminder.tsx'
 import type { SentPlace } from '#titan/comment-message.ts'
 import type { Card as CardData, SavedLabelColor } from '#tasks/model.ts'
-import { OwnTask } from './task-reference.tsx'
+import { CardText } from './card-text.tsx'
 import { shortModel } from '#web-accounts/model-chip.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
-import { CardTitle } from './card-title.tsx'
 import { CardShell, CardContent, CardHeading, CardPanel, CardSection } from './card-shell.tsx'
-import { TaskEditor, type TaskDraft } from './task-editor.tsx'
+import { TaskDescription, TaskTitle } from './task-text.tsx'
 import type { ObservedStatus } from './observed-status.ts'
 import { clickTogglesCard } from './card-click.ts'
 import type { Command } from '#web-connection/connection.ts'
@@ -33,7 +32,7 @@ import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
 import { harnessName } from '#web-agents/view.ts'
 
-import { Tooltip } from '#web-shared/ui/tooltip.tsx'
+import { REST_DELAY, Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Icon } from '#web-shared/icons.tsx'
 import { relativeTime } from './brief.ts'
 import { CardLinks } from './card-links.tsx'
@@ -119,7 +118,8 @@ function StartTip({
             command,
             card: card.id,
             text: card.brief?.trim() || card.title,
-            id: `${card.id}:start`,
+            // A failed start raises the revision, so the next press is a new send; a double press repeats this one.
+            id: `${card.id}:start:${card.revision}`,
             agent,
           }).catch((error: Error) => notify({ text: error.message }))
             .finally(() => setStarting(false))
@@ -145,16 +145,6 @@ const cardLayout = ({
   }
 
   return phoneTabs ? DETAILS_ONLY_LAYOUT : DETAILS_AND_CHAT_LAYOUT
-}
-
-function CardText({
-  card,
-  text,
-}: {
-  card: CardData
-  text: string
-}) {
-  return <OwnTask.Provider value={card.id}><RichText text={text} /></OwnTask.Provider>
 }
 
 function startedText({ card }: { card: CardData }): string {
@@ -189,7 +179,6 @@ export const TitanCard = memo(function TitanCard({
   labelColors,
   selected,
   open,
-  onEdit,
   recoverSelection,
   tabIndex,
   command,
@@ -224,7 +213,6 @@ export const TitanCard = memo(function TitanCard({
     pointer?: boolean
     focusPanel?: boolean
   }): Promise<boolean>
-  onEdit(): void
   recoverSelection({ id }: { id: string }): void
   tabIndex: number
   command: Command
@@ -233,77 +221,6 @@ export const TitanCard = memo(function TitanCard({
 }) {
   const inlineElement = useRef<HTMLElement>(null)
   const floatElement = useRef<HTMLElement>(null)
-  const [
-    editing,
-    setEditing,
-  ] = useSessionView<{
-    version: number
-    draft?: TaskDraft
-  } | null>({
-    key: taskViewKey({
-      titanId,
-      id: card.id,
-      field: 'editing',
-    }),
-    initial: null,
-  })
-  const [
-    ,, editVersion,
-  ] = useSessionView({
-    key: taskViewKey({
-      titanId,
-      id: card.id,
-      field: 'editVersion',
-    }),
-    initial: 0,
-  })
-  // A refused save reopens the editor from an older render, so it reads selection here.
-  const isSelected = useRef(selected)
-  isSelected.current = selected
-  const refocusTitle = useRef(false)
-  useEffect(
-    () => {
-      if (!editing && refocusTitle.current) {
-        refocusTitle.current = false
-        element.current?.querySelector<HTMLElement>('.card-open')?.focus({ preventScroll: true })
-      }
-    },
-    [editing],
-  )
-
-  const edit = ({ draft }: { draft?: TaskDraft } = {}) => {
-    onEdit()
-    setTab('context')
-
-    forgetSessionView({
-      key: taskViewKey({
-        titanId,
-        id: card.id,
-        field: 'editor.title',
-      }),
-    })
-    forgetSessionView({
-      key: taskViewKey({
-        titanId,
-        id: card.id,
-        field: 'editor.brief',
-      }),
-    })
-    const version = editVersion.snapshot() + 1
-    editVersion.set(version)
-    setEditing({
-      version,
-      draft,
-    })
-
-    if (!isSelected.current) {
-      void open({
-        id: card.id,
-        focusPanel: false,
-      })
-    }
-  }
-
   const element = selected ? floatElement : inlineElement
   const {
     chatOnly: prefersChatOnly,
@@ -420,7 +337,7 @@ export const TitanCard = memo(function TitanCard({
   })
   const visibleTab = !phoneTabs && tab === 'chat' ? 'context' : tab
   const chatTab = visibleTab === 'chat'
-  const chatOnly = !editing && (!!drawing || (phoneTabs ? chatTab : prefersChatOnly))
+  const chatOnly = !!drawing || (phoneTabs ? chatTab : prefersChatOnly)
   const openLayout = cardLayout({
     chatOnly,
     phoneTabs,
@@ -526,7 +443,6 @@ export const TitanCard = memo(function TitanCard({
         expanded={selected}
         open={summaryActions.open}
         agentDetails={card.agent ? <AgentDetails card={card} command={command} /> : undefined}
-        editing={!!editing && !selected}
         tabIndex={tabIndex}
       />
     ),
@@ -541,7 +457,6 @@ export const TitanCard = memo(function TitanCard({
       toggleChildren,
       summaryActions,
       command,
-      editing,
       tabIndex,
       selected,
     ],
@@ -566,8 +481,7 @@ export const TitanCard = memo(function TitanCard({
       prefix: tabsId,
       id,
     }),
-    'aria-label': editing && id === CONTEXT_TAB.id ? CONTEXT_TAB.label : undefined,
-    'aria-labelledby': editing ? undefined : tabId({
+    'aria-labelledby': tabId({
       prefix: tabsId,
       id,
     }),
@@ -629,7 +543,6 @@ export const TitanCard = memo(function TitanCard({
           crypto.randomUUID(),
         ],
       }).catch((error: Error) => notify({ text: error.message })),
-      edit: () => edit(),
       remind: () => {
         forgetSessionView({
           key: taskViewKey({
@@ -722,15 +635,6 @@ export const TitanCard = memo(function TitanCard({
             />
           </Tooltip>
         )}
-        <Tooltip content="Edit task">
-          <IconButton
-            label="Edit task"
-            disabled={!connected || !!editing}
-            onClick={menuActions.edit}
-            icon="edit"
-            size="compact"
-          />
-        </Tooltip>
         <Tooltip content="Remind">
           <IconButton
             label="Remind"
@@ -760,7 +664,6 @@ export const TitanCard = memo(function TitanCard({
       selected,
       connected,
       canStop,
-      editing,
       menuActions,
     ],
   )
@@ -784,7 +687,7 @@ export const TitanCard = memo(function TitanCard({
         ),
       }}
       disabled={{
-        draggable: !connected || !!reminding || !!editing,
+        draggable: !connected || !!reminding,
         droppable: !connected,
       }}
       floating={floating}
@@ -800,18 +703,18 @@ export const TitanCard = memo(function TitanCard({
       data-sort-id={floating ? undefined : card.id}
       data-sort-kind={floating ? undefined : 'task'}
       data-sort-scope={floating ? undefined : sortScope}
-      data-sort-disabled={!connected || !!reminding || !!editing}
+      data-sort-disabled={!connected || !!reminding}
       data-parent={card.parentId}
       data-has-children={hasChildren}
 
     >
-      <CardContent>
+      <CardContent className={floating ? '-mx-2.25 px-2.25' : ''}>
         <header
           data-card-header
           className={floating ? 'flex shrink-0 flex-col gap-1.5' : 'contents'}
         >
           {!floating && closedSummary}
-          {!floating && !editing && savedForStart && card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
+          {!floating && savedForStart && card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
           {floating && (
             <>
               <CardState
@@ -824,6 +727,8 @@ export const TitanCard = memo(function TitanCard({
               >
                 {card.agent && (
                   <Tooltip
+                    delay={REST_DELAY}
+                    under=".card"
                     content={<AgentDetails card={card} command={command} />}
                     interactive
                     label="Agent details"
@@ -837,25 +742,24 @@ export const TitanCard = memo(function TitanCard({
               <CardHeading
                 title={card.title}
               >
-                {!editing && (
-                  <CardTitle
-                    title={card.title}
-                    expanded={selected}
-                    open={summaryActions.open}
-                    aria-controls={panelId({
-                      prefix: tabsId,
-                      id: 'context',
-                    })}
-                    data-card={card.id}
-                    tabIndex={tabIndex}
-                  />
-                )}
+                <TaskTitle
+                  titanId={titanId}
+                  card={card}
+                  command={command}
+                  notify={notify}
+                  aria-controls={panelId({
+                    prefix: tabsId,
+                    id: 'context',
+                  })}
+                  data-card={card.id}
+                  tabIndex={tabIndex}
+                />
               </CardHeading>
             </>
           )}
           {floating && (
             <div className={`flex min-w-0 items-center justify-between gap-2 ${drawing ? 'hidden' : ''}`}>
-              {!drawing && (phoneTabs || !chatOnly) && !editing && (
+              {!drawing && (phoneTabs || !chatOnly) && (
                 <Tabs
                   divider={false}
                   prefix={tabsId}
@@ -880,7 +784,6 @@ export const TitanCard = memo(function TitanCard({
                     icon={chatOnly ? 'summary_show' : 'summary_hide'}
                     label={chatOnly ? 'Show task summary' : 'Focus on chat'}
                     aria-pressed={chatOnly}
-                    disabled={!!editing}
                     onClick={toggleChatOnly}
                   />
                 )}
@@ -898,7 +801,7 @@ export const TitanCard = memo(function TitanCard({
         </header>
         {floating && (
           <div className={`card-open-content grid min-h-0 flex-1 gap-3.5 pt-1.5 ${openLayout}`}>
-            <div hidden={chatOnly} className="card-details flex min-h-0 min-w-0 flex-col gap-2 overflow-auto [&[hidden]]:hidden">
+            <div hidden={chatOnly} className="card-details -mx-2.25 flex min-h-0 min-w-0 flex-col gap-2 overflow-auto px-2.25 [&[hidden]]:hidden">
               <CardPanel ref={contextScroll.ref} {...panel({ id: 'context' })}>
                 {card.notices?.map(notice => (
                   <div
@@ -932,31 +835,6 @@ export const TitanCard = memo(function TitanCard({
                     notify={notify}
                   />
                 )}
-                {editing && (
-                  <TaskEditor
-                    titanId={titanId}
-                    key={editing.version}
-                    version={editing.version}
-                    card={card}
-                    draft={editing.draft}
-                    command={command}
-                    notify={notify}
-                    close={() => {
-                      refocusTitle.current = true
-                      setEditing(null)
-                    }}
-                    failed={({
-                      draft,
-                      error,
-                    }) => {
-                      if (editVersion.snapshot() === editing.version) {
-                        edit({ draft })
-                      }
-
-                      notify({ text: error.message })
-                    }}
-                  />
-                )}
                 <TaskTotals card={card} now={now} />
                 {!!card.drawings?.length && (
                   <CardSection heading={card.drawings.length === 1 ? 'Drawing' : 'Drawings'}>
@@ -975,7 +853,12 @@ export const TitanCard = memo(function TitanCard({
                   </CardSection>
                 )}
                 <CardLinks links={card.links} expanded />
-                {!editing && card.brief?.trim() && <CardSection heading="Description"><CardText card={card} text={card.brief} /></CardSection>}
+                <TaskDescription
+                  titanId={titanId}
+                  card={card}
+                  command={command}
+                  notify={notify}
+                />
                 {card.needsYou && (
                   <CardSection heading="Needs you">
                     <CardText card={card} text={card.needsYou.text} />

@@ -1,6 +1,8 @@
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
+import type { Page } from 'playwright-core'
 import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
@@ -389,6 +391,23 @@ test(
   'on a phone no settings page moves sideways, and a switch that is off has no word that says it is on',
   async () => {
     const titan = await othrys.titan()
+    const longFolder = `${homedir()}/${'a-long-folder-name/'.repeat(6)}claude`
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:long',
+        '--provider',
+        'claude',
+        '--folder',
+        longFolder,
+      ],
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.accounts['claude:long']
+      },
+    }))
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -398,14 +417,27 @@ test(
       },
     })
 
-    for (const section of [
-      'poleis',
-      'cards',
-      'about',
-    ]) {
+    const texts = {
+      models: longFolder.replace(
+        homedir(),
+        '~',
+      ),
+      poleis: 'Attached projects',
+      cards: 'Focus mode',
+      about: 'Version and upgrade',
+    }
+
+    for (const [
+      section,
+      text,
+    ] of Object.entries(texts)) {
       await page.goto(`http://127.0.0.1:${othrys.port()}/settings/${section}/`)
       const content = page.locator('.settings-content')
-      await content.waitFor()
+      await content.getByText(
+        text,
+        { exact: true },
+      ).first()
+        .waitFor()
       await content.hover()
       await page.mouse.wheel(
         200,
@@ -718,6 +750,60 @@ test(
 )
 
 test(
+  'Access adds a host name with its + and takes one away with its cross, each saved at once, and refuses what is not a host name',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/access/`)
+    const add = page.getByRole(
+      'button',
+      {
+        name: 'Add host name',
+        exact: true,
+      },
+    )
+    const field = page.getByRole(
+      'textbox',
+      {
+        name: 'Host name',
+        exact: true,
+      },
+    )
+    const allowedHosts = () => savedSettings().global.allowedHosts ?? []
+
+    await add.click()
+    await field.fill('https://mac')
+    await page.getByText('This is not a host name.').waitFor()
+    await field.press('Enter')
+    expect(allowedHosts()).toEqual([])
+
+    await field.fill('Mac.example.ts.net')
+    await field.press('Enter')
+    await expect.poll(allowedHosts).toEqual(['mac.example.ts.net'])
+
+    await add.click()
+    await field.fill('studio.example.ts.net')
+    await field.press('Enter')
+    await expect.poll(allowedHosts).toEqual([
+      'mac.example.ts.net',
+      'studio.example.ts.net',
+    ])
+
+    await page.getByRole(
+      'button',
+      {
+        name: 'Remove mac.example.ts.net',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(allowedHosts).toEqual(['studio.example.ts.net'])
+  },
+)
+
+test(
   'the search count stays on the input’s line for one match, many matches and none, and highlights only the matched word',
   async () => {
     const titan = await othrys.titan()
@@ -1000,6 +1086,280 @@ test(
   },
 )
 
+const MODELS_WITH_OWN_HARNESS_ACCOUNT_PAIR = {
+  'opus': { harness: 'claude' as const },
+  'sonnet': {
+    harness: 'claude' as const,
+    account: 'claude:test',
+  },
+  'gpt-6-luna': { harness: 'codex' as const },
+  'gpt-6.1-sol': {
+    harness: 'codex' as const,
+    account: 'codex:test',
+  },
+}
+
+type LevelModel = keyof typeof MODELS_WITH_OWN_HARNESS_ACCOUNT_PAIR
+
+const levelOf = ({ models }: { models: LevelModel[] }) => ({
+  effort: 'medium',
+  models: models.map(model => ({
+    ...MODELS_WITH_OWN_HARNESS_ACCOUNT_PAIR[model],
+    model,
+  })),
+})
+
+const setLevels = ({
+  hard,
+  simple,
+}: {
+  hard: LevelModel[]
+  simple?: LevelModel[]
+}) => editSettings({
+  change: ({ document }) => {
+    document.dispatch.levels = {
+      ...document.dispatch.levels,
+      hard: levelOf({ models: hard }),
+    }
+
+    if (simple) {
+      document.dispatch.levels.simple = levelOf({ models: simple })
+    }
+  },
+})
+
+const modelsIn = ({ level }: { level: 'hard' | 'simple' }) => {
+  const saved = savedSettings().dispatch.levels?.[level]
+
+  return saved?.models.map(({ model }) => model).join()
+}
+
+const openLevels = async ({
+  levels,
+  beforeLoad,
+}: {
+  levels: Parameters<typeof setLevels>[0]
+  beforeLoad?({ page }: { page: Page }): Promise<void>
+}) => {
+  const titan = await othrys.titan()
+  const { dispatch } = savedSettings()
+  onTestFinished(() => editSettings({
+    change: ({ document }) => {
+      document.dispatch = dispatch
+    },
+  }))
+  setLevels(levels)
+  const page = await openTitan({
+    port: othrys.port(),
+    titanId: titan.id,
+    viewport: {
+      width: 1280,
+      height: 1000,
+    },
+    reducedMotion: true,
+    beforeLoad,
+  })
+  onTestFinished(() => page.close())
+  await page.goto(`http://127.0.0.1:${othrys.port()}/settings/accounts/`)
+
+  return {
+    page,
+    chip: ({
+      level,
+      model,
+    }: {
+      level: 'hard' | 'simple'
+      model: LevelModel
+    }) => page.locator(`#settings-models .level-row[data-level="${level}"] .model-chip[data-model="${model}"]`),
+    says: ({ text }: { text: string }) => page.getByText(text).filter({ visible: true })
+      .first()
+      .waitFor(),
+  }
+}
+
+test(
+  'a model removed on a page that has not heard of a change to its level is the one that goes, and one already gone changes nothing and says so',
+  async () => {
+    let hearsChanges = true
+    const {
+      chip,
+      says,
+    } = await openLevels({
+      levels: {
+        hard: [
+          'opus',
+          'sonnet',
+        ],
+      },
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            server.onMessage(message => {
+              if (hearsChanges || JSON.parse(String(message)).type !== 'home.delta') {
+                socket.send(message)
+              }
+            })
+          },
+        )
+      },
+    })
+    const remove = ({ model }: { model: LevelModel }) => chip({
+      level: 'hard',
+      model,
+    }).getByRole(
+      'button',
+      { name: /^Remove / },
+    )
+      .click()
+    await chip({
+      level: 'hard',
+      model: 'opus',
+    }).waitFor()
+    hearsChanges = false
+
+    setLevels({
+      hard: [
+        'gpt-6-luna',
+        'sonnet',
+      ],
+    })
+    await remove({ model: 'opus' })
+    await says({ text: 'opus is no longer in hard' })
+    expect(modelsIn({ level: 'hard' })).toBe('gpt-6-luna,sonnet')
+
+    setLevels({
+      hard: [
+        'sonnet',
+        'opus',
+        'gpt-6-luna',
+      ],
+    })
+    await remove({ model: 'gpt-6-luna' })
+    await until({
+      what: 'the removed model to leave the level',
+      check: () => modelsIn({ level: 'hard' }) === 'sonnet,opus',
+    })
+  },
+)
+
+test(
+  'a model dragged while its level changes is the one that lands, and one taken away meanwhile changes nothing and says so',
+  async () => {
+    const {
+      page,
+      chip,
+      says,
+    } = await openLevels({
+      levels: {
+        hard: [
+          'opus',
+          'sonnet',
+        ],
+        simple: ['gpt-6-luna'],
+      },
+    })
+
+    const pointOn = async ({
+      level,
+      model,
+    }: {
+      level: 'hard' | 'simple'
+      model: LevelModel
+    }) => {
+      const box = await chip({
+        level,
+        model,
+      }).boundingBox()
+
+      if (!box) {
+        throw new Error(`${model} must be laid out in ${level}`)
+      }
+
+      return {
+        x: box.x + 8,
+        y: box.y + box.height / 2,
+      }
+    }
+
+    const lift = async ({ model }: { model: LevelModel }) => {
+      const {
+        x,
+        y,
+      } = await pointOn({
+        level: 'hard',
+        model,
+      })
+      await page.mouse.move(
+        x,
+        y,
+      )
+      await page.mouse.down()
+      await page.mouse.move(
+        x + 12,
+        y,
+        { steps: 3 },
+      )
+    }
+
+    const dropBeforeLuna = async () => {
+      const {
+        x,
+        y,
+      } = await pointOn({
+        level: 'simple',
+        model: 'gpt-6-luna',
+      })
+      await page.mouse.move(
+        x,
+        y,
+        { steps: 5 },
+      )
+      await page.locator('[data-drop-before]').filter({ has: page.locator('[data-model="gpt-6-luna"]') })
+        .waitFor()
+      await page.mouse.up()
+    }
+
+    await chip({
+      level: 'simple',
+      model: 'gpt-6-luna',
+    }).waitFor()
+    await lift({ model: 'opus' })
+    setLevels({
+      hard: [
+        'gpt-6.1-sol',
+        'sonnet',
+        'opus',
+      ],
+    })
+    await chip({
+      level: 'hard',
+      model: 'gpt-6.1-sol',
+    }).waitFor()
+    await dropBeforeLuna()
+    await until({
+      what: 'the dragged model to land in the other level',
+      check: () => modelsIn({ level: 'simple' }) === 'opus,gpt-6-luna' && modelsIn({ level: 'hard' }) === 'gpt-6.1-sol,sonnet',
+    })
+
+    await chip({
+      level: 'hard',
+      model: 'opus',
+    }).waitFor({ state: 'detached' })
+    await lift({ model: 'sonnet' })
+    setLevels({ hard: ['gpt-6.1-sol'] })
+    await chip({
+      level: 'hard',
+      model: 'sonnet',
+    }).waitFor({ state: 'detached' })
+    await dropBeforeLuna()
+    await says({ text: 'sonnet is no longer in hard' })
+    expect(modelsIn({ level: 'simple' })).toBe('opus,gpt-6-luna')
+    expect(modelsIn({ level: 'hard' })).toBe('gpt-6.1-sol')
+  },
+)
+
 test(
   'on a phone a finger just above a model opens its menu, and one just above its cross removes it',
   async () => {
@@ -1145,6 +1505,13 @@ test(
         exact: true,
       },
     ).click()
+    expect(await accounts.getByRole(
+      'button',
+      {
+        name: 'Add account',
+        exact: true,
+      },
+    ).isDisabled()).toBe(true)
     await accounts.getByRole(
       'combobox',
       {
@@ -1365,6 +1732,105 @@ test(
           && saved.models.length === 1 && saved.models[0]!.model === 'gpt-6-luna'
       }),
     })
+  },
+)
+
+test(
+  'while dispatch.helper runs for every Titan, Settings Models shows that helper and changes it',
+  async () => {
+    const titan = await othrys.titan()
+    const { dispatch } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = dispatch
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.helper = {
+          effort: 'low',
+          models: [
+            {
+              harness: 'claude',
+              model: 'claude-haiku-5-5',
+            },
+            {
+              harness: 'codex',
+              model: 'gpt-6-luna',
+            },
+          ],
+        }
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/models/`)
+    const helper = page.getByRole(
+      'region',
+      { name: 'Routine helper' },
+    )
+    const remove = ({ model }: { model: string }) => helper.getByRole(
+      'button',
+      { name: `Remove ${model} from the routine helper` },
+    ).click()
+    const saved = () => savedSettings().dispatch.helper
+
+    await remove({ model: 'haiku-5-5' })
+    await until({
+      what: 'the removed model to leave the helper that runs',
+      check: () => JSON.stringify(saved()) === JSON.stringify({
+        effort: 'low',
+        models: [
+          {
+            harness: 'codex',
+            model: 'gpt-6-luna',
+          },
+        ],
+      }),
+    })
+    await remove({ model: 'gpt-6-luna' })
+    await until({
+      what: 'the helper without models to be automatic',
+      check: () => saved() === 'auto',
+    })
+
+    await helper.getByRole(
+      'button',
+      { name: /^Choose the routine helper/ },
+    ).click()
+
+    for (const name of [
+      'Claude Code',
+      'claude:test',
+      /Haiku/,
+    ]) {
+      await page.getByRole(
+        'option',
+        { name },
+      ).first()
+        .getByRole('button')
+        .click()
+    }
+
+    await until({
+      what: 'the chosen model to be the helper that runs',
+      check: () => typeof saved() === 'object',
+    })
+    expect(saved()).toEqual({
+      effort: 'medium',
+      models: [
+        {
+          harness: 'claude',
+          model: expect.stringMatching(/haiku/),
+          account: 'claude:test',
+        },
+      ],
+    })
+    expect(savedSettings().titans[titan.id]?.helper).toBe('off')
   },
 )
 

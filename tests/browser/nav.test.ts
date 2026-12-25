@@ -744,7 +744,7 @@ test(
     ).tap()
     await actions.getByRole(
       'button',
-      { name: 'Edit task' },
+      { name: 'Remind' },
     ).waitFor()
     await card.getByRole(
       'button',

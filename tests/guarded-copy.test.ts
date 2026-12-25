@@ -2,9 +2,10 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { HARNESSES } from '#workers/providers.ts'
 import { guardedCopy } from '../scripts/trial/guarded-copy.ts'
+import { serveGuardedCopy } from '../scripts/trial/guarded-serve.ts'
 
 const SCRIPT = join(
   import.meta.dirname,
@@ -18,6 +19,8 @@ const folder = () => mkdtempSync(join(
   tmpdir(),
   'othrys-guarded-',
 ))
+
+afterEach(() => vi.unstubAllEnvs())
 
 test(
   'a guarded copy leaves out what starts or reaches outside the home, hides every Titan and blocks the agent commands',
@@ -127,10 +130,17 @@ test(
       ],
     )
     expect(run.status).toBe(1)
+    expect(spawnSync(
+      join(
+        bin,
+        'osascript',
+      ),
+      ['typing'],
+    ).status).toBe(1)
     expect(readFileSync(
       blocked,
       'utf8',
-    )).toBe('claude --resume x\n')
+    )).toBe('claude --resume x\nosascript typing\n')
     expect(spawnSync(
       join(
         bin,
@@ -382,5 +392,153 @@ test(
       ...args
     ]) => `${command === agents.local.command[0] ? 'agent' : command} ${args.join(' ')}`).join('\n')}\n`)
     expect(existsSync(ran)).toBe(false)
+  },
+)
+
+test(
+  'only the guarded serve starts a server on a guarded copy, and it locks the copy again afterwards',
+  async () => {
+    const source = folder()
+    writeFileSync(
+      join(
+        source,
+        'home-format.json',
+      ),
+      '{"version":2,"kept":true}',
+    )
+    const copy = join(
+      folder(),
+      'copy',
+    )
+    guardedCopy({
+      home: source,
+      out: copy,
+    })
+
+    const plainServe = () => spawnSync(
+      process.execPath,
+      [
+        '--conditions=source',
+        join(
+          import.meta.dirname,
+          '..',
+          'apps',
+          'server',
+          'cli',
+          'othrys.ts',
+        ),
+        'serve',
+        '--port',
+        '0',
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          OTHRYS_HOME: copy,
+        },
+      },
+    )
+    const refused = plainServe()
+    expect(refused.status).not.toBe(0)
+    expect(refused.stdout + refused.stderr).toContain('HOME_FORMAT_NEWER')
+
+    const build = folder()
+    mkdirSync(join(
+      build,
+      'cli',
+    ))
+    writeFileSync(
+      join(
+        build,
+        'cli',
+        'othrys.js',
+      ),
+      `const { readFileSync, writeFileSync } = require('node:fs')
+const home = process.env.OTHRYS_HOME
+writeFileSync(home + '/seen.json', JSON.stringify({
+  args: process.argv.slice(2),
+  format: JSON.parse(readFileSync(home + '/home-format.json', 'utf8')),
+  othrys: Object.keys(process.env).filter(name => name.startsWith('OTHRYS_')),
+}))
+process.exit(3)
+`,
+    )
+    vi.stubEnv(
+      'OTHRYS_TASK',
+      'a-real-task',
+    )
+
+    expect(await serveGuardedCopy({
+      copy,
+      build,
+      box: () => [],
+    })).toBe(3)
+    expect(JSON.parse(readFileSync(
+      join(
+        copy,
+        'seen.json',
+      ),
+      'utf8',
+    ))).toEqual({
+      args: [
+        'serve',
+        '--port',
+        '0',
+      ],
+      format: {
+        version: 2,
+        kept: true,
+      },
+      othrys: ['OTHRYS_HOME'],
+    })
+    const refusedAgain = plainServe()
+    expect(refusedAgain.stdout + refusedAgain.stderr).toContain('HOME_FORMAT_NEWER')
+    await expect(serveGuardedCopy({
+      copy: source,
+      build,
+      box: () => [],
+    })).rejects.toThrow(/not a copy made by trial-guarded-copy/)
+  },
+)
+
+test(
+  'a guarded copy is locked again when its server cannot start',
+  async () => {
+    const source = folder()
+    writeFileSync(
+      join(
+        source,
+        'home-format.json',
+      ),
+      '{"version":2}',
+    )
+    const copy = join(
+      folder(),
+      'copy',
+    )
+    guardedCopy({
+      home: source,
+      out: copy,
+    })
+    const build = folder()
+
+    await expect(serveGuardedCopy({
+      copy,
+      build,
+      box: () => [
+        join(
+          build,
+          'no-such-sandbox',
+        ),
+      ],
+    })).rejects.toThrow(/ENOENT/)
+    expect(JSON.parse(readFileSync(
+      join(
+        copy,
+        'home-format.json',
+      ),
+      'utf8',
+    )).version).toBeGreaterThan(2)
   },
 )

@@ -11,6 +11,7 @@ import { background } from '#core/background.ts'
 import { loginStatus, piReady } from './login-status.ts'
 import { storedLoginModels } from '#workers/model-catalog.ts'
 import { keepReading, keepUsage, keptReading, keptUsage } from '#workers/quota-store.ts'
+import { shortHome } from '#store/paths.ts'
 import { accountView, type AccountUsage, type AccountView } from './account-view.ts'
 import { USAGE_MS, type AccountReading } from './reading.ts'
 import { queueSpend, type SpendJob } from './spend-ledger.ts'
@@ -654,7 +655,10 @@ const pageAccount = ({ usage }: { usage: AccountUsage }): PageAccount => {
     provider: usage.provider,
     folder: usage.folder,
   }
-  const view = accountView({ usage })
+  const view = {
+    ...accountView({ usage }),
+    folder: shortHome({ path: usage.folder }),
+  }
 
   if (!readable({ account })) {
     return view

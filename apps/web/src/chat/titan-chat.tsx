@@ -386,6 +386,12 @@ export const TitanChat = memo(function TitanChat({
     )
   }
 
+  const shownInChat = ({
+    id,
+    queued,
+    failed,
+  }: Sending) => !queued || failed !== undefined || !connected && !queuedIds.has(id)
+
   const listed: ChatEntry[] = withTimedRows({
     rows: chat.entries,
     timed: [
@@ -403,7 +409,7 @@ export const TitanChat = memo(function TitanChat({
         text: '',
         at: operation.startedAt ?? operation.queuedAt,
       })),
-      ...pending.filter(s => !s.queued || s.failed !== undefined).map(s => ({
+      ...pending.filter(shownInChat).map(s => ({
         id: s.id,
         kind: 'message' as const,
         role: 'user',
@@ -586,6 +592,7 @@ export const TitanChat = memo(function TitanChat({
         card={TITAN_CARD}
         messages={chatQueue.queued}
         held={state.messageQueue?.held?.reason}
+        drafts={drafts}
         command={command}
         notify={notify}
       />
