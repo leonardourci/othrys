@@ -123,6 +123,20 @@ fn the_busiest_programs_are_kept_unless_a_setting_says_no() {
 }
 
 #[test]
+fn the_first_minute_after_a_pause_names_no_programs() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(125, Some(60.0), HeatState::Normal);
+    computer.sleep(60);
+    computer.run(180, Some(60.0), HeatState::Normal);
+    let named = computer.minutes();
+    let named: Vec<bool> = named
+        .iter()
+        .map(|minute| minute.busiest.is_some())
+        .collect();
+    assert_eq!(named, [false, true, false, true]);
+}
+
+#[test]
 fn a_computer_that_slept_leaves_a_gap() {
     let mut computer = Computer::starting("2026-12-24T10:00:00Z");
     computer.run(90, Some(60.0), HeatState::Normal);

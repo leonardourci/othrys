@@ -95,7 +95,7 @@ impl Watch {
             self.processes = None;
             return None;
         }
-        let now = (Utc::now(), Processes::now());
+        let now = (self.samples.last()?.at, Processes::now());
         let (at, before) = self.processes.replace(now)?;
         let (now, after) = self.processes.as_ref()?;
         let passed = (*now - at).to_std().ok()?;
