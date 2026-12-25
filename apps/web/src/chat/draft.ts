@@ -312,42 +312,6 @@ export function placeImages({
   })
 }
 
-export function placeDictation({
-  text,
-  spoken,
-  from,
-  to,
-}: {
-  text: string
-  spoken: string
-  from: number
-  to: number
-}) {
-  const shown = draftView({ text }).display
-  const start = Math.min(
-    from,
-    shown.length,
-  )
-  const end = Math.min(
-    to,
-    shown.length,
-  )
-  const before = shown.slice(
-    0,
-    start,
-  )
-  const after = shown.slice(end)
-  const leadingSpace = /\S$/.test(before) ? ' ' : ''
-  const trailingSpace = /^\S/.test(after) ? ' ' : ''
-
-  return replaceDisplay({
-    text,
-    from: start,
-    to: end,
-    insert: `${leadingSpace}${spoken.trim()}${trailingSpace}`,
-  })
-}
-
 export function removeChip({
   text,
   chip,

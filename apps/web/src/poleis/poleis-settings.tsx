@@ -191,6 +191,21 @@ export function PoleisSettings({
     }
   }
 
+  const setList = ({
+    name,
+    field,
+    list,
+  }: {
+    name: string
+    field: 'folders' | 'accounts'
+    list: string[]
+  }) => void changePolis({
+    name,
+    args: [
+      `--${field}`,
+      list.join(','),
+    ],
+  })
   const openMemory = ({ memory }: { memory: OpenMemory }) => setOpened({
     kind: 'memory',
     memory,
@@ -529,12 +544,10 @@ export function PoleisSettings({
               label="Folders"
               names={group.settings.folders}
               icon="project"
-              remove={({ name }) => void changePolis({
+              remove={({ name }) => setList({
                 name: group.name,
-                args: [
-                  '--drop',
-                  name,
-                ],
+                field: 'folders',
+                list: group.settings.folders.filter(folder => folder !== name),
               })}
             >
               {group.saved && (
@@ -543,10 +556,11 @@ export function PoleisSettings({
                   poleis={poleis}
                   polis={group.name}
                   connected={connected}
-                  add={({ folder }) => void changePolis({
+                  add={({ folder }) => setList({
                     name: group.name,
-                    args: [
-                      '--add',
+                    field: 'folders',
+                    list: [
+                      ...group.settings.folders,
                       folder,
                     ],
                   })}
@@ -559,12 +573,10 @@ export function PoleisSettings({
               label="Accounts"
               names={group.settings.accounts}
               labelOf={accountLabel}
-              remove={group.settings.accounts.length > 1 ? ({ name }) => void changePolis({
+              remove={group.settings.accounts.length > 1 ? ({ name }) => setList({
                 name: group.name,
-                args: [
-                  '--drop',
-                  name,
-                ],
+                field: 'accounts',
+                list: group.settings.accounts.filter(account => account !== name),
               }) : undefined}
             >
               {group.saved && registered.some(name => !group.settings.accounts.includes(name)) && (
@@ -572,10 +584,11 @@ export function PoleisSettings({
                   accounts={registered.filter(name => !group.settings.accounts.includes(name))}
                   labelOf={accountLabel}
                   connected={connected}
-                  add={({ account }) => void changePolis({
+                  add={({ account }) => setList({
                     name: group.name,
-                    args: [
-                      '--add',
+                    field: 'accounts',
+                    list: [
+                      ...group.settings.accounts,
                       account,
                     ],
                   })}

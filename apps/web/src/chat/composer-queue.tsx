@@ -31,7 +31,6 @@ import { ContextMenu } from '#web-shared/ui/menu.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { useAnchoredPanel } from '#web-shared/ui/use-anchored-panel.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
-import type { ChatDrafts } from './chat-drafts.ts'
 import { commentReplySummary } from './chat.ts'
 import { focusAtEnd } from './composer-editable.ts'
 import { ComposerField, type ComposerFieldHandle } from './composer-field.tsx'
@@ -42,7 +41,6 @@ const HELD = {
   stopped: 'send or resume',
   failed: 'after a failed turn',
 }
-const LEFT_WHILE_EDITED = 'That message was already sent or removed. Your edit is in the message box.'
 const ROW_TARGET = '[data-queue-message]:not(:disabled)'
 const ROW_STEPS: Record<string, number> = {
   ArrowDown: 1,
@@ -525,14 +523,12 @@ export function ComposerQueue({
   card,
   messages,
   held,
-  drafts,
   command,
   notify,
 }: {
   card: string
   messages: QueuedMessage[]
   held?: keyof typeof HELD
-  drafts: ChatDrafts
   command: Command
   notify({ text }: { text: string }): void
 }) {
@@ -547,7 +543,7 @@ export function ComposerQueue({
   const [
     editing,
     setEditing,
-  ] = useState<QueuedMessage | null>(null)
+  ] = useState<string | null>(null)
   const [
     draft,
     setDraft,
@@ -566,31 +562,11 @@ export function ComposerQueue({
     setOpen(false)
   }
 
-  const edited = messages.find(message => message.id === editing?.id)
+  const edited = messages.find(message => message.id === editing)
 
-  useEffect(
-    () => {
-      if (!editing || edited) {
-        return
-      }
-
-      setEditing(null)
-
-      if (draft.trim() && draft !== editing.text) {
-        drafts.setDraft({
-          text: [
-            drafts.read().text.trimEnd(),
-            draft,
-          ].filter(Boolean).join('\n\n'),
-        })
-        notify({ text: LEFT_WHILE_EDITED })
-      }
-    },
-    [
-      editing,
-      edited,
-    ],
-  )
+  if (editing && !edited) {
+    setEditing(null)
+  }
 
   const listShown = several && open
   const overlay = listShown || !!edited
@@ -785,13 +761,13 @@ export function ComposerQueue({
               key={message.id}
               message={message}
               rows={ids}
-              editing={editing?.id === message.id}
+              editing={editing === message.id}
               draft={draft}
               setDraft={({ text }) => setDraft(text)}
               edit={() => {
                 if (!editing) {
                   setDraft(message.text)
-                  setEditing(message)
+                  setEditing(message.id)
                 }
               }}
               save={({ text }) => void save({
@@ -869,19 +845,13 @@ export function ComposerQueue({
               edit={() => {
                 if (!editing) {
                   setDraft(first.text)
-                  setEditing(first)
+                  setEditing(first.id)
                 }
               }}
-              run={({ change }) => {
-                if (change === 'remove') {
-                  setEditing(null)
-                }
-
-                return run({
-                  id: first.id,
-                  change,
-                })
-              }}
+              run={({ change }) => run({
+                id: first.id,
+                change,
+              })}
             />
           </li>
         </ol>

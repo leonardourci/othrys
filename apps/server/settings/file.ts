@@ -9,7 +9,7 @@ import { canonicalProjectPath } from '#projects/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import { appendJournal } from '#store/journal.ts'
 import { othrysHome } from '#store/paths.ts'
-import { privateDir, syncDirectory, withRegistryLock, writeDurably } from '#store/storage.ts'
+import { privateDir, withRegistryLock, writeDurably } from '#store/storage.ts'
 import type { Landing, Merger } from '#tasks/delivery/model.ts'
 import type { Account, TitanDispatch } from '#workers/dispatch-config.ts'
 import { checkDispatch } from '#workers/dispatch-check.ts'
@@ -502,31 +502,19 @@ function recordChanges({
   }
 }
 
-let issued = {
-  key: 'missing',
-  revision: 0,
-}
-
-// Pages drop a revision lower than the last one they saw, and a backup put back keeps its old modification time, so the
-// revision comes from the change time and only grows.
 const fileStat = () => {
   const stat = statSync(
     settingsPath(),
     { throwIfNoEntry: false },
   )
-  const key = stat ? `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}` : 'missing'
 
-  if (key !== issued.key) {
-    issued = {
-      key,
-      revision: Math.max(
-        Math.round((stat?.ctimeMs ?? 0) * 1000),
-        issued.revision + 1,
-      ),
-    }
+  return stat ? {
+    key: `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`,
+    revision: Math.round(stat.mtimeMs * 1000),
+  } : {
+    key: 'missing',
+    revision: 0,
   }
-
-  return issued
 }
 
 export function resetSettingsReadCache(): void {
@@ -700,8 +688,6 @@ function writeDocument({
       { force: true },
     )
   }
-
-  syncDirectory({ dir: othrysHome() })
 
   applied = {
     ...fileStat(),

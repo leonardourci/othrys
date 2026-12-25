@@ -44,7 +44,7 @@ const cardTitle = ({
 }) => title.trim() || (text.trim().split('\n')[0] ?? '').slice(
   0,
   DERIVED_TITLE_LENGTH,
-).trim()
+)
 
 export function TaskCreate({
   titanId,
@@ -136,17 +136,13 @@ export function TaskCreate({
   })
   const saved = savedCard({ attempt })
   const typedDescription = taskDescription({ text: description })
-  const typedTitle = cardTitle({
+  const holdsSaved = !!saved && saved.title === cardTitle({
     title,
     text: typedDescription,
-  })
-  const holdsSaved = !!saved && saved.title === typedTitle && (saved.brief ?? '') === typedDescription
-  const typedAnother = !holdsSaved && !!typedTitle
-  // The server may still refuse the card, so its text and id stay until another one is typed.
-  const unconfirmed = !!saved && !saved.updatedAt && !typedAnother
+  }) && (saved.brief ?? '') === typedDescription
   useEffect(
     () => {
-      if (!saved || unconfirmed) {
+      if (!saved) {
         return
       }
 
@@ -161,7 +157,6 @@ export function TaskCreate({
     [
       saved,
       holdsSaved,
-      unconfirmed,
     ],
   )
   const area = useRef<HTMLElement>(null)

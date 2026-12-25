@@ -176,7 +176,7 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
       settings: {
         doneAfterHours: shared.doneAfterHours,
         reviewMinutes: shared.reviewMinutes,
-        helper: readSettingsFile().document.dispatch?.helper ?? shared.helper,
+        helper: shared.helper,
       },
       projects: projectRows({
         state,

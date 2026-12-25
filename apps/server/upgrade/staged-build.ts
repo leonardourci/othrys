@@ -12,7 +12,7 @@ const remove = ({ folder }: { folder: string }) => rmSync(
   },
 )
 
-export function running({ pid }: { pid: number }) {
+function running({ pid }: { pid: number }) {
   try {
     process.kill(
       pid,

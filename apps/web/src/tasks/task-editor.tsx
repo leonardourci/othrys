@@ -9,19 +9,10 @@ import { hasPendingImage } from '#web-chat/draft.ts'
 import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } from './description.ts'
 import type { Command } from '#web-connection/connection.ts'
 
-// What the owner typed; null leaves a field on the card's own text.
 export interface TaskDraft {
-  title: string | null
-  brief: string | null
+  title: string
+  brief: string
 }
-
-const typedOver = ({
-  saved,
-  text,
-}: {
-  saved: string
-  text: string
-}) => text === saved ? null : text
 
 export function TaskEditor({
   titanId,
@@ -49,30 +40,27 @@ export function TaskEditor({
   }): void
 }) {
   const [
-    typedTitle,
-    setTypedTitle,
+    title,
+    setTitle,
   ] = useSessionView({
     key: taskViewKey({
       titanId,
       id: card.id,
       field: 'editor.title',
     }),
-    initial: draft?.title ?? null,
+    initial: draft?.title ?? card.title,
   })
   const [
-    typedBrief,
-    setTypedBrief,
+    brief,
+    setBrief,
   ] = useSessionView({
     key: taskViewKey({
       titanId,
       id: card.id,
       field: 'editor.brief',
     }),
-    initial: draft?.brief ?? null,
+    initial: draft?.brief ?? card.brief ?? '',
   })
-  const savedBrief = card.brief ?? ''
-  const title = typedTitle ?? card.title
-  const brief = typedBrief ?? savedBrief
   const titleField = useRef<HTMLTextAreaElement>(null)
   const briefField = useRef<ComposerFieldHandle>(null)
   const form = useRef<HTMLFormElement>(null)
@@ -114,7 +102,7 @@ export function TaskEditor({
           ],
         }),
       ] : []),
-      ...(nextBrief !== savedBrief ? [
+      ...(nextBrief !== (card.brief ?? '') ? [
         command({
           name: 'task',
           args: [
@@ -130,8 +118,8 @@ export function TaskEditor({
     close()
     void Promise.all(saving).catch((error: unknown) => failed({
       draft: {
-        title: typedTitle,
-        brief: typedBrief,
+        title,
+        brief,
       },
       error: error instanceof Error ? error : new Error(String(error)),
     }))
@@ -169,10 +157,7 @@ export function TaskEditor({
         ref={titleField}
         aria-label="Task title"
         value={title}
-        onChange={event => setTypedTitle(typedOver({
-          saved: card.title,
-          text: event.target.value,
-        }))}
+        onChange={event => setTitle(event.target.value)}
         onKeyDown={event => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.metaKey && !event.ctrlKey) {
             event.preventDefault(); briefField.current?.input?.focus()
@@ -185,10 +170,7 @@ export function TaskEditor({
         label="Description"
         placeholder="Describe the task…"
         value={brief}
-        change={({ text }) => setTypedBrief(typedOver({
-          saved: savedBrief,
-          text,
-        }))}
+        change={({ text }) => setBrief(text)}
       />
       {blocked && <p className="muted small">{blockedReason}</p>}
     </form>

@@ -66,6 +66,7 @@ export function MemoryDialog({
     keepMine,
     edit,
     takeFile,
+    finish,
   } = useMemoryText({
     file,
     entry,
@@ -104,6 +105,11 @@ export function MemoryDialog({
     ],
   )
 
+  const finishAndClose = () => {
+    finish()
+    close()
+  }
+
   return (
     <Dialog
       title={(
@@ -122,7 +128,7 @@ export function MemoryDialog({
           onChange={({ value }) => setView(value)}
         />
       )}
-      close={close}
+      close={finishAndClose}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
         {changedUnderEdits && (

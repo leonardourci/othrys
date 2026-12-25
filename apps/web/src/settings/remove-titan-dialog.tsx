@@ -61,7 +61,7 @@ export function RemoveTitanDialog({
   const name = titanTitle(titan)
   const tasks = cards.filter(card => card.id !== TITAN_CARD)
   const openCards = tasks.filter(card => liveTask({ card }) && !taskDone({ card }))
-  const withCopies = tasks.filter(card => card.copy?.via === 'worktree' && card.copy.state !== 'removed')
+  const withCopies = tasks.filter(card => card.copy && card.copy.state !== 'removed')
   const holdingWork = tasks.filter(card => refusal.includes(card.id))
 
   const remove = async () => {

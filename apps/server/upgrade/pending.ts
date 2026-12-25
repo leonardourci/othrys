@@ -1,16 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { processPaths } from '#core/process-paths.ts'
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { log } from '#core/diagnostics.ts'
 import { TitanError } from '#store/errors.ts'
 import { sqlite } from '#store/sqlite.ts'
-import { running } from './staged-build.ts'
 
 const POINTER = 'active-build.json'
 const BUILD_DIRECTORY = /^dist\.build\.[a-f0-9-]+$/
-const STAGING_DIRECTORY = /^\.othrys-build-(\d+)-/
 const ACTIVATION_BUSY_MS = 5000
 
 function withBuildActivationLock<T>({
@@ -55,18 +52,6 @@ export const pendingBuild = ({ root }: { root: string }) => join(
   root,
   '.othrys-upgrade',
 )
-
-// Named after its process, so a later start can tell a killed upgrade from one that still runs.
-export const makeStaging = ({ root }: { root: string }) => mkdtempSync(join(
-  root,
-  `.othrys-build-${process.pid}-`,
-))
-
-function abandonedStaging({ name }: { name: string }) {
-  const builder = STAGING_DIRECTORY.exec(name)?.[1]
-
-  return builder !== undefined && !running({ pid: Number(builder) })
-}
 
 const previousPendingBuild = ({ root }: { root: string }) => join(
   root,
@@ -509,59 +494,13 @@ export function recoverPendingBuild({
   })
 }
 
-export async function reclaimInactiveBuilds({
-  root,
-  stopped = () => false,
-}: {
-  root: string
-  stopped?(): boolean
-}) {
-  const removeUnused = async ({
-    names,
-    paths,
-  }: {
-    names: string[]
-    paths: string[]
-  }) => {
-    for (const name of names) {
-      if (stopped()) {
-        return
-      }
-
-      if (paths.some(path => path.includes(name))) {
-        continue
-      }
-
-      await rm(
-        join(
-          root,
-          name,
-        ),
-        {
-          recursive: true,
-          force: true,
-        },
-      )
-    }
-  }
-
+export async function reclaimInactiveBuilds({ root }: { root: string }) {
   try {
     // New runtimes must not enter a directory list based on an older activation record.
-    const directories = readdirSync(
+    const entries = readdirSync(
       root,
       { withFileTypes: true },
     )
-      .filter(entry => entry.isDirectory())
-      .map(entry => entry.name)
-    const abandoned = directories.filter(name => abandonedStaging({ name }))
-
-    if (abandoned.length) {
-      await removeUnused({
-        names: abandoned,
-        paths: await processPaths(),
-      })
-    }
-
     const active = activeBuild({ root })
 
     if (!active) {
@@ -579,10 +518,10 @@ export async function reclaimInactiveBuilds({
       return
     }
 
-    const inactive = directories.filter(name => BUILD_DIRECTORY.test(name)
-      && name !== active.directory
-      && name !== active.previous
-      && name !== next?.directory)
+    const inactive = entries.filter(entry => entry.isDirectory() && BUILD_DIRECTORY.test(entry.name)
+      && entry.name !== active.directory
+      && entry.name !== active.previous
+      && entry.name !== next?.directory)
 
     if (!inactive.length) {
       return
@@ -597,10 +536,22 @@ export async function reclaimInactiveBuilds({
       return
     }
 
-    await removeUnused({
-      names: inactive,
-      paths,
-    })
+    for (const { name } of inactive) {
+      if (paths.some(path => path.includes(name))) {
+        continue
+      }
+
+      rmSync(
+        join(
+          root,
+          name,
+        ),
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    }
   } catch (error) {
     log({
       level: 'warn',

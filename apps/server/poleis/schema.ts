@@ -16,7 +16,7 @@ type FromSchema<S> = S extends {
     : S extends { type: 'string' } ? string
       : never
 
-export const HOME_OR_ABSOLUTE = /^(\/|~$|~\/)/
+const HOME_OR_ABSOLUTE = /^(\/|~$|~\/)/
 
 const POLIS_SCHEMA = {
   type: 'object',

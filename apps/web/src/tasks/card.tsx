@@ -110,8 +110,7 @@ function StartTip({
             command,
             card: card.id,
             text: card.brief?.trim() || card.title,
-            // A failed start raises the revision, so the next press is a new send; a double press repeats this one.
-            id: `${card.id}:start:${card.revision}`,
+            id: `${card.id}:start`,
             agent,
           }).catch((error: Error) => notify({ text: error.message }))
             .finally(() => setStarting(false))

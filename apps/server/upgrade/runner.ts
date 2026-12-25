@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { activeBuildDirectory, finishCheckoutBuild, makeStaging, prepareActivation } from './pending.ts'
+import { activeBuildDirectory, finishCheckoutBuild, prepareActivation } from './pending.ts'
 import { installPrebuilt, RUNTIME_LAYOUT } from './artifacts.ts'
 import { log } from '#core/diagnostics.ts'
 import { runFile } from '#core/run-process.ts'
@@ -305,8 +305,6 @@ async function checkReplacedDeletions({ root }: { root: string }) {
   }
 }
 
-const SAVED_LOCAL_WORK = 'Othrys upgrade saved local work'
-
 async function stashTrackedChanges({
   root,
   message,
@@ -335,43 +333,6 @@ async function stashTrackedChanges({
       'refs/stash',
     ],
   })
-}
-
-const newestStash = ({ root }: { root: string }) => git({
-  root,
-  args: [
-    'for-each-ref',
-    '--format=%(objectname)',
-    'refs/stash',
-  ],
-})
-
-async function localWorkSavedSince({
-  root,
-  before,
-}: {
-  root: string
-  before: string
-}): Promise<string[]> {
-  const listed = await git({
-    root,
-    args: [
-      'stash',
-      'list',
-      '--format=%H %gs',
-    ],
-  })
-  const stashes = listed.split('\n').map(line => ({
-    commit: line.split(' ')[0]!,
-    ours: line.endsWith(`: ${SAVED_LOCAL_WORK}`),
-  }))
-  const known = stashes.findIndex(({ commit }) => commit === before)
-
-  return stashes.slice(
-    0,
-    known === -1 ? undefined : known,
-  ).filter(({ ours }) => ours)
-    .map(({ commit }) => commit)
 }
 
 // pnpm stops to ask before replacing node_modules unless it knows no one can answer.
@@ -985,8 +946,6 @@ const startCommitFile = async ({ root }: { root: string }) => resolve(
 function upgradeStart({ startFile }: { startFile: string }): {
   from: string
   stashes: string[]
-  // Set only while tracked changes are being saved: the newest stash before that, or '' for none.
-  stashBefore?: string
   mergeTarget?: string
   targetRef?: string
 } | undefined {
@@ -1112,13 +1071,6 @@ async function upgrade({
   const began = previousAttempt?.from
   const savedStashes = previousAttempt?.stashes ?? []
 
-  if (previousAttempt?.stashBefore !== undefined) {
-    savedStashes.push(...await localWorkSavedSince({
-      root,
-      before: previousAttempt.stashBefore,
-    }))
-  }
-
   const cut = began !== undefined
   const from = cut ? began : head
   let to: string | undefined
@@ -1126,7 +1078,6 @@ async function upgrade({
   let targetRef = previousAttempt?.targetRef
   let checkoutMayHaveChanged = head === mergeTarget
   let savingLocalWork = false
-  let stashBefore: string | undefined
   let staging: string | undefined
   let checkoutInstallStarted = false
 
@@ -1136,7 +1087,6 @@ async function upgrade({
       text: JSON.stringify({
         from,
         stashes: savedStashes,
-        stashBefore,
         mergeTarget,
         targetRef,
       }),
@@ -1309,21 +1259,19 @@ async function upgrade({
         })
         await checkReplacedDeletions({ root })
         signal?.throwIfAborted()
-        stashBefore = await newestStash({ root })
         saveAttempt()
         checkoutMayHaveChanged = true
         savingLocalWork = true
         const saved = await stashTrackedChanges({
           root,
-          message: SAVED_LOCAL_WORK,
+          message: 'Othrys upgrade saved local work',
         })
 
         if (saved) {
           savedStashes.push(saved)
+          saveAttempt()
         }
 
-        stashBefore = undefined
-        saveAttempt()
         savingLocalWork = false
         signal?.throwIfAborted()
         mergeTarget = to
@@ -1380,7 +1328,10 @@ async function upgrade({
       signal,
     })
     const compatible = layoutDeclaration?.split('\n').includes(`export const RUNTIME_LAYOUT = '${RUNTIME_LAYOUT}'`)
-    const destination = compatible ? makeStaging({ root }) : undefined
+    const destination = compatible ? mkdtempSync(join(
+      root,
+      '.othrys-build-',
+    )) : undefined
     staging = destination
     const source = destination ? join(
       destination,
@@ -1457,19 +1408,6 @@ async function upgrade({
 
         if (!destination) {
           finishCheckoutBuild({ root })
-
-          return
-        }
-
-        const builtCommit = readBuildVersion({
-          out: join(
-            source,
-            'dist',
-          ),
-        })?.commit
-
-        if (builtCommit && !pulled.startsWith(builtCommit)) {
-          throw new Error('The Othrys folder moved to another commit during the build, so the new version was not installed.')
         }
       },
     })

@@ -103,9 +103,6 @@ export function Composer({
   const voice = useFieldVoice({
     field,
     scope: form,
-    drafts,
-    read: () => drafts.read().text,
-    change: setDraft,
     fallback: card === TITAN_CARD,
   })
 

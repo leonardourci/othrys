@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { TitanState } from '#core/model.ts'
 import type { Meta } from '#core/command-meta.ts'
-import { inform } from '#core/command-notices.ts'
 import type { Output } from '#core/cli-support.ts'
 import { pageProjects } from '#poleis/poleis.service.ts'
 import { viewFor } from '#preferences/view.ts'
@@ -221,13 +220,6 @@ export async function saveSettings({
           return document
         },
       })
-
-      if (keys.includes('helper') && readSettingsFile().document.dispatch?.helper !== undefined) {
-        inform({
-          reason: 'dispatch.helper in settings.json is the routine helper of every Titan, so this Titan’s own helper does not run',
-          clear: 'Change dispatch.helper, or remove it to run each Titan’s own helper',
-        })
-      }
 
       if (meta.id) {
         appliedIds.set(
