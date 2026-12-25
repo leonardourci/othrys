@@ -9,7 +9,7 @@ import { canonicalProjectPath } from '#projects/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import { appendJournal } from '#store/journal.ts'
 import { othrysHome } from '#store/paths.ts'
-import { privateDir, withRegistryLock, writeDurably } from '#store/storage.ts'
+import { privateDir, syncDirectory, withRegistryLock, writeDurably } from '#store/storage.ts'
 import type { Landing, Merger } from '#tasks/delivery/model.ts'
 import type { Account, TitanDispatch } from '#workers/dispatch-config.ts'
 import { checkDispatch } from '#workers/dispatch-check.ts'
@@ -688,6 +688,8 @@ function writeDocument({
       { force: true },
     )
   }
+
+  syncDirectory({ dir: othrysHome() })
 
   applied = {
     ...fileStat(),
