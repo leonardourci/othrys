@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { homedir } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
-import { OTHRYS_ROOT } from '#store/installation.ts'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 import { configuredHome } from '#store/paths.ts'
 import { canonical } from '#store/paths.ts'
@@ -747,10 +746,11 @@ export function setupService({
     home,
     'service.log',
   )
-  // Always the launcher, which starts the active build; setup itself may run inside one of the builds.
   const cli = join(
-    OTHRYS_ROOT,
-    import.meta.url.endsWith('.ts') ? 'apps/server/cli/othrys.ts' : 'dist/cli/othrys.js',
+    import.meta.dirname,
+    '..',
+    'cli',
+    import.meta.url.endsWith('.ts') ? 'othrys.ts' : 'othrys.js',
   )
   const args = [
     stableNode({
