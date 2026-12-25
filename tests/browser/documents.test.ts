@@ -428,7 +428,7 @@ test(
       ],
     })
     const address = async ({ file }: { file: string }) => new URL(
-      (await ask({ file })).address as string,
+      (await ask({ file }) as unknown as { address: string }).address,
       `http://127.0.0.1:${othrys.port()}`,
     )
     const one = await address({ file: 'documents/locked/one.html' })
