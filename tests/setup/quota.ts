@@ -21,6 +21,8 @@ export type QuotaAnswer =
   | 'ends-soon'
   | 'even'
   | 'five-hours-going'
+  | 'half-an-hour-later'
+  | 'one-hour-in'
   | 'spent'
   | 'week-only'
 
@@ -29,9 +31,11 @@ const RECORDED_TIME = /\d{4}-\d{2}-\d{2}T[\d:.]+Z/g
 export function answerQuota({
   login,
   answer,
+  at = new Date().toISOString(),
 }: {
   login: string
   answer: QuotaAnswer
+  at?: string
 }): void {
   const recorded = readFileSync(
     join(
@@ -43,7 +47,7 @@ export function answerQuota({
     'utf8',
   )
   const { generatedAt } = JSON.parse(recorded) as { generatedAt: string }
-  const since = Date.now() - Date.parse(generatedAt)
+  const since = Date.parse(at) - Date.parse(generatedAt)
   writeFileSync(
     join(
       login,
