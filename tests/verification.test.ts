@@ -2539,7 +2539,7 @@ test(
 )
 
 test(
-  'the quick run starts the named test files or only the type check for a pushed commit, and shows the log of a failure',
+  'the quick run starts the named test files or only the type check for a pushed commit, asks again when GitHub does not know the run yet, and shows the log of a failure',
   () => {
     const folder = mkdtempSync(join(
       tmpdir(),
@@ -2582,8 +2582,11 @@ test(
 echo "$*" >> "${calls}"
 case "$2" in
   run) echo https://github.com/owner/repo/actions/runs/42 ;;
-  watch) if [ "$WATCH_STATUS" != 0 ]; then echo 'watch failed' >&2; fi; exit "$WATCH_STATUS" ;;
-  view) echo 'AssertionError: expected 1 to be 2' ;;
+  watch) if [ "$(grep -c '^run watch' "${calls}")" -le "$LOST" ]; then echo 'HTTP 404' >&2; exit 1; fi ;;
+  view)
+    if [ "$4" = --log-failed ]; then echo 'AssertionError: expected 1 to be 2'
+    elif [ "$(grep -c '^run watch' "${calls}")" -gt "$LOST" ]; then echo "$CONCLUSION"
+    fi ;;
 esac
 `,
       { mode: 0o755 },
@@ -2595,10 +2598,12 @@ esac
 
     const quick = ({
       files,
-      watchStatus = 0,
+      conclusion = 'success',
+      lost = 0,
     }: {
       files: string[]
-      watchStatus?: number
+      conclusion?: string
+      lost?: number
     }) => {
       rmSync(
         calls,
@@ -2620,7 +2625,8 @@ esac
           env: {
             ...process.env,
             PATH: `${bin}:${process.env.PATH}`,
-            WATCH_STATUS: String(watchStatus),
+            CONCLUSION: conclusion,
+            LOST: String(lost),
           },
         },
       )
@@ -2697,16 +2703,25 @@ esac
       passed.stderr,
     ).toBe(0)
     expect(passed.calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=tests/area.test.ts\n')
-    expect(passed.calls).toContain('run watch 42 --exit-status --interval 60\n')
+    expect(passed.calls).toContain('run watch 42 --interval 60\n')
     expect(quick({ files: ['--types'] }).calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=\n')
 
     const failed = quick({
       files,
-      watchStatus: 1,
+      conclusion: 'failure',
     })
     expect(failed.status).toBe(1)
     expect(failed.stdout).toContain('AssertionError: expected 1 to be 2')
-    expect(failed.stderr).toContain('watch failed')
+
+    const lost = quick({
+      files,
+      lost: 1,
+    })
+    expect(
+      lost.status,
+      lost.stderr,
+    ).toBe(0)
+    expect(lost.stdout).toContain('Passed')
   },
 )
 

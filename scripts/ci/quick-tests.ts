@@ -1,9 +1,12 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { setTimeout } from 'node:timers/promises'
 
 const WORKFLOW = 'quick-tests.yml'
 const TYPES_ONLY = '--types'
 const SECONDS_BETWEEN_CHECKS = '60'
+const WAIT_TRIES = 10
+const PAUSE_MS = 2000
 const TEST_FILE = /^tests\/(?:browser\/)?[^/\s]+\.test\.ts$/
 const RUN_URL = /\/actions\/runs\/(\d+)/
 
@@ -81,13 +84,13 @@ if (!run) {
 }
 
 console.log(started)
-const watched = spawnSync(
+
+const wait = () => spawnSync(
   'gh',
   [
     'run',
     'watch',
     run,
-    '--exit-status',
     '--interval',
     SECONDS_BETWEEN_CHECKS,
   ],
@@ -100,7 +103,34 @@ const watched = spawnSync(
   },
 )
 
-if (watched.status === 0) {
+const readConclusion = () => spawnSync(
+  'gh',
+  [
+    'run',
+    'view',
+    run,
+    '--json',
+    'conclusion',
+    '--jq',
+    '.conclusion',
+  ],
+  { encoding: 'utf8' },
+).stdout.trim()
+
+wait()
+let conclusion = readConclusion()
+
+for (let tries = 1; !conclusion && tries < WAIT_TRIES; tries++) {
+  await setTimeout(PAUSE_MS)
+  wait()
+  conclusion = readConclusion()
+}
+
+if (!conclusion) {
+  fail({ message: `GitHub gave no result for this run, which may still go on: ${started}` })
+}
+
+if (conclusion === 'success') {
   console.log('Passed. This does not replace the full run.')
 } else {
   spawnSync(
