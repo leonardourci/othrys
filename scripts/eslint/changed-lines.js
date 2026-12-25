@@ -7,7 +7,8 @@ const MOVED_MOCK = `^ *(${MODULE_PATH},|const [A-Za-z]+ = await vi\\.importActua
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm
 
 const RENAME_FIELDS = 3
-const renamesSeenFrom = new Map()
+const linesByFile = new Map()
+let renamesOfBranch
 
 const git = ({
   folder,
@@ -22,27 +23,22 @@ const git = ({
 )
 
 const pathBeforeMove = ({ file }) => {
-  const folder = dirname(file)
-
-  if (!renamesSeenFrom.has(folder)) {
-    renamesSeenFrom.set(
-      folder,
-      git({
-        folder,
-        args: [
-          'diff',
-          '--merge-base',
-          '--find-renames',
-          '--diff-filter=R',
-          '--name-status',
-          '-z',
-          'origin/main',
-        ],
-      }).split('\0'),
-    )
+  if (!renamesOfBranch) {
+    renamesOfBranch = git({
+      folder: dirname(file),
+      args: [
+        'diff',
+        '--merge-base',
+        '--find-renames',
+        '--diff-filter=R',
+        '--name-status',
+        '-z',
+        'origin/main',
+      ],
+    }).split('\0')
   }
 
-  return renamesSeenFrom.get(folder).find((
+  return renamesOfBranch.find((
     _field,
     index,
     fields,
@@ -50,6 +46,14 @@ const pathBeforeMove = ({ file }) => {
 }
 
 export default function changedLines({ file }) {
+  if (!linesByFile.has(file)) {
+    linesByFile.set(file, readChangedLines({ file }))
+  }
+
+  return linesByFile.get(file)
+}
+
+function readChangedLines({ file }) {
   const folder = dirname(file)
   const here = `:(literal)${basename(file)}`
 
