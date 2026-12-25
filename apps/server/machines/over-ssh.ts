@@ -5,8 +5,7 @@ import { platformCommand, readProgram, shellPlatform, stepCommands, type Install
 const STEP_TIMEOUT_MS = 60_000
 const REFUSAL_LENGTH = 200
 const SSH_FAILED = 255
-// The address comes from Tailscale, which vouches for the computer behind it, so its first key is kept; a changed key is refused.
-const SSH_OPTIONS = [
+const SSH_OPTIONS_TRUSTING_TAILSCALE_ADDRESS = [
   'BatchMode=yes',
   'StrictHostKeyChecking=accept-new',
   'ConnectTimeout=8',
@@ -48,7 +47,7 @@ async function run({
   } = await runProcess({
     command: 'ssh',
     args: [
-      ...SSH_OPTIONS,
+      ...SSH_OPTIONS_TRUSTING_TAILSCALE_ADDRESS,
       ...(user ? [
         '-l',
         user,

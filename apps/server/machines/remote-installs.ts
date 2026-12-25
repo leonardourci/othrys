@@ -7,6 +7,7 @@ import { installOverSsh } from './over-ssh.ts'
 
 const ANSWERS_WITHIN_MS = 20_000
 const ASK_AGAIN_MS = 500
+const WINDOWS_ENDS_SSH_PROGRAMS = 'closed'
 
 const installs = new Map<string, {
   state: RemoteInstall
@@ -20,11 +21,13 @@ export async function joinWhenAwaited({ address }: { address: string }): Promise
     return
   }
 
-  try {
-    await awaited.add()
+  const added = await awaited.add().then(
+    () => true,
+    () => false,
+  )
+
+  if (added) {
     installs.delete(address)
-  } catch {
-    // Nobody pasted the line there yet; the next look asks again.
   }
 }
 
@@ -96,8 +99,7 @@ export async function installRemotely({
   show({ state: { step: 'copy' } })
 
   try {
-    // Windows ends what ssh started together with the connection, so there only the line lasts.
-    const refusal = windows ? 'closed' : await installOverSsh({
+    const refusal = windows ? WINDOWS_ENDS_SSH_PROGRAMS : await installOverSsh({
       host,
       user,
       onStep: ({ step }) => show({ state: { step } }),

@@ -104,8 +104,7 @@ async function askAt({
 
 const answersAt = new Map<string, string>()
 
-// On Tailscale the program answers over http by itself, and over https behind `tailscale serve`.
-function otherWay({ address }: { address: string }): string | undefined {
+function otherSchemeOnTailscale({ address }: { address: string }): string | undefined {
   const url = new URL(address)
 
   if (!url.hostname.endsWith(TAILNET_NAME)) {
@@ -132,7 +131,7 @@ async function ask({
       ...question,
     })
   } catch (error) {
-    const other = otherWay({ address: last })
+    const other = otherSchemeOnTailscale({ address: last })
 
     if (!other || !saidNothing({ error })) {
       throw error

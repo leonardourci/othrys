@@ -11,7 +11,6 @@ import { fakeVitals, fakeVitalsProgram } from './vitals.ts'
 const TAILNET = 'tail1234.ts.net'
 const STUDIO = `studio.${TAILNET}`
 
-// Another computer of the owner on Tailscale. The stand-in for ssh runs each command here, in a home folder of its own.
 export async function remoteComputer({
   port,
   name = 'homelab',
@@ -114,11 +113,11 @@ HOME="${folder}/home" PATH="${folder}/bin:$PATH" exec sh -c "$3"`,
   )
   const realFetch = fetch
 
-  // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
-  const reroutedFetch: typeof fetch = (
-    input,
-    init,
-  ) => {
+  const reroutedFetch: typeof fetch = (...request) => {
+    const [
+      input,
+      init,
+    ] = request
     const url = String(input)
     const answersThere = url.startsWith(`http://${name}.${TAILNET}:4748`) && program.installed() !== undefined
 

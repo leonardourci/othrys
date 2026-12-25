@@ -18,7 +18,6 @@ const PLATFORMS = [
   WINDOWS,
 ]
 
-// Without linger, systemd stops a user's programs once that user is signed out, as after an ssh connection.
 const SHELL_STEPS = `set -eu
 umask 077
 folder="$HOME/.othrys-vitals"
