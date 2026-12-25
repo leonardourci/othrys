@@ -3,10 +3,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { localToken } from '#core/server-state.ts'
+import { loadTitan } from '#core/store.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/storage.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { fakeLavish } from './setup/lavish.ts'
+import { forgetQuota } from './setup/quota.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -190,61 +192,108 @@ test(
   },
 )
 
+const SECONDS_UNTIL_ROOM = 2
+
+async function drawnTask({ key }: { key: string }) {
+  fakeLavish()
+  const titan = await othrys.titan()
+  const { worker } = await titan.startTask({ key })
+  const {
+    page,
+    draw,
+  } = pageIn({ folder: key })
+  draw({ body: 'A or B' })
+  await titan.owner({
+    args: [
+      'drawing',
+      '--task',
+      key,
+      '--page',
+      page,
+    ],
+  })
+  const text = commentReply({
+    draft: '',
+    comments: [
+      {
+        id: 'first',
+        messageId: `drawing:${key}:1`,
+        block: 0,
+        offset: 0,
+        quote: 'B',
+        text: 'This one',
+        drawing: {
+          name: key,
+          title: 'Limits of an account',
+          version: 1,
+          selector: '#b',
+        },
+      },
+    ],
+  })
+  const comment = () => titan.owner({
+    args: [
+      'task',
+      'send',
+      key,
+      '--text',
+      text,
+      '--harness',
+      'claude',
+    ],
+  })
+  const laterSessionHearsIt = () => until({
+    what: 'a new session of the task to receive the comment',
+    check: () => othrys.claude.sessions.some(session => session.cwd === worker.cwd
+      && session !== worker
+      && session.received.some(received => received.includes('This one') && received.includes('`#b`'))),
+  })
+
+  return {
+    titan,
+    comment,
+    laterSessionHearsIt,
+  }
+}
+
 test(
   'comments on a drawing wake the task’s worker, also after Othrys was started again and its session is closed',
   async () => {
-    fakeLavish()
-    const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'asleep' })
     const {
-      page,
-      draw,
-    } = pageIn({ folder: 'asleep' })
-    draw({ body: 'A or B' })
-    await titan.owner({
-      args: [
-        'drawing',
-        '--task',
-        'asleep',
-        '--page',
-        page,
-      ],
-    })
+      comment,
+      laterSessionHearsIt,
+    } = await drawnTask({ key: 'asleep' })
     await othrys.restart()
-    const text = commentReply({
-      draft: '',
-      comments: [
-        {
-          id: 'first',
-          messageId: 'drawing:asleep:1',
-          block: 0,
-          offset: 0,
-          quote: 'B',
-          text: 'This one',
-          drawing: {
-            name: 'asleep',
-            title: 'Limits of an account',
-            version: 1,
-            selector: '#b',
-          },
-        },
-      ],
+    await comment()
+    await laterSessionHearsIt()
+  },
+)
+
+test(
+  'comments on a drawing wait on the card while the worker’s account is out, and reach the worker once it has room again',
+  async () => {
+    const {
+      titan,
+      comment,
+      laterSessionHearsIt,
+    } = await drawnTask({ key: 'empty' })
+    onTestFinished(forgetQuota)
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Comments on your drawing'),
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'five_hour',
+        resetsAt: Math.ceil(Date.now() / 1000) + SECONDS_UNTIL_ROOM,
+      },
     })
-    await titan.owner({
-      args: [
-        'task',
-        'send',
-        'asleep',
-        '--text',
-        text,
-        '--harness',
-        'claude',
-      ],
-    })
+    await comment()
     await until({
-      what: 'a session of the task to receive the comment',
-      check: () => othrys.claude.sessions.some(session => session.cwd === worker.cwd
-        && session !== worker && session.received.some(received => received.includes('This one') && received.includes('`#b`'))),
+      what: 'the account to be out',
+      check: () => othrys.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
     })
+    const { id } = await titan.task({ key: 'empty' })
+    expect(loadTitan({ titanId: titan.id }).state.cards[id]?.replies?.at(-1)?.text).toContain('This one')
+    await laterSessionHearsIt()
   },
 )
