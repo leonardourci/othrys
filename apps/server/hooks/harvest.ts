@@ -221,7 +221,8 @@ export function harvestTranscripts({
     })
 
     const name = `${id}\n${path}`
-    const read = cursors[name]?.settings && cursors[name]
+    const mark = cursors[name]
+    const read = mark?.settings ? mark : undefined
     const tail = readTranscript({
       cursor: {
         source: path,
