@@ -728,8 +728,9 @@ test(
       })
     }
 
-    // The two tasks left unfinished are ready again, next to the two that never started.
+    const readyAgain = 2
+    const neverStarted = 2
     expect(slotLines()).toHaveLength(1)
-    expect(slotLines()[0]!.text).toContain('4 cards are ready in Backlog')
+    expect(slotLines()[0]!.text).toContain(`${readyAgain + neverStarted} cards are ready in Backlog`)
   },
 )
