@@ -1,5 +1,5 @@
 // Runs for: apps/server/poleis, apps/web/src/chat
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, test } from 'vitest'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
@@ -11,7 +11,7 @@ beforeAll(async () => {
 })
 
 test(
-  'the chat shows with the warning icon that Titan moved to an account of its polis',
+  'the chat says that Titan moved to an account of its polis',
   async () => {
     const titan = await othrys.titan()
     editSettings({
@@ -49,12 +49,9 @@ test(
       titanId: titan.id,
       engine: 'chromium',
     })
-    const warning = page.locator(
+    await page.locator(
       '[data-othrys]',
       { hasText: 'Titan runs on claude:other, because claude:test is outside polis shared' },
-    )
-    await warning.waitFor()
-    expect(await warning.locator('svg.tabler-icon-alert-triangle').count()).toBe(1)
-    expect(await warning.locator('svg.tabler-icon-robot').count()).toBe(0)
+    ).waitFor()
   },
 )

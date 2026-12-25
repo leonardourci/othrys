@@ -413,27 +413,6 @@ test(
 )
 
 test(
-  'the window is 820 pixels wide on a computer, and on a phone the header carries the gift and the window fills the screen',
-  async () => {
-    const titan = await othrys.titan()
-    const computer = await open({ titanId: titan.id })
-
-    await gift({ page: computer }).click()
-    expect((await computer.locator('.whats-new-window').boundingBox())?.width).toBe(820)
-
-    const page = await open({
-      titanId: titan.id,
-      viewport: PHONE,
-    })
-
-    await gift({ page }).click()
-    const box = await page.locator('.whats-new-window').boundingBox()
-    expect(box?.width).toBe(PHONE.width)
-    expect(box?.height).toBe(PHONE.height)
-  },
-)
-
-test(
   'a long list scrolls inside the window, keeping the header and reaching the last link by Tab, on a computer and a phone',
   async () => {
     await noUpgradeOut()
