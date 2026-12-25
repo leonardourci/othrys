@@ -120,10 +120,3 @@ export function SettingStack({
 }: ComponentProps<'div'>) {
   return <div {...props} className={`${SETTING_STACK} ${className}`} />
 }
-
-export function SettingField({
-  className = '',
-  ...props
-}: ComponentProps<'div'>) {
-  return <div {...props} className={`setting-field flex w-full flex-col gap-2 [&_.setting-description]:m-0 ${className}`} />
-}

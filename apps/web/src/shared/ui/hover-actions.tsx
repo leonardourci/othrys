@@ -2,6 +2,7 @@ import { applyRuntimeStyle } from './runtime-style.ts'
 import { useId, useEffect, useLayoutEffect, useRef, useState, useCallback, type ReactNode, type RefObject } from 'react'
 import { frame, cancelFrame } from 'motion/react'
 import { HOVER_CLAIM, TOOLTIP_ANCHOR } from './tooltip.tsx'
+import { scrollParent } from './scroll-parent.ts'
 
 export const ACTIONS_TRIGGER = 'data-actions-trigger'
 const VIEWPORT_GAP = 8
@@ -176,9 +177,23 @@ export function HoverActions({
         }
       }
 
+      const passWheelToCardList = (event: WheelEvent) => {
+        if (!event.ctrlKey) {
+          scrollParent({ element: card })?.scrollBy({
+            top: event.deltaY,
+            behavior: 'instant',
+          })
+        }
+      }
+
       const claimed = (event: Event) => {
-        if (event instanceof CustomEvent && event.detail.id !== id
-          && !element.contains(event.detail.anchor)) {
+        if (!(event instanceof CustomEvent) || event.detail.id === id) {
+          return
+        }
+
+        const { anchor: claimant } = event.detail
+
+        if (claimant === card || !card.contains(claimant)) {
           hide()
         }
       }
@@ -194,6 +209,11 @@ export function HoverActions({
       element.addEventListener(
         'pointerleave',
         leave,
+      )
+      element.addEventListener(
+        'wheel',
+        passWheelToCardList,
+        { passive: true },
       )
       card.addEventListener(
         'focusin',
@@ -257,6 +277,10 @@ export function HoverActions({
         element.removeEventListener(
           'pointerleave',
           leave,
+        )
+        element.removeEventListener(
+          'wheel',
+          passWheelToCardList,
         )
         card.removeEventListener(
           'focusin',

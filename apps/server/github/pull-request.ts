@@ -1,7 +1,8 @@
 import { githubApi, githubApiPages, githubQuery, githubErrorCode, githubRefused } from './api.ts'
 import { log } from '#core/diagnostics.ts'
 import type { SourceNote } from '#tasks/model.ts'
-import { failedChecks, pendingChecks, type LinkState, type PendingWorkflow } from '#tasks/delivery/model.ts'
+import { checksCancelled, failedChecks, pendingChecks, type LinkState, type PendingWorkflow } from '#tasks/delivery/model.ts'
+import { CANCELLED_CHECKS_FIELDS, cancelledChecks, type CancelledChecks, type CheckedCommit } from './cancelled-checks.ts'
 
 const BODY_MAX = 8000
 // After any other failure the merge may still have happened, so only these allow another try at once.
@@ -16,7 +17,7 @@ const MERGE_REJECTIONS = new Set([
   'HTTP_409',
 ])
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
-const PULL_REQUEST_QUERY = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){defaultBranchRef{name} pullRequest(number:$number){id url title state isDraft mergeable baseRefName headRefName headRefOid headRepository{nameWithOwner} author{login} comments{totalCount} reviews{totalCount} commits(last:1){nodes{commit{oid statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}}}}}'
+const PULL_REQUEST_QUERY = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){defaultBranchRef{name} pullRequest(number:$number){id url title state isDraft mergeable baseRefName headRefName headRefOid headRepository{nameWithOwner} author{login} comments{totalCount} reviews{totalCount} commits(last:1){nodes{commit{oid ' + CANCELLED_CHECKS_FIELDS.commit + ' statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} ' + CANCELLED_CHECKS_FIELDS.contexts + '}}}}}}}}'
 const READY_MUTATION = 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}'
 const PASSED_CHECK_STATES = new Set([
   'SUCCESS',
@@ -28,7 +29,6 @@ const FAILED_CHECK_STATES = new Set([
   'ACTION_REQUIRED',
   'STARTUP_FAILURE',
   'STALE',
-  'CANCELLED',
   'ERROR',
 ])
 const SKIPPED_CHECK_STATES = new Set([
@@ -250,7 +250,7 @@ interface PullRequestNode {
   reviews?: { totalCount?: unknown }
   commits?: {
     nodes?: ({
-      commit?: {
+      commit?: CheckedCommit & {
         oid?: unknown
         statusCheckRollup?: {
           contexts?: {
@@ -267,6 +267,7 @@ interface PullRequestChecks {
   summary: string
   failed: number
   pending: number
+  cancelledRun?: CancelledChecks['run']
 }
 
 export interface PullRequestObservation {
@@ -289,12 +290,23 @@ export interface PullRequestStatus extends PullRequestObservation {
   checks: PullRequestChecks
 }
 
-// The checks line ("3 passed, 1 failed, 1 skipped, 6 total").
-function checkCounts({ summary }: { summary: string }): PullRequestChecks {
+function checkCounts({
+  counts,
+  cancelled,
+}: {
+  counts: CheckStateCount[]
+  cancelled: CancelledChecks
+}): PullRequestChecks {
+  const summary = checksSummary({
+    counts,
+    cancelled,
+  })
+
   return {
     summary,
     failed: failedChecks({ checks: summary }),
     pending: pendingChecks({ checks: summary }),
+    cancelledRun: checksCancelled({ checks: summary }) ? cancelled.run : undefined,
   }
 }
 
@@ -401,12 +413,11 @@ async function readPullRequestStatus({
   const head = sameHead ? currentHead : undefined
   const contexts = commit?.statusCheckRollup?.contexts
   const checks = head ? checkCounts({
-    summary: checksSummary({
-      counts: [
-        ...contexts?.checkRunCountsByState ?? [],
-        ...contexts?.statusContextCountsByState ?? [],
-      ],
-    }),
+    counts: [
+      ...contexts?.checkRunCountsByState ?? [],
+      ...contexts?.statusContextCountsByState ?? [],
+    ],
+    cancelled: cancelledChecks({ commit }),
   }) : undefined
   let pendingWorkflows: PendingWorkflow[] | null | undefined
 
@@ -466,7 +477,13 @@ function totalCount({ connection }: { connection?: { totalCount?: unknown } | nu
   return typeof connection?.totalCount === 'number' ? connection.totalCount : 0
 }
 
-function checksSummary({ counts }: { counts: CheckStateCount[] }): string {
+function checksSummary({
+  counts,
+  cancelled,
+}: {
+  counts: CheckStateCount[]
+  cancelled: CancelledChecks
+}): string {
   let passed = 0
   let failed = 0
   let skipped = 0
@@ -484,6 +501,9 @@ function checksSummary({ counts }: { counts: CheckStateCount[] }): string {
       failed += count
     } else if (SKIPPED_CHECK_STATES.has(state)) {
       skipped += count
+    } else if (state === 'CANCELLED') {
+      failed += count - cancelled.stopped - cancelled.replaced
+      total -= cancelled.replaced
     }
   }
 
@@ -495,6 +515,10 @@ function checksSummary({ counts }: { counts: CheckStateCount[] }): string {
     `${passed} passed`,
     `${failed} failed`,
   ]
+
+  if (cancelled.stopped > 0) {
+    parts.push(`${cancelled.stopped} cancelled`)
+  }
 
   if (skipped > 0) {
     parts.push(`${skipped} skipped`)
