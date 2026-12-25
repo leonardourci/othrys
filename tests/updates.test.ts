@@ -1,6 +1,7 @@
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { agentCli, startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
+import { readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { emptyTitan, reduce } from '#core/reducer.ts'
 import type { TitanEvent } from '#core/model.ts'
@@ -330,6 +331,78 @@ test.each([
       titan,
       text: 'Done?',
     })).heard).not.toContain(listed)
+  },
+)
+
+test(
+  'a helper nudges its granted worker as its own batch, even when it sets a made-up helper name',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    await turn({
+      titan,
+      text: 'Watch the worker.',
+    })
+    await titan.startTask({ key: 'nudged' })
+    const { id: task } = await titan.task({ key: 'nudged' })
+    const helperTurn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Granted tasks:'),
+      hold: true,
+    })
+    onTestFinished(() => helperTurn.release())
+    await workerLine({
+      titan,
+      key: 'nudged',
+      line: 'blocked: Retry the synthetic check',
+    })
+    const helper = await until({
+      what: 'the helper to receive its grant',
+      check: () => othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(text => text.includes('Granted tasks:'))),
+    })
+    const [batch] = Object.keys(loadTitan({ titanId: titan.id }).state.helper?.runs ?? {})
+    const actor = `helper:${batch}`
+    expect(helper.env.OTHRYS_ACTOR).toBe(actor)
+
+    for (const name of [
+      actor,
+      'helper:default',
+    ]) {
+      const text = `Retry the check, sent as ${name}`
+      await titan.as({
+        session: helper,
+        env: {
+          ...helper.env,
+          OTHRYS_ACTOR: name,
+        },
+      }).run({
+        args: [
+          'send',
+          '--task',
+          task,
+          '--text',
+          text,
+        ],
+      })
+      const sent = readEvents({
+        titanId: titan.id,
+        cardId: task,
+      }).filter(event => event.type === 'card.replied' && event.data.text === text)
+      expect(sent).not.toHaveLength(0)
+
+      for (const event of sent) {
+        expect(event.actor).toBe(actor)
+        expect(event.notices ?? []).toEqual([])
+      }
+    }
   },
 )
 
